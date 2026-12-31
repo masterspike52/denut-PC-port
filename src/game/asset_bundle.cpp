@@ -135,7 +135,7 @@ int32_t BundleSlots_Release(const AssetId* id)
     return -1;
 }
 
-// Port-only: the loop World_OnLeaving_helper and Level_Destroy inline. Unmounts each loaded bundle nothing uses,
+// Port-only: the loop BundleOwner_UnloadSpecialBundles and Level_Destroy inline. Unmounts each loaded bundle nothing uses,
 // starting over at slot 1 after each, since unmounting may free the ones it depends on.
 void BundleSlots_UnloadUnused()
 {
@@ -146,14 +146,14 @@ void BundleSlots_UnloadUnused()
             continue;
         slot.id = 0;
         IoThread_Kick();
-        Player_util_826CBDE0(static_cast<uint8_t>(i));
+        FileManager_UnmountDatabase(static_cast<uint8_t>(i));
         i = 0;
     }
 }
 
 // 0x8228C0A8. With special bundles loaded, drops the texture mips of the models in the owner's own bundles and
 // theirs; true when it has any.
-bool World_OnLeaving_helper_8228C0A8(BundleOwner* owner)
+bool BundleOwner_DropTextureMips(BundleOwner* owner)
 {
     bool any = false;
     if (!owner->hasSpecialBundles)
@@ -167,7 +167,7 @@ bool World_OnLeaving_helper_8228C0A8(BundleOwner* owner)
             for (int slot = 0; slot < kBundleSlotCount; ++slot)
             {
                 if (Movie_SameAsset(&id, &g_bundleSlots[slot]))
-                    World_util_822903D8(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), true);
+                    BundleDatabase_DropMips(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), true);
             }
         }
         any = true;
@@ -175,8 +175,8 @@ bool World_OnLeaving_helper_8228C0A8(BundleOwner* owner)
     return any;
 }
 
-// 0x8228BFF8. World_OnLeaving_helper_8228C0A8's undoing: gets the texture mips back.
-bool World_OnActivated_helper(BundleOwner* owner)
+// 0x8228BFF8. BundleOwner_DropTextureMips's undoing: gets the texture mips back.
+bool BundleOwner_RestoreTextureMips(BundleOwner* owner)
 {
     bool any = false;
     if (!owner->hasSpecialBundles)
@@ -190,7 +190,7 @@ bool World_OnActivated_helper(BundleOwner* owner)
             for (int slot = 0; slot < kBundleSlotCount; ++slot)
             {
                 if (Movie_SameAsset(&id, &g_bundleSlots[slot]))
-                    World_util_822902A0(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), true);
+                    BundleDatabase_RestoreMips(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), true);
             }
         }
         any = true;
@@ -199,7 +199,7 @@ bool World_OnActivated_helper(BundleOwner* owner)
 }
 
 // 0x8228BE30. Releases the owner's special bundles and unmounts those nothing uses any more.
-void World_OnLeaving_helper(BundleOwner* owner)
+void BundleOwner_UnloadSpecialBundles(BundleOwner* owner)
 {
     FileStreamer_WaitForPending(0);
     for (const AssetId& id : owner->specialBundles)
@@ -249,7 +249,7 @@ const char* LocalizedBundlePattern(int32_t language)
 void UseHavokMemory(HavokMemory* memory)
 {
     hkMemory_replaceInstance(memory);
-    t_havokThreadMemory->vf3();
+    t_havokThreadMemory->ReleaseCachedMemory();
     t_havokThreadMemory->sharedMemory = memory;
     t_threadContext.pendingReplies = 10; // the reply senders' slots: 5 + 4 + 1
     Havok_SetWorkerMemory(memory);
@@ -296,10 +296,10 @@ void AssetBundle_Load(BundleOwner* owner, const AssetId* id, bool activate, bool
     if (fromStorage && !assets::Content_Has(*id))
     {
         Profile* profile = g_session.players[0];
-        if (!profile->isSignedOut && Profile_FindLocal_wrapper_82287C68(profile))
+        if (!profile->isSignedOut && Profile_IsDlcReady(profile))
         {
             const AssetKey key(*id);
-            if (FileManager_Contains(&key, Profile_FindLocal_wrapper_82287AC8(profile)))
+            if (FileManager_Contains(&key, Profile_GetDlcDatabase(profile)))
                 storageData = Storage_LoadAssetSync(id, g_session.players[0], 0, 1, 0);
         }
     }

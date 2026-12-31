@@ -40,7 +40,7 @@ public:
     uint32_t freeCount = 0;       // +0x994
 };
 
-// Set only around Group822E9860's and Class82156DB0_util's work, to ReservedRegion_AllocLarge and ReservedRegion_Free.
+// Set only around D3DTexture_CreateFromImage's and D3DTexture_LoadImage's work, to ReservedRegion_AllocLarge and ReservedRegion_Free.
 // Either returns false to pass the request on to the normal path.
 using XMemAllocHook = bool (*)(void** out, uint32_t size, uint32_t alignment, bool physical, uint32_t protect);
 using XMemFreeHook = bool (*)(void* block);

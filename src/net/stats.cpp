@@ -151,7 +151,7 @@ uint32_t MakeEnumerator(online::BoardQuery query, uint32_t specCount, const XUse
 } // namespace
 
 // 0x826EFE88. XUserReadStats: the size it takes, then the read itself.
-uint32_t StatsReadByXuids_shared(uint32_t, uint32_t xuidCount, const uint64_t* xuids, uint32_t specCount,
+uint32_t XUserReadStats(uint32_t, uint32_t xuidCount, const uint64_t* xuids, uint32_t specCount,
                                  const XUserStatsSpec* specs, uint32_t* resultsSize, XUserStatsReadResults* results,
                                  XOverlapped* overlapped)
 {
@@ -176,7 +176,7 @@ uint32_t StatsReadByXuids_shared(uint32_t, uint32_t xuidCount, const uint64_t* x
 }
 
 // 0x826EFF60. XUserCreateStatsEnumeratorByRank
-uint32_t StatsReadFromRank_vf2_helper(uint32_t, uint64_t rank, uint32_t rows, uint32_t specCount,
+uint32_t XUserCreateStatsEnumeratorByRank(uint32_t, uint64_t rank, uint32_t rows, uint32_t specCount,
                                       const XUserStatsSpec* specs, uint32_t* bufferSize, void** handle)
 {
     online::BoardQuery query;
@@ -187,7 +187,7 @@ uint32_t StatsReadFromRank_vf2_helper(uint32_t, uint64_t rank, uint32_t rows, ui
 }
 
 // 0x826EFFC0. XUserCreateStatsEnumeratorByXuid
-uint32_t StatsReadAroundXuid_vf2_helper(uint32_t, uint64_t xuid, uint32_t rows, uint32_t specCount,
+uint32_t XUserCreateStatsEnumeratorByXuid(uint32_t, uint64_t xuid, uint32_t rows, uint32_t specCount,
                                         const XUserStatsSpec* specs, uint32_t* bufferSize, void** handle)
 {
     online::BoardQuery query;
@@ -198,7 +198,7 @@ uint32_t StatsReadAroundXuid_vf2_helper(uint32_t, uint64_t xuid, uint32_t rows, 
 }
 
 // 0x82C52200. XSessionWriteStats. Only this player's own scores are theirs to post; the Xbox leaves a guest's out too.
-uint32_t ReplaySaving_util_helper_82C52200(void* session, uint64_t xuid, uint32_t viewCount,
+uint32_t XSessionWriteStats(void* session, uint64_t xuid, uint32_t viewCount,
                                            const StatsWriteEntry* views, XOverlapped* overlapped)
 {
     if ((xuid >> 48 & 0xF) == 9 && (xuid & 0x00C0000000000000))

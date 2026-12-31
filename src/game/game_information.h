@@ -34,9 +34,9 @@ struct GameInformation : UIScene
     GameInformation(); // 0x825612E8
     int32_t ProcessMessage(XuiMessage* message) override; // 0x82561238
     int32_t OnInit(const void* data) override;            // 0x825613A8, data is the GameInformationParams
-    void vf5() override;                                  // 0x82561950
-    void vf6(float frameTime) override;                   // 0x82562C50
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x82561960
+    void OnDestroy() override;                                  // 0x82561950
+    void Update(float frameTime) override;                   // 0x82562C50
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x82561960
 
     uint8_t unkB1[0xF];
     void* leaderboardHandle = nullptr;       // 0xC0, "leaderboard"
@@ -80,7 +80,7 @@ struct GameInformation : UIScene
     int32_t showsGraphics = 0;    // the params'
     int32_t wantsBack = 0;        // set once back is pressed on the graphics options; the scene it's in leaves them
     GraphicsPage graphicsPage = GraphicsPage::Options;
-    GraphicsPage wantedGraphicsPage = GraphicsPage::Options; // which vf6 turns to
+    GraphicsPage wantedGraphicsPage = GraphicsPage::Options; // which Update turns to
     uint32_t lastSelectFrame = 0; // when an option was last picked, as a press can come from the list and the A button
 };
 
@@ -89,8 +89,8 @@ struct GameInformationMenuList : XuiClassList
 {
     ~GameInformationMenuList() override; // 0x82562C90, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82562CE8
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82562CE8
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     int32_t showsGraphics = 0; // not the Xbox's: set while its items are the graphics options
@@ -102,8 +102,8 @@ struct GameStatsList : XuiClassList
 {
     ~GameStatsList() override; // 0x82563000, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825630E8
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825630E8
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     int32_t statsPage = 0; // 0x20, the page: 0 the totals, 1 Showdown Town, else the world
@@ -114,8 +114,8 @@ struct ShowdownTownDetailedStatsList : XuiClassList
 {
     ~ShowdownTownDetailedStatsList() override; // 0x82563940, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82563998
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82563998
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
 };
@@ -125,8 +125,8 @@ struct WorldToolBar : XuiClassList
 {
     ~WorldToolBar() override; // 0x825A37A0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825A3800
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825A3800
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     int32_t worldsOnly;    // 0x20, 1 for the worlds alone, 0 with the totals and Showdown Town first
@@ -165,7 +165,7 @@ void GameInformation_SetLeaderboardHeaderText(GameInformation* scene, int32_t wo
 void GameInformation_EnterGameStats(GameInformation* scene);           // 0x82562848
 int32_t GameInformation_OnGameStatsPress(GameInformation* scene, void* source); // 0x82562958
 // Notify 4 from a list of the page: a sound as its current item moves; data is the move's.
-int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source, const int32_t* data,
+int32_t GameInformation_OnSelectionChanged(GameInformation* scene, void* source, const int32_t* data,
                                             int32_t* handled); // 0x82562AA8
 // Port-only. A press while it lists the graphics options: A and right take the next value, left the one before.
 int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source);
@@ -184,14 +184,14 @@ void GameStatsList_FillOverallItem(int32_t index, GameListItem* item);          
 void GameStatsList_RegisterClasses(); // 0x82563AD0
 
 // The first player's stats, by world.
-int32_t GameStatsList_util_824A2060(int32_t world);   // 0x824A2060, the jiggies of challenges with trophyFlag set
-int32_t GameStatsList_shared(int32_t world);          // 0x824A2110, the jiggies of challenges with jiggyFlag set
-int32_t GameStatsList_shared_824A21C0(int32_t world); // 0x824A21C0, the type 3 entries with their flag
-int32_t GameStatsList_util_824A2428();                // 0x824A2428, flags 1716 to 1721 set
-int32_t GameStatsList_util_824A2478();                // 0x824A2478, a quarter of 824A2060 over the worlds
-int32_t GameStatsList_util_824A24E8();                // 0x824A24E8, flags 1727 to 1731 set
-int32_t GameStatsList_vf10_helper_824A2538(int32_t world); // 0x824A2538, the jiggies banked
+int32_t GameStatsList_CountWonTTTokens(int32_t world);   // 0x824A2060, the jiggies of challenges with trophyFlag set
+int32_t GameStatsList_CountWonJiggies(int32_t world);          // 0x824A2110, the jiggies of challenges with jiggyFlag set
+int32_t GameStatsList_CountCompletedJinjoGames(int32_t world); // 0x824A21C0, the type 3 entries with their flag
+int32_t GameStatsList_CountTamperedJiggies();                // 0x824A2428, flags 1716 to 1721 set
+int32_t GameStatsList_CountTTJiggies();                // 0x824A2478, a quarter of 824A2060 over the worlds
+int32_t GameStatsList_CountJollyDodgerJiggies();                // 0x824A24E8, flags 1727 to 1731 set
+int32_t GameStatsList_CountBankedJiggies(int32_t world); // 0x824A2538, the jiggies banked
 
 int32_t WorldToolBar_CreateInstance(void* object, void** instance); // 0x825A3720
 // Empties the bar and fills it for the mode: 1 the worlds alone, 0 with the totals and Showdown Town first.
-void Class8214D060_util_825A38D0(WorldToolBar* bar, int32_t mode); // 0x825A38D0
+void WorldToolBar_SetWorldsOnly(WorldToolBar* bar, int32_t mode); // 0x825A38D0

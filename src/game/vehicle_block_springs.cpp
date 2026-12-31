@@ -81,13 +81,13 @@ void HitBody(Entity* vehicle, void* body, const Vec4& point, const Vec4& normal,
              int32_t damageType)
 {
     const Vec4 back = Scale(normal, -1.0f);
-    Common_util_823A89A0(static_cast<Entity*>(HavokEntity_UserData(body)), body, vehicle, nullptr, &point, &back,
+    Entity_RecordContactAtShapeKey(static_cast<Entity*>(HavokEntity_UserData(body)), body, vehicle, nullptr, &point, &back,
                          &speed, static_cast<int32_t>(key), damageType, 0, nullptr);
 }
 
 VehicleSpring* FindSpring(const Entity* vehicle, const VehicleBlock* block)
 {
-    const VehicleSpringArray821159F4* const springs = vehicle->vehicleParts.springs;
+    const VehicleSpringArray* const springs = vehicle->vehicleParts.springs;
     if (!springs)
         return nullptr;
     auto* const all = static_cast<VehicleSpring*>(springs->springs.data);
@@ -107,7 +107,7 @@ void SetSpringsActive(Entity* vehicle, int32_t active)
 
 void TurnHatch(VehicleBlockBuffer* self, float angle)
 {
-    Common_util_82211AD0(self, static_cast<uint32_t>(self->hatchBone), kAxisX, angle);
+    vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->hatchBone), kAxisX, angle);
 }
 
 // Ends a spring's push.
@@ -142,10 +142,10 @@ void vehicleBlockBuffer_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockBuffer_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockBuffer_DetachFromVehicle;
     table->update = vehicleBlockBuffer_Update;
-    table->secondUpdate = vehicleBlockBuffer_InitClass_callback_82606440;
-    table->addToPhysicsLists = vehicleBlockBuffer_InitClass_callback_826067C8;
-    table->fire = vehicleBlockBuffer_InitClass_callback_82606710;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->secondUpdate = vehicleBlockBuffer_SecondUpdate;
+    table->addToPhysicsLists = vehicleBlockBuffer_AddToPhysicsLists;
+    table->fire = vehicleBlockBuffer_Fire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x82605B00
@@ -177,7 +177,7 @@ int32_t vehicleBlockBuffer_Init(Object* object, const ObjCreateParams* created)
     self->strength = kStrength;
     self->unk4E0 = 0.0f;
     self->stateTimeLeft = 0.0f;
-    self->unk4B4 = 0;
+    self->hasHit = 0;
     self->state = params->startsOut ? kBufferOut : kBufferIn;
     self->padBone = BoneOfRole(self, kPadRole);
     self->unk4BC = BoneOfRole(self, kOtherRole);
@@ -186,7 +186,7 @@ int32_t vehicleBlockBuffer_Init(Object* object, const ObjCreateParams* created)
     if (self->hasDamageType)
     {
         const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
-        self->damageType = Common_util_82384E78(&world->collisionEffects, params->hitDamageTypeName);
+        self->damageType = CollisionDamageTable_FindRow(&world->collisionEffects, params->hitDamageTypeName);
     }
     self->unk5B8 = 0;
     self->swings = params->swings;
@@ -226,11 +226,11 @@ int32_t vehicleBlockBuffer_AttachToVehicle(VehicleBlock* block, Entity* vehicle,
     constexpr uint32_t kHatchFlag = 0x40;
     auto* const self = Buffer(block);
     flags |= self->hasHatch ? kSlot5Flags | kHatchFlag : kSlot5Flags;
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags))
         return 0;
-    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, MultiRef_callback_825F9878);
-    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, MultiRef_callback_825F9878);
-    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, MultiRef_callback_825F9878);
+    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
@@ -241,7 +241,7 @@ void vehicleBlockBuffer_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, 
     Block_DropSound(vehicle, self, self->outSoundHandle);
     Block_DropSound(vehicle, self, self->hitSoundHandle);
     Block_DropSound(vehicle, self, self->backSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82605F00
@@ -278,7 +278,7 @@ void vehicleBlockBuffer_Update(VehicleBlock* block, Entity* vehicle, float dt)
             TurnHatch(self, self->hatchAngle);
         CountDown(&self->stateTimeLeft, g_frameTime);
         self->targetLength =
-            Math_Remap(self->stateTimeLeft, 0.0f, self->goInTime, 0.0f, self->unk4B4 ? self->goInLength : self->fullLength);
+            Math_Remap(self->stateTimeLeft, 0.0f, self->goInTime, 0.0f, self->hasHit ? self->goInLength : self->fullLength);
         if (self->stateTimeLeft <= 0.0f)
         {
             self->length = 0.0f;
@@ -300,9 +300,9 @@ void vehicleBlockBuffer_Update(VehicleBlock* block, Entity* vehicle, float dt)
             if (self->hasHatch)
                 self->goInLength = self->length;
         }
-        else if (self->unk4B4 && self->swings)
+        else if (self->hasHit && self->swings)
         {
-            const float swing = Math_Sin_8221C130((1.0f - self->stateTimeLeft) * self->swingFrequency * kTwoPi);
+            const float swing = Math_PolynomialSin((1.0f - self->stateTimeLeft) * self->swingFrequency * kTwoPi);
             self->length = self->goInLength + swing * (self->stateTimeLeft / self->swingDecayTime) * self->swingDistance;
         }
         break;
@@ -325,11 +325,11 @@ void vehicleBlockBuffer_Update(VehicleBlock* block, Entity* vehicle, float dt)
     default:
         break;
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82606440. Takes its length from the vehicle's spring for it, and shows what that hit.
-void vehicleBlockBuffer_InitClass_callback_82606440(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockBuffer_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kPadRest = 0.125f;
     auto* const self = Buffer(block);
@@ -339,12 +339,12 @@ void vehicleBlockBuffer_InitClass_callback_82606440(VehicleBlock* block, Entity*
         SetSpringsActive(vehicle, 0);
         if (spring)
             spring->pushedEntity = nullptr;
-        Common_util_8260F5C8(self, vehicle, dt);
+        vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
         return;
     }
     if (!spring)
     {
-        Common_util_8260F5C8(self, vehicle, dt);
+        vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
         return;
     }
     void* hit = nullptr;
@@ -371,7 +371,7 @@ void vehicleBlockBuffer_InitClass_callback_82606440(VehicleBlock* block, Entity*
     default:
         break;
     }
-    Common_util_8222C388(self, static_cast<uint32_t>(self->padBone),
+    vehicleBlock_MoveBone(self, static_cast<uint32_t>(self->padBone),
                          Scale(self->direction, self->length - self->fullLength + kPadRest));
     if (hit && HavokEntity_UserData(hit))
     {
@@ -383,11 +383,11 @@ void vehicleBlockBuffer_InitClass_callback_82606440(VehicleBlock* block, Entity*
                               nullptr, nullptr);
     }
     spring->pushedEntity = nullptr;
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82606710
-void vehicleBlockBuffer_InitClass_callback_82606710(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockBuffer_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Buffer(block);
     if ((vehicle->vehicleFlags & kHitByEmp) || self->state != kBufferIn || self->stateTimeLeft > 0.0f)
@@ -404,7 +404,7 @@ void vehicleBlockBuffer_InitClass_callback_82606710(VehicleBlock* block, Entity*
 }
 
 // 0x826067C8
-void vehicleBlockBuffer_InitClass_callback_826067C8(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockBuffer_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     auto* const entry = static_cast<VehicleSpringEntry*>(InlineArray_Push(&lists->springs));
     if (!entry)
@@ -416,9 +416,9 @@ void vehicleBlockBuffer_InitClass_callback_826067C8(VehicleBlock* block, Vehicle
     entry->strength = 50000.0f;
     entry->compressionDamping = 5.5f;
     entry->relaxationDamping = 10.0f;
-    entry->unk40 = 1;
-    entry->unk44 = 1;
-    entry->unk48 = 1.5f;
+    entry->actsWhenShorter = 1;
+    entry->actsWhenLonger = 1;
+    entry->friction = 1.5f;
 }
 
 // 0x8261EDE8. The Xbox gives its own 1552 bytes.
@@ -440,17 +440,17 @@ void vehicleBlockSpring_InitClass(VehicleBlockTable* table)
     vehicleBlock_InitClass(table);
     table->getSize = vehicleBlockSpring_GetSize;
     table->init = vehicleBlockSpring_Init;
-    table->destroy = vehicleBlockBootInABox_callback<VehicleBlockSpring>;
+    table->destroy = vehicleBlock_DestroyAction<VehicleBlockSpring>;
     table->handleMessage = vehicleBlockSpring_HandleMessage;
-    table->attachToVehicle = vehicleBlockSpring_Slot5;
-    table->detachFromVehicle = vehicleBlockSpring_Slot6;
-    table->update = UsesStr_jumpPerturbation;
-    table->secondUpdate = vehicleBlockSpring_InitClass_callback_821B8500;
-    table->enterWorld = vehicleBlockSpring_Slot9;
-    table->leaveWorld = vehicleBlockSpring_Slot10;
-    table->fire = vehicleBlockSpring_Slot18;
-    table->stopFire = vehicleBlockSpring_Slot19;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->attachToVehicle = vehicleBlockSpring_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockSpring_DetachFromVehicle;
+    table->update = vehicleBlockSpring_Update;
+    table->secondUpdate = vehicleBlockSpring_SecondUpdate;
+    table->enterWorld = vehicleBlockSpring_EnterWorld;
+    table->leaveWorld = vehicleBlockSpring_LeaveWorld;
+    table->fire = vehicleBlockSpring_Fire;
+    table->stopFire = vehicleBlockSpring_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x8261EF20
@@ -499,7 +499,7 @@ int32_t vehicleBlockSpring_Init(Object* object, const ObjCreateParams* created)
     self->endPush = params->endPush;
     self->pushTime = params->pushTime;
     std::copy(std::begin(params->pushScales), std::end(params->pushScales), self->pushScales);
-    Common_util_8260FDC8(self, kEditedValue, 0);
+    vehicleBlock_SetModelValue(self, kEditedValue, 0);
     self->boxReach = std::max(self->boxReach, self->fullLength);
     return 1;
 }
@@ -539,7 +539,7 @@ void vehicleBlockSpring_HandleMessage(Object* object, void* message)
         Block_StopSound(self->vehicle, self, self->outSoundHandle);
         break;
     case kObjMsgBanjoVehicleBlockBeingEditedChange:
-        Common_util_8260FDC8(self, kEditedValue, static_cast<const VehicleMessageInt*>(message)->unk04 != 0);
+        vehicleBlock_SetModelValue(self, kEditedValue, static_cast<const VehicleMessageInt*>(message)->value != 0);
         break;
     default:
         break;
@@ -548,33 +548,33 @@ void vehicleBlockSpring_HandleMessage(Object* object, void* message)
 }
 
 // 0x8261F160
-int32_t vehicleBlockSpring_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockSpring_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x248207;
     auto* const self = Spring(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     ++vehicle->springCount;
-    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, MultiRef_callback_825F9878);
-    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, MultiRef_callback_825F9878);
-    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, MultiRef_callback_825F9878);
+    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x8261F230
-void vehicleBlockSpring_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpring_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Spring(block);
     --vehicle->springCount;
     Block_DropSound(vehicle, self, self->outSoundHandle);
     Block_DropSound(vehicle, self, self->hitSoundHandle);
     Block_DropSound(vehicle, self, self->backSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8226F938
-void UsesStr_jumpPerturbation(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSpring_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr uint32_t kJumpFlag = 0x2000000; // the vehicle's vehicleState
     constexpr float kEffectSeconds = 1.5f;
@@ -633,7 +633,7 @@ void UsesStr_jumpPerturbation(VehicleBlock* block, Entity* vehicle, float dt)
 
     if (vehicle->world->effectManager && self->model)
     {
-        if (EffectInstance* const locator = Common_util_82235610(&self->model->effects, "jumpPerturbation"))
+        if (EffectInstance* const locator = LocatorList_FindInstanceByName(&self->model->effects, "jumpPerturbation"))
         {
             if (!(vehicle->vehicleState & kJumpFlag))
             {
@@ -646,16 +646,16 @@ void UsesStr_jumpPerturbation(VehicleBlock* block, Entity* vehicle, float dt)
             }
             else
             {
-                locator->vf1(kEffectParam, 0);
+                locator->SetParameter(kEffectParam, 0);
                 self->perturbationTime += dt;
             }
         }
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x821B8500. Follows its action; facing down, what it hits has it push the vehicle up for a while.
-void vehicleBlockSpring_InitClass_callback_821B8500(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSpring_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Spring(block);
     HavokActionVehicleSpring* const action = self->action;
@@ -685,7 +685,7 @@ void vehicleBlockSpring_InitClass_callback_821B8500(VehicleBlock* block, Entity*
     default:
         break;
     }
-    Common_util_8222C388(self, static_cast<uint32_t>(self->padBone), Scale(self->direction, self->length));
+    vehicleBlock_MoveBone(self, static_cast<uint32_t>(self->padBone), Scale(self->direction, self->length));
 
     if (!self->hasHit && hit)
     {
@@ -693,7 +693,7 @@ void vehicleBlockSpring_InitClass_callback_821B8500(VehicleBlock* block, Entity*
         {
             HitBody(vehicle, hit, action->hitPoint, action->hitDirection, action->closingVelocity, action->hitShapeKey, kNoDamageType);
             if (self->hitRumble)
-                Common_util_825E93B8(vehicle, &self->hitRumble);
+                Vehicle_RumbleDriverPad(vehicle, &self->hitRumble);
         }
         self->hasHit = 1;
         Block_PlayAtBlock(vehicle, self, self->hitSoundHandle);
@@ -727,7 +727,7 @@ void vehicleBlockSpring_InitClass_callback_821B8500(VehicleBlock* block, Entity*
             const int32_t others =
                 std::min<int32_t>(vehicle->pushingSpringCount - 1, static_cast<int32_t>(std::size(self->pushScales)) - 1);
             const Vec4 force = Scale(self->pushDirection, push * self->pushScales[others] * self->centreForceShare);
-            Common_util_82256130(vehicle->rigidBody, dt, &force);
+            HavokRigidBody_ApplyForce(vehicle->rigidBody, dt, &force);
             if (self->buttonReleased)
             {
                 self->pushTimeLeft = 0.0f;
@@ -737,18 +737,18 @@ void vehicleBlockSpring_InitClass_callback_821B8500(VehicleBlock* block, Entity*
         }
     }
     action->hitEntity = nullptr;
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x8261F2C8. Puts its action on the vehicle's body, from its bone.
-void vehicleBlockSpring_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpring_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     constexpr float kNear = 0.01f;
     auto* const self = Spring(block);
     HavokActionVehicleSpring* const action = self->action;
     const Vec4& turn = kBlockTurns[self->turn];
     const SkeletonBone* const bone =
-        Common_util_82212020(reinterpret_cast<void**>(self->model), static_cast<uint32_t>(self->padBone));
+        ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(self->model), static_cast<uint32_t>(self->padBone));
     const Vec4 point =
         Add(self->localTransform.r[3], Quat_Rotate(turn, Vec4{bone->position[0], bone->position[1], bone->position[2], 0.0f}));
     self->vehicleDirection = Quat_Rotate(turn, Direction(self->direction));
@@ -770,7 +770,7 @@ void vehicleBlockSpring_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* w
         InlineArray_Remove(&physics->actionsToRemove, leaving);
     else
         hkpWorld_AddAction(t_threadContext.world, action);
-    Common_util_8238EB08(physics, action->phantom, 0);
+    WorldPhysics_AddPhantom(physics, action->phantom, 0);
 
     if (std::fabs(self->vehicleDirection.x) <= kNear && std::fabs(self->vehicleDirection.y + 1.0f) <= kNear &&
         std::fabs(self->vehicleDirection.z) <= kNear)
@@ -779,17 +779,17 @@ void vehicleBlockSpring_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* w
         ++vehicle->pushingSpringCount;
     if (self->countsInVehicle)
         ++vehicle->activeCounts[0];
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x8261F6B0
-void vehicleBlockSpring_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpring_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Spring(block);
     if (HavokActionVehicleSpring* const action = self->action)
     {
-        Common_util_8238EAB0(&world->physics, action);
-        Common_util_8238EB90(&world->physics, action->phantom, 1);
+        WorldPhysics_RemoveAction(&world->physics, action);
+        WorldPhysics_RemovePhantom(&world->physics, action->phantom, 1);
         // The Xbox writes before the array without the entry, or reads the null body's; neither comes up.
         if (action->entity)
         {
@@ -810,11 +810,11 @@ void vehicleBlockSpring_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* 
     if (self->countsInVehicle)
         --vehicle->activeCounts[0];
     self->facesDown = 0;
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x8261F7C8
-void vehicleBlockSpring_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockSpring_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Spring(block);
     if ((vehicle->vehicleFlags & kHitByEmp) || self->state != kSpringIn || vehicle->activeCounts[0] || self->stateTimeLeft > 0.0f)
@@ -826,7 +826,7 @@ void vehicleBlockSpring_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x8261F898
-void vehicleBlockSpring_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockSpring_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     Spring(block)->buttonReleased = 1;
 }

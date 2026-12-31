@@ -41,26 +41,26 @@ T* CaffAt(uint32_t address)
 }
 
 // The graph a render graph chunk's first word points at.
-const ModelAsset_10_54* GraphOf(const void* chunk)
+const RenderGraph* GraphOf(const void* chunk)
 {
-    return CaffAt<const ModelAsset_10_54>(*static_cast<const uint32_t*>(chunk));
+    return CaffAt<const RenderGraph>(*static_cast<const uint32_t*>(chunk));
 }
 
 // The graph's per-texture address slots.
-uint32_t* TextureSlots(const ModelAsset_10_54* graph)
+uint32_t* TextureSlots(const RenderGraph* graph)
 {
     return CaffAt<uint32_t>(graph->textures);
 }
 
 // The name the graph's "texturefile<index>" property gives, or null.
-const char* TextureFileName(const ModelAsset_10_54* graph, uint32_t index)
+const char* TextureFileName(const RenderGraph* graph, uint32_t index)
 {
     uint32_t name = 0;
     char key[32];
     String_Printf(key, sizeof(key), "texturefile%d", index);
     const RenderGraphProperty* property;
     if (RenderGraph_FindProperty(graph, key, 0, &property))
-        ModelRenderGraph_util(property, &name);
+        RenderGraphProperty_GetValueIfGiven(property, &name);
     return name ? CaffAt<const char>(name) : nullptr;
 }
 
@@ -71,23 +71,23 @@ void StoreTextureAddress(IoResult* result, void* slot)
         *static_cast<uint32_t*>(slot) = Caff_Address(result->buffer.load(std::memory_order_acquire));
 }
 
-const ModelAsset_10_54* GraphOfModel(ModelAsset* model)
+const RenderGraph* GraphOfModel(ModelAsset* model)
 {
     const auto* chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(model->parts));
     return GraphOf(chunks->chunks[kModelRenderGraphSlot]);
 }
 
-ModelAsset_10_60* EntriesOfModel(ModelAsset* model)
+ModelTextureBinding* EntriesOfModel(ModelAsset* model)
 {
-    return static_cast<ModelAsset_10_60*>(reinterpret_cast<ModelChunks*>(Caff_Pointer(model->parts))->renderGraph);
+    return static_cast<ModelTextureBinding*>(reinterpret_cast<ModelChunks*>(Caff_Pointer(model->parts))->renderGraph);
 }
 } // namespace
 
 // 0x822D7AE0. Drops each streamed texture's mip asset, marking the copies stale once it's gone.
-void World_util_helper_822D7AE0(ModelAsset* model)
+void ModelAsset_DropMips(ModelAsset* model)
 {
-    const ModelAsset_10_54* const graph = GraphOfModel(model);
-    ModelAsset_10_60* const entries = EntriesOfModel(model);
+    const RenderGraph* const graph = GraphOfModel(model);
+    ModelTextureBinding* const entries = EntriesOfModel(model);
     for (uint32_t i = 0; i < static_cast<uint32_t>(graph->textureCount); ++i)
     {
         StreamedTexture* const texture = entries[i].streamedTexture;
@@ -104,10 +104,10 @@ void World_util_helper_822D7AE0(ModelAsset* model)
 }
 
 // 0x822D7BA0. Gets each streamed texture's mip asset again and refreshes the copies from it and the top.
-void World_util_822D7BA0(ModelAsset* model)
+void ModelAsset_RestoreMips(ModelAsset* model)
 {
-    const ModelAsset_10_54* const graph = GraphOfModel(model);
-    ModelAsset_10_60* const entries = EntriesOfModel(model);
+    const RenderGraph* const graph = GraphOfModel(model);
+    ModelTextureBinding* const entries = EntriesOfModel(model);
     for (uint32_t i = 0; i < static_cast<uint32_t>(graph->textureCount); ++i)
     {
         StreamedTexture* const texture = entries[i].streamedTexture;
@@ -133,14 +133,14 @@ void World_util_822D7BA0(ModelAsset* model)
 // ModelRenderGraph_FinishTextures.
 void ModelRenderGraph_Bind(void* chunk, void** out, LoadAssetRequest* request)
 {
-    const ModelAsset_10_54* graph = GraphOf(chunk);
+    const RenderGraph* graph = GraphOf(chunk);
     RenderGraph_Init(nullptr, graph);
     if (!graph->textureCount)
     {
         *out = nullptr;
         return;
     }
-    auto* entries = static_cast<ModelAsset_10_60*>(Mem_AllocZeroed(sizeof(ModelAsset_10_60) * graph->textureCount));
+    auto* entries = static_cast<ModelTextureBinding*>(Mem_AllocZeroed(sizeof(ModelTextureBinding) * graph->textureCount));
     *out = entries;
     for (uint32_t i = 0; i < static_cast<uint32_t>(graph->textureCount); ++i)
     {
@@ -168,9 +168,9 @@ void ModelRenderGraph_Bind(void* chunk, void** out, LoadAssetRequest* request)
 
 // 0x822D8078. Fills the slots still empty once loaded: streamed textures with their record, "EnvMapShared" with
 // g_sharedEnvMap.
-void ModelRenderGraph_FinishTextures(void* chunk, ModelAsset_10_60* entries)
+void ModelRenderGraph_FinishTextures(void* chunk, ModelTextureBinding* entries)
 {
-    const ModelAsset_10_54* graph = GraphOf(chunk);
+    const RenderGraph* graph = GraphOf(chunk);
     for (uint32_t i = 0; i < static_cast<uint32_t>(graph->textureCount); ++i)
     {
         uint32_t* const slot = &TextureSlots(graph)[i];
@@ -193,9 +193,9 @@ void ModelRenderGraph_FinishTextures(void* chunk, ModelAsset_10_60* entries)
 
 // 0x822D8198. Lets go of each texture the graph bound: a streamed one is freed with its last user, unless its top
 // is loading. Then the graph's resources are released.
-void ModelAsset_ReleaseTextures(void* chunk, ModelAsset_10_60* entries)
+void ModelAsset_ReleaseTextures(void* chunk, ModelTextureBinding* entries)
 {
-    const ModelAsset_10_54* graph = GraphOf(chunk);
+    const RenderGraph* graph = GraphOf(chunk);
     for (uint32_t i = 0; i < static_cast<uint32_t>(graph->textureCount); ++i)
     {
         uint32_t* const slot = &TextureSlots(graph)[i];
@@ -241,12 +241,12 @@ void ModelAsset_ReleaseTextures(void* chunk, ModelAsset_10_60* entries)
         }
         *slot = 0;
     }
-    D3DResource_Release_wrapper_wrapper(graph);
+    ModelAsset_ReleaseResources(graph);
 }
 
 // 0x822D8FA0. A name ending in "mip" or "top" binds the streamed texture of the rest, made on first use; any
 // other is loaded as it is.
-void ModelTexture_BindByName(const char* name, uint32_t* slot, ModelAsset_10_60* entry, LoadAssetRequest* request)
+void ModelTexture_BindByName(const char* name, uint32_t* slot, ModelTextureBinding* entry, LoadAssetRequest* request)
 {
     ScopedRecursiveLock lock(&g_streamedTextureLock);
     char base[128];
@@ -284,7 +284,7 @@ void ModelTexture_BindByName(const char* name, uint32_t* slot, ModelAsset_10_60*
 
 // 0x822D90F0. Gives the slot the texture's record: for a mip texture a copy of the mip record, refreshed while
 // stale; for a top texture the copy that takes the top's levels, made once with no levels.
-void StreamedTexture_Bind(ModelAsset_10_60* entry, uint32_t* slot)
+void StreamedTexture_Bind(ModelTextureBinding* entry, uint32_t* slot)
 {
     ScopedRecursiveLock lock(&g_streamedTextureLock);
     if (!entry)
@@ -317,11 +317,11 @@ void StreamedTexture_Bind(ModelAsset_10_60* entry, uint32_t* slot)
 
 // 0x822D96B0. Wants or stops wanting the top levels of each of the model's streamed textures: wanting one loads
 // its top, and dropping one queues its top for release unless bit 6 or 7 holds it.
-void entityMindPlayer_util_822D96B0(ModelAsset* model, int32_t load)
+void ModelAsset_SetTopMipsWanted(ModelAsset* model, int32_t load)
 {
     ScopedRecursiveLock lock(&g_streamedTextureLock);
-    const ModelAsset_10_54* graph = GraphOfModel(model);
-    ModelAsset_10_60* entries = EntriesOfModel(model);
+    const RenderGraph* graph = GraphOfModel(model);
+    ModelTextureBinding* entries = EntriesOfModel(model);
     const uint8_t wantedBit = static_cast<uint8_t>((load & 1) << 4);
     for (int32_t i = 0; i < graph->textureCount; ++i)
     {
@@ -338,7 +338,7 @@ void entityMindPlayer_util_822D96B0(ModelAsset* model, int32_t load)
         else if (wanted && !load && !(flags & 0x40) && !(flags & 0x80))
         {
             texture->flags = static_cast<uint8_t>(flags & ~kStreamedTextureWanted);
-            StreamedTexture_LoadTop(texture);
+            StreamedTexture_QueueTopRelease(texture);
         }
         texture->flags = static_cast<uint8_t>((texture->flags & ~kStreamedTextureWanted) | wantedBit);
     }
@@ -414,9 +414,9 @@ void StreamedTexture_OnLoaded(StreamedTextureLoad* load, uint32_t status)
     }
     else if (texture->mipAsset && !status)
     {
-        const float height = static_cast<float>(GetU16_26(reinterpret_cast<const TextureRecord*>(texture->mipAsset)));
+        const float height = static_cast<float>(TextureRecord_GetHeight(reinterpret_cast<const TextureRecord*>(texture->mipAsset)));
         const float width =
-            static_cast<float>(GetU16_24(reinterpret_cast<const TextureRecord*>(load->texture->mipAsset)));
+            static_cast<float>(TextureRecord_GetWidth(reinterpret_cast<const TextureRecord*>(load->texture->mipAsset)));
         const float smaller = width - height >= 0.0f ? height : width;
         if (smaller <= 16.0f)
             load->texture->flags |= kStreamedTextureNoTop;
@@ -465,7 +465,7 @@ static StreamedTexture* NextCellTexture(WorldGridNode*& node, bool& second)
 
 // 0x822D9B98. Releases the cell a viewport left last time, or else moves the first viewport whose camera is
 // in a new cell there and loads that cell's textures; false when there was neither.
-bool World_Update_helper_822D9B98(WorldTextureStreaming* block)
+bool WorldTextureStreaming_UpdateCells(WorldTextureStreaming* block)
 {
     if (!block->grid.cells)
         return false;
@@ -483,7 +483,7 @@ bool World_Update_helper_822D9B98(WorldTextureStreaming* block)
             const uint8_t flags = texture->flags;
             texture->flags = static_cast<uint8_t>(flags & ~kStreamedTextureInCell);
             if (!(flags & kStreamedTextureNear))
-                StreamedTexture_LoadTop(texture);
+                StreamedTexture_QueueTopRelease(texture);
         }
         g_leftGridCell = nullptr;
         return true;
@@ -513,7 +513,7 @@ bool World_Update_helper_822D9B98(WorldTextureStreaming* block)
 
 // 0x822D86F0. Takes the textures of the left cell and both viewports' cells out of their cells, letting the ones no
 // camera is near go; then frees the cells and the node blocks.
-void Level_Destroy_helper_822D86F0(WorldGrid* grid)
+void WorldGrid_Free(WorldGrid* grid)
 {
     ScopedRecursiveLock gridLock(&grid->lock);
     ScopedRecursiveLock lock(&g_streamedTextureLock);
@@ -529,7 +529,7 @@ void Level_Destroy_helper_822D86F0(WorldGrid* grid)
             const uint8_t flags = texture->flags;
             texture->flags = static_cast<uint8_t>(flags & ~kStreamedTextureInCell);
             if (!(flags & kStreamedTextureNear))
-                StreamedTexture_LoadTop(texture);
+                StreamedTexture_QueueTopRelease(texture);
         }
     };
     leave(g_leftGridCell);
@@ -552,7 +552,7 @@ void Level_Destroy_helper_822D86F0(WorldGrid* grid)
 }
 
 // 0x822D8458
-void avatar_HandleMessage_callback_helper(WorldGrid* grid, const Vec4* min, const Vec4* max)
+void WorldGrid_Init(WorldGrid* grid, const Vec4* min, const Vec4* max)
 {
     constexpr float kMostCells = 20.0f;
     ScopedRecursiveLock lock(&grid->lock);
@@ -584,7 +584,7 @@ void avatar_HandleMessage_callback_helper(WorldGrid* grid, const Vec4* min, cons
 }
 
 // 0x822D8A50
-void avatar_shared_822D8A50(WorldGrid* grid, const StreamedTexture* texture, const Vec4& centre, float radius)
+void WorldGrid_AddTexture(WorldGrid* grid, const StreamedTexture* texture, const Vec4& centre, float radius)
 {
     constexpr int32_t kBlockNodes = 4096;
     constexpr uint16_t kNone = 0xFFFF;
@@ -654,7 +654,7 @@ void avatar_shared_822D8A50(WorldGrid* grid, const StreamedTexture* texture, con
 }
 
 // 0x822D91F8. Makes the grid over the world's scenery and lists the textures of its model and attachments there.
-uint32_t avatar_HandleMessage_callback(void* param)
+uint32_t WorldTextureStreaming_BuildGrid(void* param)
 {
     auto* const world = static_cast<GameWorld*>(param);
     WorldTextureStreaming* const block = &world->textureGrid;
@@ -666,18 +666,18 @@ uint32_t avatar_HandleMessage_callback(void* param)
     auto* const model = reinterpret_cast<ModelInstance*>(scenery->model);
     ++g_textureLoadsInFlight;
     ++g_texturePaintThreads;
-    const ModelAsset_10_54* const graph = GraphOfModel(model->asset);
-    const ModelAsset_10_60* const entries = EntriesOfModel(model->asset);
+    const RenderGraph* const graph = GraphOfModel(model->asset);
+    const ModelTextureBinding* const entries = EntriesOfModel(model->asset);
     Vec4 min{};
     Vec4 max{};
-    Common_util_822052E8(scenery, &min, &max);
-    avatar_HandleMessage_callback_helper(&block->grid, &min, &max);
+    Entity_GetScaledLocalBox(scenery, &min, &max);
+    WorldGrid_Init(&block->grid, &min, &max);
     if (!block->grid.cells)
     {
         --g_textureLoadsInFlight; // the Xbox leaves g_texturePaintThreads counting this thread
         return 0;
     }
-    avatar_HandleMessage_callback_helper_822DA9A0(model, block);
+    WorldTextureStreaming_AddAttachments(model, block);
     for (int32_t i = 0; i < graph->textureCount; ++i)
     {
         const StreamedTexture* const texture = entries[i].streamedTexture;
@@ -686,9 +686,9 @@ uint32_t avatar_HandleMessage_callback(void* param)
         const Matrix44 frame = scenery->transform;
         Vec4 centre{};
         float radius = 0.0f;
-        avatar_shared_822DA4C0(model->renderGraph->graph, i, static_cast<float>(texture->mipAsset->levelCount), &frame, &centre,
+        RenderGraph_GetTextureLoadSphere(model->renderGraph->graph, i, static_cast<float>(texture->mipAsset->levelCount), &frame, &centre,
                                &radius);
-        avatar_shared_822D8A50(&block->grid, texture, centre, radius);
+        WorldGrid_AddTexture(&block->grid, texture, centre, radius);
     }
     --g_textureLoadsInFlight;
     --g_texturePaintThreads;
@@ -696,28 +696,28 @@ uint32_t avatar_HandleMessage_callback(void* param)
 }
 
 // 0x822D9400
-void avatar_HandleMessage_helper_822D9400(Entity* entity)
+void Entity_RegisterStreamedTextures(Entity* entity)
 {
     constexpr float kFlat = 1e-5f;
     constexpr uint32_t kProcessor = 2;
     auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
     if (!model)
         return;
-    const ModelAsset_10_54* const graph = GraphOfModel(model->asset);
-    const ModelAsset_10_60* const entries = EntriesOfModel(model->asset);
+    const RenderGraph* const graph = GraphOfModel(model->asset);
+    const ModelTextureBinding* const entries = EntriesOfModel(model->asset);
     GameWorld* const world = entity->world;
     if (world->background == entity)
     {
         Vec4 min{};
         Vec4 max{};
-        Common_util_822052E8(entity, &min, &max);
+        Entity_GetScaledLocalBox(entity, &min, &max);
         const auto apart = [](float low, float high) { return low < high - kFlat || low > high + kFlat; };
         if (apart(min.x, max.x) && apart(min.y, max.y) && apart(min.z, max.z))
         {
             // The thread reads the mips of every texture, so those still loading are waited for first, unlike on the
             // Xbox. The Xbox gives it a 0x4000-byte stack.
             World_PrepareForLoad();
-            if (void* const thread = platform::CreateGameThread(avatar_HandleMessage_callback, world, nullptr))
+            if (void* const thread = platform::CreateGameThread(WorldTextureStreaming_BuildGrid, world, nullptr))
             {
                 platform::SetThreadPriority(thread, platform::kGamePriority);
                 platform::SetThreadProcessor(thread, kProcessor);
@@ -728,7 +728,7 @@ void avatar_HandleMessage_helper_822D9400(Entity* entity)
         }
     }
     ScopedRecursiveLock lock(&g_streamedTextureLock);
-    avatar_HandleMessage_helper_822DA310(model);
+    ModelAttachments_AddTextureUsers(model);
     for (int32_t i = 0; i < graph->textureCount; ++i)
     {
         StreamedTexture* const texture = entries[i].streamedTexture;
@@ -741,7 +741,7 @@ void avatar_HandleMessage_helper_822D9400(Entity* entity)
 }
 
 // 0x822D9590
-void avatar_HandleMessage_helper_822D9590(Entity* entity, WorldTextureStreaming* block)
+void Entity_UnregisterStreamedTextures(Entity* entity, WorldTextureStreaming* block)
 {
     while (g_texturePaintThreads.load())
         LoadingScreen_KeepAlive();
@@ -751,9 +751,9 @@ void avatar_HandleMessage_helper_822D9590(Entity* entity, WorldTextureStreaming*
     auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
     if (!model)
         return;
-    const ModelAsset_10_54* const graph = GraphOfModel(model->asset);
-    const ModelAsset_10_60* const entries = EntriesOfModel(model->asset);
-    avatar_HandleMessage_helper_822DA3D8(model);
+    const RenderGraph* const graph = GraphOfModel(model->asset);
+    const ModelTextureBinding* const entries = EntriesOfModel(model->asset);
+    ModelAttachments_RemoveTextureUsers(model);
     for (int32_t i = 0; i < graph->textureCount; ++i)
     {
         StreamedTexture* const texture = entries[i].streamedTexture;
@@ -764,7 +764,7 @@ void avatar_HandleMessage_helper_822D9590(Entity* entity, WorldTextureStreaming*
         {
             if (user->entity == entity)
             {
-                InlineArray_Remove_822ED9F0(&texture->entityUsers, user);
+                InlineArray_RemoveUnordered(&texture->entityUsers, user);
                 break;
             }
         }
@@ -773,7 +773,7 @@ void avatar_HandleMessage_helper_822D9590(Entity* entity, WorldTextureStreaming*
 
 // 0x822D9E38. Steps the cursor through the streamed textures, about 150 users' worth a call: a texture a
 // camera is near enough to gets its top levels, and one it has left behind lets them go.
-void World_Update_helper_822D9E38()
+void StreamedTextures_UpdateByDistance()
 {
     if (g_streamedTextures.empty())
         return;
@@ -794,7 +794,7 @@ void World_Update_helper_822D9E38()
             if (users >= 150 && g_streamedTextureCursor != start)
                 return;
             const float level =
-                World_Update_helper_822DA7F0(texture, g_viewportEyes, static_cast<float>(texture->mipAsset->levelCount));
+                StreamedTexture_GetWantedLevels(texture, g_viewportEyes, static_cast<float>(texture->mipAsset->levelCount));
             const float levels = static_cast<float>(texture->mipAsset->levelCount);
             // The Xbox rounds to nearest with fctid, after adding just under a half.
             if (static_cast<float>(std::llrint(level + 0.49999999)) >= levels ||
@@ -808,7 +808,7 @@ void World_Update_helper_822D9E38()
                 const uint8_t flags = texture->flags;
                 texture->flags = static_cast<uint8_t>(flags & ~kStreamedTextureNear);
                 if (!(flags & kStreamedTextureInCell))
-                    StreamedTexture_LoadTop(texture);
+                    StreamedTexture_QueueTopRelease(texture);
             }
         }
         if (++g_streamedTextureCursor == g_streamedTextures.end())
@@ -817,7 +817,7 @@ void World_Update_helper_822D9E38()
 }
 
 // 0x822DA088. Takes a block for the texture, keys it by id and names its top "<base>top".
-void StreamedTexture_Create(uint32_t id, const char* base, ModelAsset_10_60* entry)
+void StreamedTexture_Create(uint32_t id, const char* base, ModelTextureBinding* entry)
 {
     g_hasTextureCursor = 0;
     BlockPool* const pool = g_streamedTexturePool;
@@ -827,7 +827,7 @@ void StreamedTexture_Create(uint32_t id, const char* base, ModelAsset_10_60* ent
     g_streamedTextures.insert({id, texture});
     entry->streamedTexture = texture;
     InlineArray_Init(&texture->entityUsers, sizeof(StreamedTextureUser), 1, 0); // 8 bytes on the Xbox
-    InlineArray_Init(&texture->attachmentUsers, sizeof(StreamedTexture_34), 1, 0); // 8 bytes on the Xbox
+    InlineArray_Init(&texture->attachmentUsers, sizeof(StreamedTextureAttachmentUser), 1, 0); // 8 bytes on the Xbox
     texture->nameId = id;
     texture->topAsset = nullptr;
     texture->userCount = 1;
@@ -870,7 +870,7 @@ StreamedTexture* StreamedTextures_Find(uint32_t id)
 }
 
 // 0x822112A0. The mip levels a texel scale wants at a distance, for a viewport's Camera_LodScaleSquared.
-float World_Update_helper_822112A0(float scale, float distance, float texelScale)
+float StreamedTexture_LevelsAtDistance(float scale, float distance, float texelScale)
 {
     float squared = distance * distance;
     if (!(squared >= 1e-5f))
@@ -880,7 +880,7 @@ float World_Update_helper_822112A0(float scale, float distance, float texelScale
 
 // 0x82211308. Releases every streamed texture's loaded top, clearing its near and in-cell bits, and forgets the
 // viewports' grid cells.
-void World_util_82211308()
+void StreamedTextures_ReleaseTops()
 {
     ScopedRecursiveLock lock(&g_streamedTextureLock);
     for (const auto& entry : g_streamedTextures)
@@ -902,7 +902,7 @@ void World_util_82211308()
 }
 
 // 0x822DA310
-void avatar_HandleMessage_helper_822DA310(ModelInstance* model)
+void ModelAttachments_AddTextureUsers(ModelInstance* model)
 {
     for (int32_t a = 0; a < model->attachmentCount; ++a)
     {
@@ -910,23 +910,23 @@ void avatar_HandleMessage_helper_822DA310(ModelInstance* model)
         ModelInstance* const part = attachment->instance;
         if (!part)
             continue;
-        const ModelAsset_10_54* const graph = GraphOfModel(part->asset);
-        const ModelAsset_10_60* const entries = EntriesOfModel(part->asset);
+        const RenderGraph* const graph = GraphOfModel(part->asset);
+        const ModelTextureBinding* const entries = EntriesOfModel(part->asset);
         for (int32_t i = 0; i < graph->textureCount; ++i)
         {
             StreamedTexture* const texture = entries[i].streamedTexture;
             if (!entries[i].isTop || !texture)
                 continue;
-            auto* const user = static_cast<StreamedTexture_34*>(InlineArray_Push(&texture->attachmentUsers));
+            auto* const user = static_cast<StreamedTextureAttachmentUser*>(InlineArray_Push(&texture->attachmentUsers));
             user->attachment = attachment;
             user->textureIndex = static_cast<uint16_t>(i);
         }
-        avatar_HandleMessage_helper_822DA310(part);
+        ModelAttachments_AddTextureUsers(part);
     }
 }
 
 // 0x822DA3D8
-void avatar_HandleMessage_helper_822DA3D8(ModelInstance* model)
+void ModelAttachments_RemoveTextureUsers(ModelInstance* model)
 {
     for (int32_t a = 0; a < model->attachmentCount; ++a)
     {
@@ -934,15 +934,15 @@ void avatar_HandleMessage_helper_822DA3D8(ModelInstance* model)
         ModelInstance* const part = attachment->instance;
         if (!part)
             continue;
-        const ModelAsset_10_54* const graph = GraphOfModel(part->asset);
-        const ModelAsset_10_60* const entries = EntriesOfModel(part->asset);
+        const RenderGraph* const graph = GraphOfModel(part->asset);
+        const ModelTextureBinding* const entries = EntriesOfModel(part->asset);
         for (int32_t i = 0; i < graph->textureCount; ++i)
         {
             StreamedTexture* const texture = entries[i].streamedTexture;
             if (!entries[i].isTop || !texture)
                 continue;
-            for (auto* user = InlineArray_Begin<StreamedTexture_34>(texture->attachmentUsers);
-                 user < InlineArray_End<StreamedTexture_34>(texture->attachmentUsers); ++user)
+            for (auto* user = InlineArray_Begin<StreamedTextureAttachmentUser>(texture->attachmentUsers);
+                 user < InlineArray_End<StreamedTextureAttachmentUser>(texture->attachmentUsers); ++user)
             {
                 if (user->attachment == attachment)
                 {
@@ -951,15 +951,15 @@ void avatar_HandleMessage_helper_822DA3D8(ModelInstance* model)
                 }
             }
         }
-        avatar_HandleMessage_helper_822DA3D8(part);
+        ModelAttachments_RemoveTextureUsers(part);
     }
 }
 
 // 0x822DA4C0
-void avatar_shared_822DA4C0(const ModelAsset_10_54* graph, int32_t index, float levels, const Matrix44* world,
+void RenderGraph_GetTextureLoadSphere(const RenderGraph* graph, int32_t index, float levels, const Matrix44* world,
                             Vec4* centre, float* radius)
 {
-    const ModelAsset_10_54_148* const bounds = avatar_util_82211440(graph, index);
+    const ModelTextureBounds* const bounds = RenderGraph_GetTextureBounds(graph, index);
     const Matrix44& m = *world;
     const float x = bounds->centre[0];
     const float y = bounds->centre[1];
@@ -978,13 +978,13 @@ void avatar_shared_822DA4C0(const ModelAsset_10_54* graph, int32_t index, float 
     {
         if (g_viewportCameras[viewport])
             farthest =
-                std::max(farthest, avatar_shared_helper_82BC37F0(g_viewportLodScales[viewport], levels, bounds->texelScale));
+                std::max(farthest, Texture_GetDistanceForMips(g_viewportLodScales[viewport], levels, bounds->texelScale));
     }
     *radius = farthest + bounds->radius;
 }
 
 // 0x822DA9A0
-void avatar_HandleMessage_callback_helper_822DA9A0(ModelInstance* model, WorldTextureStreaming* block)
+void WorldTextureStreaming_AddAttachments(ModelInstance* model, WorldTextureStreaming* block)
 {
     constexpr uint32_t kPlaced = 0x80000000; // placed at levelCount alone, so it can't go in the grid
     for (int32_t a = 0; a < model->attachmentCount; ++a)
@@ -993,8 +993,8 @@ void avatar_HandleMessage_callback_helper_822DA9A0(ModelInstance* model, WorldTe
         ModelInstance* const part = attachment->instance;
         if (!part)
             continue;
-        const ModelAsset_10_54* const graph = GraphOfModel(part->asset);
-        const ModelAsset_10_60* const entries = EntriesOfModel(part->asset);
+        const RenderGraph* const graph = GraphOfModel(part->asset);
+        const ModelTextureBinding* const entries = EntriesOfModel(part->asset);
         for (int32_t i = 0; i < graph->textureCount; ++i)
         {
             StreamedTexture* const texture = entries[i].streamedTexture;
@@ -1003,7 +1003,7 @@ void avatar_HandleMessage_callback_helper_822DA9A0(ModelInstance* model, WorldTe
             if (attachment->flags & kPlaced)
             {
                 ScopedRecursiveLock lock(&g_streamedTextureLock);
-                auto* const user = static_cast<StreamedTexture_34*>(InlineArray_Push(&texture->attachmentUsers));
+                auto* const user = static_cast<StreamedTextureAttachmentUser*>(InlineArray_Push(&texture->attachmentUsers));
                 user->attachment = attachment;
                 user->textureIndex = static_cast<uint16_t>(i);
                 continue;
@@ -1013,21 +1013,21 @@ void avatar_HandleMessage_callback_helper_822DA9A0(ModelInstance* model, WorldTe
                 const Matrix44 frame = attachment->firstFrame[j];
                 Vec4 centre{};
                 float radius = 0.0f;
-                avatar_shared_822DA4C0(part->renderGraph->graph, i, static_cast<float>(texture->mipAsset->levelCount), &frame,
+                RenderGraph_GetTextureLoadSphere(part->renderGraph->graph, i, static_cast<float>(texture->mipAsset->levelCount), &frame,
                                        &centre, &radius);
-                avatar_shared_822D8A50(&block->grid, texture, centre, radius);
+                WorldGrid_AddTexture(&block->grid, texture, centre, radius);
             }
         }
-        avatar_HandleMessage_callback_helper_822DA9A0(part, block);
+        WorldTextureStreaming_AddAttachments(part, block);
     }
 }
 
 // 0x822DA610. The mip levels the model's texture at index wants: the most any viewport's camera asks for, from
 // its distance to the texture's sphere placed by world; 999999 when a camera is in a sphere.
-float World_Update_helper_822DA610(ModelInstance* model, uint32_t index, const Matrix44* world, const Vec4* cameras)
+float ModelInstance_GetWantedTextureLevels(ModelInstance* model, uint32_t index, const Matrix44* world, const Vec4* cameras)
 {
     const auto* const bounds =
-        reinterpret_cast<const ModelAsset_10_54_148*>(Caff_Pointer(model->renderGraph->graph->textureBounds)) + index;
+        reinterpret_cast<const ModelTextureBounds*>(Caff_Pointer(model->renderGraph->graph->textureBounds)) + index;
     const Matrix44& m = *world;
     const float x = bounds->centre[0];
     const float y = bounds->centre[1];
@@ -1050,13 +1050,13 @@ float World_Update_helper_822DA610(ModelInstance* model, uint32_t index, const M
         if (gap <= 1e-5f)
             return 999999.0f;
         if (g_viewportCameras[viewport])
-            best = std::max(best, World_Update_helper_822112A0(g_viewportLodScales[viewport], gap, bounds->texelScale));
+            best = std::max(best, StreamedTexture_LevelsAtDistance(g_viewportLodScales[viewport], gap, bounds->texelScale));
     }
     return best;
 }
 
 // 0x822DA7F0. The most mip levels the texture's users want, stopping once that passes levels.
-float World_Update_helper_822DA7F0(StreamedTexture* texture, const Vec4* cameras, float levels)
+float StreamedTexture_GetWantedLevels(StreamedTexture* texture, const Vec4* cameras, float levels)
 {
     float best = 0.0f;
     for (auto* user = InlineArray_Begin<StreamedTextureUser>(texture->entityUsers);
@@ -1064,12 +1064,12 @@ float World_Update_helper_822DA7F0(StreamedTexture* texture, const Vec4* cameras
     {
         const Matrix44 world = user->entity->transform;
         auto* const model = reinterpret_cast<ModelInstance*>(user->entity->model);
-        best = std::max(best, World_Update_helper_822DA610(model, user->textureIndex, &world, cameras));
+        best = std::max(best, ModelInstance_GetWantedTextureLevels(model, user->textureIndex, &world, cameras));
         if (best > levels)
             return best;
     }
-    for (auto* entry = InlineArray_Begin<StreamedTexture_34>(texture->attachmentUsers);
-         entry < InlineArray_End<StreamedTexture_34>(texture->attachmentUsers); ++entry)
+    for (auto* entry = InlineArray_Begin<StreamedTextureAttachmentUser>(texture->attachmentUsers);
+         entry < InlineArray_End<StreamedTextureAttachmentUser>(texture->attachmentUsers); ++entry)
     {
         const ModelInstanceAttachment* const attachment = entry->attachment;
         ModelInstance* const model = attachment->instance;
@@ -1085,7 +1085,7 @@ float World_Update_helper_822DA7F0(StreamedTexture* texture, const Vec4* cameras
             {
                 world = attachment->firstFrame[i];
             }
-            best = std::max(best, World_Update_helper_822DA610(model, entry->textureIndex, &world, cameras));
+            best = std::max(best, ModelInstance_GetWantedTextureLevels(model, entry->textureIndex, &world, cameras));
             if (best > levels)
                 return best;
         }
@@ -1106,7 +1106,7 @@ void StreamedTexture_ComputeDataSize(const StreamedTexture* texture, uint32_t* s
                            nullptr);
         break;
     case 2:
-        TextureResource_util_827E2D78(record->width, record->levelCount, 0, record->format, 1, 0, 0, nullptr, size,
+        XGSetCubeTextureHeader(record->width, record->levelCount, 0, record->format, 1, 0, 0, nullptr, size,
                                       nullptr);
         break;
     case 4:
@@ -1126,7 +1126,7 @@ void StreamedTexture_ComputeDataSize(const StreamedTexture* texture, uint32_t* s
         break;
     }
     case 5:
-        XGSetTextureHeaderInternal_wrapper(record->width, record->height, record->frameCount, record->levelCount, 0,
+        XGSetArrayTextureHeader(record->width, record->height, record->frameCount, record->levelCount, 0,
                                            record->format, 0, 0, 0, 0, nullptr, size, nullptr);
         break;
     default:
@@ -1312,7 +1312,7 @@ uint32_t Texture_SampleDxt5Color(const uint8_t* blocks, int32_t width, int32_t x
 }
 
 // 0x822DBF98. Texture_SampleDxt5Color on row 0.
-uint32_t Common_util_helper_822DBF98(const uint8_t* blocks, int32_t width, int32_t x)
+uint32_t Texture_SampleDxt5FirstRow(const uint8_t* blocks, int32_t width, int32_t x)
 {
     return DecodeDxtColor(DxtBlock(blocks, width, x, 0, 16) + 8, x, 0);
 }

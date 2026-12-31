@@ -114,7 +114,7 @@ Entity* PlayerAvatar(const Profile* player)
 }
 
 // The first type 1 record, or null at a type 0 record that ends the list.
-const ChallengeGameRecord* FindType1(const ChallengeGameRecord* record)
+const ChallengeGameRecord* FindChallengeRecord(const ChallengeGameRecord* record)
 {
     for (; record; record = reinterpret_cast<const ChallengeGameRecord*>(
                        reinterpret_cast<const uint8_t*>(record) + record->size))
@@ -163,8 +163,8 @@ void LookUpText(const char16_t* text, char16_t* out)
 
 void LocalizeText(void* element, char16_t* text)
 {
-    LookUpText(Common_util_82A257D0(element), text);
-    Common_util_82A25780(element, text);
+    LookUpText(XuiTextElement_GetText(element), text);
+    XuiTextElement_SetText(element, text);
 }
 
 void LocalizeControl(void* control, char16_t* text)
@@ -216,12 +216,12 @@ ChallengeStartDisplay::ChallengeStartDisplay() : UIScene(57)
     }
     const WorldLevel* const level = g_uiWorld->level;
     gameAsset = level->gameId;
-    higherIsBetter = level->gameRecords ? FindType1(level->gameRecords)->rankMode : 0;
+    higherIsBetter = level->gameRecords ? FindChallengeRecord(level->gameRecords)->rankMode : 0;
     if (!CanUseReplays())
         return;
     ReplayAlbum_FindSaved(ReplayAlbum_Get());
     if (albumEntry < AlbumCount())
-        ReplayAlbum_Get()->vf2(static_cast<uint32_t>(albumEntry), ChallengeStartDisplay_c_OnReplayInfoLoaded, this);
+        ReplayAlbum_Get()->LoadEntryAsync(static_cast<uint32_t>(albumEntry), ChallengeStartDisplay_c_OnReplayInfoLoaded, this);
 }
 
 // 0x825AC328 is ChallengeStartDisplay's deleting dtor: the body below, then Mem_Free.
@@ -304,24 +304,24 @@ int32_t ChallengeStartDisplay::OnInit(const void*)
 }
 
 // 0x825AC718. Retires the preview and clears the dynamic texture's drawing.
-void ChallengeStartDisplay::vf5()
+void ChallengeStartDisplay::OnDestroy()
 {
     BlueprintPreview* const preview = this->preview;
     if (!preview)
         return;
     RetirePreview(preview);
     this->preview = nullptr;
-    if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(previewTexture))
+    if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(previewTexture))
     {
         texture->draw = nullptr;
         texture->drawData = nullptr;
-        Common_util_823B1100(texture);
+        XuiClassDynamicTexture_Clear(texture);
     }
 }
 
 // 0x825AC780. Runs the objectives' transition wait and the ends of its dialogs, then takes the album's answer and
 // asks about the next entry; past the last, the best replay of the game is offered.
-void ChallengeStartDisplay::vf6(float frameTime)
+void ChallengeStartDisplay::Update(float frameTime)
 {
     if (!records)
         return;
@@ -332,8 +332,8 @@ void ChallengeStartDisplay::vf6(float frameTime)
         if (Game_IsLoading() && !sawLoading)
         {
             if (!g_isOnline)
-                Common_util_825424C8(world, nullptr, nullptr);
-            WorldHook4_util_824FCA88(world->level);
+                World_RemoveLocalVehicles(world, nullptr, nullptr);
+            LevelGame_InitialiseObjects(world->level);
             if (--g_transitionHolds == 0)
                 Transitions_RestoreAfterHold();
             sawLoading = 1;
@@ -341,17 +341,17 @@ void ChallengeStartDisplay::vf6(float frameTime)
         else if (Transitions_IsIdle())
         {
             // The Xbox doesn't check the type 1 record was found.
-            const ChallengeGameRecord* const record = FindType1(records);
+            const ChallengeGameRecord* const record = FindChallengeRecord(records);
             if (record->objectivesDialogId)
             {
-                objectivesDialog = Common_util_823F0890(world->level->dialogQueue, &record->objectivesDialogId, nullptr, ScenePlayer(this), "",
+                objectivesDialog = Dialog_QueueAsset(world->level->dialogQueue, &record->objectivesDialogId, nullptr, ScenePlayer(this), "",
                                               1, nullptr, 0, nullptr, 0, 0, 0, 0);
             }
             else
             {
-                Class82159A48_util_825AE158(this);
+                ChallengeStartDisplay_c_StartIntroUnlessSeen(this);
                 if (previewCoverCount)
-                    UsesStr_replay(this, 0);
+                    ChallengeStartDisplay_c_SetPreviewCovered(this, 0);
             }
             awaitsTransition = 0;
             sawLoading = 0;
@@ -362,20 +362,20 @@ void ChallengeStartDisplay::vf6(float frameTime)
     if (objectivesDialog != kNoDialog && DialogOver(objectivesDialog))
     {
         if (previewCoverCount)
-            UsesStr_replay(this, 0);
+            ChallengeStartDisplay_c_SetPreviewCovered(this, 0);
         inputDelay = kTimerExpired;
         objectivesDialog = kNoDialog;
-        if (const int32_t flag = entityStrategyNPC_util_823E94A0(records))
+        if (const int32_t flag = WorldChallenges_FindSkipIntroFlag(records))
             Player_SetFlag(first, 0, static_cast<uint32_t>(flag), true);
-        Class82159A48_util_825AE158(this);
+        ChallengeStartDisplay_c_StartIntroUnlessSeen(this);
     }
     if (vehicleDialog != kNoDialog && DialogOver(vehicleDialog))
     {
         if (previewCoverCount)
-            UsesStr_replay(this, 0);
+            ChallengeStartDisplay_c_SetPreviewCovered(this, 0);
         inputDelay = kTimerExpired;
         vehicleDialog = kNoDialog;
-        const int32_t flag = Class82159A48_util(records);
+        const int32_t flag = WorldChallenges_FindVehicleDialogFlag(records);
         if (!flag || !HasFlag(first, flag))
         {
             if (flag)
@@ -387,9 +387,9 @@ void ChallengeStartDisplay::vf6(float frameTime)
     {
         inputDelay = kTimerExpired;
         startDialog = kNoDialog;
-        Class82159A48_util_825ADFC8(this, g_demoFlag[0]);
+        ChallengeStartDisplay_c_ShowObjectives(this, g_demoFlag[0]);
         if (previewCoverCount)
-            UsesStr_replay(this, 0);
+            ChallengeStartDisplay_c_SetPreviewCovered(this, 0);
     }
 
     if (!replayInfoLoaded.load(std::memory_order_acquire))
@@ -413,7 +413,7 @@ void ChallengeStartDisplay::vf6(float frameTime)
         return;
     if (albumEntry < AlbumCount())
     {
-        ReplayAlbum_Get()->vf2(static_cast<uint32_t>(albumEntry), ChallengeStartDisplay_c_OnReplayInfoLoaded, this);
+        ReplayAlbum_Get()->LoadEntryAsync(static_cast<uint32_t>(albumEntry), ChallengeStartDisplay_c_OnReplayInfoLoaded, this);
         return;
     }
     albumSearched = 1;
@@ -421,17 +421,17 @@ void ChallengeStartDisplay::vf6(float frameTime)
     {
         IngameView_HideButtonMenu(first, kAllButtonMenus, 1);
         IngameView_ShowButtonMenu(first, 4);
-        Class82159A48_util_825527F8(ScenePlayer(this), "select", "quitchallenge", "", "replay", "", "", "", "", "",
+        FullButtonMenu_SetAllLabels(ScenePlayer(this), "select", "quitchallenge", "", "replay", "", "", "", "", "",
                                     "");
     }
 }
 
-int32_t ChallengeStartDisplay::vf13(void* source, int32_t unk, uint8_t user)
+int32_t ChallengeStartDisplay::OnPressing(void* source, int32_t unk, uint8_t user)
 {
-    return ChallengeStartDisplay_c_OnNotify7(this, source, unk, user);
+    return ChallengeStartDisplay_c_OnPressing(this, source, unk, user);
 }
 
-void* ChallengeStartDisplay::vf16(void* target, void* from)
+void* ChallengeStartDisplay::OnNavigate(void* target, void* from)
 {
     return ChallengeStartDisplay_c_FilterNavigation(this, target, from);
 }
@@ -450,13 +450,13 @@ void ChallengeStartDisplay_c_LocalizeTexts(ChallengeStartDisplay* display)
 }
 
 // 0x825AE760. The album may answer from another thread.
-void ChallengeStartDisplay_c_OnReplayInfoLoaded(void* display, ReplayAlbum_FB8B8_04* info)
+void ChallengeStartDisplay_c_OnReplayInfoLoaded(void* display, ReplayAlbumEntryInfo* info)
 {
     ScopedRecursiveLock lock(&g_challengeStartLock);
     ChallengeStartDisplay* const current = g_challengeStartDisplay;
     if (display != current)
         return;
-    std::memcpy(&current->replayInfo, info, sizeof(ReplayAlbum_FB8B8_04));
+    std::memcpy(&current->replayInfo, info, sizeof(ReplayAlbumEntryInfo));
     current->replayInfoLoaded.store(1, std::memory_order_release);
 }
 
@@ -488,12 +488,12 @@ void ChallengeStartDisplay_c_SetSelectedVehicle(ChallengeStartDisplay* display, 
         if (updatesAvatar)
         {
             if (Entity* const avatar = PlayerAvatar(ScenePlayer(display)))
-                LevelElement4_util(avatar, nullptr, &display->vehicle);
+                Entity_SetVehicleBlueprints(avatar, nullptr, &display->vehicle);
             goto covered;
         }
     }
     if (endsCover && display->previewCoverCount)
-        UsesStr_replay(display, 0);
+        ChallengeStartDisplay_c_SetPreviewCovered(display, 0);
 covered:
     if (!display->previewCoverCount)
     {
@@ -505,13 +505,13 @@ covered:
             display->preview = nullptr;
         }
         display->preview = MakePreview(display);
-        DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
+        XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
         texture->cullMode = 2;
-        texture->draw = entityMindPlayer_callback;
+        texture->draw = BlueprintPreview_DrawTexture;
         texture->drawData = display->preview;
     }
     VehicleBlueprint_GetNameOrCreateNew(&display->vehicle, name, 2048, ScenePlayer(display));
-    Common_util_82A25780(display->vehicleNameText, name);
+    XuiTextElement_SetText(display->vehicleNameText, name);
     if (display->step == kStepChooseVehicle || display->step == kStepCreateVehicle)
         ChallengeStartDisplay_c_SetStep(display, kStepStart);
 }
@@ -538,10 +538,10 @@ void ChallengeStartDisplay_c_SetChallenge(ChallengeStartDisplay* display, const 
     char key[256] = {};
     Profile* const player = ScenePlayer(display);
     Profile* const first = g_session.players[0];
-    const ChallengeGameRecord* const record = FindType1(display->records);
+    const ChallengeGameRecord* const record = FindChallengeRecord(display->records);
     String_Printf(key, sizeof(key), "%ssummary", record->nameKey);
     GameText_GetChallenge(key, text, kTextSize, 1);
-    Common_util_82A25780(display->objectivesSummaryText, text);
+    XuiTextElement_SetText(display->objectivesSummaryText, text);
 
     auto showBest = [display](int32_t show) {
         XuiElementSetShow(display->bestTimeText, show);
@@ -556,32 +556,32 @@ void ChallengeStartDisplay_c_SetChallenge(ChallengeStartDisplay* display, const 
     {
         if (const CurrentLiveChallenge* const game = Multiplayer_Get())
         {
-            Common_util_82A25780(display->worldTitleText, game->worldName.c_str());
-            Common_util_82A25780(display->gameTitleText, game->gameName.c_str());
+            XuiTextElement_SetText(display->worldTitleText, game->worldName.c_str());
+            XuiTextElement_SetText(display->gameTitleText, game->gameName.c_str());
         }
-        const uint32_t state = Class82159308_util_824B2008();
+        const uint32_t state = Multiplayer_GetVehicleType();
         const char* const type = state == 0 ? g_liveGameTypes.vehicleTypeZeroKey : state == 1 ? g_liveGameTypes.vehicleTypeOneKey : "";
         GameText_GetChallenge(type, text, kTextSize, 1);
-        Common_util_82A25780(display->styleTitleText, text);
+        XuiTextElement_SetText(display->styleTitleText, text);
         showBest(0);
         if (g_session.hasFirstPlayer && player)
         {
             IngameView_ShowButtonMenu(player, CameraSystem_IsSplitScreen() ? 2 : 128);
-            Class82159A48_util_825527F8(player, "select", "", "", "", "", "", "", "", "", "");
+            FullButtonMenu_SetAllLabels(player, "select", "", "", "", "", "", "", "", "", "");
             ChallengeStartDisplay_c_SetStep(display, kStepChooseVehicle);
             IngameView_ShowButtonMenu(player, CameraSystem_IsSplitScreen() ? 2 : 128);
             FullButtonMenu_ClearAllTexts(player);
-            Common_util_82552510(player, "select");
+            FullButtonMenu_SetALabel(player, "select");
         }
         return;
     }
 
     GameText_GetChallenge(record->worldNameKey, text, kTextSize, 1);
-    Common_util_82A25780(display->worldTitleText, text);
+    XuiTextElement_SetText(display->worldTitleText, text);
     GameText_GetChallenge(record->nameKey, text, kTextSize, 1);
-    Common_util_82A25780(display->gameTitleText, text);
+    XuiTextElement_SetText(display->gameTitleText, text);
     GameText_GetChallenge(record->styleKey, text, kTextSize, 1);
-    Common_util_82A25780(display->styleTitleText, text);
+    XuiTextElement_SetText(display->styleTitleText, text);
     if (record->awardsBingoCard || record->hidesBestScore)
     {
         showBest(0);
@@ -590,20 +590,20 @@ void ChallengeStartDisplay_c_SetChallenge(ChallengeStartDisplay* display, const 
     {
         showBest(1);
         bool lit = false;
-        if (has(WorldChallenges_FindNormalFlag(display->records)))
+        if (has(WorldChallenges_FindNotesFlag(display->records)))
         {
             lit = true;
-            Common_util_821E81A0(display->notesIcon, 1.0f);
+            XuiElementSetOpacity(display->notesIcon, 1.0f);
         }
-        if (has(Common_util_823E93A0(display->records)))
+        if (has(WorldChallenges_FindJiggyFlag(display->records)))
         {
             lit = true;
-            Common_util_821E81A0(display->jiggyIcon, 1.0f);
+            XuiElementSetOpacity(display->jiggyIcon, 1.0f);
         }
-        if (has(Common_util_823E9420(display->records)))
+        if (has(WorldChallenges_FindTrophyFlag(display->records)))
         {
             lit = true;
-            Common_util_821E81A0(display->trophyIcon, 1.0f);
+            XuiElementSetOpacity(display->trophyIcon, 1.0f);
         }
         const int32_t counter = lit ? WorldChallenges_FindGameCounter(record->bestResultCounterName) : 0;
         if (counter)
@@ -624,43 +624,43 @@ void ChallengeStartDisplay_c_SetChallenge(ChallengeStartDisplay* display, const 
             {
                 WString_Printf(score, 32, u"%u", value);
             }
-            Common_util_82A25780(display->bestTimeText, score);
+            XuiTextElement_SetText(display->bestTimeText, score);
         }
     }
 
     const AssetId* dialog = nullptr;
     if (opensWithDialog)
     {
-        dialog = has(Common_util_823E93A0(display->records)) ? &record->wonStartDialogId : &record->startDialogId;
+        dialog = has(WorldChallenges_FindJiggyFlag(display->records)) ? &record->wonStartDialogId : &record->startDialogId;
     }
     else
     {
         IngameView_ShowButtonMenu(player, kStartMenu);
-        Class82159A48_util_825527F8(player, "select", "quitchallenge", "", "", "", "", "", "", "", "");
+        FullButtonMenu_SetAllLabels(player, "select", "quitchallenge", "", "", "", "", "", "", "", "");
     }
     if (dialog && *dialog)
     {
-        display->startDialog = Common_util_823F0890(g_uiWorld->level->dialogQueue, dialog, nullptr, player, "", 1,
+        display->startDialog = Dialog_QueueAsset(g_uiWorld->level->dialogQueue, dialog, nullptr, player, "", 1,
                                                nullptr, 0, nullptr, 0, 0, 0, 0);
-        UsesStr_replay(display, 1);
+        ChallengeStartDisplay_c_SetPreviewCovered(display, 1);
         return;
     }
-    Class82159A48_util_825ADFC8(display, static_cast<int32_t>(g_demoFlag[0]));
+    ChallengeStartDisplay_c_ShowObjectives(display, static_cast<int32_t>(g_demoFlag[0]));
 }
 
 // 0x825ADD90. Any preview is retired; once the last cover is gone the button bar returns and a new preview starts.
 // The Xbox doesn't check the dynamic texture.
-void UsesStr_replay(ChallengeStartDisplay* display, int32_t up)
+void ChallengeStartDisplay_c_SetPreviewCovered(ChallengeStartDisplay* display, int32_t up)
 {
     display->previewCoverCount += up ? 1 : -1;
-    DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
+    XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
     if (BlueprintPreview* const preview = display->preview)
     {
         RetirePreview(preview);
         display->preview = nullptr;
         texture->draw = nullptr;
         texture->drawData = nullptr;
-        Common_util_823B1100(texture);
+        XuiClassDynamicTexture_Clear(texture);
     }
     Profile* const player = ScenePlayer(display);
     if (up)
@@ -677,13 +677,13 @@ void UsesStr_replay(ChallengeStartDisplay* display, int32_t up)
     const bool replay = display->albumSearched && display->bestReplay >= 0 &&
                         static_cast<uint32_t>(display->bestReplay) < Array_Count(ReplayAlbum_Get()->SaveSlotAlbum::usedSlots);
     IngameView_ShowButtonMenu(player, g_isOnline ? 128 : (replay ? 4 : 64));
-    Class82159A48_util_825527F8(player, "select", "quitchallenge", "", replay && !g_isOnline ? "replay" : "", "",
+    FullButtonMenu_SetAllLabels(player, "select", "quitchallenge", "", replay && !g_isOnline ? "replay" : "", "",
                                 "", "", "", "", "");
     --display->hideCount;
     display->preview = MakePreview(display);
     texture->drawData = display->preview;
     texture->cullMode = 2;
-    texture->draw = entityMindPlayer_callback;
+    texture->draw = BlueprintPreview_DrawTexture;
 }
 
 // 0x825AE1E8. Enables the buttons the step allows and focuses its one; step 1 queues the challenge's intro instead.
@@ -701,7 +701,7 @@ void ChallengeStartDisplay_c_SetStep(ChallengeStartDisplay* display, int32_t ste
     }
     const bool online = g_isOnline != 0;
     const int32_t ready =
-        online ? Class82159308_util_824B2008() == 1 : FindType1(display->records)->usesPlayersVehicle;
+        online ? Multiplayer_GetVehicleType() == 1 : FindChallengeRecord(display->records)->usesPlayersVehicle;
     if (display->step == kStepChooseVehicle && display->vehicle)
         display->step = kStepStart;
     const int32_t current = display->step;
@@ -716,29 +716,29 @@ void ChallengeStartDisplay_c_SetStep(ChallengeStartDisplay* display, int32_t ste
     switch (static_cast<uint32_t>(current))
     {
     case kStepObjectives:
-        j_XuiElementSetUserFocus(display->objectivesButton, display->userIndex);
+        XuiElement_FocusForUser(display->objectivesButton, display->userIndex);
         break;
     case kStepIntro:
-        Class82159A48_util_helper(display);
+        ChallengeStartDisplay_c_QueueIntroDialog(display);
         return;
     case kStepChooseVehicle:
-        j_XuiElementSetUserFocus(display->chooseVehicleButton, display->userIndex);
+        XuiElement_FocusForUser(display->chooseVehicleButton, display->userIndex);
         focused = display->chooseVehicleButton;
         if (g_isOnline)
         {
-            UsesStr_mptimer_pickvehicle(display, ready != 0);
+            ChallengeStartDisplay_c_StartTimer(display, ready != 0);
             notify = ready;
         }
         break;
     case kStepCreateVehicle:
-        j_XuiElementSetUserFocus(display->createVehicleButton, display->userIndex);
+        XuiElement_FocusForUser(display->createVehicleButton, display->userIndex);
         focused = display->createVehicleButton;
         break;
     case kStepStart:
-        j_XuiElementSetUserFocus(display->startChallengeButton, display->userIndex);
+        XuiElement_FocusForUser(display->startChallengeButton, display->userIndex);
         focused = display->startChallengeButton;
         if (g_isOnline)
-            UsesStr_mptimer_pickvehicle(display, ready != 0);
+            ChallengeStartDisplay_c_StartTimer(display, ready != 0);
         break;
     default:
         return;
@@ -746,7 +746,7 @@ void ChallengeStartDisplay_c_SetStep(ChallengeStartDisplay* display, int32_t ste
     if (focused)
         ChallengeStartDisplay_c_FilterNavigation(display, focused, nullptr);
     if (notify)
-        ChallengeStartDisplay_c_OnNotify7(display, display->chooseVehicleButton, 0, display->userIndex);
+        ChallengeStartDisplay_c_OnPressing(display, display->chooseVehicleButton, 0, display->userIndex);
 }
 
 // 0x825AD0B0. Offline, with no dialog up, focusing a button plays frontend cue 2 and queues its instruction; the demo
@@ -789,14 +789,14 @@ void* ChallengeStartDisplay_c_FilterNavigation(ChallengeStartDisplay* display, v
     {
         Audio_PlayCueFromTable(g_frontendSounds, kFocusSound);
         if (id && !g_isOnline)
-            display->instructionDialog = Common_util_823F0890(g_uiWorld->level->dialogQueue, &id, nullptr,
+            display->instructionDialog = Dialog_QueueAsset(g_uiWorld->level->dialogQueue, &id, nullptr,
                                                    ScenePlayer(display), "", 1, nullptr, 0, nullptr, 0, 0, 0, 0);
     }
     return element ? element : from;
 }
 
 // 0x825AE470. Starts the multiplayer timer once, for picking a vehicle or for starting the challenge.
-void UsesStr_mptimer_pickvehicle(ChallengeStartDisplay* display, bool pick)
+void ChallengeStartDisplay_c_StartTimer(ChallengeStartDisplay* display, bool pick)
 {
     if (display->timerShown)
         return;
@@ -807,7 +807,7 @@ void UsesStr_mptimer_pickvehicle(ChallengeStartDisplay* display, bool pick)
 }
 
 // 0x825AE918. Takes the avatar's vehicle, closes the challenge start and its menus, and starts the game with it.
-void UsesStr_Container_MPTimer_callback(Profile* player, void* data)
+void ChallengeStartDisplay_c_OnTimeUp(Profile* player, void* data)
 {
     auto* const display = static_cast<ChallengeStartDisplay*>(data);
     Entity* const avatar = PlayerAvatar(player);
@@ -817,14 +817,14 @@ void UsesStr_Container_MPTimer_callback(Profile* player, void* data)
     IngameView_HideChallengeStart(player, 0, 0, 0);
     IngameView_HideComponentInfo(g_app->layoutStack, player);
     IngameView_CloseLoadVehicle(player);
-    Class82159A48_util_824FE248(g_uiWorld->level, &display->vehicle, player);
+    LevelGame_ConfirmPlayerVehicle(g_uiWorld->level, &display->vehicle, player);
 }
 
 // 0x822661D8. Queues the challenge's intro dialog, with suffix "1" when the level has its 0xA0 text; without a
 // dialog it goes on to choosing a vehicle. The Xbox doesn't check the type 1 record was found.
-void Class82159A48_util_helper(ChallengeStartDisplay* display)
+void ChallengeStartDisplay_c_QueueIntroDialog(ChallengeStartDisplay* display)
 {
-    const ChallengeGameRecord* const record = FindType1(display->records);
+    const ChallengeGameRecord* const record = FindChallengeRecord(display->records);
     if (!record->introDialogId)
     {
         ChallengeStartDisplay_c_SetStep(display, kStepChooseVehicle);
@@ -840,12 +840,12 @@ void Class82159A48_util_helper(ChallengeStartDisplay* display)
             return;
         suffix = "1";
     }
-    display->vehicleDialog = Common_util_823F0890(level->dialogQueue, &record->introDialogId, nullptr, ScenePlayer(display), suffix, 1,
+    display->vehicleDialog = Dialog_QueueAsset(level->dialogQueue, &record->introDialogId, nullptr, ScenePlayer(display), suffix, 1,
                                            nullptr, 0, nullptr, 0, 0, 0, 0);
 }
 
 // 0x823D0BD0
-void LevelElement4_util(Entity* entity, const AssetId* savedVehicle, const AssetId* selectedVehicle)
+void Entity_SetVehicleBlueprints(Entity* entity, const AssetId* savedVehicle, const AssetId* selectedVehicle)
 {
     if (selectedVehicle)
     {
@@ -862,25 +862,25 @@ void LevelElement4_util(Entity* entity, const AssetId* savedVehicle, const Asset
 }
 
 // 0x825AE158
-void Class82159A48_util_825AE158(ChallengeStartDisplay* display)
+void ChallengeStartDisplay_c_StartIntroUnlessSeen(ChallengeStartDisplay* display)
 {
     int32_t flag = 0;
     const bool seen = g_demoFlag[0] ||
-                      ((flag = Class82159A48_util(display->records)) != 0 && HasFlag(g_session.players[0], flag));
+                      ((flag = WorldChallenges_FindVehicleDialogFlag(display->records)) != 0 && HasFlag(g_session.players[0], flag));
     ChallengeStartDisplay_c_SetStep(display, seen ? kStepChooseVehicle : kStepIntro);
 }
 
 // 0x825ADFC8. Without the level's needsGroupReset it begins a transition and waits; the Xbox doesn't check the type
 // 1 record was found.
-void Class82159A48_util_825ADFC8(ChallengeStartDisplay* display, int32_t alwaysShows)
+void ChallengeStartDisplay_c_ShowObjectives(ChallengeStartDisplay* display, int32_t alwaysShows)
 {
     Profile* const first = g_session.players[0];
     if (!alwaysShows)
     {
-        const int32_t flag = entityStrategyNPC_util_823E94A0(display->records);
+        const int32_t flag = WorldChallenges_FindSkipIntroFlag(display->records);
         if (flag && HasFlag(first, flag))
         {
-            Class82159A48_util_825AE158(display);
+            ChallengeStartDisplay_c_StartIntroUnlessSeen(display);
             return;
         }
     }
@@ -890,26 +890,26 @@ void Class82159A48_util_825ADFC8(ChallengeStartDisplay* display, int32_t alwaysS
         Transitions_Begin(0, 0);
         display->awaitsTransition = 1;
         display->sawLoading = 0;
-        UsesStr_replay(display, 1);
+        ChallengeStartDisplay_c_SetPreviewCovered(display, 1);
         return;
     }
-    const ChallengeGameRecord* const record = FindType1(display->records);
+    const ChallengeGameRecord* const record = FindChallengeRecord(display->records);
     if (!record->objectivesDialogId)
         return;
-    display->objectivesDialog = Common_util_823F0890(level->dialogQueue, &record->objectivesDialogId, nullptr, ScenePlayer(display), "", 1,
+    display->objectivesDialog = Dialog_QueueAsset(level->dialogQueue, &record->objectivesDialogId, nullptr, ScenePlayer(display), "", 1,
                                            nullptr, 0, nullptr, 0, 0, 0, 0);
-    UsesStr_replay(display, 1);
+    ChallengeStartDisplay_c_SetPreviewCovered(display, 1);
 }
 
 // 0x82547F10. Online with no parts classes it only warns. Offline the avatar's blueprintId is the vehicle (the best
 // golf cart when unset), during a game its fallbackBlueprintId.
-bool entityMindPlayer_util_82547F10(GameWorld* world, Entity* entity, Profile* player)
+bool World_SendPlayerToGarage(GameWorld* world, Entity* entity, Profile* player)
 {
     WorldLevel* const level = world->level;
-    Challenges* const challenges = level->challenges;
+    PitStopGarage* const garage = level->garage;
     if (g_isOnline && !g_garageClassGroups.count)
     {
-        Common_util_823F0890(level->dialogQueue, &g_noPartsWarningId, nullptr, player, "", 1, nullptr, 0, nullptr, 0, 0, 0,
+        Dialog_QueueAsset(level->dialogQueue, &g_noPartsWarningId, nullptr, player, "", 1, nullptr, 0, nullptr, 0, 0, 0,
                              0);
         return false;
     }
@@ -924,18 +924,18 @@ bool entityMindPlayer_util_82547F10(GameWorld* world, Entity* entity, Profile* p
             Unlockables_GetBestGolfCart(&entity->blueprintId);
         vehicle = &entity->blueprintId;
     }
-    g_unknownWorldState.garageBlueprint = static_cast<int32_t>(*vehicle);
-    if (challenges)
+    g_leftLevel.garageBlueprint = static_cast<int32_t>(*vehicle);
+    if (garage)
     {
-        banjoactor_util_824ED278(challenges, entity, player, 1);
+        Garage_BeginEntering(garage, entity, player, 1);
         return false;
     }
-    g_unknownWorldState.builtBlueprint = 0;
-    g_unknownWorldState.hasBuiltVehicle = 0;
-    g_unknownWorldState.getsGolfCart = 0;
-    g_unknownWorldState.levelKind = world->levelNumber;
-    g_unknownWorldState.level = world->assetId;
-    if (Common_util_825481D8(&world->assetId))
+    g_leftLevel.builtBlueprint = 0;
+    g_leftLevel.hasBuiltVehicle = 0;
+    g_leftLevel.getsGolfCart = 0;
+    g_leftLevel.levelKind = world->levelNumber;
+    g_leftLevel.level = world->assetId;
+    if (Level_IsShowdownTown(&world->assetId))
         Level_LoadScene(&g_garageLevelId, 1);
     else
         Level_Request(reinterpret_cast<intptr_t>(world), &g_garageLevelId, 0, 1, 0, 0);
@@ -963,7 +963,7 @@ int32_t ChallengeStartDisplay_c_OnVehicleChosen(void* data, const uint32_t* blue
                 reserved = AssetId_FromName("aid_vehicle_banjox_custom_challengereservedslot", 0);
             else if (slot == 1)
                 reserved = AssetId_FromName("aid_vehicle_banjox_custom_challengereservedslot2", 0);
-            UsesStr_player_825F9330(vehicle, &reserved, name, player, 1, nullptr, nullptr);
+            VehicleBlueprint_SaveToStorage(vehicle, &reserved, name, player, 1, nullptr, nullptr);
             Asset_Release(asset);
             chosen = &reserved;
         }
@@ -974,13 +974,13 @@ int32_t ChallengeStartDisplay_c_OnVehicleChosen(void* data, const uint32_t* blue
     }
     ChallengeStartDisplay_c_SetSelectedVehicle(display, chosen, 1, 0);
     if (display->previewCoverCount)
-        UsesStr_replay(display, 0);
+        ChallengeStartDisplay_c_SetPreviewCovered(display, 0);
     display->inputDelay = kTimerExpired;
     return 1;
 }
 
 // 0x825ACCE0
-int32_t ChallengeStartDisplay_c_OnNotify7(ChallengeStartDisplay* display, void* element, int32_t, uint8_t user)
+int32_t ChallengeStartDisplay_c_OnPressing(ChallengeStartDisplay* display, void* element, int32_t, uint8_t user)
 {
     constexpr int32_t kNoDialog = -1;
     constexpr int32_t kSelectSound = 0; // frontend sound 0
@@ -988,7 +988,7 @@ int32_t ChallengeStartDisplay_c_OnNotify7(ChallengeStartDisplay* display, void* 
     GameWorld* const world = g_uiWorld;
     Profile* const player = user == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(user);
     Profile* const first = g_session.players[0];
-    if (Live_HasPendingInvite() || display->previewCoverCount)
+    if (Storage_IsMessageBoxOpen() || display->previewCoverCount)
         return 0;
     if (display->inputDelay > 0.0f || display->objectivesDialog != kNoDialog || display->vehicleDialog != kNoDialog ||
         display->startDialog != kNoDialog || display->awaitsTransition)
@@ -1006,7 +1006,7 @@ int32_t ChallengeStartDisplay_c_OnNotify7(ChallengeStartDisplay* display, void* 
     else if (element == display->objectivesButton)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-        Class82159A48_util_825ADFC8(display, 1);
+        ChallengeStartDisplay_c_ShowObjectives(display, 1);
     }
     else if (element == display->replayButton)
     {
@@ -1034,15 +1034,15 @@ int32_t ChallengeStartDisplay_c_OnNotify7(ChallengeStartDisplay* display, void* 
     {
         if (Entity* const avatar = PlayerAvatar(player))
         {
-            if (!entityMindPlayer_util_82547F10(world, avatar, player))
-                UsesStr_replay(display, 1);
+            if (!World_SendPlayerToGarage(world, avatar, player))
+                ChallengeStartDisplay_c_SetPreviewCovered(display, 1);
             display->goesToGarage = 1;
         }
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
     }
     else if (element == display->chooseVehicleButton)
     {
-        UsesStr_replay(display, 1);
+        ChallengeStartDisplay_c_SetPreviewCovered(display, 1);
         IngameView_ShowLoadVehicle(player, ChallengeStartDisplay_c_OnVehicleChosen, display, 0, &display->vehicle, 0);
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
     }
@@ -1052,7 +1052,7 @@ int32_t ChallengeStartDisplay_c_OnNotify7(ChallengeStartDisplay* display, void* 
         IngameView_HideButtonMenu(player, kAllButtonMenus, 0);
         IngameView_HideChallengeStart(player, 0, 0, 0);
         Dialog_ClearAll(level->dialogQueue);
-        Class82159A48_util_824FE248(level, &display->vehicle, player);
+        LevelGame_ConfirmPlayerVehicle(level, &display->vehicle, player);
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
         if (g_isOnline)
             IngameView_CloseMPTimer(player);

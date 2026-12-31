@@ -105,7 +105,7 @@ Vec4 BodyMiddle(void* body, float* reach)
 {
     Vec4 min;
     Vec4 max;
-    Common_util_82216F80(body, &min, &max);
+    HavokEntity_GetBox(body, &min, &max);
     const Vec4 half{(max.x - min.x) * 0.5f, (max.y - min.y) * 0.5f, (max.z - min.z) * 0.5f, 0.0f};
     *reach = std::max(half.x, half.z);
     return Vec4{min.x + half.x, min.y + half.y, min.z + half.z, 0.0f};
@@ -114,7 +114,7 @@ Vec4 BodyMiddle(void* body, float* reach)
 // Who's in the ride's first part of the kind, or null.
 Entity* PartPassenger(const Entity* ride, int32_t kind)
 {
-    for (const Entity_1220* part = ride->parts; part < ride->partsEnd; ++part)
+    for (const VehiclePart* part = ride->parts; part < ride->partsEnd; ++part)
     {
         if (part->kind == kind)
             return part->block->firstRider;
@@ -140,15 +140,15 @@ void LeaveWithEffect(GameWorld* world, Entity* entity)
 {
     constexpr int32_t kCalloutLeave = 198;
     new EntityBreakUpEffect(world, entity, 0, 1, nullptr, nullptr, nullptr, nullptr);
-    Common_util_82223698(entity, kCalloutLeave, nullptr);
+    Entity_RunCallouts(entity, kCalloutLeave, nullptr);
 }
 void AppearWithEffect(GameWorld* world, Entity* entity, Entity* vehicle)
 {
     constexpr int32_t kCalloutAppear = 9;
     new EntityGenerateEffect(world, entity, vehicle, 0.5f, 1.0f, 1.5f, 128, 2.0999999f, 0);
     Entity* const shown = vehicle ? vehicle : entity;
-    Common_util_82223698(shown, kCalloutAppear, nullptr);
-    Common_util_823A5D18(shown);
+    Entity_RunCallouts(shown, kCalloutAppear, nullptr);
+    Entity_RemoveFromVisibleList(shown);
 }
 
 // Has what it holds go to what it's picked: a vehicle's container, or the top of a thing with the same value.
@@ -158,7 +158,7 @@ void PutHeldInReach(Entity* entity, void* held)
     constexpr uint32_t kReachPlace = 0x80;
     constexpr uint32_t kContainerBlocks = 128;
     ActorReachRecord record;
-    if (!banjoactor_util_823CEEA8(entity, &record))
+    if (!banjoactor_GetPickedReach(entity, &record))
         return;
     const Entity* const carried = entity->carriedEntity;
     if (record.flags & kReachVehicle)
@@ -170,19 +170,19 @@ void PutHeldInReach(Entity* entity, void* held)
         message.point = carried->position;
         Vehicle_BroadcastMessageToBlocks(record.entity, &message, kContainerBlocks);
         if (message.container)
-            banjoactor_Slot6_helper_8253DA18(entity, held, record.entity, carried, message.container);
+            banjoactor_PutHeldInContainer(entity, held, record.entity, carried, message.container);
     }
     else if (record.flags & kReachPlace)
     {
-        const int32_t tag = banjoactor_util_82274000(held);
+        const int32_t tag = HavokEntity_GetBodyId(held);
         if (tag == -1 || record.bodyId != tag)
             return;
         TargetShape shape;
-        Common_util_82237268(record.entity, &shape);
+        Entity_GetBoundingCylinder(record.entity, &shape);
         const Vec4 top{shape.base.x + shape.axis.x, shape.base.y + shape.axis.y, shape.base.z + shape.axis.z,
                        shape.base.w + shape.axis.w};
-        if (banjoactor_shared(held, &top))
-            banjoactor_shared_82343188(entity->body->capsule, nullptr, false, top);
+        if (HavokEntity_IsPointNearBox(held, &top))
+            EntityBodyHuman_SetCarryTarget(entity->body->capsule, nullptr, false, top);
     }
 }
 
@@ -191,10 +191,10 @@ void SpawnPicked(Entity* entity, GameWorld* world)
 {
     constexpr int32_t kFoundInShape = 2;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     Vec4 position;
     Vec4 rotation;
-    const int32_t place = Common_util_8254ED80(world, &entity->pickedBlueprintId, nullptr, nullptr, angles[1], 1, entity,
+    const int32_t place = World_FindRoomForVehicle(world, &entity->pickedBlueprintId, nullptr, nullptr, angles[1], 1, entity,
                                                &position, entity->position, &rotation);
     if (!place)
         return;
@@ -204,21 +204,21 @@ void SpawnPicked(Entity* entity, GameWorld* world)
     Entity* const* const end = InlineArray_End<Entity*>(entities);
     for (Entity* const* entry = InlineArray_Begin<Entity*>(entities); entry < end; ++entry)
         Send(*entry, &message);
-    Common_util_825424C8(world, nullptr, nullptr);
+    World_RemoveLocalVehicles(world, nullptr, nullptr);
     if (place == kFoundInShape)
     {
         SetEnclosedAreaMessage area;
         WorldMessage_Init(&area, kMsgAvatarSetEnclosedArea);
         area.area = 0;
         Send(entity, &area);
-        Common_util_8238B2E8(&entity->world->enclosedAreas, entity);
+        EnclosedAreas_RemoveEntity(&entity->world->enclosedAreas, entity);
     }
     PlayerBlueprintSpawner spawn(world, &position, &rotation);
     spawn.driver = static_cast<int32_t>(Caff_Address(entity));
     spawn.isRaised = 1;
     spawn.player = entity->player;
     spawn.blueprintId = entity->pickedBlueprintId;
-    Common_util_8254D428(&spawn);
+    PlayerBlueprintSpawner_Spawn(&spawn);
     entity->blueprintId = entity->pickedBlueprintId;
 }
 
@@ -272,7 +272,7 @@ void StepPicked(Entity* entity, GameWorld* world)
     }
 }
 
-const ChallengeGameRecord* FindType1(const ChallengeGameRecord* record)
+const ChallengeGameRecord* FindChallengeRecord(const ChallengeGameRecord* record)
 {
     while (record && record->type)
     {
@@ -289,40 +289,40 @@ bool LeadsGame(const Entity* entity, const WorldLevel* level)
 {
     constexpr uint32_t kPlayerClass = 1;
     constexpr size_t kPlayers = 2; // it takes more than these
-    if (Common_util_82266F78(g_slaveParty->netObjects->objectsByClass, kPlayerClass).size() <= kPlayers || !level->gameRecords)
+    if (MultiplayerObjectMaps_Get(g_slaveParty->netObjects->objectsByClass, kPlayerClass).size() <= kPlayers || !level->gameRecords)
         return false;
-    if (level->isTeamGame && FindType1(level->gameRecords)->sidePlaceRule)
+    if (level->isTeamGame && FindChallengeRecord(level->gameRecords)->sidePlaceRule)
         return false;
     return entity->player && level->players[Session_LookupPlayerValue(entity->player)].place == 0;
 }
 } // namespace
 
 // 0x8220CC48
-void banjoactor_Slot5(Entity* entity, GameWorld* world)
+void banjoactor_Step(Entity* entity, GameWorld* world)
 {
     if (entity->collisionInfo.contacts.count)
-        banjoactor_Slot5_helper(entity->body);
+        banjoactorBody_CheckContactHits(entity->body);
     if (HudIndicatorSet* const indicators = entity->indicators)
     {
         for (uint32_t slot = 0; slot < kLocalPlayers; ++slot)
             HudIndicators_ClearPlayer(indicators, slot);
     }
-    actor_Slot5(entity, world);
+    actor_Step(entity, world);
     if (entity->netObject)
-        banjoactor_Slot5_helper_823D2068(entity->netObject);
+        BanjoactorNetObj_Step(entity->netObject);
     if (entity->body->checksDeepWater || entity->body->waterWatchCount)
-        banjoactor_util(entity, world);
+        banjoactor_UpdateWaterContact(entity, world);
     entity->boardingVehicle = nullptr;
     entity->boardingSeat = nullptr;
     entity->boardingPlace = 0;
-    entity->unkCAA_actor = 0;
+    entity->boardingHasSecondPlace = 0;
     entity->boardsAtOnce = 0;
-    if (entity->talkTarget)
+    if (entity->nearBoltHead)
     {
-        entity->lastTalkTarget = static_cast<Entity*>(entity->talkTarget);
-        entity->talkTarget = nullptr;
+        entity->lastBoltHead = static_cast<Entity*>(entity->nearBoltHead);
+        entity->nearBoltHead = nullptr;
     }
-    if (Common_util_82206CB0(entity) && entity->player)
+    if (Entity_IsLocalHumanPlayer(entity) && entity->player)
     {
         const uint32_t slot = Player_SlotFromController(entity->player);
         if (slot < kLocalPlayers)
@@ -335,69 +335,69 @@ void banjoactor_Slot5(Entity* entity, GameWorld* world)
             sphere.velocity = entity->velocity;
         }
     }
-    if (entity->isGarageSpawn && banjoactor_util_824ED278(world->level->challenges, entity, entity->player, 0))
+    if (entity->isGarageSpawn && Garage_BeginEntering(world->level->garage, entity, entity->player, 0))
         entity->isGarageSpawn = 0;
     if (entity->isDriveOffPath)
-        banjoactor_Slot5_helper_823D4958(entity);
+        banjoactor_ReturnToPath(entity);
     if (g_isOnline)
     {
-        banjoactor_Slot5_helper_823D43C8(entity, world);
-        banjoactor_Slot5_helper_823D4738(entity, world);
-        UsesStr_position1texture(entity, world);
-        banjoactor_Slot5_helper_823D4898(entity);
+        banjoactor_UpdateScreenCorruption(entity, world);
+        banjoactor_AddPlayerIndicators(entity, world);
+        banjoactor_UpdateLeaderHologram(entity, world);
+        banjoactor_MarkSuperUser(entity);
     }
 }
 
 // 0x8221FB18
-void banjoactor_Slot6(Entity* entity, GameWorld* world)
+void banjoactor_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     if (entity->isWarpWaiting)
-        banjoactor_Slot6_helper_823CF970(entity);
-    actor_Slot6(entity, world);
+        banjoactor_TryWarp(entity);
+    actor_StepAfterPhysics(entity, world);
 
     if (auto* const net = static_cast<BanjoactorNetObj*>(entity->netObject); net && net->takenFromRemote)
     {
         if (auto* const made = reinterpret_cast<Entity*>(net->linkedObject); made && made->world)
         {
             GameWorld* const its = made->world;
-            banjoactor_util_8227D5F0(made, &net->mindAsset);
-            banjoactor_util_8227D720(made, &net->strategyAsset, its);
+            actor_SetMind(made, &net->mindAsset);
+            actor_SetStrategy(made, &net->strategyAsset, its);
             net->takenFromRemote = 0;
         }
     }
 
     if (void* const held = entity->carriedBody; held && IsLocal(entity))
     {
-        if (banjoactor_Slot6_helper_823D05A8(entity, entity->body, held, entity->carriedEntity))
-            banjoactor_util_8253D990(entity->body, 1);
-        else if (!banjoactor_Slot6_helper_823D0068(entity, held))
+        if (banjoactor_MustDropHeld(entity, entity->body, held, entity->carriedEntity))
+            actorBody_LetGoOfCarried(entity->body, 1);
+        else if (!banjoactor_CarryHeldToPlace(entity, held))
             PutHeldInReach(entity, held);
     }
 
-    banjoactor_Slot6_helper(entity, world);
-    if (entity->lastTalkTarget)
+    banjoactor_FindObstaclesAhead(entity, world);
+    if (entity->lastBoltHead)
     {
-        const bool seen = banjoactor_Slot6_helper_823D0478(entity, entity->body, world);
-        entity->standingTalkTarget = seen ? entity->lastTalkTarget : nullptr;
-        entity->lastTalkTarget = nullptr;
+        const bool seen = banjoactor_CanSeeBoltHead(entity, entity->body, world);
+        entity->seenBoltHead = seen ? entity->lastBoltHead : nullptr;
+        entity->lastBoltHead = nullptr;
     }
     if (entity->indicatorKind)
     {
         const Vec4 position{entity->indicatorPosition[0], entity->indicatorPosition[1], entity->indicatorPosition[2], entity->indicatorPosition[3]};
-        Common_util_823D06F8(entity, entity->indicatorKind, nullptr, &position, 1);
+        Entity_ShowIndicator(entity, entity->indicatorKind, nullptr, &position, 1);
         entity->indicatorKind = 0;
     }
     StepPicked(entity, world);
 }
 
 // 0x823CF970
-void banjoactor_Slot6_helper_823CF970(Entity* entity)
+void banjoactor_TryWarp(Entity* entity)
 {
-    constexpr int32_t kPart4 = 4; // Entity_1220::kind
-    constexpr int32_t kPart16 = 16;
+    constexpr int32_t kGunnerPart = 4; // VehiclePart::kind
+    constexpr int32_t kGrenadeGunnerPart = 16;
     constexpr uint32_t kMadeFlag = 0x20; // Entity::drawFlags
     GameWorld* const world = entity->world;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     float angles[3];
     QuaternionToAngles(entity->warpRotation, angles);
     Vec4 at = entity->warpPosition;
@@ -412,9 +412,9 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
         if (entity->warpRemakesVehicle)
         {
             blueprint = &ride->spawnBlueprintId;
-            other = PartPassenger(ride, kPart4);
+            other = PartPassenger(ride, kGunnerPart);
             if (!other)
-                other = PartPassenger(ride, kPart16);
+                other = PartPassenger(ride, kGrenadeGunnerPart);
         }
     }
     else if (entity->buggy)
@@ -436,7 +436,7 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
     }
 
     if (!entity->warpRemakesVehicle &&
-        !banjoactor_util_822AC980(target, havokBody, 0, 0xFFFFFFFFu, at, entity->warpRotation))
+        !Entity_IsClearAt(target, havokBody, 0, 0xFFFFFFFFu, at, entity->warpRotation))
     {
         entity->warpStage = 0;
         entity->isWarpWaiting = entity->warpRetries;
@@ -447,7 +447,7 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
     WorldMessage warped;
     WorldMessage_Init(&warped, kMsgActorWarped);
     Send(entity, &warped);
-    Common_util_8238B2E8(&entity->world->enclosedAreas, entity);
+    EnclosedAreas_RemoveEntity(&entity->world->enclosedAreas, entity);
     entity->area = nullptr;
     entity->areaBox = nullptr;
 
@@ -458,7 +458,7 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
             constexpr int32_t kCalloutLeave = 198;
             new EntityBreakUpEffect(world, ride ? nullptr : target, ride ? entity->warpRemakesVehicle : 0, 1, ride, nullptr,
                               nullptr, nullptr);
-            Common_util_82223698(ride ? ride : target, kCalloutLeave, nullptr);
+            Entity_RunCallouts(ride ? ride : target, kCalloutLeave, nullptr);
         }
         LeaveWithEffect(world, entity);
         if (other)
@@ -470,22 +470,22 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
         Profile* const player = GamePlayer(world->level, entity);
         if (player)
         {
-            Common_util_825424C8(world, ride, player);
+            World_RemoveLocalVehicles(world, ride, player);
         }
         else
         {
-            Common_util_8229C0B8(entity, 0);
+            Entity_LeaveParent(entity, 0);
             if (other)
-                Common_util_8229C0B8(other, 0);
+                Entity_LeaveParent(other, 0);
             if (ride != target)
-                Common_util_82384340(target, 0);
+                Entity_RemoveWithChildren(target, 0);
         }
         BlueprintAssetSpawner spawn(world, blueprint, &entity->warpPosition, &entity->warpRotation);
         spawn.driver = static_cast<int32_t>(Caff_Address(entity));
         spawn.isRaised = 1;
         if (other)
             spawn.secondRider = static_cast<int32_t>(Caff_Address(other));
-        Entity* const made = Common_util_8254CEF0(&spawn);
+        Entity* const made = BlueprintSpawner_Spawn(&spawn);
         ride = made;
         target = made;
         if (made)
@@ -504,7 +504,7 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
     else
     {
         const Vec4 still{0.0f, 0.0f, 0.0f, 0.0f};
-        banjoactor_util_822B0B20(target, &entity->warpPosition, angles, &entity->warpVelocity, &still, 0);
+        Entity_MoveToPositionWithVelocity(target, &entity->warpPosition, angles, &entity->warpVelocity, &still, 0);
     }
 
     if (!entity->warpHasEffect)
@@ -524,13 +524,13 @@ void banjoactor_Slot6_helper_823CF970(Entity* entity)
 }
 
 // 0x823D0068
-bool banjoactor_Slot6_helper_823D0068(Entity* entity, void* held)
+bool banjoactor_CarryHeldToPlace(Entity* entity, void* held)
 {
     constexpr int32_t kIndicatorThere = 55;
     constexpr int32_t kIndicatorAttach = 120;
     constexpr uint32_t kButtonAttach = 0x4000;
     constexpr float kNear = 2.0f;
-    const int32_t tag = banjoactor_util_82274000(held);
+    const int32_t tag = HavokEntity_GetBodyId(held);
     if (tag == -1)
         return false;
     Vec4 position;
@@ -538,21 +538,21 @@ bool banjoactor_Slot6_helper_823D0068(Entity* entity, void* held)
     int32_t kind;
     int32_t facing;
     const uint16_t spot =
-        banjoactor_Slot6_helper_82258B18(&entity->world->level->places, tag, &entity->position, &entity->rotation,
+        LevelPlaces_FindNearestFree(&entity->world->level->places, tag, &entity->position, &entity->rotation,
                                          &position, &rotation, &kind, &facing);
     if (!spot)
         return false;
-    if (!banjoactor_shared(held, &position) || !facing)
+    if (!HavokEntity_IsPointNearBox(held, &position) || !facing)
     {
         if (kind)
-            Common_util_823D06F8(entity, kIndicatorThere, nullptr, &position, 1);
+            Entity_ShowIndicator(entity, kIndicatorThere, nullptr, &position, 1);
         return false;
     }
 
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     float angles[3];
     QuaternionToAngles(rotation, angles);
-    banjoactor_shared_82343188(body->capsule, angles, kind != 0, position);
+    EntityBodyHuman_SetCarryTarget(body->capsule, angles, kind != 0, position);
     if (!kind || !(std::sqrt(DistanceSquared(HavokEntity_CenterOfMass(held), position)) < kNear))
         return true;
 
@@ -561,15 +561,15 @@ bool banjoactor_Slot6_helper_823D0068(Entity* entity, void* held)
     centre.w = 0.0f;
     const Vec4 offset = Quat_Rotate(rotation, centre);
     position = Vec4{position.x - offset.x, position.y - offset.y, position.z - offset.z, position.w - offset.w};
-    if (!banjoactor_util_822AC980(carried, nullptr, 1, 0xFFFFFFFFu, position, rotation))
+    if (!Entity_IsClearAt(carried, nullptr, 1, 0xFFFFFFFFu, position, rotation))
         return true;
-    Common_util_823D06F8(entity, kIndicatorAttach, nullptr, &position, 0);
-    if (body->noInputThisStep || body->noInputCount || !(body->noInputTime <= 0.0f) || !Common_util_822012A8(entity))
+    Entity_ShowIndicator(entity, kIndicatorAttach, nullptr, &position, 0);
+    if (body->noInputThisStep || body->noInputCount || !(body->noInputTime <= 0.0f) || !Entity_IsGroupReleased(entity))
         return true;
     entity->blockedButtons |= kButtonAttach;
     if (actor_state::Sample(entity->pad).pressed & kButtonAttach)
     {
-        banjoactor_util_8253D990(body, 1);
+        actorBody_LetGoOfCarried(body, 1);
         VehicleMessageAttach attach{};
         WorldMessage_Init(&attach, kVehicleMsgAttachToAttachPoint);
         attach.attachPoint[0] = spot;
@@ -579,7 +579,7 @@ bool banjoactor_Slot6_helper_823D0068(Entity* entity, void* held)
 }
 
 // 0x82258B18
-uint16_t banjoactor_Slot6_helper_82258B18(const InlineArray* spots, int32_t tag, const Vec4* position,
+uint16_t LevelPlaces_FindNearestFree(const InlineArray* spots, int32_t tag, const Vec4* position,
                                           const Vec4* rotation, Vec4* outPosition, Vec4* outRotation, int32_t* kind,
                                           int32_t* facing)
 {
@@ -614,25 +614,25 @@ uint16_t banjoactor_Slot6_helper_82258B18(const InlineArray* spots, int32_t tag,
 }
 
 // 0x823D0478
-bool banjoactor_Slot6_helper_823D0478(const Entity* entity, const EntityAC8* body, GameWorld* world)
+bool banjoactor_CanSeeBoltHead(const Entity* entity, const ActorBody* body, GameWorld* world)
 {
     constexpr uint32_t kLayers = 26;
     constexpr uint32_t kMask = 4;
-    const Entity* const target = entity->lastTalkTarget;
+    const Entity* const target = entity->lastBoltHead;
     const Entity* const own = body->entity;
     const float height = own->modelScale * own->scaleY * body->height * 0.5f;
     Vec4 from = own->position;
     from.y += height;
     Vec4 up;
-    Common_util_82257258(target, &up);
+    Entity_GetUpAxis(target, &up);
     Vec4 to{target->position.x + up.x * height, target->position.y + up.y * height, target->position.z + up.z * height,
             target->position.w + up.w * height};
 
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     *static_cast<const void**>(InlineArray_Push(&query->ignored)) = target;
     *static_cast<const void**>(InlineArray_Push(&query->ignored)) = entity;
     query->collisionLayers = kLayers;
-    const int32_t hit = Common_util_82241C30(query, &from, &to, kMask, 0, 0);
+    const int32_t hit = WorldQuery_CastRay(query, &from, &to, kMask, 0, 0);
     query->ignored.count = 0;
     query->ignored.end = query->ignored.data;
     query->world->objectGrid.slotsInUse[query->slot] = 0;
@@ -640,15 +640,15 @@ bool banjoactor_Slot6_helper_823D0478(const Entity* entity, const EntityAC8* bod
 }
 
 // 0x823D05A8
-bool banjoactor_Slot6_helper_823D05A8(const Entity* entity, const EntityAC8* body, void* held, const Entity* carried)
+bool banjoactor_MustDropHeld(const Entity* entity, const ActorBody* body, void* held, const Entity* carried)
 {
     constexpr int32_t kVehicleType = 267;
-    constexpr int32_t kModeSwims = 3; // EntityAC8::bodyMode
+    constexpr int32_t kModeSwims = 3; // ActorBody::bodyMode
     constexpr int32_t kModeDives = 4;
     constexpr float kFar = 25.0f;
     if (carried->noCarryCount)
         return true;
-    if (carried->type == kVehicleType && Common_util_8223EBF0(carried, 1) > 0)
+    if (carried->type == kVehicleType && Vehicle_CountRiders(carried, 1) > 0)
         return true;
     if (Flag(body, kActorBodyFlagIsOnTheFloor) && (body->bodyMode < kModeSwims || body->bodyMode > kModeDives))
     {
@@ -665,7 +665,7 @@ bool banjoactor_Slot6_helper_823D05A8(const Entity* entity, const EntityAC8* bod
 }
 
 // 0x821C5980
-bool banjoactor_shared(void* body, const Vec4* point)
+bool HavokEntity_IsPointNearBox(void* body, const Vec4* point)
 {
     constexpr float kMargin = 8.0f;
     float reach;
@@ -675,11 +675,11 @@ bool banjoactor_shared(void* body, const Vec4* point)
 }
 
 // 0x822391A8
-void banjoactor_Slot6_helper_822391A8(void* body, Vec4* base, float* height, float* radius)
+void HavokEntity_GetBoundingCylinder(void* body, Vec4* base, float* height, float* radius)
 {
     Vec4 min;
     Vec4 max;
-    Common_util_82216F80(body, &min, &max);
+    HavokEntity_GetBox(body, &min, &max);
     *base = Vec4{(max.x - min.x) * 0.5f + min.x, min.y, (max.z - min.z) * 0.5f + min.z, 0.0f};
     const float x0 = min.x - base->x;
     const float z0 = min.z - base->z;
@@ -690,7 +690,7 @@ void banjoactor_Slot6_helper_822391A8(void* body, Vec4* base, float* height, flo
 }
 
 // 0x823CBDD8
-void banjoactor_Slot6_helper(Entity* entity, GameWorld* world)
+void banjoactor_FindObstaclesAhead(Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kFilterInfo = 0x19;
     constexpr uint32_t kPropertyLeftOut = 0x2009;
@@ -703,11 +703,11 @@ void banjoactor_Slot6_helper(Entity* entity, GameWorld* world)
             HavokWorldObject_SetUserData(entity->lookAheadPhantom, entity);
         }
         if (!HavokPhantom_World(entity->lookAheadPhantom))
-            Common_util_8238EB08(&world->physics, entity->lookAheadPhantom, 1);
+            WorldPhysics_AddPhantom(&world->physics, entity->lookAheadPhantom, 1);
     }
     else if (entity->lookAheadPhantom && HavokPhantom_World(entity->lookAheadPhantom))
     {
-        Common_util_8238EB90(&world->physics, entity->lookAheadPhantom, 1);
+        WorldPhysics_RemovePhantom(&world->physics, entity->lookAheadPhantom, 1);
     }
 
     HavokAabbPhantom* const phantom = entity->lookAheadPhantom;
@@ -727,8 +727,8 @@ void banjoactor_Slot6_helper(Entity* entity, GameWorld* world)
             continue;
         if (HavokEntity_HasProperty(body, kPropertyLeftOut))
             continue;
-        auto* const found = static_cast<Entity_DF8*>(InlineArray_Push(&entity->obstacles));
-        Common_util_8221CFC8(body, &found->position, &found->rotation);
+        auto* const found = static_cast<DriveObstacle*>(InlineArray_Push(&entity->obstacles));
+        HavokRigidBody_GetCurrentPositionAndRotation(body, &found->position, &found->rotation);
         const Vec4 velocity = HavokRigidBody_LinearVelocity(body);
         found->velocity[0] = velocity.x;
         found->velocity[1] = velocity.y;
@@ -736,12 +736,12 @@ void banjoactor_Slot6_helper(Entity* entity, GameWorld* world)
         found->mass = hkpRigidBody_getMass(HavokEntity_Motion(body));
         if (!owner || owner == world->background)
         {
-            banjoactor_Slot6_helper_822391A8(body, &found->base, &found->height, &found->radius);
+            HavokEntity_GetBoundingCylinder(body, &found->base, &found->height, &found->radius);
         }
         else
         {
             TargetShape shape;
-            Common_util_82237268(owner, &shape);
+            Entity_GetBoundingCylinder(owner, &shape);
             found->base = shape.base;
             found->height = shape.axis.y;
             found->radius = shape.radius;
@@ -751,13 +751,13 @@ void banjoactor_Slot6_helper(Entity* entity, GameWorld* world)
 }
 
 // 0x8220CA48
-void banjoactor_util(Entity* entity, GameWorld* world)
+void banjoactor_UpdateWaterContact(Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kHotWater = 1; // LevelWaterHit::waterKind
     constexpr uint8_t kHotSurface = 12;
     constexpr float kFarOver = 1000.0f;
     constexpr float kFacesDown = 0.89999998f;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     CastHit& water = body->contacts[2];
     water.isHit = 0;
     water.entity = nullptr;
@@ -771,9 +771,9 @@ void banjoactor_util(Entity* entity, GameWorld* world)
     Vec4 down;
     Vec4 current;
     LevelWaterHit hit;
-    if (Common_util_821F4EF8(world, &position, &surface, &down, &current, &hit))
+    if (World_GetWaterAt(world, &position, &surface, &down, &current, &hit))
     {
-        EntityAC8_6F8* const physics = body->capsule;
+        ActorCapsule* const physics = body->capsule;
         if (position.y <= surface && current.x * current.x + current.y * current.y + current.z * current.z > 0.0f &&
             physics)
         {
@@ -784,7 +784,7 @@ void banjoactor_util(Entity* entity, GameWorld* world)
             physics->decayingPush.w += current.w * scale;
         }
         point.y = surface;
-        banjoactor_util_helper_823D42E8(&water, &point, hit.waterKind == kHotWater ? kHotSurface : 0);
+        CastHit_SetFlatSurface(&water, &point, hit.waterKind == kHotWater ? kHotSurface : 0);
         if (surface >= position.y)
             return;
     }
@@ -812,11 +812,11 @@ void banjoactor_util(Entity* entity, GameWorld* world)
             break;
         }
     }
-    banjoactor_util_helper_823D42E8(&water, &point, 0);
+    CastHit_SetFlatSurface(&water, &point, 0);
 }
 
 // 0x823D42E8
-void banjoactor_util_helper_823D42E8(CastHit* hit, const Vec4* point, uint8_t surface)
+void CastHit_SetFlatSurface(CastHit* hit, const Vec4* point, uint8_t surface)
 {
     hit->position = *point;
     hit->normal = Vec4{0.0f, 1.0f, 0.0f, 0.0f};
@@ -830,12 +830,12 @@ void banjoactor_util_helper_823D42E8(CastHit* hit, const Vec4* point, uint8_t su
     hit->shapePoints[2].z += 1.0f;
     hit->surface = surface;
     hit->surfaceFlags = 0;
-    hit->unk20 = 0;
+    hit->bone = 0;
     hit->isHit = 1;
 }
 
 // 0x823D43C8
-void banjoactor_Slot5_helper_823D43C8(Entity* entity, GameWorld* world)
+void banjoactor_UpdateScreenCorruption(Entity* entity, GameWorld* world)
 {
     constexpr float kLength = 10.0f;
     constexpr uint32_t kKind = 2;
@@ -851,12 +851,12 @@ void banjoactor_Slot5_helper_823D43C8(Entity* entity, GameWorld* world)
     {
         const uint32_t slot = Player_SlotFromController(entity->player);
         entity->screenCorruption = new ScreenCorruptionEffect(world, true, kLength, kKind, static_cast<int32_t>(slot));
-        banjoactor_Slot5_helper_823125E8(entity->screenCorruption);
+        ScreenCorruptionEffect_PlaceLines(entity->screenCorruption);
     }
 }
 
 // 0x823125E8
-void banjoactor_Slot5_helper_823125E8(ScreenCorruptionEffect* effect)
+void ScreenCorruptionEffect_PlaceLines(ScreenCorruptionEffect* effect)
 {
     constexpr int32_t kKind1Lines = 3;
     ScreenCorruptionEffect::Lines& lines = effect->lineState;
@@ -872,7 +872,7 @@ void banjoactor_Slot5_helper_823125E8(ScreenCorruptionEffect* effect)
 }
 
 // 0x823D4738
-void banjoactor_Slot5_helper_823D4738(Entity* entity, GameWorld* world)
+void banjoactor_AddPlayerIndicators(Entity* entity, GameWorld* world)
 {
     constexpr int32_t kIndicatorPlayer = 65;
     if (entity->hasPlayerIndicators)
@@ -883,7 +883,7 @@ void banjoactor_Slot5_helper_823D4738(Entity* entity, GameWorld* world)
         const MultiplayerObject* const player = entity->netObject ? entity->netObject->player : nullptr;
         if (!player)
             return;
-        type = Multiplayer_IsTeamGame() ? g_sideColourFlags[player->side] : g_playerColourFlags[player->colour];
+        type = Multiplayer_IsTeamGame() ? g_sideColourIndicators[player->side] : g_playerColourIndicators[player->colour];
     }
     for (uint32_t slot = 0; slot < kLocalPlayers; ++slot)
     {
@@ -898,7 +898,7 @@ void banjoactor_Slot5_helper_823D4738(Entity* entity, GameWorld* world)
 }
 
 // 0x823D44B8
-void UsesStr_position1texture(Entity* entity, GameWorld* world)
+void banjoactor_UpdateLeaderHologram(Entity* entity, GameWorld* world)
 {
     constexpr uint64_t kInterval = 1000;
     if (InOnlineLobby())
@@ -919,17 +919,17 @@ void UsesStr_position1texture(Entity* entity, GameWorld* world)
     if (entity->hologram && entity->hologram->wantsShown != shown)
     {
         entity->hologram->wantsShown = shown;
-        Common_util_82529638(entity->hologram);
+        LevelScript_RecordHologramShown(entity->hologram);
     }
 }
 
 // 0x823D4898
-void banjoactor_Slot5_helper_823D4898(Entity* entity)
+void banjoactor_MarkSuperUser(Entity* entity)
 {
     constexpr int32_t kModeLocal = 3; // MultiplayerSession::mode
-    constexpr int32_t kStatusUnknown = 2;
+    constexpr int32_t kStatusSuperUser = 2;
     constexpr uint8_t kModelValue = 3;
-    if (entity->isFriendChecked || g_slaveParty->mode == kModeLocal)
+    if (entity->isSuperUserChecked || g_slaveParty->mode == kModeLocal)
         return;
     const Profile* const player = entity->player;
     if (!player)
@@ -937,16 +937,16 @@ void banjoactor_Slot5_helper_823D4898(Entity* entity)
     if ((!player->isLocal || !player->isAI) && !player->isSignedOut)
     {
         const auto status = static_cast<uint32_t>(UserStatusCache_Query(UserStatusCache_Get(), player->xuid));
-        if (status > kStatusUnknown)
+        if (status > kStatusSuperUser)
             return;
-        if (status == kStatusUnknown)
-            Common_util_822B0CC0(entity, kModelValue, 1, false);
+        if (status == kStatusSuperUser)
+            Entity_SetModelValue(entity, kModelValue, 1, false);
     }
-    entity->isFriendChecked = 1;
+    entity->isSuperUserChecked = 1;
 }
 
 // 0x823D4958
-void banjoactor_Slot5_helper_823D4958(Entity* entity)
+void banjoactor_ReturnToPath(Entity* entity)
 {
     constexpr float kSpeed = 30.0f;
     constexpr int32_t kLast = 2; // the oldest place kept
@@ -971,12 +971,12 @@ void banjoactor_Slot5_helper_823D4958(Entity* entity)
     else
     {
         at = ride->position;
-        Common_util_82217FD0(ride, angles);
+        Entity_GetWorldAngles(ride, angles);
     }
-    if (entity->ride && Common_util_821DF078(entity->ride) == 1)
-        velocity = cameraModeGame_util_8221EEB8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[0], angles[1], kSpeed);
+    if (entity->ride && Vehicle_GetTravelKind(entity->ride) == 1)
+        velocity = Vector3_MoveAlongAngles(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[0], angles[1], kSpeed);
     at.y = at.y - ride->capsuleBase.y * (ride->modelScale * ride->scaleZ) + 1.0f;
-    Common_util_823D0C48(entity, &at, angles, &velocity, 1, 1);
+    Entity_StartWarp(entity, &at, angles, &velocity, 1, 1);
     if (path)
     {
         WorldPathSegment* const segment = path->lastFoundSegment;

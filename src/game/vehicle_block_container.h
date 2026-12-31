@@ -30,7 +30,7 @@ public:
     explicit VehicleContainerPhantom(const Vec4* aabb) : HavokAabbPhantom(aabb, 1) {}
     ~VehicleContainerPhantom() override = default; // 0x8234AA60, its deleting form
     static void operator delete(void* p, std::size_t size);
-    void vf7(const HavokCdBody* collidable) override; // 0x8234AAD0
+    void AddOverlappingCollidable(const HavokCdBody* collidable) override; // 0x8234AAD0
 
     const Entity* vehicle = nullptr; // 0xD0, the vehicle
     const Entity* driver = nullptr;  // 0xD4, its driver
@@ -73,22 +73,22 @@ void VehicleBlockContainer_Destroy(Object* object);                             
 void VehicleBlockContainer_HandleMessage(Object* object, void* message);           // 0x82265E38
 int32_t VehicleBlockContainer_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                               int32_t rotation, uint32_t* shift, uint32_t flags); // 0x82608058
-void vehicleBlock_Slot6_wrapper(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826080C8
+void VehicleBlockContainer_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826080C8
 void VehicleBlockContainer_Update(VehicleBlock* block, Entity* vehicle, float dt);         // 0x826080D8
-void VehicleBlockContainer_GetClass_callback(VehicleBlock* block, Entity* vehicle, float dt); // 0x82243B78
-void VehicleBlockContainer_GetClass_callback_82608148(VehicleBlock* block, Entity* vehicle,
-                                                      GameWorld* world); // 0x82608148, slot 9
-void VehicleBlockContainer_GetClass_callback_82259C48(VehicleBlock* block, Entity* vehicle,
-                                                      GameWorld* world); // 0x82259C48, slot 10
+void VehicleBlockContainer_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt); // 0x82243B78
+void VehicleBlockContainer_EnterWorld(VehicleBlock* block, Entity* vehicle,
+                                                      GameWorld* world); // 0x82608148
+void VehicleBlockContainer_LeaveWorld(VehicleBlock* block, Entity* vehicle,
+                                                      GameWorld* world); // 0x82259C48
 
 // The middle of its inside and its rotation in the world.
-void VehicleBlockContainer_shared(const VehicleBlockContainer* block, Vec4* position, Vec4* rotation); // 0x82609A90
-bool VehicleBlockContainer_GetClass_callback_helper(const VehicleBlockContainer* block); // 0x82608AD0, whether it's upright
-void VehicleBlockContainer_GetClass_callback_helper_82608DC0(Entity* vehicle, VehicleBlockContainer* block,
+void VehicleBlockContainer_GetInnerPlacement(const VehicleBlockContainer* block, Vec4* position, Vec4* rotation); // 0x82609A90
+bool VehicleBlockContainer_IsUpright(const VehicleBlockContainer* block); // 0x82608AD0, whether it's upright
+void VehicleBlockContainer_UpdateKeptObject(Entity* vehicle, VehicleBlockContainer* block,
                                                              float dt); // 0x82608DC0
-void VehicleBlockContainer_GetClass_callback_helper_826091E8(Entity* vehicle, VehicleBlockContainer* block); // 0x826091E8
+void VehicleBlockContainer_UpdateEntries(Entity* vehicle, VehicleBlockContainer* block); // 0x826091E8
 // Has an entity's body move with the vehicle's: along its velocity there, and pushed by side toward the position and
 // by along to the floor.
-void VehicleBlockContainer_GetClass_callback_helper_826088B0(Entity* entity, void* body, const void* vehicleBody,
+void VehicleBlockContainer_CarryBody(Entity* entity, void* body, const void* vehicleBody,
                                                              const Vec4& position, const Vec4& up, float side,
                                                              float along, float follow, float size); // 0x826088B0

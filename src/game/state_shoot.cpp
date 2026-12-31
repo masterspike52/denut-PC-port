@@ -42,7 +42,7 @@ Vec4 MiddleOf(const TargetBox* target, float lead)
 }
 
 // Has what moves its body turn it to face along the vector.
-void TurnAlong(EntityAC8* body, const Vec4& along)
+void TurnAlong(ActorBody* body, const Vec4& along)
 {
     float yaw;
     float sine;
@@ -102,7 +102,7 @@ void entityStateShoot_GetSize(ObjectSizes* sizes)
 }
 
 // 0x8246E9A8. Fires the projectile forward from in front of it.
-void entityStateShoot_shared_helper(EntityStateShoot* self, AvatarProjectile* projectile)
+void entityStateShoot_FireProjectile(EntityStateShoot* self, AvatarProjectile* projectile)
 {
     constexpr float kAhead = 1.5f;
     Entity* const entity = self->body->entity;
@@ -112,40 +112,40 @@ void entityStateShoot_shared_helper(EntityStateShoot* self, AvatarProjectile* pr
     const Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
     const Vec4 velocity{};
     TargetBox* const target = entity->mind ? entity->mind->target : nullptr;
-    Common_util_82410E60(projectile, &position, &rotation, &direction, &velocity, 0, 0, entity, target, false);
+    entityAvatarProjectile_Launch(projectile, &position, &rotation, &direction, &velocity, 0, 0, entity, target, false);
     ++self->shotsFired;
 }
 
 // 0x8246E868. Firing goes straight on to aiming the next, or to the end once there are none left.
 void entityStateShoot_SetPhase(EntityStateShoot* self, uint32_t phase)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     while (true)
     {
         if (!self->isFiring)
         {
-            Common_util_822084C8(entity, 0, 0.0f);
-            Common_util_8229B5A8(entity, 0);
+            Avatar_SetAnimLayerTime(entity, 0, 0.0f);
+            Avatar_HoldAnimLayer(entity, 0);
         }
         self->phase = phase;
         if (phase != kShootFires)
             break;
 
-        Common_util_8229B650(entity, 0);
+        Avatar_ReleaseAnimLayer(entity, 0);
         self->isFiring = 1;
         AvatarProjectile* ready = nullptr;
         for (auto** it = InlineArray_Begin<AvatarProjectile*>(self->projectiles);
              it < InlineArray_End<AvatarProjectile*>(self->projectiles); ++it)
         {
-            if ((*it)->state != kProjectileState0)
+            if ((*it)->state != kProjectileStateIdle)
                 continue;
             ready = *it;
-            InlineArray_Remove_822ED9F0(&self->projectiles, it);
+            InlineArray_RemoveUnordered(&self->projectiles, it);
             break;
         }
         if (ready)
-            entityStateShoot_shared_helper(self, ready);
+            entityStateShoot_FireProjectile(self, ready);
         phase = ready ? kShootAims : kShootEnds;
     }
     if (phase == kShootAims)
@@ -153,7 +153,7 @@ void entityStateShoot_SetPhase(EntityStateShoot* self, uint32_t phase)
     else if (phase == kShootWaits)
         self->waitTimeLeft = self->shotsFired ? self->nextWaitTime : self->firstWaitTime;
     else if (phase == kShootEnds)
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
 }
 
 // 0x8246E3E0
@@ -162,8 +162,8 @@ int32_t entityStateShoot_Init(Object* object, const ObjCreateParams* params)
     auto* const self = static_cast<EntityStateShoot*>(object);
     const auto* const own = static_cast<const EntityStateShootParams*>(params);
     constexpr float kLead = 0.5f;
-    EntityAC8* const body = self->body;
-    const EntityStateShootParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    ActorBody* const body = self->body;
+    const EntityStateShootParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     if (body->physicsKind != 1)
         return 0;
     self->firstAimTime = kind.firstAimTime;
@@ -199,29 +199,29 @@ int32_t entityStateShoot_Init(Object* object, const ObjCreateParams* params)
 void entityStateShoot_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateShoot*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (body->physicsKind == 1 && body->mover)
         body->mover->hasGoalRotation = 0;
     while (InlineArray_Begin<AvatarProjectile*>(self->projectiles) != InlineArray_End<AvatarProjectile*>(self->projectiles))
     {
         auto** const first = InlineArray_Begin<AvatarProjectile*>(self->projectiles);
-        Common_util_82411220(*first);
-        InlineArray_Remove_822ED9F0(&self->projectiles, first);
+        entityAvatarProjectile_Orphan(*first);
+        InlineArray_RemoveUnordered(&self->projectiles, first);
     }
     InlineArray_Free(&self->projectiles);
-    Common_util_8229B650(body->entity, 0);
+    Avatar_ReleaseAnimLayer(body->entity, 0);
 }
 
 // 0x8246E598
-void entityStateShoot_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateShoot_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateShoot*>(object);
     if (self->phase != kShootAims && self->phase != kShootWaits)
         return;
     if (self->isFiring && AnimationDone(entity))
     {
-        Common_util_822084C8(entity, 0, 0.0f);
-        Common_util_8229B5A8(entity, 0);
+        Avatar_SetAnimLayerTime(entity, 0, 0.0f);
+        Avatar_HoldAnimLayer(entity, 0);
         self->isFiring = 0;
     }
     if (self->phase == kShootWaits)
@@ -257,7 +257,7 @@ const ObjectClass* EntityStateShoot_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateShoot_GetSize, entityStateShoot_Init,
                                                 entityStateShoot_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateShoot_Slot5,
+                                               entityStateShoot_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -314,11 +314,11 @@ void entityStateSuckOrBlow_GetSize(ObjectSizes* sizes)
 }
 
 // 0x82472D80
-void entityStateSuckOrBlow_Init_helper_82472D80(EntityStateSuckOrBlow* self)
+void entityStateSuckOrBlow_CreateFunnels(EntityStateSuckOrBlow* self)
 {
     Entity* const entity = self->body->entity;
     const Vec4 position = entity->body->entity->position;
-    const Vec4 direction = Common_util_82208AE8(Vec4{}, Facing(entity), 1.0f);
+    const Vec4 direction = Vector3_MoveAlongYaw(Vec4{}, Facing(entity), 1.0f);
     self->funnels = new WindFunnelEffect(entity->world, &position, &direction, self->length, self->startRadius, self->endRadius);
     if (self->strength > 0.0f)
         self->funnels->blowsOut = 1;
@@ -327,7 +327,7 @@ void entityStateSuckOrBlow_Init_helper_82472D80(EntityStateSuckOrBlow* self)
 // 0x82472CB0
 void entityStateSuckOrBlow_SetPhase(EntityStateSuckOrBlow* self, int32_t phase)
 {
-    EntityAC8* const body = self->body->entity->body;
+    ActorBody* const body = self->body->entity->body;
     Entity* const entity = body->entity;
     self->phase = phase;
     if (phase == kSuckRuns)
@@ -336,14 +336,14 @@ void entityStateSuckOrBlow_SetPhase(EntityStateSuckOrBlow* self, int32_t phase)
         if (self->loopCue)
         {
             self->loopEmitter = AudioEmitterHandle{nullptr, 0xFFFFFFFFu, -1};
-            Common_util_82261608(&entity->world->audioWorkspace, &self->loopEmitter, &self->loopCue, entity, 4, &entity->position,
+            AudioEmitter_PlayCue(&entity->world->audioWorkspace, &self->loopEmitter, &self->loopCue, entity, 4, &entity->position,
                                  nullptr, 1.0f);
         }
-        entityStateSuckOrBlow_Init_helper_82472D80(self);
+        entityStateSuckOrBlow_CreateFunnels(self);
     }
     else if (phase == kSuckEnds)
     {
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
     }
 }
 
@@ -353,8 +353,8 @@ int32_t entityStateSuckOrBlow_Init(Object* object, const ObjCreateParams* params
     auto* const self = static_cast<EntityStateSuckOrBlow*>(object);
     const auto* const own = static_cast<const EntityStateSuckOrBlowParams*>(params);
     constexpr float kLead = 0.25f;
-    EntityAC8* const body = self->body;
-    const EntityStateSuckOrBlowParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    ActorBody* const body = self->body;
+    const EntityStateSuckOrBlowParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->startRadius = kind.startRadius;
     self->endRadius = kind.endRadius;
     self->length = kind.length;
@@ -369,7 +369,7 @@ int32_t entityStateSuckOrBlow_Init(Object* object, const ObjCreateParams* params
         self->sucks = 1;
 
     float angles[3] = {0.0f, Facing(body->entity), 0.0f};
-    EntityAC8_704* const mover = body->mover;
+    ActorRigidMover* const mover = body->mover;
     mover->goalRotation = Quat_Normalize(Quat_FromEuler(angles));
     mover->hasGoalRotation = 1;
     mover->goalPosition = body->entity->position;
@@ -390,7 +390,7 @@ void entityStateSuckOrBlow_Destroy(Object* object)
         self->pusher = nullptr;
     }
     if (AudioEmitter_IsPlaying(&self->loopEmitter))
-        Common_util_8239F790(&self->loopEmitter, true, 0);
+        AudioEmitter_Release(&self->loopEmitter, true, 0);
     if (self->endCue)
         World_PlayCue(entity->world, &self->endCue, &entity->position, nullptr, 1.0f);
     if (self->funnels)
@@ -431,7 +431,7 @@ void entityStateSuckOrBlow_HandleMessage(Object* object, void* message)
 }
 
 // 0x82472E50. Has it suck harder the further the target is, and blow it off again up close as it runs from it.
-void entityStateSuckOrBlow_Slot5_helper(EntityStateSuckOrBlow* self, Entity* entity)
+void entityStateSuckOrBlow_UpdatePusherStrength(EntityStateSuckOrBlow* self, Entity* entity)
 {
     constexpr float kNearest = 0.12f;
     constexpr float kFar = 0.25f;
@@ -470,7 +470,7 @@ void entityStateSuckOrBlow_Slot5_helper(EntityStateSuckOrBlow* self, Entity* ent
 }
 
 // 0x824726E0
-void entityStateSuckOrBlow_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateSuckOrBlow_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateSuckOrBlow*>(object);
     constexpr float kRaised = 0.25f;
@@ -507,7 +507,7 @@ void entityStateSuckOrBlow_Slot5(Object* object, EntityAC8* body, Entity* entity
     Vec4 mouth = Add(Vec3_TransformNormal(entity->capsuleBase, entity->transform), entity->transform.r[3]);
     mouth.y += entity->modelScale * entity->capsuleHeight * entity->scaleZ * kRaised;
     if (self->strength < 0.0f && self->pusher)
-        entityStateSuckOrBlow_Slot5_helper(self, entity);
+        entityStateSuckOrBlow_UpdatePusherStrength(self, entity);
     if (LevelPusher* const pusher = self->pusher)
     {
         const float change = pusher->averageReach - self->freeFraction;
@@ -522,7 +522,7 @@ void entityStateSuckOrBlow_Slot5(Object* object, EntityAC8* body, Entity* entity
         pusher->nextRotation = entity->rotation;
     }
     WindFunnelEffect* const funnels = self->funnels;
-    const Vec4 direction = Common_util_82208AE8(Vec4{}, Facing(entity), 1.0f);
+    const Vec4 direction = Vector3_MoveAlongYaw(Vec4{}, Facing(entity), 1.0f);
     funnels->center = mouth;
     funnels->axis = direction;
     funnels->funnelLength = self->freeLength * kFunnelLength;
@@ -531,13 +531,13 @@ void entityStateSuckOrBlow_Slot5(Object* object, EntityAC8* body, Entity* entity
 }
 
 // 0x82472AD0
-void entityStateSuckOrBlow_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld* world)
+void entityStateSuckOrBlow_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld* world)
 {
     auto* const self = static_cast<EntityStateSuckOrBlow*>(object);
     constexpr float kStartRadius = 0.1f;
     if (self->pusher || self->phase)
         return;
-    self->pusher = Common_util_82536018(world->level, 0, 0.0f, self->length, self->startRadius * kStartRadius, self->endRadius,
+    self->pusher = LevelPusher_Create(world->level, 0, 0.0f, self->length, self->startRadius * kStartRadius, self->endRadius,
                                        entity, entity->rigidBody, Vec4{}, Vec4{0.0f, 0.0f, 0.0f, 1.0f}, 0, 0, 0);
     self->pusher->nextStrength = self->strength;
     self->pusher->nextSpreads = self->spreadsPushed;
@@ -551,8 +551,8 @@ const ObjectClass* EntityStateSuckOrBlow_GetClass()
     static const ActorPartClass objectClass = {{entityStateSuckOrBlow_GetSize, entityStateSuckOrBlow_Init,
                                                 entityStateSuckOrBlow_Destroy, entityStateSuckOrBlow_HandleMessage,
                                                 nullptr},
-                                               entityStateSuckOrBlow_Slot5,
-                                               entityStateSuckOrBlow_Slot6};
+                                               entityStateSuckOrBlow_Step,
+                                               entityStateSuckOrBlow_LateStep};
     return &objectClass;
 }
 
@@ -591,14 +591,14 @@ struct EntityStateSuckUpParams : ActorStateParams
 static_assert(sizeof(EntityStateSuckUpParams) == 0x108);
 
 // Puts it back on the physics.
-void ShowAgain(EntityStateSuckUp* self, EntityAC8* body)
+void ShowAgain(EntityStateSuckUp* self, ActorBody* body)
 {
     if (!self->isOffPhysics)
         return;
     Entity* const entity = body->entity;
-    Common_util_823A5E00(entity);
-    Common_util_823A5E70(entity, entity->savedQueryMask);
-    Common_util_8227B060(body, 63);
+    Entity_ReturnToVisibleList(entity);
+    Entity_ReturnToPhysicalList(entity, entity->savedQueryMask);
+    actorBody_RemoveInvulnerability(body, 63);
     self->isOffPhysics = 0;
 }
 } // namespace
@@ -615,7 +615,7 @@ int32_t entityStateSuckUp_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateSuckUp*>(object);
     const auto* const own = static_cast<const EntityStateSuckUpParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->afterState = StateByName(own->afterState);
     self->tiltsWithGround = own->tiltsWithGround;
     self->removedOnceSwallowed = own->removedOnceSwallowed;
@@ -636,10 +636,10 @@ int32_t entityStateSuckUp_Init(Object* object, const ObjCreateParams* params)
 void entityStateSuckUp_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateSuckUp*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     ShowAgain(self, body);
     if (self->soundPlaying)
-        Common_util_8239F790(&body->entity->soundSlots[kSuckUpSoundSlot].handle, true, 0);
+        AudioEmitter_Release(&body->entity->soundSlots[kSuckUpSoundSlot].handle, true, 0);
     ClearFlag(body, kActorBodyFlagUnderSuckUpControl);
 }
 
@@ -647,7 +647,7 @@ void entityStateSuckUp_Destroy(Object* object)
 void entityStateSuckUp_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<EntityStateSuckUp*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgAvatarMoveToPosition)
@@ -663,17 +663,17 @@ void entityStateSuckUp_HandleMessage(Object* object, void* message)
         query->isAccepted = 1;
         if (query->takesIt)
         {
-            Common_util_82223698(entity, kCalloutSuckedUp, nullptr);
+            Entity_RunCallouts(entity, kCalloutSuckedUp, nullptr);
             query->callout = kCalloutSuckedUpAnswer;
             if (self->removedOnceSwallowed)
             {
-                Common_util_82384340(entity, 0);
+                Entity_RemoveWithChildren(entity, 0);
             }
             else if (!self->isOffPhysics)
             {
-                Common_util_823A5D18(entity);
-                Common_util_823A5D68(entity, true);
-                Common_util_8227B178(body, 63);
+                Entity_RemoveFromVisibleList(entity);
+                Entity_RemoveFromPhysicalList(entity, true);
+                actorBody_AddInvulnerability(body, 63);
                 self->isOffPhysics = 1;
             }
         }
@@ -682,7 +682,7 @@ void entityStateSuckUp_HandleMessage(Object* object, void* message)
 }
 
 // 0x824731F8
-void entityStateSuckUp_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateSuckUp_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateSuckUp*>(object);
     self->runTime += entity->frameTime;
@@ -696,23 +696,23 @@ void entityStateSuckUp_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
     float yaw;
     Vector3_ToYaw(&yaw, Minus(self->suckedTo, entity->position));
     const float angles[3] = {0.0f, yaw + kPi, 0.0f};
-    Common_util_822276F0(body->entity, angles);
+    Entity_SetWantedAngles(body->entity, angles);
     if (self->tiltsWithGround)
-        Common_util_821E3CC0(body);
+        actorBody_TiltWithGround(body);
     if (self->runSpeed > 0.0f)
-        SetTarget(body, Common_util_82208AE8(Vec4{}, yaw, self->runSpeed));
+        SetTarget(body, Vector3_MoveAlongYaw(Vec4{}, yaw, self->runSpeed));
     self->suckedLastStep = 0;
 }
 
 // 0x82473308
-void entityStateSuckUp_Slot6(Object* object, EntityAC8* body, Entity*, GameWorld*)
+void entityStateSuckUp_LateStep(Object* object, ActorBody* body, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateSuckUp*>(object);
     const Entity* const own = body->entity;
     if (body->physicsKind != 1 || !self->wasSucked)
         return;
     const Vec4 force = Times(Vec3_Normalize(Minus(self->suckedTo, own->position)), self->suckForce);
-    Common_util_82256130(own->rigidBody, own->frameTime, &force);
+    HavokRigidBody_ApplyForce(own->rigidBody, own->frameTime, &force);
 }
 
 // 0x82473018
@@ -720,7 +720,7 @@ const ObjectClass* EntityStateSuckUp_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateSuckUp_GetSize, entityStateSuckUp_Init,
                                                 entityStateSuckUp_Destroy, entityStateSuckUp_HandleMessage, nullptr},
-                                               entityStateSuckUp_Slot5,
-                                               entityStateSuckUp_Slot6};
+                                               entityStateSuckUp_Step,
+                                               entityStateSuckUp_LateStep};
     return &objectClass;
 }

@@ -22,7 +22,7 @@ constexpr uint32_t kRelayOut = 2060;
 constexpr uint32_t kSetTeletype = 2062;  // int32_t, how many characters are shown, or -1
 constexpr uint32_t kGetCharCount = 2063; // int32_t
 constexpr uint32_t kGetCharBounds = 2064;
-constexpr uint32_t kMessage3002 = 3002;
+constexpr uint32_t kResizeToBounds = 3002;
 constexpr uint32_t kResetDrawing = 1;
 constexpr int32_t kDefaultFontSize = 14;
 constexpr uint32_t kDefaultColour = 0xFF000000;
@@ -194,11 +194,11 @@ int32_t XuiHtmlTextBase_OnRender(XuiHtmlTextData* html, XuiMessage* message)
     message->isHandled = 1;
     auto* const data = static_cast<XuiRenderData*>(message->payload);
     XuiRenderSavedState saved{};
-    Common_util_8223F9D8(html->object, data, &saved);
+    XuiElementBeginRender(html->object, data, &saved);
     if (html->document)
     {
         Matrix44 matrix;
-        XuiComboBox_util_82A250C8(html->object, &matrix);
+        XuiElementGetWorldMatrix(html->object, &matrix);
         XuiHtmlRect clip;
         ViewSize(html->object, &clip.right, &clip.bottom);
         int32_t charsLeft = html->teletypeCount < 0 ? INT32_MAX : html->teletypeCount;
@@ -206,7 +206,7 @@ int32_t XuiHtmlTextBase_OnRender(XuiHtmlTextData* html, XuiMessage* message)
         html->document->root->Draw(data->deviceContext, matrix, context, clip, static_cast<uint32_t>(data->colour) >> 24,
                                 &charsLeft);
     }
-    XuiImagePresenter_Forward8222AFF8(html->object, data, &saved);
+    XuiElementEndRender(html->object, data, &saved);
     return 0;
 }
 
@@ -250,7 +250,7 @@ int32_t XuiHtmlTextBase_ProcessMessage(XuiHtmlTextData* html, XuiMessage* messag
         XuiHtmlTextBase_Resize(html, static_cast<int32_t>(size->newWidth), static_cast<int32_t>(size->newHeight));
         return 0;
     }
-    case kXm33:
+    case kXmChildSaving:
         static_cast<XuiChildSavingData*>(message->payload)->answer = 1;
         return 0;
     case kXmDiscardResources:
@@ -281,7 +281,7 @@ int32_t XuiHtmlTextBase_ProcessMessage(XuiHtmlTextData* html, XuiMessage* messag
         message->isHandled = 1;
         SetScroll(html, *static_cast<const int32_t*>(message->payload));
         return 0;
-    case kMessage3002:
+    case kResizeToBounds:
         if (html->document)
             ResizeToBounds(html);
         return 0;
@@ -358,7 +358,7 @@ int32_t XuiHtmlPresenterData_Refresh(XuiHtmlTextData* html)
         return kNoControl;
     XuiMessage message{};
     XuiHtmlSourceData data{};
-    XuiObject_XuiMessage_82A661E0(&message, kXm2043);
+    XuiMessage_Init(&message, kXmGetHtmlSource);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data.association = static_cast<int32_t>(html->association);
     if (XuiSendMessage(html->parentControl, &message) < 0 || !message.isHandled)
@@ -664,7 +664,7 @@ int32_t SmoothScroll(XuiHtmlControlData* html, XuiMessage* message)
     message->isHandled = 1;
     if (scroll->unk00)
         return kXuiErrorArgument;
-    if (message->id == kXm2034)
+    if (message->id == kXmGetSmoothScroll)
     {
         scroll->isSmooth = 1;
         scroll->baseSpeed = html->scrollBaseSpeed;
@@ -724,8 +724,8 @@ int32_t XuiHtmlControl_ProcessMessage(void*, XuiMessage* message, void* instance
     case kXmControlSetText:
         XuiHtmlControl_OnSetText(html, message);
         break;
-    case kXm2034:
-    case kXm2035:
+    case kXmGetSmoothScroll:
+    case kXmSetSmoothScroll:
         return SmoothScroll(html, message);
     case kGetExtents: // 0x82A11C78
     {

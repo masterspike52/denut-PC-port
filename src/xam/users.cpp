@@ -343,14 +343,14 @@ uint32_t GetSigninInfo(uint32_t index, uint32_t, SigninInfo* info)
 } // namespace platform
 
 // 0x821CB3A8
-uint32_t j_XamUserGetSigninState(uint32_t userIndex)
+uint32_t XamUserGetSigninState(uint32_t userIndex)
 {
     platform::SigninInfo info;
     return platform::GetSigninInfo(userIndex, 0, &info) ? 0 : info.state;
 }
 
 // 0x826EFE80
-uint32_t j_XamUserGetName(uint32_t userIndex, char* name, uint32_t size)
+uint32_t XamUserGetName(uint32_t userIndex, char* name, uint32_t size)
 {
     if (!size)
         return xam::kErrorInvalidParameter;
@@ -409,7 +409,7 @@ uint32_t XUserReadProfileSettings(uint32_t titleId, uint32_t userIndex, uint32_t
 }
 
 // 0x826EFD50. XUserSetContextEx.
-uint32_t Presence_util_826EFD50(uint32_t userIndex, uint32_t id, uint32_t value, XOverlapped* overlapped)
+uint32_t XUserSetContextEx(uint32_t userIndex, uint32_t id, uint32_t value, XOverlapped* overlapped)
 {
     if (!xam::IsSignedIn(userIndex))
         return xam::FinishCall(overlapped, xam::kErrorNoSuchUser);
@@ -421,13 +421,13 @@ uint32_t Presence_util_826EFD50(uint32_t userIndex, uint32_t id, uint32_t value,
 }
 
 // 0x826EFDE0. XUserSetContext.
-uint32_t SharedVf0_util_826EFDE0(uint32_t userIndex, uint32_t id, uint32_t value)
+uint32_t XUserSetContext(uint32_t userIndex, uint32_t id, uint32_t value)
 {
-    return Presence_util_826EFD50(userIndex, id, value, nullptr);
+    return XUserSetContextEx(userIndex, id, value, nullptr);
 }
 
 // 0x826EFDE8. XUserSetPropertyEx.
-uint32_t Presence_util_826EFDE8(uint32_t userIndex, uint32_t id, uint32_t size, const void* value,
+uint32_t XUserSetPropertyEx(uint32_t userIndex, uint32_t id, uint32_t size, const void* value,
                                 XOverlapped* overlapped)
 {
     if (!xam::IsSignedIn(userIndex))
@@ -441,14 +441,14 @@ uint32_t Presence_util_826EFDE8(uint32_t userIndex, uint32_t id, uint32_t size, 
 }
 
 // 0x82C523B8. XUserMuteListQuery; the Xbox sends it to the Live library as message 0x5800E.
-uint32_t XMsgInProcessCall_wrapper_82C523B8(uint32_t, uint64_t xuid, int32_t* onList)
+uint32_t XUserMuteListQuery(uint32_t, uint64_t xuid, int32_t* onList)
 {
     *onList = xam::IsMuted(xuid) ? 1 : 0;
     return xam::kSuccess;
 }
 
 // 0x826F0020. XUserAwardGamerPicture. A PC has nowhere to pick one, so the profile only remembers it.
-uint32_t XamWriteGamerTile_thunk(uint32_t userIndex, uint32_t tile, uint32_t, XOverlapped* overlapped)
+uint32_t XamWriteGamerTile(uint32_t userIndex, uint32_t tile, uint32_t, XOverlapped* overlapped)
 {
     if (!xam::IsSignedIn(userIndex))
         return xam::FinishCall(overlapped, xam::kErrorNoSuchUser);

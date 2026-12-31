@@ -63,15 +63,15 @@ public:
     void DestroyLoader(AssetLoader* loader) override;                                     // 0x82297AD0
     void ReleaseFile(IoFile* file) override;                                              // 0x82297AD0
     void AddAsset(const AssetKey* key, IoFile* file, uintptr_t unk) override;             // 0x824E3AD0
-    void vf15(const AssetKey* key) override;                                              // 0x824E3AD0
+    void RemoveAsset(const AssetKey* key) override;                                              // 0x824E3AD0
     void AddIfMissing(const AssetKey* key, IoFile* file) override;                        // 0x824E3AD0
-    bool vf17() override;                                                                 // 0x826B9BC8
-    AssetFileReader* vf18(IoFile* file, void* unk, int32_t priority) override;            // 0x826B9BC8
-    void vf19(AssetFileReader* object) override;                                          // 0x824E3AD0
-    AssetDatabaseTask* vf20(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
-    void vf21(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
-    AssetDatabaseTask* vf22(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
-    void vf23(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    bool SupportsReaders() override;                                                                 // 0x826B9BC8
+    AssetFileReader* CreateReader(IoFile* file, void* unk, int32_t priority) override;            // 0x826B9BC8
+    void DestroyReader(AssetFileReader* object) override;                                          // 0x824E3AD0
+    AssetDatabaseTask* CreateAddTask(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
+    void DestroyAddTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    AssetDatabaseTask* CreateRemoveTask(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
+    void DestroyRemoveTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
     virtual bool DependsOn(const BundleDatabase* other);                                  // 0x82290FB8
 
     std::shared_ptr<assets::ContentLoad> load; // port only: the header's, from the content folder
@@ -161,15 +161,15 @@ public:
     void DestroyLoader(AssetLoader* loader) override;                                     // 0x82297AD0
     void ReleaseFile(IoFile* file) override;                                              // 0x82295590
     void AddAsset(const AssetKey* key, IoFile* file, uintptr_t unk) override;             // 0x824E3AD0
-    void vf15(const AssetKey* key) override;                                              // 0x824E3AD0
+    void RemoveAsset(const AssetKey* key) override;                                              // 0x824E3AD0
     void AddIfMissing(const AssetKey* key, IoFile* file) override;                        // 0x824E3AD0
-    bool vf17() override;                                                                 // 0x826B9BD0
-    AssetFileReader* vf18(IoFile* file, void* unk, int32_t priority) override;            // 0x822955C8
-    void vf19(AssetFileReader* object) override;                                          // 0x82295678
-    AssetDatabaseTask* vf20(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
-    void vf21(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
-    AssetDatabaseTask* vf22(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
-    void vf23(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    bool SupportsReaders() override;                                                                 // 0x826B9BD0
+    AssetFileReader* CreateReader(IoFile* file, void* unk, int32_t priority) override;            // 0x822955C8
+    void DestroyReader(AssetFileReader* object) override;                                          // 0x82295678
+    AssetDatabaseTask* CreateAddTask(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
+    void DestroyAddTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    AssetDatabaseTask* CreateRemoveTask(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
+    void DestroyRemoveTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
 
     bool IsLoaded() const; // inlined: the event is set once Poll has finished
 
@@ -208,9 +208,9 @@ public:
 void BundleDependency_OnLoaded(IoResult* result, void* userData); // 0x822904E0
 void BundleDatabase_Activate(AssetDatabase* database);           // 0x82290A88
 // Releases what BundleDatabase_Activate requested, then does the same for the loaded bundles it depends on.
-void UsesStr_aid_bundle_banjox_common_helper(AssetDatabase* database); // 0x822901F0
-void UsesStr_aid_bundle_banjox_common(const AssetId* id);             // 0x8228BD58
-void World_util_822903D8(AssetDatabase* database, bool deep);         // 0x822903D8, drops its models' texture mips
-void World_util_helper_8228C1E8(const AssetId* id, bool deep);        // 0x8228C1E8, for the bundle the id names
-void World_util_822902A0(AssetDatabase* database, bool deep);         // 0x822902A0, gets them back
-void World_util_helper_8228C158(const AssetId* id, bool deep);        // 0x8228C158, for the bundle the id names
+void BundleDatabase_Deactivate(AssetDatabase* database); // 0x822901F0
+void BundleDatabase_DeactivateById(const AssetId* id);             // 0x8228BD58
+void BundleDatabase_DropMips(AssetDatabase* database, bool deep);         // 0x822903D8, drops its models' texture mips
+void BundleDatabase_DropMipsById(const AssetId* id, bool deep);        // 0x8228C1E8, for the bundle the id names
+void BundleDatabase_RestoreMips(AssetDatabase* database, bool deep);         // 0x822902A0, gets them back
+void BundleDatabase_RestoreMipsById(const AssetId* id, bool deep);        // 0x8228C158, for the bundle the id names

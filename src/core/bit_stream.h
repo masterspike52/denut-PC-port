@@ -25,9 +25,9 @@ inline uint32_t BitStream_ReadBitsOrZero(BitStream* stream, int32_t count)
 // 0 when fewer bits are left; over 32 bits, the first count - 32 are the high word.
 uint64_t BitStream_ReadBitsChecked(BitStream* stream, int32_t count); // 0x82259278
 // Three sign bits, then 18 bits: the row of a 512-row triangle by pitch, squared, plus the column by yaw.
-void BitStream_WriteCompressedUnitVector_82531B00(const float* v, BitStream* stream); // 0x82531B00
+void BitStream_WriteCompressedAxis(const float* v, BitStream* stream); // 0x82531B00
 void BitStream_WriteCompressedUnitVector(const float* v, BitStream* stream);          // 0x8239F130
-void BitStream_ReadCompressedUnitVector_82526188(BitStream* stream, float* v);       // 0x82526188
+void BitStream_ReadCompressedAxis(BitStream* stream, float* v);       // 0x82526188
 void BitStream_ReadCompressedUnitVector(BitStream* stream, float* v);                // 0x8239F370
 bool BitStream_ReadBool(BitStream* stream); // 0x822B7EB0, false when no bit is left
 // A cell of a triangle of rows rows, row r holding 2r + 1: the row by pitch and the column by yaw, both in quarter
@@ -40,7 +40,7 @@ void BitBuffer_WriteBitsAt(uint8_t* buffer, uint64_t value, uint64_t bit, uint64
 void BitStream_ReadBytes(BitStream* stream, void* out, int32_t count);         // 0x824CEE80
 bool BitStream_WriteBytes(BitStream* stream, const void* data, int32_t count); // 0x824CF178, false when they don't fit
 // Copies the bytes in only at a byte boundary, and only when they fit.
-bool MultiplayerPrompts_util_826C4A08(BitStream* stream, const void* data, int32_t count); // 0x826C4A08
+bool BitStream_WriteAlignedBytes(BitStream* stream, const void* data, int32_t count); // 0x826C4A08
 // Each byte as a set bit when it's zero, else a clear bit and its 8 bits; writing stops at the first that doesn't fit.
 bool BitStream_WriteZeroFlaggedBytes(BitStream* stream, const void* data, uint32_t count); // 0x826B61F0
 void BitStream_ReadZeroFlaggedBytes(BitStream* stream, void* out, uint32_t count);         // 0x826B60C0

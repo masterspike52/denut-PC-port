@@ -127,13 +127,13 @@ void SetModelValues(ModelInstance* model, uint32_t bits)
 {
     constexpr uint8_t kFirstValue = 1;
     for (uint8_t i = 0; i < 4; ++i)
-        Common_util_822E8258(&model->objectValues, kFirstValue + i, (bits >> i) & 1);
+        ModelObjectValues_Set(&model->objectValues, kFirstValue + i, (bits >> i) & 1);
 }
 
 void RemoveEffect(const GameWorld* world, Effect*& effect)
 {
     if (effect)
-        Common_util_821ED860(world->effectManager, effect);
+        EffectManager_RemoveEffect(world->effectManager, effect);
     effect = nullptr;
 }
 
@@ -259,7 +259,7 @@ void LaySkid(Entity* vehicle, VehicleBlockWheel* self, const Vec4& now, const Ve
     const float v = self->skidTextureOffset;
     self->skidTextureOffset = v + kSkidStep;
     const float uvs[8] = {0.0f, v + kSkidStep, 1.0f, v + kSkidStep, 1.0f, v, 0.0f, v};
-    vehicleBlockWheel_InitClass_callback_helper_826297D0(vehicle, corners, &values, uvs);
+    Vehicle_LaySkidQuad(vehicle, corners, &values, uvs);
 }
 
 // Fades its last skid mark out a little past its end.
@@ -339,7 +339,7 @@ void LayTrack(const Entity* vehicle, VehicleBlockWheel* self, const Vec4& ahead)
         self->lastMarkPosition = now;
         self->lastMarkSide = side;
         self->lastMarkNormal = self->contactNormal;
-        vehicleBlockWheel_InitClass_callback_helper_82300900(vehicle->world, self->trackQuads, corners, kUvs, values,
+        DecalBatch_AddSizedCornerQuad(vehicle->world, self->trackQuads, corners, kUvs, values,
                                                              width * 0.5f, self->trackQuadLength * 0.5f,
                                                              width * kWidth * kWidthScale, &self->lastTrackQuad);
     }
@@ -392,7 +392,7 @@ void TouchGround(VehicleBlockWheel* self, Entity* vehicle, const VehicleWheelCol
         return;
     const Vec4 point = Direction(info.contactPoint);
     const Vec4 normal = Direction(info.contactNormal);
-    Common_util_823A89A0(static_cast<Entity*>(HavokEntity_UserData(ground)), ground, vehicle, nullptr, &point, &normal,
+    Entity_RecordContactAtShapeKey(static_cast<Entity*>(HavokEntity_UserData(ground)), ground, vehicle, nullptr, &point, &normal,
                          &self->groundVelocity, static_cast<int32_t>(collide.shapeKey), kNoContact, 0, nullptr);
 }
 
@@ -403,7 +403,7 @@ void SetFriction(VehicleBlockWheel* self, const Entity* vehicle, const HavokVehi
     auto& params = static_cast<HavokVehicleWheelParams*>(self->car->vehicleData->wheelParams.data)[self->wheelIndex];
     self->contactFriction = std::sqrt(info.contactFriction * params.friction);
     float friction = self->wheelEntry.friction;
-    if (vehicle->attachedList.count && !Vehicle_util_825F6710(vehicle, kDriverSeat, 0, 0))
+    if (vehicle->attachedList.count && !Vehicle_CountPlaces(vehicle, kDriverSeat, 0, 0))
         friction = std::min(friction, 1.0f);
     params.friction = friction * vehicle->vehicleParts.gripScale;
     params.viscosity = self->wheelEntry.viscosityFriction * vehicle->vehicleParts.gripScale;
@@ -413,9 +413,9 @@ void RumbleSkid(const VehicleBlockWheel* self, Entity* vehicle)
 {
     constexpr float kLeft = 0.4f;
     constexpr float kRight = 0.2f;
-    const Entity* const driver = Common_util_82200AA0(vehicle);
-    if (driver && Common_util_82206CB0(driver) && Common_util_822012A8(driver) && self->skid > 0.0f)
-        Vehicle_util_825E9480(vehicle, self->skid * kLeft, self->skid * kRight);
+    const Entity* const driver = Vehicle_GetDriver(vehicle);
+    if (driver && Entity_IsLocalHumanPlayer(driver) && Entity_IsGroupReleased(driver) && self->skid > 0.0f)
+        Vehicle_RaiseDriverRumble(vehicle, self->skid * kLeft, self->skid * kRight);
 }
 } // namespace
 
@@ -439,46 +439,47 @@ void vehicleBlockWheel_InitClass(VehicleBlockTable* table)
     table->getSize = vehicleBlockWheel_GetSize;
     table->init = vehicleBlockWheel_Init;
     table->destroy = vehicleBlockWheel_Destroy;
-    table->handleMessage = UsesStr_setting_automatic;
-    table->attachToVehicle = vehicleBlockWheel_Slot5;
-    table->detachFromVehicle = vehicleBlockWheel_Slot6;
-    table->update = vehicleBlockWheel_InitClass_callback_8222CF70;
-    table->secondUpdate = vehicleBlockWheel_InitClass_callback;
-    table->enterWorld = vehicleBlockWheel_Slot9;
-    table->leaveWorld = vehicleBlockWheel_Slot10;
-    table->addShapes = vehicleBlockWheel_Slot11;
-    table->onMerged = vehicleBlock_Slot13;
-    table->onSplit = vehicleBlock_Slot14;
-    table->addToPhysicsLists = vehicleBlockWheel_Slot15;
-    table->readPhysicsLists = vehicleBlockWheel_Slot16;
+    table->handleMessage = vehicleBlockWheel_HandleMessage;
+    table->attachToVehicle = vehicleBlockWheel_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockWheel_DetachFromVehicle;
+    table->update = vehicleBlockWheel_Update;
+    table->secondUpdate = vehicleBlockWheel_SecondUpdate;
+    table->enterWorld = vehicleBlockWheel_EnterWorld;
+    table->leaveWorld = vehicleBlockWheel_LeaveWorld;
+    table->addShapes = vehicleBlockWheel_AddShapes;
+    table->onDriverEntered = vehicleBlock_OnDriverEntered;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->addToPhysicsLists = vehicleBlockWheel_AddToPhysicsLists;
+    table->readPhysicsLists = vehicleBlockWheel_ReadPhysicsLists;
 }
 
 // 0x826297D0. The vehicle's skidLength keeps the longest.
-int32_t vehicleBlockWheel_InitClass_callback_helper_826297D0(Entity* vehicle, const Vec4* corners, const Vec4* values,
+int32_t Vehicle_LaySkidQuad(Entity* vehicle, const Vec4* corners, const Vec4* values,
                                                              const float* uvs)
 {
     constexpr float kForever = 9999999.0f;
     if (Block_IsReplaying())
         return 0;
     const int32_t laid =
-        FnTable821007C8_util_822FFE58(vehicle->world, vehicle->quads, corners, values, uvs, kForever);
+        DecalBatch_AddCornerQuad(vehicle->world, vehicle->quads, corners, values, uvs, kForever);
     if (laid)
     {
-        vehicleBlockWheel_InitClass_callback_helper_8252EAC0(vehicle, corners, values, uvs);
+        Vehicle_RecordSkidQuad(vehicle, corners, values, uvs);
         vehicle->skidLength = std::max(vehicle->skidLength, Length3(Sub(corners[1], corners[3])));
     }
     return laid;
 }
 
 // 0x82629A50
-void UsesStr_setting_automatic_helper(const VehicleBlockWheel* wheel, ModelInstance* model, int32_t setting)
+void vehicleBlockWheel_SetUpModelForSetting(const VehicleBlockWheel* wheel, ModelInstance* model, int32_t setting)
 {
     uint32_t bits = 0;
     switch (setting)
     {
     case kAutomatic:
     {
-        // Unlike slot 16 it goes by automaticFlags, and has the driven and steering values the other way round.
+        // Unlike ReadPhysicsLists it goes by automaticFlags, and has the driven and steering values the other way
+        // round.
         const uint32_t flags = wheel->wheelEntry.automaticFlags;
         if (flags & kSteers)
             bits = wheel->modelValues[flags & kDriven ? 3 : 1];
@@ -505,7 +506,7 @@ void UsesStr_setting_automatic_helper(const VehicleBlockWheel* wheel, ModelInsta
 }
 
 // 0x82629B08
-void UsesStr_setting_automatic_helper_82629B08(const VehicleBlockWheel* wheel, ModelInstance* model, int32_t setting)
+void vehicleBlockWheel_PoseModelForSetting(const VehicleBlockWheel* wheel, ModelInstance* model, int32_t setting)
 {
     constexpr float kDrop = 0.75f;
     const Entity* const vehicle = wheel->vehicle;
@@ -517,15 +518,15 @@ void UsesStr_setting_automatic_helper_82629B08(const VehicleBlockWheel* wheel, M
     const float steer = steers ? vehicle->previewSteer : 0.0f;
     const float spin = driven ? vehicle->previewSpin : 0.0f;
     auto* const bones = static_cast<EntityBones*>(model->boneSlots[vehicle->world->frameIndex]);
-    Group82211B58(model, bones, wheel->steeringBone, kAxisY, -steer);
-    Group8222BFA8(model, bones, wheel->suspensionBone, Scale(kAxisY, -wheel->wheelEntry.suspensionLength * kDrop));
-    Group82211B58(model, bones, wheel->spinningBone, kAxisX, spin);
+    ModelInstance_TurnBone(model, bones, wheel->steeringBone, kAxisY, -steer);
+    ModelInstance_MoveBone(model, bones, wheel->suspensionBone, Scale(kAxisY, -wheel->wheelEntry.suspensionLength * kDrop));
+    ModelInstance_TurnBone(model, bones, wheel->spinningBone, kAxisX, spin);
     if (wheel->secondSpinningBone != kNoBone)
-        Group82211B58(model, bones, wheel->secondSpinningBone, kAxisX, spin);
+        ModelInstance_TurnBone(model, bones, wheel->secondSpinningBone, kAxisX, spin);
 }
 
 // 0x8262A000. Has the shapes it's there with only for a value join the vehicle's layer 11.
-void vehicleBlockWheel_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWheel_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     constexpr int32_t kShapesByValue = 2;
     constexpr uint32_t kWheelValue = 5;
@@ -534,11 +535,11 @@ void vehicleBlockWheel_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* wo
     {
         bool changed = false;
         auto* const shapes = static_cast<HavokListShape*>(vehicle->listShape);
-        const HavokShapesChunk* const chunk = Common_util_82257208(block->shapeAsset);
+        const HavokShapesChunk* const chunk = HavokAsset_FindShapesChunk(block->shapeAsset);
         const auto* const records = reinterpret_cast<const BlockShapeRecord*>(Caff_Pointer(chunk->blockShapes));
         for (int32_t i = 0; i < chunk->shapeCount; ++i)
         {
-            if (records[i].unk00 <= 0 || records[i].modelValueIndex != kWheelValue || records[i].modelValue != 1)
+            if (records[i].modelValueCount <= 0 || records[i].modelValueIndex != kWheelValue || records[i].modelValue != 1)
                 continue;
             hkpListShape_setCollisionFilterInfo(shapes, block->firstShapeIndex + i, kFilter);
             changed = true;
@@ -549,11 +550,11 @@ void vehicleBlockWheel_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* wo
             hkpWorld_UpdateCollisionFilterOnEntity(HavokEntity_World(vehicle->rigidBody), vehicle->rigidBody, 0, 1);
         }
     }
-    vehicleBlock_Slot9(block, vehicle, world);
+    vehicleBlock_EnterWorld(block, vehicle, world);
 }
 
 // 0x8262A0E8
-void vehicleBlockWheel_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld*)
+void vehicleBlockWheel_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld*)
 {
     auto* const self = Wheel(block);
     self->car = nullptr;
@@ -562,11 +563,11 @@ void vehicleBlockWheel_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld*)
 }
 
 // 0x8262A120. Its suspension starts at its spinning bone and points down the block.
-void vehicleBlockWheel_Slot11(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockWheel_AddShapes(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Wheel(block);
-    vehicleBlock_Slot11(self, vehicle);
-    const SkeletonBone* const bone = Common_util_82212020(reinterpret_cast<void**>(self->model), self->spinningBone);
+    vehicleBlock_AddShapes(self, vehicle);
+    const SkeletonBone* const bone = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(self->model), self->spinningBone);
     VehicleWheelEntry& entry = self->wheelEntry;
     entry.axle = kBlockTurnNegativeXAxes[self->turn];
     entry.suspensionDirection = Scale(kBlockTurnYAxes[self->turn], -1.0f);
@@ -577,7 +578,7 @@ void vehicleBlockWheel_Slot11(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x8262A250. Faces it the way the seat does.
-void vehicleBlockWheel_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockWheel_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     auto* const self = Wheel(block);
     VehicleWheelEntry& own = self->wheelEntry;
@@ -596,7 +597,7 @@ void vehicleBlockWheel_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists)
 }
 
 // 0x8262A310
-void vehicleBlockWheel_Slot16(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockWheel_ReadPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     auto* const self = Wheel(block);
     self->lastWheelFlags = self->wheelEntry.flags;
@@ -673,7 +674,7 @@ void vehicleBlockWheel_Destroy(Object* object)
 }
 
 // 0x821E3598
-void UsesStr_setting_automatic(Object* object, void* message)
+void vehicleBlockWheel_HandleMessage(Object* object, void* message)
 {
     constexpr uint8_t kNoSurface = 25;
     auto* const self = static_cast<VehicleBlockWheel*>(object);
@@ -729,13 +730,13 @@ void UsesStr_setting_automatic(Object* object, void* message)
     case kVehicleMsgSetUpModelForSetting:
     {
         const auto* const setting = static_cast<const VehicleMessageSettingModel*>(message);
-        UsesStr_setting_automatic_helper(self, setting->model, setting->setting);
+        vehicleBlockWheel_SetUpModelForSetting(self, setting->model, setting->setting);
         break;
     }
     case kVehicleMsgTickModelForSetting:
     {
         const auto* const setting = static_cast<const VehicleMessageSettingModel*>(message);
-        UsesStr_setting_automatic_helper_82629B08(self, setting->model, setting->setting);
+        vehicleBlockWheel_PoseModelForSetting(self, setting->model, setting->setting);
         break;
     }
     case kVehicleMsgGetContactedSurface:
@@ -760,13 +761,13 @@ void UsesStr_setting_automatic(Object* object, void* message)
 }
 
 // 0x8262A748
-int32_t vehicleBlockWheel_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockWheel_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                 uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x43023;
     auto* const self = Wheel(block);
-    const int32_t turned = vehicleBlockWheel_util_8262A7E0(self, vehicle, rotation);
-    if (!vehicleBlock_Slot5(self, vehicle, position, turned, shift, flags | kSlot5Flags))
+    const int32_t turned = vehicleBlockWheel_AlignTurnToSeat(self, vehicle, rotation);
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, turned, shift, flags | kSlot5Flags))
         return 0;
     ++vehicle->wheelCount;
     self->car = nullptr;
@@ -778,21 +779,21 @@ int32_t vehicleBlockWheel_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t p
 }
 
 // 0x8262A7C8
-void vehicleBlockWheel_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWheel_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     --vehicle->wheelCount;
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8222CF70
-void vehicleBlockWheel_InitClass_callback_8222CF70(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockWheel_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Wheel(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
-    vehicleBlockWheel_InitClass_callback_helper_8262A8C0(vehicle, self);
-    vehicleBlockWheel_InitClass_callback_helper_8262A9D0(vehicle, self);
-    vehicleBlockWheel_InitClass_callback_helper_8222C410(vehicle, self);
-    vehicleBlockWheel_InitClass_callback_helper(vehicle, self);
+    vehicleBlock_Update(self, vehicle, dt);
+    vehicleBlockWheel_UpdateSounds(vehicle, self);
+    vehicleBlockWheel_UpdateEffects(vehicle, self);
+    vehicleBlockWheel_UpdateBones(vehicle, self);
+    vehicleBlockWheel_UpdateMarks(vehicle, self);
     if (self->reducedGripTime == 0.0f)
         return;
     self->reducedGripTime = std::max(self->reducedGripTime - vehicle->frameTime, 0.0f);
@@ -801,10 +802,10 @@ void vehicleBlockWheel_InitClass_callback_8222CF70(VehicleBlock* block, Entity* 
 }
 
 // 0x82200B18
-void vehicleBlockWheel_InitClass_callback(VehicleBlock* block, Entity* vehicle, float)
+void vehicleBlockWheel_SecondUpdate(VehicleBlock* block, Entity* vehicle, float)
 {
     auto* const self = Wheel(block);
-    const VehicleCar820037CC* const car = self->car;
+    const VehicleCar* const car = self->car;
     if (car && car->isEnabled && HavokEntity_World(vehicle->rigidBody))
     {
         const VehicleWheelCollideWheel& collide = CollideWheel(self);
@@ -849,7 +850,7 @@ void vehicleBlockWheel_InitClass_callback(VehicleBlock* block, Entity* vehicle, 
 }
 
 // 0x8262A8C0. The first of the vehicle's wheels to land in a step sounds; the hardest suspension's cue is kept.
-void vehicleBlockWheel_InitClass_callback_helper_8262A8C0(Entity* vehicle, VehicleBlockWheel* wheel)
+void vehicleBlockWheel_UpdateSounds(Entity* vehicle, VehicleBlockWheel* wheel)
 {
     constexpr float kRumbleHit = 5.0f;
     constexpr float kLeastClosing = 0.01f;
@@ -860,7 +861,7 @@ void vehicleBlockWheel_InitClass_callback_helper_8262A8C0(Entity* vehicle, Vehic
         {
             PhysicsObject_TryPlayImpactAudio(vehicle, hit, &wheel->landingCue, vehicle->position);
             if (hit > kRumbleHit && wheel->landingRumble)
-                Common_util_825E93B8(vehicle, &wheel->landingRumble);
+                Vehicle_RumbleDriverPad(vehicle, &wheel->landingRumble);
             vehicle->playedWheelSound = 1;
         }
     }
@@ -877,7 +878,7 @@ void vehicleBlockWheel_InitClass_callback_helper_8262A8C0(Entity* vehicle, Vehic
 }
 
 // 0x8262A9D0
-void vehicleBlockWheel_InitClass_callback_helper_8262A9D0(Entity* vehicle, VehicleBlockWheel* wheel)
+void vehicleBlockWheel_UpdateEffects(Entity* vehicle, VehicleBlockWheel* wheel)
 {
     constexpr float kLift = 0.27f;
     if (!wheel->makesEffects)
@@ -913,33 +914,33 @@ void vehicleBlockWheel_InitClass_callback_helper_8262A9D0(Entity* vehicle, Vehic
 }
 
 // 0x8222C410. In an editor it sways to show what it does.
-void vehicleBlockWheel_InitClass_callback_helper_8222C410(Entity* vehicle, VehicleBlockWheel* wheel)
+void vehicleBlockWheel_UpdateBones(Entity* vehicle, VehicleBlockWheel* wheel)
 {
     constexpr int32_t kDriverSeat = 2;
     constexpr float kLeastFuel = 0.1f;
     const VehicleWheelEntry& entry = wheel->wheelEntry;
     if (vehicle->editorCount > 0)
     {
-        const bool steers = (entry.flags & kSteers) && Vehicle_util_825F6710(vehicle, kDriverSeat, 0, 0) > 0;
+        const bool steers = (entry.flags & kSteers) && Vehicle_CountPlaces(vehicle, kDriverSeat, 0, 0) > 0;
         const bool driven = (entry.flags & kDriven) && vehicle->fuelCapacity > kLeastFuel && vehicle->engineCount;
         wheel->steeringAngle = steers ? vehicle->previewSteer : 0.0f;
         wheel->spinAngle = driven ? vehicle->previewSpin : 0.0f;
     }
-    Common_util_82211AD0(wheel, wheel->steeringBone, kAxisY, -wheel->steeringAngle);
+    vehicleBlock_TurnBone(wheel, wheel->steeringBone, kAxisY, -wheel->steeringAngle);
     wheel->shownSteeringAngle = wheel->steeringAngle;
     Vec4 offset = Scale(entry.suspensionDirection, wheel->suspensionLength);
     if (entry.suspensionDirection.y > 0.0f)
         offset.y = std::fabs(offset.y);
-    Common_util_8222C388(wheel, wheel->suspensionBone, InverseRotate(kBlockTurns[wheel->turn], offset));
+    vehicleBlock_MoveBone(wheel, wheel->suspensionBone, InverseRotate(kBlockTurns[wheel->turn], offset));
     wheel->shownSuspensionLength = wheel->suspensionLength;
-    Common_util_82211AD0(wheel, wheel->spinningBone, kAxisX, wheel->spinAngle);
+    vehicleBlock_TurnBone(wheel, wheel->spinningBone, kAxisX, wheel->spinAngle);
     if (wheel->secondSpinningBone != kNoBone)
-        Common_util_82211AD0(wheel, wheel->secondSpinningBone, kAxisX, wheel->spinAngle);
+        vehicleBlock_TurnBone(wheel, wheel->secondSpinningBone, kAxisX, wheel->spinAngle);
     wheel->shownSpinAngle = wheel->spinAngle;
 }
 
 // 0x821E8CD0. A track is laid a little ahead of the wheel, a skid mark up to it.
-void vehicleBlockWheel_InitClass_callback_helper(Entity* vehicle, VehicleBlockWheel* wheel)
+void vehicleBlockWheel_UpdateMarks(Entity* vehicle, VehicleBlockWheel* wheel)
 {
     constexpr float kAhead = 0.033333335f;
     if (!wheel->touchesGround)
@@ -991,7 +992,7 @@ void vehicleBlockWheel_InitClass_callback_helper(Entity* vehicle, VehicleBlockWh
 }
 
 // 0x8252EAC0. In multiplayer a vehicle records no more than 36 in two seconds.
-void vehicleBlockWheel_InitClass_callback_helper_8252EAC0(Entity* vehicle, const Vec4* corners, const Vec4* values,
+void Vehicle_RecordSkidQuad(Entity* vehicle, const Vec4* corners, const Vec4* values,
                                                           const float* uvs)
 {
     constexpr int32_t kQuadEvent = 25;
@@ -1024,5 +1025,5 @@ void vehicleBlockWheel_InitClass_callback_helper_8252EAC0(Entity* vehicle, const
     event.id = entry->id;
     std::copy(uvs, uvs + 8, event.uvs);
     event.lifetime = kForever;
-    script->recorder->vf4(script, kQuadEvent, &event);
+    script->recorder->RecordEvent(script, kQuadEvent, &event);
 }

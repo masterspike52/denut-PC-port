@@ -23,7 +23,7 @@ struct PlayerCameraStick
     float heldTime;          // 0x08, how long it has been held
     int32_t isLongHold;      // 0x0C, set once it has been held past 0.5
     int32_t startedLongHold; // 0x10, set the frame isLongHold is
-    int32_t flick;           // 0x14, the flick entityMindPlayer_util_helper saw: 1 or -1 for a side, 2 for a hold
+    int32_t flick;           // 0x14, the flick PlayerCameraStick_Update saw: 1 or -1 for a side, 2 for a hold
     float pushedTime;        // 0x18, how long the stick's x has been past 0.1
     float sinceLeft;         // 0x1C, since it was last past -0.9
     float sinceRight;        // 0x20, and past 0.9
@@ -37,7 +37,7 @@ struct PlayerCameraView
     Vec4 rotation;       // 0x20, the rotation, a quaternion
     Vec4 lookAt;         // 0x30, the point it looks at
     Vec4 lookAtVelocity; // 0x40, that point's velocity
-    float yawChange;   // 0x50, cameraModeSpecialised_util_822CEF20 eases it to 3 times its yaw's change
+    float yawChange;   // 0x50, PlayerCameraView_FollowRotation eases it to 3 times its yaw's change
     float pitchChange; // 0x54, and this to 5 times its pitch's
     float extraAngles[3]; // 0x58, angles turning rotation further
     uint8_t unk64[0xC];
@@ -54,7 +54,7 @@ struct PlayerCameraProbe
     Vec4 skippedPoint; // 0x40, a point a small body around it is skipped for
     Vec4 phantomLow;   // 0x50, the box phantom covers, min
     Vec4 phantomHigh;  // 0x60, and max
-    int32_t isUpdatingMode; // 0x70, set during entityMindPlayer_util_822C0448's mode update
+    int32_t isUpdatingMode; // 0x70, set during PlayerCamera_Update's mode update
     int32_t usesPhantom;    // 0x74, phantom is only cast through while set
     int32_t isEnabled;      // 0x78, nothing is cast while clear
     float radius;           // 0x7C, the sphere's radius
@@ -123,7 +123,7 @@ struct PlayerCamera
     Camera camera;      // 0x20
     uint8_t unkEC[4];
     float probeRadius;    // 0xF0, from the asset
-    int32_t isAdded;      // 0xF4, set while camera is added; WorldHook2_helper_82517BE0 removes it then
+    int32_t isAdded;      // 0xF4, set while camera is added; Replay_TearDownPlayback removes it then
     Entity* lastTarget;   // 0xF8, the target last frame
     Entity* target;       // 0xFC, the target
     Entity* probeSkipped; // 0x100, what the probe skips besides the target, for a frame
@@ -200,35 +200,35 @@ struct PlayerCamera
 
 float Math_EaseInOutSine(float t);                                           // 0x82368170
 float Pad_GetCameraStickX(WorldPad* pad);                                    // 0x821B42B8
-int32_t entityMindPlayer_util_helper(PlayerCameraStick* stick, WorldPad* pad, float dt); // 0x821B4128
+int32_t PlayerCameraStick_Update(PlayerCameraStick* stick, WorldPad* pad, float dt); // 0x821B4128
 // The rotation that looks from from to to.
-void cameraModeString_util(const Vec4* from, const Vec4* to, Vec4* rotation); // 0x822BDE00
+void PlayerCamera_GetLookRotation(const Vec4* from, const Vec4* to, Vec4* rotation); // 0x822BDE00
 
 // The probe's casts and its hit test. With to, a sphere of radius (the probe's own when negative) is swept from
 // from to to, else tested at from; a radius of 0 casts a ray.
-int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, int32_t blockingOnly, Vec4* hitPoint,
+int32_t PlayerCameraProbe_Cast(PlayerCameraProbe* probe, const Vec4* to, int32_t blockingOnly, Vec4* hitPoint,
                                      int32_t* blocking, int32_t unk, float radius, const Vec4& from); // 0x822BE988
-bool cameraModeGame_util_822BEE50(PlayerCameraProbe* probe, const Vec4& point);                  // 0x822BEE50
-bool cameraModeGame_util_helper(const PlayerCameraProbe* probe, const Vec4* to, float radius,
+bool PlayerCameraProbe_IsTouching(PlayerCameraProbe* probe, const Vec4& point);                  // 0x822BEE50
+bool PlayerCameraProbe_FitsPhantom(const PlayerCameraProbe* probe, const Vec4* to, float radius,
                                 const Vec4& from); // 0x822BF768
 // Whether a body the probe hit blocks it.
-bool hkpWorldRayCaster_util(PlayerCameraProbe* probe, Entity* userData, void* entity); // 0x821C7690
-void Common_util_82216F80(void* entity, Vec4* min, Vec4* max);                       // 0x82216F80
+bool PlayerCameraProbe_IsBlockedBy(PlayerCameraProbe* probe, Entity* userData, void* entity); // 0x821C7690
+void HavokEntity_GetBox(void* entity, Vec4* min, Vec4* max);                       // 0x82216F80
 
-int32_t entityMindPlayer_util_helper_822C10A8(PlayerCamera* camera, int32_t mode); // 0x822C10A8
-void entityMindPlayer_util_helper_822C1240(PlayerCamera* camera, const PlayerCameraView* view); // 0x822C1240
-void entityMindPlayer_util_helper_822C1798(PlayerCamera* camera);                   // 0x822C1798
-void entityMindPlayer_util_helper_822C1928(PlayerCamera* camera, WorldPad* pad);    // 0x822C1928
-void entityMindPlayer_util_helper_82528EA8(PlayerCamera* camera, Entity* target);   // 0x82528EA8
-bool entityMindPlayer_util_helper_82265A00(GameWorld* world, const PlayerCamera* camera); // 0x82265A00
+int32_t PlayerCamera_ChangeModeObject(PlayerCamera* camera, int32_t mode); // 0x822C10A8
+void PlayerCamera_ApplyView(PlayerCamera* camera, const PlayerCameraView* view); // 0x822C1240
+void PlayerCamera_BlendView(PlayerCamera* camera);                   // 0x822C1798
+void PlayerCamera_TakeDistanceSetting(PlayerCamera* camera, WorldPad* pad);    // 0x822C1928
+void PlayerCamera_RecordTarget(PlayerCamera* camera, Entity* target);   // 0x82528EA8
+bool PlayerCamera_IsUnderWater(GameWorld* world, const PlayerCamera* camera); // 0x82265A00
 // The camera's update: its mode moves the view towards the target, which it then applies.
-bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t mode, GameWorld* world,
+bool PlayerCamera_Update(PlayerCamera* camera, WorldPad* pad, int32_t mode, GameWorld* world,
                                     Entity* target, Entity* follow, float dt); // 0x822C0448
-void WorldHook7_helper_82522E48(LevelScript* script); // 0x82522E48, moves the replay camera
+void LevelScript_UpdateReplayCamera(LevelScript* script); // 0x82522E48, moves the replay camera
 
 // Makes a camera from the settings asset at the position and angles, with a segment in the current world.
 PlayerCamera* PlayerCamera_Create(const char* name, const AssetId* settings, const Vec4* position,
                                   const float* angles); // 0x822BFC38
 void PlayerCamera_Destroy(PlayerCamera** camera);       // 0x822C0310, clears the pointer
 // Turns the camera to the angles.
-void entityMindPlayer_util_822C0A90(PlayerCamera* camera, const float* angles); // 0x822C0A90
+void PlayerCamera_SetAngles(PlayerCamera* camera, const float* angles); // 0x822C0A90

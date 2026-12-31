@@ -126,7 +126,7 @@ void InlineArray_Assign(const InlineArray* source, InlineArray* target)
 }
 
 // 0x822ED9F0. Moves the last element into the removed one's place, so order isn't kept.
-void InlineArray_Remove_822ED9F0(InlineArray* array, void* element)
+void InlineArray_RemoveUnordered(InlineArray* array, void* element)
 {
     uint8_t* target = static_cast<uint8_t*>(element);
     uint8_t* last = array->end - array->elementSize;

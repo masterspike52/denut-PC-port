@@ -12,10 +12,10 @@ struct MultiPlayerPause : UIScene
     MultiPlayerPause(); // 0x82584FF8's construction
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x82585158
-    void vf5() override;                                  // 0x825850B0
+    void OnDestroy() override;                                  // 0x825850B0
     void OnTransitionIn() override;                       // 0x82585270
-    void vf9() override;                                  // 0x82585320
-    int32_t vf12(void* source, int32_t unk, uint8_t user) override; // 0x82585388
+    void OnTransitionedOut() override;                                  // 0x82585320
+    int32_t OnPress(void* source, int32_t unk, uint8_t user) override; // 0x82585388
 
     uint8_t unkB1[0xF];
     void* quitToLobbyButton = nullptr;        // 0xC0, "navButton_QuitToLobby"
@@ -30,4 +30,4 @@ struct MultiPlayerPause : UIScene
 
 int32_t MultiPlayerPause_CreateInstance(void* object, void** instance); // 0x82584FF8
 void MultiPlayerPause_LocalizeTexts(MultiPlayerPause* scene);           // 0x825854F0
-void MultiPlayerPause_vf12_helper(MultiPlayerPause* scene);             // 0x82585658
+void MultiPlayerPause_OpenComponentSelection(MultiPlayerPause* scene);             // 0x82585658

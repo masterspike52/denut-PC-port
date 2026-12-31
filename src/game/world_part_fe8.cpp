@@ -40,9 +40,9 @@ constexpr D3DVertexElement kPositionElements[] = {
 };
 
 // The entry with the type in the world's list, or null.
-WorldPartFE8_Entry* FindEntry(const GameWorld* world, uint32_t type)
+VolumetricDecalSet* FindEntry(const GameWorld* world, uint32_t type)
 {
-    for (WorldPartFE8_Entry* entry = world->decalEntries; entry; entry = entry->next)
+    for (VolumetricDecalSet* entry = world->decalEntries; entry; entry = entry->next)
     {
         if (entry->type == type)
             return entry;
@@ -99,7 +99,7 @@ uint64_t SamplerBit(uint32_t sampler)
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     uint32_t& fetch = device->fetchConstants[sampler][0];
     fetch = (fetch & ~0x1C00u) | ((first & 7) << 10);
@@ -109,7 +109,7 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
 }
 
 // colourWriteMask, with colourWriteMasks's low 4 bits following it while renderTarget is set.
-void Set2E5C(D3DDevice* device, uint32_t value)
+void SetColourWriteEnable(D3DDevice* device, uint32_t value)
 {
     device->colourWriteMask = value;
     device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | ((device->renderTarget ? value : 0u) & 0xF);
@@ -118,7 +118,7 @@ void Set2E5C(D3DDevice* device, uint32_t value)
 
 // One decal's cube: vertex constants 196 to 198 its rows scaled, pixel constants 197 to 199 the inverse rows and 200
 // its time, age and fade. A decal with growsWithAge set grows in x and z with its age.
-void DrawDecal(D3DDevice* device, const WorldPartFE8_Decal& decal, float time)
+void DrawDecal(D3DDevice* device, const VolumetricDecal& decal, float time)
 {
     constexpr float kMinGrowth = 1e-5f;  // flt_82109B08
     constexpr float kHuge = 999999.0f;   // 0x82109B48
@@ -165,12 +165,12 @@ void DrawDecal(D3DDevice* device, const WorldPartFE8_Decal& decal, float time)
 
 // 0x82331788. Makes a shader entry from the assets and puts it first in the world's list, recording event 79 when
 // every asset is given.
-WorldPartFE8_Entry* FnTable821007C8_util_82331788(GameWorld* world, const AssetId* vertexShader,
+VolumetricDecalSet* VolumetricDecals_CreateSet(GameWorld* world, const AssetId* vertexShader,
                                                   const AssetId* pixelShader, const AssetId* texture,
                                                   const AssetId* texture2, uint32_t type)
 {
     constexpr int32_t kEvent = 79;
-    auto* const entry = static_cast<WorldPartFE8_Entry*>(Mem_Alloc(sizeof(WorldPartFE8_Entry)));
+    auto* const entry = static_cast<VolumetricDecalSet*>(Mem_Alloc(sizeof(VolumetricDecalSet)));
     if (!entry)
         return nullptr;
     entry->decals = nullptr;
@@ -195,30 +195,30 @@ WorldPartFE8_Entry* FnTable821007C8_util_82331788(GameWorld* world, const AssetI
     if (!script || !script->isRecording || script->isReplay || !vertexShader || !pixelShader || !texture || !texture2)
         return entry;
     const uint32_t event[5] = {type, *vertexShader, *pixelShader, *texture, *texture2};
-    script->recorder->vf4(script, kEvent, event);
+    script->recorder->RecordEvent(script, kEvent, event);
     return entry;
 }
 
 // 0x823316E8. The world's entry of type 1 or 2, made from its assets when there's none yet; null for other types.
-WorldPartFE8_Entry* FnTable821007C8_80_helper(GameWorld* world, uint32_t type)
+VolumetricDecalSet* VolumetricDecals_GetOrCreateSet(GameWorld* world, uint32_t type)
 {
     if (type != 1 && type != 2)
         return nullptr;
-    if (WorldPartFE8_Entry* const entry = FindEntry(world, type))
+    if (VolumetricDecalSet* const entry = FindEntry(world, type))
         return entry;
     if (type == 1)
-        return FnTable821007C8_util_82331788(world, &g_rippleDecalVertexShaderId, &g_rippleDecalPixelShaderId, nullptr, nullptr, 1);
-    return FnTable821007C8_util_82331788(world, &g_scorchDecalVertexShaderId, &g_scorchDecalPixelShaderId, &g_scorchMarkTextureId, nullptr, 2);
+        return VolumetricDecals_CreateSet(world, &g_rippleDecalVertexShaderId, &g_rippleDecalPixelShaderId, nullptr, nullptr, 1);
+    return VolumetricDecals_CreateSet(world, &g_scorchDecalVertexShaderId, &g_scorchDecalPixelShaderId, &g_scorchMarkTextureId, nullptr, 2);
 }
 
 // 0x821CE068. Adds a decal placed by the matrix to the entry, while it has fewer than 100, and records it.
-void FnTable821007C8_util_821CE068(WorldPartFE8_Entry* entry, const float* matrix, float width, float height,
+void VolumetricDecalSet_AddDecal(VolumetricDecalSet* entry, const float* matrix, float width, float height,
                                    float depth, float strength, float time, float lifetime, float fadeInShare, float startGrowth,
                                    uint8_t growsWithAge)
 {
     if (entry->decalCount >= kMaxDecals)
         return;
-    auto* const decal = static_cast<WorldPartFE8_Decal*>(Mem_Alloc(sizeof(WorldPartFE8_Decal)));
+    auto* const decal = static_cast<VolumetricDecal*>(Mem_Alloc(sizeof(VolumetricDecal)));
     if (!decal)
         return;
     const float* const m = matrix;
@@ -251,12 +251,12 @@ void FnTable821007C8_util_821CE068(WorldPartFE8_Entry* entry, const float* matri
     decal->inverseRows[11] = -(m[12] * m[8] + (m[14] * m[10] + m[13] * m[9]));
     decal->next = entry->decals;
     entry->decals = decal;
-    FnTable821007C8_util_helper(entry->type, matrix, width, height, depth, strength, time, lifetime, fadeInShare, startGrowth, growsWithAge);
+    VolumetricDecals_RecordDecal(entry->type, matrix, width, height, depth, strength, time, lifetime, fadeInShare, startGrowth, growsWithAge);
 }
 
 // 0x821CDF70. Records a decal with event 80 while the script records them, its time made relative to the
 // recording's start.
-void FnTable821007C8_util_helper(uint32_t type, const float* matrix, float width, float height, float depth,
+void VolumetricDecals_RecordDecal(uint32_t type, const float* matrix, float width, float height, float depth,
                                  float strength, float time, float lifetime, float fadeInShare, float startGrowth, uint8_t growsWithAge)
 {
     constexpr int32_t kEvent = 80;
@@ -293,11 +293,11 @@ void FnTable821007C8_util_helper(uint32_t type, const float* matrix, float width
     event.fadeInShare = fadeInShare;
     event.startGrowth = startGrowth;
     event.growsWithAge = growsWithAge;
-    script->recorder->vf4(script, kEvent, &event);
+    script->recorder->RecordEvent(script, kEvent, &event);
 }
 
 // 0x821FD6E0. Draws every entry's decals that have started as cubes over the scene copy, and frees those that ended.
-void Game_RenderFrame_helper_821FD6E0(GameWorld* world, int32_t viewport)
+void VolumetricDecals_Draw(GameWorld* world, int32_t viewport)
 {
     constexpr uint64_t kSampler0 = 1ull << 31;
     constexpr uint64_t kSampler1 = 1ull << 30;
@@ -307,20 +307,20 @@ void Game_RenderFrame_helper_821FD6E0(GameWorld* world, int32_t viewport)
     if (!world->decalEntries)
         return;
     D3DDevice* const device = g_device;
-    const uint32_t saved2948 = device->rasterMode & 7;
-    const uint32_t saved2E5C = device->colourWriteMask;
-    const uint32_t saved2934 = (device->depthStencil >> 14) & 7;
+    const uint32_t savedCullMode = device->rasterMode & 7;
+    const uint32_t savedColourWriteMask = device->colourWriteMask;
+    const uint32_t savedStencilPass = (device->depthStencil >> 14) & 7;
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
     device->dirtyStates |= 0x20800;
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
-    Set2E5C(device, 7);
+    SetColourWriteEnable(device, 7);
     device->alphaTest |= 8;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
     device->depthStencil &= ~0x1C000u;
     device->dirtyStates |= 0x800;
 
@@ -343,20 +343,20 @@ void Game_RenderFrame_helper_821FD6E0(GameWorld* world, int32_t viewport)
     device->rasterMode = (device->rasterMode & ~7u) | 1;
     device->dirtyStates |= 0x40;
     for (uint32_t sampler = 0; sampler < 4; ++sampler)
-        SetFetchBits10And13(device, sampler, 2, 2);
-    D3DDevice_SetTexture(device, 0, Common_util_82208B50(), kSampler0);
-    D3DDevice_SetTexture(device, 3, Game_RenderFrame_helper_821C2E08(), kSampler3);
+        SetSamplerAddressModes(device, sampler, 2, 2);
+    D3DDevice_SetTexture(device, 0, PostProcess_GetViewportDepth(), kSampler0);
+    D3DDevice_SetTexture(device, 3, PostProcess_GetViewportDepthAsColour(), kSampler3);
     device->vertexDeclaration = nullptr;
     device->dirtyStates |= 0x80000;
 
-    for (WorldPartFE8_Entry* entry = world->decalEntries; entry; entry = entry->next)
+    for (VolumetricDecalSet* entry = world->decalEntries; entry; entry = entry->next)
     {
         D3DDevice_SetVertexShader(device, entry->vertexShader);
         D3DDevice_SetPixelShader(device, entry->pixelShader);
         D3DDevice_SetTexture(device, 1, entry->texture, kSampler1);
         D3DDevice_SetTexture(device, 2, entry->secondTexture, kSampler2);
-        WorldPartFE8_Decal* previous = nullptr;
-        WorldPartFE8_Decal* decal = entry->decals;
+        VolumetricDecal* previous = nullptr;
+        VolumetricDecal* decal = entry->decals;
         while (decal)
         {
             if (!(time < decal->startTime) && !(decal->lifetime + decal->startTime <= time))
@@ -365,7 +365,7 @@ void Game_RenderFrame_helper_821FD6E0(GameWorld* world, int32_t viewport)
             }
             else if (time >= decal->startTime)
             {
-                WorldPartFE8_Decal* const next = decal->next;
+                VolumetricDecal* const next = decal->next;
                 if (previous)
                     previous->next = next;
                 else
@@ -380,26 +380,26 @@ void Game_RenderFrame_helper_821FD6E0(GameWorld* world, int32_t viewport)
         }
     }
 
-    device->rasterMode = (device->rasterMode & ~7u) | saved2948;
+    device->rasterMode = (device->rasterMode & ~7u) | savedCullMode;
     device->dirtyStates |= 0x40;
     device->depthEnabled = 1;
     device->depthStencil = (device->depthStencil & ~2u) | (device->depthStencilSurface ? 2u : 0u);
     device->dirtyStates |= 0x20800;
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
-    Set2E5C(device, saved2E5C);
-    device->depthStencil = (device->depthStencil & ~0x1C000u) | (saved2934 << 14);
+    SetColourWriteEnable(device, savedColourWriteMask);
+    device->depthStencil = (device->depthStencil & ~0x1C000u) | (savedStencilPass << 14);
     device->dirtyStates |= 0x800;
 }
 
 // 0x82331C88. Each sprite gets a place in a 200-wide box, a random axis and angle, a spin of up to 2pi either way and
 // a square size; the set holds both assets.
-void ScriptCommand_World_helper_82331C88(GameWorld* world, const AssetId* id, const AssetId* id2,
+void WorldWind_AddSpriteSet(GameWorld* world, const AssetId* id, const AssetId* id2,
                                          uint32_t count, float minSize, float maxSize)
 {
     constexpr float kTwoPi = 6.2831855f;   // flt_8210987C
     constexpr float kFourPi = 12.566371f;  // flt_8210A1B4
-    auto* const set = static_cast<WorldPartFF0_Set*>(Mem_Alloc(sizeof(WorldPartFF0_Set)));
+    auto* const set = static_cast<WorldWindSpriteSet*>(Mem_Alloc(sizeof(WorldWindSpriteSet)));
     set->textureAsset = id ? static_cast<TextureAsset*>(Asset_Get(id, 0)) : nullptr;
     set->secondTextureAsset = id2 ? static_cast<TextureAsset*>(Asset_Get(id2, 0)) : nullptr;
     set->placementBuffer = D3DDevice_CreateVertexBuffer((count * 40 + 15) & ~15u, 0, 0);
@@ -466,7 +466,7 @@ void ScriptCommand_World_helper_82331C88(GameWorld* world, const AssetId* id, co
 }
 
 // 0x82331598, given world+0xFE8 on the Xbox.
-void WorldPartFE8_Init(GameWorld* world)
+void VolumetricDecals_Init(GameWorld* world)
 {
     constexpr uint32_t kViewFormat = 0x18280186;
     NamedAssets_Find("fxVolumetricDecalRenderVertexShader", &g_rippleDecalVertexShaderId);
@@ -485,7 +485,7 @@ void WorldPartFE8_Init(GameWorld* world)
     D3DResource_Release(declaration);
     world->decalEntries = nullptr;
 
-    D3DTexture* const source = Common_util_82208B50();
+    D3DTexture* const source = PostProcess_GetViewportDepth();
     D3DSurfaceDesc desc;
     D3DTexture_GetLevelDesc(source, 0, &desc);
     const uint32_t base = source->baseAddressWord & ~0xFFFu;
@@ -495,7 +495,7 @@ void WorldPartFE8_Init(GameWorld* world)
 }
 
 // 0x8232E488. The two targets sit at EDRAM tile 1864, and secondTexture's memory follows colorTexture's.
-void WorldPartF60_Init(WorldPartF60* ssao)
+void WorldAmbientOcclusion_Init(WorldAmbientOcclusion* ssao)
 {
     // unk_82D9A3E4: a float2 position.
     static constexpr D3DVertexElement kElements[] = {
@@ -537,7 +537,7 @@ void WorldPartF60_Init(WorldPartF60* ssao)
 }
 
 // 0x82331950
-void Level_Destroy_helper_82331950(WorldPartFE8_Entry* entry)
+void VolumetricDecalSet_Destroy(VolumetricDecalSet* entry)
 {
     if (entry->vertexShader)
         Resource_UnbindVertexShaderAndRelease(&entry->vertexShader);
@@ -555,9 +555,9 @@ void Level_Destroy_helper_82331950(WorldPartFE8_Entry* entry)
         entry->secondTextureAsset = nullptr;
         entry->secondTexture = nullptr;
     }
-    for (WorldPartFE8_Decal* decal = entry->decals; decal;)
+    for (VolumetricDecal* decal = entry->decals; decal;)
     {
-        WorldPartFE8_Decal* const next = decal->next;
+        VolumetricDecal* const next = decal->next;
         decal->next = nullptr;
         Mem_Free(decal);
         decal = next;
@@ -567,7 +567,7 @@ void Level_Destroy_helper_82331950(WorldPartFE8_Entry* entry)
 }
 
 // 0x82332388
-void Level_Destroy_helper_82332388(WorldPartFF0* wind)
+void WorldWind_ReleaseResources(WorldWind* wind)
 {
     if (wind->memExportVertexShader)
         Resource_UnbindVertexShaderAndRelease(&wind->memExportVertexShader);
@@ -584,9 +584,9 @@ void Level_Destroy_helper_82332388(WorldPartFF0* wind)
     }
     if (wind->windTexture)
         Resource_UnbindAndRelease(&wind->windTexture);
-    for (WorldPartFF0_Set* set = wind->spriteSets; set;)
+    for (WorldWindSpriteSet* set = wind->spriteSets; set;)
     {
-        WorldPartFF0_Set* const next = set->next;
+        WorldWindSpriteSet* const next = set->next;
         if (set->textureAsset)
         {
             Asset_Release(set->textureAsset);

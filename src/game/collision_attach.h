@@ -6,7 +6,7 @@
 #include "game/entity.h"
 
 // An element of an entity's bodyListeners: another body its contacts come from. 8 bytes on the Xbox.
-struct Entity_4A4
+struct EntityBodyListener
 {
     void* body;                      // 0x00, the body
     CollisionInfoListener* listener; // 0x04, the listener on it
@@ -17,7 +17,7 @@ void avatar_AddBodyContactListener(Entity* entity, void* body, Entity* other); /
 void avatar_RemoveBodyContactListener(Entity* entity, void* body);             // 0x822A0508
 
 // Stops the effects and sets how many impact and scrape slots a body of its size uses, up to the maximums.
-void avatar_shared_helper_822A2988(CollisionEffects* effects, GameWorld* world, void* body, int32_t maxImpacts,
+void CollisionEffects_SetSlotCountsByBodySize(CollisionEffects* effects, GameWorld* world, void* body, int32_t maxImpacts,
                                    int32_t maxScrapes); // 0x822A2988
 // Puts the info's own listener on the body unless noListener is set, then readies its sounds and effects.
 void CollisionInfo_AttachToBody(CollisionInfo* info, void* body, GameWorld* world, int32_t maxImpacts,

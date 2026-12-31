@@ -223,7 +223,7 @@ void AddAssetRequest::Begin(FileManager* manager)
     database = FileManager_FindDatabase(manager, databaseId);
     if (!database)
         return;
-    task = database->vf20(key, fetchContext, unk24, &file);
+    task = database->CreateAddTask(key, fetchContext, unk24, &file);
     if (!task)
         return;
     ++database->useCount;
@@ -250,7 +250,7 @@ uint32_t AddAssetRequest::Poll(FileManager* manager)
         database->AddAsset(key, file, fetchContext);
     }
     --database->useCount;
-    database->vf21(task);
+    database->DestroyAddTask(task);
     return status;
 }
 
@@ -277,7 +277,7 @@ void RemoveAssetRequest::Begin(FileManager* manager)
     database = FileManager_FindDatabase(manager, databaseId);
     if (!database)
         return;
-    task = database->vf22(key, &file);
+    task = database->CreateRemoveTask(key, &file);
     if (!task)
         return;
     ++database->useCount;
@@ -303,10 +303,10 @@ uint32_t RemoveAssetRequest::Poll(FileManager* manager)
             while (StreamerEntry* entry = FileStreamer_Find(streamer, key, kAssetDatabaseAny))
                 FileStreamer_MoveToReloading(streamer, entry);
         }
-        database->vf15(key);
+        database->RemoveAsset(key);
     }
     --database->useCount;
-    database->vf23(task);
+    database->DestroyRemoveTask(task);
     return status;
 }
 
@@ -378,7 +378,7 @@ uint32_t AssetRequest_Post(const AssetKey* key, uint8_t database, int32_t priori
 }
 
 // 0x826CC928
-uint32_t Class82159308_util_826CC928(const AssetKey* key, IoFile* file, uint8_t database, uintptr_t fetchContext,
+uint32_t AssetRequest_PostAdd(const AssetKey* key, IoFile* file, uint8_t database, uintptr_t fetchContext,
                                      IoCallback callback, void* userData)
 {
     uint32_t ownsResult = 0;
@@ -396,7 +396,7 @@ uint32_t Class82159308_util_826CC928(const AssetKey* key, IoFile* file, uint8_t 
 }
 
 // 0x826CCA60
-uint32_t Group8228F978_826CCA60(const AssetKey* key, uint8_t database, void* userData)
+uint32_t AssetRequest_PostRemove(const AssetKey* key, uint8_t database, void* userData)
 {
     uint32_t ownsResult = 0;
     IoResult* result = IoResult_CreateAutoFree(&ownsResult);
@@ -411,16 +411,16 @@ uint32_t Group8228F978_826CCA60(const AssetKey* key, uint8_t database, void* use
 }
 
 // 0x826CCD18
-uint32_t Class82157E70_util_helper(const AssetKey* key, uint8_t database, void* userData)
+uint32_t AssetRequest_PostThumbnail(const AssetKey* key, uint8_t database, void* userData)
 {
     uint32_t ownsResult = 0;
     IoResult* result = IoResult_CreateAutoFree(&ownsResult);
-    auto* request = new ResolveAssetRequest(Class82157E70_util_callback_8228E180, userData, result, ownsResult);
+    auto* request = new ResolveAssetRequest(AssetRequest_OnThumbnailFetched, userData, result, ownsResult);
     if (request)
     {
         request->key = key->Clone(0);
         request->databaseId = database;
-        request->resolved = Class82157E70_util_callback_8228E128;
+        request->resolved = AssetRequest_FetchThumbnail;
     }
     return PostRequest(request, result);
 }
@@ -442,7 +442,7 @@ void AssetBundle_OnLoaded(IoResult*, void* userData)
 }
 
 // 0x8228E180
-void Class82157E70_util_callback_8228E180(IoResult* result, void* userData)
+void AssetRequest_OnThumbnailFetched(IoResult* result, void* userData)
 {
     auto* data = static_cast<AssetRequestData*>(userData);
     RunCallback(result, data);
@@ -450,7 +450,7 @@ void Class82157E70_util_callback_8228E180(IoResult* result, void* userData)
 }
 
 // 0x8228F930. The same code as 0x8228E180.
-void meFileReadNow_helper_8228F930(IoResult* result, void* userData)
+void AssetRequest_OnReaderDone(IoResult* result, void* userData)
 {
     auto* data = static_cast<AssetRequestData*>(userData);
     RunCallback(result, data);
@@ -458,7 +458,7 @@ void meFileReadNow_helper_8228F930(IoResult* result, void* userData)
 }
 
 // 0x8228F880. A reader for the asset from whichever database has it; null when none does.
-AssetFileReader* Music_Init_callback_helper_8228F880(const AssetId* id, int32_t priority)
+AssetFileReader* AssetFileReader_Create(const AssetId* id, int32_t priority)
 {
     AssetKey key(*id);
     AssetRequestData data = {};
@@ -467,11 +467,11 @@ AssetFileReader* Music_Init_callback_helper_8228F880(const AssetId* id, int32_t 
     IoFile* file = nullptr;
     FileManager_Resolve(g_fileManager, &key, kAssetDatabaseAny, &database, &file, reinterpret_cast<uintptr_t>(&data),
                         true);
-    return database ? database->vf18(file, &data, priority) : nullptr;
+    return database ? database->CreateReader(file, &data, priority) : nullptr;
 }
 
 // 0x8228E128
-void Class82157E70_util_callback_8228E128(const AssetKey* key, uint8_t databaseId, IoFile*, void* userData)
+void AssetRequest_FetchThumbnail(const AssetKey* key, uint8_t databaseId, IoFile*, void* userData)
 {
     AssetDatabase* database = FileManager_FindDatabase(g_fileManager, databaseId);
     if (database)
@@ -517,11 +517,11 @@ bool ContentDatabase_SetThumbnail(AssetDatabase* database, const uint32_t* id, c
     String_Printf(content.fileName, sizeof(content.fileName), "0x%08x", *id);
     WString_CopyS(content.displayName, 128, entry->packageTitle);
     uint32_t result =
-        j_XamContentSetThumbnail(static_cast<uint32_t>(profile->padIndex), &content, thumbnail, size, nullptr);
+        XamContentSetThumbnail(static_cast<uint32_t>(profile->padIndex), &content, thumbnail, size, nullptr);
     if (result)
     {
         content.fileName[0] = static_cast<char>(content.fileName[0] + 0x80);
-        result = j_XamContentSetThumbnail(0, &content, thumbnail, size, nullptr);
+        result = XamContentSetThumbnail(0, &content, thumbnail, size, nullptr);
     }
     Mem_Free(entry);
     return result == 0;

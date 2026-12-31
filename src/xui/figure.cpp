@@ -94,7 +94,7 @@ struct FigureData // 212 bytes on the Xbox
         if (stroke.brush)
             XuiBrush_Delete(stroke.brush);
         if (shape)
-            XuiFigure_shared_82A54E18(shape);
+            XuiFigureShape_Destroy(shape);
         XuiFree(fill.texture);
     }
 };
@@ -580,21 +580,21 @@ bool XuiFigure_PointInPolygon(const std::vector<FigurePoint>& polygon, const Fig
 }
 
 // 0x82A3CC40
-int32_t XuiFigure_ObjectProc_helper_82A3CC40(FigureData* figure, XuiFigureShape** shape)
+int32_t XuiFigure_GetShape(FigureData* figure, XuiFigureShape** shape)
 {
     *shape = figure->shape;
     if ((figure->flags & kFigureShapeDirty) == 0)
         return kXuiOk;
     if (figure->shape)
     {
-        XuiFigure_shared_82A54E18(figure->shape);
+        XuiFigureShape_Destroy(figure->shape);
         figure->shape = nullptr;
     }
     if ((figure->flags & kFigureHasExtents) == 0)
         XuiFigurePoints_ComputeExtents(figure);
     for (size_t i = 0; i < 2; ++i)
         figure->scale[i] = figure->extents[i] == 0.0f ? 1.0f : figure->size[i] / figure->extents[i];
-    const int32_t result = XuiFigure_ObjectProc_helper_82A55BE8(
+    const int32_t result = XuiFigureShape_Create(
         figure->points.data(), static_cast<int32_t>(figure->points.size()), figure->scale, &figure->shape);
     *shape = figure->shape;
     figure->flags &= ~kFigureShapeDirty;
@@ -620,7 +620,7 @@ Matrix44 RotationZ(float degrees)
 }
 
 // 0x82A312C8. A texture is scaled and turned about the figure's middle, in pixels.
-void XuiFigure_ObjectProc_helper_82A312C8(FigureFill* fill, float width, float height)
+void XuiFigureFill_UpdateTextureMatrix(FigureFill* fill, float width, float height)
 {
     if ((fill->flags & kFillMatrixDirty) == 0)
         return;
@@ -632,7 +632,7 @@ void XuiFigure_ObjectProc_helper_82A312C8(FigureFill* fill, float width, float h
 }
 
 // 0x82A313D8. A gradient's the same with the figure as one unit.
-void XuiFigure_ObjectProc_helper_82A313D8(FigureFill* fill, float width, float height)
+void XuiFigureFill_UpdateGradientMatrix(FigureFill* fill, float width, float height)
 {
     if ((fill->flags & kFillMatrixDirty) == 0)
         return;
@@ -645,7 +645,7 @@ void XuiFigure_ObjectProc_helper_82A313D8(FigureFill* fill, float width, float h
 }
 
 // 0x821C2B20. Version 1: turned and scaled at the corner, then moved so that the middles meet.
-void XuiFigure_ObjectProc_helper_821C2B20(FigureFill* fill, float width, float height, float brushWidth,
+void XuiFigureFill_UpdateCornerMatrix(FigureFill* fill, float width, float height, float brushWidth,
                                           float brushHeight)
 {
     if ((fill->flags & kFillMatrixDirty) == 0)
@@ -664,12 +664,12 @@ void XuiFigure_ObjectProc_helper_821C2B20(FigureFill* fill, float width, float h
 }
 
 // 0x821C1580. From the figure's coordinates to the brush's.
-Matrix44 XuiFigure_ObjectProc_helper_821C1580(FigureFill* fill, float width, float height)
+Matrix44 XuiFigureFill_ComputeBrushMatrix(FigureFill* fill, float width, float height)
 {
     uint32_t textureWidth = 1;
     uint32_t textureHeight = 1;
     if (fill->type == kFillTexture && fill->brush)
-        XuiNineGrid_util(fill->brush, &textureWidth, &textureHeight);
+        XuiBrush_GetSize(fill->brush, &textureWidth, &textureHeight);
     if ((fill->flags & kFillVersionMask) != 0)
     {
         float brushWidth = width;
@@ -687,19 +687,19 @@ Matrix44 XuiFigure_ObjectProc_helper_821C1580(FigureFill* fill, float width, flo
         {
             brushWidth = brushHeight = std::max(width, height);
         }
-        XuiFigure_ObjectProc_helper_821C2B20(fill, width, height, brushWidth, brushHeight);
+        XuiFigureFill_UpdateCornerMatrix(fill, width, height, brushWidth, brushHeight);
         return fill->matrix;
     }
     Matrix44 matrix = Matrix44_Scaling(1.0f, 1.0f, 1.0f);
     if (fill->type == kFillTexture)
     {
-        XuiFigure_ObjectProc_helper_82A312C8(fill, width, height);
+        XuiFigureFill_UpdateTextureMatrix(fill, width, height);
         matrix = Matrix44_Multiply(fill->matrix, Matrix44_Scaling(1.0f / static_cast<float>(textureWidth),
                                                                   1.0f / static_cast<float>(textureHeight), 1.0f));
     }
     else if (fill->type == kFillLinear || fill->type == kFillRadial)
     {
-        XuiFigure_ObjectProc_helper_82A313D8(fill, width, height);
+        XuiFigureFill_UpdateGradientMatrix(fill, width, height);
         matrix = fill->matrix;
     }
     return Matrix44_Multiply(matrix, Translation(fill->translation[0], fill->translation[1], fill->translation[2]));
@@ -710,7 +710,7 @@ int32_t MakeFillBrush(FigureFill* fill)
     switch (fill->type)
     {
     case kFillSolid:
-        return Class820683B0_Create(fill->colour, &fill->brush);
+        return XuiSolidBrush_Create(fill->colour, &fill->brush);
     case kFillLinear:
     case kFillRadial:
     {
@@ -718,8 +718,8 @@ int32_t MakeFillBrush(FigureFill* fill)
         const int32_t count = static_cast<int32_t>(gradient.stops.size());
         if (count < 2)
             return kXuiOk;
-        return (gradient.flags & 1) != 0 ? Class820683E8_Create(gradient.stops.data(), count, &fill->brush)
-                                         : Class820683CC_Create(gradient.stops.data(), count, &fill->brush);
+        return (gradient.flags & 1) != 0 ? XuiRadialGradientBrush_Create(gradient.stops.data(), count, &fill->brush)
+                                         : XuiLinearGradientBrush_Create(gradient.stops.data(), count, &fill->brush);
     }
     case kFillTexture:
     {
@@ -739,7 +739,7 @@ int32_t MakeFillBrush(FigureFill* fill)
 }
 
 // 0x821C30B8
-int32_t XuiFigure_ObjectProc_helper_821C30B8(FigureFill* fill, float width, float height, void** brush)
+int32_t XuiFigureFill_GetBrush(FigureFill* fill, float width, float height, void** brush)
 {
     *brush = nullptr;
     if ((fill->flags & kFillBrushDirty) != 0)
@@ -756,9 +756,9 @@ int32_t XuiFigure_ObjectProc_helper_821C30B8(FigureFill* fill, float width, floa
     }
     if ((fill->flags & kFillMatrixDirty) != 0)
     {
-        const Matrix44 matrix = XuiFigure_ObjectProc_helper_821C1580(fill, width, height);
+        const Matrix44 matrix = XuiFigureFill_ComputeBrushMatrix(fill, width, height);
         if (fill->brush)
-            XuiFigure_util_822709B8(fill->brush, &matrix);
+            XuiBrush_SetTransform(fill->brush, &matrix);
         fill->flags &= ~kFillBrushDirty;
     }
     *brush = fill->brush;
@@ -766,7 +766,7 @@ int32_t XuiFigure_ObjectProc_helper_821C30B8(FigureFill* fill, float width, floa
 }
 
 // 0x82A2DD60
-int32_t XuiFigure_ObjectProc_helper_82A2DD60(FigureStroke* stroke, void** brush)
+int32_t XuiFigureStroke_GetBrush(FigureStroke* stroke, void** brush)
 {
     if ((stroke->flags & 1) != 0)
     {
@@ -775,7 +775,7 @@ int32_t XuiFigure_ObjectProc_helper_82A2DD60(FigureStroke* stroke, void** brush)
             XuiBrush_Delete(stroke->brush);
             stroke->brush = nullptr;
         }
-        const int32_t result = Class820683B0_Create(stroke->colour, &stroke->brush);
+        const int32_t result = XuiSolidBrush_Create(stroke->colour, &stroke->brush);
         if (result < 0)
             return result;
         stroke->flags &= ~1u;
@@ -789,13 +789,13 @@ int32_t XuiFigure_ObjectProc_helper_82A2DD60(FigureStroke* stroke, void** brush)
 int32_t DrawFigure(FigureData* figure, void* dc)
 {
     XuiFigureShape* shape = nullptr;
-    int32_t result = XuiFigure_ObjectProc_helper_82A3CC40(figure, &shape);
+    int32_t result = XuiFigure_GetShape(figure, &shape);
     if (result < 0 || !shape)
         return result;
     if (figure->fill.type != kFillNone)
     {
         void* brush = nullptr;
-        result = XuiFigure_ObjectProc_helper_821C30B8(&figure->fill, figure->size[0], figure->size[1], &brush);
+        result = XuiFigureFill_GetBrush(&figure->fill, figure->size[0], figure->size[1], &brush);
         if (result < 0)
             return result;
         if (brush)
@@ -807,11 +807,11 @@ int32_t DrawFigure(FigureData* figure, void* dc)
     if (figure->stroke.width >= 1.0f)
     {
         void* brush = nullptr;
-        result = XuiFigure_ObjectProc_helper_82A2DD60(&figure->stroke, &brush);
+        result = XuiFigureStroke_GetBrush(&figure->stroke, &brush);
         if (result < 0)
             return result;
-        Common_util_82A54A80(dc, brush);
-        result = XuiFigure_ObjectProc_helper_82A52CE8(dc, shape, figure->stroke.width,
+        XuiRender_SelectBrushWithoutFlags(dc, brush);
+        result = XuiFigureShape_DrawStroke(dc, shape, figure->stroke.width,
                                                       (figure->flags & kFigureClosed) != 0);
     }
     return result;
@@ -824,16 +824,16 @@ int32_t RenderFigure(FigureData* figure, XuiMessage* message)
         return kXuiOk;
     auto* const data = static_cast<XuiRenderData*>(message->payload);
     XuiRenderSavedState saved;
-    int32_t result = Common_util_8223F9D8(figure->object, data, &saved);
+    int32_t result = XuiElementBeginRender(figure->object, data, &saved);
     if (result < 0)
         return result;
     result = DrawFigure(figure, data->deviceContext);
-    XuiImagePresenter_Forward8222AFF8(figure->object, data, &saved);
+    XuiElementEndRender(figure->object, data, &saved);
     return result;
 }
 
 // 0x82A3C8C0
-int32_t XuiFigure_ObjectProc_helper_82A3C8C0(FigureData* figure, XuiMessage* message)
+int32_t XuiFigure_HitTest(FigureData* figure, XuiMessage* message)
 {
     auto* const data = static_cast<XuiHitTestData*>(message->payload);
     message->isHandled = 1;
@@ -843,14 +843,14 @@ int32_t XuiFigure_ObjectProc_helper_82A3C8C0(FigureData* figure, XuiMessage* mes
         return result;
     XuiHitTestData inBounds;
     XuiMessage boundsMessage;
-    XuiObject_XuiMessage_82A661E0(&boundsMessage, kXmHitTest);
+    XuiMessage_Init(&boundsMessage, kXmHitTest);
     XuiObject_XuiMessageSetData(&boundsMessage, &inBounds, sizeof(inBounds));
     inBounds = {data->x, data->y, 0};
     result = XuiSendMessage(base, &boundsMessage);
     if (result < 0 || !inBounds.isInside)
         return result < 0 ? result : kXuiOk;
     Matrix44 toRoot;
-    XuiComboBox_util_82A250C8(figure->object, &toRoot);
+    XuiElementGetWorldMatrix(figure->object, &toRoot);
     const Matrix44 fromRoot = Matrix_Inverse(toRoot);
     const float x = static_cast<float>(data->x);
     const float y = static_cast<float>(data->y);
@@ -863,7 +863,7 @@ int32_t XuiFigure_ObjectProc_helper_82A3C8C0(FigureData* figure, XuiMessage* mes
 }
 
 // 0x821D8848. Messages 1000 to 1007 edit the points and are only for design tools.
-int32_t XuiFigure_ObjectProc_helper(void*, XuiMessage* message, void* instance)
+int32_t XuiFigure_ObjectProc(void*, XuiMessage* message, void* instance)
 {
     auto* const figure = static_cast<FigureData*>(instance);
     switch (message->id)
@@ -871,7 +871,7 @@ int32_t XuiFigure_ObjectProc_helper(void*, XuiMessage* message, void* instance)
     case kXmRender:
         return RenderFigure(figure, message);
     case kXmHitTest:
-        return XuiFigure_ObjectProc_helper_82A3C8C0(figure, message);
+        return XuiFigure_HitTest(figure, message);
     case kXmSize:
     {
         const auto* const data = static_cast<const XuiSizeData*>(message->payload);
@@ -897,8 +897,8 @@ int32_t XuiFigure_ObjectProc_helper(void*, XuiMessage* message, void* instance)
     {
         XuiFigureShape* shape = nullptr;
         void* brush = nullptr;
-        XuiFigure_ObjectProc_helper_82A3CC40(figure, &shape);
-        XuiFigure_ObjectProc_helper_821C30B8(&figure->fill, figure->size[0], figure->size[1], &brush);
+        XuiFigure_GetShape(figure, &shape);
+        XuiFigureFill_GetBrush(&figure->fill, figure->size[0], figure->size[1], &brush);
         return kXuiOk;
     }
     default:
@@ -925,7 +925,7 @@ FigureData* FigureOf(void* object)
 }
 
 // 0x82A26238
-int32_t ReplaySaving_util_helper_82A26238(FigureFill* fill, uint32_t type, uint32_t colour,
+int32_t XuiFigureFill_Assign(FigureFill* fill, uint32_t type, uint32_t colour,
                                           const XuiGradientStop* stops, int32_t count, float angle, const float* scale,
                                           const float* offset)
 {
@@ -962,7 +962,7 @@ int32_t XuiFigure_Register()
         XuiMakeBoolProp(u"Closed", offsetof(FigureData, flags), kFigureClosed, nullptr, nullptr, 2),
         XuiMakeProp(u"Points", kXuiValueCustom, offsetof(FigureData, points), nullptr, 2),
     };
-    return XuiClass_Register(u"XuiFigure", u"XuiElement", XuiFigure_ObjectProc_helper, XuiFigure_CreateInstance,
+    return XuiClass_Register(u"XuiFigure", u"XuiElement", XuiFigure_ObjectProc, XuiFigure_CreateInstance,
                              XuiInstance_Delete<FigureData>, properties, static_cast<uint32_t>(std::size(properties)),
                              &g_xuiFigureClass);
 }
@@ -980,16 +980,16 @@ int32_t XuiFigure_SetPoints(void* figure, const float* size, const XuiFigurePoin
 }
 
 // 0x82A27270
-void ReplaySaving_util_82A27270(void* element, int32_t type, uint32_t colour, const XuiGradientStop* stops,
+void XuiFigure_SetFill(void* element, int32_t type, uint32_t colour, const XuiGradientStop* stops,
                                 int32_t count, float angle, const float* scale, const float* offset)
 {
     if (FigureData* const figure = FigureOf(element))
-        ReplaySaving_util_helper_82A26238(&figure->fill, static_cast<uint32_t>(type), colour, stops, count, angle,
+        XuiFigureFill_Assign(&figure->fill, static_cast<uint32_t>(type), colour, stops, count, angle,
                                           scale, offset);
 }
 
 // 0x82A256B0
-int32_t Class82155C60_util_82A256B0(void* image, const char16_t* path)
+int32_t XuiFigure_SetTexture(void* image, const char16_t* path)
 {
     FigureData* const figure = FigureOf(image);
     return figure ? SetTexture(&figure->fill, path) : kXuiErrorNoElement;

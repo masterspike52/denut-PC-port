@@ -98,7 +98,7 @@ uint64_t SamplerBit(uint32_t sampler)
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     uint32_t& fetch = device->fetchConstants[sampler][0];
     fetch = (fetch & ~0x1C00u) | ((first & 7) << 10);
@@ -107,13 +107,13 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
     device->dirtyFetchConstants |= SamplerBit(sampler);
 }
 
-void SetLow2948(D3DDevice* device, uint32_t value)
+void SetCullMode(D3DDevice* device, uint32_t value)
 {
     device->rasterMode = (device->rasterMode & ~7u) | (value & 7);
     device->dirtyStates |= 0x40;
 }
 
-void Clear2E6C(D3DDevice* device)
+void DisableDepthTest(D3DDevice* device)
 {
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
@@ -161,7 +161,7 @@ bool AnySplats(const ScreenDroplets* droplets)
 } // namespace
 
 // 0x823927E0
-void World_StepState_helper_823927E0(GameWorld* world)
+void World_StepPlaying(GameWorld* world)
 {
     g_canPumpNetwork = 0;
     if (world->gravityChanged)
@@ -173,7 +173,7 @@ void World_StepState_helper_823927E0(GameWorld* world)
     for (WorldPath* path = world->paths; path;)
     {
         WorldPath* const next = path->next;
-        World_StepState_helper_822CFC98(path);
+        WorldPath_Step(path);
         path = next;
     }
 
@@ -186,8 +186,8 @@ void World_StepState_helper_823927E0(GameWorld* world)
             g_scriptConditionTypes[condition->type].update(world, condition);
         }
     }
-    World_util_8225F138(&world->scriptRequests);
-    World_StepState_helper_821C9910(&world->scriptEvents, world);
+    WorldScriptRequests_Update(&world->scriptRequests);
+    ScriptEvents_Step(&world->scriptEvents, world);
 
     for (int32_t i = 0; i < 2; ++i)
     {
@@ -212,18 +212,18 @@ void World_StepState_helper_823927E0(GameWorld* world)
     if (g_worldHooks.onWorldStep)
         g_worldHooks.onWorldStep(world);
 
-    World_util_8225F138(&world->scriptRequests);
-    World_StepState_helper_82221BF0(&world->reverb);
+    WorldScriptRequests_Update(&world->scriptRequests);
+    WorldReverb_PickZone(&world->reverb);
     if (world->screenDroplets)
     {
         const float dt = world->clock.stopTime > 0.0f ? 0.0f : world->clock.timeScale * g_frameTime;
-        World_StepState_helper_821BAFF8(world->screenDroplets, dt);
+        ScreenDroplets_Step(world->screenDroplets, dt);
     }
     for (InstancedBodySet* set = world->instancedBodies; set; set = set->next)
-        World_StepState_helper_822F9DA0(set);
+        InstancedBodySet_UpdateVertices(set);
     static float windFrames = 0.0f; // the wind wanders by random steps, one for each of the Xbox's frames
     for (windFrames += g_frameTime * kXboxFrameRate; windFrames >= 1.0f; windFrames -= 1.0f)
-        World_StepState_helper_82260460();
+        MembraneWind_Step();
 
     if (world->padListCount)
     {
@@ -251,12 +251,12 @@ void World_StepState_helper_823927E0(GameWorld* world)
 }
 
 // 0x82221BF0
-void World_StepState_helper_82221BF0(WorldReverb* block)
+void WorldReverb_PickZone(WorldReverb* block)
 {
     block->zoneReverb = 1;
     if (!g_reverbZonesEnabled)
         return;
-    if (Entity* const player = Common_util_821F4D38(block->world))
+    if (Entity* const player = World_GetLocalPlayerActor(block->world))
     {
         const Vec4* source = nullptr;
         if (g_reverbFollowsCamera)
@@ -275,7 +275,7 @@ void World_StepState_helper_82221BF0(WorldReverb* block)
                  entry < InlineArray_End<ReverbZoneEntry>(block->zones); ++entry)
             {
                 if (!entry->zone->isDisabled &&
-                    World_StepState_helper_822218C8(block, &position, entry->zone, entry->follow))
+                    ReverbZone_ContainsPoint(block, &position, entry->zone, entry->follow))
                 {
                     block->zoneReverb = entry->zone->reverb;
                     return;
@@ -287,32 +287,32 @@ void World_StepState_helper_82221BF0(WorldReverb* block)
 }
 
 // 0x822218C8. A following zone is tested in the space of each frame, placed by the model's first bone.
-bool World_StepState_helper_822218C8(const WorldReverb* block, const Vec4* position,
+bool ReverbZone_ContainsPoint(const WorldReverb* block, const Vec4* position,
                                      const ReverbZone* zone, const ReverbZoneFollow* follow)
 {
     constexpr float kMargin = 0.1f;
     const Vec4 origin{zone->basePosition[0], zone->basePosition[1], zone->basePosition[2], 0.0f};
     const Vec4 axis{zone->axis[0], zone->axis[1], zone->axis[2], 0.0f};
     if (!follow)
-        return World_util_8221C380(*position, kMargin, zone->radius, zone->height, origin, axis);
+        return Cylinder_ContainsPoint(*position, kMargin, zone->radius, zone->height, origin, axis);
 
     Matrix44 bone = *Matrix4_GetIdentity();
     ModelInstance* const model = follow->model;
-    if (Common_util_82210708(reinterpret_cast<void**>(model)) > 1)
-        Class82004438_util_82211A40(&bone, static_cast<const EntityBones*>(model->boneSlots[block->world->frameIndex]), 1);
+    if (ModelInstance_GetBoneCount(reinterpret_cast<void**>(model)) > 1)
+        EntityBones_GetMatrix(&bone, static_cast<const EntityBones*>(model->boneSlots[block->world->frameIndex]), 1);
     bool inside = false;
     const int32_t frames = static_cast<int32_t>(follow->lastFrame - follow->firstFrame) + 1;
     for (int32_t i = 0; i < frames && !inside; ++i)
     {
         const Matrix44 inverse = Matrix_Inverse(Matrix44_Multiply(bone, follow->firstFrame[i]));
-        inside = World_util_8221C380(TransformPoint(*position, inverse), kMargin, zone->radius, zone->height, origin,
+        inside = Cylinder_ContainsPoint(TransformPoint(*position, inverse), kMargin, zone->radius, zone->height, origin,
                                      axis);
     }
     return inside;
 }
 
 // 0x8221C380. The point is brought into the cylinder's space, its axis turned to y.
-bool World_util_8221C380(const Vec4& point, float margin, float radius, float height, const Vec4& origin,
+bool Cylinder_ContainsPoint(const Vec4& point, float margin, float radius, float height, const Vec4& origin,
                          const Vec4& axis)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
@@ -342,7 +342,7 @@ bool World_util_8221C380(const Vec4& point, float margin, float radius, float he
 }
 
 // 0x821BAFF8. A running droplet stretches its last segment or, more often the longer the step, starts a new one.
-void World_StepState_helper_821BAFF8(ScreenDroplets* droplets, float dt)
+void ScreenDroplets_Step(ScreenDroplets* droplets, float dt)
 {
     constexpr float kTurnRate = 1.3f;
     constexpr float kSwayRange = 0.024f;
@@ -437,7 +437,7 @@ void World_StepState_helper_821BAFF8(ScreenDroplets* droplets, float dt)
     if (cameras <= 2 && cameras > 0)
     {
         for (int32_t i = 0; i < cameras; ++i)
-            g_viewportCallbacks[1][i] = RenderCallbackSlot{World_StepState_callback, droplets};
+            g_viewportCallbacks[1][i] = RenderCallbackSlot{ScreenDroplets_Draw, droplets};
     }
 }
 
@@ -517,7 +517,7 @@ ScreenDroplets* ScreenDroplets_Create()
 }
 
 // 0x823138C0
-void Level_Destroy_helper_823138C0(ScreenDroplets* droplets)
+void ScreenDroplets_Destroy(ScreenDroplets* droplets)
 {
     if (droplets->splatPixelShader)
         Resource_UnbindPixelShaderAndRelease(&droplets->splatPixelShader);
@@ -570,7 +570,7 @@ void Level_Destroy_helper_823138C0(ScreenDroplets* droplets)
 }
 
 // 0x823146C8. Frees every splat, then every trail and its segments.
-void World_OnLeaving_helper_823146C8(ScreenDroplets* droplets)
+void ScreenDroplets_Clear(ScreenDroplets* droplets)
 {
     for (ScreenDropletSplatList& list : droplets->splatLists)
     {
@@ -601,7 +601,7 @@ void World_OnLeaving_helper_823146C8(ScreenDroplets* droplets)
 }
 
 // 0x82313F50. Trails are strips of quads, then a quad at each one's end, then each splat list with its texture.
-void World_StepState_callback(void* arg, int32_t viewport, float, float, float, float)
+void ScreenDroplets_Draw(void* arg, int32_t viewport, float, float, float, float)
 {
     auto* const droplets = static_cast<ScreenDroplets*>(arg);
     if (!droplets->trailCount && !AnySplats(droplets))
@@ -610,14 +610,14 @@ void World_StepState_callback(void* arg, int32_t viewport, float, float, float, 
     SetDeclaration(device, nullptr);
     D3DDevice_SetVertexShader(device, droplets->trailVertexShader);
     D3DDevice_SetPixelShader(device, droplets->trailPixelShader);
-    D3DDevice_SetTexture(device, 0, Game_util_821FFF38(0), SamplerBit(0));
-    SetFetchBits10And13(device, 0, 2, 2);
+    D3DDevice_SetTexture(device, 0, PostProcess_GetCurrentViewportCopy(0), SamplerBit(0));
+    SetSamplerAddressModes(device, 0, 2, 2);
     const uint32_t savedBit31 = device->blendEnable >> 31;
-    const uint32_t saved2E6C = device->depthEnabled;
+    const uint32_t savedDepthEnabled = device->depthEnabled;
     const uint32_t savedLow2948 = device->rasterMode & 7;
-    Clear2E6C(device);
-    SetLow2948(device, 0);
-    D3DDevice_SetStateBit31(device, 1);
+    DisableDepthTest(device);
+    SetCullMode(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
 
     // The trails: each segment a quad as wide as the trail, the first without alpha at its start.
     constexpr float kTrailWidth = 0.01f;
@@ -714,15 +714,15 @@ void World_StepState_callback(void* arg, int32_t viewport, float, float, float, 
             D3DDevice_DrawVerticesUP(device, kQuadList, count & ~3u, vertices, sizeof(SplatVertex));
     }
 
-    D3DDevice_SetStateBit31(device, savedBit31);
-    SetLow2948(device, savedLow2948);
-    device->depthEnabled = saved2E6C;
-    device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? saved2E6C : 0) << 1) & 2u);
+    D3DDevice_SetAlphaBlendEnable(device, savedBit31);
+    SetCullMode(device, savedLow2948);
+    device->depthEnabled = savedDepthEnabled;
+    device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? savedDepthEnabled : 0) << 1) & 2u);
     device->dirtyStates |= 0x20800;
 }
 
 // 0x82260460
-void World_StepState_helper_82260460()
+void MembraneWind_Step()
 {
     constexpr float kPhaseRange = 0.25132743f; // flt_82109E3C
     constexpr float kPhaseMin = 0.06283186f;   // flt_82109E40
@@ -731,7 +731,7 @@ void World_StepState_helper_82260460()
     constexpr float kTurnChance = 0.03f;       // flt_82100510
     constexpr float kFlipChance = 0.1f;        // flt_820FF3BC
     MembraneWind& wind = g_membraneWind;
-    wind.strength = Math_Sin_8221C130(wind.gustPhase) * wind.gustSize + wind.baseStrength;
+    wind.strength = Math_PolynomialSin(wind.gustPhase) * wind.gustSize + wind.baseStrength;
     const float phase = RandomUnit();
     const float size = RandomUnit();
     const float strength = RandomUnit();
@@ -775,13 +775,13 @@ void World_StepState_helper_82260460()
 }
 
 // 0x822F9DA0
-void World_StepState_helper_822F9DA0(InstancedBodySet* set)
+void InstancedBodySet_UpdateVertices(InstancedBodySet* set)
 {
     for (InstancedBody* link = set->bodies; link; link = link->next)
     {
         void* const body = link->entity;
         Matrix44 transform;
-        Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+        hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
         Vec4 rotation;
         hkQuaternion_setFromRotation(&rotation, &transform);
         InstancedBodyVertex* const vertices = set->vertices + link->index * 4;
@@ -797,7 +797,7 @@ void World_StepState_helper_822F9DA0(InstancedBodySet* set)
 }
 
 // 0x821C9910. Only the events already posted as it starts are aged.
-void World_StepState_helper_821C9910(ScriptEventList* list, GameWorld* world)
+void ScriptEvents_Step(ScriptEventList* list, GameWorld* world)
 {
     ScriptEventLink* link = list->next;
     const float dt = world->clock.stopTime <= 0.0f ? world->clock.timeScale * g_frameTime : 0.0f;
@@ -810,7 +810,7 @@ void World_StepState_helper_821C9910(ScriptEventList* list, GameWorld* world)
             QueuedWorldMessage* const entry = InlineArray_Begin<QueuedWorldMessage>(world->queuedMessages) + i;
             if (--entry->stepsLeft <= 0)
             {
-                World_util_82394020(list, entry, nullptr, 0.0f, 0.0f);
+                ScriptEvents_Add(list, entry, nullptr, 0.0f, 0.0f);
                 InlineArray_Remove(&world->queuedMessages, entry);
                 continue;
             }

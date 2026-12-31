@@ -28,23 +28,23 @@ public:
     int32_t isActive; // 0x50, set while it acts
     uint8_t unk54[0xC];
 };
-bool HavokActionAngularDashpot_vf3_helper(const Vec4& rotation); // 0x82335528, whether the rotation has an axis
+bool Quat_HasTurnAxis(const Vec4& rotation); // 0x82335528, whether the rotation has an axis
 
 extern float g_avoidanceSettings[11]; // the Spec-O-Spy's settings, from the params of the last body made
 
-void actorBody_Init_helper(EntityAC8* body, const ActorBodyParams* params);          // 0x82279A68, makes mover
-void actorBody_Init_helper_8227A020(EntityAC8* body, const ActorBodyParams* params); // 0x8227A020
-void actorBody_Init_helper_8227A0D8(EntityAC8* body); // 0x8227A0D8, makes its body: the model's shape and a sphere
-void actorBody_Destroy_helper(EntityAC8* body);       // 0x8227A640, lets go of the body and its shapes
+void actorBody_CreateMover(ActorBody* body, const ActorBodyParams* params);          // 0x82279A68, makes mover
+void actorBody_InitSphere(ActorBody* body, const ActorBodyParams* params); // 0x8227A020
+void actorBody_CreateRigidBody(ActorBody* body); // 0x8227A0D8, makes its body: the model's shape and a sphere
+void actorBody_ReleaseRigidBody(ActorBody* body);       // 0x8227A640, lets go of the body and its shapes
 // The asset's shape; for one of type 2 a new sphere of its reach along x, scaled by the largest of scale.
-HavokReferencedObject* actorBody_util_822D6608(const HavokAsset* asset, const Vec4& scale); // 0x822D6608
+HavokReferencedObject* HavokAsset_GetScaledShape(const HavokAsset* asset, const Vec4& scale); // 0x822D6608
 
-void actorBody_HandleMessage_helper(EntityAC8* body, void* message);          // 0x82260968
-void actorBody_HandleMessage_helper_8227A750(EntityAC8* body, void* message); // 0x8227A750, makes and drops the below
-void actorBody_HandleMessage_helper_8227A830(EntityAC8* body, GameWorld* world); // 0x8227A830, makes specospyAction
-void actorBody_Slot5_helper(EntityAC8* body); // 0x8227A8F0, callout 158 for hard contacts
+void actorBody_HandleMoverMessage(ActorBody* body, void* message);          // 0x82260968
+void actorBody_HandleSpecospyMessage(ActorBody* body, void* message); // 0x8227A750, makes and drops the below
+void actorBody_CreateSpecospyAction(ActorBody* body, GameWorld* world); // 0x8227A830, makes specospyAction
+void actorBody_PlayImpactCallout(ActorBody* body); // 0x8227A8F0, callout 158 for hard contacts
 
-void actorBody_CreateStabiliserMouseSpring(EntityAC8* body, GameWorld* world);     // 0x8227AA38, makes positionSpring
-void actorBody_CreateStabiliserAngularDashpot(EntityAC8* body, GameWorld* world);  // 0x8227AAE0, makes rotationDashpot
-void actorBody_ReleaseStabiliserMouseSpring(EntityAC8* body, GameWorld* world);    // 0x8227ABE8
-void actorBody_ReleaseStabiliserAngularDashpot(EntityAC8* body, GameWorld* world); // 0x8227AC68
+void actorBody_CreateStabiliserMouseSpring(ActorBody* body, GameWorld* world);     // 0x8227AA38, makes positionSpring
+void actorBody_CreateStabiliserAngularDashpot(ActorBody* body, GameWorld* world);  // 0x8227AAE0, makes rotationDashpot
+void actorBody_ReleaseStabiliserMouseSpring(ActorBody* body, GameWorld* world);    // 0x8227ABE8
+void actorBody_ReleaseStabiliserAngularDashpot(ActorBody* body, GameWorld* world); // 0x8227AC68

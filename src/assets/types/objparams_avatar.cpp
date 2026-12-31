@@ -230,7 +230,7 @@ void VisitCreatorLocator(Codec& c, uint32_t at)
 {
     VisitAvatarParams(c, at);
     c.U32("challengeBits", at + 0x1C0);
-    c.Aid("unk1C4", at + 0x1C4);
+    c.Aid("iconTexture", at + 0x1C4);
     c.Aid("blueprint", at + 0x1C8);
     c.I32("levelShape", at + 0x1CC);
     c.F32("holdTime", at + 0x1D0);
@@ -308,8 +308,8 @@ void VisitCoconutCocoon(Codec& c, uint32_t at)
 void VisitFireball(Codec& c, uint32_t at)
 {
     VisitAvatarParams(c, at);
-    c.I32("unk1C0", at + 0x1C0);
-    c.U32("unk1C4", at + 0x1C4);
+    c.I32("challengeKind", at + 0x1C0);
+    c.U32("challengeBits", at + 0x1C4);
     c.I32("startsHot", at + 0x1C8);
     c.F32("waterChangeTime", at + 0x1CC);
     c.F32("liquidHitChangeTime", at + 0x1D0);
@@ -362,7 +362,7 @@ void VisitChallenges(Codec& c, uint32_t at)
     c.Aid("takeBackEffect", at + 0x18);
     c.Aid("showsBlockGoal", at + 0x1C);
     c.Aid("blueprintSpawnEffect", at + 0x20);
-    c.I32s("unk24", at + 0x24, 3);
+    c.I32s("garageSize", at + 0x24, 3);
     c.Aid("hints", at + 0x30);
     c.Aid("firstVisitDialog", at + 0x34);
     c.Aid("secondVisitDialog", at + 0x38);
@@ -414,7 +414,7 @@ void VisitProjectile(Codec& c, uint32_t at)
     c.U32("firedFrom", at + 0x240);
     c.U32("firingBlock", at + 0x244);
     c.I32("usesNetObject", at + 0x248);
-    c.I32("unk24C", at + 0x24C);
+    c.I32("skipsNetTransform", at + 0x24C);
     c.I32("aimsAtLaunch", at + 0x250);
     c.F32("aimRange", at + 0x254);
     c.F32("fullAimAngleScale", at + 0x258);
@@ -484,8 +484,8 @@ void VisitProjectileRustbin(Codec& c, uint32_t at)
     VisitProjectile(c, at);
     c.F32("unk260", at + 0x260);
     c.F32("breakThreshold", at + 0x264);
-    c.F32("unk268", at + 0x268);
-    c.F32("unk26C", at + 0x26C);
+    c.F32("endBreakThreshold", at + 0x268);
+    c.F32("thresholdTime", at + 0x26C);
     c.F32("rustDamageInterval", at + 0x270);
     c.Text("rustDamageRowName", at + 0x274, 0x40);
     c.F32("unk2B4", at + 0x2B4);
@@ -500,7 +500,7 @@ void VisitProjectileTorpedile(Codec& c, uint32_t at)
     VisitProjectile(c, at);
     c.Aid("unk260", at + 0x260);
     c.F32("turnRate", at + 0x264);
-    c.F32("seekAngle", at + 0x268);
+    c.F32("seekRange", at + 0x268);
 }
 
 void VisitProjectileWeldarsBreath(Codec& c, uint32_t at)
@@ -616,7 +616,7 @@ void VisitLOGsPalace(Codec& c, uint32_t at)
     c.List("stages", at + 0x1C0, 5, 0x4C, VisitLOGsPalaceEntry);
 }
 
-// Entity_AE0 in game/entity.h.
+// ActorSpawnEffects in game/entity.h.
 void VisitGenerated(Codec& c, uint32_t at)
 {
     c.Aids("particles", at, 3);
@@ -631,7 +631,7 @@ void VisitActorGenerator(Codec& c, uint32_t at)
     VisitAvatarParams(c, at);
     c.U32("maxActors", at + 0x1C0);
     c.I32("replacesGone", at + 0x1C4);
-    c.U32("unk1C8", at + 0x1C8);
+    c.U32("actorTypeBits", at + 0x1C8);
     c.F32("firstDelay", at + 0x1CC);
     c.F32("spawnInterval", at + 0x1D0);
     c.F32("spawnIntervalVariation", at + 0x1D4);
@@ -660,7 +660,7 @@ void VisitActorGenerator(Codec& c, uint32_t at)
 void VisitPoliceSpawner(Codec& c, uint32_t at)
 {
     VisitActorGenerator(c, at);
-    c.I32("unk2FC", at + 0x2FC);
+    c.I32("spawnsSergeant", at + 0x2FC);
     c.U16("timesOfDay", at + 0x300);
 }
 
@@ -730,13 +730,13 @@ void VisitFloatberrySeed(Codec& c, uint32_t at)
     c.F32("burnOutTime", at + 0x1D8);
     c.F32("selfHeatTime", at + 0x1DC);
     c.F32("recoverTime", at + 0x1E0);
-    c.I32("unk1E4", at + 0x1E4);
+    c.I32("hotColour", at + 0x1E4);
     c.F32("unk1E8", at + 0x1E8);
-    c.I32("unk1EC", at + 0x1EC);
-    c.F32("unk1F0", at + 0x1F0);
+    c.I32("coldColour", at + 0x1EC);
+    c.F32("glowStrength", at + 0x1F0);
     c.F32("coldScale", at + 0x1F4);
     c.F32("hotScale", at + 0x1F8);
-    c.F32("unk1FC", at + 0x1FC);
+    c.F32("pulseTime", at + 0x1FC);
     c.I32("endsWhenCold", at + 0x200);
     c.I32("isDoneWhenHot", at + 0x204);
     c.I32("staysOnceCollected", at + 0x208);
@@ -768,7 +768,7 @@ void VisitFungusBall(Codec& c, uint32_t at)
 void VisitLiquidSquirter(Codec& c, uint32_t at)
 {
     VisitAvatarParams(c, at);
-    c.Aid("unk1C0", at + 0x1C0);
+    c.Aid("projectileAsset", at + 0x1C0);
     c.F32s("unk1C4", at + 0x1C4, 16);
     c.U8("switchId", at + 0x204);
 }
@@ -794,7 +794,7 @@ void VisitTimedGate(Codec& c, uint32_t at)
 {
     VisitAvatarParams(c, at);
     c.U8("levelShape", at + 0x1C0);
-    c.Aid("unk1C4", at + 0x1C4);
+    c.Aid("cutscene", at + 0x1C4);
     c.F32("waterDownTime", at + 0x1C8);
     c.I32("waterId", at + 0x1CC);
     c.F32("waterDrop", at + 0x1D0);
@@ -1155,16 +1155,16 @@ void VisitAvatarParams(Codec& c, uint32_t at)
     c.F32("restitution", at + 0x100);
     c.F32("friction", at + 0x104);
     c.F32("mass", at + 0x108);
-    c.U32("unk10C", at + 0x10C);
+    c.U32("bodyStartsActive", at + 0x10C);
     c.F32s("centerOfMassOffset", at + 0x110, 3);
     c.U32("hasCollisionSound", at + 0x11C);
     c.Text("collisionSoundName", at + 0x120, 0x40);
     c.U32("makesProbe", at + 0x160);
-    c.U32("unk164", at + 0x164);
-    c.U32("unk168", at + 0x168);
+    c.U32("isBuoyant", at + 0x164);
+    c.U32("probeDragLevel", at + 0x168);
     c.Aid("probeId", at + 0x16C);
     c.Text("collisionEffectName", at + 0x170, 0x40);
-    c.F32("unk1B0", at + 0x1B0);
+    c.F32("collisionDamageScale", at + 0x1B0);
     c.U32("navigationKind", at + 0x1B4);
     c.U32("usableOnline", at + 0x1B8);
     c.U32("ownerOnlyOnline", at + 0x1BC);

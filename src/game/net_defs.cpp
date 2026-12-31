@@ -21,7 +21,7 @@ void NetFieldDesc::operator delete(void* block)
 // 0x8267B0B0
 NetFieldDesc::~NetFieldDesc()
 {
-    Class82116C18_Dtor(&defaultValue);
+    NetFieldValue_Destroy(&defaultValue);
 }
 
 void* NetFieldBlockDesc::operator new(size_t size) noexcept
@@ -46,18 +46,18 @@ NetFieldBlockDesc::~NetFieldBlockDesc()
 }
 
 // 0x8267B128
-void Group8267B128(NetFieldDesc* desc, NetFieldBlockDesc* descs, const std::string& name)
+void NetDef_AddToBlock(NetFieldDesc* desc, NetFieldBlockDesc* descs, const std::string& name)
 {
     desc->leftOutOfCreate = 0;
     desc->unk54 = 0;
     desc->isAdded = 0;
     desc->name = name;
-    Group8267B128_82699D00(descs, desc);
+    NetFieldBlockDesc_AddField(descs, desc);
     desc->isAdded = 1;
 }
 
 // 0x82699D00. The array grows by a quarter plus 8.
-void Group8267B128_82699D00(NetFieldBlockDesc* descs, NetFieldDesc* desc)
+void NetFieldBlockDesc_AddField(NetFieldBlockDesc* descs, NetFieldDesc* desc)
 {
     if (descs->fieldCount >= descs->capacity)
     {
@@ -84,7 +84,7 @@ void Group8267B128_82699D00(NetFieldBlockDesc* descs, NetFieldDesc* desc)
 }
 
 // 0x8267B198
-void Group8267B198(NetFieldDesc* desc, NetFieldDesc* parent)
+void NetDef_ChainTo(NetFieldDesc* desc, NetFieldDesc* parent)
 {
     NetFieldDesc* last = parent;
     while (last->next)
@@ -139,7 +139,7 @@ void NetDef_SetNoKey(NetDefNetObjID_c* desc)
     const uint32_t packed = PackedKey(kNoNetObjKey);
     uint8_t bytes[sizeof(packed)];
     std::memcpy(bytes, &packed, sizeof(packed));
-    memcpy_wrapper_822B7F20(&desc->defaultValue, bytes);
+    NetFieldValue_SetBytes(&desc->defaultValue, bytes);
 }
 
 const uint8_t* NetDefValueBytes(const NetFieldValue* value)
@@ -224,7 +224,7 @@ void NetDefBits_Read(BitStream* stream, NetFieldValue* value, uint32_t bits)
                                ? 0
                                : static_cast<uint8_t>(BitStream_ReadBitsOrZero(stream, static_cast<int32_t>(rest)));
     }
-    memcpy_wrapper_822B7F20(value, bytes);
+    NetFieldValue_SetBytes(value, bytes);
 }
 
 std::string NetDefBits_ToString(const NetFieldValue* value, uint32_t bytes)
@@ -250,127 +250,127 @@ std::string NetDefPacked_ToString(const char* name, std::initializer_list<uint32
 
 // The instances' Xbox functions; each destructor is shared with the packed classes over it.
 template NetDefBits_c<5>::~NetDefBits_c();                                                 // 0x8235FDA0
-template void NetDefBits_c<5>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235FF80
-template void NetDefBits_c<5>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82360030
-template std::string NetDefBits_c<5>::vf3(int32_t, const NetFieldValue*);                  // 0x824BCDA0
-template std::string NetDefPackedBitsOneToAll_c<3, 1, 1>::vf3(int32_t, const NetFieldValue*); // 0x8235FDF8
+template void NetDefBits_c<5>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235FF80
+template void NetDefBits_c<5>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82360030
+template std::string NetDefBits_c<5>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BCDA0
+template std::string NetDefPackedBitsOneToAll_c<3, 1, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x8235FDF8
 template NetDefBits_c<193>::~NetDefBits_c();                                                 // 0x82360120
-template void NetDefBits_c<193>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82360300
-template void NetDefBits_c<193>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x823603D0
-template std::string NetDefBits_c<193>::vf3(int32_t, const NetFieldValue*);                  // 0x823605C0
-template std::string NetDefPackedBitsOneToAll_c<1, 64, 128>::vf3(int32_t, const NetFieldValue*); // 0x82360178
+template void NetDefBits_c<193>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82360300
+template void NetDefBits_c<193>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x823603D0
+template std::string NetDefBits_c<193>::FormatValue(int32_t, const NetFieldValue*);                  // 0x823605C0
+template std::string NetDefPackedBitsOneToAll_c<1, 64, 128>::FormatValue(int32_t, const NetFieldValue*); // 0x82360178
 template NetDefBits_c<64>::~NetDefBits_c();                                                 // 0x82360D70
-template void NetDefBits_c<64>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82360DC8
-template void NetDefBits_c<64>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82360E88
-template std::string NetDefBits_c<64>::vf3(int32_t, const NetFieldValue*);                  // 0x82360FF8
+template void NetDefBits_c<64>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82360DC8
+template void NetDefBits_c<64>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82360E88
+template std::string NetDefBits_c<64>::FormatValue(int32_t, const NetFieldValue*);                  // 0x82360FF8
 template NetDefBits_c<128>::~NetDefBits_c();                                                 // 0x823610E8
-template void NetDefBits_c<128>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82361140
-template void NetDefBits_c<128>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82361200
-template std::string NetDefBits_c<128>::vf3(int32_t, const NetFieldValue*);                  // 0x82361378
+template void NetDefBits_c<128>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x82361140
+template void NetDefBits_c<128>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x82361200
+template std::string NetDefBits_c<128>::FormatValue(int32_t, const NetFieldValue*);                  // 0x82361378
 template NetDefBits_c<32>::~NetDefBits_c();                                                 // 0x82361610, NetDefNetObjID_c's too
-template void NetDefBits_c<32>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x823618E0
-template void NetDefBits_c<32>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x823619A0
-template std::string NetDefBits_c<32>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CF38
+template void NetDefBits_c<32>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x823618E0
+template void NetDefBits_c<32>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x823619A0
+template std::string NetDefBits_c<32>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CF38
 template NetDefBits_c<511>::~NetDefBits_c();                                                 // 0x824C1248
-template void NetDefBits_c<511>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824C12A0
-template void NetDefBits_c<511>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824C1398
-template std::string NetDefBits_c<511>::vf3(int32_t, const NetFieldValue*);                  // 0x824C15A0
+template void NetDefBits_c<511>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824C12A0
+template void NetDefBits_c<511>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824C1398
+template std::string NetDefBits_c<511>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824C15A0
 // 0x824C1070
-template std::string NetDefPackedBitsOneToAll_c<288, 64, 128, 1, 1, 4, 1, 10, 8, 1, 3, 1, 1>::vf3(
+template std::string NetDefPackedBitsOneToAll_c<288, 64, 128, 1, 1, 4, 1, 10, 8, 1, 3, 1, 1>::FormatValue(
     int32_t, const NetFieldValue*);
 template NetDefBits_c<7>::~NetDefBits_c();                                                 // 0x824BFAE0
-template void NetDefBits_c<7>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD018
-template void NetDefBits_c<7>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BD0C8
-template std::string NetDefBits_c<7>::vf3(int32_t, const NetFieldValue*);                  // 0x824BCDA0
-template std::string NetDefPackedBitsOneToAll_c<6, 1>::vf3(int32_t, const NetFieldValue*); // 0x824BCE98
+template void NetDefBits_c<7>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD018
+template void NetDefBits_c<7>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BD0C8
+template std::string NetDefBits_c<7>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BCDA0
+template std::string NetDefPackedBitsOneToAll_c<6, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x824BCE98
 template NetDefBits_c<6>::~NetDefBits_c();                                                 // 0x824BB160
-template void NetDefBits_c<6>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BCC00
-template void NetDefBits_c<6>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BCCB0
-template std::string NetDefBits_c<6>::vf3(int32_t, const NetFieldValue*);                  // 0x824BCDA0
-template std::string NetDefPackedBitsOneToAll_c<4, 1, 1>::vf3(int32_t, const NetFieldValue*); // 0x824BCA78
+template void NetDefBits_c<6>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BCC00
+template void NetDefBits_c<6>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BCCB0
+template std::string NetDefBits_c<6>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BCDA0
+template std::string NetDefPackedBitsOneToAll_c<4, 1, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x824BCA78
 template NetDefBits_c<39>::~NetDefBits_c();                                                 // 0x824BFE18
-template void NetDefBits_c<39>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BEBD0
-template void NetDefBits_c<39>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BECC8
-template std::string NetDefBits_c<39>::vf3(int32_t, const NetFieldValue*);                  // 0x824BEEC8
-template std::string NetDefPackedBitsOneToAll_c<1, 6, 16, 16>::vf3(int32_t, const NetFieldValue*); // 0x824BEA40
+template void NetDefBits_c<39>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BEBD0
+template void NetDefBits_c<39>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BECC8
+template std::string NetDefBits_c<39>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BEEC8
+template std::string NetDefPackedBitsOneToAll_c<1, 6, 16, 16>::FormatValue(int32_t, const NetFieldValue*); // 0x824BEA40
 template NetDefBits_c<491>::~NetDefBits_c();                                                 // 0x8235A2B0
-template void NetDefBits_c<491>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235C160
-template void NetDefBits_c<491>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235C258
-template std::string NetDefBits_c<491>::vf3(int32_t, const NetFieldValue*);                  // 0x8235C460
+template void NetDefBits_c<491>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235C160
+template void NetDefBits_c<491>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235C258
+template std::string NetDefBits_c<491>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235C460
 template NetDefBits_c<17>::~NetDefBits_c();                                                 // 0x824B4C40
-template void NetDefBits_c<17>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824B4560
-template void NetDefBits_c<17>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824B4630
-template std::string NetDefBits_c<17>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CA08
-template std::string NetDefPackedBitsOneToAll_c<1, 16>::vf3(int32_t, const NetFieldValue*); // 0x824B43E0
+template void NetDefBits_c<17>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824B4560
+template void NetDefBits_c<17>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824B4630
+template std::string NetDefBits_c<17>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CA08
+template std::string NetDefPackedBitsOneToAll_c<1, 16>::FormatValue(int32_t, const NetFieldValue*); // 0x824B43E0
 template NetDefBits_c<19>::~NetDefBits_c();                                                 // 0x8235ED80
-template void NetDefBits_c<19>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235C738
-template void NetDefBits_c<19>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235C830
-template std::string NetDefBits_c<19>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CA08
-template std::string NetDefPackedBitsOneToAll_c<1, 1, 1, 16>::vf3(int32_t, const NetFieldValue*); // 0x8235C5A8
+template void NetDefBits_c<19>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235C738
+template void NetDefBits_c<19>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235C830
+template std::string NetDefBits_c<19>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CA08
+template std::string NetDefPackedBitsOneToAll_c<1, 1, 1, 16>::FormatValue(int32_t, const NetFieldValue*); // 0x8235C5A8
 template NetDefBits_c<30>::~NetDefBits_c();                                                 // 0x8235E700
-template void NetDefBits_c<30>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235CC68
-template void NetDefBits_c<30>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235CD60
-template std::string NetDefBits_c<30>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CF38
-template std::string NetDefPackedBitsOneToAll_c<30>::vf3(int32_t, const NetFieldValue*); // 0x8235CAF8
+template void NetDefBits_c<30>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235CC68
+template void NetDefBits_c<30>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235CD60
+template std::string NetDefBits_c<30>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CF38
+template std::string NetDefPackedBitsOneToAll_c<30>::FormatValue(int32_t, const NetFieldValue*); // 0x8235CAF8
 template NetDefBits_c<10>::~NetDefBits_c();                                                 // 0x824BAD60
-template void NetDefBits_c<10>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD3F0
-template void NetDefBits_c<10>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BD4D8
-template std::string NetDefBits_c<10>::vf3(int32_t, const NetFieldValue*);                  // 0x824BD688
-template std::string NetDefPackedBitsOneToAll_c<2, 8>::vf3(int32_t, const NetFieldValue*); // 0x824BD270
+template void NetDefBits_c<10>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD3F0
+template void NetDefBits_c<10>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BD4D8
+template std::string NetDefBits_c<10>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BD688
+template std::string NetDefPackedBitsOneToAll_c<2, 8>::FormatValue(int32_t, const NetFieldValue*); // 0x824BD270
 template NetDefBits_c<73>::~NetDefBits_c();                                                 // 0x824BFE70
-template void NetDefBits_c<73>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BF258
-template void NetDefBits_c<73>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BF328
-template std::string NetDefBits_c<73>::vf3(int32_t, const NetFieldValue*);                  // 0x824BDCE0
-template std::string NetDefPackedBitsOneToAll_c<16, 16, 16, 24, 1>::vf3(int32_t, const NetFieldValue*); // 0x824BF0C0
+template void NetDefBits_c<73>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BF258
+template void NetDefBits_c<73>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BF328
+template std::string NetDefBits_c<73>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BDCE0
+template std::string NetDefPackedBitsOneToAll_c<16, 16, 16, 24, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x824BF0C0
 template NetDefBits_c<48>::~NetDefBits_c();                                                 // 0x824BFEC8
-template void NetDefBits_c<48>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235D4A0
-template void NetDefBits_c<48>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235D560
-template std::string NetDefBits_c<48>::vf3(int32_t, const NetFieldValue*);                  // 0x8235D6D8
-template std::string NetDefPackedBitsOneToAll_c<16, 16, 16>::vf3(int32_t, const NetFieldValue*); // 0x824BF510
-template std::string NetDefPackedBitsOneToAll_c<5, 1>::vf3(int32_t, const NetFieldValue*); // 0x824BF698
+template void NetDefBits_c<48>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235D4A0
+template void NetDefBits_c<48>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235D560
+template std::string NetDefBits_c<48>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235D6D8
+template std::string NetDefPackedBitsOneToAll_c<16, 16, 16>::FormatValue(int32_t, const NetFieldValue*); // 0x824BF510
+template std::string NetDefPackedBitsOneToAll_c<5, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x824BF698
 // 0x8235D248, inlining the position's
 template NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>::NetDefPackedBitsOneToAll_c();
 // 0x8235D300
-template std::string NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>::vf3(int32_t, const NetFieldValue*);
+template std::string NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>::FormatValue(int32_t, const NetFieldValue*);
 template NetDefBits_c<25>::~NetDefBits_c();                                                 // 0x8235E938
-template void NetDefBits_c<25>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235D960
-template void NetDefBits_c<25>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235DA30
-template std::string NetDefBits_c<25>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CF38
+template void NetDefBits_c<25>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235D960
+template void NetDefBits_c<25>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235DA30
+template std::string NetDefBits_c<25>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CF38
 template NetDefBits_c<22>::~NetDefBits_c();                                                 // 0x8235E990
-template void NetDefBits_c<22>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235DEA8
-template void NetDefBits_c<22>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235DFA0
-template std::string NetDefBits_c<22>::vf3(int32_t, const NetFieldValue*);                  // 0x8235CA08
-template std::string NetDefPackedBitsOneToAll_c<22>::vf3(int32_t, const NetFieldValue*); // 0x8235DD38
+template void NetDefBits_c<22>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235DEA8
+template void NetDefBits_c<22>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235DFA0
+template std::string NetDefBits_c<22>::FormatValue(int32_t, const NetFieldValue*);                  // 0x8235CA08
+template std::string NetDefPackedBitsOneToAll_c<22>::FormatValue(int32_t, const NetFieldValue*); // 0x8235DD38
 // 0x8235DBF0
-template std::string NetAxisFloatMagnitudeVector3_c<NetVec3Mag7_Unpack>::vf3(int32_t, const NetFieldValue*);
+template std::string NetAxisFloatMagnitudeVector3_c<NetVec3Mag7_Unpack>::FormatValue(int32_t, const NetFieldValue*);
 // 0x8235E178
-template std::string NetAxisFloatMagnitudeVector3_c<NetVec3Mag6_Unpack>::vf3(int32_t, const NetFieldValue*);
+template std::string NetAxisFloatMagnitudeVector3_c<NetVec3Mag6_Unpack>::FormatValue(int32_t, const NetFieldValue*);
 template NetDefBits_c<4>::~NetDefBits_c();                                                 // 0x8235E9E8
-template void NetDefBits_c<4>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235E450
-template void NetDefBits_c<4>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235E500
-template std::string NetDefBits_c<4>::vf3(int32_t, const NetFieldValue*);                  // 0x824BCDA0
-template std::string NetDefPackedBitsOneToAll_c<1, 1, 1, 1>::vf3(int32_t, const NetFieldValue*); // 0x8235E2C0
+template void NetDefBits_c<4>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x8235E450
+template void NetDefBits_c<4>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x8235E500
+template std::string NetDefBits_c<4>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BCDA0
+template std::string NetDefPackedBitsOneToAll_c<1, 1, 1, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x8235E2C0
 template NetDefPackedBitsOneToAll_c<1, 16>::NetDefPackedBitsOneToAll_c();                        // 0x824B4388
 template NetDefBits_c<78>::~NetDefBits_c();                                                 // 0x824BFB90
-template void NetDefBits_c<78>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD9E8
-template void NetDefBits_c<78>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BDAE0
-template std::string NetDefBits_c<78>::vf3(int32_t, const NetFieldValue*);                  // 0x824BDCE0
+template void NetDefBits_c<78>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BD9E8
+template void NetDefBits_c<78>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BDAE0
+template std::string NetDefBits_c<78>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BDCE0
 template NetDefPackedBitsOneToAll_c<1, 3, 16, 16, 16, 24, 1, 1>::NetDefPackedBitsOneToAll_c(); // 0x824BD7B0
 // 0x824BD838
-template std::string NetDefPackedBitsOneToAll_c<1, 3, 16, 16, 16, 24, 1, 1>::vf3(int32_t, const NetFieldValue*);
+template std::string NetDefPackedBitsOneToAll_c<1, 3, 16, 16, 16, 24, 1, 1>::FormatValue(int32_t, const NetFieldValue*);
 template NetDefBits_c<35>::~NetDefBits_c();                                                 // 0x824BFBE8
-template void NetDefBits_c<35>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BDF50
-template void NetDefBits_c<35>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BE048
-template std::string NetDefBits_c<35>::vf3(int32_t, const NetFieldValue*);                  // 0x824BEEC8
-template std::string NetDefPackedBitsOneToAll_c<5, 30>::vf3(int32_t, const NetFieldValue*); // 0x824BDDD0
-template std::string NetDefPackedBitsOneToAll_c<1, 5, 3, 1>::vf3(int32_t, const NetFieldValue*);   // 0x824BE248
-template std::string NetDefPackedBitsAllToArray_c<1, 5, 3, 1>::vf3(int32_t, const NetFieldValue*); // 0x824BE3D8
+template void NetDefBits_c<35>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BDF50
+template void NetDefBits_c<35>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BE048
+template std::string NetDefBits_c<35>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BEEC8
+template std::string NetDefPackedBitsOneToAll_c<5, 30>::FormatValue(int32_t, const NetFieldValue*); // 0x824BDDD0
+template std::string NetDefPackedBitsOneToAll_c<1, 5, 3, 1>::FormatValue(int32_t, const NetFieldValue*);   // 0x824BE248
+template std::string NetDefPackedBitsAllToArray_c<1, 5, 3, 1>::FormatValue(int32_t, const NetFieldValue*); // 0x824BE3D8
 template NetDefBits_c<9>::~NetDefBits_c();                                                 // 0x824BFC40
-template void NetDefBits_c<9>::vf1(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BE6F0
-template void NetDefBits_c<9>::vf2(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BE7B0
-template std::string NetDefBits_c<9>::vf3(int32_t, const NetFieldValue*);                  // 0x824BD688
-template std::string NetDefPackedBitsOneToAll_c<1, 5, 3>::vf3(int32_t, const NetFieldValue*); // 0x824BE568
-template std::string NetDefPackedBitsOneToAll_c<3, 2, 2>::vf3(int32_t, const NetFieldValue*); // 0x824BF838
+template void NetDefBits_c<9>::WriteValue(MultiplayerSession*, BitStream*, const NetFieldValue*); // 0x824BE6F0
+template void NetDefBits_c<9>::ReadValue(MultiplayerSession*, BitStream*, NetFieldValue*);       // 0x824BE7B0
+template std::string NetDefBits_c<9>::FormatValue(int32_t, const NetFieldValue*);                  // 0x824BD688
+template std::string NetDefPackedBitsOneToAll_c<1, 5, 3>::FormatValue(int32_t, const NetFieldValue*); // 0x824BE568
+template std::string NetDefPackedBitsOneToAll_c<3, 2, 2>::FormatValue(int32_t, const NetFieldValue*); // 0x824BF838
 
 namespace
 {
@@ -388,7 +388,7 @@ BitStream ValueStream(uint8_t* bytes, uint32_t size)
 
 // 0x8235EF08
 // 0x8235D2D0, the slot, which passes on to it
-std::string NetDefQuantisedVector3OneToAll_c::vf3(int32_t html, const NetFieldValue* value)
+std::string NetDefQuantisedVector3OneToAll_c::FormatValue(int32_t html, const NetFieldValue* value)
 {
     uint8_t bytes[kBytes];
     std::memcpy(bytes, NetDefValueBytes(value), sizeof(bytes));
@@ -402,12 +402,12 @@ std::string NetDefQuantisedVector3OneToAll_c::vf3(int32_t html, const NetFieldVa
     }
     std::ostringstream text;
     text << "NetDefQuantisedVector3OneToAll_c - {" << v[0] << ", " << v[1] << ", " << v[2] << "}, {"
-         << NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>::vf3(html, value) << "}";
+         << NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>::FormatValue(html, value) << "}";
     return text.str();
 }
 
 // 0x8235D7C8
-std::string NetDefUnitQuat2OneToAll_c::vf3(int32_t html, const NetFieldValue* value)
+std::string NetDefUnitQuat2OneToAll_c::FormatValue(int32_t html, const NetFieldValue* value)
 {
     uint8_t bytes[kBytes];
     std::memcpy(bytes, NetDefValueBytes(value), sizeof(bytes));
@@ -417,10 +417,10 @@ std::string NetDefUnitQuat2OneToAll_c::vf3(int32_t html, const NetFieldValue* va
     float axis[4];
     NetQuat_ReadAxis(&stream, axis);
     Vec4 q;
-    FnTable821007C8_util_829FBB38(axis, static_cast<float>(angle), &q);
+    Quaternion_FromAxisAngle(axis, static_cast<float>(angle), &q);
     std::ostringstream text;
     text << "NetDefUnitQuat2OneToAll_c - {" << q.x << ", " << q.y << ", " << q.z << ", " << q.w << "}, {"
-         << NetDefBits_c<25>::vf3(html, value) << "}";
+         << NetDefBits_c<25>::FormatValue(html, value) << "}";
     return text.str();
 }
 
@@ -455,13 +455,13 @@ NetDefBool_c::NetDefBool_c(int32_t ownerKind) : NetFieldDesc(ownerKind)
 NetDefBool_c::~NetDefBool_c() = default;
 
 // 0x8269AC40
-void NetDefBool_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
+void NetDefBool_c::WriteValue(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
 {
     BitStream_WriteBits(stream, *NetDefValueBytes(value) != 0, 1);
 }
 
 // 0x8269AC58
-void NetDefBool_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
+void NetDefBool_c::ReadValue(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
 {
     const bool bit = BitStream_ReadBool(stream);
     if (value)
@@ -472,7 +472,7 @@ void NetDefBool_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* va
 }
 
 // 0x8269ACA0
-std::string NetDefBool_c::vf3(int32_t, const NetFieldValue* value)
+std::string NetDefBool_c::FormatValue(int32_t, const NetFieldValue* value)
 {
     std::ostringstream text;
     text << "NetDefBool_c - {" << (*NetDefValueBytes(value) != 0) << "}";
@@ -493,13 +493,13 @@ NetDefU8_c::NetDefU8_c() : NetFieldDesc(1)
 NetDefU8_c::~NetDefU8_c() = default;
 
 // 0x8269AB00
-void NetDefU8_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
+void NetDefU8_c::WriteValue(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
 {
     BitStream_WriteBits(stream, static_cast<uint8_t>(*NetDefValueBytes(value) - minByte), static_cast<int32_t>(minWord));
 }
 
 // 0x8269AB20
-void NetDefU8_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
+void NetDefU8_c::ReadValue(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
 {
     const uint32_t bits = BitStream_ReadBitsOrZero(stream, static_cast<int32_t>(minWord));
     if (value)
@@ -510,7 +510,7 @@ void NetDefU8_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* valu
 }
 
 // 0x8269ABA8
-std::string NetDefU8_c::vf3(int32_t, const NetFieldValue* value)
+std::string NetDefU8_c::FormatValue(int32_t, const NetFieldValue* value)
 {
     std::ostringstream text;
     text << "NetDefU8_c - {" << static_cast<long>(*NetDefValueBytes(value)) << "}";
@@ -531,7 +531,7 @@ NetDefU32_c::NetDefU32_c(int32_t ownerKind) : NetFieldDesc(ownerKind)
 NetDefU32_c::~NetDefU32_c() = default;
 
 // 0x8269A8D8
-void NetDefU32_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
+void NetDefU32_c::WriteValue(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
 {
     const uint32_t word = value->contents;
     if (minByte)
@@ -547,7 +547,7 @@ void NetDefU32_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValu
 }
 
 // 0x8269A978
-void NetDefU32_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
+void NetDefU32_c::ReadValue(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
 {
     uint32_t word;
     if (minByte)
@@ -567,7 +567,7 @@ void NetDefU32_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* val
 }
 
 // 0x8269AA68
-std::string NetDefU32_c::vf3(int32_t, const NetFieldValue* value)
+std::string NetDefU32_c::FormatValue(int32_t, const NetFieldValue* value)
 {
     std::ostringstream text;
     text << "NetDefU32_c - {" << static_cast<unsigned long>(value->contents) << "}";
@@ -587,7 +587,7 @@ NetDefS32_c::NetDefS32_c() : NetFieldDesc(1)
 NetDefS32_c::~NetDefS32_c() = default;
 
 // 0x8269AD38. The size counts the magnitude less one, from the sign bit up.
-void NetDefS32_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
+void NetDefS32_c::WriteValue(MultiplayerSession*, BitStream* stream, const NetFieldValue* value)
 {
     const uint32_t word = value->contents;
     if (!minByte)
@@ -609,7 +609,7 @@ void NetDefS32_c::vf1(MultiplayerSession*, BitStream* stream, const NetFieldValu
 }
 
 // 0x8269ADF8
-void NetDefS32_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
+void NetDefS32_c::ReadValue(MultiplayerSession*, BitStream* stream, NetFieldValue* value)
 {
     uint32_t word;
     if (minByte)
@@ -631,7 +631,7 @@ void NetDefS32_c::vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* val
 }
 
 // 0x8269AF10
-std::string NetDefS32_c::vf3(int32_t, const NetFieldValue* value)
+std::string NetDefS32_c::FormatValue(int32_t, const NetFieldValue* value)
 {
     std::ostringstream text;
     text << "NetDefS32_c - {" << static_cast<long>(static_cast<int32_t>(value->contents)) << "}";
@@ -649,40 +649,40 @@ NetDefVariable_c::NetDefVariable_c() : NetFieldDesc(1)
 NetDefVariable_c::~NetDefVariable_c() = default;
 
 // 0x8269AFA8
-void NetDefVariable_c::vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value)
+void NetDefVariable_c::WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value)
 {
     auto* const object = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(value->contents));
-    BitStream_WriteBits(stream, static_cast<uint32_t>(object->vf2()), static_cast<int32_t>(g_currentNetworkSettings->unk44));
-    object->vf0(party, stream);
+    BitStream_WriteBits(stream, static_cast<uint32_t>(object->GetType()), static_cast<int32_t>(g_currentNetworkSettings->countedTypeBits));
+    object->Write(party, stream);
 }
 
 // 0x8269B010. Without a value the Xbox frees the object without its destructor; this deletes it.
-void NetDefVariable_c::vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value)
+void NetDefVariable_c::ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value)
 {
-    const auto type = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, static_cast<int32_t>(g_currentNetworkSettings->unk44)));
-    NetFieldCounted* const object = g_currentNetworkSettings->vf6(type);
-    object->vf1(party, stream);
+    const auto type = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, static_cast<int32_t>(g_currentNetworkSettings->countedTypeBits)));
+    NetFieldCounted* const object = g_currentNetworkSettings->MakeCountedValue(type);
+    object->Read(party, stream);
     if (!value)
     {
-        object->vf4(1);
+        object->Destroy(1);
         return;
     }
     value->kind = 8;
     auto* const old = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(value->contents));
     if (old && --old->referenceCount == 0)
-        old->vf4(1);
+        old->Destroy(1);
     value->contents = 0;
     RefPtr_AssignRaw(&value->contents, object);
     if (--object->referenceCount == 0)
-        object->vf4(1);
+        object->Destroy(1);
 }
 
 // 0x8269B138
-std::string NetDefVariable_c::vf3(int32_t html, const NetFieldValue* value)
+std::string NetDefVariable_c::FormatValue(int32_t html, const NetFieldValue* value)
 {
     auto* const object = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(value->contents));
     std::ostringstream text;
-    text << "NetDefVariable_c - {" << object->vf3(html) << "}";
+    text << "NetDefVariable_c - {" << object->FormatText(html) << "}";
     return text.str();
 }
 
@@ -699,14 +699,14 @@ NetObjKey ValueKey(const NetFieldValue* value)
 } // namespace
 
 // 0x823616C0
-void NetDefNetObjID_c::vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value)
+void NetDefNetObjID_c::WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value)
 {
     const NetObjKey key = ValueKey(value);
     NetObjID_WriteBits(&key, party, stream);
 }
 
 // 0x82361738
-void NetDefNetObjID_c::vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value)
+void NetDefNetObjID_c::ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value)
 {
     NetObjKey key = kNoNetObjKey;
     NetObjID_ReadBits(&key, party, stream);
@@ -718,12 +718,12 @@ void NetDefNetObjID_c::vf2(MultiplayerSession* party, BitStream* stream, NetFiel
         value->byteCount = 4;
         uint8_t bytes[sizeof(packed)];
         std::memcpy(bytes, &packed, sizeof(packed));
-        memcpy_wrapper_822B7F20(value, bytes);
+        NetFieldValue_SetBytes(value, bytes);
     }
 }
 
 // 0x82361800
-std::string NetDefNetObjID_c::vf3(int32_t html, const NetFieldValue* value)
+std::string NetDefNetObjID_c::FormatValue(int32_t html, const NetFieldValue* value)
 {
     const NetObjKey key = ValueKey(value);
     return "NetDefNetObjID_c - " + NetObjID_ToString(&key, html != 0);
@@ -740,25 +740,25 @@ PlayerNetFieldDescs::PlayerNetFieldDescs() = default;
 PlayerNetFieldDescs::~PlayerNetFieldDescs() = default;
 
 // 0x82692D68
-void PlayerNetFieldDescs::vf1()
+void PlayerNetFieldDescs::AddFields()
 {
-    Group8267B128(&xuid, this, "XUID");
-    Group8267B128(&gamerTag, this, "Gamer Tag");
+    NetDef_AddToBlock(&xuid, this, "XUID");
+    NetDef_AddToBlock(&gamerTag, this, "Gamer Tag");
     SetValueByte(&userIndex.defaultValue, 0);
     userIndex.minByte = 0;
     userIndex.maxByte = 4;
     userIndex.minWord = NetDefBitCount(4);
-    Group8267B128(&userIndex, this, "User index");
+    NetDef_AddToBlock(&userIndex, this, "User index");
     SetValueByte(&hasHeadset.defaultValue, 0);
-    Group8267B128(&hasHeadset, this, "Has headset");
+    NetDef_AddToBlock(&hasHeadset, this, "Has headset");
     SetValueByte(&usesPrivateSlot.defaultValue, 0);
-    Group8267B128(&usesPrivateSlot, this, "Private Slot");
+    NetDef_AddToBlock(&usesPrivateSlot, this, "Private Slot");
     SetValueByte(&isAi.defaultValue, 0);
-    Group8267B128(&isAi, this, "Is AI");
+    NetDef_AddToBlock(&isAi, this, "Is AI");
     SetValueByte(&hasValidGamercard.defaultValue, 0);
-    Group8267B128(&hasValidGamercard, this, "Has Valid Gamercard");
+    NetDef_AddToBlock(&hasValidGamercard, this, "Has Valid Gamercard");
     SetValueByte(&isGuest.defaultValue, 0);
-    Group8267B128(&isGuest, this, "Is Guest");
+    NetDef_AddToBlock(&isGuest, this, "Is Guest");
 }
 
 // 0x823606B0
@@ -769,8 +769,8 @@ MachineNetFieldDescs::MachineNetFieldDescs() = default;
 MachineNetFieldDescs::~MachineNetFieldDescs() = default;
 
 // 0x8235FD18
-void MachineNetFieldDescs::vf1()
+void MachineNetFieldDescs::AddFields()
 {
-    Group8267B128(&migrationState, this, "Migration state");
-    Group8267B128(&migrationNewSession, this, "Migration new session");
+    NetDef_AddToBlock(&migrationState, this, "Migration state");
+    NetDef_AddToBlock(&migrationNewSession, this, "Migration new session");
 }

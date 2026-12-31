@@ -153,7 +153,7 @@ HavokReferencedObject* PhysicsSystem_Clone(HavokReferencedObject* system)
 }
 
 // 0x823525E0
-void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bodyB, const Matrix44* transform)
+void ConstraintData_ApplyTransform(void* system, void* data, void* bodyB, const Matrix44* transform)
 {
     enum
     {
@@ -171,12 +171,12 @@ void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bo
     const int32_t type = HavokConstraintData_Type(data);
     if (type == kBreakable)
     {
-        UsesStr_activation_table_helper_823525E0(system, HavokBreakableData_Inner(data), bodyB, transform);
+        ConstraintData_ApplyTransform(system, HavokBreakableData_Inner(data), bodyB, transform);
         return;
     }
     if (type == kMalleable)
     {
-        UsesStr_activation_table_helper_823525E0(system, Get32_C_829761B8(data), bodyB, transform);
+        ConstraintData_ApplyTransform(system, hkpMalleableConstraintData_GetInnerData(data), bodyB, transform);
         return;
     }
     if (bodyB)
@@ -209,7 +209,7 @@ void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bo
     {
     case kHinge:
         hkVector4_setRotatedDir(&axisB, transform, &frameB.r[0]);
-        UsesStr_activation_table_helper_82976E78(data, &frameA.r[3], &pivotB, &frameA.r[0], &axisB);
+        hkpHingeConstraintData_SetInBodySpace(data, &frameA.r[3], &pivotB, &frameA.r[0], &axisB);
         break;
     case kLimitedHinge:
         hkVector4_setRotatedDir(&axisB, transform, &frameB.r[0]);
@@ -220,7 +220,7 @@ void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bo
     case kPrismatic:
         hkVector4_setRotatedDir(&axisB, transform, &frameB.r[0]);
         hkVector4_setRotatedDir(&perpB, transform, &frameB.r[1]);
-        vehicleBlockStickyBall_util_8296D8A0(object, &frameA.r[3], &pivotB, &frameA.r[0], &axisB, &frameA.r[1],
+        hkpPrismaticConstraintData_SetInBodySpace(object, &frameA.r[3], &pivotB, &frameA.r[0], &axisB, &frameA.r[1],
                                              &perpB);
         break;
     case kRagdoll:
@@ -238,12 +238,12 @@ void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bo
         hkVector4_setRotatedDir(&axisB, transform, &frameB.r[0]);
         hkVector4_setRotatedDir(&axleB, transform, &axleB);
         hkVector4_setRotatedDir(&steeringB, transform, &steeringB);
-        UsesStr_activation_table_helper_82979070(data, &frameA.r[3], &pivotB, &axleA, &axleB, &axisB, &steeringB);
+        hkpWheelConstraintData_SetInBodySpace(data, &frameA.r[3], &pivotB, &axleA, &axleB, &axisB, &steeringB);
         break;
     }
     case kPointToPlane:
         hkVector4_setRotatedDir(&axisB, transform, &frameB.r[HavokPointToPlane_Axis(data)]);
-        UsesStr_activation_table_helper_829786D8(data, &frameA.r[3], &pivotB, &axisB);
+        hkpPointToPlaneConstraintData_SetInBodySpace(data, &frameA.r[3], &pivotB, &axisB);
         break;
     default:
         break;
@@ -268,11 +268,11 @@ void Phantom_ApplyTransform(void* phantom, const Matrix44* transform)
         const Matrix44 own = HavokPhantom_Transform(phantom);
         Matrix44 moved;
         hkTransform_setMul(&moved, &own, transform);
-        Common_util_829784F8(phantom, &moved);
+        hkpShapePhantom_setTransform(phantom, &moved);
     }
     else
     {
-        g_havokError->vf3(1, 101098872, "Don't know how to transform this phantom",
+        g_havokError->Message(1, 101098872, "Don't know how to transform this phantom",
                             "D:\\Work\\Banjo\\DLC\\Ghoulies\\game\\havok\\havok_system.cpp", 1099);
     }
 }
@@ -287,12 +287,12 @@ void PhysicsSystem_ApplyTransform(HavokReferencedObject* system, const Matrix44*
         const Matrix44 at = HavokRigidBody_Transform(body);
         Matrix44 moved;
         hkTransform_setMul(&moved, transform, &at);
-        Class82115548_util(body, &moved);
+        hkpRigidBody_setTransform(body, &moved);
     }
     for (int32_t i = 0; i < own->constraints.size; ++i)
     {
         void* const constraint = Items(own->constraints)[i];
-        UsesStr_activation_table_helper_823525E0(own, HavokConstraint_Data(constraint),
+        ConstraintData_ApplyTransform(own, HavokConstraint_Data(constraint),
                                                  HavokConstraint_Entity(constraint, 1), transform);
     }
     for (int32_t i = 0; i < own->phantoms.size; ++i)

@@ -126,8 +126,8 @@ void IoThread_Loop(intptr_t)
         platform::SetEvent(g_ioJobTakenEvent);
         if (message)
         {
-            if (message->type == kJobAsyncLoad || message->type == kJobAsyncLoad2)
-                AsyncLoad_HandleJob(message);
+            if (message->type == kJobCompressReplayChunk || message->type == kJobAsyncLoad2)
+                ReplayChunk_HandleJob(message);
             else if (message->type == kJobPumpFileManager)
                 while (PumpFileManager())
                 {

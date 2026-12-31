@@ -212,7 +212,7 @@ bool ObjectGrid_QueryAabb(ObjectGrid* grid, const Vec4* min, const Vec4* max, co
 }
 
 // 0x82395EC8. Empty and out of the grid.
-void avatar_util_82395EC8(ObjectGridEntry* entry, void* owner)
+void ObjectGridEntry_Init(ObjectGridEntry* entry, void* owner)
 {
     std::memset(entry, 0, sizeof(ObjectGridEntry));
     for (int32_t& stamp : entry->queryStamps)
@@ -223,7 +223,7 @@ void avatar_util_82395EC8(ObjectGridEntry* entry, void* owner)
 }
 
 // 0x8222B7D0. Takes the entry out of the cells the codes cover.
-void avatar_util_8222B7D0(ObjectGrid* grid, ObjectGridEntry* entry, int32_t* minCode, int32_t* maxCode)
+void ObjectGrid_RemoveEntry(ObjectGrid* grid, ObjectGridEntry* entry, int32_t* minCode, int32_t* maxCode)
 {
     if (ObjectGrid_CellX(*minCode) < 0)
         return;
@@ -240,12 +240,12 @@ void avatar_util_8222B7D0(ObjectGrid* grid, ObjectGridEntry* entry, int32_t* min
 }
 
 // 0x8222B950. Moves the entry to the cells its box covers now.
-void Common_util_8222B950(ObjectGrid* grid, ObjectGridEntry* entry)
+void ObjectGrid_UpdateEntry(ObjectGrid* grid, ObjectGridEntry* entry)
 {
     int32_t minCode = 0;
     int32_t maxCode = 0;
     ObjectGrid_AabbToCellRange(&grid->range, &entry->min, &entry->max, &minCode, &maxCode);
-    avatar_util_8222B7D0(grid, entry, &entry->minCode, &entry->maxCode);
+    ObjectGrid_RemoveEntry(grid, entry, &entry->minCode, &entry->maxCode);
     for (int32_t z = ObjectGrid_CellZ(minCode); z <= ObjectGrid_CellZ(maxCode); ++z)
     {
         for (int32_t y = ObjectGrid_CellY(minCode); y <= ObjectGrid_CellY(maxCode); ++y)
@@ -259,7 +259,7 @@ void Common_util_8222B950(ObjectGrid* grid, ObjectGridEntry* entry)
 }
 
 // 0x8222BB58. The entries of the type whose boxes touch the cube around the point.
-void Common_util_8222BB58(ObjectGrid* grid, const Vec4* point, float radius, int32_t type, ObjectGridCallback callback,
+void ObjectGrid_QueryCube(ObjectGrid* grid, const Vec4* point, float radius, int32_t type, ObjectGridCallback callback,
                           int32_t slot, void* context)
 {
     const Vec4 min{point->x - radius, point->y - radius, point->z - radius, 0.0f};
@@ -288,10 +288,10 @@ void ObjectGrid_QueryLevelShape(GameWorld* world, const LevelShape* shape, uint8
                                 ObjectGridCallback callback, void* context)
 {
     ObjectGrid* const grid = &world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
     if (shape->type == kLevelShapeCylinder)
     {
-        Common_util_8222BB58(grid, &shape->center, shape->extents[2], type, callback, slot, context);
+        ObjectGrid_QueryCube(grid, &shape->center, shape->extents[2], type, callback, slot, context);
     }
     else if (shape->type == kLevelShapeBox)
     {
@@ -307,7 +307,7 @@ void ObjectGrid_QueryLevelShape(GameWorld* world, const LevelShape* shape, uint8
     else if (shape->type == kLevelShapePolygon)
     {
         LevelShapeQuery query{shape, callback, context};
-        Common_util_8222BB58(grid, &shape->center, shape->boundingRadius, type, LevelShape_PolygonQueryFilter, slot, &query);
+        ObjectGrid_QueryCube(grid, &shape->center, shape->boundingRadius, type, LevelShape_PolygonQueryFilter, slot, &query);
     }
     grid->slotsInUse[slot] = 0;
 }
@@ -321,7 +321,7 @@ GameWorld* EntityWorld(const Entity* entity)
 } // namespace
 
 // 0x8222BC70. Copies the shape and fits the box to it: radius across x and z, height axis.y up.
-void Common_util_8222BC70(TargetBox* box, const TargetShape* shape, const Vec4* velocity)
+void TargetBox_SetShape(TargetBox* box, const TargetShape* shape, const Vec4* velocity)
 {
     std::memcpy(&box->shape, shape, sizeof(TargetShape));
     box->velocity = *velocity;
@@ -333,35 +333,35 @@ void Common_util_8222BC70(TargetBox* box, const TargetShape* shape, const Vec4* 
     box->gridEntry.max.x += radius;
     box->gridEntry.max.y += shape->axis.y;
     box->gridEntry.max.z += radius;
-    Common_util_8222B950(&EntityWorld(box->entity)->objectGrid, &box->gridEntry);
+    ObjectGrid_UpdateEntry(&EntityWorld(box->entity)->objectGrid, &box->gridEntry);
 }
 
 // 0x823A0A78. Tells the world the box is going, takes it out of the grid and the list, then frees it.
-void Common_util_823A0A78(InlineArray* boxes, TargetBox* box)
+void TargetBox_Destroy(InlineArray* boxes, TargetBox* box)
 {
     GameWorld* world = EntityWorld(box->entity);
     WorldMessageTargetRemoved message;
     WorldMessage_Init(&message, kObjMsgSceneTargetRemoved);
     message.target = box;
-    message.unk08 = 0;
-    Common_util_8220B828(world, &message);
+    message.wasHidden = 0;
+    World_SendToObjects(world, &message);
     WorldMessages_Post(world, &message);
-    avatar_util_8222B7D0(&world->objectGrid, &box->gridEntry, &box->gridEntry.minCode, &box->gridEntry.maxCode);
+    ObjectGrid_RemoveEntry(&world->objectGrid, &box->gridEntry, &box->gridEntry.minCode, &box->gridEntry.maxCode);
 
     auto* const end = InlineArray_End<WorldTargetEntry>(*boxes);
     for (auto* item = InlineArray_Begin<WorldTargetEntry>(*boxes); item < end; ++item)
     {
         if (item->target == box)
         {
-            InlineArray_Remove_822ED9F0(boxes, item);
+            InlineArray_RemoveUnordered(boxes, item);
             break;
         }
     }
     Mem_Free(box);
 }
 
-// 0x823A0B18. Raises the box's removedCount; going up from 0 tells the world the target is gone, with unk08 set.
-void Common_util_823A0B18(TargetBox* box)
+// 0x823A0B18. Raises the box's removedCount; going up from 0 tells the world the target is gone, with wasHidden set.
+void TargetBox_RaiseRemovedCount(TargetBox* box)
 {
     if (!box->removedCount)
     {
@@ -369,8 +369,8 @@ void Common_util_823A0B18(TargetBox* box)
         WorldMessageTargetRemoved message;
         WorldMessage_Init(&message, kObjMsgSceneTargetRemoved);
         message.target = box;
-        message.unk08 = 1;
-        Common_util_8220B828(world, &message);
+        message.wasHidden = 1;
+        World_SendToObjects(world, &message);
         WorldMessages_Post(world, &message);
     }
     ++box->removedCount;
@@ -378,7 +378,7 @@ void Common_util_823A0B18(TargetBox* box)
 
 // 0x823A0968. Makes a grid box for the entity and lists it; with setsEntityTarget set it replaces the entity's
 // targetBox. An allegiance of 1 takes the entity's targetKind when that is set.
-TargetBox* Common_util_823A0968(InlineArray* boxes, Entity* entity, int32_t kind, int32_t unk, int32_t flags,
+TargetBox* TargetBox_Create(InlineArray* boxes, Entity* entity, int32_t kind, int32_t unk, int32_t flags,
                                      const TargetShape* shape, int32_t setsEntityTarget, int32_t allegiance)
 {
     auto* box = static_cast<TargetBox*>(Mem_Alloc(sizeof(TargetBox)));
@@ -391,7 +391,7 @@ TargetBox* Common_util_823A0968(InlineArray* boxes, Entity* entity, int32_t kind
     box->flags = flags;
     box->targetedByCount = 0;
     box->allegiance = allegiance;
-    avatar_util_82395EC8(&box->gridEntry, box);
+    ObjectGridEntry_Init(&box->gridEntry, box);
     box->gridEntry.typeBits |= 0x10;
 
     auto* item = static_cast<WorldTargetEntry*>(InlineArray_Push(boxes));
@@ -402,13 +402,13 @@ TargetBox* Common_util_823A0968(InlineArray* boxes, Entity* entity, int32_t kind
     {
         if (entity->targetBox)
         {
-            Common_util_823A0A78(&EntityWorld(entity)->targets, entity->targetBox);
+            TargetBox_Destroy(&EntityWorld(entity)->targets, entity->targetBox);
             entity->targetBox = nullptr;
         }
         entity->targetBox = box;
     }
     static const Vec4 kNoVelocity = {0.0f, 0.0f, 0.0f, 0.0f}; // 0x82E2B730, made once from v77
-    Common_util_8222BC70(box, shape, &kNoVelocity);
+    TargetBox_SetShape(box, shape, &kNoVelocity);
     return box;
 }
 
@@ -426,7 +426,7 @@ Vec4 TransformPoint(const Matrix44& m, const Vec4& p)
 
 // 0x821E37E8. The entity's own grid shape (0x240 on the Xbox) placed in the world: the base point through transform,
 // the height scaled by modelScale and scaleZ and turned by shapeRotation, and the radius scaled likewise.
-void Common_util_821E37E8(const Entity* entity, TargetShape* shape)
+void Entity_GetTargetShape(const Entity* entity, TargetShape* shape)
 {
     const float scale = entity->modelScale * entity->scaleZ;
     std::memcpy(&shape->kind, entity->gridShapeBase, 0x10);
@@ -439,7 +439,7 @@ void Common_util_821E37E8(const Entity* entity, TargetShape* shape)
 
 // 0x82237268. A cylinder round the entity's world box, from its lowest corner to its highest and wide enough for
 // every corner across x and z.
-void Common_util_82237268(const Entity* entity, TargetShape* shape)
+void Entity_GetBoundingCylinder(const Entity* entity, TargetShape* shape)
 {
     constexpr int32_t kCylinder = 4;
     constexpr int32_t kShapeFlags = 0x40;

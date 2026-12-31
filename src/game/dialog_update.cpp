@@ -145,13 +145,13 @@ void SendToObject(Dialog* dialog, int32_t type)
     WorldMessage_Init(&message, type);
     message.dialog = dialog;
     if (dialog->notifiedObject)
-        dialog->notifiedObject->vf3(&message);
+        dialog->notifiedObject->HandleMessage(&message);
 }
 } // namespace
 
 // 0x821BA310. Steps the dialog at the front, popping it once it's closed; with none, the per-player timers queue
 // their dialog each frame once they've run out.
-void WorldHook4_helper(DialogManager* dialogs)
+void DialogManager_Update(DialogManager* dialogs)
 {
     if (dialogs->isPaused || !dialogs->queue)
         return;
@@ -173,7 +173,7 @@ void WorldHook4_helper(DialogManager* dialogs)
         if (timer.timeLeft > 0.0f)
             continue;
         const uint32_t id = timer.dialogId;
-        Common_util_823F0890(dialogs, &id, 0, player, "", 1, nullptr, timer.unk0C, 0, 0, 0, 0, 0);
+        Dialog_QueueAsset(dialogs, &id, 0, player, "", 1, nullptr, timer.opensOwnBox, 0, 0, 0, 0, 0);
     }
 }
 
@@ -223,7 +223,7 @@ void Dialog_Start(RingQueueHolder* queue, Dialog* dialog)
 {
     constexpr float kTimerTimes[6] = {0.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f}; // flt_82102F8C
     dialog->hasStarted = 1;
-    for (Dialog_100& slot : dialog->actors)
+    for (DialogActorState& slot : dialog->actors)
     {
         Entity* const actor = slot.actor;
         if (!actor)
@@ -235,13 +235,13 @@ void Dialog_Start(RingQueueHolder* queue, Dialog* dialog)
         if (!actor->dialogCount)
         {
             while (actor->droneActions)
-                Common_util_8227CE90(actor);
+                Entity_PopDroneAction(actor);
             WorldMessageDroneAction message;
             WorldMessage_Init(&message, kObjMsgActorSetDroneAction);
             message.position = actor->position;
             message.action = kDroneActionDialog;
             message.world = world;
-            reinterpret_cast<WorldActorObject*>(actor)->vf3(&message);
+            reinterpret_cast<WorldActorObject*>(actor)->HandleMessage(&message);
             actor->unkBDD = 0;
         }
         ++actor->dialogCount;
@@ -268,7 +268,7 @@ void Dialog_Start(RingQueueHolder* queue, Dialog* dialog)
     box.isShown = 1;
     dialog->boxIsShown = 1;
     if (dialog->takesInput && !HoldsSkip(dialog))
-        dialog->closedReturnUi = UsesStr_skip(Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
+        dialog->closedReturnUi = IngameView_ShowSkipPrompt(Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
 
     if (Dialog* const found = Dialog_FindById(queue, dialog->id))
     {
@@ -276,12 +276,12 @@ void Dialog_Start(RingQueueHolder* queue, Dialog* dialog)
         timer.dialogId = found->followUpDelay ? found->followUpDialog : 0;
         timer.timeLeft = kTimerTimes[found->followUpDelay];
         timer.priority = found->priority;
-        timer.unk0C = found->opensOwnBox;
+        timer.opensOwnBox = found->opensOwnBox;
     }
     dialog->chosenButton = 0;
     if (dialog->holdsWorld)
     {
-        Common_util_82383B88(&dialog->world->holds, 0xFFFF, 0);
+        EntityGroupPauses_HoldOrRelease(&dialog->world->holds, 0xFFFF, 0);
         dialog->isHoldingWorld = 1;
     }
     if (dialog->slowsWorld)
@@ -324,15 +324,15 @@ void Dialog_UpdateCurrentLine(Dialog* dialog, float frameTime)
     auto* const line = reinterpret_cast<DialogLine*>(lines->begin + lines->elementSize * dialog->lineIndex);
     if (dialog->cutscene)
     {
-        WorldHook4_util_82264F38(dialog->cutscene, &dialog->queue->cutsceneCamera, frameTime);
+        Cutscene_Step(dialog->cutscene, &dialog->queue->cutsceneCamera, frameTime);
         const Cutscene* const cutscene = dialog->cutscene;
         if (dialog->endsCutscene && !cutscene->isHeldByDialog && (cutscene->isSkipped || cutscene->time >= cutscene->length))
             Dialog_EndCutscene(dialog);
     }
     Dialog_UpdateLine(line, dialog, frameTime);
-    WorldHook4_helper_823EC858(line, dialog, frameTime);
-    WorldHook4_helper_823ECF48(dialog, &dialog->topRightBoxMotion, frameTime);
-    WorldHook4_helper_823ECF48(dialog, &dialog->otherBoxMotion, frameTime);
+    Dialog_UpdateTalkAnims(line, dialog, frameTime);
+    Dialog_MoveBox(dialog, &dialog->topRightBoxMotion, frameTime);
+    Dialog_MoveBox(dialog, &dialog->otherBoxMotion, frameTime);
 
     if (g_storageBoxState != 1)
     {
@@ -340,7 +340,7 @@ void Dialog_UpdateCurrentLine(Dialog* dialog, float frameTime)
         const WorldPad* const pad = dialog->pad;
         if (pad && pad->state.samples[pad->state.latestIndex].pressed & kSkipButton && !dialog->skipDelayFrames && !HoldsSkip(dialog))
         {
-            WorldHook4_helper_823EC378(dialog, line);
+            Dialog_SkipLine(dialog, line);
             dialog->lineIndex = kLineDone;
             return;
         }
@@ -397,7 +397,7 @@ void Dialog_UpdateLine(DialogLine* line, Dialog* dialog, float frameTime)
             state = kLineStateFinished;
         break;
     case 7:
-        state = WorldHook4_helper_823EF9B0(line, frameTime);
+        state = Dialog_UpdateActorPairLine(line, frameTime);
         break;
     case 8:
         state = line->state;
@@ -445,7 +445,7 @@ int32_t Dialog_StartCutscene(DialogLine* line, Dialog* dialog)
     Camera* const camera = &dialog->queue->cutsceneCamera;
     CameraSystem_AddCamera(dialog->playerSlot, camera, kCameraPriority);
     dialog->cutscene = Cutscene_Begin(dialog->world->cutscenePlayer, &line->cutsceneId, 0, camera);
-    WorldHook4_util_82554EB0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 1);
+    DialogSpeechBox_SetGrowsToText(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 1);
     bool waited = false;
     Array* const lines = dialog->lines;
     const int32_t next = dialog->lineIndex + 1;
@@ -483,11 +483,11 @@ struct DialogPrepareMessage : WorldMessage
 } // namespace
 
 // 0x823EF9B0. Kind 7: tells both actors to prepare for dialog with each other, then waits on them.
-int32_t WorldHook4_helper_823EF9B0(DialogLine* line, float frameTime)
+int32_t Dialog_UpdateActorPairLine(DialogLine* line, float frameTime)
 {
     const int32_t state = line->state;
     if (state)
-        return state == kLineStateWaitActors ? WorldHook4_helper_823EFF98(line, frameTime) : state;
+        return state == kLineStateWaitActors ? Dialog_WaitForActorPair(line, frameTime) : state;
     if (!line->firstActor || !line->secondActor)
         return kLineStateFinished;
     DialogPrepareMessage message;
@@ -495,23 +495,23 @@ int32_t WorldHook4_helper_823EF9B0(DialogLine* line, float frameTime)
     message.other = line->secondActor;
     message.elementId = static_cast<int16_t>(line->firstElementId);
     message.actorsMeet = line->actorsMeet;
-    reinterpret_cast<WorldEntityObject*>(line->firstActor)->vf3(&message);
+    reinterpret_cast<WorldEntityObject*>(line->firstActor)->HandleMessage(&message);
     message.other = line->firstActor;
     message.elementId = static_cast<int16_t>(line->secondElementId);
     message.actorsMeet = line->actorsMeet;
-    reinterpret_cast<WorldEntityObject*>(line->secondActor)->vf3(&message);
-    return WorldHook4_helper_823EFF98(line, frameTime);
+    reinterpret_cast<WorldEntityObject*>(line->secondActor)->HandleMessage(&message);
+    return Dialog_WaitForActorPair(line, frameTime);
 }
 
 // 0x823EFF98. With actorsMeet set, waits while either actor has a drone action it hasn't started, then 0.6 s more.
-int32_t WorldHook4_helper_823EFF98(DialogLine* line, float frameTime)
+int32_t Dialog_WaitForActorPair(DialogLine* line, float frameTime)
 {
     constexpr float kSettleTime = 0.6f; // flt_82102F50
     if (!line->actorsMeet)
         return kLineStateFinished;
     for (const Entity* const actor : {line->firstActor, line->secondActor})
     {
-        if (Common_util_821E1C48(actor) && !actor->isDroneDone)
+        if (Entity_GetDroneActionKind(actor) && !actor->isDroneDone)
             return kLineStateWaitActors;
     }
     line->settleTime += frameTime;
@@ -520,11 +520,11 @@ int32_t WorldHook4_helper_823EFF98(DialogLine* line, float frameTime)
 
 // 0x823EC378. Skipping a speech line takes its box down, and hides it too unless a later speech line in the same
 // slot has the same speaker; then the cutscene and cut camera go.
-void WorldHook4_helper_823EC378(Dialog* dialog, DialogLine* line)
+void Dialog_SkipLine(Dialog* dialog, DialogLine* line)
 {
     if (line->kind == 2)
     {
-        WorldHook4_shared_82554DC0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
+        DialogSpeechBox_HideText(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
         const DialogLine* match = nullptr;
         Array* const lines = dialog->lines;
         const int32_t next = dialog->lineIndex + 1;
@@ -542,7 +542,7 @@ void WorldHook4_helper_823EC378(Dialog* dialog, DialogLine* line)
             }
         }
         if (!match)
-            WorldHook4_shared_82554CF0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false),
+            DialogSpeechBox_CloseBox(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false),
                                        line->usesTopRightBox);
     }
     Dialog_EndCutscene(dialog);
@@ -578,19 +578,19 @@ bool Dialog_GetSideOnCamLocatorPos(Dialog* dialog, ModelInstance* model, int32_t
         return false;
     locator->transformChanged = 1;
     locator->transform = *Matrix4_GetIdentity();
-    Common_util_82220E40(locator->instance, dialog->world, true);
+    EffectInstance_UpdatePlacement(locator->instance, dialog->world, true);
     const Vec4& axis = locator->placedAxis;
     const Vec4& origin = locator->placedPosition;
     const Vec4 position{axis.x * scale + origin.x, axis.y * scale + origin.y, axis.z * scale + origin.z,
                         axis.w * scale + origin.w};
     *out = position;
     const Vec4 up{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w};
-    UsesStr_DIALOGSIDEONCAMLOCATOR_helper(view, position, origin, up);
+    DialogSceneView_LookFrom(view, position, origin, up);
     return true;
 }
 
 // 0x823EBC80. Shows the actor's model in the side's box view, or clears the view without one.
-void WorldHook4_shared_823EBC80(Dialog* dialog, bool first, Dialog_100_00* actor, ModelInstance* model)
+void Dialog_ShowSpeakerModel(Dialog* dialog, bool first, LoadedDialogActor* actor, ModelInstance* model)
 {
     constexpr int kModelBoundsSlot = 5; // chunk 5: its centre at 0x04, its radius at 0x24
     constexpr int32_t kModelValues = 32;
@@ -600,7 +600,7 @@ void WorldHook4_shared_823EBC80(Dialog* dialog, bool first, Dialog_100_00* actor
     if (!model)
     {
         view->model = nullptr;
-        Common_util_823B1100(view->target);
+        XuiClassDynamicTexture_Clear(view->target);
         return;
     }
     const auto* const asset = static_cast<const DialogActorAsset*>(actor->asset);
@@ -608,18 +608,18 @@ void WorldHook4_shared_823EBC80(Dialog* dialog, bool first, Dialog_100_00* actor
     const auto* const bounds = static_cast<const float*>(chunks->chunks[kModelBoundsSlot]);
     const Vec4 center{bounds[1], bounds[2], bounds[3], 0.0f};
     const float offset[3] = {0.0f, asset->modelHeightOffset, 0.0f};
-    WorldHook4_util_823B5200(view, model, offset, &center, &center, bounds[9]);
+    DialogSceneView_SetModel(view, model, offset, &center, &center, bounds[9]);
     for (int32_t i = 0; i < kModelValues; ++i)
     {
         if (asset->modelSwitchBits & (1u << i))
-            Common_util_822E8258(&view->model->objectValues, static_cast<uint8_t>(i), 1);
+            ModelObjectValues_Set(&view->model->objectValues, static_cast<uint8_t>(i), 1);
     }
-    WorldHook4_shared_helper_823ECC98(dialog, first, actor, model);
+    Dialog_SetUpBoxView(dialog, first, actor, model);
 }
 
 // 0x823ECC98. Places the side's box by the speaker's side-on camera locator, or where the actor's asset says, and
 // sets its view's projection.
-void WorldHook4_shared_helper_823ECC98(Dialog* dialog, bool first, Dialog_100_00* actor, ModelInstance* model)
+void Dialog_SetUpBoxView(Dialog* dialog, bool first, LoadedDialogActor* actor, ModelInstance* model)
 {
     DialogBoxMotion* const motion = first ? &dialog->topRightBoxMotion : &dialog->otherBoxMotion;
     Profile* const player = Session_GetLocalPlayerInSlot(dialog->playerSlot, false);
@@ -637,14 +637,14 @@ void WorldHook4_shared_helper_823ECC98(Dialog* dialog, bool first, Dialog_100_00
     }
     motion->position = motion->homePosition;
     motion->targetPosition = motion->homePosition;
-    WorldHook4_util_823B5530(view, asset->nearPlane, asset->farPlane, asset->horizontalFov, asset->verticalFov);
+    DialogSceneView_SetProjection(view, asset->nearPlane, asset->farPlane, asset->horizontalFov, asset->verticalFov);
     motion->facesCamera = 0;
     motion->faceCameraPosition = Vec4{asset->faceCameraPosition[0], asset->faceCameraPosition[1], asset->faceCameraPosition[2], 0.0f};
 }
 
 // 0x823ECF48. Eases the speech box on the playing line's side (0x340 the top right one, 0x390 the other) towards
 // its target, unless the speaker's side-on camera locator places it.
-void WorldHook4_helper_823ECF48(Dialog* dialog, DialogBoxMotion* motion, float frameTime)
+void Dialog_MoveBox(Dialog* dialog, DialogBoxMotion* motion, float frameTime)
 {
     constexpr float kEaseBase = 0.97f;         // flt_82109AF0, what's left after a 60th of a second
     constexpr float kFramesPerSecond = 60.0f;  // flt_820F6DA0
@@ -685,7 +685,7 @@ void Dialog_Close(RingQueueHolder* queue, Dialog* dialog)
 {
     if (dialog->boxIsShown)
     {
-        WorldHook2_util_82554AA0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
+        DialogSpeechBox_Hide(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
         dialog->boxIsShown = 0;
     }
     if (dialog->pad)
@@ -715,7 +715,7 @@ void Dialog_Close(RingQueueHolder* queue, Dialog* dialog)
 }
 
 // 0x823E9708. Picks one of the actor's talk anims of the set at random, from set 0 when it has none of that set.
-bool WorldHook4_helper_823E9708(const Dialog_100_00* actor, int32_t set, const AssetId** talk,
+bool LoadedDialogActor_PickTalkAnim(const LoadedDialogActor* actor, int32_t set, const AssetId** talk,
                                 const AssetId** after)
 {
     if (!actor->talkAnimCounts[set])
@@ -727,7 +727,7 @@ bool WorldHook4_helper_823E9708(const Dialog_100_00* actor, int32_t set, const A
         *after = nullptr;
         return false;
     }
-    const Dialog_100_00_04* const entry =
+    const DialogTalkAnim* const entry =
         actor->talkAnims[set] + static_cast<int32_t>(RandomUnit() * static_cast<float>(count));
     *talk = &entry->talkAnim;
     *after = &entry->afterAnim;
@@ -735,7 +735,7 @@ bool WorldHook4_helper_823E9708(const Dialog_100_00* actor, int32_t set, const A
 }
 
 // 0x823ECBC8. Has the actor that played a talk anim play the one for after it.
-void WorldHook4_shared_823ECBC8(Dialog* dialog)
+void Dialog_PlayAfterTalkAnim(Dialog* dialog)
 {
     const AssetId* const after = dialog->afterAnim;
     if (!after || !*after || !dialog->talkingActor)
@@ -752,9 +752,9 @@ void WorldHook4_shared_823ECBC8(Dialog* dialog)
 
 // 0x823EC4C8. Once per line: the speaker plays its start anim for the talk anim set and the one spoken to its own.
 // Slot 1's speaker plays slot 0's other-actor anim instead.
-void WorldHook4_helper_823EC4C8(DialogLine* line, Dialog* dialog)
+void Dialog_StartTalkAnims(DialogLine* line, Dialog* dialog)
 {
-    const Dialog_100_00* const actor = dialog->actors[line->speakerSlot].loadedActor;
+    const LoadedDialogActor* const actor = dialog->actors[line->speakerSlot].loadedActor;
     if (dialog->talkAnimsStarted)
         return;
     dialog->talkAnimsStarted = 1;
@@ -768,7 +768,7 @@ void WorldHook4_helper_823EC4C8(DialogLine* line, Dialog* dialog)
         params.endMode = 64;
         params.playFade = 0.5f;
         Entity* const speaker = line->speaker;
-        if (speaker && !Common_util_822179F0(speaker))
+        if (speaker && !Entity_GetParent(speaker))
         {
             if (line->speakerSlot == 1)
             {
@@ -789,7 +789,7 @@ void WorldHook4_helper_823EC4C8(DialogLine* line, Dialog* dialog)
             }
         }
         Entity* const listener = line->listener;
-        if (listener && listener->dialogCount && line->listenerSlot != 1 && !Common_util_822179F0(listener))
+        if (listener && listener->dialogCount && line->listenerSlot != 1 && !Entity_GetParent(listener))
         {
             const auto* const asset =
                 static_cast<const DialogActorAsset*>(dialog->actors[line->listenerSlot].loadedActor->asset);
@@ -802,10 +802,10 @@ void WorldHook4_helper_823EC4C8(DialogLine* line, Dialog* dialog)
 
 // 0x823EC858. Steps the speaker's talk anims: a new one while its line's sound plays or the last one ended, the
 // after-talk one once it ended without sound; then steps the actors' taken-out entities.
-void WorldHook4_helper_823EC858(DialogLine* line, Dialog* dialog, float frameTime)
+void Dialog_UpdateTalkAnims(DialogLine* line, Dialog* dialog, float frameTime)
 {
     GameWorld* const world = dialog->world;
-    const Dialog_100_00* const actor = dialog->actors[line->speakerSlot].loadedActor;
+    const LoadedDialogActor* const actor = dialog->actors[line->speakerSlot].loadedActor;
     const int32_t slot = line->speakerSlot == 1 ? 3 : 1;
     bool animDone = false;
     if (Entity* const speaker = line->speaker)
@@ -823,7 +823,7 @@ void WorldHook4_helper_823EC858(DialogLine* line, Dialog* dialog, float frameTim
             dialog->delayedAnimTimer -= frameTime;
             if (dialog->delayedAnimTimer < 0.0f)
             {
-                if (dialog->playsTalkAnims && !Common_util_822179F0(speaker))
+                if (dialog->playsTalkAnims && !Entity_GetParent(speaker))
                 {
                     AnimMixParams params;
                     params.blendType = 32;
@@ -842,7 +842,7 @@ void WorldHook4_helper_823EC858(DialogLine* line, Dialog* dialog, float frameTim
     if (!dialog->talkAnimState)
     {
         if (animDone)
-            WorldHook4_shared_823ECBC8(dialog);
+            Dialog_PlayAfterTalkAnim(dialog);
     }
     else if (!dialog->talkAnimsStarted || !dialog->lineSound)
     {
@@ -851,7 +851,7 @@ void WorldHook4_helper_823EC858(DialogLine* line, Dialog* dialog, float frameTim
     else if (((AudioEmitter_IsHandlePlaying(dialog->lineSound) && dialog->talkAnimState == 2) || animDone) && line->speaker)
     {
         const AssetId* talk;
-        if (WorldHook4_helper_823E9708(actor, dialog->talkAnimSet, &talk, &dialog->afterAnim) && talk && *talk)
+        if (LoadedDialogActor_PickTalkAnim(actor, dialog->talkAnimSet, &talk, &dialog->afterAnim) && talk && *talk)
         {
             AnimMixParams params;
             params.speed = 0.1f;
@@ -868,17 +868,17 @@ void WorldHook4_helper_823EC858(DialogLine* line, Dialog* dialog, float frameTim
 
     if (line->startsTalkAnims && line->typedLength > 0)
     {
-        WorldHook4_helper_823EC4C8(line, dialog);
+        Dialog_StartTalkAnims(line, dialog);
         line->startsTalkAnims = 0;
     }
-    for (Dialog_100& entry : dialog->actors)
+    for (DialogActorState& entry : dialog->actors)
     {
         Entity* const entity = entry.standIn;
         if (!entity)
             continue;
         entity->frameTime = entity->timeScale * FrameTime(world);
-        Common_util_82218BA0(entity);
-        avatar_util_8221AB58(entity, world);
+        Entity_StepAnimPlayer(entity);
+        Entity_PoseModel(entity, world);
     }
 }
 
@@ -894,19 +894,19 @@ int32_t Dialog_UpdateSpeechLine(DialogLine* line, Dialog* dialog, float frameTim
     switch (line->state)
     {
     case 0:
-        return WorldHook4_helper_823EE4E8(line, dialog);
+        return Dialog_BeginSpeechLine(line, dialog);
     case 1:
-        return WorldHook4_helper_823EE6A0(line, dialog);
+        return Dialog_OpenLineBox(line, dialog);
     case 2:
-        return WorldHook4_helper_823EE760(line, dialog);
+        return Dialog_ShowLineText(line, dialog);
     case 3:
-        return WorldHook4_helper_823EE820(line, dialog, frameTime);
+        return Dialog_TypeLineText(line, dialog, frameTime);
     case 4:
-        return WorldHook4_helper_823EF2B8(line, dialog);
+        return Dialog_ClearLineText(line, dialog);
     case 5:
-        return WorldHook4_helper_823EF460(line, dialog);
+        return Dialog_CloseLineBox(line, dialog);
     case 8:
-        return line->stateChanged ? WorldHook4_helper_823EF530(line, dialog) : 2;
+        return line->stateChanged ? Dialog_ChangeBoxSpeaker(line, dialog) : 2;
     default:
         return line->state;
     }
@@ -914,13 +914,13 @@ int32_t Dialog_UpdateSpeechLine(DialogLine* line, Dialog* dialog, float frameTim
 
 // 0x823EE4E8. Sets the speaker's box up and has the two actors face each other, then opens the box (state 1); once
 // it's open, state 3 when the text shows already, else 2.
-int32_t WorldHook4_helper_823EE4E8(DialogLine* line, Dialog* dialog)
+int32_t Dialog_BeginSpeechLine(DialogLine* line, Dialog* dialog)
 {
     if (line->stateChanged)
     {
         Entity* const speaker = line->speaker;
         auto* const model = speaker ? reinterpret_cast<ModelInstance*>(speaker->model) : nullptr;
-        WorldHook4_shared_823EBC80(dialog, line->usesTopRightBox, dialog->actors[line->speakerSlot].loadedActor, model);
+        Dialog_ShowSpeakerModel(dialog, line->usesTopRightBox, dialog->actors[line->speakerSlot].loadedActor, model);
         Entity* const listener = line->listener;
         if (speaker && listener && speaker != listener && !speaker->isDialogActor && !listener->isDialogActor)
         {
@@ -939,35 +939,35 @@ int32_t WorldHook4_helper_823EE4E8(DialogLine* line, Dialog* dialog)
 }
 
 // 0x823EE6A0. Opens the box; state 2 once it's open.
-int32_t WorldHook4_helper_823EE6A0(DialogLine* line, Dialog* dialog)
+int32_t Dialog_OpenLineBox(DialogLine* line, Dialog* dialog)
 {
     const DialogScene* const scene =
         DialogSpeechBox_Scene(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     if (scene && scene->boxState == 2)
         return 2;
     if (line->stateChanged)
-        WorldHook4_helper_82554B28(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
+        DialogSpeechBox_OpenBox(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     return line->state;
 }
 
 // 0x823EE760. Shows the box's text; state 3 once it's shown.
-int32_t WorldHook4_helper_823EE760(DialogLine* line, Dialog* dialog)
+int32_t Dialog_ShowLineText(DialogLine* line, Dialog* dialog)
 {
     const DialogScene* const scene =
         DialogSpeechBox_Scene(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     if (scene && scene->textState == 2)
         return 3;
     if (line->stateChanged)
-        WorldHook4_helper_82554C00(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
+        DialogSpeechBox_ShowText(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     return line->state;
 }
 
 // 0x823EF2B8. Clears the text; once it's cleared, the next speech line on the same side takes the box over (state 2
 // for the same speaker, else 8) and this one finishes, or with none it closes (state 5).
-int32_t WorldHook4_helper_823EF2B8(DialogLine* line, Dialog* dialog)
+int32_t Dialog_ClearLineText(DialogLine* line, Dialog* dialog)
 {
     if (line->stateChanged)
-        WorldHook4_shared_82554DC0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
+        DialogSpeechBox_HideText(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     const DialogScene* const scene =
         DialogSpeechBox_Scene(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     if (!scene || scene->textState != 0)
@@ -997,18 +997,18 @@ int32_t WorldHook4_helper_823EF2B8(DialogLine* line, Dialog* dialog)
 }
 
 // 0x823EF460. Closes the box; the line finishes once it's closed.
-int32_t WorldHook4_helper_823EF460(DialogLine* line, Dialog* dialog)
+int32_t Dialog_CloseLineBox(DialogLine* line, Dialog* dialog)
 {
     if (line->stateChanged)
-        WorldHook4_shared_82554CF0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
+        DialogSpeechBox_CloseBox(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     const DialogScene* const scene =
         DialogSpeechBox_Scene(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox);
     return scene && scene->boxState == 0 ? kLineStateFinished : line->state;
 }
 
 // 0x823EF530. A new speaker takes the open box over: it stops, and a tenth of a second later the scene calls
-// WorldHook4_callback to set it up for the speaker.
-int32_t WorldHook4_helper_823EF530(DialogLine* line, Dialog* dialog)
+// Dialog_OnBoxFadedOut to set it up for the speaker.
+int32_t Dialog_ChangeBoxSpeaker(DialogLine* line, Dialog* dialog)
 {
     (line->usesTopRightBox ? dialog->topRightBoxMotion : dialog->otherBoxMotion).canMove = 0;
     DialogScene* const scene =
@@ -1018,23 +1018,23 @@ int32_t WorldHook4_helper_823EF530(DialogLine* line, Dialog* dialog)
         scene->dialog = dialog;
         scene->line = line;
         scene->callbackPending = 1;
-        scene->onFadedOut = WorldHook4_callback;
+        scene->onFadedOut = Dialog_OnBoxFadedOut;
         scene->fadeTime = 0.1f;
     }
     return 2;
 }
 
 // 0x823EF5F8
-void WorldHook4_callback(Dialog* dialog, DialogLine* line)
+void Dialog_OnBoxFadedOut(Dialog* dialog, DialogLine* line)
 {
     Entity* const speaker = line->speaker;
     auto* const model = speaker ? reinterpret_cast<ModelInstance*>(speaker->model) : nullptr;
-    WorldHook4_shared_823EBC80(dialog, line->usesTopRightBox, dialog->actors[line->speakerSlot].loadedActor, model);
+    Dialog_ShowSpeakerModel(dialog, line->usesTopRightBox, dialog->actors[line->speakerSlot].loadedActor, model);
 }
 
 // 0x823EE820. Types the text and waits for the advance button (with a pad), a choice button, the message in
 // endMessage or the page's hold time; then the next speech line takes over (state 6) or the text clears (state 4).
-int32_t WorldHook4_helper_823EE820(DialogLine* line, Dialog* dialog, float frameTime)
+int32_t Dialog_TypeLineText(DialogLine* line, Dialog* dialog, float frameTime)
 {
     DialogLine* next = nullptr;
     const Array* const lines = dialog->lines;
@@ -1059,17 +1059,17 @@ int32_t WorldHook4_helper_823EE820(DialogLine* line, Dialog* dialog, float frame
         line->delay = 0.05f;
         if (line->choiceButtons && dialog->takesInput && dialog->closedReturnUi)
         {
-            Common_util_823B9450(g_app->layoutStack, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
+            IngameView_HideReturnUI(g_app->layoutStack, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
             dialog->closedReturnUi = 0;
         }
     }
     if (line->endMessageArrived)
-        return WorldHook4_helper_823F0030(dialog, line, sameSpeaker, next, false);
+        return Dialog_FinishTyping(dialog, line, sameSpeaker, next, false);
     if (line->atPageBreak)
-        return WorldHook4_helper_823EEB68(line, dialog, frameTime);
+        return Dialog_WaitAtPageBreak(line, dialog, frameTime);
 
     const bool usesPad = !PlaysItself(dialog);
-    WorldHook4_shared_82554FA8(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox,
+    DialogSpeechBox_SetFocus(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox,
                                usesPad && !line->choiceButtons);
     if (usesPad && !line->choiceButtons && PadPressed(dialog->pad) & kAdvanceButton)
     {
@@ -1080,18 +1080,18 @@ int32_t WorldHook4_helper_823EE820(DialogLine* line, Dialog* dialog, float frame
         }
         if (!dialog->talkAnimState)
         {
-            WorldHook4_shared_823ECBC8(dialog);
+            Dialog_PlayAfterTalkAnim(dialog);
             dialog->talkAnimsStarted = 0;
             dialog->talkAnimState = 2;
         }
-        return WorldHook4_helper_823F0030(dialog, line, sameSpeaker, next, true);
+        return Dialog_FinishTyping(dialog, line, sameSpeaker, next, true);
     }
     if (line->choiceButtons)
     {
         if (const uint32_t button = Dialog_GetPressedChoiceButton(line, dialog))
         {
             dialog->chosenButton = button;
-            return WorldHook4_helper_823F0030(dialog, line, sameSpeaker, next, false);
+            return Dialog_FinishTyping(dialog, line, sameSpeaker, next, false);
         }
     }
     if (line->delay >= 0.0f)
@@ -1110,13 +1110,13 @@ int32_t WorldHook4_helper_823EE820(DialogLine* line, Dialog* dialog, float frame
         return line->state;
     }
     if (!line->choiceButtons && !line->endMessage && !dialog->isInterruptible && PlaysItself(dialog))
-        return WorldHook4_helper_823F0030(dialog, line, sameSpeaker, next, true);
+        return Dialog_FinishTyping(dialog, line, sameSpeaker, next, true);
     return line->state;
 }
 
 // 0x823EEB68. At a page break: the next page comes after the hold time when the text plays itself, else on the
 // advance button.
-int32_t WorldHook4_helper_823EEB68(DialogLine* line, Dialog* dialog, float frameTime)
+int32_t Dialog_WaitAtPageBreak(DialogLine* line, Dialog* dialog, float frameTime)
 {
     bool advance;
     if (!dialog->isInterruptible && PlaysItself(dialog))
@@ -1126,7 +1126,7 @@ int32_t WorldHook4_helper_823EEB68(DialogLine* line, Dialog* dialog, float frame
     }
     else
     {
-        WorldHook4_shared_82554FA8(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox,
+        DialogSpeechBox_SetFocus(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox,
                                    1);
         advance = (PadPressed(dialog->pad) & kAdvanceButton) != 0;
     }
@@ -1141,7 +1141,7 @@ void Dialog_SkipToNextPage(DialogLine* line, Dialog* dialog)
     constexpr float kTypeStep = 0.5f;
     if (!dialog->talkAnimState)
     {
-        WorldHook4_shared_823ECBC8(dialog);
+        Dialog_PlayAfterTalkAnim(dialog);
         dialog->talkAnimsStarted = 0;
         dialog->talkAnimState = 2;
     }
@@ -1248,7 +1248,7 @@ void Dialog_AdvanceText(DialogLine* line, Dialog* dialog, float frameTime)
     {
         dialog->talkAnimsStarted = 0;
         if (dialog->playsTalkAnims)
-            Common_util_822179F0(line->speaker); // the Xbox drops the result
+            Entity_GetParent(line->speaker); // the Xbox drops the result
     }
 }
 
@@ -1335,7 +1335,7 @@ void Dialog_RefreshRevealedText(Dialog* dialog, const DialogLine* line)
     const bool typing = line->typedLength < TextLength(line) && !line->atPageBreak;
     const int32_t shown = line->pageCharsTyped;
     if (DialogScene* const scene = BoxScene(dialog, line))
-        WorldHook4_util_helper_825B3880(scene, shown, !typing);
+        DialogDisplay_SetRevealedLength(scene, shown, !typing);
 }
 
 // 0x823EFCA0. Shows the page without its markup, from pageStart to {PAGEBREAK}, and plays the speaker's voice cue
@@ -1372,7 +1372,7 @@ void Dialog_ShowPage(Dialog* dialog, DialogLine* line)
     line->pageOverflows = scene ? DialogDisplay_ShowSpeechText(scene, page) : 0;
     scene = BoxScene(dialog, line);
     if (scene)
-        WorldHook4_util_823B4020(scene->speechBubble->object, 0);
+        HtmlControl_SetRevealedLength(scene->speechBubble->object, 0);
     line->startsTalkAnims = 1;
     const int32_t chars = Dialog_CountPageChars(line);
     const AssetId* const cues = dialog->actors[line->speakerSlot].loadedActor->voiceCues[dialog->talkAnimSet];
@@ -1400,11 +1400,11 @@ uint32_t Dialog_GetPressedChoiceButton(const DialogLine* line, const Dialog* dia
 
 // 0x823F0030. Ends the line's typing, all of it when asked; the next speech line, by the same speaker, takes over
 // (state 6) or the text clears (state 4).
-int32_t WorldHook4_helper_823F0030(Dialog* dialog, DialogLine* line, bool sameSpeaker, DialogLine* next,
+int32_t Dialog_FinishTyping(Dialog* dialog, DialogLine* line, bool sameSpeaker, DialogLine* next,
                                    bool typeAll)
 {
     constexpr float kTypeStep = 0.5f;
-    WorldHook4_shared_82554FA8(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox, 0);
+    DialogSpeechBox_SetFocus(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), line->usesTopRightBox, 0);
     if (typeAll)
     {
         while (line->typedLength < TextLength(line))

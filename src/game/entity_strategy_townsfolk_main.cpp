@@ -48,7 +48,7 @@ struct TownsfolkParams : BanjoActorStrategyParams
     float meetingEndChance;      // 0x2BC
     float meetingWaitTime;       // 0x2C0
     float maxListenDelay;        // 0x2C4
-    float unk2C8;                // 0x2C8, unk134
+    float listenTurnTime;                // 0x2C8
     float meetingDistance;       // 0x2CC
     float meetingRadius;         // 0x2D0
     AssetId dialogs[6];          // 0x2D4
@@ -57,7 +57,7 @@ static_assert(sizeof(TownsfolkParams) == 0x2EC);
 
 struct SpotRegionSearch // what the grid query for its region gets
 {
-    const Element47Entry* region; // 0x00, the region found
+    const LevelElementFillerRegionEntry* region; // 0x00, the region found
     Vec4 point;                   // 0x10, the point it's to hold
 };
 
@@ -131,7 +131,7 @@ int32_t CountReady(const ActorSyncEntry* sync)
 } // namespace
 
 // 0x82496A30. Starts talking to the others at the meeting, facing the middle of them.
-static void entityStrategyTownsfolk_shared(TownsfolkStrategy* self, Entity* entity)
+static void entityStrategyTownsfolk_StartTalking(TownsfolkStrategy* self, Entity* entity)
 {
     TownsfolkSpot* const spot = self->spot;
     spot->talker = entity;
@@ -140,7 +140,7 @@ static void entityStrategyTownsfolk_shared(TownsfolkStrategy* self, Entity* enti
     WorldMessage_Init(&message, kMsgTownsfolkStartTalking);
     message.spot = spot;
     message.talker = entity;
-    Common_util_82395158(entity->world, SpotSize(spot), &message, &point, kEntityGridType);
+    World_SendMessageInRadius(entity->world, SpotSize(spot), &message, &point, kEntityGridType);
     if (message.listenerCount > 0)
         self->spotPlace = AddScaled(Vec4{}, message.listenerPositionSum, 1.0f / static_cast<float>(message.listenerCount));
     else if (spot->kind <= 4)
@@ -149,7 +149,7 @@ static void entityStrategyTownsfolk_shared(TownsfolkStrategy* self, Entity* enti
 }
 
 // 0x82496B78. Listens to who talks, turning to the middle of the meeting first with turn set.
-static void entityStrategyTownsfolk_shared_82496B78(TownsfolkStrategy* self, Entity* entity, const Entity* talker,
+static void entityStrategyTownsfolk_ListenTo(TownsfolkStrategy* self, Entity* entity, const Entity* talker,
                                                     int32_t turn)
 {
     constexpr float kRadiansToDegrees = 57.295776f;
@@ -160,17 +160,17 @@ static void entityStrategyTownsfolk_shared_82496B78(TownsfolkStrategy* self, Ent
     float yaw = 0.0f;
     float angles[3];
     Vector3_ToYaw(&yaw, Sub(self->spot->center, entity->position));
-    Common_util_82217FD0(entity, angles);
-    ActorGoal* const goal = Common_util_8225B318(entity->mind, kActorGoalStepInDirection);
+    Entity_GetWorldAngles(entity, angles);
+    ActorGoal* const goal = actorMind_AppendGoal(entity->mind, kActorGoalStepInDirection);
     ActorGoal_Param<float>(goal, 0x18) = (yaw - angles[1]) * kRadiansToDegrees;
-    ActorGoal_Param<float>(goal, 0x20) = self->unk134;
+    ActorGoal_Param<float>(goal, 0x20) = self->listenTurnTime;
     ActorGoal_Param<int32_t>(goal, 0x2C) = 1;
     ActorGoal_Param<int32_t>(goal, 0x28) = 1;
     ActorGoal_Param<float>(goal, 0x24) = 0.4f;
 }
 
 // 0x82496C40. Stops talking: a random one of the others that are ready goes on, or the meeting is over.
-static void entityStrategyTownsfolk_shared_82496C40(TownsfolkStrategy* self, Entity* entity)
+static void entityStrategyTownsfolk_StopTalking(TownsfolkStrategy* self, Entity* entity)
 {
     TownsfolkSpot* const spot = self->spot;
     spot->talker = nullptr;
@@ -190,12 +190,12 @@ static void entityStrategyTownsfolk_shared_82496C40(TownsfolkStrategy* self, Ent
     {
         message.nextTalkerIndex = static_cast<int32_t>(actor_state::Random() * static_cast<float>(others));
     }
-    Common_util_82395158(entity->world, SpotSize(spot), &message, &point, kEntityGridType);
+    World_SendMessageInRadius(entity->world, SpotSize(spot), &message, &point, kEntityGridType);
 }
 
 // 0x82495B80. Walks to spots of kind 0; now and then finds something to do on the way.
-static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* entity, Entity_AC4* mind,
-                                               const EntityAC8* body)
+static void entityStrategyTownsfolk_UpdateExplore(TownsfolkStrategy* self, Entity* entity, ActorMind* mind,
+                                               const ActorBody* body)
 {
     constexpr float kArrivedSq = 25.0f;
     if (!HasAgent(entity))
@@ -204,7 +204,7 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
     if (!HasGoals(mind))
     {
         const bool remember = self->previousStrategy != kActorStrategyApproach && mind->lastGoalResult != kActorGoalFailed;
-        entityStrategyTownsfolk_util_82496E38(self, self->spot, entity, remember);
+        entityStrategyTownsfolk_LeaveSpot(self, self->spot, entity, remember);
         if (self->idlesAtSpot)
         {
             self->idlesAtSpot = 0;
@@ -222,7 +222,7 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
             int32_t found = 0;
             if (actor_state::Random() > self->talkChance)
             {
-                found = UsesStr_actorBodyFlagId_IsStanding_helper(self, entity, 1, 1);
+                found = entityStrategyTownsfolk_ChooseSpot(self, entity, 1, 1);
             }
             else
             {
@@ -231,20 +231,20 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
                 message.position = entity->position;
                 message.nearestDistanceSq = self->talkRange * self->talkRange;
                 message.asker = entity;
-                Common_util_82395158(entity->world, self->talkRange, &message, &entity->position, kEntityGridType);
+                World_SendMessageInRadius(entity->world, self->talkRange, &message, &entity->position, kEntityGridType);
                 if (message.nearest)
-                    found = UsesStr_actorBodyFlagId_IsStanding_helper_82496228(self, entity, message.nearest);
+                    found = entityStrategyTownsfolk_MeetHalfWay(self, entity, message.nearest);
             }
             if (found)
             {
                 self->idlesAtSpot = 0;
                 self->changeChance = self->startChangeChance;
-                Entity_9B0* const navigation = entity->navigation;
+                Navigation* const navigation = entity->navigation;
                 if (navigation->holder)
                 {
-                    actorMind_util_82397620(navigation);
+                    Navigation_CancelQueries(navigation);
                     if (navigation->holder->walk->path)
-                        entityMindHuman_util_8236EB78(navigation->holder);
+                        NavigationHolder_DestroyPath(navigation->holder);
                 }
                 navigation->releasesWhenFree = 0;
                 actorStrategy_SetState(self, kActorStrategyApproach);
@@ -260,14 +260,14 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
         const Vec4 way = Sub(entity->position, entity_mind::Destination(mind));
         if (way.x * way.x + way.z * way.z > kArrivedSq)
             return;
-        entityStrategyTownsfolk_util_82496E38(self, self->spot, entity, 1);
+        entityStrategyTownsfolk_LeaveSpot(self, self->spot, entity, 1);
     }
     self->idlesAtSpot = actor_state::Random() <= self->idleChance;
-    if (!UsesStr_actorBodyFlagId_IsStanding_helper(self, entity, 0, 0))
+    if (!entityStrategyTownsfolk_ChooseSpot(self, entity, 0, 0))
     {
-        const Element47Entry* const region = self->region;
+        const LevelElementFillerRegionEntry* const region = self->region;
         const bool outside =
-            region && !Common_util_82510D08(
+            region && !LevelElementFillerRegionEntry_ContainsPoint(
                           region, Vec4{region->roamMargin, region->roamMargin, region->roamMargin, region->roamMargin}, entity->position);
         actorStrategy_SetState(self, outside ? kActorStrategyReturnToSetupPosition : kActorStrategyFar);
         return;
@@ -276,7 +276,7 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
     if (!Flag(body, kActorBodyFlagIsWalking) && !Flag(body, kActorBodyFlagIsStanding))
     {
         constexpr size_t kNameSize = 0x40;
-        ActorGoal* const wait = Common_util_8225B318(mind, kActorGoalWaitForFlag);
+        ActorGoal* const wait = actorMind_AppendGoal(mind, kActorGoalWaitForFlag);
         String_CopyTruncated(&ActorGoal_Param<char>(wait, 0x18), kNameSize,
                              kActorBodyFlagNameTable[kActorBodyFlagIsStanding - 1]);
         ActorGoal_Param<int32_t>(wait, 0x58) = 1;
@@ -286,11 +286,11 @@ static void UsesStr_actorBodyFlagId_IsStanding(TownsfolkStrategy* self, Entity* 
         auto* const goal = reinterpret_cast<ActorGoal*>(link);
         if (goal->type == kActorGoalWalkToDestination)
         {
-            actorMind_util(mind, goal);
+            actorMind_RemoveGoal(mind, goal);
             break;
         }
     }
-    ActorGoal* const walk = Common_util_8225B318(mind, kActorGoalWalkToDestination);
+    ActorGoal* const walk = actorMind_AppendGoal(mind, kActorGoalWalkToDestination);
     ActorGoal_Param<float>(walk, 0x18) = self->stopDistance;
     ActorGoal_Param<float>(walk, 0x1C) = self->slowDistance;
     ActorGoal_Param<float>(walk, 0x20) = 1.0f;
@@ -343,7 +343,7 @@ static int32_t entityStrategyTownsfolk_Init(Object* object, const ObjCreateParam
     self->meetingWaitTime = own->meetingWaitTime;
     self->meetingDelay = own->meetingWaitTime;
     self->maxListenDelay = own->maxListenDelay;
-    self->unk134 = own->unk2C8;
+    self->listenTurnTime = own->listenTurnTime;
     self->meetingDistance = own->meetingDistance;
     self->meetingRadius = own->meetingRadius;
     std::copy(std::begin(own->dialogs), std::end(own->dialogs), self->dialogs);
@@ -354,7 +354,7 @@ static int32_t entityStrategyTownsfolk_Init(Object* object, const ObjCreateParam
 }
 
 // 0x82494CB0
-static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyTownsfolk_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                           GameWorld* world)
 {
     constexpr int32_t kDialogOver = -3;
@@ -362,12 +362,12 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
     constexpr int32_t kSpotStates[] = {kActorStrategyExplore, kActorStrategyNear, kActorStrategySit,
                                        kActorStrategyObserve, kActorStrategyEat}; // 0x82102140
     TownsfolkStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     const bool stays = self->currentStrategy == kActorStrategyKnockedDown || self->currentStrategy == kActorStrategySit ||
                        (self->currentStrategy == kActorStrategyEvadeVehicle && HasGoals(Mind(self)));
     if (!stays && self->threateningVehicle)
     {
-        entityStrategyTownsfolk_util_82496E38(self, self->spot, entity, 0);
+        entityStrategyTownsfolk_LeaveSpot(self, self->spot, entity, 0);
         entity->targetVehicle = self->threateningVehicle;
         actorStrategy_SetState(self, kActorStrategyEvadeVehicle);
     }
@@ -400,7 +400,7 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
             Explore(self);
         break;
     case kActorStrategyExplore:
-        UsesStr_actorBodyFlagId_IsStanding(self, entity, mind, body);
+        entityStrategyTownsfolk_UpdateExplore(self, entity, mind, body);
         break;
     case kActorStrategyFar:
         CountDown(&self->thinkDelay, entity->frameTime);
@@ -412,7 +412,7 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
         Explore(self);
         break;
     case kActorStrategyKnockedDown:
-        if (!HasGoals(mind) && Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (!HasGoals(mind) && Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             Explore(self);
         break;
     case kActorStrategyListen:
@@ -446,9 +446,9 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
         else if (!HasGoals(mind))
         {
             if (const Entity* const talker = self->spot->talker)
-                entityStrategyTownsfolk_shared_82496B78(self, entity, talker, 1);
+                entityStrategyTownsfolk_ListenTo(self, entity, talker, 1);
             else
-                entityStrategyTownsfolk_shared(self, entity);
+                entityStrategyTownsfolk_StartTalking(self, entity);
         }
         break;
     case kActorStrategyReturnToSetupPosition:
@@ -461,7 +461,7 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
         if (HasGoals(mind))
             leaveIfAlone();
         else
-            entityStrategyTownsfolk_shared_82496C40(self, entity);
+            entityStrategyTownsfolk_StopTalking(self, entity);
         break;
     default:
         break;
@@ -479,52 +479,52 @@ static void entityStrategyTownsfolk_Slot5(Object* object, Entity_AC4* mind, Enti
 }
 
 // 0x82511058. Takes the first region that holds the point, give or take 5 in height.
-static int32_t entityStrategyTownsfolk_HandleMessage_callback(void* entry, void* context)
+static int32_t entityStrategyTownsfolk_TakeRegionAtPoint(void* entry, void* context)
 {
-    const auto* const region = static_cast<const Element47Entry*>(static_cast<const ObjectGridEntry*>(entry)->owner);
+    const auto* const region = static_cast<const LevelElementFillerRegionEntry*>(static_cast<const ObjectGridEntry*>(entry)->owner);
     auto* const search = static_cast<SpotRegionSearch*>(context);
-    if (!Common_util_82510D08(region, Vec4{0.0f, 5.0f, 0.0f, 0.0f}, search->point))
+    if (!LevelElementFillerRegionEntry_ContainsPoint(region, Vec4{0.0f, 5.0f, 0.0f, 0.0f}, search->point))
         return 1;
     search->region = region;
     return 0;
 }
 
 // 0x82495980. Goes to the meeting the message is about when asked to, or by chance.
-static void entityStrategyTownsfolk_HandleMessage_helper(TownsfolkStrategy* self, Entity* entity,
+static void entityStrategyTownsfolk_AnswerAttract(TownsfolkStrategy* self, Entity* entity,
                                                          const WorldMessageTownsfolkAttract* message)
 {
     if (self->spot == message->spot)
         return;
     if (entity != message->partner && (IsBusy(self) || actor_state::Random() > self->attractedChance))
         return;
-    if (entityStrategyTownsfolk_HandleMessage_helper_824963F8(self, entity, message->spot))
+    if (entityStrategyTownsfolk_SwitchToSpot(self, entity, message->spot))
         actorStrategy_SetState(self, kActorStrategyApproach);
 }
 
 // 0x82495A88. Its entity has left the world: ends all it does at its spot, and its dialog.
-static void entityStrategyTownsfolk_HandleMessage_helper_82495A88(TownsfolkStrategy* self, Entity* entity,
+static void entityStrategyTownsfolk_OnRemovedFromWorld(TownsfolkStrategy* self, Entity* entity,
                                                                   const void* message)
 {
     const auto* const removed = static_cast<const WorldMessageAvatarInserted*>(message); // the same shape
     if (reinterpret_cast<const Entity*>(removed->object) != entity)
         return;
     if (self->currentStrategy == kActorStrategyTalking && self->spot && self->spot->talker == entity)
-        entityStrategyTownsfolk_shared_82496C40(self, entity);
+        entityStrategyTownsfolk_StopTalking(self, entity);
     ReleaseSpotPart(self->spot, entity);
-    entityStrategyTownsfolk_util_82496E38(self, self->spot, entity, 0);
+    entityStrategyTownsfolk_LeaveSpot(self, self->spot, entity, 0);
     RingQueueHolder* const dialogs = removed->world->level->dialogQueue;
     if (RingQueue_Count(dialogs) && self->dialogId != kNoDialog)
         Dialog_StopCurrent(dialogs, self->dialogId);
 }
 
 // 0x82497040. Queues its dialog for the region it was put in.
-static void entityStrategyTownsfolk_HandleMessage_helper_82497040(TownsfolkStrategy* self, Entity* entity)
+static void entityStrategyTownsfolk_QueueRegionDialog(TownsfolkStrategy* self, Entity* entity)
 {
     const AssetId* const dialog = &self->dialogs[self->regionKind];
     DialogManager* const dialogs = entity->world->level->dialogQueue;
     if (!*dialog || RingQueue_Count(dialogs))
         return;
-    self->dialogId = Common_util_823F0890(dialogs, dialog, reinterpret_cast<SceneListObject*>(entity),
+    self->dialogId = Dialog_QueueAsset(dialogs, dialog, reinterpret_cast<SceneListObject*>(entity),
                                         g_session.players[0], "", 1, nullptr, 0, nullptr, 1, 0, 0, 0);
 }
 
@@ -543,15 +543,15 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgAvatarHitByActor:
-        Common_util_825423C8(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
+        Entity_WasHitByPlayerInShowdownTown(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
         break;
     case kObjMsgAvatarSceneInsert:
     {
         ObjectGrid* const grid = &static_cast<const WorldMessageWorld*>(message)->world->objectGrid;
         SpotRegionSearch search{nullptr, entity->position};
-        const int32_t slot = Common_util_82230050(grid);
-        Common_util_8222BB58(grid, &entity->position, kRegionReach, kRegionGridType,
-                             entityStrategyTownsfolk_HandleMessage_callback, slot, &search);
+        const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+        ObjectGrid_QueryCube(grid, &entity->position, kRegionReach, kRegionGridType,
+                             entityStrategyTownsfolk_TakeRegionAtPoint, slot, &search);
         grid->slotsInUse[slot] = 0;
         self->region = search.region;
         if (search.region)
@@ -571,14 +571,14 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
         actorStrategy_SetState(self, kActorStrategyInteractive);
         break;
     case kMsgActorNPCTalkTo:
-        entityStrategyTownsfolk_HandleMessage_helper_82497040(self, entity);
+        entityStrategyTownsfolk_QueueRegionDialog(self, entity);
         break;
     case kMsgActorPlayerTalkToQuery:
         if (self->dialogs[self->regionKind] &&
-            !Common_util_821DE6D8(entity->body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags))) &&
+            !actorBody_HasAnyFlag(entity->body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags))) &&
             entity->isOnNavigation)
         {
-            Common_util_823AC3F0(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, kFacingAny);
+            Entity_AnswerTalkQuery(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, kFacingAny);
         }
         break;
     case kObjMsgSceneActorHit:
@@ -587,20 +587,20 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
         if (hit->actor != entity)
             break;
         if (self->currentStrategy == kActorStrategyTalking && self->spot && self->spot->talker == entity)
-            entityStrategyTownsfolk_shared_82496C40(self, entity);
+            entityStrategyTownsfolk_StopTalking(self, entity);
         ForgetSpots(self);
         actorStrategy_SetState(self, kActorStrategyKnockedDown);
-        Common_util_825423C8(entity, hit->attacker, entity->body->attacker);
+        Entity_WasHitByPlayerInShowdownTown(entity, hit->attacker, entity->body->attacker);
         break;
     }
     case kObjMsgSceneAvatarRemoved:
-        entityStrategyTownsfolk_HandleMessage_helper_82495A88(self, entity, message);
+        entityStrategyTownsfolk_OnRemovedFromWorld(self, entity, message);
         break;
     case kObjMsgSceneBegin:
-        EnsureTargetBox20(entity);
+        Entity_EnsureHiddenTargetBox(entity);
         break;
     case kMsgTownsfolkAttract:
-        entityStrategyTownsfolk_HandleMessage_helper(self, entity,
+        entityStrategyTownsfolk_AnswerAttract(self, entity,
                                                      static_cast<const WorldMessageTownsfolkAttract*>(message));
         break;
     case kMsgTownsfolkStartTalking:
@@ -608,7 +608,7 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
         auto* const start = static_cast<WorldMessageTownsfolkStartTalking*>(message);
         if (start->talker == entity || self->spot != start->spot || !IsReady(entity->syncEntry))
             break;
-        entityStrategyTownsfolk_shared_82496B78(self, entity, start->talker, self->currentStrategy == kActorStrategyApproach);
+        entityStrategyTownsfolk_ListenTo(self, entity, start->talker, self->currentStrategy == kActorStrategyApproach);
         start->listenerPositionSum = AddScaled(start->listenerPositionSum, entity->position, 1.0f);
         ++start->listenerCount;
         break;
@@ -625,7 +625,7 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
         else if (stop->talker != entity)
         {
             if (stop->visitedCount == stop->nextTalkerIndex)
-                entityStrategyTownsfolk_shared(self, entity);
+                entityStrategyTownsfolk_StartTalking(self, entity);
             ++stop->visitedCount;
         }
         break;
@@ -649,12 +649,12 @@ static void entityStrategyTownsfolk_HandleMessage(Object* object, void* message)
 }
 
 // 0x82495550
-static void entityStrategyTownsfolk_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyTownsfolk_OnEnter(Object* object, int32_t state, int32_t old)
 {
     TownsfolkStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
-    EntityAC8* const body = entity->body;
+    ActorMind* const mind = entity->mind;
+    ActorBody* const body = entity->body;
     // Goes to the spot itself, for the kinds that have a place.
     const auto toSpot = [&] {
         if (self->spot->kind <= 4)
@@ -712,12 +712,12 @@ static void entityStrategyTownsfolk_Slot7(Object* object, int32_t state, int32_t
     case kActorStrategySit:
         if (self->spot->isMade)
         {
-            if (!entityStrategyTownsfolk_util_825150D0(entity->world, self->spot))
+            if (!TownsfolkSpot_IsUprightAndStill(entity->world, self->spot))
             {
                 Explore(self);
                 return;
             }
-            entityStrategyTownsfolk_Slot7_helper(&entity->world->level->townsfolkSpots, self->spot, entity);
+            TownsfolkSpots_HoldSpotStill(&entity->world->level->townsfolkSpots, self->spot, entity);
         }
         toSpot();
         body->jumpGoal[0] = self->spotPlace.x;
@@ -734,13 +734,13 @@ static void entityStrategyTownsfolk_Slot7(Object* object, int32_t state, int32_t
         PlayAction(mind, "wait");
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x824958E0
-static void entityStrategyTownsfolk_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyTownsfolk_OnLeave(Object* object, int32_t old, int32_t)
 {
     TownsfolkStrategy* const self = Self(object);
     if (old == kActorStrategySit)
@@ -755,10 +755,10 @@ const ObjectClass* EntityStrategyTownsfolk_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyTownsfolk_GetSize, entityStrategyTownsfolk_Init, ObjectClass_DoNothing,
          entityStrategyTownsfolk_HandleMessage, nullptr},
-        entityStrategyTownsfolk_Slot5,
+        entityStrategyTownsfolk_Step,
         ObjectClass_DoNothing,
-        entityStrategyTownsfolk_Slot7,
-        entityStrategyTownsfolk_Slot8,
+        entityStrategyTownsfolk_OnEnter,
+        entityStrategyTownsfolk_OnLeave,
     };
     return &objectClass;
 }

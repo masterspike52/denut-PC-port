@@ -168,8 +168,8 @@ void Transitions_Init()
     NamedAssets_Find("transition_logmodel", &id);
     g_logModel = ModelInstance_Create(&id, 0, 0, 0);
     g_logPlayer = AnimPlayer_Create(g_logModel);
-    StreamedTextures_LoadTopLevels(g_jiggyWallModel->asset);
-    StreamedTextures_LoadTopLevels(g_logModel->asset);
+    ModelAsset_DisableTopMips(g_jiggyWallModel->asset);
+    ModelAsset_DisableTopMips(g_logModel->asset);
 
     LoadAnim("transition_jiggywall_into", &g_jiggyWallInAnim);
     LoadAnim("transition_jiggywall_loop", &g_jiggyWallLoopAnim);
@@ -223,11 +223,11 @@ void Music_ResolveCategories()
 {
     if (g_transitionDucksActive)
         return;
-    g_limitedDuck = R1_Audio_util_82B48CD0("Limited", 0.0f, kHoldDuckTime);
-    g_ambienceDuck = R1_Audio_util_82B48CD0("ambience", 0.0f, kHoldDuckTime);
-    g_cutsceneDuck = R1_Audio_util_82B48CD0("cutscene", 0.0f, kHoldDuckTime);
-    g_taskDuck = R1_Audio_util_82B48CD0("task", 0.0f, kHoldDuckTime);
-    g_pickupsDuck = R1_Audio_util_82B48CD0("pickups", 0.0f, kHoldDuckTime);
+    g_limitedDuck = Audio_DuckCategory("Limited", 0.0f, kHoldDuckTime);
+    g_ambienceDuck = Audio_DuckCategory("ambience", 0.0f, kHoldDuckTime);
+    g_cutsceneDuck = Audio_DuckCategory("cutscene", 0.0f, kHoldDuckTime);
+    g_taskDuck = Audio_DuckCategory("task", 0.0f, kHoldDuckTime);
+    g_pickupsDuck = Audio_DuckCategory("pickups", 0.0f, kHoldDuckTime);
     g_transitionDucksActive = 1;
 }
 
@@ -238,11 +238,11 @@ void Transitions_RestoreAfterHold()
     platform::SetThreadProcessor(g_threadRegistry.records[0].handle, kMainThreadProcessor);
     if (g_transitionDucksActive == 1)
     {
-        R1_Audio_util_82B48CF0(g_limitedDuck, kHoldDuckTime);
-        R1_Audio_util_82B48CF0(g_ambienceDuck, kHoldDuckTime);
-        R1_Audio_util_82B48CF0(g_cutsceneDuck, kHoldDuckTime);
-        R1_Audio_util_82B48CF0(g_taskDuck, kHoldDuckTime);
-        R1_Audio_util_82B48CF0(g_pickupsDuck, kHoldDuckTime);
+        Audio_ReleaseDuck(g_limitedDuck, kHoldDuckTime);
+        Audio_ReleaseDuck(g_ambienceDuck, kHoldDuckTime);
+        Audio_ReleaseDuck(g_cutsceneDuck, kHoldDuckTime);
+        Audio_ReleaseDuck(g_taskDuck, kHoldDuckTime);
+        Audio_ReleaseDuck(g_pickupsDuck, kHoldDuckTime);
         g_transitionDucksActive = 0;
     }
 }
@@ -358,7 +358,7 @@ void Transitions_Update(float frameTime)
 }
 
 // 0x82559AA8. Draws the other front buffer, resolves it to g_transitionFrameTexture and sets g_transitionFrameCaptured.
-void Game_util_helper_82559AA8()
+void Transitions_CaptureFrame()
 {
     D3DDevice* const device = g_device;
     D3DViewport viewport;
@@ -376,7 +376,7 @@ void Game_util_helper_82559AA8()
     saved.minZ = device->viewport[4];
     saved.maxZ = device->viewport[5];
     D3DDevice_SetViewport(device, &viewport);
-    D3DDevice_SetStateBit31(g_device, 0);
+    D3DDevice_SetAlphaBlendEnable(g_device, 0);
     Render_DrawFullscreenTexture(g_frontBuffers[g_frontBufferIndex ^ 1]);
     D3DDevice_Resolve(g_device, 0, nullptr, g_transitionFrameTexture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
     D3DDevice_SetViewport(g_device, &saved);
@@ -385,7 +385,7 @@ void Game_util_helper_82559AA8()
 
 // 0x82559790. Clears depth, then draws the model's graph in passes 4 and 8 from eye with a 55 degree right-handed
 // projection (near 0.1, far 100).
-void Game_util_helper_82559790(ModelInstance* model, DrawContext* context, const Vec4& eye, const Vec4& target)
+void Transitions_DrawModel(ModelInstance* model, DrawContext* context, const Vec4& eye, const Vec4& target)
 {
     D3DDevice_Clear(g_device, 0, nullptr, 0x10, 0, 0.0f, 0, false);
     D3DDevice* device = g_device;
@@ -402,21 +402,21 @@ void Game_util_helper_82559790(ModelInstance* model, DrawContext* context, const
     const float wideAspect = model == g_jiggyWallModel ? 1.7777778f : Layout_Width() / static_cast<float>(kLayoutHeight);
     const float aspect = g_isWidescreen ? wideAspect : 1.3333334f;
     const Vec4 direction = {eye.x - target.x, eye.y - target.y, eye.z - target.z, eye.w - target.w};
-    const Matrix44 view = Common_util_821DF0D0(eye, direction, Vec4{0.0f, 1.0f, 0.0f, 0.0f});
+    const Matrix44 view = Matrix44_LookTo(eye, direction, Vec4{0.0f, 1.0f, 0.0f, 0.0f});
     float sine = 0.0f;
     float cosine = 0.0f;
-    Common_util_82209700(&sine, &cosine, 0.47996557f);
+    Math_SinCosWrapped(&sine, &cosine, 0.47996557f);
     const float cotangent = cosine / sine;
     const Matrix44 projection = {{{cotangent / aspect, 0.0f, 0.0f, 0.0f},
                                   {0.0f, cotangent, 0.0f, 0.0f},
                                   {0.0f, 0.0f, -1.001001f, -1.0f},
                                   {0.0f, 0.0f, -0.1001001f, 0.0f}}};
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
 
-    World_util_822E8338(&model->objectState, 0);
-    Class82159308_util(&model->objectState, 0, &view, Matrix4_GetIdentity(), 10.0f, 0, 0xFFFFFFFFu);
-    Class82159308_util_824A0F50(context, nullptr);
+    ModelObjectState_UpdateShownObjects(&model->objectState, 0);
+    ModelObjectState_SelectLods(&model->objectState, 0, &view, Matrix4_GetIdentity(), 10.0f, 0, 0xFFFFFFFFu);
+    DrawContext_SetFixedLights(context, nullptr);
     constexpr int32_t kModes[] = {4, 8};
     for (const int32_t mode : kModes)
     {
@@ -424,14 +424,14 @@ void Game_util_helper_82559790(ModelInstance* model, DrawContext* context, const
         message.drawContext = context;
         message.drawMode = mode;
         message.color = Vec4{kVecOne.x, kVecOne.y, kVecOne.z, kVecOne.w};
-        message.unk24 = 0.0f;
-        Common_util_82373EB8(nullptr, context, mode);
-        Common_util_822E4EE0(model, &message, Matrix4_GetIdentity(), 1, 0, -1);
+        message.tintPulse = 0.0f;
+        DrawContext_PrepareForMode(nullptr, context, mode);
+        ModelInstance_Draw(model, &message, Matrix4_GetIdentity(), 1, 0, -1);
     }
 }
 
 // 0x82257990. Draws the transition over the whole screen, then puts the device's viewport back.
-void Game_util_82257990()
+void Transitions_Draw()
 {
     D3DDevice* device = g_device;
     D3DViewport viewport;
@@ -460,13 +460,13 @@ void Game_util_82257990()
             device->depthEnabled = 0;
             device->depthStencil &= ~2u;
             device->dirtyStates |= 0x20800;
-            D3DDevice_SetStateBit31(g_device, 1);
+            D3DDevice_SetAlphaBlendEnable(g_device, 1);
             device = g_device;
             device->alphaTest &= ~8u;
             device->dirtyStates |= 0x40200;
-            D3DDevice_SetStateBits5(g_device, 0);
-            D3DDevice_SetStateBits0(g_device, 6);
-            D3DDevice_SetStateBits8(g_device, 7);
+            D3DDevice_SetBlendOp(g_device, 0);
+            D3DDevice_SetSrcBlend(g_device, 6);
+            D3DDevice_SetDestBlend(g_device, 7);
             device = g_device;
             device->pixelConstant0[0] = 0.0f;
             device->pixelConstant0[1] = 0.0f;
@@ -483,22 +483,22 @@ void Game_util_82257990()
             if (g_transitionFrameCaptured)
                 Render_DrawFullscreenTexture(reinterpret_cast<D3DTexture*>(g_transitionFrameTexture));
             else
-                Game_util_helper_82559AA8();
+                Transitions_CaptureFrame();
         }
         DrawContext* context = g_drawContexts[0];
-        const Matrix44 savedA4E0 = context->view;
-        const Matrix44 savedA560 = context->projection;
+        const Matrix44 savedView = context->view;
+        const Matrix44 savedProjection = context->projection;
         // The second vector is v77, the zero vector (kVecZero).
-        Game_util_helper_82559790(g_transitionModel, context, Vec4{0.0f, 0.0f, 4.7f, 0.0f}, Vec4{});
+        Transitions_DrawModel(g_transitionModel, context, Vec4{0.0f, 0.0f, 4.7f, 0.0f}, Vec4{});
         if (g_transitionShowsLog && g_transitionAllowsLog)
         {
             const Vec4 logEye = {0.124f, 3.37f, 0.95f, 0.0f};
-            Game_util_helper_82559790(g_logModel, context, logEye, Vec4{logEye.x, logEye.y, logEye.z - 1.0f, logEye.w});
+            Transitions_DrawModel(g_logModel, context, logEye, Vec4{logEye.x, logEye.y, logEye.z - 1.0f, logEye.w});
         }
-        Class82159308_util_823743A0(context, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        DrawContext_SetOwnLights(context, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                     nullptr, nullptr);
-        Common_util_82200498(context, &savedA4E0);
-        Common_util_82239C18(context, &savedA560);
+        DrawContext_SetView(context, &savedView);
+        DrawContext_SetProjection(context, &savedProjection);
     }
     D3DDevice_SetViewport(g_device, &saved);
 }
@@ -528,7 +528,7 @@ void SendScriptEvent(int32_t type)
     if (!script || !script->isRecording || script->isReplay)
         return;
     uint8_t unused[4] = {};
-    script->recorder->vf4(script, type, unused);
+    script->recorder->RecordEvent(script, type, unused);
 }
 
 constexpr int32_t kCountdownFrames = 4;
@@ -600,7 +600,7 @@ void Transitions_UpdateFade(float frameTime)
 {
     constexpr uint32_t kHoldCue = 0x95410721;
     constexpr int32_t kTipsScene = 101;
-    constexpr int32_t kScene96 = 96;
+    constexpr int32_t kTransitionScene = 96;
     constexpr float kFade = 0.2f;
     constexpr int32_t kScriptEventFadeIn = 103;
     constexpr int32_t kScriptEventFadeOut = 104;
@@ -629,7 +629,7 @@ void Transitions_UpdateFade(float frameTime)
         }
         g_isStartingTransition = 1;
         if (g_transitionHidesTips)
-            g_transitionScene = static_cast<int32_t>(App_OpenScene(g_app, kScene96, nullptr, g_firstPlayerPad, 0, 0,
+            g_transitionScene = static_cast<int32_t>(App_OpenScene(g_app, kTransitionScene, nullptr, g_firstPlayerPad, 0, 0,
                                                                 0, 0, 0));
         else
             g_loadingTipsScene = static_cast<int32_t>(App_OpenScene(g_app, kTipsScene, nullptr, g_firstPlayerPad,

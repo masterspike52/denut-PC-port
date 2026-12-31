@@ -10,7 +10,7 @@ using namespace entity_strategy;
 
 namespace
 {
-constexpr int32_t kBlockKind26 = 26;
+constexpr int32_t kSpringKind = 26;
 constexpr uint32_t kVehicleOnGround = 0x20; // in a vehicle's vehicleState
 constexpr float kHalfPi = 1.5707964f;
 constexpr float kQuarterPi = 0.7853982f;
@@ -111,23 +111,23 @@ void HandleVehicleMessage(BanjoActorStrategy* strategy, const void* message, int
         if (isTarget)
             EnsureTargetBox(strategy->entity);
         if (vehicle)
-            Common_util_8253BC60(vehicle, 1);
+            Vehicle_SetUpForStrategy(vehicle, 1);
     }
     else if (type == kObjMsgBanjoSceneVehicleBreakUp &&
              vehicle == static_cast<const WorldMessageObject*>(message)->object)
     {
-        Common_util_8253BC60(vehicle, 1);
+        Vehicle_SetUpForStrategy(vehicle, 1);
     }
 }
 } // namespace
 
 void entity_strategy::FireBlocks(Entity* vehicle, int32_t kind)
 {
-    constexpr uint32_t kFires = 4; // in Entity_1498::flags
-    for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    constexpr uint32_t kFires = 4; // in VehicleBlockEntry::flags
+    for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
         if ((it->flags & kFires) && static_cast<int16_t>(it->block->kind) == kind)
-            Common_util_8260FC20(it->block, vehicle, 0);
+            vehicleBlock_FireEntry(it->block, vehicle, 0);
     }
 }
 
@@ -137,8 +137,8 @@ void entity_strategy::MoveVehicleToward(const Entity* entity, Entity* vehicle, c
     delta.y = 0.0f;
     const float ahead = Dot3(delta, vehicle->transform.r[2]) / (vehicle->modelScale * vehicle->scaleZ);
     Vec4 right;
-    Common_util_822BA6C0(vehicle, &right);
-    Entity_156C* const action = Action(vehicle);
+    Entity_GetSideAxis(vehicle, &right);
+    SpecospyActionBase* const action = Action(vehicle);
     action->hasInput = 1;
     action->stepsWithoutInput = 0;
     action->throttle = ClampUnit(ahead * scale);
@@ -163,7 +163,7 @@ static int32_t entityStrategyFortress_Init(Object* object, const ObjCreateParams
     self->isTarget = params->isTarget;
     self->homePosition = self->entity->position;
     self->springTimeLeft = 0.0f;
-    Common_util_8253BCE8(&self->weapon, params->weaponTimes);
+    StrategyWeapon_Init(&self->weapon, params->weaponTimes);
     self->targets = Array_Create(sizeof(StrategyTarget), 1);
     return 1;
 }
@@ -172,7 +172,7 @@ static int32_t entityStrategyFortress_Init(Object* object, const ObjCreateParams
 static void entityStrategyFortress_Destroy(Object* object)
 {
     FortressStrategy* const self = Fortress(object);
-    Common_util_8227E2C0(Mind(self), nullptr);
+    actorMind_SetPath(Mind(self), nullptr);
     if (self->targets)
         Mem_Free(self->targets);
 }
@@ -186,13 +186,13 @@ static void entityStrategyFortress_HandleMessage(Object* object, void* message)
 }
 
 // 0x8247F330. Keeps the vehicle where it started.
-static void entityStrategyFortress_Slot5_helper_8247F330(const Entity_AC4* mind, const FortressStrategy* self)
+static void entityStrategyFortress_StayHome(const ActorMind* mind, const FortressStrategy* self)
 {
     MoveVehicleToward(mind->entity, mind->entity->ride, self->homePosition, 0.1f);
 }
 
 // 0x8247F4B0. Turns a quarter at a time to its target, and runs its blocks of kind 26.
-static void entityStrategyFortress_Slot5_helper(const Entity_AC4* mind, FortressStrategy* self)
+static void entityStrategyFortress_StepAttack(const ActorMind* mind, FortressStrategy* self)
 {
     Entity* const entity = mind->entity;
     if (!mind->target)
@@ -201,10 +201,10 @@ static void entityStrategyFortress_Slot5_helper(const Entity_AC4* mind, Fortress
     const Vec4 aim = BoxMiddle(mind->target);
     if (!CanDrive(vehicle))
         return;
-    entityStrategyFortress_Slot5_helper_8247F330(mind, self);
+    entityStrategyFortress_StayHome(mind, self);
 
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
     float ahead[3] = {};
     if (self->hasPreviousAngles)
     {
@@ -221,7 +221,7 @@ static void entityStrategyFortress_Slot5_helper(const Entity_AC4* mind, Fortress
     }
     float left[3];
     EulerAngles_Difference(left, self->wantedAngles, ahead);
-    Entity_156C* const action = Action(vehicle);
+    SpecospyActionBase* const action = Action(vehicle);
     action->yaw = ClampUnit(left[1]);
     action->pitch = ClampUnit(left[0]);
     action->roll = ClampUnit(left[2]);
@@ -230,13 +230,13 @@ static void entityStrategyFortress_Slot5_helper(const Entity_AC4* mind, Fortress
     if (self->springTimeLeft != 0.0f)
     {
         if (CountDown(&self->springTimeLeft, entity->frameTime))
-            entityStrategySpringBreak_util(vehicle, kBlockKind26);
+            Vehicle_StopBlocks(vehicle, kSpringKind);
         return;
     }
     if (self->springDelay != 0.0f || !(vehicle->vehicleState & kVehicleOnGround))
         return;
     self->springDelay = self->springInterval;
-    FireBlocks(vehicle, kBlockKind26);
+    FireBlocks(vehicle, kSpringKind);
     self->springTimeLeft = self->springTime;
     float yaw = avatar_YawDeltaToPoint(entity, &aim);
     while (yaw < -kQuarterPi)
@@ -247,18 +247,18 @@ static void entityStrategyFortress_Slot5_helper(const Entity_AC4* mind, Fortress
 }
 
 // 0x8247F1E0
-static void entityStrategyFortress_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyFortress_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                          GameWorld* world)
 {
     FortressStrategy* const self = Fortress(object);
     if (!entity->ride)
         return;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     if (self->currentStrategy == kActorStrategyAttackFromVehicle)
     {
         SetOnlyTarget(&self->targets, mind->target);
-        Common_util_8253BD70(self, &self->weapon, self->targets);
-        entityStrategyFortress_Slot5_helper(mind, self);
+        StrategyWeapon_FireAtTargets(self, &self->weapon, self->targets);
+        entityStrategyFortress_StepAttack(mind, self);
     }
     else if (self->currentStrategy == kActorStrategyFar)
     {
@@ -268,7 +268,7 @@ static void entityStrategyFortress_Slot5(Object* object, Entity_AC4* mind, Entit
 }
 
 // 0x824916D8. actionParams is at the same offset in both strategies that use it.
-void entityStrategyFortress_Slot7(Object* object, int32_t state, int32_t old)
+void entityStrategyFortress_OnEnter(Object* object, int32_t state, int32_t old)
 {
     FortressStrategy* const self = Fortress(object);
     switch (state)
@@ -277,22 +277,22 @@ void entityStrategyFortress_Slot7(Object* object, int32_t state, int32_t old)
         break;
     case kActorStrategyFar:
         self->entity->ride->wantsSpecospyAction = 1;
-        Common_util_825E9890(self->entity->ride, self->actionParams);
+        Vehicle_SetSpecospyParams(self->entity->ride, self->actionParams);
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x8248B458
-void entityStrategyFortress_Slot8(Object* object, int32_t old, int32_t)
+void entityStrategyFortress_OnLeave(Object* object, int32_t old, int32_t)
 {
     if (old != kActorStrategyAttackFromVehicle)
-        LeaveState(static_cast<Entity_AC0*>(object), old);
+        LeaveState(static_cast<ActorStrategy*>(object), old);
 }
 
 // 0x8247F068
@@ -301,10 +301,10 @@ const ObjectClass* EntityStrategyFortress_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyFortress_GetSize, entityStrategyFortress_Init, entityStrategyFortress_Destroy,
          entityStrategyFortress_HandleMessage, nullptr},
-        entityStrategyFortress_Slot5,
+        entityStrategyFortress_Step,
         ObjectClass_DoNothing,
-        entityStrategyFortress_Slot7,
-        entityStrategyFortress_Slot8};
+        entityStrategyFortress_OnEnter,
+        entityStrategyFortress_OnLeave};
     return &objectClass;
 }
 
@@ -338,7 +338,7 @@ static int32_t entityStrategySpringBreak_Init(Object* object, const ObjCreatePar
 // 0x824925C8
 void entityStrategySpringBreak_Destroy(Object* object)
 {
-    Common_util_8227E2C0(Mind(static_cast<Entity_AC0*>(object)), nullptr);
+    actorMind_SetPath(Mind(static_cast<ActorStrategy*>(object)), nullptr);
 }
 
 // 0x82491650
@@ -350,20 +350,20 @@ static void entityStrategySpringBreak_HandleMessage(Object* object, void* messag
 }
 
 // 0x82491C10
-static void entityStrategySpringBreak_Slot5_helper_82491C10(const Entity_AC4* mind, const SpringBreakStrategy* self)
+static void entityStrategySpringBreak_MoveToDestination(const ActorMind* mind, const SpringBreakStrategy* self)
 {
     MoveVehicleToward(mind->entity, mind->entity->ride, self->destination, 0.05f);
 }
 
 // 0x82491D98
-static void entityStrategySpringBreak_Slot5_helper_82491D98(const Entity_AC4* mind, SpringBreakStrategy* self)
+static void entityStrategySpringBreak_TurnToWantedAngles(const ActorMind* mind, SpringBreakStrategy* self)
 {
     if (Entity* const vehicle = mind->entity->ride)
         TurnVehicle(vehicle, {self->wantedAngles, self->previousAngles, &self->hasPreviousAngles, &self->anglesFromAxes}, 0.5f);
 }
 
 // 0x82491720. Springs around the middle of the entity's shape, or at its target when that is near.
-static void entityStrategySpringBreak_Slot5_helper(const Entity_AC4* mind, SpringBreakStrategy* self)
+static void entityStrategySpringBreak_StepAttack(const ActorMind* mind, SpringBreakStrategy* self)
 {
     constexpr float kDialogTime = 10.0f;
     constexpr float kLeaveMargin = 5.0f;
@@ -385,7 +385,7 @@ static void entityStrategySpringBreak_Slot5_helper(const Entity_AC4* mind, Sprin
         CountDown(&self->dialogDelay, entity->frameTime);
         if (self->dialogDelay == 0.0f)
         {
-            Common_util_823F0890(entity->world->level->dialogQueue, &self->outsideDialog, nullptr, g_session.players[0], "", 1,
+            Dialog_QueueAsset(entity->world->level->dialogQueue, &self->outsideDialog, nullptr, g_session.players[0], "", 1,
                                  nullptr, 0, nullptr, 0, 0, 0, 0);
             self->dialogDelay = kDialogTime;
         }
@@ -454,20 +454,20 @@ static void entityStrategySpringBreak_Slot5_helper(const Entity_AC4* mind, Sprin
             self->wantedAngles[0] = behind == (rise > 0.0f) ? -0.5f : 0.5f;
         }
     }
-    entityStrategySpringBreak_Slot5_helper_82491C10(mind, self);
-    entityStrategySpringBreak_Slot5_helper_82491D98(mind, self);
+    entityStrategySpringBreak_MoveToDestination(mind, self);
+    entityStrategySpringBreak_TurnToWantedAngles(mind, self);
 
     CountDown(&self->springDelay, entity->frameTime);
     if (self->springTimeLeft != 0.0f)
     {
         if (CountDown(&self->springTimeLeft, entity->frameTime))
-            entityStrategySpringBreak_util(vehicle, kBlockKind26);
+            Vehicle_StopBlocks(vehicle, kSpringKind);
         return;
     }
     if (self->springDelay != 0.0f || !(vehicle->vehicleState & kVehicleOnGround))
         return;
     self->springDelay = self->springInterval;
-    FireBlocks(vehicle, kBlockKind26);
+    FireBlocks(vehicle, kSpringKind);
     self->phase = kPhaseSprung;
     self->staysPut = 0;
     if (++self->springCount <= self->cycleSpringCount)
@@ -482,16 +482,16 @@ static void entityStrategySpringBreak_Slot5_helper(const Entity_AC4* mind, Sprin
 }
 
 // 0x824915B8
-static void entityStrategySpringBreak_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategySpringBreak_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                             GameWorld* world)
 {
     SpringBreakStrategy* const self = SpringBreak(object);
     if (!entity->ride)
         return;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     if (self->currentStrategy == kActorStrategyAttackFromVehicle)
     {
-        entityStrategySpringBreak_Slot5_helper(mind, self);
+        entityStrategySpringBreak_StepAttack(mind, self);
     }
     else if (self->currentStrategy == kActorStrategyFar)
     {
@@ -506,9 +506,9 @@ const ObjectClass* EntityStrategySpringBreak_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategySpringBreak_GetSize, entityStrategySpringBreak_Init, entityStrategySpringBreak_Destroy,
          entityStrategySpringBreak_HandleMessage, nullptr},
-        entityStrategySpringBreak_Slot5,
+        entityStrategySpringBreak_Step,
         ObjectClass_DoNothing,
-        entityStrategyFortress_Slot7,
-        entityStrategyFortress_Slot8};
+        entityStrategyFortress_OnEnter,
+        entityStrategyFortress_OnLeave};
     return &objectClass;
 }

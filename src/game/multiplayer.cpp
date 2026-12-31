@@ -24,6 +24,7 @@
 #include "game/mp_prompts.h"
 #include "game/named_assets.h"
 #include "game/net_game_fields.h"
+#include "game/net_linked_object.h"
 #include "game/network.h"
 #include "game/objects.h"
 #include "game/party_slave.h"
@@ -50,7 +51,7 @@ uint8_t g_makesNetObjects;                   // 0x82E1993D
 uint8_t g_isLeavePending;                    // 0x82E1993F
 int32_t g_leaveReason;                       // 0x82E19940
 CurrentLiveChallenge* g_liveChallenge;       // 0x82E19C10
-MultiplayerByteSourceOwner* g_matchSettings; // 0x82E19C0C
+LobbyNetObject* g_matchSettings;             // 0x82E19C0C
 uint8_t g_isTeamGame;                        // 0x82E19C18
 uint8_t g_isCoop;                            // 0x82E19C19
 uint32_t g_vehicleType;                      // 0x82E19C14
@@ -58,11 +59,11 @@ ComponentOptionsVDT* g_componentOptions;     // 0x82E19C1C
 MultiplayerInfo* g_multiplayerInfo;          // 0x82E29618
 // 0x824AC5D8, the constructor of the live challenge data, starts these at 255 and 201 until the list loads.
 uint32_t g_playerColours[8] = {255, 255, 255, 255, 255, 255, 255, 255}; // 0x82E282C0
-uint32_t dword_82E282E0[8];
-int32_t g_playerColourFlags[8] = {201, 201, 201, 201, 201, 201, 201, 201}; // 0x82E28300
+uint32_t g_playerColourPaintAssets[8];
+int32_t g_playerColourIndicators[8] = {201, 201, 201, 201, 201, 201, 201, 201}; // 0x82E28300
 std::string g_playerColourNames[8];                                        // 0x82E28320
 int32_t g_sideColours[2];                                                  // 0x82E28400
-int32_t g_sideColourFlags[2] = {201, 201};                                 // 0x82E28408
+int32_t g_sideColourIndicators[2] = {201, 201};                                 // 0x82E28408
 std::u16string g_banjosBearsName;                                          // 0x82E28410
 std::u16string g_gruntysGangName;                                          // 0x82E2842C
 // 0x82CF0628, its static initializer
@@ -104,11 +105,11 @@ constexpr int32_t kProbeFailed = 3;
 constexpr uint32_t kOptionDefaults[5] = {1, 1, 1, 1, 1}; // 0x82101A64
 constexpr int32_t kOptionWidths[5] = {2, 2, 1, 1, 1};    // 0x82101F8C, in bits
 
-// Calls vf16 on every object in the second map of the holder's list.
-void CallVf16OnObjects(MultiplayerSession* holder)
+// Updates the session's player objects (class 1).
+void MultiplayerSession_UpdatePlayers(MultiplayerSession* holder)
 {
     for (auto& [key, object] : holder->netObjects->objectsByClass.at(1))
-        object->vf16();
+        static_cast<PlayerNetObject*>(object)->Update();
 }
 } // namespace
 
@@ -127,21 +128,21 @@ void MultiplayerLeave_Pump()
     if (g_isNetworkReady)
     {
         g_canMakeNetEntities = 0;
-        MultiplayerPrompts_util();
-        CallVf16OnObjects(g_slaveParty);
-        MultiplayerPrompts_util_82266EB0();
+        Network_Update();
+        MultiplayerSession_UpdatePlayers(g_slaveParty);
+        PartyParty_UpdatePlayers();
     }
     g_isPumpingLeave = 0;
 }
 
 // 0x82266EB0
-void MultiplayerPrompts_util_82266EB0()
+void PartyParty_UpdatePlayers()
 {
-    CallVf16OnObjects(g_partyParty);
+    MultiplayerSession_UpdatePlayers(g_partyParty);
 }
 
 // 0x8224C4B8. g_lastPumpTime is the static's SystemClock seconds of the last update.
-void MultiplayerPrompts_util()
+void Network_Update()
 {
     constexpr float kStep = 1.0f / 35.0f;
     constexpr float kLinkCheck = 0.5f;
@@ -155,24 +156,24 @@ void MultiplayerPrompts_util()
         if (seconds - g_lastLinkCheckTime > kLinkCheck)
         {
             g_lastLinkCheckTime = seconds;
-            g_ethernetConnected = NetDll_XNetGetEthernetLinkStatus_thunk() & 1;
+            g_ethernetConnected = XNetGetEthernetLinkStatus() & 1;
         }
-        MultiplayerPrompts_util_helper_8225FBF0();
-        MultiplayerPrompts_util_helper_8266EE08();
-        MultiplayerPrompts_util_helper_8266EF68();
-        MultiplayerPrompts_util_helper_8268E1B0(Common_util_8226C170());
+        NetworkStats_ClearThisUpdate();
+        Network_ReceiveAllPackets();
+        Network_DeliverReceivedMessages();
+        VoiceChat_Step(VoiceChat_GetInstance());
         NetworkSettings* const settings = g_currentNetworkSettings;
         if (!settings->hasAddress)
         {
-            settings->addressStatus = NetDll_XNetGetTitleXnAddr_thunk(&settings->address);
+            settings->addressStatus = XNetGetTitleXnAddr(&settings->address);
             settings->hasAddress = 1;
         }
         for (size_t i = 0; i < g_parties.size(); ++i)
-            SharedVf0_util(g_parties[i], elapsed);
-        MultiplayerPrompts_util_helper(SharedVf0_util_82252B38());
-        MultiplayerPrompts_util_helper_8266D1A8();
-        MultiplayerPrompts_util_helper_821D3190();
-        MultiplayerPrompts_util_82257F50(WorldHook4_util());
+            MultiplayerSession_Update(g_parties[i], elapsed);
+        QosProbeManager_UpdateProbes(QosProbeManager_GetInstance());
+        Network_SendToAllPeers();
+        NetworkStats_AdvanceSecond();
+        NetLinkStatsTable_Update(NetLinkStatsTable_Get());
     }
     g_lastPumpTime = SystemClock_GetInstance()->GetSeconds();
 }
@@ -184,46 +185,46 @@ void MultiplayerPrompts_Update()
     if (g_isNetworkReady)
     {
         g_canMakeNetEntities = 1;
-        MultiplayerPrompts_util();
-        MultiplayerPrompts_Update_helper();
-        MultiplayerPrompts_Update_helper_8226BED8();
-        CallVf16OnObjects(g_slaveParty);
-        MultiplayerPrompts_util_82266EB0();
+        Network_Update();
+        NetworkedObjects_MakeNetObjects();
+        SlaveParty_Update();
+        MultiplayerSession_UpdatePlayers(g_slaveParty);
+        PartyParty_UpdatePlayers();
         if (g_isOnline)
-            MultiplayerPrompts_Update_helper_824C5678(UIManager_Get());
+            UIManager_Update(UIManager_Get());
         g_session.playersChanged = 0;
         if (!g_statsParty->mode && g_currentNetworkSettings->hasAddress)
-            MultiplayerPrompts_util_8268D740(g_statsParty);
+            MultiplayerSession_EnterLiveMode(g_statsParty);
     }
     g_isPumpingLeave = 0;
 }
 
 // 0x824BC640
-bool SlaveNetParty_vf26(MultiplayerSession*)
+bool SlaveParty_HasNoPlayerInGarage(MultiplayerSession*)
 {
     GameWorld* const world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
     if (!world)
         return false;
-    Challenges* const challenges = world->level->challenges;
-    if (!challenges)
+    PitStopGarage* const garage = world->level->garage;
+    if (!garage)
         return true;
     for (uint32_t slot = 0; slot < 2; ++slot)
     {
         Profile* const player = Session_GetLocalPlayerInSlot(slot, false);
-        if (player && Challenges_Includes(challenges, player))
+        if (player && Garage_IncludesPlayer(garage, player))
             return false;
     }
     return true;
 }
 
-// 0x821EBE98. The party's vtable is SlaveNetParty's, so its vf26 is called directly.
-void MultiplayerPrompts_Update_helper()
+// 0x821EBE98. The party's vtable is SlaveNetParty's, so its HasNoPlayerInGarage is called directly.
+void NetworkedObjects_MakeNetObjects()
 {
     if (g_networkedObjects.empty())
         return;
     MultiplayerSession* const party = g_slaveParty;
     const bool online = party->state != 0 && g_isOnline;
-    const bool ask = party->state == 5 && g_makesNetObjects && SlaveNetParty_vf26(party);
+    const bool ask = party->state == 5 && g_makesNetObjects && SlaveParty_HasNoPlayerInGarage(party);
     for (Object* const object : g_networkedObjects)
     {
         MultiplayerObject* const net = object->netObject;
@@ -232,7 +233,7 @@ void MultiplayerPrompts_Update_helper()
         {
             WorldMessageSuitableForNetObject message;
             WorldMessage_Init(&message, kObjMsgObjectGetSuitableForNetObject);
-            reinterpret_cast<WorldEntityObject*>(object)->vf3(&message);
+            reinterpret_cast<WorldEntityObject*>(object)->HandleMessage(&message);
             suitable = message.wasAnswered ? message.isSuitable != 0 : true;
         }
         if (!online || net || !suitable)
@@ -240,11 +241,11 @@ void MultiplayerPrompts_Update_helper()
         const bool local = object->netObject ? NetObj_IsLocal(object->netObject) : object->isLocal != 0;
         if (!local)
             continue;
-        MultiplayerObject* const created = ObjectType_Class(object->type)->createNetObject(party);
+        auto* const created = static_cast<ObjNetObj*>(ObjectType_Class(object->type)->createNetObject(party));
         NetObj_SetLinkedObject(created, object);
         object->netObject = created;
         object->isNetworked = 1;
-        created->vf19();
+        created->OnObjectLinked();
     }
 }
 
@@ -261,27 +262,27 @@ bool Multiplayer_IsTeamGame()
 {
     if (!g_matchSettings)
         return g_isTeamGame != 0;
-    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->isTeamGame.vf14()) != 0;
+    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->isTeamGame.GetLocalValue()) != 0;
 }
 
 // 0x8226D180
-bool Common_util_8226D180()
+bool Multiplayer_IsCoopGame()
 {
     if (!g_matchSettings)
         return g_isCoop != 0;
-    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->isCoopGame.vf14()) != 0;
+    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->isCoopGame.GetLocalValue()) != 0;
 }
 
 // 0x824B2008
-uint32_t Class82159308_util_824B2008()
+uint32_t Multiplayer_GetVehicleType()
 {
     if (!g_matchSettings)
         return g_vehicleType;
-    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->vehicleType.vf14());
+    return static_cast<uint8_t>(MatchLobbyFields(g_matchSettings)->vehicleType.GetLocalValue());
 }
 
 // 0x824B20C8
-void SlaveNetParty_util_824B20C8(ComponentOptionsVDT* options)
+void Multiplayer_SetComponentOptions(ComponentOptionsVDT* options)
 {
     if (g_matchSettings && options)
     {
@@ -289,7 +290,7 @@ void SlaveNetParty_util_824B20C8(ComponentOptionsVDT* options)
         return;
     }
     if (g_componentOptions)
-        g_componentOptions->vf4(1);
+        g_componentOptions->Destroy(1);
     g_componentOptions = options;
 }
 
@@ -310,7 +311,7 @@ ComponentOptionsVDT::ComponentOptionsVDT()
 }
 
 // 0x824B6C40. One bit when every value is its default, else a bit per value and the value when it isn't.
-void ComponentOptionsVDT::vf0(void*, BitStream* stream)
+void ComponentOptionsVDT::Write(void*, BitStream* stream)
 {
     const bool defaults = std::equal(std::begin(options), std::end(options), std::begin(kOptionDefaults));
     BitStream_WriteBits(stream, defaults, 1);
@@ -326,7 +327,7 @@ void ComponentOptionsVDT::vf0(void*, BitStream* stream)
 }
 
 // 0x824B6D20
-void ComponentOptionsVDT::vf1(void*, BitStream* stream)
+void ComponentOptionsVDT::Read(void*, BitStream* stream)
 {
     if (BitStream_ReadBool(stream))
     {
@@ -338,13 +339,13 @@ void ComponentOptionsVDT::vf1(void*, BitStream* stream)
 }
 
 // 0x826BCC98
-int32_t ComponentOptionsVDT::vf2()
+int32_t ComponentOptionsVDT::GetType()
 {
     return 9;
 }
 
 // 0x824B6DF0
-std::string ComponentOptionsVDT::vf3(int32_t)
+std::string ComponentOptionsVDT::FormatText(int32_t)
 {
     std::ostringstream text;
     text << "gameLiveMenuStateComponentOptions_n::VDT_c - values { ";
@@ -355,7 +356,7 @@ std::string ComponentOptionsVDT::vf3(int32_t)
 }
 
 // 0x8227F910
-void ComponentOptionsVDT::vf4(int32_t flags)
+void ComponentOptionsVDT::Destroy(int32_t flags)
 {
     if (flags & 1)
         delete this;
@@ -372,15 +373,15 @@ ComponentOptionsVDT* ComponentOptionsVDT_Create()
 }
 
 // 0x821B4CD0
-bool Common_util_821B4CD0()
+bool Multiplayer_CanRewind()
 {
     if (!g_isOnline || UIManager_Get()->isInLobby)
         return false;
-    if (!g_lobby || Common_util_82357230(g_lobby) < 4)
+    if (!g_lobby || LobbyNetObject_GetLoadState(g_lobby) < 4)
         return false;
-    if (!Multiplayer_Get()->unkE0)
+    if (!Multiplayer_Get()->allowsRewind)
         return false;
-    return !Common_util_8226D180();
+    return !Multiplayer_IsCoopGame();
 }
 
 // 0x824E3B80. The info lives at 0x82E2B920 on the Xbox, built on the first call.
@@ -403,11 +404,11 @@ MultiplayerInfo* Multiplayer_GetInfo()
 // 0x824E4640
 uint8_t Multiplayer_GetRound(MultiplayerInfo* info)
 {
-    return static_cast<uint8_t>(PartyFields(info->party)->seriesIndex.vf14());
+    return static_cast<uint8_t>(PartyFields(info->party)->seriesIndex.GetLocalValue());
 }
 
 // 0x8268CDE8. The sum of the machines' playerCount.
-int32_t Common_util_8268CDE8(MultiplayerSession* party)
+int32_t MultiplayerSession_CountPlayers(MultiplayerSession* party)
 {
     int32_t total = 0;
     for (const auto& [key, value] : party->machines)
@@ -415,14 +416,14 @@ int32_t Common_util_8268CDE8(MultiplayerSession* party)
     return total;
 }
 
-// 0x8268D060. Like Common_util_8268CDE8, counting only machines whose vf2 link has linkState at 1, or, without one,
-// all of them while the party is at 5.
-int32_t MultiplayerPrompts_util_8268D060(MultiplayerSession* party)
+// 0x8268D060. Like MultiplayerSession_CountPlayers, counting only remote machines with linkState at 1, and the local
+// one while the party is at 5.
+int32_t MultiplayerSession_CountActivePlayers(MultiplayerSession* party)
 {
     int32_t total = 0;
     for (const auto& [key, value] : party->machines)
     {
-        const bool counted = value->vf2() ? value->vf2()->linkState == 1 : party->state == 5;
+        const bool counted = value->AsRemote() ? value->AsRemote()->linkState == 1 : party->state == 5;
         if (counted)
             total += value->playerCount;
     }
@@ -430,7 +431,7 @@ int32_t MultiplayerPrompts_util_8268D060(MultiplayerSession* party)
 }
 
 // 0x826A6BB8. The Xbox traps when the old session doesn't list the reference.
-void MatchSearch_util_826A6BB8(MatchSearchRef* ref, MatchSearch* session)
+void MatchSearchRef_Set(MatchSearchRef* ref, MatchSearch* session)
 {
     if (ref->search == session)
         return;
@@ -449,49 +450,49 @@ void MatchSearch_util_826A6BB8(MatchSearchRef* ref, MatchSearch* session)
 
 MatchSearchRef::MatchSearchRef(const MatchSearchRef& other)
 {
-    MatchSearch_util_826A6BB8(this, other.search);
+    MatchSearchRef_Set(this, other.search);
 }
 
 MatchSearchRef& MatchSearchRef::operator=(const MatchSearchRef& other)
 {
     if (this != &other)
-        MatchSearch_util_826A6BB8(this, other.search);
+        MatchSearchRef_Set(this, other.search);
     return *this;
 }
 
 MatchSearchRef::~MatchSearchRef()
 {
-    MatchSearch_util_826A6BB8(this, nullptr);
+    MatchSearchRef_Set(this, nullptr);
 }
 
 // 0x824D57B8
-void Class82150178_util_824D57B8(std::vector<MatchSearchRef>* refs)
+void MatchSearchRefs_Clear(std::vector<MatchSearchRef>* refs)
 {
     for (MatchSearchRef& ref : *refs)
-        MatchSearch_util_826A6BB8(&ref, nullptr);
+        MatchSearchRef_Set(&ref, nullptr);
     refs->clear();
 }
 
 // 0x826A6970
-MatchSearchRef* MatchSearch_util_826A6970(MatchSearchRef* out, MultiplayerSession* party)
+MatchSearchRef* MultiplayerSession_GetSearch(MatchSearchRef* out, MultiplayerSession* party)
 {
     MatchSearch* const session = party->searches.empty() ? nullptr : party->searches.at(0).search;
     out->search = nullptr;
-    MatchSearch_util_826A6BB8(out, session);
+    MatchSearchRef_Set(out, session);
     return out;
 }
 
 // 0x826A69E8
-bool MatchSearch_util_826A69E8(MultiplayerSession* party)
+bool MultiplayerSession_HasSearch(MultiplayerSession* party)
 {
     MatchSearchRef ref;
-    const bool found = MatchSearch_util_826A6970(&ref, party)->search != nullptr;
-    MatchSearch_util_826A6BB8(&ref, nullptr);
+    const bool found = MultiplayerSession_GetSearch(&ref, party)->search != nullptr;
+    MatchSearchRef_Set(&ref, nullptr);
     return found;
 }
 
 // 0x826A7DC0
-std::vector<std::shared_ptr<FoundMatch>>::iterator MatchSearch_vf24_helper_826A7DC0(MatchSearch* session,
+std::vector<std::shared_ptr<FoundMatch>>::iterator MatchSearch_FindMatchEntry(MatchSearch* session,
                                                                                         uint32_t id)
 {
     return std::find_if(session->matches.begin(), session->matches.end(),
@@ -499,14 +500,14 @@ std::vector<std::shared_ptr<FoundMatch>>::iterator MatchSearch_vf24_helper_826A7
 }
 
 // 0x826A7EC0
-std::shared_ptr<FoundMatch> MatchSearch_vf24_helper_826A7EC0(MatchSearch* session, uint32_t id)
+std::shared_ptr<FoundMatch> MatchSearch_FindMatch(MatchSearch* session, uint32_t id)
 {
-    const auto it = MatchSearch_vf24_helper_826A7DC0(session, id);
+    const auto it = MatchSearch_FindMatchEntry(session, id);
     return it == session->matches.end() ? nullptr : *it;
 }
 
 // 0x826C0AB0
-void SharedVf0_util_826C0AB0(PartyMover* block, int32_t state)
+void PartyMover_SetStep(PartyMover* block, int32_t state)
 {
     if (state == block->step)
         return;
@@ -515,7 +516,7 @@ void SharedVf0_util_826C0AB0(PartyMover* block, int32_t state)
 }
 
 // 0x8269BF48
-void Group824D1940_8269BF48(PartyMatchProbes* block)
+void PartyMatchProbes_Reset(PartyMatchProbes* block)
 {
     block->localProbes.clear();
     block->remoteProbes.clear();
@@ -524,16 +525,16 @@ void Group824D1940_8269BF48(PartyMatchProbes* block)
 }
 
 // 0x8269BFA0
-void UsesStr_INTERNAL_Failed_MM_as_someThingFailed_tr_helper(PartyMatchProbes* block)
+void PartyMatchProbes_Start(PartyMatchProbes* block)
 {
     MultiplayerSession* const party = block->party;
     if (!party->localMachine || !party->localMachine->isHost)
         return;
-    Group824D1940_8269BF48(block);
-    if (!MatchSearch_util_826A69E8(block->searchParty))
+    PartyMatchProbes_Reset(block);
+    if (!MultiplayerSession_HasSearch(block->searchParty))
         return;
     MatchSearchRef ref;
-    MatchSearch_util_826A6970(&ref, block->searchParty);
+    MultiplayerSession_GetSearch(&ref, block->searchParty);
     MatchSearch* const session = ref.search;
     if (session->searchState > 1)
     {
@@ -563,7 +564,7 @@ void UsesStr_INTERNAL_Failed_MM_as_someThingFailed_tr_helper(PartyMatchProbes* b
             for (const auto& [key, machine] : party->activeMachines)
             {
                 const int32_t machineKey = machine->key;
-                const bool local = machine->vf4();
+                const bool local = machine->IsLocalMachine();
                 MachineMatchProbes entry;
                 entry.machineKey = machineKey;
                 for (const std::shared_ptr<FoundMatch>& match : session->matches)
@@ -582,9 +583,9 @@ void UsesStr_INTERNAL_Failed_MM_as_someThingFailed_tr_helper(PartyMatchProbes* b
                     message->hostAddress = match->host;
                     message->sessionId = probe.sessionId;
                     message->sessionKey = match->sessionKey;
-                    Common_util_823DF0A0(message, kProbeResend);
-                    NetMachine* const target = Common_util_8268C3F0(party, static_cast<uint32_t>(machineKey));
-                    Common_util_8269B890(party, message, Common_util_8268C608(target));
+                    NetMessage_SetResendInterval(message, kProbeResend);
+                    NetMachine* const target = MultiplayerSession_FindMachineByKey(party, static_cast<uint32_t>(machineKey));
+                    MultiplayerSession_SendMessage(party, message, NetMachine_GetPeer(target));
                 }
                 if (local)
                     block->localProbes = entry.probes;
@@ -595,11 +596,11 @@ void UsesStr_INTERNAL_Failed_MM_as_someThingFailed_tr_helper(PartyMatchProbes* b
         block->state = state;
         block->stateTime = SystemClock_GetInstance()->GetSeconds();
     }
-    MatchSearch_util_826A6BB8(&ref, nullptr);
+    MatchSearchRef_Set(&ref, nullptr);
 }
 
 // 0x8269D0B0
-bool FnTable82165218_27_helper(PartyMatchProbes* block, int32_t machine, int32_t kind, uint32_t match,
+bool PartyMatchProbes_HandleMessage(PartyMatchProbes* block, int32_t machine, int32_t kind, uint32_t match,
                                float quality, const XnAddr* host, const XnKid* id, const XnKey* key)
 {
     if (kind == kProbeRequest)
@@ -645,21 +646,21 @@ bool FnTable82165218_27_helper(PartyMatchProbes* block, int32_t machine, int32_t
 }
 
 // 0x8269B798
-void SharedVf0_util_helper_8269B798(MultiplayerSession* party, PartyMessage* message, int32_t key)
+void MultiplayerSession_SendToMachine(MultiplayerSession* party, PartyMessage* message, int32_t key)
 {
-    Common_util_8269B890(party, message, Common_util_8268C608(Common_util_8268C3F0(party, static_cast<uint32_t>(key))));
+    MultiplayerSession_SendMessage(party, message, NetMachine_GetPeer(MultiplayerSession_FindMachineByKey(party, static_cast<uint32_t>(key))));
 }
 
 // 0x8269CDC8. Starts a probe of each local match's host and takes the answers in; with report set, each answer goes
 // to the host. True once none is still probing.
-bool SharedVf0_util_helper_8269CDC8(PartyMatchProbes* block, bool report)
+bool PartyMatchProbes_StepLocalProbes(PartyMatchProbes* block, bool report)
 {
     bool finished = true;
     for (MatchProbe& probe : block->localProbes)
     {
         if (probe.state == kProbeNotStarted)
         {
-            probe.qosProbe = QosProbeManager_FindOrCreatePeerProbe(SharedVf0_util_82252B38(), true, &probe.host,
+            probe.qosProbe = QosProbeManager_FindOrCreatePeerProbe(QosProbeManager_GetInstance(), true, &probe.host,
                                                               &probe.sessionId, &probe.sessionKey);
             probe.state = kProbeRunning;
         }
@@ -685,8 +686,8 @@ bool SharedVf0_util_helper_8269CDC8(PartyMatchProbes* block, bool report)
                 message->kind = kProbeResult;
                 message->matchId = probe.matchNumber;
                 message->quality = probe.quality;
-                Common_util_823DF0A0(message, kProbeResend);
-                SharedVf0_util_helper_8269B798(block->party, message, Common_util_8268C6B8(block->party)->key);
+                NetMessage_SetResendInterval(message, kProbeResend);
+                MultiplayerSession_SendToMachine(block->party, message, MultiplayerSession_FindHost(block->party)->key);
             }
         }
         if (probe.state == kProbeRunning)
@@ -697,16 +698,16 @@ bool SharedVf0_util_helper_8269CDC8(PartyMatchProbes* block, bool report)
 
 // 0x8269C670. Once every machine still in the party answered, or 10 s passed, scores each match of searchParty's Live
 // session by the average and lowest answer, dropping those a machine couldn't reach.
-void SharedVf0_util_helper_8269C670(PartyMatchProbes* block)
+void PartyMatchProbes_ScoreMatches(PartyMatchProbes* block)
 {
     constexpr float kAnswerSeconds = 10.0f;
     MatchSearchRef ref;
-    MatchSearch_util_826A6970(&ref, block->searchParty);
+    MultiplayerSession_GetSearch(&ref, block->searchParty);
     const bool expired = SystemClock_GetInstance()->GetSeconds() > block->stateTime + kAnswerSeconds;
     bool finished = true;
     for (auto it = block->remoteProbes.begin(); it != block->remoteProbes.end();)
     {
-        if (!Common_util_8268C3F0(block->party, static_cast<uint32_t>(it->machineKey)))
+        if (!MultiplayerSession_FindMachineByKey(block->party, static_cast<uint32_t>(it->machineKey)))
         {
             it = block->remoteProbes.erase(it);
             continue;
@@ -724,7 +725,7 @@ void SharedVf0_util_helper_8269C670(PartyMatchProbes* block)
     }
     if (!finished)
     {
-        MatchSearch_util_826A6BB8(&ref, nullptr);
+        MatchSearchRef_Set(&ref, nullptr);
         return;
     }
     // The Xbox reads the session without checking there is one.
@@ -766,12 +767,12 @@ void SharedVf0_util_helper_8269C670(PartyMatchProbes* block)
     block->remoteProbes.clear();
     block->state = kProbesFinished;
     block->stateTime = SystemClock_GetInstance()->GetSeconds();
-    MatchSearch_util_826A6BB8(&ref, nullptr);
+    MatchSearchRef_Set(&ref, nullptr);
 }
 
 // 0x8269BDF8. In state 0 a machine other than the host probes the matches the host asked it to, answering as it
 // goes; the host's probes run in state 1 and its scores are taken in state 2.
-void SharedVf0_util_helper_8269BDF8(PartyMatchProbes* block)
+void PartyMatchProbes_Step(PartyMatchProbes* block)
 {
     switch (block->state)
     {
@@ -779,19 +780,19 @@ void SharedVf0_util_helper_8269BDF8(PartyMatchProbes* block)
     {
         block->remoteProbes.clear();
         const NetMachine* const local = block->party->localMachine;
-        if ((local && local->isHost) || SharedVf0_util_helper_8269CDC8(block, true))
+        if ((local && local->isHost) || PartyMatchProbes_StepLocalProbes(block, true))
             block->localProbes.clear();
         break;
     }
     case kProbing:
-        if (SharedVf0_util_helper_8269CDC8(block, false))
+        if (PartyMatchProbes_StepLocalProbes(block, false))
         {
             block->state = kCollectingProbes;
             block->stateTime = SystemClock_GetInstance()->GetSeconds();
         }
         break;
     case kCollectingProbes:
-        SharedVf0_util_helper_8269C670(block);
+        PartyMatchProbes_ScoreMatches(block);
         break;
     case kProbesFinished:
         block->localProbes.clear();
@@ -802,18 +803,18 @@ void SharedVf0_util_helper_8269BDF8(PartyMatchProbes* block)
     }
 }
 
-// 0x8268CF78. Like Common_util_8268CDE8, but a remote machine counts its link's playerCount, and not once it left.
-int32_t Group824AD130_8268CF78(MultiplayerSession* party)
+// 0x8268CF78. Like MultiplayerSession_CountPlayers, but a remote machine counts its link's playerCount, and not once it left.
+int32_t MultiplayerSession_CountRemainingPlayers(MultiplayerSession* party)
 {
     int32_t total = 0;
     for (const auto& [key, value] : party->machines)
     {
-        if (value->vf4())
+        if (value->IsLocalMachine())
         {
             total += value->playerCount;
             continue;
         }
-        const NetMachine* const link = value->vf3();
+        const NetMachine* const link = value->GetLink();
         if (link->linkState != 2)
             total += link->playerCount;
     }
@@ -821,7 +822,7 @@ int32_t Group824AD130_8268CF78(MultiplayerSession* party)
 }
 
 // 0x826A2DA8. The Xbox reads the context and the value without checking that they were found.
-bool SharedVf0_util_826A2DA8(MultiplayerSession* party, uint32_t userIndex, const std::string& context,
+bool MultiplayerSession_SetLiveContext(MultiplayerSession* party, uint32_t userIndex, const std::string& context,
                              const std::string& value)
 {
     LiveContext* const found = SlaveNetParty_FindLiveContextByName(party, context);
@@ -830,18 +831,18 @@ bool SharedVf0_util_826A2DA8(MultiplayerSession* party, uint32_t userIndex, cons
     const int32_t mode = party->mode;
     const bool set = party->session && (mode == 2 || mode == 1 || mode == 3);
     if (set)
-        SharedVf0_util_826EFDE0(userIndex, id, setting);
+        XUserSetContext(userIndex, id, setting);
     return set;
 }
 
 // 0x8268DA30. XUserSetProperty (0x826EFE78) is XUserSetPropertyEx without an overlapped.
-bool Group824AD130_8268DA30(MultiplayerSession* party, uint32_t user, uint32_t id, int32_t value)
+bool MultiplayerSession_SetLiveProperty(MultiplayerSession* party, uint32_t user, uint32_t id, int32_t value)
 {
     if (!party->session)
         return false;
     const int32_t mode = party->mode;
     if (mode == 2 || mode == 1 || mode == 3)
-        Presence_util_826EFDE8(user, id, sizeof(value), &value, nullptr);
+        XUserSetPropertyEx(user, id, sizeof(value), &value, nullptr);
     return true;
 }
 
@@ -907,7 +908,7 @@ LiveContextValue::~LiveContextValue() = default;
 LiveContext::~LiveContext() = default;
 
 // 0x826A31F0
-std::string Class821654B0_ToString(const LiveContextValue* value, bool html)
+std::string LiveContextValue_ToDebugString(const LiveContextValue* value, bool html)
 {
     std::ostringstream text;
     if (html)
@@ -919,7 +920,7 @@ std::string Class821654B0_ToString(const LiveContextValue* value, bool html)
 }
 
 // 0x826A32D0
-std::string Class821654AC_ToString(const LiveContext* context, bool html)
+std::string LiveContext_ToDebugString(const LiveContext* context, bool html)
 {
     std::ostringstream text;
     if (html)
@@ -963,7 +964,7 @@ std::string FoundMatch_ToDebugString(const FoundMatch* match)
     const int32_t type = match->isLive;
     const uint32_t id = match->matchNumber;
     text << "MATCH[";
-    text << ", " << UsesStr_PS_invalid(&match->slots);
+    text << ", " << MatchSlots_ToString(&match->slots);
     text << match->name << ", ";
     text << "ID=" << static_cast<long>(static_cast<int32_t>(id));
     text << ", ";
@@ -973,7 +974,7 @@ std::string FoundMatch_ToDebugString(const FoundMatch* match)
         text << ", CF" << static_cast<unsigned long>(match->constantFlags) << ", VF" << static_cast<unsigned long>(match->variableFlags)
              << ", NV" << static_cast<unsigned long>(static_cast<uint16_t>(match->protocolVersion));
     }
-    if (match->roomScore == 0.0f && match->probeScore == 0.0f && Group826AB148(match) == 0.0f)
+    if (match->roomScore == 0.0f && match->probeScore == 0.0f && FoundMatch_GetScore(match) == 0.0f)
     {
         text << ", LQ=";
         if (match->isProbed == 1)
@@ -990,7 +991,7 @@ std::string FoundMatch_ToDebugString(const FoundMatch* match)
     }
     else
     {
-        const auto total = static_cast<int32_t>(Group826AB148(match) * 100.0f);
+        const auto total = static_cast<int32_t>(FoundMatch_GetScore(match) * 100.0f);
         const auto quality = static_cast<int32_t>(match->probeScore * 100.0f);
         const auto probe = static_cast<int32_t>(match->roomScore * 100.0f);
         text << ", (P=" << static_cast<long>(probe) << ", Q=" << static_cast<long>(quality)
@@ -1009,7 +1010,7 @@ std::string FoundMatch_ToDebugString(const FoundMatch* match)
 }
 
 // 0x826AB148
-float Group826AB148(const FoundMatch* match)
+float FoundMatch_GetScore(const FoundMatch* match)
 {
     if (!(match->unkAC + match->probeScore >= 0.3f))
         return 0.0f;
@@ -1020,20 +1021,20 @@ float Group826AB148(const FoundMatch* match)
 }
 
 // 0x8269A758. The block's state is 0 here, so it goes to 1 through a reset of its sub-state.
-void Group824AD130_8269A758(PartyMover* block, uint32_t gameMode)
+void PartyMover_StartMove(PartyMover* block, uint32_t gameMode)
 {
     const NetMachine* const local = block->leader->localMachine;
     const bool up = block->follower->state && local && local->isHost;
     if (!up || block->joinUser == -1 || block->state)
         return;
     block->gameMode = gameMode;
-    SharedVf0_util_826C0AB0(block, 0);
+    PartyMover_SetStep(block, 0);
     block->state = 1;
-    SharedVf0_util_826C0AB0(block, 1);
+    PartyMover_SetStep(block, 1);
 }
 
 // 0x8268C768. Whether any 0x11A4 value has isHost set.
-bool Common_util_8268C768(MultiplayerSession* party)
+bool MultiplayerSession_HasHost(MultiplayerSession* party)
 {
     for (const auto& [key, value] : party->machines)
     {
@@ -1044,7 +1045,7 @@ bool Common_util_8268C768(MultiplayerSession* party)
 }
 
 // 0x826ABB00. Resets the party's state to its defaults.
-void Class8214D970_util_826ABB00(MultiplayerSession* party)
+void MultiplayerSession_ResetJoinRequest(MultiplayerSession* party)
 {
     party->isJoinPending = 0;
     party->joinSession = {};
@@ -1064,11 +1065,11 @@ void Class8214D970_util_826ABB00(MultiplayerSession* party)
 
 // 0x826ABB90. Probes the host of the session to join for its slots; once the probe ends, a good answer fills them
 // in, and anything else resets the join and has message 41 shown.
-void UsesStr_playertwoareyousureguest_helper_826ABB90(MultiplayerSession* party)
+void MultiplayerSession_ProbeJoinHost(MultiplayerSession* party)
 {
     if (!party->joinProbe)
     {
-        party->joinProbe = QosProbeManager_FindOrCreatePeerProbe(SharedVf0_util_82252B38(), false, &party->joinSession.hostAddress,
+        party->joinProbe = QosProbeManager_FindOrCreatePeerProbe(QosProbeManager_GetInstance(), false, &party->joinSession.hostAddress,
                                                            &party->joinSession.sessionId, &party->joinSession.sessionKey);
     }
     const LiveQosProbe* const probe = party->joinProbe.get();
@@ -1087,12 +1088,12 @@ void UsesStr_playertwoareyousureguest_helper_826ABB90(MultiplayerSession* party)
         party->joinProbe.reset();
         return;
     }
-    Class8214D970_util_826ABB00(party);
+    MultiplayerSession_ResetJoinRequest(party);
     party->isJoinLost = 1;
 }
 
 // 0x8269E888. Gives a party with no mode and no session a mode 3 session; true when it did.
-bool UsesStr_playertwoareyousureguest_helper_8269E888(MultiplayerSession* party)
+bool MultiplayerSession_EnterLocalMode(MultiplayerSession* party)
 {
     const bool make = party->mode == 0 && !party->session && party->state == 0;
     if (make)
@@ -1103,8 +1104,8 @@ bool UsesStr_playertwoareyousureguest_helper_8269E888(MultiplayerSession* party)
     return make;
 }
 
-// 0x8269EAC8. Like MultiplayerPrompts_util_8268D740, for a mode 1 session.
-bool SharedVf0_util_helper_8269EAC8(MultiplayerSession* party)
+// 0x8269EAC8. Like MultiplayerSession_EnterLiveMode, for a mode 1 session.
+bool MultiplayerSession_EnterSystemLinkMode(MultiplayerSession* party)
 {
     const bool make = party->mode == 0 && !party->session && g_currentNetworkSettings->hasAddress == 1 && party->state == 0;
     if (make)
@@ -1116,7 +1117,7 @@ bool SharedVf0_util_helper_8269EAC8(MultiplayerSession* party)
 }
 
 // 0x826A6A38. Deletes every session or search made for the party; each takes itself out of allSearches as it goes.
-void Class82150178_util_helper_826A6A38(MultiplayerSession* party)
+void MultiplayerSession_DeleteSearches(MultiplayerSession* party)
 {
     for (auto it = party->allSearches.begin(); it != party->allSearches.end();)
     {
@@ -1126,14 +1127,14 @@ void Class82150178_util_helper_826A6A38(MultiplayerSession* party)
 }
 
 // 0x82696D78. An idle party in a mode drops its sessions and its idle session wrapper, going back to no mode.
-bool Class82150178_util_82696D78(MultiplayerSession* party)
+bool MultiplayerSession_LeaveMode(MultiplayerSession* party)
 {
     const int32_t mode = party->mode;
     const bool drop = (mode == 1 || mode == 2 || mode == 3) && party->state == 0 && party->session &&
                       party->session->state == 0;
     if (drop)
     {
-        Class82150178_util_helper_826A6A38(party);
+        MultiplayerSession_DeleteSearches(party);
         delete party->session;
         party->session = nullptr;
         party->mode = 0;
@@ -1142,7 +1143,7 @@ bool Class82150178_util_82696D78(MultiplayerSession* party)
 }
 
 // 0x82696B98. The party's 0x12B0 entry of the kind, or null.
-NetVoiceRoute* FnTable8211623C_util_82696B98(MultiplayerSession* party, uint32_t kind)
+NetVoiceRoute* MultiplayerSession_FindVoiceRoute(MultiplayerSession* party, uint32_t kind)
 {
     for (NetVoiceRoute* entry : party->voiceRoutes)
     {
@@ -1159,35 +1160,35 @@ NetVoiceRoute::NetVoiceRoute(MultiplayerSession* party, const std::string& name)
 NetVoiceRoute::~NetVoiceRoute() = default;
 
 // 0x826968A0
-void UsesStr_live_networkenum_helper_826968A0(MultiplayerSession* party, const std::string& name)
+void MultiplayerSession_AddVoiceRoute(MultiplayerSession* party, const std::string& name)
 {
-    if (FnTable8211623C_util_82696B98(party, 0))
+    if (MultiplayerSession_FindVoiceRoute(party, 0))
         return;
     void* const block = Mem_Alloc(sizeof(NetVoiceRoute));
     party->voiceRoutes.push_back(block ? new (block) NetVoiceRoute(party, name) : nullptr);
 }
 
 // 0x82357230
-int32_t Common_util_82357230(MultiplayerObject* object)
+int32_t LobbyNetObject_GetLoadState(MultiplayerObject* object)
 {
     LobbyNetFields* const fields = LobbyFields(object);
-    return NetObj_IsLocal(object) ? fields->targetLoadState.vf14() : fields->currentLoadState.vf14();
+    return NetObj_IsLocal(object) ? fields->targetLoadState.GetLocalValue() : fields->currentLoadState.GetLocalValue();
 }
 
 // 0x823D7378. The state of the game object's local or remote side.
-int32_t WorldHook4_util_823D7378(MultiplayerObject* object)
+int32_t LevelGameObject_GetLoadState(MultiplayerObject* object)
 {
     LevelGameNetFields* const fields = LevelGameFields(object);
-    return NetObj_IsLocal(object) ? fields->targetLoadState.vf14() : fields->currentLoadState.vf14();
+    return NetObj_IsLocal(object) ? fields->targetLoadState.GetLocalValue() : fields->currentLoadState.GetLocalValue();
 }
 
 // 0x823D7138. Bit widths from unk_8212207C: has, 3, four 16-bit values, a 24-bit time in ms, then two flags.
-void WorldHook4_util_823D7138(PackedNetField* field, bool* has, int32_t* place, int32_t* score, int32_t* pair,
+void LevelGameObject_ReadPlayerResult(PackedNetField* field, bool* has, int32_t* place, int32_t* score, int32_t* pair,
                               float* time, bool* finished, bool* stayed)
 {
     static constexpr int32_t kWidths[8] = {1, 3, 16, 16, 16, 24, 1, 1};
     uint8_t bytes[10];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, sizeof(bytes), bytes, sizeof(bytes)};
     uint32_t values[8];
     for (int i = 0; i < 8; ++i)
@@ -1203,11 +1204,11 @@ void WorldHook4_util_823D7138(PackedNetField* field, bool* has, int32_t* place, 
 }
 
 // 0x823D6B60. Bit widths from dword_82122040: 1, then 16.
-void WorldHook4_util_823D6B60(MultiplayerObject* game, int32_t side, int32_t* place, int32_t* score)
+void LevelGameObject_ReadTeamResult(MultiplayerObject* game, int32_t side, int32_t* place, int32_t* score)
 {
     static constexpr int32_t kWidths[2] = {1, 16};
     uint8_t bytes[16];
-    LevelGameFields(game)->teamResults[side].vf15(bytes);
+    LevelGameFields(game)->teamResults[side].CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 3, bytes, 3};
     uint32_t values[2];
     for (int i = 0; i < 2; ++i)
@@ -1217,18 +1218,18 @@ void WorldHook4_util_823D6B60(MultiplayerObject* game, int32_t side, int32_t* pl
 }
 
 // 0x823D7D70. Bit widths from unk_821220F4.
-void TeamScorerField_util(PackedNetField* field, uint32_t* out)
+void TeamScorerField_Read(PackedNetField* field, uint32_t* out)
 {
     static constexpr int32_t kWidths[4] = {1, 5, 3, 1};
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 2, bytes, 2};
     for (int i = 0; i < 4; ++i)
         out[i] = static_cast<uint32_t>(BitStream_ReadBitsChecked(&stream, kWidths[i]));
 }
 
 // 0x823D7E20. Bit widths from unk_821220F4.
-void TeamScorerField_util_823D7E20(NetField* field, const uint32_t* values)
+void TeamScorerField_Write(NetField* field, const uint32_t* values)
 {
     static constexpr int32_t kWidths[4] = {1, 5, 3, 1};
     uint8_t bytes[2] = {};
@@ -1239,7 +1240,7 @@ void TeamScorerField_util_823D7E20(NetField* field, const uint32_t* values)
 }
 
 // 0x824B2B48
-uint32_t* Common_util_824B2B48(uint32_t* out, const MultiplayerObject* player)
+uint32_t* NetPlayer_GetColour(uint32_t* out, const MultiplayerObject* player)
 {
     constexpr uint32_t kOnlineColour = 0xFF80FFFF;
     if (g_isOnline && UIManager_Get()->isInLobby)
@@ -1252,11 +1253,11 @@ uint32_t* Common_util_824B2B48(uint32_t* out, const MultiplayerObject* player)
 }
 
 // 0x823D7EA8. Bit widths from unk_82122130.
-void Unreferenced_helper_823D7EA8(PackedNetField* field, uint32_t* out)
+void AwardPointsField_Read(PackedNetField* field, uint32_t* out)
 {
     static constexpr int32_t kWidths[3] = {1, 5, 3};
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 2, bytes, 2};
     for (int i = 0; i < 3; ++i)
         out[i] = static_cast<uint32_t>(BitStream_ReadBitsChecked(&stream, kWidths[i]));
@@ -1267,9 +1268,9 @@ NetworkSettings::NetworkSettings(uint32_t version)
     : protocolVersion(version), messageTypeCode(29, kMessageTypeWeights, true), classCode(20, kNetClassWeights, false)
 {
     uint32_t bits = 0;
-    for (uint32_t value = unk3C; value; value >>= 1)
+    for (uint32_t value = countedTypeCount; value; value >>= 1)
         ++bits;
-    unk44 = bits;
+    countedTypeBits = bits;
 }
 
 // 0x82D00EE8, the atexit destructor
@@ -1294,11 +1295,11 @@ bool NetObj_IsLocal(MultiplayerObject* object)
     NetFieldBlock* block = object->fields;
     if (!block || !block->owner)
         return false;
-    return block->owner->vf4();
+    return block->owner->IsLocalMachine();
 }
 
 // 0x82680558
-MultiplayerObject* Class821638AC_FindNetObj(PartyNetObjects* objects, const NetObjKey* key)
+MultiplayerObject* PartyNetObjects_Find(PartyNetObjects* objects, const NetObjKey* key)
 {
     const auto it = objects->objects.find(*key);
     return it == objects->objects.end() ? nullptr : it->second;
@@ -1307,7 +1308,7 @@ MultiplayerObject* Class821638AC_FindNetObj(PartyNetObjects* objects, const NetO
 // 0x8268EB50
 void NetObjID_WriteBits(const NetObjKey* key, MultiplayerSession* party, BitStream* stream)
 {
-    JoinReplyMsg_util_8268EF30(key->isValid ? key->classId : g_currentNetworkSettings->noClass, stream);
+    NetClassId_Write(key->isValid ? key->classId : g_currentNetworkSettings->noClass, stream);
     if (!key->isValid)
         return;
     const uint16_t bits = party->netObjects->classes.at(key->classId).idBits;
@@ -1318,7 +1319,7 @@ void NetObjID_WriteBits(const NetObjKey* key, MultiplayerSession* party, BitStre
 // 0x8268EBE0
 void NetObjID_ReadBits(NetObjKey* key, MultiplayerSession* party, BitStream* stream)
 {
-    key->classId = static_cast<uint16_t>(Common_util_helper_8268EFB8(stream));
+    key->classId = static_cast<uint16_t>(NetClassId_Read(stream));
     if (key->classId == g_currentNetworkSettings->noClass)
     {
         key->isValid = 0;
@@ -1379,7 +1380,7 @@ std::string NetObjID_ToString(const NetObjKey* key, bool html)
 }
 
 // 0x82688848
-bool CreateNetObjMsg_shared(MultiplayerSession* party, NetObjKey key)
+bool MultiplayerSession_WasObjectDeleted(MultiplayerSession* party, NetObjKey key)
 {
     for (const DeletedNetObject& entry : party->deletedObjects)
     {
@@ -1390,15 +1391,15 @@ bool CreateNetObjMsg_shared(MultiplayerSession* party, NetObjKey key)
 }
 
 // 0x82688920
-void CreateNetObjMsg_c_vf27_helper(MultiplayerSession* party, NetObjKey key)
+void MultiplayerSession_RememberDeletedObject(MultiplayerSession* party, NetObjKey key)
 {
-    if (CreateNetObjMsg_shared(party, key))
+    if (MultiplayerSession_WasObjectDeleted(party, key))
         return;
     party->deletedObjects.push_back({SystemClock_GetInstance()->GetSeconds(), key});
 }
 
 // 0x8268D740
-bool MultiplayerPrompts_util_8268D740(MultiplayerSession* party)
+bool MultiplayerSession_EnterLiveMode(MultiplayerSession* party)
 {
     const bool make = party->mode == 0 && !party->session && g_currentNetworkSettings->hasAddress == 1 && party->state == 0;
     if (make)
@@ -1410,27 +1411,27 @@ bool MultiplayerPrompts_util_8268D740(MultiplayerSession* party)
 }
 
 // 0x8269E788
-void WorldHook4_shared_8269E788(MultiplayerSession* party)
+void MultiplayerSession_SetMatchOver(MultiplayerSession* party)
 {
     if (party->state < 1 || party->state > 5 || party->isMatchOver)
         return;
     party->isMatchOver = 1;
     for (NetVoiceRoute* entry : party->voiceRoutes)
-        NetMachine_util_826B1A58(entry);
+        NetVoiceRoute_AssignTargets(entry);
 }
 
 // 0x826B1A58
-void NetMachine_util_826B1A58(NetVoiceRoute* list)
+void NetVoiceRoute_AssignTargets(NetVoiceRoute* list)
 {
     const uint32_t count = list->party->isMatchOver ? 16 : 3;
     std::deque<uint32_t> keys;
     int32_t self = -1;
     for (VoiceRouteMachine& entry : list->machines)
     {
-        NetMachine_util_826C1AD0(&entry, count);
+        VoiceRouteMachine_ResetTargets(&entry, count);
         const int32_t key = entry.machine->key;
         keys.push_back(static_cast<uint32_t>(key));
-        if (entry.machine->vf4())
+        if (entry.machine->IsLocalMachine())
             self = key;
     }
     if (self == -1)
@@ -1463,7 +1464,7 @@ void NetMachine_util_826B1A58(NetVoiceRoute* list)
             for (uint32_t j = 0; j < count; ++j)
             {
                 if (picks.at(j) != -1)
-                    entry.targets.at(j).machine = Common_util_8268C3F0(list->party, static_cast<uint32_t>(picks.at(j)));
+                    entry.targets.at(j).machine = MultiplayerSession_FindMachineByKey(list->party, static_cast<uint32_t>(picks.at(j)));
             }
             break;
         }
@@ -1473,7 +1474,7 @@ void NetMachine_util_826B1A58(NetVoiceRoute* list)
 }
 
 // 0x826C1AD0
-void NetMachine_util_826C1AD0(VoiceRouteMachine* entry, uint32_t count)
+void VoiceRouteMachine_ResetTargets(VoiceRouteMachine* entry, uint32_t count)
 {
     entry->targets.clear();
     entry->targets.resize(count);
@@ -1483,7 +1484,7 @@ void NetMachine_util_826C1AD0(VoiceRouteMachine* entry, uint32_t count)
 }
 
 // 0x826B1FB0
-VoiceRouteMachine* VoiceMsg_util_helper_826B1FB0(NetVoiceRoute* route, NetMachine* machine)
+VoiceRouteMachine* NetVoiceRoute_FindMachine(NetVoiceRoute* route, NetMachine* machine)
 {
     for (VoiceRouteMachine& entry : route->machines)
     {
@@ -1494,23 +1495,23 @@ VoiceRouteMachine* VoiceMsg_util_helper_826B1FB0(NetVoiceRoute* route, NetMachin
 }
 
 // 0x826940B8
-MultiplayerObject* VoiceMsg_util_helper(MultiplayerSession* party, NetMachine* machine, uint8_t user)
+MultiplayerObject* MultiplayerSession_FindMachinePlayer(MultiplayerSession* party, NetMachine* machine, uint8_t user)
 {
     for (const auto& [key, object] : party->netObjects->objectsByClass.at(1))
     {
-        if (MultiplayerPrompts_util_helper_82692D20(object) == user && object->fields->owner == machine)
+        if (NetPlayer_GetUserIndex(object) == user && object->fields->owner == machine)
             return object;
     }
     return nullptr;
 }
 
 // 0x826B18C8
-void VoiceMsg_util(NetVoiceRoute* route, NetMachine* machine, uint8_t user, const uint8_t* data, uint32_t count)
+void NetVoiceRoute_QueuePackets(NetVoiceRoute* route, NetMachine* machine, uint8_t user, const uint8_t* data, uint32_t count)
 {
     constexpr uint32_t kPacketBytes = 10;
     if (!route->party->localMachine)
         return;
-    VoiceRouteMachine* const entry = VoiceMsg_util_helper_826B1FB0(route, machine);
+    VoiceRouteMachine* const entry = NetVoiceRoute_FindMachine(route, machine);
     if (!entry)
         return;
     for (uint32_t i = 0; i < entry->targetCount; ++i)
@@ -1527,19 +1528,19 @@ void VoiceMsg_util(NetVoiceRoute* route, NetMachine* machine, uint8_t user, cons
             target.packets.push_back(packet);
         }
     }
-    MultiplayerObject* const player = VoiceMsg_util_helper(route->party, machine, user);
+    MultiplayerObject* const player = MultiplayerSession_FindMachinePlayer(route->party, machine, user);
     if (!player)
         return;
-    VoiceTalker* const talker = FnTable82166A18_util(Common_util_8226C170(), player);
+    VoiceTalker* const talker = VoiceChat_FindTalker(VoiceChat_GetInstance(), player);
     if (!talker)
         return;
-    VoiceTalker* const remote = talker->vf2();
+    VoiceTalker* const remote = talker->AsRemote();
     if (!remote)
         return;
     for (uint32_t j = 0; j < count; ++j)
     {
         VoicePacket packet;
-        LocalVoiceTalker_util_826B7C98(&packet, route, data + j * kPacketBytes, false);
+        VoicePacket_Init(&packet, route, data + j * kPacketBytes, false);
         if (remote->isRegistered == 1)
             remote->queuedPackets.push_back(packet);
     }
@@ -1550,13 +1551,13 @@ void VoiceMsg_util(NetVoiceRoute* route, NetMachine* machine, uint8_t user, cons
 VoiceMsg_c::~VoiceMsg_c() = default;
 
 // 0x826C21E8, shared
-int32_t VoiceMsg_c::vf1()
+int32_t VoiceMsg_c::GetType()
 {
     return 20;
 }
 
 // 0x826C2318
-void VoiceMsg_c::vf20(BitStream* stream)
+void VoiceMsg_c::WriteFields(BitStream* stream)
 {
     BitStream_WriteBits(stream, senderSlot, 4);
     BitStream_WriteBits(stream, routeKind, 2);
@@ -1569,7 +1570,7 @@ void VoiceMsg_c::vf20(BitStream* stream)
 }
 
 // 0x826C21F0
-void VoiceMsg_c::vf21(BitStream* stream)
+void VoiceMsg_c::ReadFields(BitStream* stream)
 {
     senderSlot = BitStream_ReadBitsOrZero(stream, 4);
     routeKind = BitStream_ReadBitsOrZero(stream, 2);
@@ -1582,21 +1583,21 @@ void VoiceMsg_c::vf21(BitStream* stream)
 }
 
 // 0x826C2518
-void VoiceMsg_c::vf22(BitStream* stream)
+void VoiceMsg_c::WriteTailFields(BitStream* stream)
 {
     for (const PartyVoicePacket& packet : packets)
         BitStream_WriteBytes(stream, packet.bytes, sizeof(packet.bytes));
 }
 
 // 0x826C2428
-void VoiceMsg_c::vf23(BitStream* stream)
+void VoiceMsg_c::ReadTailFields(BitStream* stream)
 {
     for (PartyVoicePacket& packet : packets)
         BitStream_ReadBytes(stream, packet.bytes, sizeof(packet.bytes));
 }
 
 // 0x826C25F0
-std::string VoiceMsg_c::vf24(int32_t unk)
+std::string VoiceMsg_c::FormatMessageText(int32_t unk)
 {
     std::ostringstream text;
     text << "VoiceMsg_c - slot=" << static_cast<unsigned long>(senderSlot)
@@ -1606,15 +1607,15 @@ std::string VoiceMsg_c::vf24(int32_t unk)
 }
 
 // 0x826C26A8
-bool VoiceMsg_c::vf27()
+bool VoiceMsg_c::HandleForParty()
 {
     for (const PartyVoicePacket& packet : packets)
     {
-        NetVoiceRoute* const route = FnTable8211623C_util_82696B98(party, 0);
+        NetVoiceRoute* const route = MultiplayerSession_FindVoiceRoute(party, 0);
         if (!route)
             continue;
-        if (NetMachine* const machine = Common_util_8268C498(party, senderSlot))
-            VoiceMsg_util(route, machine, static_cast<uint8_t>(packet.userIndex), packet.bytes, 1);
+        if (NetMachine* const machine = MultiplayerSession_FindMachineBySlot(party, senderSlot))
+            NetVoiceRoute_QueuePackets(route, machine, static_cast<uint8_t>(packet.userIndex), packet.bytes, 1);
     }
     return true;
 }
@@ -1626,7 +1627,7 @@ NetMessage* VoiceMsg_c_Create()
 }
 
 // 0x821C9FC0
-void SharedVf0_util_helper(NetVoiceRoute* route)
+void NetVoiceRoute_SendPackets(NetVoiceRoute* route)
 {
     constexpr size_t kPacketsPerMessage = 10;
     for (VoiceRouteMachine& entry : route->machines)
@@ -1649,12 +1650,12 @@ void SharedVf0_util_helper(NetVoiceRoute* route)
                 target.packets.pop_front();
                 if (message->packets.size() >= kPacketsPerMessage)
                 {
-                    Common_util_8269B890(route->party, message, Common_util_8268C608(target.machine));
+                    MultiplayerSession_SendMessage(route->party, message, NetMachine_GetPeer(target.machine));
                     message = nullptr;
                 }
             }
             if (message)
-                Common_util_8269B890(route->party, message, Common_util_8268C608(target.machine));
+                MultiplayerSession_SendMessage(route->party, message, NetMachine_GetPeer(target.machine));
         }
     }
 }
@@ -1674,15 +1675,15 @@ bool IsLocalHost(const MultiplayerSession* party)
 SyncTimeMsg_c::~SyncTimeMsg_c() = default;
 
 // 0x826C13C8
-int32_t SyncTimeMsg_c::vf1()
+int32_t SyncTimeMsg_c::GetType()
 {
     return 23;
 }
 
 // 0x826C13D0. A reply sends the request's time plus how long it was held, then the host's clock.
-void SyncTimeMsg_c::vf20(BitStream* stream)
+void SyncTimeMsg_c::WriteFields(BitStream* stream)
 {
-    const uint64_t now = Class82166918_util() / 1000u;
+    const uint64_t now = PartyClock_GetLocalTime() / 1000u;
     BitStream_WriteBits(stream, isRequest != 0, 1);
     if (isRequest)
     {
@@ -1692,14 +1693,14 @@ void SyncTimeMsg_c::vf20(BitStream* stream)
     }
     const int64_t held = static_cast<int32_t>(static_cast<int32_t>(now) - static_cast<int32_t>(requestArrivalTime));
     BitStream_WriteBits(stream, static_cast<uint32_t>(held + requestTime + kSyncTimeBias), kSyncTimeBits);
-    const uint64_t clock = WorldHook4_util_8269EFA0(&party->clock) / 1000u;
+    const uint64_t clock = PartyClock_GetTime(&party->clock) / 1000u;
     BitStream_WriteBits(stream, static_cast<uint32_t>(clock), kSyncTimeBits);
 }
 
 // 0x826C14F0
-void SyncTimeMsg_c::vf21(BitStream* stream)
+void SyncTimeMsg_c::ReadFields(BitStream* stream)
 {
-    const uint64_t now = Class82166918_util() / 1000u;
+    const uint64_t now = PartyClock_GetLocalTime() / 1000u;
     isRequest = BitStream_ReadBool(stream);
     if (isRequest)
     {
@@ -1717,13 +1718,13 @@ void SyncTimeMsg_c::vf21(BitStream* stream)
 }
 
 // 0x826C1630
-std::string SyncTimeMsg_c::vf24(int32_t unk)
+std::string SyncTimeMsg_c::FormatMessageText(int32_t unk)
 {
     return "SyncTimeMsg_c";
 }
 
 // 0x826C11F0. The host's clock is taken to be half a round trip old when it arrives.
-bool SyncTimeMsg_c::vf27()
+bool SyncTimeMsg_c::HandleForParty()
 {
     if (isRequest)
     {
@@ -1732,9 +1733,9 @@ bool SyncTimeMsg_c::vf27()
         reply->requestTime = requestTime;
         reply->replyArrivalTime = -1;
         reply->hostTime = -1;
-        reply->requestArrivalTime = static_cast<int64_t>(Class82166918_util() / 1000u);
-        Common_util_823DF0A0(reply, -1);
-        Common_util_8269B890(party, reply, peer);
+        reply->requestArrivalTime = static_cast<int64_t>(PartyClock_GetLocalTime() / 1000u);
+        NetMessage_SetResendInterval(reply, -1);
+        MultiplayerSession_SendMessage(party, reply, peer);
         return true;
     }
     if (IsLocalHost(party))
@@ -1749,7 +1750,7 @@ bool SyncTimeMsg_c::vf27()
     if (replyArrivalTime - requestTime > kSlowAnswer && clock.slowAnswers < kMostSlowAnswers)
     {
         ++clock.slowAnswers;
-        JoinReplyMsg_util_8269ED90(&clock, true);
+        PartyClock_AskHost(&clock, true);
         return true;
     }
     clock.slowAnswers = 0;
@@ -1762,7 +1763,7 @@ bool SyncTimeMsg_c::vf27()
         return true;
     }
     clock.pendingCorrection = offset - clock.offset;
-    clock.lastFoldTime = Class82166918_util();
+    clock.lastFoldTime = PartyClock_GetLocalTime();
     return true;
 }
 
@@ -1773,7 +1774,7 @@ NetMessage* SyncTimeMsg_c_Create()
 }
 
 // 0x8269ED90
-void JoinReplyMsg_util_8269ED90(PartyClock* clock, bool force)
+void PartyClock_AskHost(PartyClock* clock, bool force)
 {
     MultiplayerSession* const party = clock->party;
     const int32_t state = party->state;
@@ -1783,31 +1784,31 @@ void JoinReplyMsg_util_8269ED90(PartyClock* clock, bool force)
     if (!force && static_cast<uint32_t>(now - clock->lastAskTime) <= 2500)
         return;
     auto* const request = new SyncTimeMsg_c;
-    Common_util_823DF0A0(request, -1);
-    Common_util_8269B890(party, request, Common_util_8268C608(Common_util_8268C6B8(party)));
+    NetMessage_SetResendInterval(request, -1);
+    MultiplayerSession_SendMessage(party, request, NetMachine_GetPeer(MultiplayerSession_FindHost(party)));
     clock->lastAskTime = now;
 }
 
 // 0x8267BB18
-void Common_util_8267BB18(MultiplayerObject* object)
+void NetObj_SendCreateToAll(MultiplayerObject* object)
 {
     if (NetObj_IsLocal(object))
     {
         for (const auto& [key, peer] : object->party->links)
         {
             if (peer->linkState == 1)
-                ObjectFieldCodec_util_8267CDE8(object, peer);
+                NetObj_SendCreate(object, peer);
         }
     }
-    object->unk5D = 1;
+    object->isAnnounced = 1;
     object->tellsLinks = 1;
 }
 
 // 0x8267CDE8
-void ObjectFieldCodec_util_8267CDE8(MultiplayerObject* object, NetMachine* peer)
+void NetObj_SendCreate(MultiplayerObject* object, NetMachine* peer)
 {
     object->createAcked[peer->peerSlot] = false;
-    auto* const block = reinterpret_cast<NetFieldBlock*>(object->vf2());
+    auto* const block = reinterpret_cast<NetFieldBlock*>(object->GetFields());
     NetFieldBlockDesc* const descs = block->descs;
     if (descs->clearsPeerStates)
     {
@@ -1818,14 +1819,14 @@ void ObjectFieldCodec_util_8267CDE8(MultiplayerObject* object, NetMachine* peer)
                 continue;
             NetField* const field = i < block->descs->fieldCount ? block->fields[i] : nullptr;
             NetFieldOwner* const owner = field->owner;
-            if (owner && owner->vf1())
-                owner->vf1()->updateCounts[peer->peerSlot] = 0;
+            if (owner && owner->AsPeers())
+                owner->AsPeers()->updateCounts[peer->peerSlot] = 0;
         }
         block->peersGetUpdates[peer->peerSlot] = 0;
     }
     auto* const message = new CreateNetObjMsg_c(object, peer->key, true);
-    Common_util_823DF0A0(message, 1000);
-    Common_util_8269B890(object->party, message, Common_util_8268C608(peer));
+    NetMessage_SetResendInterval(message, 1000);
+    MultiplayerSession_SendMessage(object->party, message, NetMachine_GetPeer(peer));
 }
 
 void* NetFieldState::operator new(size_t size) noexcept
@@ -1842,43 +1843,43 @@ void NetFieldState::operator delete(void* block)
 NetFieldState::NetFieldState(MultiplayerSession* party, int32_t peer, BitStream* stream, NetFieldDesc* desc)
     : party(party), desc(desc), peer(peer)
 {
-    desc->vf2(party, stream, &fieldValue);
+    desc->ReadValue(party, stream, &fieldValue);
 }
 
 // 0x8267A9F0
 NetFieldState::~NetFieldState()
 {
-    Class82116C18_Dtor(&fieldValue);
+    NetFieldValue_Destroy(&fieldValue);
 }
 
 // 0x826ADCF0
-void NetFieldState::vf1(BitStream* stream)
+void NetFieldState::Write(BitStream* stream)
 {
-    desc->vf1(party, stream, &fieldValue);
+    desc->WriteValue(party, stream, &fieldValue);
 }
 
 // 0x8268EF30
-void JoinReplyMsg_util_8268EF30(uint32_t value, BitStream* stream)
+void NetClassId_Write(uint32_t value, BitStream* stream)
 {
     const uint32_t start = 8 * stream->byteOffset + stream->bitOffset;
     HuffmanTree* const tree = &g_currentNetworkSettings->classCode;
     HuffmanSymbol symbol;
-    HuffmanTree_EncodeSymbol(tree, Common_util_82696E60(&symbol, tree, value), stream);
+    HuffmanTree_EncodeSymbol(tree, HuffmanTree_MakeSymbol(&symbol, tree, value), stream);
     ++g_netValueCount;
     g_netValueBits += 8 * stream->byteOffset + stream->bitOffset - start;
 }
 
 // 0x8268EFB8
-uint32_t Common_util_helper_8268EFB8(BitStream* stream)
+uint32_t NetClassId_Read(BitStream* stream)
 {
     HuffmanTree* const tree = &g_currentNetworkSettings->classCode;
     const auto* const leaf = static_cast<HuffmanLeaf*>(HuffmanTree_DecodeSymbol(tree, tree->root, stream));
     HuffmanSymbol symbol;
-    return Common_util_82696E60(&symbol, tree, leaf->symbol)->symbol;
+    return HuffmanTree_MakeSymbol(&symbol, tree, leaf->symbol)->symbol;
 }
 
 // 0x82688688. Puts the field at the front of the party's dirty list unless it's on it already.
-void WorldHook4_util_82688688(MultiplayerSession* party, NetField* field)
+void MultiplayerSession_AddDirtyField(MultiplayerSession* party, NetField* field)
 {
     if (field->nextDirty || field->previousDirty || party->dirtyFields == field)
         return;
@@ -1914,7 +1915,7 @@ void SendWhole(NetField* field)
     {
         NetField* const sibling = desc->index < block->descs->fieldCount ? block->fields[desc->index] : nullptr;
         NetFieldOwner* const owner = sibling->owner;
-        NetFieldPeers* const peers = owner ? owner->vf1() : nullptr;
+        NetFieldPeers* const peers = owner ? owner->AsPeers() : nullptr;
         for (uint32_t& state : peers->updateCounts)
             state = kSendWhole;
     }
@@ -1926,42 +1927,42 @@ template <typename T>
 void SetScalar(NetField* field, T value)
 {
     NetFieldOwner* const owner = field->owner;
-    if (owner && owner->vf1())
+    if (owner && owner->AsPeers())
     {
         T& stored = *reinterpret_cast<T*>(&field->current.contents);
         if (value == stored)
             return;
-        field->vf9();
+        field->OnLocalChanging();
         stored = value;
-        field->vf11();
+        field->OnLocalChanged();
         if (field->desc->bypassesDirtyList)
             SendWhole(field);
         else
-            WorldHook4_util_82688688(field->party, field);
+            MultiplayerSession_AddDirtyField(field->party, field);
         return;
     }
-    if (owner && owner->vf3())
+    if (owner && owner->AsDirect())
     {
         T& stored = *reinterpret_cast<T*>(&field->current.contents);
         if (value == stored)
             return;
-        field->vf9();
+        field->OnLocalChanging();
         stored = value;
     }
     else
     {
-        NetFieldPending* const pending = owner ? owner->vf4() : nullptr;
+        NetFieldReceived* const pending = owner ? owner->AsReceived() : nullptr;
         if (!pending)
             return;
         T& stored = *reinterpret_cast<T*>(&pending->peerValues.contents[LocalPeer(field)]);
         if (value == stored)
             return;
-        field->vf9();
+        field->OnLocalChanging();
         stored = value;
     }
-    field->vf11();
+    field->OnLocalChanged();
     if (!field->desc->bypassesDirtyList)
-        WorldHook4_util_82688688(field->party, field);
+        MultiplayerSession_AddDirtyField(field->party, field);
 }
 
 const uint8_t* ValueBytes(const NetFieldValue* value)
@@ -1985,60 +1986,60 @@ bool SameBytes(const uint8_t* a, const uint8_t* b, size_t count)
 void SetBytes(NetField* field, const uint8_t* bytes, size_t count)
 {
     NetFieldOwner* const owner = field->owner;
-    if (owner && owner->vf1())
+    if (owner && owner->AsPeers())
     {
         if (SameBytes(bytes, ValueBytes(&field->current), count))
             return;
-        field->vf9();
-        memcpy_wrapper_822B7F20(&field->current, bytes);
-        field->vf11();
+        field->OnLocalChanging();
+        NetFieldValue_SetBytes(&field->current, bytes);
+        field->OnLocalChanged();
         if (field->desc->bypassesDirtyList)
             SendWhole(field);
         else
-            WorldHook4_util_82688688(field->party, field);
+            MultiplayerSession_AddDirtyField(field->party, field);
         return;
     }
-    if (owner && owner->vf3())
+    if (owner && owner->AsDirect())
     {
         if (SameBytes(bytes, ValueBytes(&field->current), count))
             return;
-        field->vf9();
-        memcpy_wrapper_822B7F20(&field->current, bytes);
+        field->OnLocalChanging();
+        NetFieldValue_SetBytes(&field->current, bytes);
     }
     else
     {
-        NetFieldPending* const pending = owner ? owner->vf4() : nullptr;
+        NetFieldReceived* const pending = owner ? owner->AsReceived() : nullptr;
         if (!pending)
             return;
         const uint32_t peer = LocalPeer(field);
         if (SameBytes(bytes, PeerBytes(&pending->peerValues, peer), count))
             return;
-        field->vf9();
-        WorldHook4_util_822B7E38(&pending->peerValues, peer, bytes);
+        field->OnLocalChanging();
+        NetFieldPeerValues_SetBytes(&pending->peerValues, peer, bytes);
     }
-    field->vf11();
+    field->OnLocalChanged();
     if (!field->desc->bypassesDirtyList)
-        WorldHook4_util_82688688(field->party, field);
+        MultiplayerSession_AddDirtyField(field->party, field);
 }
 } // namespace
 
 // 0x8235EDD8
-const uint8_t* SharedVf14_util_8235EDD8(const NetField* field, const NetMachine* local)
+const uint8_t* NetField_GetBytesForMachine(const NetField* field, const NetMachine* local)
 {
     NetFieldOwner* const owner = field->owner;
-    if (owner && owner->vf4())
-        return PeerBytes(&owner->vf4()->peerValues, local->peerSlot);
-    if (owner && owner->vf5())
-        return PeerBytes(&owner->vf5()->peerValues, local->peerSlot);
+    if (owner && owner->AsReceived())
+        return PeerBytes(&owner->AsReceived()->peerValues, local->peerSlot);
+    if (owner && owner->AsOwnerValues())
+        return PeerBytes(&owner->AsOwnerValues()->peerValues, local->peerSlot);
     return ValueBytes(&field->current);
 }
 
 // 0x82356F28. The party is only read when the owner keeps values per peer.
-const uint8_t* SharedVf16_util(const NetField* field)
+const uint8_t* NetField_GetBytesForLocalMachine(const NetField* field)
 {
     NetFieldOwner* const owner = field->owner;
-    if ((owner && owner->vf4()) || (owner && owner->vf5()))
-        return SharedVf14_util_8235EDD8(field, field->party->localMachine);
+    if ((owner && owner->AsReceived()) || (owner && owner->AsOwnerValues()))
+        return NetField_GetBytesForMachine(field, field->party->localMachine);
     return ValueBytes(&field->current);
 }
 
@@ -2069,7 +2070,7 @@ void RefPtr_AssignRaw(uint32_t* slot, NetFieldCounted* object)
 {
     auto* const old = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(*slot));
     if (old && --old->referenceCount == 0)
-        old->vf4(1);
+        old->Destroy(1);
     if (object)
         ++object->referenceCount;
     *slot = Caff_Address(object);
@@ -2081,13 +2082,13 @@ void ReleaseCounted(uint32_t* slot)
 {
     auto* const old = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(*slot));
     if (old && --old->referenceCount == 0)
-        old->vf4(1);
+        old->Destroy(1);
     *slot = 0;
 }
 } // namespace
 
 // 0x826871A8
-void Common_util_helper_826871A8(NetFieldPeerValues* values, uint32_t peer, NetFieldCounted* object)
+void NetFieldPeerValues_SetObject(NetFieldPeerValues* values, uint32_t peer, NetFieldCounted* object)
 {
     ReleaseCounted(&values->contents[peer]);
     RefPtr_AssignRaw(&values->contents[peer], object);
@@ -2098,51 +2099,51 @@ void NetField_SetRefPtr(NetField* field, NetFieldCounted* object)
 {
     NetFieldOwner* const owner = field->owner;
     uint32_t* const stored = &field->current.contents;
-    if (owner && owner->vf1())
+    if (owner && owner->AsPeers())
     {
         if (object != reinterpret_cast<NetFieldCounted*>(Caff_Pointer(*stored)))
         {
-            field->vf9();
+            field->OnLocalChanging();
             ReleaseCounted(stored);
             RefPtr_AssignRaw(stored, object);
-            field->vf11();
+            field->OnLocalChanged();
             if (field->desc->bypassesDirtyList)
                 SendWhole(field);
             else
-                WorldHook4_util_82688688(field->party, field);
+                MultiplayerSession_AddDirtyField(field->party, field);
         }
     }
-    else if (owner && owner->vf3())
+    else if (owner && owner->AsDirect())
     {
         if (object != reinterpret_cast<NetFieldCounted*>(Caff_Pointer(*stored)))
         {
-            field->vf9();
+            field->OnLocalChanging();
             ReleaseCounted(stored);
             RefPtr_AssignRaw(stored, object);
-            field->vf11();
+            field->OnLocalChanged();
             if (!field->desc->bypassesDirtyList)
-                WorldHook4_util_82688688(field->party, field);
+                MultiplayerSession_AddDirtyField(field->party, field);
         }
     }
-    else if (NetFieldPending* const pending = owner ? owner->vf4() : nullptr)
+    else if (NetFieldReceived* const pending = owner ? owner->AsReceived() : nullptr)
     {
         const uint32_t peer = LocalPeer(field);
         if (object != reinterpret_cast<NetFieldCounted*>(Caff_Pointer(pending->peerValues.contents[peer])))
         {
-            field->vf9();
-            Common_util_helper_826871A8(&pending->peerValues, peer, object);
-            field->vf11();
+            field->OnLocalChanging();
+            NetFieldPeerValues_SetObject(&pending->peerValues, peer, object);
+            field->OnLocalChanged();
             if (!field->desc->bypassesDirtyList)
-                WorldHook4_util_82688688(field->party, field);
+                MultiplayerSession_AddDirtyField(field->party, field);
         }
     }
     if (--object->referenceCount == 0)
-        object->vf4(1);
+        object->Destroy(1);
 }
 
 // 0x82361E38, the deleting destructor
 // 0x82361E90. A kind 8 value releases its object as RefPtr_AssignRaw (0x8268BBA8) does with null.
-void Class82116C18_Dtor(NetFieldValue* value)
+void NetFieldValue_Destroy(NetFieldValue* value)
 {
     if (value->kind == 7)
     {
@@ -2154,13 +2155,13 @@ void Class82116C18_Dtor(NetFieldValue* value)
     {
         auto* const object = reinterpret_cast<NetFieldCounted*>(Caff_Pointer(value->contents));
         if (object && --object->referenceCount == 0)
-            object->vf4(1);
+            object->Destroy(1);
         value->contents = 0;
     }
 }
 
 // 0x822B7F20. Up to four bytes are kept in the word, more at its address.
-void memcpy_wrapper_822B7F20(NetFieldValue* value, const uint8_t* bytes)
+void NetFieldValue_SetBytes(NetFieldValue* value, const uint8_t* bytes)
 {
     if (value->byteCount > 4)
     {
@@ -2173,7 +2174,7 @@ void memcpy_wrapper_822B7F20(NetFieldValue* value, const uint8_t* bytes)
 }
 
 // 0x822B7E38. Likewise for the peer's slot.
-void WorldHook4_util_822B7E38(NetFieldPeerValues* values, uint32_t peer, const uint8_t* bytes)
+void NetFieldPeerValues_SetBytes(NetFieldPeerValues* values, uint32_t peer, const uint8_t* bytes)
 {
     if (values->byteCount > 4)
     {
@@ -2186,7 +2187,7 @@ void WorldHook4_util_822B7E38(NetFieldPeerValues* values, uint32_t peer, const u
 }
 
 // 0x822B5270
-void EntityAvatarTerroriumMudMonster_util_822B5270(NetField* field, const uint8_t* bytes)
+void NetField_SetPackedByte(NetField* field, const uint8_t* bytes)
 {
     SetBytes(field, bytes, 1);
 }
@@ -2222,7 +2223,7 @@ void NetField_SetBytes5(NetField* field, const uint8_t* bytes)
 }
 
 // 0x822B5F98
-void WorldHook4_util_822B5F98(NetField* field, const uint8_t* bytes)
+void NetField_SetBytes6(NetField* field, const uint8_t* bytes)
 {
     SetBytes(field, bytes, 6);
 }
@@ -2263,7 +2264,7 @@ void NetField_ReadPosition(NetField* field, float* out)
     static constexpr int32_t kWidths[6] = {1, 15, 1, 15, 1, 15};
     constexpr float kUnit = 0.03125f;
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 6, bytes, 6};
     int32_t values[6];
     for (int i = 0; i < 6; ++i)
@@ -2282,11 +2283,11 @@ void NetObj_WriteStateBits(MultiplayerObject* object, bool isGone, bool isHidden
     BitStream stream{0, 0, bytes, 1, bytes, 1};
     for (const uint32_t value : values)
         BitStream_WriteBits(&stream, value, 1);
-    EntityAvatarTerroriumMudMonster_util_822B5270(&static_cast<AvatarNetFields*>(object->fields)->hide, bytes);
+    NetField_SetPackedByte(&static_cast<AvatarNetFields*>(object->fields)->hide, bytes);
 }
 
 // 0x8269EF28
-uint64_t Class82166918_util()
+uint64_t PartyClock_GetLocalTime()
 {
     const uint64_t now = SystemClock_GetInstance()->GetMicroseconds();
     static const uint64_t s_start = now; // 0x82E2DE50
@@ -2294,9 +2295,9 @@ uint64_t Class82166918_util()
 }
 
 // 0x8269EFA0. Each call moves at most half the time since the last into the offset.
-uint64_t WorldHook4_util_8269EFA0(PartyClock* clock)
+uint64_t PartyClock_GetTime(PartyClock* clock)
 {
-    const uint64_t now = Class82166918_util();
+    const uint64_t now = PartyClock_GetLocalTime();
     if (clock->pendingCorrection != 0)
     {
         int64_t step = static_cast<int64_t>(now - clock->lastFoldTime) / 2;
@@ -2322,10 +2323,10 @@ uint64_t WorldHook4_util_8269EFA0(PartyClock* clock)
 }
 
 // 0x823D6860
-void WorldHook4_util_823D6860(MultiplayerObject* game)
+void LevelGameObject_ScheduleStart(MultiplayerObject* game)
 {
-    const uint64_t milliseconds = WorldHook4_util_8269EFA0(&game->party->clock) / 1000u;
-    uint32_t delay = static_cast<uint32_t>(static_cast<int64_t>(WorldHook4_util_82672E68(WorldHook4_util())));
+    const uint64_t milliseconds = PartyClock_GetTime(&game->party->clock) / 1000u;
+    uint32_t delay = static_cast<uint32_t>(static_cast<int64_t>(NetLinkStatsTable_GetSlowestLatency(NetLinkStatsTable_Get())));
     if (delay <= 2500)
         delay = 2500;
     if (delay > 4000)
@@ -2335,16 +2336,16 @@ void WorldHook4_util_823D6860(MultiplayerObject* game)
 
 // 0x823D6900. With a start time set, whether the party clock has reached it; without one, whether any player's
 // 0x36C field is set.
-bool WorldHook4_util_823D6900(MultiplayerObject* game)
+bool LevelGameObject_CanStart(MultiplayerObject* game)
 {
     MultiplayerSession* const party = game->party;
-    const auto start = static_cast<uint32_t>(LevelGameFields(game)->startSyncTime.vf14());
+    const auto start = static_cast<uint32_t>(LevelGameFields(game)->startSyncTime.GetLocalValue());
     if (start)
-        return WorldHook4_util_8269EFA0(&party->clock) / 1000u >= start;
+        return PartyClock_GetTime(&party->clock) / 1000u >= start;
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
-        if (static_cast<uint8_t>(SlavePlayerFields(cursor.current->second)->hasStartedChallenge.vf14()))
+        if (static_cast<uint8_t>(SlavePlayerFields(cursor.current->second)->hasStartedChallenge.GetLocalValue()))
             return true;
     }
     return false;
@@ -2359,7 +2360,7 @@ constexpr int32_t kScoreWidths[8] = {1, 3, 16, 16, 16, 24, 1, 1}; // unk_8212207
 void ReadRound(MultiplayerObject* game, uint32_t* values)
 {
     uint8_t bytes[16];
-    LevelGameFields(game)->challengeGroup.vf15(bytes);
+    LevelGameFields(game)->challengeGroup.CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 5, bytes, 5};
     for (int i = 0; i < 2; ++i)
         values[i] = BitStream_ReadBitsOrZero(&stream, kRoundWidths[i]);
@@ -2367,7 +2368,7 @@ void ReadRound(MultiplayerObject* game, uint32_t* values)
 } // namespace
 
 // 0x824B2D08. The score and the pair go 100 up, 16 bits each.
-void WorldHook4_helper_824B2D08(MultiplayerObject* player, int32_t score, const int32_t* pair)
+void NetPlayer_SetScore(MultiplayerObject* player, int32_t score, const int32_t* pair)
 {
     static constexpr int32_t kWidths[3] = {16, 16, 16}; // unk_82141FA4
     const uint32_t values[3] = {static_cast<uint32_t>(score + 100), static_cast<uint32_t>(pair[0] + 100),
@@ -2376,11 +2377,11 @@ void WorldHook4_helper_824B2D08(MultiplayerObject* player, int32_t score, const 
     BitStream stream{0, 0, bytes, 6, bytes, 6};
     for (int i = 0; i < 3; ++i)
         BitStream_WriteBits(&stream, values[i], kWidths[i]);
-    WorldHook4_util_822B5F98(&SlavePlayerFields(player)->playerScore, bytes);
+    NetField_SetBytes6(&SlavePlayerFields(player)->playerScore, bytes);
 }
 
 // 0x823D6A18. Packs the player value's result behind a set bit; the Xbox ignores unused.
-void WorldHook4_helper_823D6A18(MultiplayerObject* game, uint32_t value, int32_t place, int32_t score,
+void LevelGameObject_WritePlayerResult(MultiplayerObject* game, uint32_t value, int32_t place, int32_t score,
                                 const int32_t* pair, float time, bool unused, bool finished, bool active)
 {
     (void)unused;
@@ -2403,12 +2404,12 @@ void WorldHook4_helper_823D6A18(MultiplayerObject* game, uint32_t value, int32_t
 }
 
 // 0x823D6C60. Sets the round and when it starts: now, or later by the slowest link clamped to 1 to 4 seconds.
-void WorldHook4_shared(MultiplayerObject* game, uint32_t round, bool now)
+void LevelGameObject_ScheduleRound(MultiplayerObject* game, uint32_t round, bool now)
 {
-    uint32_t start = static_cast<uint32_t>(WorldHook4_util_8269EFA0(&game->party->clock) / 1000u);
+    uint32_t start = static_cast<uint32_t>(PartyClock_GetTime(&game->party->clock) / 1000u);
     if (!now)
     {
-        uint32_t delay = static_cast<uint32_t>(static_cast<int64_t>(WorldHook4_util_82672E68(WorldHook4_util())));
+        uint32_t delay = static_cast<uint32_t>(static_cast<int64_t>(NetLinkStatsTable_GetSlowestLatency(NetLinkStatsTable_Get())));
         if (delay <= 1000)
             delay = 1000;
         if (delay > 4000)
@@ -2425,21 +2426,21 @@ void WorldHook4_shared(MultiplayerObject* game, uint32_t round, bool now)
 
 // 0x823D6D68. Takes a later round once its start time comes, or a player's later round at once; the local game
 // object then passes that on.
-uint32_t WorldHook4_helper_823D6D68(MultiplayerObject* game)
+uint32_t LevelGameObject_UpdateRound(MultiplayerObject* game)
 {
     uint32_t values[2];
     ReadRound(game, values);
     if (values[0] > game->side)
     {
-        if (WorldHook4_util_8269EFA0(&game->party->clock) / 1000u >= values[1])
+        if (PartyClock_GetTime(&game->party->clock) / 1000u >= values[1])
             game->side = values[0];
         return game->side;
     }
     bool raised = false;
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
-        const auto round = static_cast<uint8_t>(SlavePlayerFields(cursor.current->second)->challengeGroup.vf14());
+        const auto round = static_cast<uint8_t>(SlavePlayerFields(cursor.current->second)->challengeGroup.GetLocalValue());
         if (round > game->side)
         {
             game->side = round;
@@ -2448,12 +2449,12 @@ uint32_t WorldHook4_helper_823D6D68(MultiplayerObject* game)
         }
     }
     if (NetObj_IsLocal(game) && raised)
-        WorldHook4_shared(game, game->side, true);
+        LevelGameObject_ScheduleRound(game, game->side, true);
     return game->side;
 }
 
 // 0x823D6FD0. Packs a set bit, the level's roundIndex and the winner into the finish field.
-void WorldHook4_helper_823D6FD0(MultiplayerObject* game, int32_t winner)
+void LevelGameObject_WriteAwardPoints(MultiplayerObject* game, int32_t winner)
 {
     static constexpr int32_t kWidths[3] = {1, 5, 3}; // unk_82122130
     const uint32_t values[3] = {1, static_cast<uint32_t>(static_cast<LevelGameObject*>(game)->gameLevel->roundIndex),
@@ -2466,7 +2467,7 @@ void WorldHook4_helper_823D6FD0(MultiplayerObject* game, int32_t winner)
 }
 
 // 0x8267A460. Whether the two peers' values match, by the kind.
-bool WorldHook4_util_8267A460(const NetFieldPeerValues* a, uint32_t peerA, const NetFieldPeerValues* b,
+bool NetFieldPeerValues_SlotsEqual(const NetFieldPeerValues* a, uint32_t peerA, const NetFieldPeerValues* b,
                               uint32_t peerB)
 {
     const uint32_t kind = a->kind;
@@ -2493,15 +2494,15 @@ bool WorldHook4_util_8267A460(const NetFieldPeerValues* a, uint32_t peerA, const
     }
 }
 
-// 0x826778E0. The peer's bit in the owner's vf1 or vf5 block.
-bool WorldHook4_util_826778E0(NetField* field, NetMachine* machine)
+// 0x826778E0. The peer's bit in the owner's AsPeers or AsOwnerValues block.
+bool NetField_IsSendPending(NetField* field, NetMachine* machine)
 {
     NetFieldOwner* const owner = field->owner;
     const uint8_t* bits;
-    if (owner && owner->vf1())
-        bits = owner->vf1()->pendingPeers;
-    else if (owner && owner->vf5())
-        bits = owner->vf5()->pendingPeers;
+    if (owner && owner->AsPeers())
+        bits = owner->AsPeers()->pendingPeers;
+    else if (owner && owner->AsOwnerValues())
+        bits = owner->AsOwnerValues()->pendingPeers;
     else
         return false;
     const uint32_t peer = machine->peerSlot;
@@ -2509,43 +2510,43 @@ bool WorldHook4_util_826778E0(NetField* field, NetMachine* machine)
 }
 
 // 0x82679468. Whether the machine has the field's value: always for the local one.
-bool WorldHook4_util_82679468(NetField* field, NetMachine* machine)
+bool NetField_HasReachedMachine(NetField* field, NetMachine* machine)
 {
     NetFieldOwner* const owner = field->owner;
-    if (owner && owner->vf1())
+    if (owner && owner->AsPeers())
     {
-        NetFieldPeers* const peers = owner->vf1();
-        if (machine->vf4())
+        NetFieldPeers* const peers = owner->AsPeers();
+        if (machine->IsLocalMachine())
             return true;
         const uint32_t peer = machine->peerSlot;
-        if (WorldHook4_util_826778E0(field, machine))
+        if (NetField_IsSendPending(field, machine))
             return false;
-        return peers->vf23(peer, &field->current);
+        return peers->PeerValueEquals(peer, &field->current);
     }
-    if (!owner || !owner->vf5())
+    if (!owner || !owner->AsOwnerValues())
         return false;
-    NetFieldOwnerValues* const values = owner->vf5();
-    if (machine->vf4())
+    NetFieldOwnerValues* const values = owner->AsOwnerValues();
+    if (machine->IsLocalMachine())
         return true;
     const uint32_t peer = machine->peerSlot;
-    if (WorldHook4_util_826778E0(field, machine))
+    if (NetField_IsSendPending(field, machine))
         return false;
-    return WorldHook4_util_8267A460(&values->sentValues, peer, &values->peerValues, peer);
+    return NetFieldPeerValues_SlotsEqual(&values->sentValues, peer, &values->peerValues, peer);
 }
 
 // 0x82679718. Whether every machine in the field's party has its value.
-bool Common_util_82679718(NetField* field)
+bool NetField_HasReachedAll(NetField* field)
 {
     for (const auto& [key, machine] : field->party->machines)
     {
-        if (!WorldHook4_util_82679468(field, machine))
+        if (!NetField_HasReachedMachine(field, machine))
             return false;
     }
     return true;
 }
 
 // 0x8267BBF0
-bool Common_util_8267BBF0(MultiplayerObject* object)
+bool NetObj_IsCreatedOnAllLinks(MultiplayerObject* object)
 {
     bool all = true;
     for (const auto& [key, machine] : object->party->links)
@@ -2554,10 +2555,10 @@ bool Common_util_8267BBF0(MultiplayerObject* object)
 }
 
 // 0x8267BCE8
-bool MultiplayerPrompts_util_8267BCE8(MultiplayerObject* object)
+bool NetObj_HaveFieldsReachedAll(MultiplayerObject* object)
 {
     const NetFieldBlockDesc* const desc = object->party->netObjects->classes.at(object->key.classId).fieldDescs;
-    const auto* const block = reinterpret_cast<const NetFieldBlock*>(object->vf1());
+    const auto* const block = reinterpret_cast<const NetFieldBlock*>(object->GetConstFields());
     bool all = true;
     for (uint32_t i = 0; i < desc->fieldCount; ++i)
     {
@@ -2565,14 +2566,14 @@ bool MultiplayerPrompts_util_8267BCE8(MultiplayerObject* object)
             continue;
         NetField* const field = i < block->descs->fieldCount ? block->fields[i] : nullptr;
         NetFieldOwner* const owner = field->owner;
-        if ((owner && owner->vf1()) || (owner && owner->vf5()))
-            all = all && Common_util_82679718(field);
+        if ((owner && owner->AsPeers()) || (owner && owner->AsOwnerValues()))
+            all = all && NetField_HasReachedAll(field);
     }
     return all;
 }
 
 // 0x826B65B0
-bool JoinMsg_util_826B65B0(const SessionArbitration* object)
+bool SessionArbitration_IsRunning(const SessionArbitration* object)
 {
     switch (object->state)
     {
@@ -2592,21 +2593,21 @@ bool JoinMsg_util_826B65B0(const SessionArbitration* object)
 }
 
 // 0x82695D20
-bool SharedVf0_util_82695D20(MultiplayerSession* party)
+bool MultiplayerSession_CanMigrateHost(MultiplayerSession* party)
 {
     const int32_t state = party->state;
     const NetMachine* const local = party->localMachine;
     if (state < 1 || state > 5 || !local || local->state != 1)
         return false;
-    if (party->arbitration && JoinMsg_util_826B65B0(party->arbitration))
+    if (party->arbitration && SessionArbitration_IsRunning(party->arbitration))
         return false;
     return !party->isMatchOver;
 }
 
 // 0x82695848
-bool MultiplayerPrompts_util_82695848(MultiplayerSession* party)
+bool MultiplayerSession_IsMigratingHost(MultiplayerSession* party)
 {
-    if (!SharedVf0_util_82695D20(party))
+    if (!MultiplayerSession_CanMigrateHost(party))
         return false;
     NetField* const field = party->localMachine->hostMigration->machine->fields->migrationState();
     return NetField1_ReadField(field, 0) != 0;
@@ -2623,7 +2624,7 @@ constexpr int32_t kField1Widths[15] = {3, 1, 1};                                
 uint32_t NetField1_ReadField(NetField* field, uint32_t index)
 {
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     uint8_t* const start = bytes + (kField1Offsets[index] >> 3);
     BitStream stream{0, 0, start, 1, start, 1};
     if (const uint32_t skip = kField1Offsets[index] & 7)
@@ -2635,7 +2636,7 @@ uint32_t NetField1_ReadField(NetField* field, uint32_t index)
 void NetField1_WriteField(NetField* field, uint32_t value, uint32_t index)
 {
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     uint8_t* const start = bytes + (kField1Offsets[index] >> 3);
     BitStream stream{0, 0, start, 1, start, 1};
     if (const uint32_t skip = kField1Offsets[index] & 7)
@@ -2650,7 +2651,7 @@ constexpr uint32_t kField25Size = 25;
 constexpr uint32_t kField25Offsets[4] = {0, 1, 65, 193}; // dword_82164960, in bits
 
 // Inlined on the Xbox: a stream over the field's bytes from the entry's byte, its bits below skipped.
-BitStream Field25Stream(uint8_t* bytes, uint32_t index)
+BitStream MigrationStream(uint8_t* bytes, uint32_t index)
 {
     uint8_t* const start = bytes + (kField25Offsets[index] >> 3);
     BitStream stream{0, 0, start, kField25Size, start, kField25Size};
@@ -2667,31 +2668,31 @@ void NetField_SetBytes25(NetField* field, const uint8_t* bytes)
 }
 
 // 0x826960D0
-void SharedVf0_shared_826960D0(NetField* field, uint32_t set)
+void MigrationField_WriteFlag(NetField* field, uint32_t set)
 {
     uint8_t bytes[0x50];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, kField25Size, bytes, kField25Size};
     BitStream_WriteBits(&stream, set, 1);
     NetField_SetBytes25(field, bytes);
 }
 
 // 0x82696160
-void NetField25_WriteBytes(NetField* field, uint32_t index, const void* data, int32_t count)
+void MigrationField_WriteBytes(NetField* field, uint32_t index, const void* data, int32_t count)
 {
     uint8_t bytes[0x50];
-    field->vf15(bytes);
-    BitStream stream = Field25Stream(bytes, index);
+    field->CopyLocalBytes(bytes);
+    BitStream stream = MigrationStream(bytes, index);
     BitStream_WriteBytes(&stream, data, count);
     NetField_SetBytes25(field, bytes);
 }
 
 // 0x826BBC10
-void SharedVf0_util_helper_826BBC10(NetField* field, uint32_t index, void* out, int32_t count)
+void MigrationField_ReadBytes(NetField* field, uint32_t index, void* out, int32_t count)
 {
     uint8_t bytes[0x50];
-    field->vf15(bytes);
-    BitStream stream = Field25Stream(bytes, index);
+    field->CopyLocalBytes(bytes);
+    BitStream stream = MigrationStream(bytes, index);
     BitStream_ReadBytes(&stream, out, count);
 }
 
@@ -2743,7 +2744,7 @@ LinkPacketCounts::~LinkPacketCounts() = default;
 NetLinkStats::NetLinkStats() = default;
 
 // 0x82672F20
-void SharedVf0_util_82672F20(NetLinkStats* link, uint8_t isTotals, uint32_t key)
+void NetLinkStats_Reset(NetLinkStats* link, uint8_t isTotals, uint32_t key)
 {
     link->isTotals = isTotals;
     link->peerKey = key;
@@ -2777,7 +2778,7 @@ void SharedVf0_util_82672F20(NetLinkStats* link, uint8_t isTotals, uint32_t key)
 }
 
 // 0x82674D30
-uint32_t SharedVf0_util_helper_82674D30(std::deque<uint32_t>::const_iterator first,
+uint32_t PacketHistory_Sum(std::deque<uint32_t>::const_iterator first,
                                         std::deque<uint32_t>::const_iterator last)
 {
     uint32_t sum = 0;
@@ -2807,7 +2808,7 @@ float LinkRing_Put(std::vector<T>& ring, uint32_t& index, T value)
 
 // 0x821B65F8. Without packetCount the rate decays by 5%; a loss ratio over 0.08 on a peer drops it to 5 and sets
 // hasLossyLink; otherwise it backs off 20% when latency passes 350 ms, or grows by up to 10% every 5 seconds.
-void SharedVf0_util_helper_821B65F8(NetLinkStatsTable* links, NetLinkStats* link, uint64_t now)
+void NetLinkStats_AdjustSendRate(NetLinkStatsTable* links, NetLinkStats* link, uint64_t now)
 {
     const float rate = link->sendRate;
     float latency = 300.0f;
@@ -2852,7 +2853,7 @@ void SharedVf0_util_helper_821B65F8(NetLinkStatsTable* links, NetLinkStats* link
 }
 
 // 0x821B67D8
-void SharedVf0_util_821B67D8(NetLinkStatsTable* links, NetLinkStats* link, uint64_t now)
+void NetLinkStats_Roll(NetLinkStatsTable* links, NetLinkStats* link, uint64_t now)
 {
     if (link->roundTripCount)
     {
@@ -2869,8 +2870,8 @@ void SharedVf0_util_821B67D8(NetLinkStatsTable* links, NetLinkStats* link, uint6
     counts.reliableHistory.push_back(counts.reliableCount);
     if (counts.reliableHistory.size() >= 3)
         counts.lostHistory.push_back(counts.lostCount);
-    const uint32_t sent = SharedVf0_util_helper_82674D30(counts.reliableHistory.cbegin(), counts.reliableHistory.cend());
-    const uint32_t lost = SharedVf0_util_helper_82674D30(counts.lostHistory.cbegin(), counts.lostHistory.cend());
+    const uint32_t sent = PacketHistory_Sum(counts.reliableHistory.cbegin(), counts.reliableHistory.cend());
+    const uint32_t lost = PacketHistory_Sum(counts.lostHistory.cbegin(), counts.lostHistory.cend());
     if (sent)
     {
         const float ratio = static_cast<float>(lost >= 3 ? lost : 0) / static_cast<float>(sent);
@@ -2883,7 +2884,7 @@ void SharedVf0_util_821B67D8(NetLinkStatsTable* links, NetLinkStats* link, uint6
         counts.lostHistory.pop_front();
     counts.lostCount = 0;
     counts.reliableCount = 0;
-    SharedVf0_util_helper_821B65F8(links, link, now);
+    NetLinkStats_AdjustSendRate(links, link, now);
     link->packetRate = LinkRing_Put(counts.packetHistory, link->packetIndex, counts.packetCount);
     counts.packetCount = 0;
     link->byteRate = LinkRing_Put(link->byteHistory, link->byteIndex, link->byteCount);
@@ -2892,7 +2893,7 @@ void SharedVf0_util_821B67D8(NetLinkStatsTable* links, NetLinkStats* link, uint6
 
 // 0x82257F50. Once a second rolls every link and the totals, then takes any rate the busy peers have over the totals'
 // off those above 5; each peer then earns sendRate a second in sendTokens, of which up to 2 whole go to sendsAllowed.
-void MultiplayerPrompts_util_82257F50(NetLinkStatsTable* links)
+void NetLinkStatsTable_Update(NetLinkStatsTable* links)
 {
     const uint64_t now = SystemClock_GetInstance()->GetMilliseconds();
     links->updateInterval = now - links->lastUpdateTime;
@@ -2901,8 +2902,8 @@ void MultiplayerPrompts_util_82257F50(NetLinkStatsTable* links)
     {
         links->hasLossyLink = 0;
         for (auto& [key, link] : links->links)
-            SharedVf0_util_821B67D8(links, &link, now);
-        SharedVf0_util_821B67D8(links, links, now);
+            NetLinkStats_Roll(links, &link, now);
+        NetLinkStats_Roll(links, links, now);
 
         float active = 0.0f;
         float total = 0.0f;
@@ -2968,21 +2969,21 @@ NetLinkStatsTable::NetLinkStatsTable()
     hasLossyLink = 0;
     lastUpdateTime = now;
     updateInterval = 33;
-    SharedVf0_util_82672F20(this, 1, 0);
+    NetLinkStats_Reset(this, 1, 0);
 }
 
 // 0x82D01460
 NetLinkStatsTable::~NetLinkStatsTable() = default;
 
 // 0x821BD070
-NetLinkStatsTable* WorldHook4_util()
+NetLinkStatsTable* NetLinkStatsTable_Get()
 {
     static NetLinkStatsTable s_links; // 0x82E2DF98
     return &s_links;
 }
 
 // 0x82672AB0
-void SharedVf0_util_helper_82672AB0(NetLinkStatsTable* links, uint32_t peer)
+void NetLinkStatsTable_RemovePeer(NetLinkStatsTable* links, uint32_t peer)
 {
     if (Network_FindPeer(peer)->isLoopback || Network_FindPeer(peer)->isBroadcast)
         return;
@@ -2992,7 +2993,7 @@ void SharedVf0_util_helper_82672AB0(NetLinkStatsTable* links, uint32_t peer)
 }
 
 // 0x82672BB0
-void MultiplayerPrompts_util_82672BB0(NetLinkStatsTable* links, const NetMessage* ack)
+void NetLinkStatsTable_CountRoundTrip(NetLinkStatsTable* links, const NetMessage* ack)
 {
     const int32_t target = ack->peer;
     if (Network_FindPeer(target)->isLoopback || Network_FindPeer(target)->isBroadcast)
@@ -3007,7 +3008,7 @@ void MultiplayerPrompts_util_82672BB0(NetLinkStatsTable* links, const NetMessage
 }
 
 // 0x82672C90
-void MultiplayerPrompts_util_82672C90(NetLinkStatsTable* links, uint32_t peer, int32_t size, bool reliable)
+void NetLinkStatsTable_CountPacket(NetLinkStatsTable* links, uint32_t peer, int32_t size, bool reliable)
 {
     if (Network_FindPeer(peer)->isLoopback || Network_FindPeer(peer)->isBroadcast)
         return;
@@ -3028,19 +3029,19 @@ void MultiplayerPrompts_util_82672C90(NetLinkStatsTable* links, uint32_t peer, i
 }
 
 // 0x82672DA8
-float MultiplayerPrompts_util_82672DA8(const NetLinkStatsTable* links, uint32_t peer)
+float NetLinkStatsTable_GetLatency(const NetLinkStatsTable* links, uint32_t peer)
 {
     return links->links.find(peer)->second.latency;
 }
 
 // 0x82672E08
-uint32_t MultiplayerPrompts_util_helper_82672E08(const NetLinkStatsTable* links, uint32_t peer)
+uint32_t NetLinkStatsTable_GetSendsAllowed(const NetLinkStatsTable* links, uint32_t peer)
 {
     return links->links.find(peer)->second.sendsAllowed;
 }
 
 // 0x82672E68
-float WorldHook4_util_82672E68(const NetLinkStatsTable* links)
+float NetLinkStatsTable_GetSlowestLatency(const NetLinkStatsTable* links)
 {
     float slowest = 0.0f;
     for (const auto& [key, link] : links->links)
@@ -3051,13 +3052,11 @@ float WorldHook4_util_82672E68(const NetLinkStatsTable* links)
 // 0x8236B028
 void NetObj_SetLinkedObject(MultiplayerObject* object, Object* linked)
 {
-    object->vf23(1);
     object->linkedObject = linked;
-    object->vf23(0);
 }
 
 // 0x823D7F58
-MultiplayerObjectCursor* Common_util_823D7F58(MultiplayerObjectCursor* cursor)
+MultiplayerObjectCursor* NetPlayers_Begin(MultiplayerObjectCursor* cursor)
 {
     cursor->party = g_slaveParty;
     cursor->current = cursor->party->netObjects->objectsByClass.at(1).begin();
@@ -3065,13 +3064,13 @@ MultiplayerObjectCursor* Common_util_823D7F58(MultiplayerObjectCursor* cursor)
 }
 
 // 0x82267030
-bool Common_util_82267030(const MultiplayerObjectCursor* cursor)
+bool NetPlayers_IsAtEnd(const MultiplayerObjectCursor* cursor)
 {
     return cursor->current == cursor->party->netObjects->objectsByClass.at(1).end();
 }
 
 // 0x822B5100
-MultiplayerObjectCursor* Common_util_822B5100(MultiplayerObjectCursor* cursor)
+MultiplayerObjectCursor* LocalNetPlayers_Begin(MultiplayerObjectCursor* cursor)
 {
     cursor->party = g_slaveParty;
     cursor->current = cursor->party->netObjects->localObjectsByClass.at(1).begin();
@@ -3079,13 +3078,13 @@ MultiplayerObjectCursor* Common_util_822B5100(MultiplayerObjectCursor* cursor)
 }
 
 // 0x822B5180
-bool Common_util_822B5180(const MultiplayerObjectCursor* cursor)
+bool LocalNetPlayers_IsAtEnd(const MultiplayerObjectCursor* cursor)
 {
     return cursor->current == cursor->party->netObjects->localObjectsByClass.at(1).end();
 }
 
 // 0x82266F78
-MultiplayerObjectMap& Common_util_82266F78(std::vector<MultiplayerObjectMap>& maps, uint32_t index)
+MultiplayerObjectMap& MultiplayerObjectMaps_Get(std::vector<MultiplayerObjectMap>& maps, uint32_t index)
 {
     return maps.at(index);
 }
@@ -3094,7 +3093,7 @@ MultiplayerObjectMap& Common_util_82266F78(std::vector<MultiplayerObjectMap>& ma
 MultiplayerObject* NetPlayer_FindBySlot(int32_t slot)
 {
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         MultiplayerObject* object = cursor.current->second;
         if (object->playerValue != 8 && object->playerValue == slot)
@@ -3107,7 +3106,7 @@ MultiplayerObject* NetPlayer_FindBySlot(int32_t slot)
 MultiplayerObject* NetPlayer_FindByProfile(const Profile* profile)
 {
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         MultiplayerObject* object = cursor.current->second;
         if (object->profile->profileKey == profile->profileKey)
@@ -3125,90 +3124,90 @@ PlayerNetFields* PlayerObject(MultiplayerObject* player)
 } // namespace
 
 // 0x826933A0
-uint64_t Common_util_826933A0(MultiplayerObject* player)
+uint64_t NetPlayer_GetXuid(MultiplayerObject* player)
 {
     uint64_t xuid;
-    PlayerObject(player)->xuid()->vf15(&xuid);
+    PlayerObject(player)->xuid()->CopyLocalBytes(&xuid);
     return xuid;
 }
 
 // 0x826941B0. The Xbox reads each player's XUID field inline.
-MultiplayerObject* Class82152810_util_826941B0(MultiplayerSession* party, const uint64_t* xuid)
+MultiplayerObject* MultiplayerSession_FindPlayerByXuid(MultiplayerSession* party, const uint64_t* xuid)
 {
     for (const auto& entry : party->netObjects->objectsByClass.at(1))
     {
-        if (Common_util_826933A0(entry.second) == *xuid)
+        if (NetPlayer_GetXuid(entry.second) == *xuid)
             return entry.second;
     }
     return nullptr;
 }
 
 // 0x82692D20
-uint8_t MultiplayerPrompts_util_helper_82692D20(MultiplayerObject* player)
+uint8_t NetPlayer_GetUserIndex(MultiplayerObject* player)
 {
-    return static_cast<uint8_t>(PlayerObject(player)->userIndex()->vf14());
+    return static_cast<uint8_t>(PlayerObject(player)->userIndex()->GetLocalValue());
 }
 
 // 0x82693270. The name stops at the first zero byte.
-std::string Common_util_82693270(MultiplayerObject* player)
+std::string NetPlayer_GetName(MultiplayerObject* player)
 {
     constexpr uint32_t kNameBytes = 16;
     PlayerNetFields* const object = PlayerObject(player);
     std::string name;
-    const uint8_t* const bytes = SharedVf16_util(object->gamerTag());
+    const uint8_t* const bytes = NetField_GetBytesForLocalMachine(object->gamerTag());
     for (uint32_t i = 0; i < kNameBytes && bytes[i]; ++i)
         name.push_back(static_cast<char>(bytes[i]));
     return name;
 }
 
 // 0x826932E0
-bool FnTable8211623C_util_826932E0(MultiplayerObject* player)
+bool NetPlayer_IsTalking(MultiplayerObject* player)
 {
-    VoiceChat* const voice = Common_util_8226C170();
-    const VoiceTalker* const talker = FnTable82166A18_util(voice, player);
+    VoiceChat* const voice = VoiceChat_GetInstance();
+    const VoiceTalker* const talker = VoiceChat_FindTalker(voice, player);
     if (!talker || !talker->isRegistered)
         return false;
     if (NetObj_IsLocal(player))
-        return LocalVoiceTalker_util(voice, static_cast<uint8_t>(PlayerObject(player)->userIndex()->vf14()));
-    const uint64_t xuid = Common_util_826933A0(player);
-    return FnTable8211623C_util_helper_8268E308(voice, &xuid);
+        return VoiceChat_IsLocalUserTalking(voice, static_cast<uint8_t>(PlayerObject(player)->userIndex()->GetLocalValue()));
+    const uint64_t xuid = NetPlayer_GetXuid(player);
+    return VoiceChat_IsRemoteUserTalking(voice, &xuid);
 }
 
 // 0x82693B60
-bool Common_util_82693B60(MultiplayerObject* player)
+bool NetPlayer_IsHeardTalking(MultiplayerObject* player)
 {
-    if (FnTable8211623C_util_826C9448())
+    if (Profiles_IsCommunicationBlocked())
         return false;
-    const bool talking = FnTable8211623C_util_826932E0(player);
+    const bool talking = NetPlayer_IsTalking(player);
     if (NetObj_IsLocal(player))
         return talking;
-    if (!talking || Common_util_826939F0(player, nullptr))
+    if (!talking || NetPlayer_IsMuted(player, nullptr))
         return false;
-    return !Common_util_helper_8268E788(Common_util_8226C170(), player);
+    return !VoiceChat_HasPlayerMutedLocalUser(VoiceChat_GetInstance(), player);
 }
 
 // 0x826939F0. The map lookup is range-checked as the Xbox's is.
-bool Common_util_826939F0(MultiplayerObject* player, MultiplayerObject* other)
+bool NetPlayer_IsMuted(MultiplayerObject* player, MultiplayerObject* other)
 {
     constexpr int32_t kNotListed = 2;
     if (NetObj_IsLocal(player))
         return false;
     if (other)
     {
-        const uint64_t xuid = Common_util_826933A0(player);
-        const int32_t user = static_cast<uint8_t>(PlayerObject(other)->userIndex()->vf14());
-        return Class82152810_util_826C9220(user, &xuid) != kNotListed;
+        const uint64_t xuid = NetPlayer_GetXuid(player);
+        const int32_t user = static_cast<uint8_t>(PlayerObject(other)->userIndex()->GetLocalValue());
+        return Profile_GetMuteStateForPad(user, &xuid) != kNotListed;
     }
     for (const auto& [key, entry] : player->party->netObjects->localObjectsByClass.at(1))
     {
-        if (!static_cast<uint8_t>(PlayerObject(entry)->isAi()->vf14()) && Common_util_826939F0(player, entry))
+        if (!static_cast<uint8_t>(PlayerObject(entry)->isAi()->GetLocalValue()) && NetPlayer_IsMuted(player, entry))
             return true;
     }
     return false;
 }
 
 // 0x8268C338
-NetMachine* Common_util_8268C338(MultiplayerSession* party, int32_t peer)
+NetMachine* MultiplayerSession_FindMachineByPeer(MultiplayerSession* party, int32_t peer)
 {
     for (const auto& [key, value] : party->machines)
     {
@@ -3219,14 +3218,14 @@ NetMachine* Common_util_8268C338(MultiplayerSession* party, int32_t peer)
 }
 
 // 0x8268C3F0
-NetMachine* Common_util_8268C3F0(MultiplayerSession* party, uint32_t key)
+NetMachine* MultiplayerSession_FindMachineByKey(MultiplayerSession* party, uint32_t key)
 {
     const auto it = party->machines.find(key);
     return it == party->machines.end() ? nullptr : it->second;
 }
 
 // 0x8268C498
-NetMachine* Common_util_8268C498(MultiplayerSession* party, uint32_t slot)
+NetMachine* MultiplayerSession_FindMachineBySlot(MultiplayerSession* party, uint32_t slot)
 {
     for (const auto& [key, machine] : party->machines)
     {
@@ -3237,15 +3236,15 @@ NetMachine* Common_util_8268C498(MultiplayerSession* party, uint32_t slot)
 }
 
 // 0x8268C608
-int32_t Common_util_8268C608(NetMachine* peer)
+int32_t NetMachine_GetPeer(NetMachine* peer)
 {
     if (peer->peerId != -1)
-        peer->vf4();
+        peer->IsLocalMachine();
     return peer->peerId;
 }
 
 // 0x823DF0A0. Makes the message's record on first use and sets how often it's sent.
-void Common_util_823DF0A0(NetMessage* message, int32_t interval)
+void NetMessage_SetResendInterval(NetMessage* message, int32_t interval)
 {
     if (!message->resendRecord)
     {

@@ -76,13 +76,13 @@ public:
     static void operator delete(void* block) { Mem_Free(block); }
 
     virtual ~StatsReadTask();
-    virtual void vf1();                                               // 0x826C4C08, polls the running call
-    virtual void vf2(StatsTaskCallback callback, int32_t context) = 0; // starts it
-    virtual void vf3();                                               // 0x826C4E30, resets it
-    virtual void vf4(uint32_t size, uint32_t chunk);                  // 0x826C4CF0, allocates a chunk's results
-    virtual void vf5();                                               // 0x826C4D40, frees the results
-    virtual void vf6();                                               // 0x826C4DE8, frees the specs
-    virtual void vf7() = 0;                                           // starts the running chunk's call
+    virtual void Update();                                               // 0x826C4C08, polls the running call
+    virtual void Start(StatsTaskCallback callback, int32_t context) = 0; // starts it
+    virtual void Reset();                                               // 0x826C4E30, resets it
+    virtual void AllocateResults(uint32_t size, uint32_t chunk);                  // 0x826C4CF0, allocates a chunk's results
+    virtual void FreeResults();                                               // 0x826C4D40, frees the results
+    virtual void FreeSpecs();                                               // 0x826C4DE8, frees the specs
+    virtual void StartChunk() = 0;                                           // starts the running chunk's call
 
     uint32_t specCount = 0;             // 0x04, the spec count
     uint32_t specCapacity = 0;          // 0x08, the spec capacity
@@ -110,9 +110,9 @@ class StatsReadByXuids : public StatsReadTask
 public:
     StatsReadByXuids(); // 0x826C4FE0
     ~StatsReadByXuids() override;
-    void vf2(StatsTaskCallback callback, int32_t context) override; // 0x826C5120
-    void vf3() override;                                            // 0x826C50D8
-    void vf7() override;                                            // 0x826C5280
+    void Start(StatsTaskCallback callback, int32_t context) override; // 0x826C5120
+    void Reset() override;                                            // 0x826C50D8
+    void StartChunk() override;                                            // 0x826C5280
 
     uint32_t xuidCount = 0; // 0x58, the XUID count
     uint64_t xuids[0x65] = {}; // 0x60
@@ -123,8 +123,8 @@ class StatsEnumerateTask : public StatsReadTask
 {
 public:
     ~StatsEnumerateTask() override; // 0x826C53B8
-    void vf3() override;            // 0x826C5418
-    void vf7() override;            // 0x826C5680
+    void Reset() override;            // 0x826C5418
+    void StartChunk() override;            // 0x826C5680
 
     uint32_t rowCount = 0;        // 0x58, the rows
     void** enumerators = nullptr; // 0x5C, each chunk's enumerator
@@ -139,8 +139,8 @@ class StatsReadAroundXuid : public StatsEnumerateTask
 public:
     StatsReadAroundXuid();
     ~StatsReadAroundXuid() override;
-    void vf2(StatsTaskCallback callback, int32_t context) override; // 0x826C5508
-    void vf3() override;                                            // 0x826C54D0
+    void Start(StatsTaskCallback callback, int32_t context) override; // 0x826C5508
+    void Reset() override;                                            // 0x826C54D0
 
     uint64_t xuid = 0; // 0x60
 };
@@ -151,13 +151,13 @@ class StatsReadFromRank : public StatsEnumerateTask
 public:
     StatsReadFromRank();
     ~StatsReadFromRank() override;
-    void vf2(StatsTaskCallback callback, int32_t context) override; // 0x826C57D0
-    void vf3() override;                                            // 0x826C5798
+    void Start(StatsTaskCallback callback, int32_t context) override; // 0x826C57D0
+    void Reset() override;                                            // 0x826C5798
 
     uint32_t startRank = 0; // 0x60
 };
 
-void ReplaySaving_Update_helper_826C4B20(StatsReadTask* task, uint32_t capacity); // 0x826C4B20
-const XUserStatsView* MultiplayerPrompts_util_826C4F60(const StatsReadTask* task, uint32_t viewId); // 0x826C4F60
-const XUserData* MultiplayerPrompts_util_826C4EB0(const StatsReadTask* task, uint32_t viewId, uint32_t row,
+void StatsReadTask_AllocateSpecs(StatsReadTask* task, uint32_t capacity); // 0x826C4B20
+const XUserStatsView* StatsReadTask_FindView(const StatsReadTask* task, uint32_t viewId); // 0x826C4F60
+const XUserData* StatsReadTask_FindColumnValue(const StatsReadTask* task, uint32_t viewId, uint32_t row,
                                                   uint16_t columnId); // 0x826C4EB0

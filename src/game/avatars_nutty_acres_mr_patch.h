@@ -17,7 +17,7 @@
 class Actuator;
 struct Effect;
 struct EntityAnimEntry;
-struct EntityAudioPoint10;
+struct ModelNode;
 
 // Mr Patch's action (vtable 0x82123408, 80 bytes on the Xbox): carries his bodies' weight with two forces on top, or
 // has them float and sway.
@@ -111,7 +111,7 @@ struct EntityAvatarNuttyAcresMrPatch : Entity // 3152 bytes on the Xbox
     int32_t keepsTiePoint;                 // 0xB58, set, tiePoint stays as it is
     Vec4 tiePoint;                         // 0xB60, his model's node 4
     Effect* mouthLocator;                  // 0xB70, his mouth's locator
-    const EntityAudioPoint10* tieNode;     // 0xB74, the node
+    const ModelNode* tieNode;     // 0xB74, the node
     Entity* tie;                           // 0xB78, what ties him down, or null
     AssetId tieAsset;                      // 0xB7C, its asset
     int32_t isTieMade;                     // 0xB80, set once it was made
@@ -144,26 +144,26 @@ const ObjectClass* EntityAvatarNuttyAcresMrPatch_GetClass();                    
 void EntityAvatarNuttyAcresMrPatch_GetSize(ObjectSizes* sizes);                            // 0x8240A730
 int32_t EntityAvatarNuttyAcresMrPatch_Init(Object* object, const ObjCreateParams* params); // 0x8240A7D8
 void EntityAvatarNuttyAcresMrPatch_Destroy(Object* object);                                // 0x8240A948
-void EntityAvatarNuttyAcresMrPatch_Slot5(Entity* entity, GameWorld* world);                // 0x8240A980
-void EntityAvatarNuttyAcresMrPatch_Slot6(Entity* entity, GameWorld* world);                // 0x8240B060
+void EntityAvatarNuttyAcresMrPatch_Step(Entity* entity, GameWorld* world);                // 0x8240A980
+void EntityAvatarNuttyAcresMrPatch_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x8240B060
 void EntityAvatarNuttyAcresMrPatch_HandleMessage(Object* object, void* message);           // 0x8240B530
 // Makes what ties him down, from the place his linkedElementId names or 50 metres under him.
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper(Entity* entity, GameWorld* world); // 0x8240B9F8
+void EntityAvatarNuttyAcresMrPatch_CreateTie(Entity* entity, GameWorld* world); // 0x8240B9F8
 void EntityAvatarNuttyAcresMrPatch_AddPhysicsAction(Entity* entity, GameWorld* world);     // 0x8240BBD0
 void EntityAvatarNuttyAcresMrPatch_ReleasePhysicsAction(Entity* entity, GameWorld* world); // 0x8240BDC8
-void EntityAvatarNuttyAcresMrPatch_util_8240BE98(Entity* entity, Vec4* out); // 0x8240BE98, his model's node 4
-int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240BFE0(Entity* entity); // 0x8240BFE0, his listeners
+void EntityAvatarNuttyAcresMrPatch_GetTiePoint(Entity* entity, Vec4* out); // 0x8240BE98, his model's node 4
+int32_t EntityAvatarNuttyAcresMrPatch_ListenToBodies(Entity* entity); // 0x8240BFE0, his listeners
 int32_t EntityAvatarNuttyAcresMrPatch_BuildPatchesFromLocators(Entity* entity,
                                                                GameWorld* world); // 0x8240C0F0
-float Group8240C2E8(Entity* entity); // 0x8240C2E8, the scale of his locators
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C3E0(Entity* entity,
+float EntityAvatarNuttyAcresMrPatch_UpdateLocatorScale(Entity* entity); // 0x8240C2E8, the scale of his locators
+void EntityAvatarNuttyAcresMrPatch_LosePatch(Entity* entity,
                                                                      MrPatchPatch* patch); // 0x8240C3E0, it goes
 // Whether the player is within 45 degrees of +z from him, in pitch and yaw; so without a player.
-int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C510(Entity* entity); // 0x8240C510
-void EntityAvatarNuttyAcresMrPatch_shared(Entity* entity); // 0x8240C688, sends someone out of his mouth
+int32_t EntityAvatarNuttyAcresMrPatch_IsPlayerInFront(Entity* entity); // 0x8240C510
+void EntityAvatarNuttyAcresMrPatch_SpawnFromMouth(Entity* entity); // 0x8240C688, sends someone out of his mouth
 int32_t EntityAvatarNuttyAcresMrPatch_SetState(Entity* entity, int32_t state);        // 0x8240C800
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C8E8(Entity* entity); // 0x8240C8E8, he's hit
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C9C0(Entity* entity); // 0x8240C9C0, what hurt him
+void EntityAvatarNuttyAcresMrPatch_TakeHit(Entity* entity); // 0x8240C8E8, he's hit
+void EntityAvatarNuttyAcresMrPatch_CheckHurtingContacts(Entity* entity); // 0x8240C9C0, what hurt him
 // Moves what callouts started for the entity to the position and angles.
-void EntityAvatarNuttyAcresMrPatch_util(Entity* entity, CalloutEffects* effects, const Vec4* position,
+void CalloutEffects_PlaceByAngles(Entity* entity, CalloutEffects* effects, const Vec4* position,
                                         const float* angles); // 0x823A7EC8

@@ -7,7 +7,7 @@
 
 struct ActorState;
 struct Entity;
-struct EntityAC8;
+struct ActorBody;
 struct WorldPad;
 
 // A point of a climb pole, 48 bytes.
@@ -21,7 +21,7 @@ struct ClimbPolePoint
 };
 static_assert(sizeof(ClimbPolePoint) == 0x30);
 
-// What EntityAC8::climbPole points to, 80 bytes on the Xbox.
+// What ActorBody::climbPole points to, 80 bytes on the Xbox.
 struct ClimbPole
 {
     Vec4 bounds;            // 0x00, the box round it

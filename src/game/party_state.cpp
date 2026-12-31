@@ -62,14 +62,14 @@ bool IsLocalHost(const MultiplayerSession* party)
 
 bool TimedOut(const MultiplayerSession* party, int32_t kind)
 {
-    return SharedVf0_util_helper_8268C118(party, SharedVf0_util_helper_826A2C50(kind));
+    return MultiplayerSession_HasBeenInStateFor(party, PartyTimeout_GetSeconds(kind));
 }
 
 // Inlined twice: a Live party makes the service probe, letting the reference go at once.
 void ProbeService(const MultiplayerSession* party)
 {
     if (party->mode == kModeLive)
-        QosProbeManager_FindOrCreateServiceProbe(SharedVf0_util_82252B38());
+        QosProbeManager_FindOrCreateServiceProbe(QosProbeManager_GetInstance());
 }
 } // namespace
 
@@ -104,7 +104,7 @@ LocalNetMachine::~LocalNetMachine()
     if (state == kMachineActive)
     {
         --party->localActiveCount;
-        NetMachine::vf8();
+        NetMachine::Deactivate();
     }
     delete hostMigration;
     hostMigration = nullptr;
@@ -112,23 +112,23 @@ LocalNetMachine::~LocalNetMachine()
 }
 
 // 0x8268EAD0
-void LocalNetMachine::vf7()
+void LocalNetMachine::BecomeActive()
 {
     ++party->localActiveCount;
-    NetMachine::vf7();
+    NetMachine::BecomeActive();
 }
 
 // 0x8268EAE8
-void LocalNetMachine::vf8()
+void LocalNetMachine::Deactivate()
 {
     --party->localActiveCount;
-    NetMachine::vf8();
+    NetMachine::Deactivate();
 }
 
 // 0x8268EB00
-bool LocalNetMachine::vf9(NetMachine* other)
+bool LocalNetMachine::CanReach(NetMachine* other)
 {
-    return other == this || other->vf2()->isReachable;
+    return other == this || other->AsRemote()->isReachable;
 }
 
 // 0x826872E8
@@ -136,13 +136,13 @@ bool LocalNetMachine::vf9(NetMachine* other)
 JoinMsg_c::~JoinMsg_c() = default;
 
 // 0x826B6860
-int32_t JoinMsg_c::vf1()
+int32_t JoinMsg_c::GetType()
 {
     return kJoinMsgType;
 }
 
 // 0x826B6C00
-void JoinMsg_c::vf20(BitStream* stream)
+void JoinMsg_c::WriteFields(BitStream* stream)
 {
     BitStream_WriteBits(stream, protocolVersion, 16);
     BitStream_WriteBytes(stream, &joinNumber, sizeof(joinNumber));
@@ -174,7 +174,7 @@ void JoinMsg_c::vf20(BitStream* stream)
 }
 
 // 0x826B6868. One of another protocol version empties the stream.
-void JoinMsg_c::vf21(BitStream* stream)
+void JoinMsg_c::ReadFields(BitStream* stream)
 {
     protocolVersion = BitStream_ReadBitsOrZero(stream, 16);
     if (protocolVersion != g_currentNetworkSettings->protocolVersion)
@@ -203,7 +203,7 @@ void JoinMsg_c::vf21(BitStream* stream)
 }
 
 // 0x826B6E00
-std::string JoinMsg_c::vf24(int32_t)
+std::string JoinMsg_c::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     text << "JoinMsg_c - join number {" << joinNumber << "}, joiner's net inst id {" << static_cast<unsigned long>(joinerParty)
@@ -215,21 +215,21 @@ std::string JoinMsg_c::vf24(int32_t)
 }
 
 // 0x826B67E8
-bool JoinMsg_c::vf27()
+bool JoinMsg_c::HandleForParty()
 {
-    if (MultiplayerSession* const party = Common_util_826885D0(hostParty))
-        JoinMsg_c_vf27_helper(party, peer, localPlayers, totalPlayers, heldSlotId, joinNumber, constantFlags, variableFlags, &joinerName, isForced);
+    if (MultiplayerSession* const party = MultiplayerSession_GetByIndex(hostParty))
+        MultiplayerSession_AnswerJoin(party, peer, localPlayers, totalPlayers, heldSlotId, joinNumber, constantFlags, variableFlags, &joinerName, isForced);
     return true;
 }
 
 // 0x826885D0
-MultiplayerSession* Common_util_826885D0(uint32_t index)
+MultiplayerSession* MultiplayerSession_GetByIndex(uint32_t index)
 {
     return g_parties.at(index);
 }
 
 // 0x826883D0. The Xbox throws on an empty deque here too.
-uint32_t JoinMsg_util_826883D0(MultiplayerSession* party)
+uint32_t MultiplayerSession_TakeFreePeerSlot(MultiplayerSession* party)
 {
     std::deque<uint32_t>& slots = party->freePeerSlots;
     if (slots.empty())
@@ -240,30 +240,30 @@ uint32_t JoinMsg_util_826883D0(MultiplayerSession* party)
 }
 
 // 0x8268D558
-std::string JoinReplyMsg_util_8268D558()
+std::string NetMachine_GetLocalName()
 {
     static const std::string name;
     return name;
 }
 
 // 0x8268BCE0
-bool UsesStr_unknown(MultiplayerSession* party, bool host)
+bool MultiplayerSession_EnterSession(MultiplayerSession* party, bool host)
 {
     if (host)
     {
-        const int32_t peer = JoinReplyMsg_util();
+        const int32_t peer = Network_AddLoopbackPeer();
         const auto key = static_cast<uint32_t>(party->nextMachineKey);
         if (static_cast<uint32_t>(++party->nextMachineKey) > kMaxMachineKey)
             party->nextMachineKey = 1;
-        if (Common_util_8268C3F0(party, key))
+        if (MultiplayerSession_FindMachineByKey(party, key))
             return false;
-        const uint32_t slot = JoinMsg_util_826883D0(party);
-        if (Common_util_8268C498(party, slot))
+        const uint32_t slot = MultiplayerSession_TakeFreePeerSlot(party);
+        if (MultiplayerSession_FindMachineBySlot(party, slot))
             return false;
-        new LocalNetMachine(party, peer, slot, static_cast<int32_t>(key), party->localPlayers, JoinReplyMsg_util_8268D558());
+        new LocalNetMachine(party, peer, slot, static_cast<int32_t>(key), party->localPlayers, NetMachine_GetLocalName());
         party->localMachine->isHost = 1;
-        party->localMachine->vf7();
-        Common_util_8268C098(party, kStateGlobalObj);
+        party->localMachine->BecomeActive();
+        MultiplayerSession_SetState(party, kStateGlobalObj);
         party->localPlayers = 0;
         party->totalPlayers = 0;
         return true;
@@ -287,27 +287,27 @@ bool UsesStr_unknown(MultiplayerSession* party, bool host)
     message->joinNumber = joinNumber;
     message->joinerParty = static_cast<uint32_t>(party->partyId);
     message->hostParty = static_cast<uint32_t>(party->partyId);
-    message->joinerName = JoinReplyMsg_util_8268D558();
+    message->joinerName = NetMachine_GetLocalName();
     message->constantFlags = party->session->constantFlags;
     message->variableFlags = party->session->variableFlags;
     message->isForced = party->isJoinForced;
     party->heldSlotId = 0;
-    Common_util_823DF0A0(message, kJoinResendMilliseconds);
-    Common_util_8269B890(party, message, Common_util_8268C608(link));
-    Common_util_8268C098(party, kStateToOwner);
+    NetMessage_SetResendInterval(message, kJoinResendMilliseconds);
+    MultiplayerSession_SendMessage(party, message, NetMachine_GetPeer(link));
+    MultiplayerSession_SetState(party, kStateToOwner);
     party->totalPlayers = 0;
     party->joinNumber = joinNumber;
     return true;
 }
 
 // 0x8268C118
-bool SharedVf0_util_helper_8268C118(const MultiplayerSession* party, float seconds)
+bool MultiplayerSession_HasBeenInStateFor(const MultiplayerSession* party, float seconds)
 {
     return party->stateTime + seconds < SystemClock_GetInstance()->GetSeconds();
 }
 
 // 0x826929F8
-void SharedVf0_util_helper_826929F8(MultiplayerSession* party)
+void MultiplayerSession_ResetClockAndArbitration(MultiplayerSession* party)
 {
     delete party->arbitration;
     party->arbitration = nullptr;
@@ -322,7 +322,7 @@ void SharedVf0_util_helper_826929F8(MultiplayerSession* party)
 }
 
 // 0x821D02A8. In state 6 the Xbox reads the host of a party that isn't host without checking there is one.
-void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
+void MultiplayerSession_StepState(MultiplayerSession* party)
 {
     switch (party->state)
     {
@@ -331,21 +331,21 @@ void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
         {
         case kSessionNone:
             party->leaveReason = kLeaveNoSession;
-            Common_util_8268C098(party, kStateDeleting);
-            SharedVf0_util_helper_826929F8(party);
-            Common_util_8268C098(party, kStateNone);
+            MultiplayerSession_SetState(party, kStateDeleting);
+            MultiplayerSession_ResetClockAndArbitration(party);
+            MultiplayerSession_SetState(party, kStateNone);
             return;
         case kSessionHosting:
-            if (!UsesStr_unknown(party, true))
+            if (!MultiplayerSession_EnterSession(party, true))
             {
-                SharedVf0_shared_82691AB0(party, kLeaveHostFailed);
+                MultiplayerSession_DropWithoutNotice(party, kLeaveHostFailed);
                 return;
             }
             break;
         case kSessionJoined:
-            if (!UsesStr_unknown(party, false))
+            if (!MultiplayerSession_EnterSession(party, false))
             {
-                SharedVf0_shared_82691AB0(party, kLeaveJoinFailed);
+                MultiplayerSession_DropWithoutNotice(party, kLeaveJoinFailed);
                 return;
             }
             break;
@@ -357,9 +357,9 @@ void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
 
     case kStateToOwner:
         if (party->isLeaveWanted)
-            SharedVf0_shared_82691AB0(party, party->wantedLeaveReason);
+            MultiplayerSession_DropWithoutNotice(party, party->wantedLeaveReason);
         else if (TimedOut(party, kTimeoutJoinNoReply))
-            SharedVf0_shared_82691AB0(party, kLeaveJoinNoReply);
+            MultiplayerSession_DropWithoutNotice(party, kLeaveJoinNoReply);
         return;
 
     case kStateToOthers:
@@ -377,38 +377,38 @@ void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
                 party->mustReportLinks = 0;
                 auto* const message = new SyncMachinesMsg_c;
                 message->syncType = kConnectionOk;
-                Common_util_823DF0A0(message, -1);
-                Common_util_8269B890(party, message, Common_util_8268C608(Common_util_8268C6B8(party)));
+                NetMessage_SetResendInterval(message, -1);
+                MultiplayerSession_SendMessage(party, message, NetMachine_GetPeer(MultiplayerSession_FindHost(party)));
             }
         }
         if (party->isLeaveWanted)
-            SharedVf0_shared_82691AB0(party, party->wantedLeaveReason);
+            MultiplayerSession_DropWithoutNotice(party, party->wantedLeaveReason);
         else if (TimedOut(party, kTimeoutJoinOthers))
-            SharedVf0_shared_82691AB0(party, kLeaveJoinOthers);
+            MultiplayerSession_DropWithoutNotice(party, kLeaveJoinOthers);
         return;
 
     case kStateGlobalObj:
         if (IsLocalHost(party))
         {
-            Common_util_8268C098(party, kStateConnected);
+            MultiplayerSession_SetState(party, kStateConnected);
             ProbeService(party);
-            party->vf19();
-            Common_util_8267BB18(party->globalObject);
+            party->MakeGlobalObject();
+            NetObj_SendCreateToAll(party->globalObject);
         }
         else if (party->globalObject)
         {
-            Common_util_8268C098(party, kStateConnected);
+            MultiplayerSession_SetState(party, kStateConnected);
             ProbeService(party);
         }
         else if (TimedOut(party, kTimeoutGlobalObj))
         {
-            SharedVf0_shared_82691AB0(party, kLeaveGlobalObj);
+            MultiplayerSession_DropWithoutNotice(party, kLeaveGlobalObj);
         }
         return;
 
     case kStateConnected:
         if (party->isLeaveWanted == 1)
-            SharedVf0_util_82691E00(party, party->wantedLeaveReason);
+            MultiplayerSession_LeaveNow(party, party->wantedLeaveReason);
         return;
 
     case kStateRemoving:
@@ -423,10 +423,10 @@ void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
         }
         else if (!done)
         {
-            NetMachine* const owner = Common_util_8268C6B8(party);
-            done = owner->isLeaveAcked || Common_util_8268C608(owner) == -1 ||
-                   NetDll_XNetGetConnectStatus_thunk(
-                       Network_FindPeer(static_cast<uint32_t>(Common_util_8268C608(owner)))->socketAddress.address) ==
+            NetMachine* const owner = MultiplayerSession_FindHost(party);
+            done = owner->isLeaveAcked || NetMachine_GetPeer(owner) == -1 ||
+                   XNetGetConnectStatus(
+                       Network_FindPeer(static_cast<uint32_t>(NetMachine_GetPeer(owner)))->socketAddress.address) ==
                        kConnectLost;
         }
         if (!done)
@@ -441,16 +441,16 @@ void SharedVf0_util_helper_821D02A8(MultiplayerSession* party)
         party->knownKeys.clear();
         party->keysToActivate.clear();
         party->deletedObjects.clear();
-        party->session->vf8();
-        Common_util_8268C098(party, kStateDeleting);
+        party->session->RequestDelete();
+        MultiplayerSession_SetState(party, kStateDeleting);
         return;
     }
 
     case kStateDeleting:
         if (party->session->state == kSessionNone)
         {
-            SharedVf0_util_helper_826929F8(party);
-            Common_util_8268C098(party, kStateNone);
+            MultiplayerSession_ResetClockAndArbitration(party);
+            MultiplayerSession_SetState(party, kStateNone);
         }
         return;
 

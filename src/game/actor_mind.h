@@ -8,9 +8,9 @@
 #include "game/worlds.h"
 
 struct Entity;
-struct EntityAC8;
-struct Entity_9B0;
-struct Entity_AC4;
+struct ActorBody;
+struct Navigation;
+struct ActorMind;
 struct EntityAnimEntry;
 struct TargetBox;
 struct WorldActorGroups;
@@ -22,7 +22,7 @@ struct WorldPad;
 // plus 1.
 constexpr int32_t kActorGoalNames = 92;
 extern const char* const kActorGoalNameTable[kActorGoalNames];
-// The actorBodyFlagId_ names; flag i + 1 is a bit of EntityAC8_118, flag 0 being the Null name's.
+// The actorBodyFlagId_ names; flag i + 1 is a bit of ActorBodyFlags, flag 0 being the Null name's.
 constexpr int32_t kActorBodyFlagNames = 102;
 extern const char* const kActorBodyFlagNameTable[kActorBodyFlagNames];
 constexpr int32_t kActorGoalFlagNames = 5;
@@ -167,12 +167,12 @@ static_assert(sizeof(ActorMindAction) == 0x44);
 struct ActorMindClass : ObjectClass
 {
     // 0x14, its step
-    void (*step)(Object* mind, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad);     // 0x14
-    void (*lateStep)(Object* mind, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad); // 0x18
+    void (*step)(Object* mind, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad);     // 0x14
+    void (*lateStep)(Object* mind, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad); // 0x18
     // 0x1C, a goal's step, then its start and its end
-    int32_t (*stepGoal)(Object* mind, ActorGoal* goal, EntityAC8* body, Entity* entity, WorldPad* pad, // 0x1C
+    int32_t (*stepGoal)(Object* mind, ActorGoal* goal, ActorBody* body, Entity* entity, WorldPad* pad, // 0x1C
                      GameWorld* world);
-    int32_t (*startGoal)(Object* mind, ActorGoal* goal, EntityAC8* body, Entity* entity, GameWorld* world); // 0x20
+    int32_t (*startGoal)(Object* mind, ActorGoal* goal, ActorBody* body, Entity* entity, GameWorld* world); // 0x20
     void (*endGoal)(Object* mind, ActorGoal* goal);                                                         // 0x24
 };
 
@@ -199,51 +199,51 @@ struct ActorSyncList
     WorldLink entries; // 0x08, its next is the first ActorSyncEntry
     int32_t key;       // 0x10, the key
 };
-ActorSyncEntry* actorMind_util_82383E20(WorldLink* head, int32_t key, Entity* entity); // 0x82383E20, null on failure
-void actorMind_util_82383F40(ActorSyncEntry* entry); // 0x82383F40, takes it out; the last one takes its list along
+ActorSyncEntry* ActorSync_Register(WorldLink* head, int32_t key, Entity* entity); // 0x82383E20, null on failure
+void ActorSync_Unregister(ActorSyncEntry* entry); // 0x82383F40, takes it out; the last one takes its list along
 
 void actorMind_GetSize(ObjectSizes* sizes);                            // 0x8227DEA8
 int32_t actorMind_Init(Object* object, const ObjCreateParams* params); // 0x8227E120
 void actorMind_Destroy(Object* object);                                // 0x8227E1E8
 void actorMind_HandleMessage(Object* object, void* message);           // 0x821C4430
-void actorMind_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world,
+void actorMind_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world,
                      WorldPad* pad); // 0x8222B5B8
-int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity, WorldPad* pad,
+int32_t actorMind_StepGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity, WorldPad* pad,
                         GameWorld* world); // 0x821E5D88
-int32_t actorMind_Slot8(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity,
+int32_t actorMind_StartGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity,
                         GameWorld* world); // 0x822764D0
-void actorMind_Slot9(Object* object, ActorGoal* goal); // 0x8227E3A8
+void actorMind_EndGoal(Object* object, ActorGoal* goal); // 0x8227E3A8
 const ObjectClass* ActorMind_GetClass();               // 0x8227DEC0
 
 // Runs the mind's goals for the frame, at most 100 of them.
-void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, WorldPad* pad,
+void actorMind_RunGoals(ActorMind* mind, ActorBody* body, Entity* entity, WorldPad* pad,
                             GameWorld* world, float time);         // 0x8222B620
-void actorMind_util(Entity_AC4* mind, ActorGoal* goal);            // 0x8227DFF8, ends a goal and frees it
-void Common_util_8227E078(Entity_AC4* mind, const AssetId* asset); // 0x8227E078, drops the asset's goals, all for null
+void actorMind_RemoveGoal(ActorMind* mind, ActorGoal* goal);            // 0x8227DFF8, ends a goal and frees it
+void actorMind_ClearGoals(ActorMind* mind, const AssetId* asset); // 0x8227E078, drops the asset's goals, all for null
 // Moves the mind's reference to the target; losing it for null tells its entity, with wasHidden.
-void Common_util_8227E238(Entity_AC4* mind, TargetBox* target, int32_t wasHidden); // 0x8227E238
-ActorGoal* Common_util_8225B318(Entity_AC4* mind, int32_t type);         // 0x8225B318, a cleared one, last in the queue
-ActorGoal* entityStrategyFatOaf_Slot7_helper(Entity_AC4* mind, int32_t type); // 0x8227DF60, one ahead of the others
-int32_t Common_util_8225B268(Entity_AC4* mind, const AssetId* asset);    // 0x8225B268, queues an asset's goals
-int32_t actorMind_util_8227E720(Entity_AC4* mind, const AssetId* asset); // 0x8227E720, puts them ahead of the others
-const AssetId* Common_util_821B2CA8(const Entity_AC4* mind, const char* name); // 0x821B2CA8, a named action's asset
-const ActorMindAction* Common_shared_8227E840(int32_t count, const ActorMindAction* actions,
+void actorMind_SetTarget(ActorMind* mind, TargetBox* target, int32_t wasHidden); // 0x8227E238
+ActorGoal* actorMind_AppendGoal(ActorMind* mind, int32_t type);         // 0x8225B318, a cleared one, last in the queue
+ActorGoal* actorMind_PrependGoal(ActorMind* mind, int32_t type); // 0x8227DF60, one ahead of the others
+int32_t actorMind_AppendGoalsFromAsset(ActorMind* mind, const AssetId* asset);    // 0x8225B268, queues an asset's goals
+int32_t actorMind_PrependGoalsFromAsset(ActorMind* mind, const AssetId* asset); // 0x8227E720, puts them ahead of the others
+const AssetId* actorMind_FindActionGoals(const ActorMind* mind, const char* name); // 0x821B2CA8, a named action's asset
+const ActorMindAction* ActorMindAction_Find(int32_t count, const ActorMindAction* actions,
                                               const char* name); // 0x8227E840
-const ActorMindAction* Common_util_helper_8227E8C0(int32_t count, const ActorMindAction* actions, const char* name,
+const ActorMindAction* ActorMindAction_FindRandomVariant(int32_t count, const ActorMindAction* actions, const char* name,
                                                    const char* mark); // 0x8227E8C0, a numbered one picked at random
 
 // Turns the actor toward the point through its pad: Done once it faces within the threshold, else Running.
-int32_t actorMind_util_8227DC40(Entity* entity, WorldPad* pad, const Vec4* point, float threshold); // 0x8227DC40
-// Whether the body may change its state now, by flags: 1 not into a stand, 2 not in a timed loop, 8 only when it's
+int32_t actorMind_TurnToFacePoint(Entity* entity, WorldPad* pad, const Vec4* point, float threshold); // 0x8227DC40
+// Whether the body may change its state now, by flags: 1 not into a stand, 2 even in a timed loop, 8 only when it's
 // asked to, 0x10 even as it comes into a stand.
-bool actorMind_util_8227DDC8(const Entity* entity, EntityAC8* body, uint32_t flags, bool forced); // 0x8227DDC8
-void actorMind_Slot9_helper(Entity_AC4* mind, const uint32_t* params); // 0x8227E538, ends flying in a group
-void actorMind_Slot9_helper_823976B0(Entity_9B0* navigation);          // 0x823976B0, lets go of its path
-void actorMind_util_82397620(Entity_9B0* navigation);                  // 0x82397620, takes its items off the job
-void entityMindHuman_util_8236EB78(NavigationHolder* holder);          // 0x8236EB78, destroys the path it's on
+bool actorBody_CanSafelyChangeState(const Entity* entity, ActorBody* body, uint32_t flags, bool forced); // 0x8227DDC8
+void actorMind_LeaveFlock(ActorMind* mind, const uint32_t* params); // 0x8227E538, ends flying in a group
+void Navigation_ReleaseWhenFree(Navigation* navigation);          // 0x823976B0, lets go of its path
+void Navigation_CancelQueries(Navigation* navigation);                  // 0x82397620, takes its items off the job
+void NavigationHolder_DestroyPath(NavigationHolder* holder);          // 0x8236EB78, destroys the path it's on
 // Takes the entity out of its group; an emptied group goes too, and a leader hands over to the first left.
-void entityMindHuman_util_825115D0(WorldActorGroups* groups, Entity* entity,
+void WorldActorGroups_LeaveGroup(WorldActorGroups* groups, Entity* entity,
                                    WorldActorGroup* group);            // 0x825115D0
 float avatar_YawDeltaToPoint(Entity* entity, const Vec4* point);       // 0x822BA878
-void Common_util_822276F0(Entity* entity, const float* angles);        // 0x822276F0, sets wantedRotation from them
-void Common_util_822BA900(Entity* entity, float scale, int32_t later); // 0x822BA900, later leaves its transform stale
+void Entity_SetWantedAngles(Entity* entity, const float* angles);        // 0x822276F0, sets wantedRotation from them
+void Entity_SetScale(Entity* entity, float scale, int32_t later); // 0x822BA900, later leaves its transform stale

@@ -10,7 +10,7 @@
 #include "game/worlds.h"
 
 // Type 2, the props: avatars that take damage, stick to attach points and break into others. The classes deriving
-// from it keep their fields after its Entity_AC0Props (game/entity.h).
+// from it keep their fields after its EntityAvatarPropsState (game/entity.h).
 
 struct WorldMessagePropDestroyed : WorldMessage // objMsgId_Scene_PropDestroyed, 16 bytes on the Xbox
 {
@@ -26,8 +26,8 @@ struct WorldMessageAttachPointTags : WorldMessage // objMsgId_Banjo_Avatar_GetAt
 
 struct PropsParams : AvatarParams
 {
-    uint8_t unk1C0;        // 0x1C0, set, its noCarryCount is raised
-    uint8_t unk1C1;        // 0x1C1, set, its 0x1B7 is
+    uint8_t preventsCarrying;        // 0x1C0, set, its noCarryCount is raised
+    uint8_t liesDownInContainer;        // 0x1C1, set, its 0x1B7 is
     uint8_t canBeSuckedUp; // 0x1C2, set, it can be sucked up
     uint8_t unk1C3[4];
     uint8_t hasTargetBox;         // 0x1C7, set, it has a grid box
@@ -78,22 +78,22 @@ void props_InitClass(AvatarClass* objectClass);                    // 0x8236F5B8
 void props_GetSize(ObjectSizes* sizes);                            // 0x8236F558
 int32_t props_Init(Object* object, const ObjCreateParams* params); // 0x8236FC30
 void props_HandleMessage(Object* object, void* message);           // 0x8236FF30
-MultiplayerObject* props_Slot4(struct MultiplayerSession* party);  // 0x8236F638
-void props_Slot5(Entity* entity, GameWorld* world);                // 0x82237038
-void props_Slot6(Entity* entity, GameWorld* world);                // 0x821DD660
+MultiplayerObject* props_CreateNetObject(struct MultiplayerSession* party);  // 0x8236F638
+void props_Step(Entity* entity, GameWorld* world);                // 0x82237038
+void props_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x821DD660
 
 // Makes the attach point of one that has a tag for it, and holds it where it is when it starts attached.
-void props_HandleMessage_helper(Entity* entity); // 0x8236F6B0
-void props_HandleMessage_helper_8236F8D8(Entity* entity, uint32_t point); // 0x8236F8D8, attaches it to the point
-void props_shared(Entity* entity, GameWorld* world);                      // 0x8236FEB8, makes its grid box
-void Common_util_823703C0(Entity* entity);        // 0x823703C0, slows its body, by more in water
-int32_t Common_util_helper_82370550(Entity* entity); // 0x82370550, whether it's in water
-void Common_util_821DD6A0(Entity* entity); // 0x821DD6A0, frees its body once destroyed, or puts it on its point
+void props_SetupAttachment(Entity* entity); // 0x8236F6B0
+void props_AttachToPoint(Entity* entity, uint32_t point); // 0x8236F8D8, attaches it to the point
+void props_CreateTargetBox(Entity* entity, GameWorld* world);                      // 0x8236FEB8, makes its grid box
+void props_ApplyDrag(Entity* entity);        // 0x823703C0, slows its body, by more in water
+int32_t props_IsInWater(Entity* entity); // 0x82370550, whether it's in water
+void props_UpdateBody(Entity* entity); // 0x821DD6A0, frees its body once destroyed, or puts it on its point
 // Holds its body still once it's attached and frees it once it's not; whether either happened.
-bool Common_util_helper(Entity* entity); // 0x821BD428
+bool props_UpdateAttachedMotion(Entity* entity); // 0x821BD428
 
 // The damage its new contacts do, one for each that touched it over the threshold; hardest gets their most impulse.
-float EntityPropsCPUChip_util(Entity* entity, int32_t column, float threshold, float* hardest); // 0x822430F8
-void UsesStr_dialog_componentsincrate(Entity* entity); // 0x82242C20, its damage, and what it leaves once destroyed
-void UsesStr_dialog_componentsincrate_helper(Entity* entity, int32_t attached); // 0x8236F7D8
-void UsesStr_dialog_componentsincrate_helper_8236F9D8(Entity* entity); // 0x8236F9D8, leaves one of its objects
+float Entity_SumContactDamage(Entity* entity, int32_t column, float threshold, float* hardest); // 0x822430F8
+void props_UpdateDamage(Entity* entity); // 0x82242C20, its damage, and what it leaves once destroyed
+void props_SetAttached(Entity* entity, int32_t attached); // 0x8236F7D8
+void props_LeaveObject(Entity* entity); // 0x8236F9D8, leaves one of its objects

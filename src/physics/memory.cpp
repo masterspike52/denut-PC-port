@@ -33,14 +33,14 @@ public:
     virtual ~ThreadMemory() = default;
     void vf0() override {}
     void vf1() override {}
-    void vf2(void* stack, int32_t size) override
+    void SetStackArea(void* stack, int32_t size) override
     {
         m_base = static_cast<uint8_t*>(stack);
         m_top = m_base;
         m_end = m_base + size;
     }
-    void vf3() override {}
-    void vf4(int32_t flags) override
+    void ReleaseCachedMemory() override {}
+    void Destroy(int32_t flags) override
     {
         if (flags & 1)
             delete this;
@@ -77,7 +77,7 @@ public:
     void vf0() override {}
     void vf1() override {}
     void vf2() override {}
-    int32_t vf3(int32_t, uint32_t id, const char* message, const char*, int32_t) override
+    int32_t Message(int32_t, uint32_t id, const char* message, const char*, int32_t) override
     {
         bool report;
         {
@@ -88,7 +88,7 @@ public:
             m_report(message, m_object);
         return 0;
     }
-    void vf4(uint32_t id, bool enabled) override
+    void SetEnabled(uint32_t id, bool enabled) override
     {
         const std::lock_guard<std::mutex> lock(m_mutex);
         if (enabled)
@@ -205,7 +205,7 @@ void HavokMemory_Delete(HavokMemory* memory)
 }
 
 // The Xbox hands its pools' free pages back; here there are none.
-void HavokMemory_Vf11To13(HavokMemory*) {}
+void HavokMemory_FreeUnusedPages(HavokMemory*) {}
 
 HavokThreadMemory* hkThreadMemory_New(HavokMemory* memory, int32_t)
 {

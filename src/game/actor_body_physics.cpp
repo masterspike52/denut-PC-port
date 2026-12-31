@@ -46,20 +46,20 @@ constexpr uint8_t kPlayerEntity = 2;    // an entityKind
 constexpr uint32_t kPropertyCharacter = 0x2011;
 constexpr uint32_t kPropertyPlayerCharacter = 0x200C;
 constexpr uint32_t kPropertyOtherCharacter = 0x200D;
-constexpr uint32_t kProperty201D = 0x201D;
+constexpr uint32_t kWarpsProperty = 0x201D;
 constexpr float kTriggerRest = 0.1254902f; // where trigger starts to count
 
-// EntityAC8_6F8::flags.
+// ActorCapsule::flags.
 constexpr uint32_t kPhysicsAssetShape = 0x1; // shape is its model's, not its own
-constexpr uint32_t kPhysicsFlag2 = 0x2;
+constexpr uint32_t kPhysicsStuckTest = 0x2;
 constexpr uint32_t kPhysicsFindGround = 0x4; // looks for the ground each step, into ground
 constexpr uint32_t kPhysicsNoCollision = 0x8;
 constexpr uint32_t kPhysicsKeepInverse = 0x20;
 constexpr uint32_t kPhysicsPlayer = 0x60;
 constexpr uint32_t kPhysicsClimbSteps = 0x80;
-constexpr uint32_t kPhysicsLayer6 = 0x400;
+constexpr uint32_t kPhysicsUsesLayerSix = 0x400;
 
-// EntityAC8_6F8_180::flags.
+// ActorWrenchCarry::flags.
 constexpr uint32_t kCarryTowards = 0x1; // goes to targetPosition
 constexpr uint32_t kCarryTurn = 0x2;    // turns to heldRotation or targetRotation
 constexpr uint32_t kCarryTurned = 0x4;  // did, the step before
@@ -99,7 +99,7 @@ Vec4 YawRotation(float angle)
 Vec4 BodyRotation(void* body)
 {
     Matrix44 transform;
-    Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+    hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
     Vec4 rotation;
     hkQuaternion_setFromRotation(&rotation, &transform);
     return rotation;
@@ -121,7 +121,7 @@ void ClearHit(CastHit* hit)
 // A world query skipping one thing, let go of as the callers do.
 struct Query
 {
-    Query(GameWorld* world, void* skip) : entry(Common_util_8223A330(world->queries))
+    Query(GameWorld* world, void* skip) : entry(WorldQueries_ClaimQuery(world->queries))
     {
         *static_cast<void**>(InlineArray_Push(&entry->ignored)) = skip;
     }
@@ -155,9 +155,9 @@ void AddAction(WorldPhysics* block, void* action)
 }
 
 // Tells what's held, or no longer held, that the wrench has it.
-void SetListenerHeld(const EntityAC8_6F8_180* carry, bool held)
+void SetListenerHeld(const ActorWrenchCarry* carry, bool held)
 {
-    CollisionInfoListener* const listener = avatar_util_82226410(carry->heldEntity, carry->heldBody)->listener;
+    CollisionInfoListener* const listener = Entity_GetBodyCollisionInfo(carry->heldEntity, carry->heldBody)->listener;
     if (!listener)
         return;
     listener->scalesMass = held;
@@ -170,7 +170,7 @@ class StepCollector final : public HavokCdPointCollector
 {
 public:
     // 0x82342268
-    void vf1(const HavokCdPoint* point) override
+    void AddCdPoint(const HavokCdPoint* point) override
     {
         const HavokCdBody* body = point->hitBody;
         while (const HavokCdBody* const parent = HavokCdBody_Parent(body))
@@ -197,19 +197,19 @@ float CountDown(float time, float step)
 }
 
 // Asks what's held to flip upright, and keeps it from turning for a second once it has.
-void SendFlip(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
+void SendFlip(ActorCapsule* physics, ActorWrenchCarry* carry)
 {
     Entity* const holder = physics->body->entity;
     WorldMessageFlip message{};
     WorldMessage_Init(&message, kObjMsgAvatarFlip);
     message.body = carry->heldBody;
     message.flipper = holder;
-    message.unk08 = 1;
-    message.unk10 = carry->unk3D == 0;
+    message.isForced = 1;
+    message.ignoresUpVector = carry->flipsUpright == 0;
     float yaw;
     if (const PlayerCamera* const camera = holder->camera)
     {
-        yaw = Common_util_82233DE8(camera);
+        yaw = PlayerCamera_GetYaw(camera);
         message.flipperPosition = camera->camera.position;
     }
     else
@@ -218,12 +218,12 @@ void SendFlip(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
         if (!Vector3_ToYaw(&yaw, Sub(HavokEntity_CenterOfMass(carry->heldBody), physics->entity->position)))
         {
             float angles[3];
-            Common_util_82217FD0(physics->entity, angles);
+            Entity_GetWorldAngles(physics->entity, angles);
             yaw = angles[1];
         }
     }
     message.rotation = YawRotation(yaw);
-    message.unk0C = carry->unk3D;
+    message.flipsUpright = carry->flipsUpright;
     Send(carry->heldEntity, &message);
     if (message.wasFlipped)
     {
@@ -235,7 +235,7 @@ void SendFlip(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
 }
 
 // Moves the spring's goal, bobbing, and sets its strength.
-void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
+void StepSpring(ActorCapsule* physics, ActorWrenchCarry* carry)
 {
     Entity* const entity = physics->entity;
     if (Flag(physics->body, kActorBodyFlagIsWalking))
@@ -252,10 +252,10 @@ void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
         const float far = Math_Remap(distance, 1.0f, 10.0f, 0.0f, 1.0f);
         lift *= far;
         if (distance > 1.0f)
-            arc = Math_Sin_8221C130(far * kPi) * 2.5f;
+            arc = Math_PolynomialSin(far * kPi) * 2.5f;
     }
     float height = carry->holdHeight * lift;
-    Vec4 goal = EntityBodyHuman_util_82343A30(carry, physics->body->entity, held, height, carry->holdDistance);
+    Vec4 goal = EntityBodyHuman_GetHoldPosition(carry, physics->body->entity, held, height, carry->holdDistance);
     Vec4 rotation = carry->heldRotation;
     if (towards)
     {
@@ -277,13 +277,13 @@ void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
     if (!(carry->flags & kCarryTurn) && carry->turnDelay == 0.0f)
     {
         const Vec4 current = BodyRotation(held);
-        EntityBodyHuman_util_823678E8(&rotation, &current);
+        Quat_FindNearestUpright(&rotation, &current);
         carry->flags |= kCarryTurn;
     }
     if (!(carry->flags & kCarryRest))
     {
         ClearHit(&carry->ground);
-        EntityBodyHuman_shared_helper(physics, carry, &goal);
+        EntityBodyHuman_FindGroundUnderHeld(physics, carry, &goal);
         if (carry->ground.isHit)
         {
             const float gap = HavokEntity_CenterOfMass(held).y - height - carry->ground.position.y;
@@ -294,8 +294,8 @@ void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
     carry->bobAngle += entity->frameTime * 5.2359877f;
     if (carry->bobAngle >= kTwoPi)
         carry->bobAngle -= kTwoPi;
-    goal.y += Math_Sin_8221C130(carry->bobAngle) * 0.1f;
-    EntityBodyHuman_util_82338BC8(carry->spring, &goal);
+    goal.y += Math_PolynomialSin(carry->bobAngle) * 0.1f;
+    HavokActionMouseSpring_SetTarget(carry->spring, &goal);
     carry->holdPosition = goal;
 
     const bool local = IsLocal(entity);
@@ -303,7 +303,7 @@ void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
     {
         const float weightless = Math_Remap(carry->easeTimeLeft, carry->easeTime, 0.0f, 0.0f, 1.0f);
         const Vec4 force = Scale(HavokWorld_Gravity(HavokEntity_World(held)), -(BodyMass(held) * weightless));
-        Common_util_82256130(held, entity->frameTime, &force);
+        HavokRigidBody_ApplyForce(held, entity->frameTime, &force);
     }
     float strength = Math_Remap(BodyMass(held), carry->fullStrengthMass, carry->leastStrengthMass, 60.0f, 15.0f);
     if (towards)
@@ -341,7 +341,7 @@ void StepSpring(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry)
         SendFlip(physics, carry);
 
     const Entity* const holder = physics->body->entity;
-    if (Common_util_82206CB0(holder) && carry->easeTimeLeft > 0.0f)
+    if (Entity_IsLocalHumanPlayer(holder) && carry->easeTimeLeft > 0.0f)
     {
         RumbleMotors& pad = g_rumbleMotors[holder->player->padIndex];
         pad.requestedLevels[0] = std::max(pad.requestedLevels[0], 0.2f);
@@ -364,28 +364,28 @@ float Vector3_AngleBetween(const Vec4& a, const Vec4& b)
 }
 
 // 0x8225AF30
-Vec4 HavokActionAngularDashpot_util(const Vec4& rotation)
+Vec4 Quat_GetShortestTurnAxis(const Vec4& rotation)
 {
     const Vec4 axis = Scale(rotation, 1.0f / std::sqrt(Dot3(rotation, rotation)));
     return rotation.w < 0.0f ? Scale(axis, -1.0f) : axis;
 }
 
 // 0x823422E0
-EntityAC8_6F8* EntityBodyHuman_GetClass_callback_helper_823422E0(EntityAC8* body, float height, float radius,
+ActorCapsule* EntityBodyHuman_CreateCapsule(ActorBody* body, float height, float radius,
                                                                  float step, float maxForce, float angle, float decay,
-                                                                 int32_t flag2, int32_t flag4)
+                                                                 int32_t testsStuck, int32_t findsGround)
 {
     Entity* const entity = body->entity;
-    auto* const physics = static_cast<EntityAC8_6F8*>(Mem_AllocZeroed(sizeof(EntityAC8_6F8)));
+    auto* const physics = static_cast<ActorCapsule*>(Mem_AllocZeroed(sizeof(ActorCapsule)));
     physics->body = body;
     physics->entity = entity;
     if (entity->entityKind == kPlayerEntity)
-        physics->carry = static_cast<EntityAC8_6F8_180*>(Mem_AllocZeroed(sizeof(EntityAC8_6F8_180)));
+        physics->carry = static_cast<ActorWrenchCarry*>(Mem_AllocZeroed(sizeof(ActorWrenchCarry)));
     physics->turn = Vec4{0.0f, 0.0f, 0.0f, 1.0f};
     physics->targetTurn = Vec4{0.0f, 0.0f, 0.0f, 1.0f};
-    if (flag2)
-        physics->flags |= kPhysicsFlag2;
-    if (flag4)
+    if (testsStuck)
+        physics->flags |= kPhysicsStuckTest;
+    if (findsGround)
         physics->flags |= kPhysicsFindGround;
     if (entity->entityKind == kPlayerEntity)
         physics->flags |= kPhysicsPlayer;
@@ -412,7 +412,7 @@ EntityAC8_6F8* EntityBodyHuman_GetClass_callback_helper_823422E0(EntityAC8* body
 }
 
 // 0x82342470
-void actorBody_CreateCapsuleRigidBody(GameWorld* world, EntityAC8_6F8* physics, const Vec4* position)
+void actorBody_CreateCapsuleRigidBody(GameWorld* world, ActorCapsule* physics, const Vec4* position)
 {
     Entity* const entity = physics->entity;
     if (const HavokAsset* const asset = entity->havokAsset; asset && asset->loaderKind == 1)
@@ -449,23 +449,23 @@ void actorBody_CreateCapsuleRigidBody(GameWorld* world, EntityAC8_6F8* physics, 
     info.unk60 = 0;
     info.debugColour = 0xA0FF0000;
     physics->world = world;
-    info.position = Add(Vec4{position->x, position->y, position->z, 0.0f}, EntityBodyHuman_util_82342B90(physics));
+    info.position = Add(Vec4{position->x, position->y, position->z, 0.0f}, EntityBodyHuman_GetCapsuleOffset(physics));
     const Vec4 gravity = HavokWorld_Gravity(havokWorld);
     const Vec4 up{-gravity.x, -gravity.y, -gravity.z, gravity.w};
     info.up = Scale(up, 1.0f / std::sqrt(Dot3(up, up)));
 
     void* const memory =
-        hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(EntityAC8_6F8_54), kCharacterMemoryClass);
-    physics->characterBody = new (memory) EntityAC8_6F8_54(&info);
-    physics->characterBody->memSizeAndFlags = sizeof(EntityAC8_6F8_54);
+        hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(HavokCharacterRigidBody), kCharacterMemoryClass);
+    physics->characterBody = new (memory) HavokCharacterRigidBody(&info);
+    physics->characterBody->memSizeAndFlags = sizeof(HavokCharacterRigidBody);
     void* const capsule = physics->characterBody->rigidBody;
     HavokEntity_SetUserData(capsule, entity);
     hkpWorldObject_AddProperty(capsule, kPropertyCharacter, 1);
     const Entity* const own = physics->body->entity;
-    const bool player = own->entityKind == kPlayerEntity || Common_util_82206CB0(own) || (own->actorFlags & 1);
+    const bool player = own->entityKind == kPlayerEntity || Entity_IsLocalHumanPlayer(own) || (own->actorFlags & 1);
     hkpWorldObject_AddProperty(capsule, player ? kPropertyPlayerCharacter : kPropertyOtherCharacter, 1);
-    if (Common_util_82206CB0(own))
-        hkpWorldObject_AddProperty(capsule, kProperty201D, 1);
+    if (Entity_IsLocalHumanPlayer(own))
+        hkpWorldObject_AddProperty(capsule, kWarpsProperty, 1);
     hkpWorld_AddEntity(havokWorld, capsule, 1);
     if (physics->flags & kPhysicsKeepInverse)
     {
@@ -479,9 +479,9 @@ void actorBody_CreateCapsuleRigidBody(GameWorld* world, EntityAC8_6F8* physics, 
 }
 
 // 0x823427F0
-void EntityBodyHuman_UpdateCollisionFilter(EntityAC8_6F8* physics, void* capsule)
+void EntityBodyHuman_UpdateCollisionFilter(ActorCapsule* physics, void* capsule)
 {
-    EntityAC8_6F8_54_0C* const listener = physics->characterBody->contactListener;
+    HavokCharacterRigidBodyListener* const listener = physics->characterBody->contactListener;
     listener->maxForce = physics->pushForceScale * physics->maxPushForce;
     listener->gripsLeaningContacts = (physics->flags >> 4) & 1;
     listener->gripLeanFrom = 0.5f;
@@ -499,14 +499,14 @@ void EntityBodyHuman_UpdateCollisionFilter(EntityAC8_6F8* physics, void* capsule
     else if (physics->entity->usesLayerSix)
     {
         layer = 6;
-        flag = kPhysicsLayer6;
+        flag = kPhysicsUsesLayerSix;
     }
     else
     {
         layer = 5;
         flag = 0;
     }
-    constexpr uint32_t kLayerFlags = kPhysicsNoCollision | kPhysicsLayer6;
+    constexpr uint32_t kLayerFlags = kPhysicsNoCollision | kPhysicsUsesLayerSix;
     if (flag ? (physics->flags & flag) != 0 : !(physics->flags & kLayerFlags))
         return;
     HavokEntity_SetFilterInfo(capsule, layer);
@@ -515,7 +515,7 @@ void EntityBodyHuman_UpdateCollisionFilter(EntityAC8_6F8* physics, void* capsule
 }
 
 // 0x82342948
-void EntityBodyHuman_shared_82342948(EntityAC8_6F8* physics, float deltaTime)
+void EntityBodyHuman_EaseCapsuleOffsetAndTurn(ActorCapsule* physics, float deltaTime)
 {
     const float t = std::min(deltaTime * 3.3333333f, 1.0f);
     physics->offset = Add(physics->offset, Scale(Sub(physics->targetOffset, physics->offset), t));
@@ -523,21 +523,21 @@ void EntityBodyHuman_shared_82342948(EntityAC8_6F8* physics, float deltaTime)
 }
 
 // 0x82342AC8
-int32_t EntityBodyHuman_GetClass_callback_helper_82342AC8(EntityAC8_6F8* physics, void* capsule)
+int32_t EntityBodyHuman_AddPushersPush(ActorCapsule* physics, void* capsule)
 {
-    const EntityAC8* const body = physics->body;
+    const ActorBody* const body = physics->body;
     const Entity* const entity = body->entity;
     Vec4 middle = entity->position;
     middle.y += entity->modelScale * body->height * entity->scaleY * 0.5f;
     Vec4 push;
-    const int32_t result = EntityBodyHuman_util_82232750(physics->world->level, capsule, &middle, &push, 0.0f);
+    const int32_t result = LevelPushers_GetPushAtPoint(physics->world->level, capsule, &middle, &push, 0.0f);
     if (result)
         physics->decayingPush = Add(physics->decayingPush, Scale(push, 0.05f * (entity->frameTime * kXboxFrameRate)));
     return result;
 }
 
 // 0x82342B90
-Vec4 EntityBodyHuman_util_82342B90(const EntityAC8_6F8* physics)
+Vec4 EntityBodyHuman_GetCapsuleOffset(const ActorCapsule* physics)
 {
     const Entity* const entity = physics->entity;
     const Vec4 origin{entity->rotationOrigin.x, entity->rotationOrigin.y, entity->rotationOrigin.z, 0.0f};
@@ -547,7 +547,7 @@ Vec4 EntityBodyHuman_util_82342B90(const EntityAC8_6F8* physics)
 }
 
 // 0x823A9720
-bool EntityBodyHuman_GetClass_callback_helper_823A9720(const void* world, const void* shape, const Matrix44* transform,
+bool HavokWorld_ContainsLinearCast(const void* world, const void* shape, const Matrix44* transform,
                                                        const HavokLinearCastInput* input)
 {
     const Vec4* const bounds = HavokWorld_BroadPhaseBox(world);
@@ -564,7 +564,7 @@ bool EntityBodyHuman_GetClass_callback_helper_823A9720(const void* world, const 
 }
 
 // 0x82342D28
-Vec4 EntityBodyHuman_GetClass_callback_helper_82342D28(EntityAC8_6F8* physics, int32_t* stepped, const Vec4& from,
+Vec4 EntityBodyHuman_FindStepUp(ActorCapsule* physics, int32_t* stepped, const Vec4& from,
                                                        const Vec4& to, const Vec4& rotation)
 {
     if (physics->stepHeight == 0.0f)
@@ -589,7 +589,7 @@ Vec4 EntityBodyHuman_GetClass_callback_helper_82342D28(EntityAC8_6F8* physics, i
     input.maxExtraPenetration = kCastTolerance;
     input.startTolerance = kCastTolerance;
     void* const havokWorld = HavokEntity_World(capsule);
-    if (!EntityBodyHuman_GetClass_callback_helper_823A9720(havokWorld, physics->shape, &transform, &input))
+    if (!HavokWorld_ContainsLinearCast(havokWorld, physics->shape, &transform, &input))
         return to;
 
     StepCollector collector;
@@ -614,20 +614,20 @@ Vec4 EntityBodyHuman_GetClass_callback_helper_82342D28(EntityAC8_6F8* physics, i
 }
 
 // 0x82213438
-void EntityBodyHuman_GetClass_callback_helper_82213438(EntityAC8_6F8* physics, float deltaTime, const Vec4& position,
+void EntityBodyHuman_DriveCapsuleTo(ActorCapsule* physics, float deltaTime, const Vec4& position,
                                                        const Vec4& rotation)
 {
     if (physics->carry)
-        EntityBodyHuman_shared(physics);
-    EntityAC8* const body = physics->body;
+        EntityBodyHuman_StepCarry(physics);
+    ActorBody* const body = physics->body;
     void* const capsule = physics->characterBody->rigidBody;
     EntityBodyHuman_UpdateCollisionFilter(physics, capsule);
-    EntityBodyHuman_shared_82342948(physics, deltaTime);
+    EntityBodyHuman_EaseCapsuleOffsetAndTurn(physics, deltaTime);
     const bool unpushed = body->isUnpushed || body->wasUnpushed;
     if (!unpushed)
-        EntityBodyHuman_GetClass_callback_helper_82342AC8(physics, capsule);
+        EntityBodyHuman_AddPushersPush(physics, capsule);
     const Vec4 current = BodyRotation(capsule);
-    const Vec4 at = Common_util_8234ABB0(capsule);
+    const Vec4 at = HavokRigidBody_GetCurrentPosition(capsule);
 
     if (physics->flags & kPhysicsFindGround)
     {
@@ -638,23 +638,23 @@ void EntityBodyHuman_GetClass_callback_helper_82213438(EntityAC8_6F8* physics, f
         bool hit;
         {
             const Query query(physics->world, physics->entity);
-            hit = Common_util_82241C30(query.entry, &from, &to, 4, 0, 0) == 1;
+            hit = WorldQuery_CastRay(query.entry, &from, &to, 4, 0, 0) == 1;
             if (hit)
                 physics->ground = query.First();
         }
         void* const ground = physics->ground.body;
         if (hit && body->bodyMode == 2 && ground && !Flag(body, kActorBodyFlagIsOnTheFloor) &&
-            Common_util_822397B0(body, 0.15f) && !HavokEntity_HasProperty(ground, kPropertyCharacter))
+            actorBody_IsNearFloor(body, 0.15f) && !HavokEntity_HasProperty(ground, kPropertyCharacter))
             physics->groundVelocity =
                 Add(Vec3_Cross(HavokRigidBody_AngularVelocity(ground), Sub(to, HavokEntity_CenterOfMass(ground))),
                     HavokRigidBody_LinearVelocity(ground));
     }
 
-    Vec4 target = Add(position, EntityBodyHuman_util_82342B90(physics));
+    Vec4 target = Add(position, EntityBodyHuman_GetCapsuleOffset(physics));
     if (physics->flags & kPhysicsClimbSteps)
     {
         int32_t stepped = 0;
-        target = EntityBodyHuman_GetClass_callback_helper_82342D28(physics, &stepped, at, target, rotation);
+        target = EntityBodyHuman_FindStepUp(physics, &stepped, at, target, rotation);
     }
     else
     {
@@ -675,10 +675,10 @@ void EntityBodyHuman_GetClass_callback_helper_82213438(EntityAC8_6F8* physics, f
     const float angle = Math_AcosClamped(std::fabs(turn.w)) * 2.0f;
     Vec4 angularVelocity{0.0f, 0.0f, 0.0f, 0.0f};
     if (angle >= 0.001f)
-        angularVelocity = Scale(HavokActionAngularDashpot_util(turn), angle / deltaTime);
+        angularVelocity = Scale(Quat_GetShortestTurnAxis(turn), angle / deltaTime);
     Vec4 velocity = Scale(Sub(target, at), 1.0f / deltaTime);
 
-    bool carried = Common_util_822012A8(body->entity);
+    bool carried = Entity_IsGroupReleased(body->entity);
     if ((physics->flags & kPhysicsKeepInverse) && Flag(body, kActorBodyFlagIsPushing) &&
         Flag(body, kActorBodyFlagIsOnTheFloor))
     {
@@ -705,58 +705,58 @@ void EntityBodyHuman_GetClass_callback_helper_82213438(EntityAC8_6F8* physics, f
     {
         driven = false;
         const Vec4 weight = Scale(HavokWorld_Gravity(HavokEntity_World(capsule)), BodyMass(capsule));
-        Common_util_82256130(capsule, deltaTime, &weight);
+        HavokRigidBody_ApplyForce(capsule, deltaTime, &weight);
     }
     if (driven)
     {
         velocity = Add(velocity, HavokRigidBody_LinearVelocity(capsule));
-        EntityBodyHuman_util_82223D10(physics->characterBody, &velocity, deltaTime);
+        hkpCharacterRigidBody_setLinearVelocity(physics->characterBody, &velocity, deltaTime);
         hkpRigidBody_setAngularVelocity(capsule, &angularVelocity);
     }
 }
 
 // 0x82232820
-void EntityBodyHuman_GetClass_callback_helper_82232820(EntityAC8_6F8* physics, float deltaTime, const Vec4& position,
+void EntityBodyHuman_PlaceCapsuleAt(ActorCapsule* physics, float deltaTime, const Vec4& position,
                                                        const Vec4& rotation)
 {
     if (physics->carry)
-        EntityBodyHuman_shared(physics);
+        EntityBodyHuman_StepCarry(physics);
     void* const capsule = physics->characterBody->rigidBody;
     EntityBodyHuman_UpdateCollisionFilter(physics, capsule);
-    EntityBodyHuman_shared_82342948(physics, deltaTime);
+    EntityBodyHuman_EaseCapsuleOffsetAndTurn(physics, deltaTime);
     const Vec4 turn = Quat_Multiply(rotation, physics->turn);
-    const Vec4 place = Add(position, EntityBodyHuman_util_82342B90(physics));
-    Common_util_8296B078(capsule, &place);
-    Common_util_8296B0C0(capsule, &turn);
+    const Vec4 place = Add(position, EntityBodyHuman_GetCapsuleOffset(physics));
+    hkpRigidBody_setPosition(capsule, &place);
+    hkpRigidBody_setRotation(capsule, &turn);
     const Vec4 still{0.0f, 0.0f, 0.0f, 0.0f};
-    EntityBodyHuman_util_82223D10(physics->characterBody, &still, deltaTime);
+    hkpCharacterRigidBody_setLinearVelocity(physics->characterBody, &still, deltaTime);
     hkpRigidBody_setAngularVelocity(capsule, &still);
     physics->hasSteppedUp = 0;
 }
 
 // 0x82343A30
-Vec4 EntityBodyHuman_util_82343A30(const EntityAC8_6F8_180* carry, Entity* entity, void* held, float height,
+Vec4 EntityBodyHuman_GetHoldPosition(const ActorWrenchCarry* carry, Entity* entity, void* held, float height,
                                    float distance)
 {
     Vec4 low;
     Vec4 high;
-    Common_util_82216F80(held, &low, &high);
+    HavokEntity_GetBox(held, &low, &high);
     if (distance <= 0.0f)
     {
-        const EntityAC8* const body = entity->body;
+        const ActorBody* const body = entity->body;
         const float half = std::max((high.x - low.x) * 0.5f, (high.z - low.z) * 0.5f);
         distance = body->entity->modelScale * body->radius * body->entity->scaleZ + half + 2.0f;
     }
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const float yaw = carry->holdsBehind ? angles[1] + kPi : angles[1];
-    Vec4 place = cameraModeGame_util_8221EEB8(entity->position, angles[0], yaw, distance);
+    Vec4 place = Vector3_MoveAlongAngles(entity->position, angles[0], yaw, distance);
     place.y += height;
     return place;
 }
 
 // 0x82343B78
-void EntityBodyHuman_shared_helper(EntityAC8_6F8* physics, EntityAC8_6F8_180* carry, const Vec4* position)
+void EntityBodyHuman_FindGroundUnderHeld(ActorCapsule* physics, ActorWrenchCarry* carry, const Vec4* position)
 {
     Vec4 from = HavokEntity_CenterOfMass(carry->heldBody);
     from.y -= carry->holdHeight - 0.5f;
@@ -766,19 +766,19 @@ void EntityBodyHuman_shared_helper(EntityAC8_6F8* physics, EntityAC8_6F8_180* ca
     {
         Vec4 low;
         Vec4 high;
-        Common_util_82216F80(carry->heldBody, &low, &high);
+        HavokEntity_GetBox(carry->heldBody, &low, &high);
         const float half = std::max((high.x - low.x) * 0.5f, (high.z - low.z) * 0.5f);
-        from = Common_util_82208AE8(from, yaw, half * 0.85f);
+        from = Vector3_MoveAlongYaw(from, yaw, half * 0.85f);
     }
     Vec4 to = from;
     to.y -= 10.0f;
     const Query query(physics->world, carry->heldBody);
-    if (Common_util_82394E98(query.entry, &from, &to, 0.5f, 4, 0, 0, 0) == 1)
+    if (WorldQuery_SphereCast(query.entry, &from, &to, 0.5f, 4, 0, 0, 0) == 1)
         carry->ground = query.First();
 }
 
 // 0x82338BC8
-void EntityBodyHuman_util_82338BC8(HavokActionMouseSpring* spring, const Vec4* goal)
+void HavokActionMouseSpring_SetTarget(HavokActionMouseSpring* spring, const Vec4* goal)
 {
     constexpr float kMoved = 0.001f;
     const Vec4 move = Sub(*goal, spring->target);
@@ -789,9 +789,9 @@ void EntityBodyHuman_util_82338BC8(HavokActionMouseSpring* spring, const Vec4* g
 }
 
 // 0x823678E8
-void EntityBodyHuman_util_823678E8(Vec4* out, const Vec4* rotation)
+void Quat_FindNearestUpright(Vec4* out, const Vec4* rotation)
 {
-    const int32_t nearest = entityStateDriveVehicle_util_82367D30(*rotation);
+    const int32_t nearest = BlockTurn_FindNearest(*rotation);
     Vec4 axis = kBlockTurnZAxes[nearest];
     Vec4 local{0.0f, 0.0f, 1.0f, 0.0f};
     if (axis.x == 0.0f && std::fabs(axis.y) == 1.0f && axis.z == 0.0f)
@@ -810,11 +810,11 @@ void EntityBodyHuman_util_823678E8(Vec4* out, const Vec4* rotation)
 }
 
 // 0x821D2990
-void EntityBodyHuman_shared(EntityAC8_6F8* physics)
+void EntityBodyHuman_StepCarry(ActorCapsule* physics)
 {
-    EntityAC8_6F8_180* const carry = physics->carry;
+    ActorWrenchCarry* const carry = physics->carry;
     if (carry->letsGo)
-        Common_util_82343030(physics);
+        EntityBodyHuman_StopCarrying(physics);
     if (carry->spring)
         StepSpring(physics, carry);
     if (carry->flags & kCarryTurn)
@@ -822,14 +822,14 @@ void EntityBodyHuman_shared(EntityAC8_6F8* physics)
     else
         carry->flags &= ~kCarryTurned;
     if (carry->flipStepsLeft > 0 && --carry->flipStepsLeft == 0)
-        carry->unk3D = 0;
+        carry->flipsUpright = 0;
     carry->flags &= ~(kCarryTowards | kCarryTurn | kCarryRest);
 }
 
 // 0x82343188
-void banjoactor_shared_82343188(EntityAC8_6F8* physics, const float* angles, bool rest, const Vec4& position)
+void EntityBodyHuman_SetCarryTarget(ActorCapsule* physics, const float* angles, bool rest, const Vec4& position)
 {
-    EntityAC8_6F8_180* const carry = physics->carry;
+    ActorWrenchCarry* const carry = physics->carry;
     if (angles)
     {
         carry->flags |= kCarryTurn;
@@ -842,19 +842,19 @@ void banjoactor_shared_82343188(EntityAC8_6F8* physics, const float* angles, boo
 }
 
 // 0x82343640
-void UsesStr_Carry_MouseSpring(EntityAC8_6F8* physics)
+void EntityBodyHuman_StartCarrying(ActorCapsule* physics)
 {
-    EntityAC8_6F8_180* const carry = physics->carry;
+    ActorWrenchCarry* const carry = physics->carry;
     Entity* const holder = physics->body->entity;
     void* const held = carry->heldBody;
     const Vec4 place = HavokEntity_CenterOfMass(held);
     const Vec4 point = HavokRigidBody_CenterOfMassLocal(held);
     Vec4 low;
     Vec4 high;
-    Common_util_82216F80(held, &low, &high);
+    HavokEntity_GetBox(held, &low, &high);
     carry->holdHeight = place.y - low.y;
     carry->holdDistance = Length3(Sub(holder->position, place));
-    const Vec4 goal = EntityBodyHuman_util_82343A30(carry, holder, held, carry->holdHeight, carry->holdDistance);
+    const Vec4 goal = EntityBodyHuman_GetHoldPosition(carry, holder, held, carry->holdHeight, carry->holdDistance);
 
     void* const memory =
         hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(HavokActionMouseSpring), kActionMemoryClass);
@@ -866,7 +866,7 @@ void UsesStr_Carry_MouseSpring(EntityAC8_6F8* physics)
     AddAction(&physics->world->physics, spring);
 
     const Vec4 current = BodyRotation(held);
-    EntityBodyHuman_util_823678E8(&carry->heldRotation, &current);
+    Quat_FindNearestUpright(&carry->heldRotation, &current);
     hkpEntity_Activate(held);
     const float mass = BodyMass(held);
     carry->easeTimeLeft = Math_Remap(mass, carry->fullStrengthMass, carry->leastStrengthMass, 0.25f, 1.25f);
@@ -897,19 +897,19 @@ void UsesStr_Carry_MouseSpring(EntityAC8_6F8* physics)
         Send(carry->heldEntity, &message);
         Send(physics->entity, &message);
         const Vec4 target = HavokEntity_CenterOfMass(held);
-        Common_util_82216F80(held, &low, &high);
+        HavokEntity_GetBox(held, &low, &high);
         const float size = Length3(Sub(low, high)) * 0.5f;
         const int32_t bolts = size > 12.0f ? 3 : size > 6.0f ? 2 : 1;
         carry->beam =
             new GravityGunBeam(physics->world, physics->entity, carry->heldEntity, 0, bolts, 1, true, &target, false);
     }
-    Common_util_82223698(physics->entity, 68, nullptr);
+    Entity_RunCallouts(physics->entity, 68, nullptr);
 }
 
 // 0x82343030
-void Common_util_82343030(EntityAC8_6F8* physics)
+void EntityBodyHuman_StopCarrying(ActorCapsule* physics)
 {
-    EntityAC8_6F8_180* const carry = physics->carry;
+    ActorWrenchCarry* const carry = physics->carry;
     if (!carry)
         return;
     if (carry->spring)
@@ -927,8 +927,8 @@ void Common_util_82343030(EntityAC8_6F8* physics)
             GravityGunBeam_Stop(carry->beam);
             carry->beam = nullptr;
         }
-        Common_util_82223698(physics->entity, 69, nullptr);
-        Common_util_8238EAB0(&physics->world->physics, carry->spring);
+        Entity_RunCallouts(physics->entity, 69, nullptr);
+        WorldPhysics_RemoveAction(&physics->world->physics, carry->spring);
         if (Entity* const object = carry->heldEntity)
         {
             object->hasNewTarget = 0;

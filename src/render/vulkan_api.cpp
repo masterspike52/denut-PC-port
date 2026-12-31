@@ -36,21 +36,21 @@ bool Has(const std::vector<VkExtensionProperties>& extensions, std::string_view 
 struct Features
 {
     VkPhysicalDeviceFeatures2 base{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    VkPhysicalDeviceVulkan11Features v11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
-    VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-    VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    VkPhysicalDeviceVulkan14Features v14{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
+    VkPhysicalDeviceVulkan11Features vulkan11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
+    VkPhysicalDeviceVulkan12Features vulkan12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    VkPhysicalDeviceVulkan13Features vulkan13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceVulkan14Features vulkan14{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
     VkPhysicalDeviceRobustness2FeaturesKHR robustness{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_KHR};
     VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR swapChain{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_KHR};
 
     Features()
     {
-        base.pNext = &v11;
-        v11.pNext = &v12;
-        v12.pNext = &v13;
-        v13.pNext = &v14;
-        v14.pNext = &robustness;
+        base.pNext = &vulkan11;
+        vulkan11.pNext = &vulkan12;
+        vulkan12.pNext = &vulkan13;
+        vulkan13.pNext = &vulkan14;
+        vulkan14.pNext = &robustness;
     }
     Features(const Features&) = delete;
     Features& operator=(const Features&) = delete;
@@ -70,19 +70,19 @@ struct Features
         visit(base.features.shaderImageGatherExtended);
         visit(base.features.shaderClipDistance);
         visit(base.features.shaderCullDistance);
-        visit(v11.shaderDrawParameters);
-        visit(v12.samplerMirrorClampToEdge);
-        visit(v12.descriptorBindingPartiallyBound);
-        visit(v12.scalarBlockLayout);
-        visit(v12.uniformBufferStandardLayout);
-        visit(v12.timelineSemaphore);
-        visit(v13.robustImageAccess);
-        visit(v13.shaderDemoteToHelperInvocation);
-        visit(v13.synchronization2);
-        visit(v13.dynamicRendering);
-        visit(v14.maintenance5);
-        visit(v14.pipelineRobustness);
-        visit(v14.pushDescriptor);
+        visit(vulkan11.shaderDrawParameters);
+        visit(vulkan12.samplerMirrorClampToEdge);
+        visit(vulkan12.descriptorBindingPartiallyBound);
+        visit(vulkan12.scalarBlockLayout);
+        visit(vulkan12.uniformBufferStandardLayout);
+        visit(vulkan12.timelineSemaphore);
+        visit(vulkan13.robustImageAccess);
+        visit(vulkan13.shaderDemoteToHelperInvocation);
+        visit(vulkan13.synchronization2);
+        visit(vulkan13.dynamicRendering);
+        visit(vulkan14.maintenance5);
+        visit(vulkan14.pipelineRobustness);
+        visit(vulkan14.pushDescriptor);
         visit(robustness.robustBufferAccess2);
         visit(robustness.robustImageAccess2);
         visit(robustness.nullDescriptor);

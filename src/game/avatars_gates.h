@@ -44,18 +44,18 @@ const ObjectClass* EntityAvatarAirGate_GetClass();                              
 void EntityAvatarAirGate_GetSize(ObjectSizes* sizes);                            // 0x823F1660
 int32_t EntityAvatarAirGate_Init(Object* object, const ObjCreateParams* params); // 0x823F1718
 void EntityAvatarAirGate_Destroy(Object* object);                                // 0x823F19A8
-void EntityAvatarAirGate_Slot5(Entity* entity, GameWorld* world);                // 0x823F19B0
-WorldDrawEntry* EntityAvatarAirGate_Slot12(Entity* entity, void* const* localPlayers,
+void EntityAvatarAirGate_Step(Entity* entity, GameWorld* world);                // 0x823F19B0
+WorldDrawEntry* EntityAvatarAirGate_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                         WorldDrawList* list); // 0x823F1A98
 void EntityAvatarAirGate_HandleMessage(Object* object, void* message);            // 0x823F1D60
-void EntityAvatarAirGate_shared(Entity* entity, int32_t slot, float time);        // 0x823F1E48, places its trails
-void EntityAvatarAirGate_shared_823F20F0(Entity* entity, int32_t state, int32_t slot); // 0x823F20F0
+void EntityAvatarAirGate_MoveTrails(Entity* entity, int32_t slot, float time);        // 0x823F1E48, places its trails
+void EntityAvatarAirGate_SetState(Entity* entity, int32_t state, int32_t slot); // 0x823F20F0
 
 struct EntityAvatarTimedGateParams : AvatarParams
 {
     uint8_t levelShape; // 0x1C0, the level shape a player has to be in, 0 for none
     uint8_t unk1C1[3];
-    AssetId unk1C4;               // 0x1C4
+    AssetId cutscene;               // 0x1C4
     float waterDownTime;          // 0x1C8, how long the water stays down
     int32_t waterId;              // 0x1CC, the level's water its bolt head lets out
     float waterDrop;              // 0x1D0, how far down that goes
@@ -73,6 +73,6 @@ static_assert(sizeof(EntityAvatarTimedGateParams) == 0x26C);
 const ObjectClass* EntityAvatarTimedGate_GetClass();                               // 0x82232978
 void EntityAvatarTimedGate_GetSize(ObjectSizes* sizes);                            // 0x8242E758
 int32_t EntityAvatarTimedGate_Init(Object* object, const ObjCreateParams* params); // 0x8242E770
-void EntityAvatarTimedGate_Slot5(Entity* entity, GameWorld* world);                // 0x8242E878
-void EntityAvatarTimedGate_Slot6(Entity* entity, GameWorld* world);                // 0x8242E960
+void EntityAvatarTimedGate_Step(Entity* entity, GameWorld* world);                // 0x8242E878
+void EntityAvatarTimedGate_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x8242E960
 void EntityAvatarTimedGate_HandleMessage(Object* object, void* message);           // 0x8242EB90

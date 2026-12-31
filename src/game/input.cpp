@@ -55,7 +55,7 @@ bool RumbleEffect_Advance(RumbleEffect* effect, float step)
 
 // 0x821CB3B0. Starts the rumble asset playing from the position on the pad (4 or more for all of them), at the
 // strength held to 0..1. With no list or 16 playing, the asset is let go.
-void avatar_util_821CB3B0(const uint32_t* asset, const Vec4* position, float strength, uint32_t pad)
+void RumbleEffects_Play(const uint32_t* asset, const Vec4* position, float strength, uint32_t pad)
 {
     auto* const data = static_cast<RumbleAsset*>(Asset_Get(asset, 0));
     if (!data)
@@ -93,7 +93,7 @@ void RumbleEffect_Apply(RumbleEffect* effect, uint8_t pad)
     {
         const RumbleChannel& channel = effect->channels[i];
         const RumbleAssetChannel& source = effect->asset->channels[i];
-        const float wave = Math_Sin_8221C130(channel.wavePhase) * channel.waveAmplitude + channel.waveOffset;
+        const float wave = Math_PolynomialSin(channel.wavePhase) * channel.waveAmplitude + channel.waveOffset;
 
         float falloff;
         if (source.falloffNear == 0.0f && source.falloffFar == 0.0f)
@@ -374,7 +374,7 @@ void Pad_UpdateStick(ControllerPad* pad, PadSample* sample, float x, float y, in
         const float above = length - -1.0f >= 0.0f ? length : -1.0f;
         const float clamped = above - 1.0f >= 0.0f ? 1.0f : above;
         const float angle = outX == 0.0f && outY == 0.0f ? 0.0f : Math_Atan2(outY, outX);
-        const Vec4 direction = Common_util_82208AE8(Vec4{}, angle, clamped);
+        const Vec4 direction = Vector3_MoveAlongYaw(Vec4{}, angle, clamped);
         outX = direction.z;
         outY = direction.x;
     }
@@ -565,11 +565,11 @@ void WorldPad_CreateScene(WorldPad** out)
 }
 
 // 0x8236D438. A pad an actor drives: each sample keeps the sticks and triggers set on the latest.
-void actor_util_helper_8236D438(WorldPad** out)
+void WorldPad_CreateForActor(WorldPad** out)
 {
     WorldPad* const pad = NewPad(2, false);
     *out = pad;
-    pad->sample = actor_util_callback;
+    pad->sample = WorldPad_UpdateActor;
     pad->getProfile = NoUser;
     pad->bindProfile = IgnoreUser;
     pad->setMask = IgnoreMask;
@@ -580,7 +580,7 @@ void actor_util_helper_8236D438(WorldPad** out)
 }
 
 // 0x8236D540. Pushes a sample with no buttons and the latest sample's sticks and triggers.
-bool actor_util_callback(WorldPad* pad)
+bool WorldPad_UpdateActor(WorldPad* pad)
 {
     PadState& state = pad->state;
     const PadSample& latest = Latest(state);
@@ -600,23 +600,23 @@ void WorldPad_CreateForUser(WorldPad** out)
     WorldPad* const pad = NewPad(3, true);
     *out = pad;
     pad->sample = PadState_Push_g_connectedPads;
-    pad->getProfile = Get32_170;
-    pad->bindProfile = Set32_170;
+    pad->getProfile = WorldPad_GetProfile;
+    pad->bindProfile = WorldPad_BindProfile;
     pad->setMask = IgnoreMask;
-    pad->isConnected = Unreferenced_821B5018;
+    pad->isConnected = WorldPad_IsUserConnected;
     pad->releasedBy = Pad_BoundUserReleasing;
     pad->pressedBy = Pad_BoundUserPressing;
     WorldPad_ResetChain(pad, 0);
 }
 
 // 0x8236D728
-Profile* Get32_170(WorldPad* pad)
+Profile* WorldPad_GetProfile(WorldPad* pad)
 {
     return pad->profile;
 }
 
 // 0x8236D730
-void Set32_170(WorldPad* pad, Profile* user)
+void WorldPad_BindProfile(WorldPad* pad, Profile* user)
 {
     pad->profile = user;
 }
@@ -712,7 +712,7 @@ bool PadState_Push_g_connectedPads(WorldPad* pad)
 }
 
 // 0x821B5018. Whether the bound user's controller is connected.
-uint32_t Unreferenced_821B5018(WorldPad* pad)
+uint32_t WorldPad_IsUserConnected(WorldPad* pad)
 {
     return kConnectedPadBits[pad->profile->padIndex] & g_connectedPads;
 }

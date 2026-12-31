@@ -41,7 +41,7 @@ namespace scene_control
 {
 int32_t QueueDialog(GameWorld* world, const AssetId* dialog, Object* object)
 {
-    return Common_util_823F0890(world->level->dialogQueue, dialog, reinterpret_cast<SceneListObject*>(object),
+    return Dialog_QueueAsset(world->level->dialogQueue, dialog, reinterpret_cast<SceneListObject*>(object),
                                 g_session.players[0], "", 1, nullptr, 0, nullptr, 0, 0, 0, 0);
 }
 
@@ -53,7 +53,7 @@ bool HasFlag(const Profile* player, uint32_t flag)
 void PlayCue(GameWorld* world, const uint32_t* cue)
 {
     Audio_PlayCueHash(cue, world->audioWorkspace, 1.0f);
-    Common_util_822617F0(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
 }
 
 void SendToTagged(const GameWorld* world, int32_t tag, void* message)
@@ -62,7 +62,7 @@ void SendToTagged(const GameWorld* world, int32_t tag, void* message)
     for (const WorldActorEntry* it = world->actors; it < end; ++it)
     {
         if (it->type == tag)
-            it->actor->vf3(message);
+            it->actor->HandleMessage(message);
     }
 }
 } // namespace scene_control
@@ -85,7 +85,7 @@ void RemoveValue(InlineArray* array, const T& value)
     T* const end = InlineArray_End<T>(*array);
     T* const found = std::find(InlineArray_Begin<T>(*array), end, value);
     if (found != end)
-        InlineArray_Remove_822ED9F0(array, found);
+        InlineArray_RemoveUnordered(array, found);
 }
 } // namespace
 
@@ -122,13 +122,13 @@ int32_t EntitySceneControlBaddieAttack_Init(Object* object, const ObjCreateParam
 }
 
 // 0x822F0630
-void InlineArray_Free_thunk_822F0630(Object* object)
+void EntitySceneControlBaddieAttack_Destroy(Object* object)
 {
     InlineArray_Free(&static_cast<EntitySceneControlBaddieAttack*>(object)->heldBaddies);
 }
 
 // 0x822F0638. Lets go of the held actor nearest its target, one a frame.
-void EntitySceneControlBaddieAttack_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBaddieAttack_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBaddieAttack*>(object);
     self->age += frameTime;
@@ -137,7 +137,7 @@ void EntitySceneControlBaddieAttack_Slot5(Object* object, GameWorld* world, floa
 
     self->nextWaveDelay -= WorldStep(self->world);
     if (self->nextWaveDelay <= 0.0f && self->heldBaddies.end != self->heldBaddies.data)
-        EntitySceneControlBaddieAttack_GetClass_callback_helper_822F09B8(self);
+        EntitySceneControlBaddieAttack_StartWave(self);
     if (!self->releaseCount)
         return;
 
@@ -162,7 +162,7 @@ void EntitySceneControlBaddieAttack_Slot5(Object* object, GameWorld* world, floa
     if (!nearest)
         return;
     (*nearest)->strategy->mayAttack = 1;
-    InlineArray_Remove_822ED9F0(&self->heldBaddies, nearest);
+    InlineArray_RemoveUnordered(&self->heldBaddies, nearest);
     --self->releaseCount;
 }
 
@@ -197,7 +197,7 @@ void EntitySceneControlBaddieAttack_HandleMessage(Object* object, void* message)
         RemoveValue(&self->heldBaddies, MessageEntity(message));
         break;
     case kObjMsgSceneBegin:
-        EntitySceneControlBaddieAttack_GetClass_callback_helper(self);
+        EntitySceneControlBaddieAttack_HoldExistingBaddies(self);
         break;
     default:
         break;
@@ -206,7 +206,7 @@ void EntitySceneControlBaddieAttack_HandleMessage(Object* object, void* message)
 }
 
 // 0x822F0900
-void EntitySceneControlBaddieAttack_GetClass_callback_helper(EntitySceneControlBaddieAttack* self)
+void EntitySceneControlBaddieAttack_HoldExistingBaddies(EntitySceneControlBaddieAttack* self)
 {
     const GameWorld* const world = self->world;
     for (const WorldActorEntry* it = world->actors; it < world->actorsEnd; ++it)
@@ -214,7 +214,7 @@ void EntitySceneControlBaddieAttack_GetClass_callback_helper(EntitySceneControlB
 }
 
 // 0x822F09B8. The Xbox also draws three random values it doesn't use.
-void EntitySceneControlBaddieAttack_GetClass_callback_helper_822F09B8(EntitySceneControlBaddieAttack* self)
+void EntitySceneControlBaddieAttack_StartWave(EntitySceneControlBaddieAttack* self)
 {
     const auto count = static_cast<float>(self->waveCountStep * self->waveCount + self->firstWaveCount);
     const float added = std::min(count, static_cast<float>(self->maxWaveCount));
@@ -236,9 +236,9 @@ const ObjectClass* EntitySceneControlBaddieAttack_GetClass()
         sceneControlObj_InitClass(&table);
         table.getSize = EntitySceneControlBaddieAttack_GetSize;
         table.init = EntitySceneControlBaddieAttack_Init;
-        table.destroy = InlineArray_Free_thunk_822F0630;
+        table.destroy = EntitySceneControlBaddieAttack_Destroy;
         table.handleMessage = EntitySceneControlBaddieAttack_HandleMessage;
-        table.step = EntitySceneControlBaddieAttack_Slot5;
+        table.step = EntitySceneControlBaddieAttack_Step;
         return table;
     }();
     return &objectClass;
@@ -296,7 +296,7 @@ void EntitySceneControlE3Demo_HandleMessage(Object* object, void* message)
 }
 
 // 0x822F0CA8
-void EntitySceneControlE3Demo_Slot5(Object* object, GameWorld*, float frameTime)
+void EntitySceneControlE3Demo_Step(Object* object, GameWorld*, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlE3Demo*>(object);
     if (self->demoState == 1 || self->demoState == 3)
@@ -312,7 +312,7 @@ void EntitySceneControlE3Demo_Slot5(Object* object, GameWorld*, float frameTime)
     }
     else if (self->demoState == 2)
     {
-        UsesStr_E3Demo_helper(self);
+        EntitySceneControlE3Demo_RequestLevelWhenIdle(self);
         if (!self->hasHeldPadAgain)
         {
             const uint8_t* const flags = g_session.players[0]->flags->data;
@@ -329,7 +329,7 @@ void EntitySceneControlE3Demo_Slot5(Object* object, GameWorld*, float frameTime)
 }
 
 // 0x822F0E20
-void UsesStr_E3Demo_helper(EntitySceneControlE3Demo* self)
+void EntitySceneControlE3Demo_RequestLevelWhenIdle(EntitySceneControlE3Demo* self)
 {
     GameWorld* const world = self->world;
     bool used = false;
@@ -371,7 +371,7 @@ const ObjectClass* EntitySceneControlE3Demo_GetClass()
         table.init = EntitySceneControlE3Demo_Init;
         table.destroy = EntitySceneControlE3Demo_Destroy;
         table.handleMessage = EntitySceneControlE3Demo_HandleMessage;
-        table.step = EntitySceneControlE3Demo_Slot5;
+        table.step = EntitySceneControlE3Demo_Step;
         return table;
     }();
     return &objectClass;
@@ -395,7 +395,7 @@ ParticleEmitter* EmitterOf(GameWorld* world, int32_t handle)
 } // namespace
 
 // 0x822F10D0
-void EntitySceneControlFx_shared(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry)
+void EntitySceneControlFx_StopEmitter(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry)
 {
     entry->isPlaying = 0;
     entry->changeDelay = RandomBetween(self->minRestTime, self->maxRestTime);
@@ -408,7 +408,7 @@ void EntitySceneControlFx_shared(EntitySceneControlFx* self, EntitySceneControlF
 }
 
 // 0x822F1180
-void EntitySceneControlFx_shared_822F1180(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry,
+void EntitySceneControlFx_StartEmitter(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry,
                                           int32_t runAhead)
 {
     entry->isPlaying = 1;
@@ -440,7 +440,7 @@ void EntitySceneControlFx_shared_822F1180(EntitySceneControlFx* self, EntityScen
         return;
     constexpr float kFrame = 0.016666668f;
     for (float time = 0.0f; time < self->runAheadTime; time += kFrame)
-        World_util_82327330(self->world, emitter, kFrame);
+        ParticleEmitter_Update(self->world, emitter, kFrame);
 }
 
 // 0x822F1398
@@ -465,7 +465,7 @@ int32_t EntitySceneControlFx_Init(Object* object, const ObjCreateParams* params)
 }
 
 // 0x822F1440. Places the emitters round the point; ones with rests start on or off at random.
-void EntitySceneControlFx_GetClass_callback_helper(EntitySceneControlFx* self)
+void EntitySceneControlFx_PlaceEmitters(EntitySceneControlFx* self)
 {
     for (int32_t i = 0; i < self->emitterCount; ++i)
     {
@@ -476,15 +476,15 @@ void EntitySceneControlFx_GetClass_callback_helper(EntitySceneControlFx* self)
         {
             const float distance = Random() * self->spreadRadius;
             const float angle = Random() * kTwoPi - kPi;
-            entry->position = Common_util_82208AE8(entry->position, angle, distance);
+            entry->position = Vector3_MoveAlongYaw(entry->position, angle, distance);
         }
         std::copy(std::begin(self->angles), std::end(self->angles), entry->angles);
         const bool always = (self->minPlayTime == 0.0f && self->maxPlayTime == 0.0f) ||
                             (self->minRestTime == 0.0f && self->maxRestTime == 0.0f);
         if (!always && Random() <= 0.5f)
-            EntitySceneControlFx_shared(self, entry);
+            EntitySceneControlFx_StopEmitter(self, entry);
         else
-            EntitySceneControlFx_shared_822F1180(self, entry, 1);
+            EntitySceneControlFx_StartEmitter(self, entry, 1);
     }
 }
 
@@ -492,12 +492,12 @@ void EntitySceneControlFx_GetClass_callback_helper(EntitySceneControlFx* self)
 void EntitySceneControlFx_HandleMessage(Object* object, void* message)
 {
     if (MessageType(message) == kObjMsgSceneBegin)
-        EntitySceneControlFx_GetClass_callback_helper(static_cast<EntitySceneControlFx*>(object));
+        EntitySceneControlFx_PlaceEmitters(static_cast<EntitySceneControlFx*>(object));
     sceneControlObj_HandleMessage(object, message);
 }
 
 // 0x822F1630
-void EntitySceneControlFx_Slot5(Object* object, GameWorld*, float frameTime)
+void EntitySceneControlFx_Step(Object* object, GameWorld*, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlFx*>(object);
     self->age += frameTime;
@@ -510,9 +510,9 @@ void EntitySceneControlFx_Slot5(Object* object, GameWorld*, float frameTime)
         if (!(entry->changeDelay < 0.0f))
             continue;
         if (entry->isPlaying)
-            EntitySceneControlFx_shared(self, entry);
+            EntitySceneControlFx_StopEmitter(self, entry);
         else
-            EntitySceneControlFx_shared_822F1180(self, entry, 0);
+            EntitySceneControlFx_StartEmitter(self, entry, 0);
     }
 }
 
@@ -527,7 +527,7 @@ const ObjectClass* EntitySceneControlFx_GetClass()
         table.init = EntitySceneControlFx_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlFx_HandleMessage;
-        table.step = EntitySceneControlFx_Slot5;
+        table.step = EntitySceneControlFx_Step;
         return table;
     }();
     return &objectClass;
@@ -560,7 +560,7 @@ int32_t EntitySceneControlPropGenerator_Init(Object* object, const ObjCreatePara
     self->minSpread = own->minSpread;
     self->maxSpread = own->maxSpread;
     self->throwsNearPlayer = own->throwsNearPlayer;
-    self->throwCallout = Common_util_82223760(own->throwCalloutName);
+    self->throwCallout = AvatarCallout_FindId(own->throwCalloutName);
     self->removesOldProps = own->removesOldProps;
     self->propLifetime = own->propLifetime;
     self->usesElements = own->usesElements;
@@ -598,7 +598,7 @@ T PickSource(const EntitySceneControlPropGenerator* self, GameWorld* world, cons
     if (!self->throwsNearPlayer)
         return first[static_cast<int32_t>(Random() * static_cast<float>(sources.count))];
 
-    const Entity* const player = Common_util_821F4D38(world);
+    const Entity* const player = World_GetLocalPlayerActor(world);
     const float x = player->position.x + player->velocity.x * 3.0f;
     const float z = player->position.z + player->velocity.z * 3.0f;
     T* nearest = first;
@@ -623,8 +623,8 @@ void RunGeneratorScript(EntitySceneControlPropGenerator* self, GameWorld* world)
         return;
     if (void* const script = Asset_Get(&self->throwScript, 0))
     {
-        Common_util_823A1658(world, script, 1);
-        Common_util_82399828(&world->scriptRequests, script, &self->throwScript);
+        World_PushScriptOnNewStack(world, script, 1);
+        WorldScriptRequests_NoteStartedScript(&world->scriptRequests, script, &self->throwScript);
     }
     self->scriptDelay = RandomBetween(self->minScriptInterval, self->maxScriptInterval);
 }
@@ -666,7 +666,7 @@ void GenerateProp(EntitySceneControlPropGenerator* self, GameWorld* world)
     }
 
     const auto index = static_cast<int32_t>(Random() * static_cast<float>(self->propAssetCount));
-    Object* const made = Common_util_82384028(world, &self->propAssets[index], &position, angles, 1.0f,
+    Object* const made = World_CreateObjectAt(world, &self->propAssets[index], &position, angles, 1.0f,
                                               world->level->gameRef, 0, 1);
     if (!made)
         return;
@@ -679,7 +679,7 @@ void GenerateProp(EntitySceneControlPropGenerator* self, GameWorld* world)
 } // namespace
 
 // 0x822F1960
-void EntitySceneControlPropGenerator_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlPropGenerator_Step(Object* object, GameWorld* world, float frameTime)
 {
     using Entry = EntitySceneControlPropGenerator::Entry;
     auto* const self = static_cast<EntitySceneControlPropGenerator*>(object);
@@ -711,7 +711,7 @@ void EntitySceneControlPropGenerator_Slot5(Object* object, GameWorld* world, flo
         {
             Entity* const entity = it->entity;
             new EntityBreakUpEffect(entity->world, entity, 1, 0, nullptr, nullptr, nullptr, nullptr);
-            InlineArray_Remove_822ED9F0(&self->props, it);
+            InlineArray_RemoveUnordered(&self->props, it);
             ++self->remainingCount;
             break;
         }
@@ -728,14 +728,14 @@ void ThrowProp(EntitySceneControlPropGenerator* self, EntitySceneControlPropGene
     {
         const float around = Random() * kTwoPi;
         const float spread = RandomBetween(self->minSpread, self->maxSpread);
-        const Vec4 offset = cameraModeGame_util_8221EEB8(Vec4{}, spread, around, 1.0f);
+        const Vec4 offset = Vector3_MoveAlongAngles(Vec4{}, spread, around, 1.0f);
         const float speed = RandomBetween(self->minThrowSpeed, self->maxThrowSpeed);
         const Vec4 velocity{(offset.x + entry->throwDirection.x + 0.01f) * speed, (offset.y + entry->throwDirection.y) * speed,
                             (offset.z + entry->throwDirection.z + 0.01f) * speed, (offset.w + entry->throwDirection.w) * speed};
-        Common_util_8225FD98(body, velocity, Vec4{});
+        HavokRigidBody_SetVelocities(body, velocity, Vec4{});
     }
     if (self->throwCallout)
-        Common_util_82223698(entry->entity, self->throwCallout, nullptr);
+        Entity_RunCallouts(entry->entity, self->throwCallout, nullptr);
     if (self->showsAppearing)
         new EntityGenerateEffect(entry->entity->world, entry->entity, nullptr, 0.1f, 0.1f, 0.0f, 128, 2.1f, 0);
 }
@@ -771,7 +771,7 @@ void EntitySceneControlPropGenerator_HandleMessage(Object* object, void* message
         RemoveValue(&self->sourceEntities, MessageEntity(message));
         Entry* const entry = entryOf(MessageEntity(message));
         if (entry != InlineArray_End<Entry>(self->props))
-            InlineArray_Remove_822ED9F0(&self->props, entry);
+            InlineArray_RemoveUnordered(&self->props, entry);
         break;
     }
     case kObjMsgSceneBegin:
@@ -821,7 +821,7 @@ const ObjectClass* EntitySceneControlPropGenerator_GetClass()
         table.init = EntitySceneControlPropGenerator_Init;
         table.destroy = EntitySceneControlPropGenerator_Destroy;
         table.handleMessage = EntitySceneControlPropGenerator_HandleMessage;
-        table.step = EntitySceneControlPropGenerator_Slot5;
+        table.step = EntitySceneControlPropGenerator_Step;
         return table;
     }();
     return &objectClass;
@@ -847,13 +847,13 @@ int32_t EntitySceneControlPropRespawner_Init(Object* object, const ObjCreatePara
     self->propType = ObjType_FindByName(own->propTypeName);
     self->propAsset = own->propAsset;
     self->challengeBits = own->challengeBits;
-    self->unk104 = Common_util_82223760(own->calloutName);
+    self->callout = AvatarCallout_FindId(own->calloutName);
     self->respawnInterval = own->respawnInterval;
     return 1;
 }
 
 // 0x822F2518
-void EntitySceneControlPropRespawner_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlPropRespawner_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlPropRespawner*>(object);
     self->age += frameTime;
@@ -865,7 +865,7 @@ void EntitySceneControlPropRespawner_Slot5(Object* object, GameWorld* world, flo
     self->respawnDelay += self->respawnInterval;
     const Vec4 position = self->usesSecondPlace ? self->secondPosition : self->firstPosition;
     const float* const angles = self->usesSecondPlace ? self->secondAngles : self->firstAngles;
-    Common_util_82384028(self->world, &self->propAsset, &position, angles, 1.0f, self->challengeBits, 0, 1);
+    World_CreateObjectAt(self->world, &self->propAsset, &position, angles, 1.0f, self->challengeBits, 0, 1);
     self->usesSecondPlace = 0;
     --self->respawnCount;
 }
@@ -895,7 +895,7 @@ void EntitySceneControlPropRespawner_HandleMessage(Object* object, void* message
         break;
     }
     case kObjMsgSceneBegin:
-        EntitySceneControlPropRespawner_GetClass_callback_helper(self);
+        EntitySceneControlPropRespawner_FindPlaces(self);
         break;
     case kObjMsgBanjoChallengeCollectedObject:
     {
@@ -917,7 +917,7 @@ void EntitySceneControlPropRespawner_HandleMessage(Object* object, void* message
 }
 
 // 0x822F27D0
-void EntitySceneControlPropRespawner_GetClass_callback_helper(EntitySceneControlPropRespawner* self)
+void EntitySceneControlPropRespawner_FindPlaces(EntitySceneControlPropRespawner* self)
 {
     const LevelElementLists* const elements = self->world->elementLists;
     if (static_cast<int32_t>(self->firstElementId) > 0)
@@ -945,7 +945,7 @@ const ObjectClass* EntitySceneControlPropRespawner_GetClass()
         table.init = EntitySceneControlPropRespawner_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlPropRespawner_HandleMessage;
-        table.step = EntitySceneControlPropRespawner_Slot5;
+        table.step = EntitySceneControlPropRespawner_Step;
         return table;
     }();
     return &objectClass;
@@ -954,7 +954,7 @@ const ObjectClass* EntitySceneControlPropRespawner_GetClass()
 // Type 32, regionalLightsAnims.
 
 // 0x822E7D98
-void EntitySceneControlRegionalLightsAnims_GetClass_callback_helper(ModelInstance* model, GameWorld* world,
+void ModelInstance_SetRegionLightsOn(ModelInstance* model, GameWorld* world,
                                                                     int32_t id, int32_t on)
 {
     for (int32_t i = 0; i < model->steppedCount; ++i)
@@ -967,7 +967,7 @@ void EntitySceneControlRegionalLightsAnims_GetClass_callback_helper(ModelInstanc
             continue;
         if (attachment->animSlots)
             attachment->animSlots->slots[0]->isHeldStill = on ? 0 : 1;
-        Common_util_822E8258(&attachment->instance->objectValues, 29, on ? 1 : 0);
+        ModelObjectValues_Set(&attachment->instance->objectValues, 29, on ? 1 : 0);
     }
 }
 
@@ -1016,17 +1016,17 @@ void UpdateRegion(EntitySceneControlRegionalLightsAnims* self, GameWorld* world)
     auto* const model = reinterpret_cast<ModelInstance*>(static_cast<Entity*>(world->background)->model);
     if (self->litRegionId)
     {
-        EntitySceneControlRegionalLightsAnims_util(world->environment, self->litRegionId, 0);
-        EntitySceneControlRegionalLightsAnims_GetClass_callback_helper(model, world, self->litRegionId, 0);
+        WorldEnvironment_SwitchLights(world->environment, self->litRegionId, 0);
+        ModelInstance_SetRegionLightsOn(model, world, self->litRegionId, 0);
     }
-    EntitySceneControlRegionalLightsAnims_util(world->environment, region, 1);
-    EntitySceneControlRegionalLightsAnims_GetClass_callback_helper(model, world, region, 1);
+    WorldEnvironment_SwitchLights(world->environment, region, 1);
+    ModelInstance_SetRegionLightsOn(model, world, region, 1);
     self->litRegionId = region;
 }
 } // namespace
 
 // 0x822F2980. The clock's hands, bones 1 and 2, show the system's time, which is UTC.
-void EntitySceneControlRegionalLightsAnims_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlRegionalLightsAnims_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlRegionalLightsAnims*>(object);
     UpdateRegion(self, world);
@@ -1039,10 +1039,10 @@ void EntitySceneControlRegionalLightsAnims_Slot5(Object* object, GameWorld* worl
             const auto minute = static_cast<float>(minutes % 60) * 0.016666668f;
             const auto hour = static_cast<float>(minutes / 60 % 24);
             Matrix44 matrix;
-            Matrix_Rotation_wrapper(&matrix, (minute + hour) * 0.083333336f * -kTwoPi);
-            Common_util_82217308(bones, 1, matrix);
-            Matrix_Rotation_wrapper(&matrix, minute * -kTwoPi);
-            Common_util_82217308(bones, 2, matrix);
+            Matrix44_SetRotationX(&matrix, (minute + hour) * 0.083333336f * -kTwoPi);
+            EntityBones_SetMatrix(bones, 1, matrix);
+            Matrix44_SetRotationX(&matrix, minute * -kTwoPi);
+            EntityBones_SetMatrix(bones, 2, matrix);
         }
     }
     self->age += frameTime;
@@ -1088,7 +1088,7 @@ const ObjectClass* EntitySceneControlRegionalLightsAnims_GetClass()
         table.init = EntitySceneControlRegionalLightsAnims_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlRegionalLightsAnims_HandleMessage;
-        table.step = EntitySceneControlRegionalLightsAnims_Slot5;
+        table.step = EntitySceneControlRegionalLightsAnims_Step;
         return table;
     }();
     return &objectClass;

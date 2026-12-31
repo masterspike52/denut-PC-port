@@ -8,7 +8,7 @@ struct AllocInfo
 {
     uint32_t type;
     uint32_t physical;
-    int32_t unk08;
+    int32_t physicalAddress;
     uint32_t unk0C;
     uint32_t unk10;
     uint32_t alignment;

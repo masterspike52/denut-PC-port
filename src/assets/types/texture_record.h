@@ -28,15 +28,15 @@ inline void VisitTextureHeaderPointer(Codec& c, const char* name, uint32_t slot)
 // One of a kind 4 texture's headers.
 inline void VisitTextureHeader(Codec& c, uint32_t at)
 {
-    VisitTextureHeaderPointer(c, "unk00", at);
+    VisitTextureHeaderPointer(c, "header", at);
 }
 
 // TextureAsset, kTextureBytes for kind 4 and less for the others. Its offsets into the pixels are kept as the file has
 // them: 0 for one that's relocated, and 0xFFFFFFFF for mips that follow the top level.
 inline void VisitTextureRecord(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, 0x08);
-    c.Text("unk08", at + 0x08, 0x10);
+    c.Text("typeName", at, 0x08);
+    c.Text("version", at + 0x08, 0x10);
     c.U32("format", at + 0x18);
     const uint32_t kind = c.U32("kind", at + 0x1C);
     if (kind != kTextureFlatKind && kind != kTextureCubeKind && kind != kTextureAnimatedKind && kind != kTextureArrayKind)

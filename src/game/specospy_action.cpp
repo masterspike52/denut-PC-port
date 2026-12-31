@@ -94,12 +94,12 @@ void SpecospyParams_InitDefaults(void* params)
 }
 
 // 0x82339708
-SpecospyAction::SpecospyAction(void* body, GameWorld* world) : Entity_156C(body, 0)
+SpecospyAction::SpecospyAction(void* body, GameWorld* world) : SpecospyActionBase(body, 0)
 {
     std::memset(specospyParams, 0, sizeof(specospyParams)); // the Xbox leaves ignoresWater unset
     SpecospyParams_InitDefaults(specospyParams);
     firstInertia = Matrix44{};
-    HavokMotion_Vf5(HavokEntity_Motion(body), &firstInertia);
+    HavokMotion_GetInertiaLocal(HavokEntity_Motion(body), &firstInertia);
     gameWorld = world;
     holdsWeight = 1;
     throttle = 0.0f;
@@ -155,7 +155,7 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
     const uint8_t type = HavokEntity_MotionType(body);
     if (startsFlying && type != kMotionFixed && type != kMotionKeyframed)
     {
-        SpecospyAction_util(body, &firstInertia);
+        hkpRigidBody_setInertiaLocal(body, &firstInertia);
         startsFlying = 0;
     }
     if (!isFlying || type == kMotionKeyframed)
@@ -163,8 +163,8 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
 
     if (teleports)
     {
-        Common_util_8296B078(body, &teleportPosition);
-        Common_util_8296B0C0(body, &teleportRotation);
+        hkpRigidBody_setPosition(body, &teleportPosition);
+        hkpRigidBody_setRotation(body, &teleportRotation);
         hkpRigidBody_setLinearVelocity(body, &kZero);
         hkpRigidBody_setAngularVelocity(body, &kZero);
         teleports = 0;
@@ -207,12 +207,12 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
     const auto push = [&](const Vec4& direction, float size)
     {
         const Vec4 force = Vec4_Scaled(direction, size);
-        Common_util_82256130(body, dt, &force);
+        HavokRigidBody_ApplyForce(body, dt, &force);
     };
     const auto turn = [&](const Vec4& axis, float size)
     {
         const Vec4 torque = Vec4_Scaled(axis, size);
-        Common_util_82257300(body, dt, &torque);
+        HavokRigidBody_ApplyTorque(body, dt, &torque);
     };
     if (throttle != 0.0f)
         push(forward, p.forwardForce * throttle * scale);
@@ -231,7 +231,7 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
         if (!p.banksByVelocity)
         {
             float angles[3];
-            Common_util_82217FD0(static_cast<Entity*>(HavokEntity_UserData(body)), angles);
+            Entity_GetWorldAngles(static_cast<Entity*>(HavokEntity_UserData(body)), angles);
             if (std::fabs(angles[2] * kDegrees) < kMostBankRoll)
                 turn(forward, -(p.bankTorque * yaw * scale));
         }
@@ -247,12 +247,12 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
         turn(g_axisY, p.worldYawTorque * worldYaw * scale);
 
     Matrix44 inertia = {};
-    HavokMotion_Vf5(HavokEntity_Motion(body), &inertia);
+    HavokMotion_GetInertiaLocal(HavokEntity_Motion(body), &inertia);
     inertia.r[0].x = p.inertia;
     inertia.r[1].y = p.inertia;
     inertia.r[2].z = p.inertia;
     if (p.inertia != 0.0f)
-        SpecospyAction_util(body, &inertia);
+        hkpRigidBody_setInertiaLocal(body, &inertia);
 
     const Vec4 tilt = Vec3_Cross(up, kUnitY);
     const float tiltSize = Vec4_Length3(tilt);
@@ -286,7 +286,7 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
     else
         drag = Vec4{SignedSquare(velocity.x) * quadratic, SignedSquare(velocity.y) * quadratic,
                     SignedSquare(velocity.z) * quadratic, 0.0f};
-    Common_util_82256130(body, dt, &drag);
+    HavokRigidBody_ApplyForce(body, dt, &drag);
 
     const float frames = dt * kFramesPerSecond;
     if (p.keptSideSpeed < 1.0f)
@@ -346,7 +346,7 @@ void SpecospyAction::ApplyAction(const HavokStepInfo* step)
         else
         {
             hkpEntity_Activate(body);
-            HavokMotion_Vf19(HavokEntity_Motion(body), &impulse, &buoyancyPoint);
+            HavokMotion_ApplyPointImpulse(HavokEntity_Motion(body), &impulse, &buoyancyPoint);
         }
         const float missing = p.floatMass - Mass(body);
         if (missing != 0.0f)
@@ -377,7 +377,7 @@ void SpecospyAction::UpdateSubmergedVolume()
 {
     const Vec4 position = HavokEntity_CenterOfMass(entity);
     Vec4 normal = kUnitY;
-    if (!gameWorld || !Common_util_821F4EF8(gameWorld, &position, &waterHeight, &normal, &waterCurrent, nullptr))
+    if (!gameWorld || !World_GetWaterAt(gameWorld, &position, &waterHeight, &normal, &waterCurrent, nullptr))
     {
         waterCurrent = kZero;
         waterHeight = kNoWater;

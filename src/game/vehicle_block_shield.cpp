@@ -13,6 +13,7 @@
 #include "game/vehicle_block_common.h"
 #include "game/vehicle_block_grid.h"
 #include "game/vehicle_block_math.h"
+#include "game/vehicle_block_net_object.h"
 #include "game/vehicle_core.h"
 
 using namespace BlockMath;
@@ -27,7 +28,7 @@ constexpr int32_t kTurningState = 1;
 constexpr int32_t kStillState = 3;
 constexpr uint32_t kEnergyShieldEffect = 15; // the effect manager's type
 
-// What the shield effect's vf1 takes.
+// What the shield effect's SetParameter takes.
 constexpr int32_t kEffectSize = 10;
 constexpr int32_t kEffectCharge = 16;
 constexpr int32_t kEffectBreak = 17;
@@ -36,7 +37,7 @@ class EnergyShieldBoneHook final : public AnimBoneHook
 {
 public:
     // 0x8260CFA8
-    void vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+    void PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
              Matrix44* out) const override
     {
         Matrix44 move, rotation, own;
@@ -85,7 +86,7 @@ const ObjectClass* vehicleBlockEnergyShield_GetClass()
     return VehicleBlockTable_Get<vehicleBlockEnergyShield_InitClass>();
 }
 
-// 0x8260C2B8. 0x8260C708, the slot 17 there, only jumps to vehicleBlockEnergyShield_RestoreCharge.
+// 0x8260C2B8. 0x8260C708, the Refill there, only jumps to vehicleBlockEnergyShield_RestoreCharge.
 void vehicleBlockEnergyShield_InitClass(VehicleBlockTable* table)
 {
     vehicleBlock_InitClass(table);
@@ -97,10 +98,10 @@ void vehicleBlockEnergyShield_InitClass(VehicleBlockTable* table)
     table->detachFromVehicle = vehicleBlockEnergyShield_DetachFromVehicle;
     table->update = vehicleBlockEnergyShield_Update;
     table->refill = vehicleBlockEnergyShield_RestoreCharge;
-    table->takeNetPair = vehicleBlockEnergyShield_InitClass_callback_8260CB98;
-    table->fillNetPair = vehicleBlockEnergyShield_InitClass_callback_8260CBB8;
+    table->takeNetPair = vehicleBlockEnergyShield_TakeNetPair;
+    table->fillNetPair = vehicleBlockEnergyShield_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->fireRemotely = vehicleBlockEnergyShield_InitClass_callback_8260CBE8;
+    table->fireRemotely = vehicleBlockEnergyShield_FireRemotely;
 }
 
 // 0x8260C370
@@ -116,7 +117,7 @@ int32_t vehicleBlockEnergyShield_Init(Object* object, const ObjCreateParams* cre
     self->passesFlaggedDamage = params->passesFlaggedDamage;
     self->hitSound = params->hitSound;
     for (int32_t i = 0; i < kLights; ++i)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(i), 1);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i), 1);
     Block_ChangeState(self, kStillState, 3);
     self->topSpinSpeed = params->spinRate * kTurn;
     self->spinAcceleration = self->topSpinSpeed / params->spinUpTime;
@@ -145,7 +146,7 @@ void vehicleBlockEnergyShield_HandleMessage(Object* object, void* message)
 int32_t vehicleBlockEnergyShield_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                                  int32_t rotation, uint32_t* shift, uint32_t flags)
 {
-    if (!vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | 0x10001))
+    if (!vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | 0x10001))
         return 0;
     auto* const self = Shield(block);
     self->player = vehicle->ownerPlayer;
@@ -166,7 +167,7 @@ int32_t vehicleBlockEnergyShield_AttachToVehicle(VehicleBlock* block, Entity* ve
         else
             Block_HookBone(self, static_cast<uint32_t>(self->spinBone), kEnergyShieldBoneHook, &self->spinAngle);
     }
-    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, MultiRef_callback_825F9878);
+    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
@@ -183,7 +184,7 @@ void vehicleBlockEnergyShield_DetachFromVehicle(VehicleBlock* block, Entity* veh
     if (self->spinBone != kNoBone)
         Block_UnhookBone(self, static_cast<uint32_t>(self->spinBone));
     Block_DropSound(vehicle, self, self->hitSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8260C7F0. An EMP takes it off the vehicle's charged ones; after a hit its bone turns for a while, slower with
@@ -219,7 +220,7 @@ void vehicleBlockEnergyShield_Update(VehicleBlock* block, Entity* vehicle, float
         else
         {
             self->spinTimeLeft = 0.0f;
-            Common_util_821C95F8(self, 0);
+            vehicleBlock_SetAnimMode(self, 0);
             Block_ChangeState(self, kStillState, 3);
         }
     }
@@ -231,14 +232,14 @@ void vehicleBlockEnergyShield_Update(VehicleBlock* block, Entity* vehicle, float
 
     self->spinAngle = WrapAngle(dt * self->spinSpeed + self->spinAngle);
     if (self->spinBone != kNoBone)
-        Common_util_82211AD0(self, static_cast<uint32_t>(self->spinBone), kAxisZ, self->spinAngle);
+        vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->spinBone), kAxisZ, self->spinAngle);
     if (vehicle->vehicleFlags & kHitByEmp)
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8260CB98
-void vehicleBlockEnergyShield_InitClass_callback_8260CB98(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockEnergyShield_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     if (pair[0])
         vehicleBlockEnergyShield_RestoreCharge(block, vehicle);
@@ -247,17 +248,17 @@ void vehicleBlockEnergyShield_InitClass_callback_8260CB98(VehicleBlock* block, E
 }
 
 // 0x8260CBB8
-void vehicleBlockEnergyShield_InitClass_callback_8260CBB8(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockEnergyShield_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     pair[0] = Shield(block)->charge > 0.0f;
     pair[1] = 0;
 }
 
 // 0x8260CBE8
-void vehicleBlockEnergyShield_InitClass_callback_8260CBE8(VehicleBlock*, Entity* vehicle)
+void vehicleBlockEnergyShield_FireRemotely(VehicleBlock*, Entity* vehicle)
 {
     constexpr float kDamage = 5.0f;
-    vehicleBlockEnergyShield_util(vehicle, vehicle->world, kDamage);
+    Vehicle_ShowShieldHit(vehicle, vehicle->world, kDamage);
 }
 
 // 0x8260CC08
@@ -269,7 +270,7 @@ void vehicleBlockEnergyShield_RestoreCharge(VehicleBlock* block, Entity* vehicle
         AddCharged(vehicle, self);
     vehicle->activeShield = self->charge > 0.0f ? self : nullptr;
     for (int32_t i = 0; i < kLights; ++i)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(i), 1);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i), 1);
 }
 
 // 0x8260CCA8. Its lights go out with the charge, and the more damage the longer its bone turns.
@@ -284,34 +285,34 @@ void vehicleBlockEnergyShield_AbsorbDamage(VehicleBlock* shield, Entity* vehicle
     const float before = self->charge;
     self->charge = before - damage;
     Block_PlayAtVehicle(vehicle, self, self->hitSoundHandle);
-    vehicleBlockEnergyShield_util(vehicle, vehicle->world, damage);
+    Vehicle_ShowShieldHit(vehicle, vehicle->world, damage);
     if (self->charge <= 0.0f)
     {
         self->charge = 0.0f;
         RemoveCharged(vehicle, self);
         vehicle->activeShield = nullptr;
         if (vehicle->shieldEffectInstance)
-            vehicle->shieldEffectInstance->vf1(kEffectBreak, 0);
+            vehicle->shieldEffectInstance->SetParameter(kEffectBreak, 0);
     }
 
     const float whole = 1.0f / self->fullCharge;
     const int32_t litBefore = std::min(static_cast<int32_t>(before * kLightSteps * whole), kLights);
     const int32_t lit = std::min(static_cast<int32_t>(self->charge * kLightSteps * whole), kLights);
     for (int32_t i = lit; i < litBefore; ++i)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(i), 0);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i), 0);
 
     if (self->spinTimeLeft == 0.0f)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kTurningState, 3);
     }
     self->spinTimeLeft = std::min(damage * kTimeForDamage + self->spinTimeLeft, kMostTime);
     if (self->netObject && NetObj_IsLocal(self->netObject))
-        self->netObject->vf26();
+        static_cast<VehicleBlockNetObject*>(self->netObject)->SignalPairChange();
 }
 
 // 0x825E9128
-void vehicleBlockEnergyShield_util(Entity* vehicle, GameWorld* world, float damage)
+void Vehicle_ShowShieldHit(Entity* vehicle, GameWorld* world, float damage)
 {
     if (damage <= 0.0f)
         return;
@@ -337,7 +338,7 @@ void vehicleBlockEnergyShield_util(Entity* vehicle, GameWorld* world, float dama
             vehicle->shieldEffectInstance = effect->instance;
             effect->isActive = 0;
             LevelScript_AddEffect(effect, nullptr, &block, false, 0, nullptr, true, -1.0f, kEnergyShieldEffect);
-            vehicleBlockEnergyShield_util_821DA818(effect);
+            Effect_RecordDeactivate(effect);
         }
     }
     if (!vehicle->shieldEffectInstance)
@@ -346,6 +347,6 @@ void vehicleBlockEnergyShield_util(Entity* vehicle, GameWorld* world, float dama
     const int32_t y = VehicleBlockGrid_GetSize(&vehicle->blockGrid, 1);
     const int32_t z = VehicleBlockGrid_GetSize(&vehicle->blockGrid, 2);
     const float radius = static_cast<float>(std::sqrt(static_cast<double>(x * x + y * y + z * z))) * 0.5f + 1.0f;
-    vehicle->shieldEffectInstance->vf1(kEffectSize, std::bit_cast<uint32_t>(radius));
-    vehicle->shieldEffectInstance->vf1(kEffectCharge, std::bit_cast<uint32_t>(damage));
+    vehicle->shieldEffectInstance->SetParameter(kEffectSize, std::bit_cast<uint32_t>(radius));
+    vehicle->shieldEffectInstance->SetParameter(kEffectCharge, std::bit_cast<uint32_t>(damage));
 }

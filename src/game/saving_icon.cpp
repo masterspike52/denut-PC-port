@@ -20,7 +20,7 @@ constexpr float kMinShowTime = 3.0f;
 }
 
 // 0x8255BAD0
-void UsesStr_TextDisplay_c()
+void SavingIcon_ShowText()
 {
     void* scene = App_FindScene(g_app, static_cast<uint32_t>(g_savingIconScene));
     if (!scene)
@@ -33,7 +33,7 @@ void UsesStr_TextDisplay_c()
     void* instance = nullptr;
     XuiCpp_InstanceFromHandle(scene, &instance);
     if (instance)
-        Common_util_82A25780(static_cast<TextDisplay*>(instance)->text, g_saveGameInProgressText);
+        XuiTextElement_SetText(static_cast<TextDisplay*>(instance)->text, g_saveGameInProgressText);
 }
 
 // 0x8228EC10

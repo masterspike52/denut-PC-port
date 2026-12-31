@@ -102,7 +102,7 @@ void LoadActor(Dialog* dialog, DialogManager* queue, uint32_t slot)
         return;
     const AssetId* const id = &queue->actorSlots[slot].actorId;
     if (*id)
-        dialog->actors[slot].loadedActor = WorldHook7_util_823E9610(id);
+        dialog->actors[slot].loadedActor = LoadedDialogActor_Create(id);
 }
 
 // Inlined on the Xbox: the queue's held entity stands in for a slot whose type it shares.
@@ -164,7 +164,7 @@ Entity* StandInActor(Dialog* dialog, uint32_t slot)
 {
     if (Entity* const actor = dialog->actors[slot].standIn)
         return actor;
-    return UsesStr_dialog_helper(dialog, slot);
+    return Dialog_SpawnStandIn(dialog, slot);
 }
 
 // Inlined on the Xbox: the object of the first of the world's 0x89C entries with the id.
@@ -206,7 +206,7 @@ bool Dialog_IsAssetQueued(RingQueueHolder* holder, const AssetId* id)
 }
 
 // 0x821B4678. Whether the front dialog has a line playing.
-bool Common_util_821B4678(const RingQueueHolder* holder)
+bool Dialog_IsLinePlaying(const RingQueueHolder* holder)
 {
     const RingQueue* const ring = holder->queue;
     if (!ring || ring->tail == ring->capacity)
@@ -219,7 +219,7 @@ bool Common_util_821B4678(const RingQueueHolder* holder)
 }
 
 // 0x823F0E98
-void Class82150178_util(RingQueueHolder* holder, uint32_t priority)
+void Dialog_RemoveByPriority(RingQueueHolder* holder, uint32_t priority)
 {
     for (DialogQueueTimer& timer : QueueOf(holder)->timers)
     {
@@ -250,7 +250,7 @@ void Class82150178_util(RingQueueHolder* holder, uint32_t priority)
 }
 
 // 0x823EB758
-bool Group823EB758(const Dialog* dialog, const DialogHeaderRecord* asset)
+bool Dialog_CanReplaceRemainingLines(const Dialog* dialog, const DialogHeaderRecord* asset)
 {
     if (!dialog->holdsOpen || !asset->holdsOpen || (g_isOnline && asset->priority > dialog->priority))
         return false;
@@ -272,7 +272,7 @@ bool Group823EB758(const Dialog* dialog, const DialogHeaderRecord* asset)
 void Dialog_ReplaceRemainingLines(RingQueueHolder* holder, Dialog* dialog, const DialogHeaderRecord* asset,
                                   const char* suffix, const char16_t* text)
 {
-    WorldHook4_util_823EB620(dialog, kHoldMessage, false);
+    Dialog_ClearLineMessage(dialog, kHoldMessage, false);
     Array* const lines = dialog->lines;
     if (lines && dialog->lineIndex >= 0 && dialog->lineIndex < static_cast<int32_t>(Array_Count(lines)))
     {
@@ -342,7 +342,7 @@ void Dialog_Init(RingQueueHolder* holder, Dialog* dialog, const AssetId* id, Sce
     dialog->speechBox.hasOwnScene = 0;
     dialog->opensOwnBox = ownScene;
     String_CopyTruncated(dialog->textKeySuffix, sizeof(dialog->textKeySuffix), suffix);
-    for (Dialog_100& actor : dialog->actors)
+    for (DialogActorState& actor : dialog->actors)
     {
         actor.loadedActor = nullptr;
         actor.standIn = nullptr;
@@ -388,7 +388,7 @@ void Dialog_Init(RingQueueHolder* holder, Dialog* dialog, const AssetId* id, Sce
     std::memset(&dialog->otherBoxMotion, 0, sizeof(dialog->otherBoxMotion));
     std::memset(&dialog->topRightBoxMotion, 0, sizeof(dialog->topRightBoxMotion));
     InlineArray_Init(&dialog->hiddenEntities, sizeof(Entity*), 0, 0);
-    InlineArray_Init(&dialog->hiddenBodyEntities, sizeof(Entity*), 0, 0);
+    InlineArray_Init(&dialog->hiddenParts, sizeof(MovingPart*), 0, 0);
     dialog->delayedAnimTimer = 0.0f;
     dialog->talkAnimsStarted = 0;
     dialog->talkAnimSet = 0;
@@ -412,7 +412,7 @@ void Dialog_InitLine(DialogLine* line, Dialog* dialog, RingQueueHolder* holder, 
     else if (kind == kLineValue)
         line->kindValue = static_cast<const DialogValueRecord*>(record)->kindValue;
     else if (kind == kLinePair)
-        Group823EAB38_823EF748(line, dialog, holder, static_cast<const DialogPairRecord*>(record));
+        Dialog_InitActorPairLine(line, dialog, holder, static_cast<const DialogPairRecord*>(record));
     else if (kind == kLineObjects)
     {
         const auto* const objects = static_cast<const DialogObjectRecord*>(record);
@@ -448,8 +448,8 @@ void Dialog_InitSpeechLine(DialogLine* line, Dialog* dialog, RingQueueHolder* ho
     const uint32_t speakerSlot = line->speakerSlot;
     const uint32_t listenerSlot = line->listenerSlot;
     const int32_t speakerType = queue->actorSlots[speakerSlot].objectType;
-    const Dialog_100_00* const speaker = dialog->actors[speakerSlot].loadedActor;
-    const Dialog_100_00* const listener = dialog->actors[listenerSlot].loadedActor;
+    const LoadedDialogActor* const speaker = dialog->actors[speakerSlot].loadedActor;
+    const LoadedDialogActor* const listener = dialog->actors[listenerSlot].loadedActor;
     const int32_t listenerType = queue->actorSlots[listenerSlot].objectType;
     if (speakerType)
     {
@@ -461,7 +461,7 @@ void Dialog_InitSpeechLine(DialogLine* line, Dialog* dialog, RingQueueHolder* ho
             uint32_t slot = speakerSlot == kSlotKazooie ? kSlotBanjo : speakerSlot;
             if (slot == kSlotKazooieFat)
                 slot = kSlotBanjoFat;
-            Dialog_100& entry = dialog->actors[slot];
+            DialogActorState& entry = dialog->actors[slot];
             if (entry.actor != actor)
             {
                 entry.actor = actor;
@@ -569,14 +569,14 @@ void Dialog_InitSpeechLine(DialogLine* line, Dialog* dialog, RingQueueHolder* ho
 
 // 0x823EF748. Kind 7 reads the slot types of the line's speakerSlot and listenerSlot, which it leaves at 0; a name
 // that isn't a dbCharData_Id gives slot 33, which the Xbox reads past the slot arrays with.
-void Group823EAB38_823EF748(DialogLine* line, Dialog* dialog, RingQueueHolder* holder, const DialogPairRecord* record)
+void Dialog_InitActorPairLine(DialogLine* line, Dialog* dialog, RingQueueHolder* holder, const DialogPairRecord* record)
 {
     DialogManager* const queue = QueueOf(holder);
     line->settleTime = 0.0f;
     line->firstActor = nullptr;
     line->secondActor = nullptr;
-    const auto first = static_cast<uint32_t>(Class8215F948_util(record->firstName));
-    const uint32_t second = g_isOnline ? kSlotTrophyThomas : static_cast<uint32_t>(Class8215F948_util(record->secondName));
+    const auto first = static_cast<uint32_t>(DialogCharacter_IndexFromName(record->firstName));
+    const uint32_t second = g_isOnline ? kSlotTrophyThomas : static_cast<uint32_t>(DialogCharacter_IndexFromName(record->secondName));
     LoadActor(dialog, queue, first);
     LoadActor(dialog, queue, second);
     const int32_t otherType = queue->actorSlots[line->listenerSlot].objectType;
@@ -590,23 +590,23 @@ void Group823EAB38_823EF748(DialogLine* line, Dialog* dialog, RingQueueHolder* h
 }
 
 // 0x823EBBC8. Spawns the slot's actor object at the origin and takes it out of the object set.
-Entity* UsesStr_dialog_helper(Dialog* dialog, uint32_t slot)
+Entity* Dialog_SpawnStandIn(Dialog* dialog, uint32_t slot)
 {
     static const Vec4 kOrigin = {}; // flt_82E2B730
     static constexpr float kNoAngles[3] = {0.0f, 0.0f, 0.0f}; // flt_82105ED0
     const auto* const asset = static_cast<const DialogActorAsset*>(dialog->actors[slot].loadedActor->asset);
     Object* const object =
         World_SpawnObjectFromAssetUnscaled(dialog->world, &kOrigin, kNoAngles, &asset->standInObject, nullptr, nullptr, 0, 0, 0);
-    Dialog_100& actor = dialog->actors[slot];
+    DialogActorState& actor = dialog->actors[slot];
     actor.standIn = reinterpret_cast<Entity*>(object);
-    if (Group821EDD50(object))
+    if (Object_IsNetworked(object))
         g_networkedObjects.erase(reinterpret_cast<Object*>(actor.standIn));
-    UsesStr_dialog_helper_823EC6D0(dialog, slot);
+    Dialog_PlaceStandIn(dialog, slot);
     return actor.standIn;
 }
 
 // 0x823EC6D0. Puts the stand-in in the dialog's world, off the waiting list, playing its talk start anim.
-void UsesStr_dialog_helper_823EC6D0(Dialog* dialog, uint32_t slot)
+void Dialog_PlaceStandIn(Dialog* dialog, uint32_t slot)
 {
     GameWorld* const world = dialog->world;
     Entity* const entity = dialog->actors[slot].standIn;
@@ -647,13 +647,13 @@ void UsesStr_dialog_helper_823EC6D0(Dialog* dialog, uint32_t slot)
         avatar_PlayAnimInSlot(entity, 0, &params, anim);
     const float frameTime = world->clock.stopTime <= 0.0f ? world->clock.timeScale * g_frameTime : 0.0f;
     entity->frameTime = entity->timeScale * frameTime;
-    Common_util_82218BA0(entity);
-    avatar_util_8221AB58(entity, world);
+    Entity_StepAnimPlayer(entity);
+    Entity_PoseModel(entity, world);
 }
 
 // 0x823F0890. A dialog of lower priority than the new one, queued earlier, keeps its place; one at the front loses
 // it to the new one. A full queue drops its last dialog when that one is less urgent, else refuses the new one.
-int32_t Common_util_823F0890(RingQueueHolder* holder, const uint32_t* dialogId, SceneListObject* object,
+int32_t Dialog_QueueAsset(RingQueueHolder* holder, const uint32_t* dialogId, SceneListObject* object,
                              Profile* profile, const char* suffix, int32_t popsWhenClosed, DialogCallback callback, int32_t ownScene,
                              const char16_t* text, int32_t holdsWorld, int32_t skipIfQueued, int32_t scene, int32_t scene2)
 {
@@ -665,11 +665,11 @@ int32_t Common_util_823F0890(RingQueueHolder* holder, const uint32_t* dialogId, 
         return -1;
     const uint32_t priority = asset->priority;
     if (asset->replacesQueued && !asset->holdsOpen)
-        Class82150178_util(holder, priority);
+        Dialog_RemoveByPriority(holder, priority);
     if (RingQueue_Count(holder))
     {
         Dialog* const front = reinterpret_cast<Dialog*>(RingQueue_Front(holder->queue));
-        if (Group823EB758(front, asset))
+        if (Dialog_CanReplaceRemainingLines(front, asset))
         {
             Dialog_ReplaceRemainingLines(holder, front, asset, suffix, text);
             Asset_Release(asset);
@@ -752,7 +752,7 @@ DialogManager* Dialog_CreateManager(GameWorld* world)
         const auto* record = static_cast<const CharacterInfoRecord*>(asset);
         for (int32_t i = 0; i < count; ++i, ++record)
         {
-            DialogActorSlot& slot = dialogs->actorSlots[Class8215F948_util(record->characterName)];
+            DialogActorSlot& slot = dialogs->actorSlots[DialogCharacter_IndexFromName(record->characterName)];
             slot.actorId = record->dialogActorAsset;
             slot.objectType = ObjType_FindByName(record->objectTypeName);
         }
@@ -762,7 +762,7 @@ DialogManager* Dialog_CreateManager(GameWorld* world)
     for (DialogQueueTimer& timer : dialogs->timers)
     {
         timer.dialogId = 0;
-        timer.unk0C = 0;
+        timer.opensOwnBox = 0;
     }
     Camera_Init(&dialogs->cutsceneCamera, "dialog_cutscene", 2);
     // The Xbox leaves r5 alone here, and Camera_Init doesn't change it.
@@ -773,12 +773,12 @@ DialogManager* Dialog_CreateManager(GameWorld* world)
 
 // 0x823EBDD0. An inserted avatar wakes the actor slots it fills; a removed one leaves the dialog, stopping it when it
 // was one of its actors.
-void WorldHook1_callback_helper_823EBDD0(RingQueueHolder* queue, Dialog* dialog, const WorldMessage* message)
+void Dialog_OnAvatarInsertedOrRemoved(RingQueueHolder* queue, Dialog* dialog, const WorldMessage* message)
 {
     void* const object = static_cast<const WorldMessageObject*>(message)->object;
     if (message->type == kObjMsgSceneAvatarInserted)
     {
-        for (Dialog_100& slot : dialog->actors)
+        for (DialogActorState& slot : dialog->actors)
         {
             if (slot.actor == object)
                 slot.playsAnims = 1;
@@ -801,10 +801,17 @@ void WorldHook1_callback_helper_823EBDD0(RingQueueHolder* queue, Dialog* dialog,
             break;
         }
     }
-    // The Xbox then drops the first hiddenBodyEntities entry whose word at 0xDC is the object: the w of the entity's
-    // velocity, which no object matches.
+    auto* const lastPart = InlineArray_End<MovingPart*>(dialog->hiddenParts);
+    for (auto* it = InlineArray_Begin<MovingPart*>(dialog->hiddenParts); it < lastPart; ++it)
+    {
+        if ((*it)->entity == object)
+        {
+            InlineArray_Remove(&dialog->hiddenParts, it);
+            break;
+        }
+    }
     bool stop = false;
-    for (Dialog_100& slot : dialog->actors)
+    for (DialogActorState& slot : dialog->actors)
     {
         if (slot.actor == object)
         {
@@ -820,20 +827,20 @@ void WorldHook1_callback_helper_823EBDD0(RingQueueHolder* queue, Dialog* dialog,
 
 // 0x823EBB20. The inserted entity, when taken out with an actor, goes back in and becomes the slot's actor; Kazooie's
 // slots fill Banjo's.
-void WorldHook1_callback_helper_823EBB20(Dialog* dialog, Entity* entity)
+void Dialog_OnStandInInserted(Dialog* dialog, Entity* entity)
 {
     for (uint32_t i = 0; i < 33; ++i)
     {
         Entity* const actor = dialog->actors[i].standIn;
         if (actor != entity)
             continue;
-        Common_util_823A5D68(actor, true);
-        Common_util_823A5D18(actor);
+        Entity_RemoveFromPhysicalList(actor, true);
+        Entity_RemoveFromVisibleList(actor);
         actor->keepsGridBox = 1;
         uint32_t target = i == kSlotKazooie ? kSlotBanjo : i;
         if (target == kSlotKazooieFat)
             target = kSlotBanjoFat;
-        Dialog_100& slot = dialog->actors[target];
+        DialogActorState& slot = dialog->actors[target];
         if (slot.actor != actor)
         {
             slot.actor = actor;
@@ -852,7 +859,7 @@ void Dialog_HandleMessage(DialogManager* dialogs, const WorldMessage* message)
     while (dialog)
     {
         const uint32_t before = CountOf(ring);
-        WorldHook1_callback_helper_823EBDD0(dialogs, dialog, message);
+        Dialog_OnAvatarInsertedOrRemoved(dialogs, dialog, message);
         ring = dialogs->queue;
         const Dialog* from;
         if (CountOf(ring) == before)
@@ -879,7 +886,7 @@ void Dialog_HandleMessage(DialogManager* dialogs, const WorldMessage* message)
     if (message->type == kObjMsgSceneAvatarInserted)
     {
         if (auto* const front = reinterpret_cast<Dialog*>(RingQueue_Front(ring)))
-            WorldHook1_callback_helper_823EBB20(
+            Dialog_OnStandInInserted(
                 front, static_cast<Entity*>(static_cast<const WorldMessageObject*>(message)->object));
     }
     else if (message->type == kObjMsgSceneAvatarRemoved &&

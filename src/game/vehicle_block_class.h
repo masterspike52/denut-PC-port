@@ -22,16 +22,16 @@ struct VehicleBlockParams : ObjCreateParams
     int32_t placeKind; // 0x9C, its first place's kind
     char textKey[0x40]; // 0xA0, its "vehicleblock_loctext" key
     char unkE0[0x40];   // 0xE0
-    uint32_t unk120;    // 0x120
+    uint32_t hintDialog;    // 0x120
     AssetId modelAsset; // 0x124, its model
     uint8_t unk128[4];
     AssetId cellsAsset;         // 0x12C, the asset whose sections give its size, points and shapes
     char paintColourName[0x20]; // 0x130, a "paint_colours" entry's name, or empty
-    char unk150[0x40];
+    char seenFlagName[0x40];
     float mass;   // 0x190, its mass
     float health; // 0x194, the block's baseHealth
     float fuel;  // 0x198, the fuel an engine holds
-    uint8_t unk19C[0x24];
+    int32_t propertyLevels[9]; // 0x19C, each "property_" level from 1 (very low) to 5 (very high), or 0 for none
     struct
     {
         AssetId animation; // 0x00, the animation
@@ -41,11 +41,11 @@ struct VehicleBlockParams : ObjCreateParams
     int32_t mirrorTurnY;  // 0x214
     int32_t mirrorTurnZ;  // 0x218
     int32_t ignoresTurn;  // 0x21C
-    int32_t hasFixedDrag; // 0x220, set, its shapes' drag and faces' unk04 are fixed
-    int32_t unk224;       // 0x224, set, it takes flag 0x40
-    char unk228[0x40];             // 0x228
-    char unk268[0x40];             // 0x268
-    char unk2A8[0x40];             // 0x2A8
+    int32_t hasFixedUnderwaterWeight; // 0x220, set, its shapes' underwaterWeight and faces' unk04 are fixed
+    int32_t leavesCellFree;       // 0x224, set, it takes flag 0x40
+    char className[0x40];             // 0x228
+    char sub1Name[0x40];             // 0x268
+    char sub2Name[0x40];             // 0x2A8
     char collisionSoundName[0x40]; // 0x2E8, its collision sounds' name
     char damageTypeName[0x40];     // 0x328, its damage type's name in the world's collisionEffects
     char damageColumnName[0x40];   // 0x368, and its damage column's
@@ -70,8 +70,8 @@ struct VehicleBlockTable : ObjectClass
     void (*leaveWorld)(VehicleBlock* block, Entity* vehicle, GameWorld* world);        // 0x28
     void (*addShapes)(VehicleBlock* block, Entity* vehicle);                           // 0x2C
     void (*removePhysics)(VehicleBlock* block, Entity* vehicle);                       // 0x30
-    void (*onMerged)(VehicleBlock* block, Entity* vehicle);                            // 0x34
-    void (*onSplit)(VehicleBlock* block, Entity* vehicle);                             // 0x38
+    void (*onDriverEntered)(VehicleBlock* block, Entity* vehicle);                            // 0x34
+    void (*onDriverLeft)(VehicleBlock* block, Entity* vehicle);                             // 0x38
     void (*addToPhysicsLists)(VehicleBlock* block, VehiclePhysicsLists* lists);        // 0x3C
     void (*readPhysicsLists)(VehicleBlock* block, VehiclePhysicsLists* lists);         // 0x40
     void (*refill)(VehicleBlock* block, Entity* vehicle);                              // 0x44
@@ -101,7 +101,7 @@ const ObjectClass* VehicleBlockTable_Get()
 // What a block's shapes chunk's blockShapes holds for each shape, 132 bytes.
 struct BlockShapeRecord
 {
-    int32_t unk00;
+    int32_t modelValueCount;
     uint32_t modelValueIndex; // 0x04, the model value it goes by
     uint8_t unk08[0x3C];
     uint32_t modelValue; // 0x44, the value it's there with
@@ -132,7 +132,7 @@ void Block_RecordEvent(VehicleBlock* block, int32_t type, Event event)
     if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, block, 0))
     {
         event.id = entry->id;
-        script->recorder->vf4(script, type, &event);
+        script->recorder->RecordEvent(script, type, &event);
     }
 }
 
@@ -150,7 +150,7 @@ inline void Block_ChangeState(VehicleBlock* block, int32_t state, int32_t lock)
 {
     if (!Block_StateLocked(block))
         Block_StartState(block, state);
-    Common_util_821C95F8(block, lock);
+    vehicleBlock_SetAnimMode(block, lock);
 }
 
 const ObjectClass* VehicleBlock_GetClass();                               // 0x826077A8
@@ -159,23 +159,23 @@ void vehicleBlock_GetSize(ObjectSizes* sizes);                            // 0x8
 int32_t vehicleBlock_Init(Object* object, const ObjCreateParams* params); // 0x82607A38
 void vehicleBlock_Destroy(Object* object);                                // 0x82609ED0
 void vehicleBlock_HandleMessage(Object* object, void* message);           // 0x821E3290
-MultiplayerObject* vehicleBlock_Slot4(MultiplayerSession* party);         // 0x826078D8
-int32_t vehicleBlock_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+MultiplayerObject* vehicleBlock_CreateNetObject(MultiplayerSession* party);         // 0x826078D8
+int32_t vehicleBlock_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                            uint32_t* shift, uint32_t flags);                            // 0x82618850
-void vehicleBlock_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82623018
-void vehicleBlock_Slot7(VehicleBlock* block, Entity* vehicle, float dt);        // 0x82212A48
-void vehicleBlock_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x8260F230
-void vehicleBlock_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82614B68
-void vehicleBlock_Slot11(VehicleBlock* block, Entity* vehicle); // 0x82600A20
-void vehicleBlock_Slot12(VehicleBlock* block, Entity* vehicle); // 0x8261B7A0
-void vehicleBlock_Slot13(VehicleBlock* block, Entity* vehicle); // 0x82617418
-void vehicleBlock_Slot14(VehicleBlock* block, Entity* vehicle); // 0x82622FB0
+void vehicleBlock_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82623018
+void vehicleBlock_Update(VehicleBlock* block, Entity* vehicle, float dt);        // 0x82212A48
+void vehicleBlock_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x8260F230
+void vehicleBlock_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82614B68
+void vehicleBlock_AddShapes(VehicleBlock* block, Entity* vehicle); // 0x82600A20
+void vehicleBlock_RemovePhysics(VehicleBlock* block, Entity* vehicle); // 0x8261B7A0
+void vehicleBlock_OnDriverEntered(VehicleBlock* block, Entity* vehicle); // 0x82617418
+void vehicleBlock_OnDriverLeft(VehicleBlock* block, Entity* vehicle); // 0x82622FB0
 
-int32_t vehicleBlock_Slot5_wrapper(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockAircushion_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                    uint32_t* shift, uint32_t flags); // 0x825FEFD8, flags 0x41003
-int32_t vehicleBlock_Slot5_wrapper_826009E8(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t VehicleBlockArmour_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                             int32_t rotation, uint32_t* shift, uint32_t flags); // 0x826009E8, 0x200001
-int32_t vehicleBlock_Slot5_wrapper_82600F50(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlock_AttachWithUpdates(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                             int32_t rotation, uint32_t* shift, uint32_t flags); // 0x82600F50, 1
 
 // Plays the state's animation; false when it has none or its state is locked.
@@ -199,33 +199,33 @@ inline bool Block_HasSoundSlot(const VehicleBlock* block, int32_t slot)
     return slot != -1 && static_cast<uint32_t>(slot) < Array_Count(block->soundSlots);
 }
 
-uint32_t Common_util_82617190(const VehicleBlock* block); // 0x82617190, its pair as its net object has it
-// The step several classes' slot 7 inlines: a block that isn't local takes the pair its net object has.
+uint32_t vehicleBlock_GetReceivedNetState(const VehicleBlock* block); // 0x82617190, its pair as its net object has it
+// The step several classes' Update inlines: a block that isn't local takes the pair its net object has.
 void Block_TakeNetPair(VehicleBlock* block, Entity* vehicle);
 
 // The base class's steps.
-int32_t Common_util_82384F08(const void* const* table, const char* name); // 0x82384F08, a damage column, or -1
+int32_t CollisionDamageTable_FindColumn(const void* const* table, const char* name); // 0x82384F08, a damage column, or -1
 void vehicleBlock_InitModelAndPaint(VehicleBlock* block, const VehicleBlockParams* params); // 0x8260ABA0
-void UsesStr_vehicleBlockMaterialDensities(VehicleBlock* block, const VehicleBlockParams* params,
+void vehicleBlock_InitDensityShapes(VehicleBlock* block, const VehicleBlockParams* params,
                                            const uint32_t* asset);                  // 0x82619620
-void vehicleBlock_Init_helper_8260DFF0(VehicleBlock* block, const uint32_t* asset); // 0x8260DFF0
+void vehicleBlock_InitCells(VehicleBlock* block, const uint32_t* asset); // 0x8260DFF0
 void vehicleBlock_InitConnectionPoints(VehicleBlock* block, const uint32_t* asset); // 0x826163F8
-void vehicleBlock_Init_helper_8260EFC8(VehicleBlock* block, const VehicleBlockParams* params); // 0x8260EFC8
-void vehicleBlock_Init_helper(VehicleBlock* block, const VehicleBlockParams* params);          // 0x825FFAB0
-void vehicleBlock_Init_helper_82617258(VehicleBlock* block, const VehicleBlockParams* params); // 0x82617258
-int32_t vehicleBlock_Slot5_helper(VehicleBlockGrid* grid, VehicleBlock* block, uint32_t* position,
+void vehicleBlock_InitMassAndShape(VehicleBlock* block, const VehicleBlockParams* params); // 0x8260EFC8
+void vehicleBlock_InitAnimation(VehicleBlock* block, const VehicleBlockParams* params);          // 0x825FFAB0
+void vehicleBlock_InitSeatPoints(VehicleBlock* block, const VehicleBlockParams* params); // 0x82617258
+int32_t VehicleBlockGrid_PlaceBlock(VehicleBlockGrid* grid, VehicleBlock* block, uint32_t* position,
                                   uint32_t* shift);                                      // 0x825EBFE8
-int32_t vehicleBlock_Slot5_callback(const uint32_t* cell, void* context);                // 0x825EC360
+int32_t VehicleBlockGrid_VisitIsCellFree(const uint32_t* cell, void* context);                // 0x825EC360
 int32_t VehicleBlockGrid_VisitClearCell(const uint32_t* cell, void* context);            // 0x825EC3A8
-void vehicleBlock_Slot5_helper_8260E5B8(const VehicleBlock* block, uint32_t position, uint32_t* min,
+void vehicleBlock_GetTurnedBox(const VehicleBlock* block, uint32_t position, uint32_t* min,
                                         uint32_t* max, const Vec4* rotation);   // 0x8260E5B8
 int32_t VehicleBlockGrid_GetMaxSize(VehicleBlockGrid* grid);                    // 0x825EB760
-void vehicleBlock_util_825EE338(Entity* vehicle, VehicleBlock* block);          // 0x825EE338
-void vehicleBlock_Slot7_helper(VehicleBlock* block, Entity* vehicle, float dt); // 0x82212090
-void vehicleBlock_Slot7_helper_82212428(VehicleBlock* block, float dt);         // 0x82212428
-void vehicleBlock_util(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82212B40
-void vehicleBlock_Slot7_helper_82616890(VehicleBlockNetObject* net);            // 0x82616890
-void vehicleBlock_Slot7_helper_82628580(VehicleBlockWeaponNetObjControls* aim); // 0x82628580
-void vehicleBlock_Slot9_helper(VehicleBlock* block, Entity* vehicle);           // 0x8260F3A8
+void Vehicle_RemovePendingBlock(Entity* vehicle, VehicleBlock* block);          // 0x825EE338
+void vehicleBlock_UpdateHealth(VehicleBlock* block, Entity* vehicle, float dt); // 0x82212090
+void vehicleBlock_UpdateAnimation(VehicleBlock* block, float dt);         // 0x82212428
+void vehicleBlock_UpdateModel(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82212B40
+void VehicleBlockNetObject_SyncFields(VehicleBlockNetObject* net);            // 0x82616890
+void VehicleBlockWeaponNetObjControls_SyncAim(VehicleBlockWeaponNetObjControls* aim); // 0x82628580
+void vehicleBlock_AddProbeShapes(VehicleBlock* block, Entity* vehicle);           // 0x8260F3A8
 void vehicleBlock_AddCollisionShapes(VehicleBlock* block, Entity* vehicle);     // 0x82600B50
-void vehicleBlock_Slot14_helper(VehicleBlock* block);                           // 0x825FFC18
+void vehicleBlock_StartOffState(VehicleBlock* block);                           // 0x825FFC18

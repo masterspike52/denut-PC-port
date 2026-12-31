@@ -24,9 +24,9 @@ const ObjectClass* EntityAvatarActorGenerator_GetClass()
         table.getSize = EntityAvatarActorGenerator_GetSize;
         table.init = EntityAvatarActorGenerator_Init;
         table.destroy = EntityAvatarActorGenerator_Destroy;
-        table.handleMessage = EntityAvatarShowDownTownPoliceSpawner_GetClass_callback_helper;
-        table.step = EntityAvatarShowDownTownPoliceSpawner_GetClass_callback_helper_8223B590;
-        table.stepAfterPhysics = j_Vehicle_IntegrateState_helper;
+        table.handleMessage = EntityAvatarActorGenerator_HandleMessage;
+        table.step = EntityAvatarActorGenerator_Step;
+        table.stepAfterPhysics = EntityAvatarActorGenerator_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -44,15 +44,15 @@ int32_t EntityAvatarActorGenerator_Init(Object* object, const ObjCreateParams* c
 {
     const auto* const params = static_cast<const EntityAvatarActorGeneratorParams*>(createParams);
     Entity* const entity = AsEntity(object);
-    Entity_AC0ActorGenerator& own = entity->actorGenerator;
+    EntityAvatarActorGeneratorState& own = entity->actorGenerator;
     own.maxActors = params->maxActors;
     own.replacesGone = params->replacesGone;
-    own.unk08 = params->unk1C8;
+    own.actorTypeBits = params->actorTypeBits;
     own.actorAsset = params->actorAsset;
     own.actorExtraAsset = params->actorExtraAsset;
     own.picksFromList = params->picksFromList;
     own.actorListAsset = params->actorListAsset;
-    const int32_t action = String_CompareNoCase_wrapper(params->droneActionName);
+    const int32_t action = DroneAction_FindByName(params->droneActionName);
     own.droneAction = action == -1 ? 0 : static_cast<uint16_t>(action);
     own.appearance = params->appearance;
     own.spawnInterval = params->spawnInterval;

@@ -56,9 +56,9 @@ constexpr uint32_t kPictureFormat = 0x18280186;
 constexpr uint32_t kPictureBytes = kPictureSize * kPictureSize * 4;
 
 constexpr int32_t kWorldObjectBucket = 32;
-constexpr uint32_t kEntityFlag40000 = 0x40000; // of drawFlags
+constexpr uint32_t kPosedFlag = 0x40000; // of drawFlags
 
-Entity_AC0LOGsPalace& Palace(Entity* entity)
+EntityAvatarLOGsPalaceState& Palace(Entity* entity)
 {
     return entity->logsPalace;
 }
@@ -73,13 +73,13 @@ uint32_t Jiggies()
     return static_cast<uint32_t>(g_session.players[0]->counters[kJiggiesCounter]);
 }
 
-bool FourthIsTaken(const Entity_AC0LOGsPalace& own)
+bool FourthIsTaken(const EntityAvatarLOGsPalaceState& own)
 {
     return own.stage == kFourthObject && PlayerHasFlag(kFlagFourthTaken);
 }
 
 // Whether the bolt head can bring out the next object.
-bool IsReady(const Entity_AC0LOGsPalace& own)
+bool IsReady(const EntityAvatarLOGsPalaceState& own)
 {
     return PlayerHasFlag(kFlagOpen) && own.stage != kObjects && !FourthIsTaken(own) &&
            Jiggies() >= own.stages[own.stage].requiredJiggies;
@@ -128,20 +128,20 @@ void AddShapeEntry(GameWorld* world)
 
 void SceneBegun(Entity* entity)
 {
-    Entity_AC0LOGsPalace& own = Palace(entity);
-    Common_util_82542F10(entity, 1, 1, 0, 10.0f, 0.0f, 0);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
+    Entity_RegisterBoltHead(entity, 1, 1, 0, 10.0f, 0.0f, 0);
     own.isBoltHeadActive = 1;
     if (own.stage != kObjects)
     {
         if (!own.stageObject && IsReady(own))
-            EntityAvatarShowDownTownLOGsPalace_shared(entity);
+            EntityAvatarShowDownTownLOGsPalace_SpawnStageObject(entity);
         own.wasObjectWoken = 0;
         own.hasLeftPlace = 0;
-        EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_824241C0(entity);
+        EntityAvatarShowDownTownLOGsPalace_TagObjectBody(entity);
     }
     if (!own.stageObject)
     {
-        Common_util_82542FC8(entity, 0);
+        Entity_SetBoltHeadActive(entity, 0);
         own.isBoltHeadActive = 0;
     }
     AddShapeEntry(entity->world);
@@ -171,8 +171,8 @@ const ObjectClass* EntityAvatarShowDownTownLOGsPalace_GetClass()
         table.init = EntityAvatarShowDownTownLOGsPalace_Init;
         table.destroy = EntityAvatarShowDownTownLOGsPalace_Destroy;
         table.handleMessage = EntityAvatarShowDownTownLOGsPalace_HandleMessage;
-        table.step = EntityAvatarShowDownTownLOGsPalace_Slot5;
-        table.stepAfterPhysics = EntityAvatarShowDownTownLOGsPalace_Slot6;
+        table.step = EntityAvatarShowDownTownLOGsPalace_Step;
+        table.stepAfterPhysics = EntityAvatarShowDownTownLOGsPalace_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -186,12 +186,12 @@ int32_t EntityAvatarShowDownTownLOGsPalace_Init(Object* object, const ObjCreateP
     constexpr uint16_t kTaskInFrame = 0x8000;
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarShowDownTownLOGsPalaceParams*>(createParams);
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     auto* const world = reinterpret_cast<GameWorld*>(Caff_Pointer(params->worldAddress));
     if (const WorldPendingTask* const task = world->pendingTask)
     {
-        const auto* entry = InlineArray_Begin<const WorldPendingTask_0C>(task->placements);
-        const auto* const end = InlineArray_End<const WorldPendingTask_0C>(task->placements);
+        const auto* entry = InlineArray_Begin<const WorldPendingTaskPlacement>(task->placements);
+        const auto* const end = InlineArray_End<const WorldPendingTaskPlacement>(task->placements);
         while (entry < end && ((entry->elementIdAndKind & kTaskIdMask) || (entry->elementIdAndKind & ~kTaskIdMask) != kTaskKindObject))
             ++entry;
         if (entry < end)
@@ -199,7 +199,7 @@ int32_t EntityAvatarShowDownTownLOGsPalace_Init(Object* object, const ObjCreateP
             own.leftPosition = Vec4{entry->position[0], entry->position[1], entry->position[2], 0.0f};
             own.leftRotation = Quaternion_Decompress32(&entry->rotation);
             if (entry->ageAndInFrame & kTaskInFrame)
-                Common_util_82549B78(world, task, &own.leftPosition, &own.leftRotation);
+                WorldPendingTask_MoveToPlayerFrame(world, task, &own.leftPosition, &own.leftRotation);
             own.hasLeftPlace = 1;
         }
     }
@@ -229,7 +229,7 @@ int32_t EntityAvatarShowDownTownLOGsPalace_Init(Object* object, const ObjCreateP
 void EntityAvatarShowDownTownLOGsPalace_Destroy(Object* object)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     if (ModelInstance* const model = Model(entity))
         model->renderGraph->attachmentTexture = nullptr;
     if (own.portrait)
@@ -241,16 +241,16 @@ void EntityAvatarShowDownTownLOGsPalace_Destroy(Object* object)
 }
 
 // 0x82423678. The first object comes back by itself with kFlagFirstComesBack.
-void EntityAvatarShowDownTownLOGsPalace_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownLOGsPalace_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     if (own.isBoltHeadActive && FourthIsTaken(own))
     {
-        Common_util_82542FC8(entity, 0);
+        Entity_SetBoltHeadActive(entity, 0);
         own.isBoltHeadActive = 0;
     }
-    EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_82424270(entity, world);
-    const Entity* const avatar = Common_util_821F4D38(world);
+    EntityAvatarShowDownTownLOGsPalace_UpdateIndicators(entity, world);
+    const Entity* const avatar = World_GetLocalPlayerActor(world);
     Profile* const player = avatar ? avatar->player : nullptr;
     if (player)
     {
@@ -258,43 +258,43 @@ void EntityAvatarShowDownTownLOGsPalace_Slot5(Entity* entity, GameWorld* world)
             Player_AwardAchievement(player, kAchievementHigh);
         const uint8_t flags = player->flags->data[kFlagFirstComesBack >> 3];
         if (!own.stageObject && !own.stage && (flags & (1u << (kFlagFirstComesBack & 7))) && GroupRuns(world))
-            EntityAvatarShowDownTownLOGsPalace_shared(entity);
+            EntityAvatarShowDownTownLOGsPalace_SpawnStageObject(entity);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82423788
-void EntityAvatarShowDownTownLOGsPalace_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownLOGsPalace_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     if (own.stageObject && own.stageObject->world && !own.wasObjectWoken)
     {
         hkpEntity_Activate(own.stageObject->rigidBody);
         own.wasObjectWoken = 1;
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82423800
 void EntityAvatarShowDownTownLOGsPalace_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgGeneralActivate:
         if (own.stage != kObjects)
         {
-            EntityAvatarShowDownTownLOGsPalace_shared(entity);
-            Common_util_82223698(entity, kCalloutActivated, nullptr);
+            EntityAvatarShowDownTownLOGsPalace_SpawnStageObject(entity);
+            Entity_RunCallouts(entity, kCalloutActivated, nullptr);
         }
         break;
     case kMsgGeneralReset:
     case kObjMsgBanjoJiggyBanked:
-        EntityAvatarShowDownTownLOGsPalace_shared_824240D8(entity);
+        EntityAvatarShowDownTownLOGsPalace_UpdateStage(entity);
         if (!own.stageObject && own.stage != kObjects && own.stages[own.stage].requiredJiggies == Jiggies() &&
             own.stages[own.stage].enoughJiggiesDialog)
-            Common_util_82399958(&entity->world->scriptRequests, &own.stages[own.stage].enoughJiggiesDialog, 2);
+            WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.stages[own.stage].enoughJiggiesDialog, 2);
         break;
     case kObjMsgAvatarSerialise:
         if (own.stageObject && !FourthIsTaken(own))
@@ -302,16 +302,16 @@ void EntityAvatarShowDownTownLOGsPalace_HandleMessage(Object* object, void* mess
             const Vec4 position = own.stageObject->position;
             const Vec4 rotation = own.stageObject->rotation;
             const auto inContainer =
-                static_cast<uint16_t>(EntityAvatarComponentCrate_util(own.stageObject->world, own.stageObject));
-            Common_util_8239EEB0(static_cast<const WorldMessageSerialise*>(message)->task, &position, &rotation, 2,
+                static_cast<uint16_t>(World_IsEntityInVehicleContainer(own.stageObject->world, own.stageObject));
+            WorldPendingTask_AddPlacement(static_cast<const WorldMessageSerialise*>(message)->task, &position, &rotation, 2,
                                  inContainer, 0, 0);
         }
         break;
     case kObjMsgSceneAvatarInserted:
         if (own.stageObject && static_cast<const WorldMessageAvatarInserted*>(message)->object == own.stageObject)
         {
-            EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_824241C0(entity);
-            Common_util_82223698(own.stageObject, kCalloutActivated, nullptr);
+            EntityAvatarShowDownTownLOGsPalace_TagObjectBody(entity);
+            Entity_RunCallouts(own.stageObject, kCalloutActivated, nullptr);
         }
         break;
     case kObjMsgSceneAvatarRemoved:
@@ -321,7 +321,7 @@ void EntityAvatarShowDownTownLOGsPalace_HandleMessage(Object* object, void* mess
             own.stageObject = nullptr;
         if (removed == entity && own.stageObject)
         {
-            Common_util_82384340(own.stageObject, 0);
+            Entity_RemoveWithChildren(own.stageObject, 0);
             own.stageObject = nullptr;
         }
         break;
@@ -331,10 +331,10 @@ void EntityAvatarShowDownTownLOGsPalace_HandleMessage(Object* object, void* mess
         break;
     case kObjMsgBanjoBoltHeadActivated:
         if (own.stage != kObjects)
-            EntityAvatarShowDownTownLOGsPalace_shared(entity);
+            EntityAvatarShowDownTownLOGsPalace_SpawnStageObject(entity);
         break;
     case kObjMsgBanjoShowdownTownCraneGlobeIsOnMagnet:
-        own.unk23 = 1;
+        own.isGlobeOnMagnet = 1;
         break;
     default:
         break;
@@ -343,14 +343,14 @@ void EntityAvatarShowDownTownLOGsPalace_HandleMessage(Object* object, void* mess
 }
 
 // 0x82423BC0. It goes where the world's pending task had it, or else to its place on the palace.
-bool EntityAvatarShowDownTownLOGsPalace_shared(Entity* entity)
+bool EntityAvatarShowDownTownLOGsPalace_SpawnStageObject(Entity* entity)
 {
     constexpr Vec4 kOffset{23.93f, 8.93f, 3.8f, 0.0f};
-    Entity_AC0LOGsPalace& own = Palace(entity);
-    EntityAvatarShowDownTownLOGsPalace_shared_824240D8(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
+    EntityAvatarShowDownTownLOGsPalace_UpdateStage(entity);
     if (own.stageObject)
     {
-        Common_util_82384340(own.stageObject, 0);
+        Entity_RemoveWithChildren(own.stageObject, 0);
         own.stageObject = nullptr;
     }
     // Once all are done the Xbox reads an asset id past stages, which is isObjectIndicatorShown.
@@ -372,7 +372,7 @@ bool EntityAvatarShowDownTownLOGsPalace_shared(Entity* entity)
     {
         position = Vec4_Add(entity->position, kOffset);
         QuaternionToAngles(entity->rotation, angles);
-        if (Common_util_82217A50(entity))
+        if (Entity_GetParentKind(entity))
         {
             float parent[3];
             Euler_FromMatrixNormalized(parent, entity->attachment->parentFrame);
@@ -393,9 +393,9 @@ bool EntityAvatarShowDownTownLOGsPalace_shared(Entity* entity)
 }
 
 // 0x824240D8. Its bolt head is active while the next object can be had.
-bool EntityAvatarShowDownTownLOGsPalace_shared_824240D8(Entity* entity)
+bool EntityAvatarShowDownTownLOGsPalace_UpdateStage(Entity* entity)
 {
-    Entity_AC0LOGsPalace& own = Palace(entity);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
     bool moved = false;
     if (own.stage != kObjects && PlayerHasFlag(own.stages[own.stage].gameFlag))
     {
@@ -404,15 +404,15 @@ bool EntityAvatarShowDownTownLOGsPalace_shared_824240D8(Entity* entity)
         moved = true;
     }
     const int32_t ready = IsReady(own);
-    Common_util_82542FC8(entity, ready);
+    Entity_SetBoltHeadActive(entity, ready);
     own.isBoltHeadActive = ready;
     return moved;
 }
 
 // 0x824241C0
-void EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_824241C0(Entity* entity)
+void EntityAvatarShowDownTownLOGsPalace_TagObjectBody(Entity* entity)
 {
-    const Entity_AC0LOGsPalace& own = Palace(entity);
+    const EntityAvatarLOGsPalaceState& own = Palace(entity);
     void* const body = own.stageObject ? own.stageObject->rigidBody : nullptr;
     if (!body)
         return;
@@ -424,10 +424,10 @@ void EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_824241C0(Entity
 }
 
 // 0x82424270
-void EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_82424270(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownLOGsPalace_UpdateIndicators(Entity* entity, GameWorld* world)
 {
-    Entity_AC0LOGsPalace& own = Palace(entity);
-    Entity* const avatar = Common_util_821F4D38(world);
+    EntityAvatarLOGsPalaceState& own = Palace(entity);
+    Entity* const avatar = World_GetLocalPlayerActor(world);
     if (!avatar)
         return;
     HudIndicatorSet* const set = world->level->indicators.levelSet;
@@ -444,7 +444,7 @@ void EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_82424270(Entity
             for (auto* entry = InlineArray_Begin<WorldObjectEntry>(world->objects); entry < end; ++entry)
             {
                 if (entry->type >= kFirstDockType && entry->type <= kLastDockType)
-                    entry->object->vf3(&message);
+                    entry->object->HandleMessage(&message);
             }
             if (message.dock)
             {
@@ -481,7 +481,7 @@ void EntityAvatarShowDownTownLOGsPalace_GetClass_callback_helper_82424270(Entity
 }
 
 // 0x82549AF0
-int32_t EntityAvatarComponentCrate_util(GameWorld* world, Entity* object)
+int32_t World_IsEntityInVehicleContainer(GameWorld* world, Entity* object)
 {
     WorldMessageCheckInContainer message{};
     WorldMessage_Init(&message, kObjMsgBanjoVehicleCheckInContainer);
@@ -501,12 +501,12 @@ PalaceLogPortrait::PalaceLogPortrait(GameWorld* world, Entity* entity, D3DTextur
 {
     float sine;
     float cosine;
-    if (Dialog_100_00* const actor = EntityAvatarShowDownTownLOGsPalace_util(kTypeLog))
+    if (LoadedDialogActor* const actor = LoadedDialogActor_CreateForObjectType(kTypeLog))
     {
         const auto* const asset = static_cast<const DialogActorAsset*>(actor->asset);
         const Vec4 eye{asset->faceCameraPosition[0], asset->faceCameraPosition[1], -asset->faceCameraPosition[2], 0.0f};
-        view = Common_util_821DF0D0(eye, Vec4{eye.x, 0.0f, eye.z, 0.0f}, kUnitY);
-        Common_util_82209700(&sine, &cosine, asset->verticalFov * 0.5f);
+        view = Matrix44_LookTo(eye, Vec4{eye.x, 0.0f, eye.z, 0.0f}, kUnitY);
+        Math_SinCosWrapped(&sine, &cosine, asset->verticalFov * 0.5f);
         const float z = asset->farPlane / (asset->nearPlane - asset->farPlane);
         projection = Projection(cosine / sine, z, z * asset->nearPlane);
         if (--actor->referenceCount == 0)
@@ -518,8 +518,8 @@ PalaceLogPortrait::PalaceLogPortrait(GameWorld* world, Entity* entity, D3DTextur
     else
     {
         const Vec4 eye{0.0f, 0.0f, -3.0f, 0.0f};
-        view = Common_util_821DF0D0(eye, eye, kUnitY);
-        Common_util_82209700(&sine, &cosine, 0.2f);
+        view = Matrix44_LookTo(eye, eye, kUnitY);
+        Math_SinCosWrapped(&sine, &cosine, 0.2f);
         projection = Projection(cosine / sine, -1.001001f, -0.1001001f);
     }
     center = Vec4_Through(entity->sphereCentre, entity->transform);
@@ -531,7 +531,7 @@ PalaceLogPortrait::PalaceLogPortrait(GameWorld* world, Entity* entity, D3DTextur
 PalaceLogPortrait::~PalaceLogPortrait() = default;
 
 // 0x821C2658
-int32_t PalaceLogPortrait::vf1(float, int32_t index)
+int32_t PalaceLogPortrait::Update(float, int32_t index)
 {
     Values& values = slotValues[index];
     Entity* log = nullptr;
@@ -550,8 +550,8 @@ int32_t PalaceLogPortrait::vf1(float, int32_t index)
         return isDone;
     }
 
-    log->drawFlags |= kEntityFlag40000;
-    values.entryCount = log->world && Common_util_82244D38(&values.modelEntry, log, 0.0f) ? 1 : 0;
+    log->drawFlags |= kPosedFlag;
+    values.entryCount = log->world && ModelDrawEntry_FillFromEntity(&values.modelEntry, log, 0.0f) ? 1 : 0;
     if (values.entryCount > 0)
     {
         values.modelEntry.transform = g_identityMatrix;
@@ -564,25 +564,25 @@ int32_t PalaceLogPortrait::vf1(float, int32_t index)
 }
 
 // 0x823044A0
-void PalaceLogPortrait::vf2(const RenderFrameMessage* message, int32_t slot)
+void PalaceLogPortrait::PrepareDraw(const RenderFrameMessage* message, int32_t slot)
 {
     Values& values = slotValues[slot];
     if (values.entryCount <= 0)
         return;
     DrawContext* const context = message->drawContext;
     const Matrix44 savedView = context->view;
-    Common_util_82200498(context, &view);
+    DrawContext_SetView(context, &view);
     const Matrix44 savedProjection = context->projection;
-    Common_util_82239C18(context, &projection);
+    DrawContext_SetProjection(context, &projection);
     Vec4 frame[3];
-    SelectEffect_util_824A1230(values.radius, 0.0f, context, frame, values.centre);
-    SelectEffect_util(&values.modelEntry, values.entryCount, frame, message, texture, 0, 0, nullptr, 0);
-    Common_util_82200498(context, &savedView);
-    Common_util_82239C18(context, &savedProjection);
+    DrawContext_GetSphereFrame(values.radius, 0.0f, context, frame, values.centre);
+    ModelDrawEntries_DrawToTexture(&values.modelEntry, values.entryCount, frame, message, texture, 0, 0, nullptr, 0);
+    DrawContext_SetView(context, &savedView);
+    DrawContext_SetProjection(context, &savedProjection);
 }
 
 // 0x82304578
-void PalaceLogPortrait::vf6(void* message)
+void PalaceLogPortrait::HandleMessage(void* message)
 {
     const auto* const base = static_cast<const WorldMessage*>(message);
     if (base->type != kObjMsgSceneAvatarRemoved || !palace ||

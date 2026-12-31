@@ -26,7 +26,7 @@ T* CaffAt(uint32_t address)
 }
 
 // depthStencil bit 0 follows stencilEnabled while depthStencilSurface is set.
-void Set2E70(D3DDevice* device, uint32_t value)
+void SetStencilTest(D3DDevice* device, uint32_t value)
 {
     device->stencilEnabled = value;
     device->depthStencil = (device->depthStencil & ~1u) | ((device->depthStencilSurface ? value : 0) & 1);
@@ -34,14 +34,14 @@ void Set2E70(D3DDevice* device, uint32_t value)
 }
 
 // The Xbox writes one byte of stencilMasks, counted from the high end, then dirties it.
-void Set2900Byte(D3DDevice* device, uint32_t index, uint8_t value)
+void SetStencilByte(D3DDevice* device, uint32_t index, uint8_t value)
 {
     const uint32_t shift = (3 - index) * 8;
     device->stencilMasks = (device->stencilMasks & ~(0xFFu << shift)) | (static_cast<uint32_t>(value) << shift);
     device->dirtyStates |= 0x10000000;
 }
 
-uint8_t Get2900Byte(const D3DDevice* device, uint32_t index)
+uint8_t GetStencilByte(const D3DDevice* device, uint32_t index)
 {
     return static_cast<uint8_t>(device->stencilMasks >> ((3 - index) * 8));
 }
@@ -78,7 +78,7 @@ void SetFetchField(D3DDevice* device, uint32_t sampler, uint32_t shift, uint32_t
 // Binds the texture to the sampler, then sets its fetch fields at bits 10, 13 and 16.
 void Bind(D3DDevice* device, const TextureAsset* texture, uint32_t sampler, uint32_t a, uint32_t b, uint32_t c)
 {
-    Common_util_821EC7E8(reinterpret_cast<const TextureRecord*>(texture), sampler);
+    TextureRecord_BindToSampler(reinterpret_cast<const TextureRecord*>(texture), sampler);
     SetFetchField(device, sampler, 10, a);
     SetFetchField(device, sampler, 13, b);
     SetFetchField(device, sampler, 16, c);
@@ -131,34 +131,34 @@ float Max(float x, float y)
 
 float Byte(uint8_t value)
 {
-    constexpr float kInv255 = 1.0f / 255.0f; // flt_82109874
-    return static_cast<float>(value) * kInv255;
+    constexpr float kByteScale = 1.0f / 255.0f; // flt_82109874
+    return static_cast<float>(value) * kByteScale;
 }
 } // namespace
 
 // 0x8223B818. Skipped for a viewport flagged in skipsDrawing. Matrix_Inverse of the view is taken and dropped, as is a
 // second GetViewport.
-void Game_RenderFrame_helper_8223B818(LevelWater* water, int32_t viewport, const Matrix44* projection)
+void LevelWater_Render(LevelWater* water, int32_t viewport, const Matrix44* projection)
 {
     D3DDevice* const device = g_device;
     if (viewport < 0 || water->skipsDrawing[viewport] || water->bodyCount <= 0)
         return;
 
-    const uint8_t saved3 = Get2900Byte(device, 3);
-    const uint8_t saved1 = Get2900Byte(device, 1);
+    const uint8_t saved3 = GetStencilByte(device, 3);
+    const uint8_t saved1 = GetStencilByte(device, 1);
     device->depthStencil = (device->depthStencil & ~0x1C000u) | 0x8000u;
     device->dirtyStates |= 0x800;
     device->depthStencil |= 0x700;
     device->dirtyStates |= 0x800;
-    Set2E70(device, 1);
-    Set2900Byte(device, 3, saved3 | 0x40);
-    Set2900Byte(device, 1, (saved1 & 0x3B) | 0x40);
-    Game_util_821EFD38(device, 0, 36, 92);
+    SetStencilTest(device, 1);
+    SetStencilByte(device, 3, saved3 | 0x40);
+    SetStencilByte(device, 1, (saved1 & 0x3B) | 0x40);
+    D3DDevice_SetShaderGPRAllocation(device, 0, 36, 92);
 
     D3DViewport current;
     D3DDevice_GetViewport(device, &current);
-    D3DTexture* const lower = Game_util_821FFF38(0);
-    D3DTexture* const scene = Common_util_82208B50();
+    D3DTexture* const lower = PostProcess_GetCurrentViewportCopy(0);
+    D3DTexture* const scene = PostProcess_GetViewportDepth();
     D3DDevice_SetViewport(device, &current);
     D3DRect rect;
     Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, scene);
@@ -181,16 +181,16 @@ void Game_RenderFrame_helper_8223B818(LevelWater* water, int32_t viewport, const
         device->halfPixelOffset |= 1;
         device->dirtyMiscStates |= 1ull << 35;
         for (int32_t i = 0; i < count; ++i)
-            Game_RenderFrame_helper_82386BF8(bodies[i], device, &view, &project, viewport);
+            LevelWaterBody_Render(bodies[i], device, &view, &project, viewport);
         device->halfPixelOffset &= ~1u;
         device->dirtyMiscStates |= 1ull << 35;
         Render_ResetDeviceState();
     }
-    Set2900Byte(device, 3, saved3 & 0xBF);
+    SetStencilByte(device, 3, saved3 & 0xBF);
 }
 
 // 0x821C33B8.
-void Game_RenderFrame_helper_821C33B8(const LevelWater3C* source, D3DDevice* device)
+void LevelWaterSurfaceSim_SetAreaConstants(const LevelWaterSurfaceSim* source, D3DDevice* device)
 {
     const Vec4 value = {source->simU, source->simShare + source->simU, source->simV, source->simV + source->simShare};
     D3DDevice_SetPixelShaderConstantF(device, 255, &value.x, 1, 1);
@@ -198,17 +198,17 @@ void Game_RenderFrame_helper_821C33B8(const LevelWater3C* source, D3DDevice* dev
 }
 
 // 0x82388DC8. rippleSpeed over the ripple frames, times the world's time.
-float Game_RenderFrame_helper_82388DC8(const LevelWaterBody* body)
+float LevelWaterBody_GetRippleCycleShare(const LevelWaterBody* body)
 {
     const float time = body->world->clock.time;
-    const auto frames = static_cast<uint8_t>(Common_util_821C3A78(body->sheet->rippleFrames));
+    const auto frames = static_cast<uint8_t>(TextureAsset_GetFrameCount(body->sheet->rippleFrames));
     const float value = body->sheet->rippleSpeed / static_cast<float>(frames) * time;
     return value - static_cast<float>(std::floor(static_cast<double>(value)));
 }
 
 // 0x82386B10. A flagged layer eases height to targetHeight at speed a second; once there the flag goes, and the body's
 // layerEnabled for it is cleared with bit 30, else put back. A current ends once it has run past its time.
-void DataRef_helper_82386B10(LevelWaterBody* body, float time)
+void LevelWaterBody_StepLevelsAndCurrent(LevelWaterBody* body, float time)
 {
     for (int32_t i = 0; i < 2; ++i)
     {
@@ -242,7 +242,7 @@ void DataRef_helper_82386B10(LevelWaterBody* body, float time)
 
 // 0x82386BF8. The first call only marks the sheet drawn. `r` follows the four float registers the Xbox keeps a
 // vector in across the passes; some constants take lanes of it left over from earlier ones.
-void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, const Matrix44* view,
+void LevelWaterBody_Render(LevelWaterBody* body, D3DDevice* device, const Matrix44* view,
                                       const Matrix44* projection, int32_t viewport)
 {
     constexpr float kHalf = 0.5f;                // flt_82000B88
@@ -257,7 +257,7 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     constexpr float kFlowScale = 1.5f;           // flt_821080B4
     constexpr uint32_t kPoints = 1;
     constexpr uint32_t kSheetPoints = 961;
-    LevelWaterBody54* const sheet = body->sheet;
+    LevelWaterSheet* const sheet = body->sheet;
     if (!sheet->hasDrawn)
     {
         sheet->hasDrawn = 1;
@@ -281,7 +281,7 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     {
         D3DDevice_SetSamplerMinFilter(device, sampler, 1);
         D3DDevice_SetSamplerMagFilter(device, sampler, 1);
-        Device_util(device, sampler, 0);
+        D3DDevice_SetSamplerMaxMipLevel(device, sampler, 0);
     }
 
     const Matrix44 viewProjection = Matrix44_Transpose(Matrix44_Multiply(*view, *projection));
@@ -295,14 +295,14 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     const float farZ = camera->farPlane;
     SetVs(device, 254, sheet->eye);
     SetPs(device, 254, Vec4{eye.x, eye.y, eye.z, 1.0f});
-    const float tangent = 1.0f / (1.0f / Common_util_821D66C8(g_cameraFov * kHalf * kDegToRad));
-    const float aspect = Game_util_82208C50();
+    const float tangent = 1.0f / (1.0f / Math_Tan(g_cameraFov * kHalf * kDegToRad));
+    const float aspect = Viewport_GetCameraAspect();
     SetPs(device, 252, Vec4{aspect * tangent, tangent * -1.0f, farZ - nearZ, farZ});
     SetPs(device, 251, Vec4{g_cameraForward.x, g_cameraForward.y, g_cameraForward.z, 0.0f});
     SetPs(device, 250, Vec4{nearZ - farZ, farZ, nearZ * farZ, 0.0f});
 
     const float time = body->world->clock.time;
-    const Vec4 ripple = {sheet->rippleHeight, time, sheet->swellHeight, sheet->unk17C};
+    const Vec4 ripple = {sheet->rippleHeight, time, sheet->swellHeight, sheet->piecesPerLength};
     SetVs(device, 253, ripple);
     SetPs(device, 253, ripple);
     const Matrix44& p = *projection;
@@ -310,23 +310,23 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
 
     sheet->swellTime = time * kFramesPerSecond * kTenth;
     const float layer = sheet->swellSpeed * sheet->swellTime + sheet->swellOffset;
-    SetPs(device, 248, Vec4{sheet->unk170 * sheet->swellTime + sheet->unk178, layer, sheet->unk154, sheet->swellScale});
+    SetPs(device, 248, Vec4{sheet->farWaveSpeed * sheet->swellTime + sheet->farWaveOffset, layer, sheet->farWaveScale, sheet->swellScale});
     SetVs(device, 248, Vec4{layer, layer, sheet->swellScale, sheet->swellScale});
     const Vec4& light = g_environmentConstants.lightDirection;
     SetPs(device, 247, light);
     SetPs(device, 246, Vec4{-light.x, light.y, -light.z, light.w});
-    SetPs(device, 245, Vec4{sheet->unk180, sheet->unk188, sheet->unk190,
-                            static_cast<float>(static_cast<double>(sheet->unk194) * kWaveScale)});
-    SetPs(device, 244, Vec4{Byte(sheet->unk18C[0]), Byte(sheet->unk18C[1]), Byte(sheet->unk18C[2]), sheet->unk1A4});
-    SetPs(device, 243, Vec4{Byte(sheet->unk184[0]), Byte(sheet->unk184[1]), Byte(sheet->unk184[2]), sheet->unk1A8});
-    SetPs(device, 242, Vec4{sheet->unk198, sheet->unk19C, sheet->unk1A0, sheet->unk1AC});
-    const Vec4 bands = {sheet->swellPhaseSpread, sheet->unk1D0, sheet->unk1BC, sheet->unk1D4};
+    SetPs(device, 245, Vec4{sheet->highlightSharpness, sheet->secondHighlightSharpness, sheet->murk,
+                            static_cast<float>(static_cast<double>(sheet->distortion) * kWaveScale)});
+    SetPs(device, 244, Vec4{Byte(sheet->secondHighlightColour[0]), Byte(sheet->secondHighlightColour[1]), Byte(sheet->secondHighlightColour[2]), sheet->highlightOpacity});
+    SetPs(device, 243, Vec4{Byte(sheet->highlightColour[0]), Byte(sheet->highlightColour[1]), Byte(sheet->highlightColour[2]), sheet->foamStrength});
+    SetPs(device, 242, Vec4{sheet->leastReflection, sheet->mostReflection, sheet->reflectionStrength, sheet->sunShare});
+    const Vec4 bands = {sheet->swellPhaseSpread, sheet->leastBehind, sheet->blurByDistance, sheet->pullStrength};
     SetVs(device, 241, bands);
     SetPs(device, 241, bands);
-    const Vec4 bands2 = {sheet->unk1B4, sheet->unk1B8, sheet->unk1C8, sheet->unk1DC};
+    const Vec4 bands2 = {sheet->foamScale, sheet->foamSpeed, sheet->skyStrength, sheet->pullExponent};
     SetVs(device, 240, bands2);
     SetPs(device, 240, bands2);
-    SetPs(device, 239, Vec4{Byte(sheet->unk1C0[0]), Byte(sheet->unk1C0[1]), Byte(sheet->unk1C0[2]), sheet->unk1C4});
+    SetPs(device, 239, Vec4{Byte(sheet->shoreColour[0]), Byte(sheet->shoreColour[1]), Byte(sheet->shoreColour[2]), sheet->shoreHeightOffset});
 
     // The sheet's corners: its edges, the inverse of their xz determinant and the xz bounds.
     const Vec4& c0 = sheet->corner;
@@ -342,16 +342,16 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     const float minZ = Min(Min(c0.z, sheet->cornerU.z), Min(sheet->cornerV.z, sheet->cornerUV.z));
     const float maxZ = Max(Max(c0.z, sheet->cornerU.z), Max(sheet->cornerV.z, sheet->cornerUV.z));
     SetVs(device, 235, Vec4{minX, maxX, minZ, maxZ});
-    SetVs(device, 234, Vec4{minX, sheet->unk1D8, minZ, maxZ});
-    float shore = 1.0f - sheet->unk168;
+    SetVs(device, 234, Vec4{minX, sheet->greatestPullDistance, minZ, maxZ});
+    float shore = 1.0f - sheet->gridShorePerDepth;
     if (shore < kMinShore)
         shore = kMinShore;
-    SetPs(device, 234, Vec4{minX, sheet->unk1D8, sheet->unk168, 1.0f / shore});
-    SetPs(device, 233, Vec4{Byte(sheet->unk1EC[0]), Byte(sheet->unk1EC[1]), Byte(sheet->unk1EC[2]),
-                            Byte(sheet->unk1EC[3])});
-    SetPs(device, 232, Vec4{Byte(sheet->unk1F0[0]), Byte(sheet->unk1F0[1]), Byte(sheet->unk1F0[2]),
-                            Byte(sheet->unk1F0[3])});
-    Vec4 r = {sheet->rippleSpeed * kTenth, Byte(sheet->unk1F0[1]), Byte(sheet->unk1F0[2]), Byte(sheet->unk1F0[3])};
+    SetPs(device, 234, Vec4{minX, sheet->greatestPullDistance, sheet->gridShorePerDepth, 1.0f / shore});
+    SetPs(device, 233, Vec4{Byte(sheet->swellColour[0]), Byte(sheet->swellColour[1]), Byte(sheet->swellColour[2]),
+                            Byte(sheet->swellColour[3])});
+    SetPs(device, 232, Vec4{Byte(sheet->waterColour[0]), Byte(sheet->waterColour[1]), Byte(sheet->waterColour[2]),
+                            Byte(sheet->waterColour[3])});
+    Vec4 r = {sheet->rippleSpeed * kTenth, Byte(sheet->waterColour[1]), Byte(sheet->waterColour[2]), Byte(sheet->waterColour[3])};
     SetVs(device, 231, r);
     SetPs(device, 231, r);
 
@@ -359,12 +359,12 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     Bind(device, sheet->rippleFrames, 1, 0, 0, 0);
     Bind(device, sheet->waveTexture, 4, 2, 2, 2);
     Bind(device, sheet->holeMask, 5, 0, 0, 0);
-    Bind(device, sheet->unk7C, 2, 0, 0, 0);
-    Bind(device, sheet->unk80, 3, 0, 0, 0);
+    Bind(device, sheet->skyColours, 2, 0, 0, 0);
+    Bind(device, sheet->foamTexture, 3, 0, 0, 0);
     D3DDevice_SetTexture(device, 6, g_reflectionTexture, SamplerBit(6));
     SetFetchField(device, 6, 10, 1);
     SetFetchField(device, 6, 13, 1);
-    Bind(device, sheet->unk78, 9, 0, 0, 0);
+    Bind(device, sheet->swellNormals, 9, 0, 0, 0);
     if (sheet->currentFalloff)
         Bind(device, sheet->currentFalloff, 10, 2, 2, 0);
     if (!g_isOnline)
@@ -419,8 +419,8 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
             SetVs(device, 227, r);
             SetVs(device, 226, Vec4{-1.0f, 1.0f, r.z, 0.0f});
         }
-        r.x = 1.0f - sheet->unk1E8;
-        r.y = sheet->unk1E8 * kHalf;
+        r.x = 1.0f - sheet->screenMargin;
+        r.y = sheet->screenMargin * kHalf;
         SetVs(device, 225, r);
         SetExportStream(device, sheet->sheetExportStream, 0x4B072602, kSheetPoints);
         device->vertexDeclaration = g_vertexDeclarations[13].declaration;
@@ -440,22 +440,22 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     device->dirtyStates |= 0x20800;
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBit30(device, 1);
-    D3DDevice_SetStateBits0(device, 1);
-    D3DDevice_SetStateBits8(device, 0);
-    D3DDevice_SetStateBits16(device, 1);
-    D3DDevice_SetStateBits24(device, 1);
-    D3DDevice_SetStateBits21(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 1);
+    D3DDevice_SetSrcBlend(device, 1);
+    D3DDevice_SetDestBlend(device, 0);
+    D3DDevice_SetSrcBlendAlpha(device, 1);
+    D3DDevice_SetDestBlendAlpha(device, 1);
+    D3DDevice_SetBlendOpAlpha(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
     SetTessellation(device);
-    SetSceneSampler(device, 7, Game_util_821FFF38(0));
-    SetSceneSampler(device, 8, Common_util_82208B50());
+    SetSceneSampler(device, 7, PostProcess_GetCurrentViewportCopy(0));
+    SetSceneSampler(device, 8, PostProcess_GetViewportDepth());
 
-    const int32_t lit = sheet->unk1A8 > 0.0f;
+    const int32_t lit = sheet->foamStrength > 0.0f;
     const int32_t rippled = sheet->rippleHeight > 0.0f;
     int32_t cameras = 0;
     for (Camera* const slotCamera : g_viewportCameras)
@@ -471,11 +471,11 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
     D3DPixelShader* pixelShader = sheet->pixelShader;
     if (!sheet->usesOwnPixelShader)
     {
-        pixelShader = static_cast<uint8_t>(Common_util_821C3A78(sheet->rippleFrames)) > 1 ? g_pixelShaders[39]
+        pixelShader = static_cast<uint8_t>(TextureAsset_GetFrameCount(sheet->rippleFrames)) > 1 ? g_pixelShaders[39]
                                                                                     : g_pixelShaders[37];
     }
     D3DDevice_SetPixelShader(device, pixelShader);
-    Game_RenderFrame_helper_821C33B8(body->water->surfaceSim, device);
+    LevelWaterSurfaceSim_SetAreaConstants(body->water->surfaceSim, device);
     const int32_t live = g_isOnline == 0;
     D3DDevice_SetBoolConstants(device, 1, &live, 1);
     D3DDevice_SetShaderConstantB(device, 0, &live, 1);
@@ -508,18 +508,18 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         {
             D3DDevice_SetPredication(device, 0);
             SetPs(device, 222, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-            Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+            D3DDevice_DrawIndexedTessellatedVertices(device, primitive, 0, first, count);
             return;
         }
         const float base = viewport ? 2.0f : 0.0f;
         D3DDevice_SetPredication(device, 3);
         D3DDevice_SetBoolConstants(device, 0, &one, 1);
         SetPs(device, 222, Vec4{0.0f, 0.0f, base + 1.0f, 0.0f});
-        Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+        D3DDevice_DrawIndexedTessellatedVertices(device, primitive, 0, first, count);
         D3DDevice_SetPredication(device, 0xC);
         D3DDevice_SetBoolConstants(device, 0, &zero, 1);
         SetPs(device, 222, Vec4{0.0f, 0.0f, base + 2.0f, 0.0f});
-        Game_RenderFrame_helper_821FF958(device, primitive, 0, first, count);
+        D3DDevice_DrawIndexedTessellatedVertices(device, primitive, 0, first, count);
     };
     if (body->layerEnabled[1])
     {
@@ -530,7 +530,7 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         D3DDevice_SetVertexShader(device, sheet->usesOwnVertexShader ? sheet->vertexShader : g_vertexShaders[18]);
         device->vertexDeclaration = g_vertexDeclarations[14].declaration;
         device->dirtyStates |= 0x80000;
-        Class8206BFB0_util_821DE438(device, sheet->gridIndices);
+        D3DDevice_SetIndices(device, sheet->gridIndices);
         SetTessellation(device);
         for (int32_t i = 0; i < sheet->gridBufferCount; ++i)
         {
@@ -544,24 +544,24 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
 
     if (body->layerEnabled[0])
     {
-        const int32_t flat = sheet->unk264 == 0;
+        const int32_t flat = sheet->hasNoHoles == 0;
         D3DDevice_SetBoolConstants(device, 2, &flat, 1);
         D3DDevice_SetBoolConstants(device, 3, &body->hasCurrent, 1);
-        float sheetShore = 1.0f - sheet->unk164;
+        float sheetShore = 1.0f - sheet->sheetShorePerDepth;
         if (!(sheetShore >= kMinShore))
             sheetShore = kMinShore;
-        r.z = sheet->unk164;
+        r.z = sheet->sheetShorePerDepth;
         r.w = 1.0f / sheetShore;
         SetPs(device, 234, r);
         if (body->hasCurrent && sheet->currentFalloff)
         {
             const float left = body->currentTime / body->currentDuration;
             const float spread = 1.0f / (left * body->currentRadius + 1.0f);
-            const Vec4 centre = {body->currentX, body->currentZ, spread, Game_RenderFrame_helper_82388DC8(body)};
+            const Vec4 centre = {body->currentX, body->currentZ, spread, LevelWaterBody_GetRippleCycleShare(body)};
             SetVs(device, 228, centre);
             SetPs(device, 228, centre);
-            const float strength = Game_util_82388E40(body);
-            const auto width = static_cast<float>(GetU16_24(reinterpret_cast<const TextureRecord*>(sheet->currentFalloff)));
+            const float strength = LevelWaterBody_GetCurrentStrength(body);
+            const auto width = static_cast<float>(TextureRecord_GetWidth(reinterpret_cast<const TextureRecord*>(sheet->currentFalloff)));
             const float share = strength / body->currentStrength;
             const float reach = left * body->currentRadius;
             r.w = width * share / (reach + 1.0f);
@@ -577,23 +577,23 @@ void Game_RenderFrame_helper_82386BF8(LevelWaterBody* body, D3DDevice* device, c
         D3DVertexShader* vertexShader = sheet->vertexShader;
         if (!sheet->usesOwnVertexShader)
         {
-            const bool shore2 = static_cast<uint8_t>(Common_util_821C3A78(sheet->rippleFrames)) > 1;
+            const bool shore2 = static_cast<uint8_t>(TextureAsset_GetFrameCount(sheet->rippleFrames)) > 1;
             vertexShader = g_vertexShaders[shore2 ? 15 : 14];
         }
         D3DDevice_SetVertexShader(device, vertexShader);
         device->vertexDeclaration = g_vertexDeclarations[13].declaration;
         device->dirtyStates |= 0x80000;
         D3DDevice_SetStreamSource(device, 0, sheet->sheetVertices, 0, 48, 1);
-        Class8206BFB0_util_821DE438(device, sheet->sheetIndices);
+        D3DDevice_SetIndices(device, sheet->sheetIndices);
         draw(0x12, 0, kSheetPoints);
     }
 
     D3DDevice_SetPredication(device, 0);
     device->rasterMode &= ~0x7F8u;
     device->dirtyStates |= 0x40;
-    D3DDevice_SetStateBit31(device, 0);
-    D3DDevice_SetStateBit30(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
     sheet->hasDrawn = 1;
 }

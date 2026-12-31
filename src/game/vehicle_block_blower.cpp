@@ -24,7 +24,7 @@ constexpr uint32_t kHitByEmp = 1; // the vehicle's vehicleFlags
 constexpr int32_t kNoBone = 0xFF;
 constexpr int32_t kOnState = 2;
 constexpr int32_t kOffState = 3;
-constexpr int32_t kLockUntilDone = 3; // Common_util_821C95F8's
+constexpr int32_t kLockUntilDone = 3; // vehicleBlock_SetAnimMode's
 constexpr const char* kBubbles = "bubbles";
 
 // A blower's isBlowing and what turns it to one.
@@ -65,7 +65,7 @@ int32_t PushKind(const VehicleBlockBlower* self)
 bool IsUnderWater(const GameWorld* world, const Vec4& point)
 {
     float height;
-    return world->water && Common_util_8221D328(world->water, &point.x, &height, nullptr, 0) && height > point.y;
+    return world->water && LevelWater_GetHeight(world->water, &point.x, &height, nullptr, 0) && height > point.y;
 }
 
 // The hook at 0x82D9F540 (vtable 0x8216106C), its context the bone's angle.
@@ -73,7 +73,7 @@ class BlowerBoneHook final : public AnimBoneHook
 {
 public:
     // 0x82604000. Turns the bone about x where it is, its own rotation left out.
-    void vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+    void PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
              Matrix44* out) const override
     {
         Matrix44 move, rotation, own;
@@ -110,15 +110,15 @@ void vehicleBlockBlower_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockBlower_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockBlower_DetachFromVehicle;
     table->update = vehicleBlockBlower_Update;
-    table->secondUpdate = vehicleBlockBlower_InitClass_callback_826032E0;
-    table->enterWorld = vehicleBlockBlower_InitClass_callback_82603628;
-    table->leaveWorld = vehicleBlockBlower_InitClass_callback_82603760;
-    table->fire = vehicleBlockBlower_InitClass_callback_826037E8;
-    table->stopFire = vehicleBlockBlower_InitClass_callback_826038A0;
-    table->takeNetPair = vehicleBlockBlower_InitClass_callback_826038D0;
-    table->fillNetPair = vehicleBlockBlower_InitClass_callback_826038A8;
+    table->secondUpdate = vehicleBlockBlower_SecondUpdate;
+    table->enterWorld = vehicleBlockBlower_EnterWorld;
+    table->leaveWorld = vehicleBlockBlower_LeaveWorld;
+    table->fire = vehicleBlockBlower_Fire;
+    table->stopFire = vehicleBlockBlower_StopFire;
+    table->takeNetPair = vehicleBlockBlower_TakeNetPair;
+    table->fillNetPair = vehicleBlockBlower_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x82602820
@@ -157,7 +157,7 @@ int32_t vehicleBlockBlower_Init(Object* object, const ObjCreateParams* created)
     self->fadeTimeLeft = 0.0f;
     self->kindTimeLeft = 0.0f;
     Block_ChangeState(self, kOffState, kLockUntilDone);
-    Common_util_8260FDC8(self, 1, 0);
+    vehicleBlock_SetModelValue(self, 1, 0);
     self->fanTopSpeed = params->fanRpm * kRadiansPerSecond;
     self->fanAcceleration = self->fanTopSpeed / params->fanSpinUpTime;
     self->fanDeceleration = self->fanTopSpeed / params->fanSpinDownTime;
@@ -194,17 +194,17 @@ int32_t vehicleBlockBlower_AttachToVehicle(VehicleBlock* block, Entity* vehicle,
 {
     constexpr uint32_t kSlot5Flags = 0x40203;
     auto* const self = Blower(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     if (Block_KeepAnimPlayer(self))
     {
         Block_HookBone(self, self->fanBone, kBlowerBoneHook, &self->fanAngle);
         Block_HookBone(self, self->secondFanBone, kBlowerBoneHook, &self->secondFanAngle);
     }
-    self->suckSoundHandle = Block_MakeSound(vehicle, self->suckSound, MultiRef_callback_825F9878);
-    self->suckEndSoundHandle = Block_MakeSound(vehicle, self->suckEndSound, MultiRef_callback_825F9878);
-    self->blowSoundHandle = Block_MakeSound(vehicle, self->blowSound, MultiRef_callback_825F9878);
-    self->blowEndSoundHandle = Block_MakeSound(vehicle, self->blowEndSound, MultiRef_callback_825F9878);
+    self->suckSoundHandle = Block_MakeSound(vehicle, self->suckSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->suckEndSoundHandle = Block_MakeSound(vehicle, self->suckEndSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->blowSoundHandle = Block_MakeSound(vehicle, self->blowSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->blowEndSoundHandle = Block_MakeSound(vehicle, self->blowEndSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
@@ -223,8 +223,8 @@ void vehicleBlockBlower_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, 
     Block_DropSound(vehicle, self, self->suckEndSoundHandle);
     Block_DropSound(vehicle, self, self->blowSoundHandle);
     Block_DropSound(vehicle, self, self->blowEndSoundHandle);
-    vehicleBlockBlower_shared_82603B28(self, world, 0);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlockBlower_StopAirEffect(self, world, 0);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82602DD8
@@ -241,14 +241,14 @@ void vehicleBlockBlower_Update(VehicleBlock* block, Entity* vehicle, float dt)
     if (std::fabs(apart) > kNear)
         self->freeReach += std::fmin(std::fmax(apart, -(dt * kFollow)), dt * kFollow);
     if (HitByEmp(vehicle))
-        vehicleBlockBlower_shared_82603BA0(self, kOff);
+        vehicleBlockBlower_SetMode(self, kOff);
     if (self->isOn && self->fadeTimeLeft == 0.0f)
     {
         if (!pusher->nextIsActive)
         {
             self->kindTimeLeft = self->isBlowing ? self->blowKindTime : self->suckKindTime;
             Block_PlayAtBlock(vehicle, self, self->isBlowing ? self->blowSoundHandle : self->suckSoundHandle);
-            vehicleBlockBlower_shared(self, world);
+            vehicleBlockBlower_StartAirEffect(self, world);
         }
         if (self->kindTimeLeft > 0.0f)
         {
@@ -281,7 +281,7 @@ void vehicleBlockBlower_Update(VehicleBlock* block, Entity* vehicle, float dt)
             }
             else
             {
-                vehicleBlockBlower_shared_82603B28(self, world, 0);
+                vehicleBlockBlower_StopAirEffect(self, world, 0);
                 self->fadeTimeLeft = 0.0f;
                 pusher->nextIsActive = 0;
             }
@@ -290,17 +290,17 @@ void vehicleBlockBlower_Update(VehicleBlock* block, Entity* vehicle, float dt)
     pusher->nextStrength = self->currentPush;
     if (self->showsBubbles && !IsUnderWater(world, self->transform.r[3]))
     {
-        Common_util_823A8E90(world, self->model, kBubbles);
+        ModelEffects_StopByName(world, self->model, kBubbles);
         self->showsBubbles = 0;
     }
     vehicleBlockBlower_UpdateFanRotation(self, dt);
     if (HitByEmp(vehicle))
         vehicleBlock_SpawnEMPSmoke(self, world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x826032E0. Has its pusher and funnels follow the vehicle; blowing pushes that back.
-void vehicleBlockBlower_InitClass_callback_826032E0(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockBlower_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Blower(block);
     GameWorld* const world = vehicle->world;
@@ -315,8 +315,8 @@ void vehicleBlockBlower_InitClass_callback_826032E0(VehicleBlock* block, Entity*
     {
         if ((self->wasBlowing == kSucks && self->isBlowing == kBlows) || (self->wasBlowing == kBlows && self->isBlowing == kSucks))
         {
-            vehicleBlockBlower_shared_82603B28(self, world, 1);
-            vehicleBlockBlower_shared(self, world);
+            vehicleBlockBlower_StopAirEffect(self, world, 1);
+            vehicleBlockBlower_StartAirEffect(self, world);
             self->fadeTimeLeft = 0.0f;
         }
         if (WindFunnelEffect* const funnels = self->funnels)
@@ -334,11 +334,11 @@ void vehicleBlockBlower_InitClass_callback_826032E0(VehicleBlock* block, Entity*
         if (self->isBlowing == kBlows)
         {
             void* const body = vehicle->rigidBody;
-            if (body && Common_util_825DC4F0(vehicle))
+            if (body && Vehicle_CanUseControls(vehicle))
             {
                 const Vec4 impulse = Scale(direction, -(self->recoil * self->currentPush * dt));
                 hkpEntity_Activate(body);
-                HavokMotion_Vf19(HavokEntity_Motion(body), &impulse, &position);
+                HavokMotion_ApplyPointImpulse(HavokEntity_Motion(body), &impulse, &position);
             }
             pusher->straightPushShare = 0.0f;
         }
@@ -347,16 +347,16 @@ void vehicleBlockBlower_InitClass_callback_826032E0(VehicleBlock* block, Entity*
             pusher->straightPushShare = self->suckDirectShare;
         }
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82603628
-void vehicleBlockBlower_InitClass_callback_82603628(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockBlower_EnterWorld(VehicleBlock* block, Entity* vehicle,
                                                     GameWorld* world)
 {
     constexpr uint16_t kPoint = 19;
     auto* const self = Blower(block);
-    vehicleBlockBlower_util(self, kPoint, &self->localPosition, &self->localRotation, &self->localDirection, nullptr);
+    vehicleBlock_GetPointPlacement(self, kPoint, &self->localPosition, &self->localRotation, &self->localDirection, nullptr);
     // The Xbox adds its direction to where the block is, not to the point it just asked for.
     self->localPosition = Add(self->localTransform.r[3], self->localDirection);
     if (LevelPusher* const pusher = self->pusher)
@@ -365,19 +365,19 @@ void vehicleBlockBlower_InitClass_callback_82603628(VehicleBlock* block, Entity*
         pusher->castsHitBody = 1;
         pusher->body = vehicle->rigidBody;
         if (pusher->phantom)
-            vehicleBlockBlower_util_82351370(pusher->phantom, vehicle->rigidBody);
+            LevelPusherPhantom_SetReferenceBody(pusher->phantom, vehicle->rigidBody);
     }
     else
     {
-        self->pusher = Common_util_82536018(vehicle->world->level, 0, 0.0f, self->reach, self->pushStartRadius, self->endRadius,
+        self->pusher = LevelPusher_Create(vehicle->world->level, 0, 0.0f, self->reach, self->pushStartRadius, self->endRadius,
                                             vehicle, vehicle->rigidBody, kNowhere, Vec4{0.0f, 0.0f, 0.0f, 1.0f}, 0, 0, 1);
         self->freeReach = 1.0f;
     }
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x82603760
-void vehicleBlockBlower_InitClass_callback_82603760(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockBlower_LeaveWorld(VehicleBlock* block, Entity* vehicle,
                                                     GameWorld* world)
 {
     if (LevelPusher* const pusher = Blower(block)->pusher)
@@ -386,13 +386,13 @@ void vehicleBlockBlower_InitClass_callback_82603760(VehicleBlock* block, Entity*
         pusher->body = nullptr;
         pusher->castsHitBody = 0;
         if (pusher->phantom)
-            vehicleBlockBlower_util_82351370(pusher->phantom, nullptr);
+            LevelPusherPhantom_SetReferenceBody(pusher->phantom, nullptr);
     }
-    vehicleBlock_Slot10(block, vehicle, world);
+    vehicleBlock_LeaveWorld(block, vehicle, world);
 }
 
 // 0x826037E8. The entry fired is the mode: the first sucks, the second blows.
-void vehicleBlockBlower_InitClass_callback_826037E8(VehicleBlock* block, Entity* vehicle, int32_t index)
+void vehicleBlockBlower_Fire(VehicleBlock* block, Entity* vehicle, int32_t index)
 {
     auto* const self = Blower(block);
     if (HitByEmp(vehicle))
@@ -402,7 +402,7 @@ void vehicleBlockBlower_InitClass_callback_826037E8(VehicleBlock* block, Entity*
         if (vehicle->world)
         {
             self->pusher->nextIsActive = 0;
-            vehicleBlockBlower_shared_82603B28(self, vehicle->world, 0);
+            vehicleBlockBlower_StopAirEffect(self, vehicle->world, 0);
             Block_StopSound(vehicle, self, self->suckSoundHandle);
             Block_StopSound(vehicle, self, self->blowSoundHandle);
         }
@@ -410,17 +410,17 @@ void vehicleBlockBlower_InitClass_callback_826037E8(VehicleBlock* block, Entity*
         self->fadeTimeLeft = 0.0f;
         self->kindTimeLeft = 0.0f;
     }
-    vehicleBlockBlower_shared_82603BA0(self, index);
+    vehicleBlockBlower_SetMode(self, index);
 }
 
 // 0x826038A0
-void vehicleBlockBlower_InitClass_callback_826038A0(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockBlower_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
-    vehicleBlockBlower_shared_82603BA0(block, kOff);
+    vehicleBlockBlower_SetMode(block, kOff);
 }
 
 // 0x826038A8
-void vehicleBlockBlower_InitClass_callback_826038A8(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockBlower_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     const auto* const self = Blower(block);
     pair[1] = 0;
@@ -428,21 +428,21 @@ void vehicleBlockBlower_InitClass_callback_826038A8(VehicleBlock* block, Entity*
 }
 
 // 0x826038D0
-void vehicleBlockBlower_InitClass_callback_826038D0(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockBlower_TakeNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
-    vehicleBlockBlower_shared_82603BA0(block, pair[0]);
+    vehicleBlockBlower_SetMode(block, pair[0]);
 }
 
-// 0x826038D8. The Xbox multiplies the two turns the other way round than slot 8 does, until that one's next step.
-void vehicleBlockBlower_shared(VehicleBlock* block, GameWorld* world)
+// 0x826038D8. The Xbox multiplies the two turns the other way round than SecondUpdate does, until its next step.
+void vehicleBlockBlower_StartAirEffect(VehicleBlock* block, GameWorld* world)
 {
     auto* const self = Blower(block);
     const Entity* const vehicle = self->vehicle;
     const Vec4 position = self->transform.r[3];
     if (IsUnderWater(world, position))
     {
-        vehicleBlockBlower_shared_82603B28(self, world, 0);
-        Common_util_823A8DB8(vehicle->world, self->model, kBubbles, 0.0f);
+        vehicleBlockBlower_StopAirEffect(self, world, 0);
+        ModelEffects_StartByName(vehicle->world, self->model, kBubbles, 0.0f);
         self->showsBubbles = 1;
     }
     else if (!self->funnels)
@@ -455,7 +455,7 @@ void vehicleBlockBlower_shared(VehicleBlock* block, GameWorld* world)
 }
 
 // 0x82603B28
-void vehicleBlockBlower_shared_82603B28(VehicleBlock* block, GameWorld* world, int32_t fades)
+void vehicleBlockBlower_StopAirEffect(VehicleBlock* block, GameWorld* world, int32_t fades)
 {
     auto* const self = Blower(block);
     if (self->funnels)
@@ -465,33 +465,33 @@ void vehicleBlockBlower_shared_82603B28(VehicleBlock* block, GameWorld* world, i
     }
     if (self->showsBubbles)
     {
-        Common_util_823A8E90(world, self->model, kBubbles);
+        ModelEffects_StopByName(world, self->model, kBubbles);
         self->showsBubbles = 0;
     }
 }
 
 // 0x82603BA0
-void vehicleBlockBlower_shared_82603BA0(VehicleBlock* block, int32_t mode)
+void vehicleBlockBlower_SetMode(VehicleBlock* block, int32_t mode)
 {
     auto* const self = Blower(block);
     if (mode == kOff)
     {
         if (!self->isOn)
             return;
-        Common_util_8260FDC8(self, 1, 0);
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetModelValue(self, 1, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kOffState, kLockUntilDone);
         self->isOn = 0;
         return;
     }
     if (!self->isOn || mode != self->isBlowing)
     {
-        Common_util_8260FDC8(self, 1, mode ? 1 : 2);
+        vehicleBlock_SetModelValue(self, 1, mode ? 1 : 2);
         self->isBlowing = mode;
     }
     if (!self->isOn)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kOnState, kLockUntilDone);
         self->isOn = 1;
     }
@@ -512,7 +512,7 @@ void vehicleBlockBlower_UpdateFanRotation(VehicleBlock* block, float dt)
             return;
         if (self->fanSpeed != 0.0f)
             *angle = WrapAngle(self->fanSpeed * dt + *angle);
-        Common_util_82211AD0(self, static_cast<uint32_t>(bone), kAxisX, *angle);
+        vehicleBlock_TurnBone(self, static_cast<uint32_t>(bone), kAxisX, *angle);
     };
     turn(self->fanBone, &self->fanAngle);
     turn(self->secondFanBone, &self->secondFanAngle);

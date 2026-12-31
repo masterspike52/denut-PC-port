@@ -32,10 +32,10 @@ struct R1RandomRanmar
 extern R1RandomR250 g_r250Random;     // the shared R250 state
 extern R1RandomRanmar g_ranmarRandom; // the shared RANMAR state
 
-void R1_Audio_AudioSystem_c_Init_helper_82C4ECF8();                                // 0x82C4ECF8
-void R1_Audio_AudioSystem_c_Init_helper_82C4F398();                                // 0x82C4F398
-void R1_Audio_AudioSystem_c_Init_helper_82C4EBF0(int32_t seed, R1RandomR250* state); // 0x82C4EBF0
-void R1_Audio_AudioSystem_c_Init_helper_82C4ED60(int32_t ij, int32_t kl, R1RandomRanmar* state); // 0x82C4ED60
-int32_t Common_util_helper_82C4EA58(R1RandomR250* state);                          // 0x82C4EA58
-int32_t Common_util_helper_82C4EB18(int32_t low, int32_t high, R1RandomR250* state); // 0x82C4EB18
-int32_t Common_util_82C4EB90(int32_t low, int32_t high);                           // 0x82C4EB90
+void R1RandomR250_InitGlobal();                                // 0x82C4ECF8
+void R1RandomRanmar_InitGlobal();                                // 0x82C4F398
+void R1RandomR250_Seed(int32_t seed, R1RandomR250* state); // 0x82C4EBF0
+void R1RandomRanmar_Seed(int32_t ij, int32_t kl, R1RandomRanmar* state); // 0x82C4ED60
+int32_t R1RandomR250_Next(R1RandomR250* state);                          // 0x82C4EA58
+int32_t R1RandomR250_IntInRange(int32_t low, int32_t high, R1RandomR250* state); // 0x82C4EB18
+int32_t R1Random_IntInRange(int32_t low, int32_t high);                           // 0x82C4EB90

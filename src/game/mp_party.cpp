@@ -64,13 +64,13 @@ const char* const kConnectionStates[8] = {
     "CONNECTION_STATE_FULL_DELETING_SESSION_OBJECT",
 }; // off_82D89554
 
-// Inlined on the Xbox: marks the link left, through its vf8 while it's connected.
+// Inlined on the Xbox: marks the link left, through its Deactivate while it's connected.
 void DropLink(NetMachine* link)
 {
     if (link->linkState == 1)
-        link->vf8();
+        link->Deactivate();
     else
-        Common_util_82677560(link->party, link);
+        MultiplayerSession_NotifyMachineDropped(link->party, link);
     link->linkState = 2;
     link->linkStateTime = SystemClock_GetInstance()->GetSeconds();
 }
@@ -79,18 +79,18 @@ void DropLink(NetMachine* link)
 void SendLeave(MultiplayerSession* party, int32_t context, int32_t type, int32_t uid, NetMachine* to)
 {
     auto* const message = new LeaveGameMsg_c(context, type, uid);
-    Common_util_823DF0A0(message, -1);
-    Common_util_8269B890(party, message, Common_util_8268C608(to));
+    NetMessage_SetResendInterval(message, -1);
+    MultiplayerSession_SendMessage(party, message, NetMachine_GetPeer(to));
 }
 
 // Inlined on the Xbox: moves a Live session to the info through XSessionMigrateHost. False when no call started.
 bool MigrateSession(LiveSession* session, int32_t user, const XSessionInfo& info, bool hosting)
 {
-    if (LiveSession_util_826C6A98(session) || !session->mode)
+    if (LiveSession_IsBusy(session) || !session->mode)
         return false;
     session->migrateOverlapped = {};
     session->newSessionInfo = info;
-    const uint32_t result = SharedVf0_shared_82C522C0(session->handle, user, &session->newSessionInfo, &session->migrateOverlapped);
+    const uint32_t result = XSessionMigrateHost(session->handle, user, &session->newSessionInfo, &session->migrateOverlapped);
     session->hasMigrated = 0;
     if (hosting)
         session->state = 2;
@@ -107,7 +107,7 @@ uint32_t MigrationState(const HostMigration* migration)
 } // namespace
 
 // 0x82681000
-void Common_util_helper_82681000(PartyNetObjects* objects)
+void PartyNetObjects_ResetFreeIds(PartyNetObjects* objects)
 {
     objects->freeIds.resize(objects->classes.size());
     for (size_t i = 0; i < objects->freeIds.size(); ++i)
@@ -121,14 +121,14 @@ void Common_util_helper_82681000(PartyNetObjects* objects)
 }
 
 // 0x82677560
-void Common_util_82677560(MultiplayerSession* party, NetMachine* machine)
+void MultiplayerSession_NotifyMachineDropped(MultiplayerSession* party, NetMachine* machine)
 {
-    party->machineCodec->vf7(party, machine);
-    party->objectCodec->vf7(party, machine);
+    party->machineCodec->OnMachineDropped(party, machine);
+    party->objectCodec->OnMachineDropped(party, machine);
 }
 
 // 0x8268BC50
-int32_t Class82150178_util_8268BC50(const MultiplayerSession* party)
+int32_t MultiplayerSession_GetPhase(const MultiplayerSession* party)
 {
     const int32_t state = party->state;
     if (!state)
@@ -141,18 +141,18 @@ int32_t Class82150178_util_8268BC50(const MultiplayerSession* party)
 }
 
 // 0x8268C098
-void Common_util_8268C098(MultiplayerSession* party, int32_t state)
+void MultiplayerSession_SetState(MultiplayerSession* party, int32_t state)
 {
-    const int32_t from = Class82150178_util_8268BC50(party);
+    const int32_t from = MultiplayerSession_GetPhase(party);
     party->state = state;
     party->stateTime = SystemClock_GetInstance()->GetSeconds();
-    const int32_t to = Class82150178_util_8268BC50(party);
+    const int32_t to = MultiplayerSession_GetPhase(party);
     if (from != to)
-        party->vf7(from, to);
+        party->OnPhaseChange(from, to);
 }
 
 // 0x8268C6B8
-NetMachine* Common_util_8268C6B8(MultiplayerSession* party)
+NetMachine* MultiplayerSession_FindHost(MultiplayerSession* party)
 {
     for (const auto& [key, machine] : party->machines)
     {
@@ -163,7 +163,7 @@ NetMachine* Common_util_8268C6B8(MultiplayerSession* party)
 }
 
 // 0x82691280
-void UsesStr_doyouwanttobootplayer_callback_helper(MultiplayerSession* party, NetMachine* link)
+void MultiplayerSession_BootLink(MultiplayerSession* party, NetMachine* link)
 {
     if (link->linkState == kLinkLeft)
         return;
@@ -173,7 +173,7 @@ void UsesStr_doyouwanttobootplayer_callback_helper(MultiplayerSession* party, Ne
 }
 
 // 0x82691518
-NetMachine* Class82152810_util_helper(MultiplayerSession* party, const uint8_t* address)
+NetMachine* MultiplayerSession_FindLinkByAddress(MultiplayerSession* party, const uint8_t* address)
 {
     for (const auto& [key, machine] : party->activeLinks)
     {
@@ -184,9 +184,9 @@ NetMachine* Class82152810_util_helper(MultiplayerSession* party, const uint8_t* 
 }
 
 // 0x82691D98
-void Class82150178_util_82691D98(MultiplayerSession* party, int32_t reason)
+void MultiplayerSession_RequestLeave(MultiplayerSession* party, int32_t reason)
 {
-    const int32_t phase = Class82150178_util_8268BC50(party);
+    const int32_t phase = MultiplayerSession_GetPhase(party);
     if (phase == 1)
     {
         if (!party->isLeaveWanted)
@@ -197,13 +197,13 @@ void Class82150178_util_82691D98(MultiplayerSession* party, int32_t reason)
     }
     else if (phase == 2)
     {
-        SharedVf0_util_82691E00(party, reason);
+        MultiplayerSession_LeaveNow(party, reason);
     }
 }
 
 // 0x82691E00. A host hands the party to its heir when it may, else tells every link it's gone; anyone else asks
 // the host to let it go. Every link ends dropped.
-bool SharedVf0_util_82691E00(MultiplayerSession* party, int32_t reason)
+bool MultiplayerSession_LeaveNow(MultiplayerSession* party, int32_t reason)
 {
     const int32_t mode = party->mode;
     const bool active = party->state == 5 && party->session && (mode == 1 || mode == 2 || mode == 3) &&
@@ -213,12 +213,12 @@ bool SharedVf0_util_82691E00(MultiplayerSession* party, int32_t reason)
     {
         party->leaveReason = reason;
         NetMachine* const local = party->localMachine;
-        NetMachine* const host = Common_util_8268C6B8(party);
+        NetMachine* const host = MultiplayerSession_FindHost(party);
         if (local->isHost)
         {
-            const bool migrate = party->vf5() && SharedVf0_util_82695D20(party);
-            NetMachine* const heir = migrate ? RemoteNetMachine_util_82695C68(local->hostMigration) : nullptr;
-            if (migrate && heir && !heir->vf4())
+            const bool migrate = party->AllowsHostMigration() && MultiplayerSession_CanMigrateHost(party);
+            NetMachine* const heir = migrate ? HostMigration_FindHeir(local->hostMigration) : nullptr;
+            if (migrate && heir && !heir->IsLocalMachine())
             {
                 for (auto it = party->links.begin(); it != party->links.end();)
                 {
@@ -255,21 +255,21 @@ bool SharedVf0_util_82691E00(MultiplayerSession* party, int32_t reason)
                     ++it;
                     continue;
                 }
-                DropLink(machine->vf3());
+                DropLink(machine->GetLink());
                 ++it;
                 if (machine != host)
                     delete machine;
             }
         }
-        local->vf8();
-        Common_util_8268C098(party, kStateRemoving);
+        local->Deactivate();
+        MultiplayerSession_SetState(party, kStateRemoving);
     }
     party->isLeaving = 0;
     return active;
 }
 
 // 0x82691AB0
-bool SharedVf0_shared_82691AB0(MultiplayerSession* party, int32_t reason)
+bool MultiplayerSession_DropWithoutNotice(MultiplayerSession* party, int32_t reason)
 {
     if (party->state == kStateDeleting)
         return false;
@@ -291,25 +291,25 @@ bool SharedVf0_shared_82691AB0(MultiplayerSession* party, int32_t reason)
         party->knownKeys.clear();
         party->keysToActivate.clear();
         party->deletedObjects.clear();
-        party->session->vf8();
-        Common_util_8268C098(party, kStateDeleting);
+        party->session->RequestDelete();
+        MultiplayerSession_SetState(party, kStateDeleting);
     }
     party->isLeaving = 0;
     return true;
 }
 
 // 0x82691C80
-void Common_util_82691C80(MultiplayerSession* party, bool rankedMatch, bool socialMatch, bool isHosting, int32_t localPlayers, int32_t totalPlayers,
+void MultiplayerSession_PrepareForMatch(MultiplayerSession* party, bool rankedMatch, bool socialMatch, bool isHosting, int32_t localPlayers, int32_t totalPlayers,
                           const MatchSlots* slots, bool isForced)
 {
     party->localPlayers = localPlayers;
     party->totalPlayers = totalPlayers;
-    Common_util_helper_82681000(party->netObjects);
+    PartyNetObjects_ResetFreeIds(party->netObjects);
     party->session->isRankedMatch = rankedMatch;
     for (uint32_t user = 0; user < kUserCount; ++user)
     {
-        if (j_XamUserGetSigninState(user))
-            SharedVf0_util_826EFDE0(user, kGameContext, !rankedMatch);
+        if (XamUserGetSigninState(user))
+            XUserSetContext(user, kGameContext, !rankedMatch);
     }
     party->session->isSocialMatch = socialMatch;
     party->nextMachineKey = 1;
@@ -334,27 +334,27 @@ void Common_util_82691C80(MultiplayerSession* party, bool rankedMatch, bool soci
 }
 
 // 0x8268D818
-bool LiveCreateMatch(MultiplayerSession* party, int32_t user, int32_t players, bool rankedMatch, bool socialMatch, bool flag2, bool flag4,
-                     bool flag8, bool flag10, bool flag20, bool flag200, bool flag400, uint32_t publicSlots,
+bool LiveCreateMatch(MultiplayerSession* party, int32_t user, int32_t players, bool rankedMatch, bool socialMatch, bool usesPresence, bool usesStats,
+                     bool usesMatchmaking, bool usesArbitration, bool usesPeerNetwork, bool disablesPresenceJoin, bool disablesJoinInProgress, uint32_t publicSlots,
                      uint32_t privateSlots, bool constantFlags, uint8_t variableFlags)
 {
     MatchSlots slots;
     slots.hasSlots = publicSlots + privateSlots != 0;
     slots.publicSlots = publicSlots;
     slots.privateSlots = privateSlots;
-    party->usesPeerNetwork = flag20;
+    party->usesPeerNetwork = usesPeerNetwork;
     const bool ready = party->mode == kModeLive && party->session && g_currentNetworkSettings->hasAddress == 1 &&
                        !party->state && slots.hasSlots;
     if (!ready)
     {
         // The Xbox builds the party's state text here and drops it.
-        NetworkState_8268D2F0(party, "ERROR: LiveCreateMatch() FAILED");
+        MultiplayerSession_DescribeNetworkState(party, "ERROR: LiveCreateMatch() FAILED");
         return false;
     }
-    Common_util_82691C80(party, rankedMatch, socialMatch, true, players, players, &slots, false);
-    party->session->vf2(user, flag2, flag4, flag8, flag10, flag20, false, flag200, flag400, party->slots.publicSlots,
+    MultiplayerSession_PrepareForMatch(party, rankedMatch, socialMatch, true, players, players, &slots, false);
+    party->session->RequestHost(user, usesPresence, usesStats, usesMatchmaking, usesArbitration, usesPeerNetwork, false, disablesPresenceJoin, disablesJoinInProgress, party->slots.publicSlots,
                        party->slots.privateSlots, constantFlags, variableFlags);
-    Common_util_8268C098(party, kStateCreating);
+    MultiplayerSession_SetState(party, kStateCreating);
     return true;
 }
 
@@ -368,12 +368,12 @@ bool LocalCreateMatch(MultiplayerSession* party, int32_t players, uint32_t publi
     const bool ready = party->mode == kModeLocal && party->session && !party->state && slots.hasSlots;
     if (!ready)
     {
-        NetworkState_8268D2F0(party, "ERROR: LocalCreateMatch() FAILED");
+        MultiplayerSession_DescribeNetworkState(party, "ERROR: LocalCreateMatch() FAILED");
         return false;
     }
-    Common_util_82691C80(party, false, false, true, players, players, &slots, false);
-    party->session->vf6(constantFlags, variableFlags);
-    Common_util_8268C098(party, kStateCreating);
+    MultiplayerSession_PrepareForMatch(party, false, false, true, players, players, &slots, false);
+    party->session->RequestLocal(constantFlags, variableFlags);
+    MultiplayerSession_SetState(party, kStateCreating);
     return true;
 }
 
@@ -389,10 +389,10 @@ bool SyslinkCreateMatch(MultiplayerSession* party, int32_t user, int32_t players
                        !party->state && slots.hasSlots;
     if (!ready)
     {
-        NetworkState_8268D2F0(party, "ERROR: SyslinkCreateMatch() FAILED");
+        MultiplayerSession_DescribeNetworkState(party, "ERROR: SyslinkCreateMatch() FAILED");
         return false;
     }
-    Common_util_82691C80(party, false, false, true, players, players, &slots, false);
+    MultiplayerSession_PrepareForMatch(party, false, false, true, players, players, &slots, false);
     LiveSession* const session = party->session;
     session->wantsCreate = 1;
     session->wantsJoin = 0;
@@ -403,23 +403,23 @@ bool SyslinkCreateMatch(MultiplayerSession* party, int32_t user, int32_t players
     session->wantedPublicSlots = kSystemLinkSlots;
     session->wantedPrivateSlots = 0;
     session->variableFlags = variableFlags;
-    LiveSession_util(session);
-    Common_util_8268C098(party, kStateCreating);
+    LiveSession_StartCreateOrJoin(session);
+    MultiplayerSession_SetState(party, kStateCreating);
     return true;
 }
 
-// 0x826926F8. A Live match goes through the session's vf3; a system link one is asked for by hand.
-bool SharedVf0_util_826926F8(MultiplayerSession* party, int32_t user, int32_t localPlayers, int32_t totalPlayers, int32_t heldSlotId,
+// 0x826926F8. A Live match goes through the session's RequestJoin; a system link one is asked for by hand.
+bool MultiplayerSession_StartJoin(MultiplayerSession* party, int32_t user, int32_t localPlayers, int32_t totalPlayers, int32_t heldSlotId,
                              const XnKid* id, const XnKey* key, const XnAddr* host, bool rankedMatch, bool socialMatch, bool live,
-                             bool flag2, bool flag4, bool flag8, bool flag10, bool flag100, bool flag200,
-                             bool flag400, const MatchSlots* slots, uint8_t constantFlags, uint8_t variableFlags, bool isForced)
+                             bool usesPresence, bool usesStats, bool usesMatchmaking, bool usesArbitration, bool disablesInvites, bool disablesPresenceJoin,
+                             bool disablesJoinInProgress, const MatchSlots* slots, uint8_t constantFlags, uint8_t variableFlags, bool isForced)
 {
-    Common_util_82691C80(party, rankedMatch, socialMatch, false, localPlayers, totalPlayers, slots, isForced);
+    MultiplayerSession_PrepareForMatch(party, rankedMatch, socialMatch, false, localPlayers, totalPlayers, slots, isForced);
     party->usesPeerNetwork = 1;
     LiveSession* const session = party->session;
     if (live)
     {
-        session->vf3(user, id, key, host, flag2, flag4, flag8, flag10, true, flag100, flag200, flag400,
+        session->RequestJoin(user, id, key, host, usesPresence, usesStats, usesMatchmaking, usesArbitration, true, disablesInvites, disablesPresenceJoin, disablesJoinInProgress,
                      party->slots.publicSlots, party->slots.privateSlots, constantFlags, variableFlags);
     }
     else
@@ -435,18 +435,18 @@ bool SharedVf0_util_826926F8(MultiplayerSession* party, int32_t user, int32_t lo
         session->wantedPublicSlots = kSystemLinkSlots;
         session->constantFlags = constantFlags;
         session->variableFlags = variableFlags;
-        LiveSession_util(session);
+        LiveSession_StartCreateOrJoin(session);
     }
-    Common_util_8268C098(party, kStateCreating);
+    MultiplayerSession_SetState(party, kStateCreating);
     party->heldSlotId = heldSlotId;
     return true;
 }
 
 // 0x82692860
-bool SharedVf0_util_82692860(MultiplayerSession* party, int32_t user, int32_t localPlayers, int32_t totalPlayers, int32_t heldSlotId,
+bool MultiplayerSession_TryJoin(MultiplayerSession* party, int32_t user, int32_t localPlayers, int32_t totalPlayers, int32_t heldSlotId,
                              const XnKid* id, const XnKey* key, const XnAddr* host, bool rankedMatch, bool socialMatch, bool live,
-                             bool flag2, bool flag4, bool flag8, bool flag10, bool flag100, bool flag200,
-                             bool flag400, const MatchSlots* slots, uint8_t constantFlags, uint8_t variableFlags, bool isForced)
+                             bool usesPresence, bool usesStats, bool usesMatchmaking, bool usesArbitration, bool disablesInvites, bool disablesPresenceJoin,
+                             bool disablesJoinInProgress, const MatchSlots* slots, uint8_t constantFlags, uint8_t variableFlags, bool isForced)
 {
     const int32_t mode = party->mode;
     const bool ready = (mode == kModeLive || mode == kModeSystemLink) && !party->state && party->session &&
@@ -454,12 +454,12 @@ bool SharedVf0_util_82692860(MultiplayerSession* party, int32_t user, int32_t lo
                        static_cast<uint32_t>(totalPlayers) >= static_cast<uint32_t>(localPlayers) && slots->hasSlots == 1;
     if (!ready)
         return false;
-    return SharedVf0_util_826926F8(party, user, localPlayers, totalPlayers, heldSlotId, id, key, host, rankedMatch, socialMatch, live, flag2, flag4,
-                                   flag8, flag10, flag100, flag200, flag400, slots, constantFlags, variableFlags, isForced);
+    return MultiplayerSession_StartJoin(party, user, localPlayers, totalPlayers, heldSlotId, id, key, host, rankedMatch, socialMatch, live, usesPresence, usesStats,
+                                   usesMatchmaking, usesArbitration, disablesInvites, disablesPresenceJoin, disablesJoinInProgress, slots, constantFlags, variableFlags, isForced);
 }
 
 // 0x826924D8. Joins the match when the party is idle in its mode, the match is of that mode and the slots fit.
-bool Group824AD130_826924D8(MultiplayerSession* party, const std::shared_ptr<FoundMatch>* match, int32_t user,
+bool MultiplayerSession_JoinFoundMatch(MultiplayerSession* party, const std::shared_ptr<FoundMatch>* match, int32_t user,
                             uint32_t localPlayers, uint32_t players, bool gameTypeZero, const MatchSlots* slots,
                             bool constantFlags, uint8_t variableFlags)
 {
@@ -483,14 +483,14 @@ bool Group824AD130_826924D8(MultiplayerSession* party, const std::shared_ptr<Fou
     const bool liveNonZero = mode == kModeLive && !zero;
     if (!ready)
         return false;
-    return SharedVf0_util_826926F8(party, user, static_cast<int32_t>(localPlayers), static_cast<int32_t>(players), 0,
+    return MultiplayerSession_StartJoin(party, user, static_cast<int32_t>(localPlayers), static_cast<int32_t>(players), 0,
                                    reinterpret_cast<const XnKid*>(found->sessionId.data()), &found->sessionKey, &found->host,
                                    zero, liveNonZero, found->isLive == 1, false, true, true, gameTypeZero, false, false,
                                    true, slots, constantFlags, variableFlags, false);
 }
 
 // 0x8268D2F0
-std::string NetworkState_8268D2F0(const MultiplayerSession* party, const std::string& title)
+std::string MultiplayerSession_DescribeNetworkState(const MultiplayerSession* party, const std::string& title)
 {
     std::ostringstream text;
     text << "NetworkState" " (" << title << "):" << std::endl;
@@ -511,7 +511,7 @@ std::string NetworkState_8268D2F0(const MultiplayerSession* party, const std::st
 }
 
 // 0x82695E80
-void RemoteNetMachine_util_helper(MultiplayerSession* party, bool isHost)
+void MultiplayerSession_PrepareForNewHost(MultiplayerSession* party, bool isHost)
 {
     if (isHost)
     {
@@ -523,11 +523,11 @@ void RemoteNetMachine_util_helper(MultiplayerSession* party, bool isHost)
         }
         party->nextMachineKey = highest + 10;
     }
-    party->vf3(isHost);
+    party->OnMigrationBegin(isHost);
 }
 
 // 0x82695C68
-NetMachine* RemoteNetMachine_util_82695C68(HostMigration* migration)
+NetMachine* HostMigration_FindHeir(HostMigration* migration)
 {
     for (const auto& [key, machine] : migration->party->machines)
     {
@@ -538,127 +538,127 @@ NetMachine* RemoteNetMachine_util_82695C68(HostMigration* migration)
 }
 
 // 0x82695B98
-void RemoteNetMachine_util_82695B98(HostMigration* migration, bool isHeirReady, bool hostLeft)
+void HostMigration_SetFlags(HostMigration* migration, bool isHeirReady, bool hostLeft)
 {
     NetField1_WriteField(migration->machine->fields->migrationState(), isHeirReady ? 1 : 0, 1);
     NetField1_WriteField(migration->machine->fields->migrationState(), hostLeft ? 1 : 0, 2);
 }
 
 // 0x82695C10
-void SharedVf0_util_82695C10(HostMigration* migration, uint32_t state)
+void HostMigration_SetState(HostMigration* migration, uint32_t state)
 {
     NetField1_WriteField(migration->machine->fields->migrationState(), state, 0);
     migration->stateTime = SystemClock_GetInstance()->GetMilliseconds();
 }
 
 // 0x826BAFF8
-bool RemoteNetMachine_util_826BAFF8(HostMigration* migration, bool hostLeft)
+bool HostMigration_Begin(HostMigration* migration, bool hostLeft)
 {
     MultiplayerSession* const party = migration->party;
-    if (!party->vf5() || !SharedVf0_util_82695D20(party) ||
+    if (!party->AllowsHostMigration() || !MultiplayerSession_CanMigrateHost(party) ||
         NetField1_ReadField(migration->machine->fields->migrationState(), 0))
         return false;
     const NetMachine* const local = party->localMachine;
     if (local && local->isHost)
         return false;
-    NetMachine* const heir = RemoteNetMachine_util_82695C68(migration);
+    NetMachine* const heir = HostMigration_FindHeir(migration);
     migration->hostLeft = 0;
     if (heir)
     {
         migration->heirKey = heir->key;
-        RemoteNetMachine_util_82695B98(migration, false, false);
+        HostMigration_SetFlags(migration, false, false);
         migration->hostLeft = hostLeft;
-        RemoteNetMachine_util_helper(party, heir->vf4());
-        SharedVf0_util_82695C10(migration, kMigrationPicked);
+        MultiplayerSession_PrepareForNewHost(party, heir->IsLocalMachine());
+        HostMigration_SetState(migration, kMigrationPicked);
     }
     else
     {
-        RemoteNetMachine_util_helper(party, false);
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        MultiplayerSession_PrepareForNewHost(party, false);
+        HostMigration_SetState(migration, kMigrationFailed);
     }
     return true;
 }
 
 // 0x826773C0
-void SharedVf0_shared_826773C0(MultiplayerSession* party, bool isDone)
+void MultiplayerSession_NotifyHostMigration(MultiplayerSession* party, bool isDone)
 {
-    party->machineCodec->vf4(party, isDone);
-    party->objectCodec->vf4(party, isDone);
+    party->machineCodec->OnHostMigration(party, isDone);
+    party->objectCodec->OnHostMigration(party, isDone);
 }
 
 // 0x82688A20
-void SharedVf0_util_helper_82688A20(MultiplayerSession* party, NetMachine* old, NetMachine* heir)
+void MultiplayerSession_ChangeHost(MultiplayerSession* party, NetMachine* old, NetMachine* heir)
 {
     old->isHost = 0;
     heir->isHost = 1;
-    SharedVf0_shared_826773C0(party, false);
+    MultiplayerSession_NotifyHostMigration(party, false);
     for (const auto& [key, link] : party->links)
     {
         if (link->linkState != kLinkLeft)
             link->isLossReported = 0;
     }
-    if (heir->vf5())
-        JoinReplyMsg_util_8269ED90(&party->clock, true);
+    if (heir->IsRemoteMachine())
+        PartyClock_AskHost(&party->clock, true);
 }
 
 // 0x82695E10
-void SharedVf0_shared_82695E10(HostMigration* migration, const XnKid* id, const XnKey* key)
+void HostMigration_PublishSession(HostMigration* migration, const XnKid* id, const XnKey* key)
 {
     NetField* const field = migration->machine->fields->migrationSession();
-    NetField25_WriteBytes(field, 1, id, sizeof(*id));
-    NetField25_WriteBytes(field, 2, key, sizeof(*key));
-    SharedVf0_shared_826960D0(field, 1);
+    MigrationField_WriteBytes(field, 1, id, sizeof(*id));
+    MigrationField_WriteBytes(field, 2, key, sizeof(*key));
+    MigrationField_WriteFlag(field, 1);
 }
 
 // 0x826BB128
-void SharedVf0_util_helper_826BB128(HostMigration* migration)
+void HostMigration_StepDropOldHost(HostMigration* migration)
 {
     MultiplayerSession* const party = migration->party;
     NetMachine* const heir =
-        SharedVf0_util_82695D20(party) ? Common_util_8268C3F0(party, migration->heirKey) : nullptr;
+        MultiplayerSession_CanMigrateHost(party) ? MultiplayerSession_FindMachineByKey(party, migration->heirKey) : nullptr;
     if (!heir)
     {
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     // The Xbox reads the old host without checking there is one.
-    NetMachine* const old = Common_util_8268C6B8(party);
-    SharedVf0_util_helper_82688A20(party, old, heir);
-    NetMachine* const link = old->vf3();
+    NetMachine* const old = MultiplayerSession_FindHost(party);
+    MultiplayerSession_ChangeHost(party, old, heir);
+    NetMachine* const link = old->GetLink();
     if (link->linkState != kLinkLeft)
         DropLink(link);
     delete link;
-    SharedVf0_util_82695C10(migration, kMigrationHostDropped);
+    HostMigration_SetState(migration, kMigrationHostDropped);
 }
 
 // 0x826BB230
-void SharedVf0_util_helper_826BB230(HostMigration* migration, uint32_t elapsed)
+void HostMigration_StepMoveSession(HostMigration* migration, uint32_t elapsed)
 {
     MultiplayerSession* const party = migration->party;
     NetMachine* const heir =
-        SharedVf0_util_82695D20(party) ? Common_util_8268C3F0(party, migration->heirKey) : nullptr;
+        MultiplayerSession_CanMigrateHost(party) ? MultiplayerSession_FindMachineByKey(party, migration->heirKey) : nullptr;
     if (!heir)
     {
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     LiveSession* const session = party->session;
-    if (heir->vf4())
+    if (heir->IsLocalMachine())
     {
         if (party->mode == kModeSystemLink)
         {
-            RemoteNetMachine_util_82695B98(migration, true, migration->hostLeft);
-            SharedVf0_shared_82695E10(migration, &session->sessionInfo.sessionId, &session->sessionInfo.sessionKey);
-            SharedVf0_util_82695C10(migration, kMigrationMoved);
+            HostMigration_SetFlags(migration, true, migration->hostLeft);
+            HostMigration_PublishSession(migration, &session->sessionInfo.sessionId, &session->sessionInfo.sessionKey);
+            HostMigration_SetState(migration, kMigrationMoved);
             return;
         }
         if (party->mode == kModeLive && MigrateSession(session, session->userIndex, XSessionInfo{}, true))
         {
-            RemoteNetMachine_util_82695B98(migration, true, migration->hostLeft);
-            SharedVf0_util_82695C10(migration, kMigrationMigrating);
+            HostMigration_SetFlags(migration, true, migration->hostLeft);
+            HostMigration_SetState(migration, kMigrationMigrating);
             return;
         }
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     if (heir->peerId >= 0)
@@ -666,61 +666,61 @@ void SharedVf0_util_helper_826BB230(HostMigration* migration, uint32_t elapsed)
         const NetPeer* const peer = Network_FindPeer(static_cast<uint32_t>(heir->peerId));
         if (peer && peer->relayPeer != -1)
         {
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
             return;
         }
     }
     if (NetField1_ReadField(heir->fields->migrationState(), 1))
-        SharedVf0_util_82695C10(migration, kMigrationHeirReady);
+        HostMigration_SetState(migration, kMigrationHeirReady);
     else if (elapsed > kHeirWaitMs)
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
 }
 
 // 0x826BB430
-void SharedVf0_util_helper_826BB430(HostMigration* migration, uint32_t elapsed)
+void HostMigration_StepFollowHeir(HostMigration* migration, uint32_t elapsed)
 {
     MultiplayerSession* const party = migration->party;
     NetMachine* const heir =
-        SharedVf0_util_82695D20(party) ? Common_util_8268C3F0(party, migration->heirKey) : nullptr;
+        MultiplayerSession_CanMigrateHost(party) ? MultiplayerSession_FindMachineByKey(party, migration->heirKey) : nullptr;
     if (!heir)
     {
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     LiveSession* const session = party->session;
-    NetMachine* const link = heir->vf3();
+    NetMachine* const link = heir->GetLink();
     const uint32_t state = NetField1_ReadField(link->fields->migrationState(), 0);
     if (state == kMigrationMigrating)
     {
         if (elapsed > kHeirWaitMs)
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     if (state != kMigrationMoved)
     {
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     NetField* const field = link->fields->migrationSession();
     uint8_t bytes[0x50];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream{0, 0, bytes, 25, bytes, 25};
     if (!BitStream_ReadBits(&stream, 1))
     {
         if (elapsed > kSessionWaitMs)
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
     XnKid id;
     XnKey key;
-    SharedVf0_util_helper_826BBC10(field, 1, &id, sizeof(id));
-    SharedVf0_util_helper_826BBC10(field, 2, &key, sizeof(key));
+    MigrationField_ReadBytes(field, 1, &id, sizeof(id));
+    MigrationField_ReadBytes(field, 2, &key, sizeof(key));
     if (party->mode == kModeSystemLink)
     {
         if (std::memcmp(&session->sessionInfo.sessionId, &id, sizeof(id)) == 0 &&
             std::memcmp(&session->sessionInfo.sessionKey, &key, sizeof(key)) == 0)
         {
-            SharedVf0_util_82695C10(migration, kMigrationMoved);
+            HostMigration_SetState(migration, kMigrationMoved);
             return;
         }
     }
@@ -730,38 +730,38 @@ void SharedVf0_util_helper_826BB430(HostMigration* migration, uint32_t elapsed)
         info.sessionId = id;
         std::memcpy(&info.hostAddress, link->address, sizeof(info.hostAddress));
         info.sessionKey = key;
-        SharedVf0_shared_8266F4F8(&session->sessionInfo.sessionId, &info.sessionId);
+        Network_AddSessionToPeers(&session->sessionInfo.sessionId, &info.sessionId);
         if (MigrateSession(session, kNoUser, info, false))
         {
-            SharedVf0_util_82695C10(migration, kMigrationJoining);
+            HostMigration_SetState(migration, kMigrationJoining);
             return;
         }
     }
-    SharedVf0_util_82695C10(migration, kMigrationFailed);
+    HostMigration_SetState(migration, kMigrationFailed);
 }
 
 // 0x826BB710. The new host waits for every link to reach the new session, then tells the others of any that didn't.
-void SharedVf0_util_helper_826BB710(HostMigration* migration, uint32_t elapsed)
+void HostMigration_StepWaitForOthers(HostMigration* migration, uint32_t elapsed)
 {
     MultiplayerSession* const party = migration->party;
     NetMachine* const heir =
-        SharedVf0_util_82695D20(party) ? Common_util_8268C3F0(party, migration->heirKey) : nullptr;
+        MultiplayerSession_CanMigrateHost(party) ? MultiplayerSession_FindMachineByKey(party, migration->heirKey) : nullptr;
     if (!heir)
     {
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        HostMigration_SetState(migration, kMigrationFailed);
         return;
     }
-    if (!heir->vf4())
+    if (!heir->IsLocalMachine())
     {
         if (!NetField1_ReadField(heir->fields->migrationState(), 0))
         {
-            SharedVf0_shared_826773C0(party, true);
-            party->vf4(true);
-            SharedVf0_util_82695C10(migration, kMigrationIdle);
+            MultiplayerSession_NotifyHostMigration(party, true);
+            party->OnMigrationEnd(true);
+            HostMigration_SetState(migration, kMigrationIdle);
         }
         else if (elapsed > kHeirWaitMs)
         {
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
         }
         return;
     }
@@ -785,19 +785,19 @@ void SharedVf0_util_helper_826BB710(HostMigration* migration, uint32_t elapsed)
             DropLink(link);
         }
     }
-    SharedVf0_shared_826773C0(party, true);
+    MultiplayerSession_NotifyHostMigration(party, true);
     NetField* const field = migration->machine->fields->migrationSession();
-    SharedVf0_shared_826960D0(field, 0);
+    MigrationField_WriteFlag(field, 0);
     static const XnKid kNoId{};   // unk_821657FC
     static const XnKey kNoKey{};  // unk_8200E9E8
-    NetField25_WriteBytes(field, 1, &kNoId, sizeof(kNoId));
-    NetField25_WriteBytes(field, 2, &kNoKey, sizeof(kNoKey));
-    party->vf4(true);
-    SharedVf0_util_82695C10(migration, kMigrationIdle);
+    MigrationField_WriteBytes(field, 1, &kNoId, sizeof(kNoId));
+    MigrationField_WriteBytes(field, 2, &kNoKey, sizeof(kNoKey));
+    party->OnMigrationEnd(true);
+    HostMigration_SetState(migration, kMigrationIdle);
 }
 
 // 0x826958D8
-bool SharedVf0_util_helper_826958D8(HostMigration* migration)
+bool HostMigration_Step(HostMigration* migration)
 {
     if (migration->machine->state != 1)
         return false;
@@ -805,18 +805,18 @@ bool SharedVf0_util_helper_826958D8(HostMigration* migration)
         static_cast<uint32_t>(SystemClock_GetInstance()->GetMilliseconds() - migration->stateTime);
     MultiplayerSession* const party = migration->party;
     if (MigrationState(migration) && MigrationState(migration) != kMigrationFailed &&
-        !SharedVf0_util_82695D20(party))
-        SharedVf0_util_82695C10(migration, kMigrationFailed);
+        !MultiplayerSession_CanMigrateHost(party))
+        HostMigration_SetState(migration, kMigrationFailed);
     switch (MigrationState(migration))
     {
     case kMigrationIdle:
     {
-        NetMachine* const heir = RemoteNetMachine_util_82695C68(migration);
-        if (!heir || !heir->vf5())
+        NetMachine* const heir = HostMigration_FindHeir(migration);
+        if (!heir || !heir->IsRemoteMachine())
             break;
-        const NetMachine* const link = heir->vf3();
+        const NetMachine* const link = heir->GetLink();
         if (link->linkState == 1 && NetField1_ReadField(link->fields->migrationState(), 2) &&
-            !RemoteNetMachine_util_826BAFF8(migration, true))
+            !HostMigration_Begin(migration, true))
         {
             party->mustLeave = 1;
             party->pendingLeaveReason = kNoHostAlert;
@@ -824,16 +824,16 @@ bool SharedVf0_util_helper_826958D8(HostMigration* migration)
         break;
     }
     case kMigrationPicked:
-        SharedVf0_util_helper_826BB128(migration);
+        HostMigration_StepDropOldHost(migration);
         break;
     case kMigrationHostDropped:
-        SharedVf0_util_helper_826BB230(migration, elapsed);
+        HostMigration_StepMoveSession(migration, elapsed);
         break;
     case kMigrationMigrating:
     {
-        if (!SharedVf0_util_82695D20(party))
+        if (!MultiplayerSession_CanMigrateHost(party))
         {
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
             break;
         }
         LiveSession* const session = party->session;
@@ -841,59 +841,59 @@ bool SharedVf0_util_helper_826958D8(HostMigration* migration)
             break;
         if (session->hasMigrated)
         {
-            SharedVf0_shared_82695E10(migration, &session->sessionInfo.sessionId, &session->sessionInfo.sessionKey);
-            SharedVf0_shared_8266F4F8(&session->oldSessionInfo.sessionId, &session->sessionInfo.sessionId);
-            SharedVf0_util_82695C10(migration, kMigrationMoved);
+            HostMigration_PublishSession(migration, &session->sessionInfo.sessionId, &session->sessionInfo.sessionKey);
+            Network_AddSessionToPeers(&session->oldSessionInfo.sessionId, &session->sessionInfo.sessionId);
+            HostMigration_SetState(migration, kMigrationMoved);
         }
         else
         {
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
         }
         break;
     }
     case kMigrationHeirReady:
-        SharedVf0_util_helper_826BB430(migration, elapsed);
+        HostMigration_StepFollowHeir(migration, elapsed);
         break;
     case kMigrationJoining:
     {
-        if (!SharedVf0_util_82695D20(party))
+        if (!MultiplayerSession_CanMigrateHost(party))
         {
-            SharedVf0_util_82695C10(migration, kMigrationFailed);
+            HostMigration_SetState(migration, kMigrationFailed);
             break;
         }
         const LiveSession* const session = party->session;
         if (!session->isMigrating)
-            SharedVf0_util_82695C10(migration, session->hasMigrated ? kMigrationMoved : kMigrationFailed);
+            HostMigration_SetState(migration, session->hasMigrated ? kMigrationMoved : kMigrationFailed);
         break;
     }
     case kMigrationMoved:
-        SharedVf0_util_helper_826BB710(migration, elapsed);
+        HostMigration_StepWaitForOthers(migration, elapsed);
         break;
     default:
         break;
     }
     if (MigrationState(migration) != kMigrationFailed)
         return false;
-    party->vf4(false);
+    party->OnMigrationEnd(false);
     return true;
 }
 
 // 0x826AE4C0
-void LeaveGameMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, uint32_t type, int32_t uid, int32_t context)
+void MultiplayerSession_HandleLeaveMessage(MultiplayerSession* party, int32_t peer, uint32_t type, int32_t uid, int32_t context)
 {
-    NetMachine* const sender = Common_util_8268C338(party, peer);
-    NetMachine* const about = Common_util_8268C3F0(party, static_cast<uint32_t>(uid));
+    NetMachine* const sender = MultiplayerSession_FindMachineByPeer(party, peer);
+    NetMachine* const about = MultiplayerSession_FindMachineByKey(party, static_cast<uint32_t>(uid));
     switch (type)
     {
     case kOwnerLeaving:
     {
         // The Xbox reads the host's key without checking there is one.
-        if (uid != Common_util_8268C6B8(party)->key && Common_util_8268C6B8(party)->key != -1)
+        if (uid != MultiplayerSession_FindHost(party)->key && MultiplayerSession_FindHost(party)->key != -1)
             return;
         if (party->isMatchOver)
             return;
         NetMachine* const local = party->localMachine;
-        if (!local || local->state != 1 || !RemoteNetMachine_util_826BAFF8(local->hostMigration, true))
+        if (!local || local->state != 1 || !HostMigration_Begin(local->hostMigration, true))
         {
             party->pendingLeaveReason = kHostLeftAlert;
             party->mustLeave = 1;
@@ -901,14 +901,14 @@ void LeaveGameMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, uint32_
         return;
     }
     case kRequestLeaving:
-        if (!party->localMachine->isHost || sender->vf3()->linkState == 2)
+        if (!party->localMachine->isHost || sender->GetLink()->linkState == 2)
             return;
         for (const auto& [key, link] : party->links)
         {
             if (link != sender)
                 SendLeave(party, context, kTellOfLeave, sender->key, link);
         }
-        DropLink(sender->vf3());
+        DropLink(sender->GetLink());
         SendLeave(party, context, kReplyAck, sender->key, sender);
         return;
     case kReplyAck:
@@ -920,14 +920,14 @@ void LeaveGameMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, uint32_
             party->knownKeys.insert(uid);
             return;
         }
-        if (about->vf4())
+        if (about->IsLocalMachine())
         {
             party->pendingLeaveReason = context;
             party->mustLeave = 1;
         }
         else if (!party->isMatchOver)
         {
-            DropLink(about->vf3());
+            DropLink(about->GetLink());
             delete about;
         }
         return;

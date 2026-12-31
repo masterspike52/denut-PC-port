@@ -94,7 +94,7 @@ void hkpArrayAction_RemoveEntity(HavokArrayAction* action, void* entity)
 }
 
 // 0x8296C668
-void RigidBodyPhysics_util(HavokUnaryAction* action, void* entity)
+void hkpUnaryAction_SetEntity(HavokUnaryAction* action, void* entity)
 {
     if (action->entity)
     {

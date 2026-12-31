@@ -8,13 +8,13 @@
 
 struct Effect;
 struct QuadList;
-class VehicleCar820037CC;
+class VehicleCar;
 
 // A wheel: it follows its wheel in the vehicle's Havok car, and leaves tracks, skid marks and effects on the ground.
 
 struct VehicleBlockWheelParams : VehicleBlockParams
 {
-    uint8_t wheelEntry[0x8C];    // 0x3C0, a VehicleWheelEntry's flags to unkD8
+    uint8_t wheelEntry[0x8C];    // 0x3C0, a VehicleWheelEntry's flags to steerRates
     uint32_t landingCue;         // 0x44C, the cue as it lands
     uint32_t suspensionCue;      // 0x450, and the one its suspension plays
     float suspensionVolumeScale; // 0x454, how loud that is for its speed
@@ -79,7 +79,7 @@ struct VehicleBlockWheel : VehicleBlock
     Effect* skidEffect;               // 0x5AC, its skid's
     uint8_t skidEffectSurface;        // 0x5B0, and its surface
     VehicleWheelEntry wheelEntry; // 0x5C0, what it adds to the vehicle's physics
-    VehicleCar820037CC* car; // 0x6D0, the car it's in
+    VehicleCar* car; // 0x6D0, the car it's in
     int32_t carSteps;        // 0x6D4, set while that steps
     int32_t touchesGround;   // 0x6D8, set while it touches something
     int32_t touchedGround;   // 0x6DC, touchesGround a step ago
@@ -96,34 +96,34 @@ void vehicleBlockWheel_InitClass(VehicleBlockTable* table);                    /
 void vehicleBlockWheel_GetSize(ObjectSizes* sizes);                            // 0x82629698
 int32_t vehicleBlockWheel_Init(Object* object, const ObjCreateParams* params); // 0x8262A458
 void vehicleBlockWheel_Destroy(Object* object);                                // 0x8262A6D0
-void UsesStr_setting_automatic(Object* object, void* message);                 // 0x821E3598, its messages
-int32_t vehicleBlockWheel_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+void vehicleBlockWheel_HandleMessage(Object* object, void* message);                 // 0x821E3598, its messages
+int32_t vehicleBlockWheel_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                 uint32_t* shift, uint32_t flags);              // 0x8262A748
-void vehicleBlockWheel_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8262A7C8
-void vehicleBlockWheel_InitClass_callback_8222CF70(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockWheel_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8262A7C8
+void vehicleBlockWheel_Update(VehicleBlock* block, Entity* vehicle,
                                                    float dt);                              // 0x8222CF70
-void vehicleBlockWheel_InitClass_callback(VehicleBlock* block, Entity* vehicle, float dt); // 0x82200B18
-void vehicleBlockWheel_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world);      // 0x8262A000
-void vehicleBlockWheel_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8262A0E8
-void vehicleBlockWheel_Slot11(VehicleBlock* block, Entity* vehicle);            // 0x8262A120
-void vehicleBlockWheel_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists); // 0x8262A250
-void vehicleBlockWheel_Slot16(VehicleBlock* block, VehiclePhysicsLists* lists); // 0x8262A310
+void vehicleBlockWheel_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt); // 0x82200B18
+void vehicleBlockWheel_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world);      // 0x8262A000
+void vehicleBlockWheel_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8262A0E8
+void vehicleBlockWheel_AddShapes(VehicleBlock* block, Entity* vehicle);            // 0x8262A120
+void vehicleBlockWheel_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists); // 0x8262A250
+void vehicleBlockWheel_ReadPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists); // 0x8262A310
 
 // Has the model show the setting, 0 for what the wheel does by itself.
-void UsesStr_setting_automatic_helper(const VehicleBlockWheel* wheel, ModelInstance* model,
+void vehicleBlockWheel_SetUpModelForSetting(const VehicleBlockWheel* wheel, ModelInstance* model,
                                       int32_t setting); // 0x82629A50
 // Turns the model's bones as a wheel of the setting would be.
-void UsesStr_setting_automatic_helper_82629B08(const VehicleBlockWheel* wheel, ModelInstance* model,
+void vehicleBlockWheel_PoseModelForSetting(const VehicleBlockWheel* wheel, ModelInstance* model,
                                                int32_t setting); // 0x82629B08
 // Its sounds.
-void vehicleBlockWheel_InitClass_callback_helper_8262A8C0(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8262A8C0
+void vehicleBlockWheel_UpdateSounds(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8262A8C0
 // Its effects.
-void vehicleBlockWheel_InitClass_callback_helper_8262A9D0(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8262A9D0
+void vehicleBlockWheel_UpdateEffects(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8262A9D0
 // Its bones.
-void vehicleBlockWheel_InitClass_callback_helper_8222C410(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8222C410
-void vehicleBlockWheel_InitClass_callback_helper(Entity* vehicle, VehicleBlockWheel* wheel); // 0x821E8CD0, its marks
+void vehicleBlockWheel_UpdateBones(Entity* vehicle, VehicleBlockWheel* wheel); // 0x8222C410
+void vehicleBlockWheel_UpdateMarks(Entity* vehicle, VehicleBlockWheel* wheel); // 0x821E8CD0, its marks
 // Lays a skid mark's quad and records it; 0 when it isn't laid.
-int32_t vehicleBlockWheel_InitClass_callback_helper_826297D0(Entity* vehicle, const Vec4* corners, const Vec4* values,
+int32_t Vehicle_LaySkidQuad(Entity* vehicle, const Vec4* corners, const Vec4* values,
                                                              const float* uvs); // 0x826297D0
-void vehicleBlockWheel_InitClass_callback_helper_8252EAC0(Entity* vehicle, const Vec4* corners, const Vec4* values,
+void Vehicle_RecordSkidQuad(Entity* vehicle, const Vec4* corners, const Vec4* values,
                                                           const float* uvs); // 0x8252EAC0, records it

@@ -27,20 +27,20 @@ inline float Dot(const Vec4& a, const Vec4& b)
 }
 
 // The velocity it heads for, its targetVelocity.
-inline Vec4 TargetVelocity(const EntityAC8* body)
+inline Vec4 TargetVelocity(const ActorBody* body)
 {
     return Vec4{body->targetVelocity[0], body->targetVelocity[1], body->targetVelocity[2], 0.0f};
 }
-inline void SetTarget(EntityAC8* body, const Vec4& velocity)
+inline void SetTarget(ActorBody* body, const Vec4& velocity)
 {
     body->targetVelocity[0] = velocity.x;
     body->targetVelocity[1] = velocity.y;
     body->targetVelocity[2] = velocity.z;
 }
 
-inline const EntityAnimEntry* FindAnimation(EntityAC8* body, const char* name)
+inline const EntityAnimEntry* FindAnimation(ActorBody* body, const char* name)
 {
-    return Common_util_8229BE40(body->entity, name, body->hasAnimationSuffix ? body->animationSuffix : nullptr);
+    return Entity_PickAnim(body->entity, name, body->hasAnimationSuffix ? body->animationSuffix : nullptr);
 }
 // Whether the animation in the entity's first slot is over, or it has none.
 inline bool AnimationDone(const Entity* entity)
@@ -52,11 +52,11 @@ inline bool AnimationDone(const Entity* entity)
 inline float Facing(Entity* entity)
 {
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return angles[1];
 }
 // Has what moves its body hold neither its rotation nor its position.
-inline void LetGo(EntityAC8* body)
+inline void LetGo(ActorBody* body)
 {
     if (!body->mover)
         return;

@@ -66,7 +66,7 @@ void VisitActorBody(Codec& c, uint32_t at)
     c.Aid("eventParticles", at + 0x1E4);
     c.Aid("underwaterEventParticles", at + 0x1E8);
     c.Aid("dizzyEffectTexture", at + 0x1EC);
-    c.F32("unk1F0", at + 0x1F0);
+    c.F32("springStrength", at + 0x1F0);
     c.F32("turnStrength", at + 0x1F4);
     c.F32("turnDamping", at + 0x1F8);
     c.F32s("avoidanceSettings", at + 0x1FC, 11);

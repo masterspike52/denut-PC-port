@@ -35,7 +35,7 @@ struct LiveChallengeRecord
     char coopLoadingTextKey[0x20];    // 0x80, of coopLoadingText
     char teamLoadingTextKey[0x20];    // 0xA0, of teamLoadingText
     char noTeamsLoadingTextKey[0x20]; // 0xC0, of noTeamsLoadingText
-    int32_t unkE0;                    // 0xE0, Common_util_821B4CD0 needs it set
+    int32_t allowsRewind;                    // 0xE0, Multiplayer_CanRewind needs it set
     int32_t allowsVehicleOwnerChange; // 0xE4, while clear, a vehicle's net object can't change owner
     uint8_t unkE8[4];
     // 0xEC: the g_liveChallengeSkillGroups entries it's filed under, two per kind (10, 6, 9 then 5); the second may be
@@ -90,7 +90,7 @@ extern LiveChallengeCategory g_liveChallengeCategories[6];
 struct LiveGameTypeColour
 {
     char paintName[0x20];    // 0x00, its "paint_colours" entry
-    char gameFlagName[0x40]; // 0x20, a game flag's name
+    char indicatorName[0x40]; // 0x20, the name of its HUD indicator type
     char fontTagName[0x20];  // 0x60, its name for a font tag
     float tintScale;         // 0x80, the tint's scale at its start
 };
@@ -99,13 +99,13 @@ struct LiveGameTypeColour
 struct LiveGameTypeTeam
 {
     int32_t colourPlayerValue; // 0x00, the player value whose colour the side takes
-    char gameFlagName[0x40];   // 0x04, a game flag's name
+    char indicatorName[0x40];   // 0x04, the name of its HUD indicator type
 };
 
-// The live game type list's 0x52C-byte header, which UsesStr_livechallenges_loctext copies from the asset.
+// The live game type list's 0x52C-byte header, which LiveChallenges_Load copies from the asset.
 struct LiveGameTypeListHeader // 0x82E1BED8
 {
-    char vehicleTypeOneKey[0x20];  // 0x00, the challenge text key while Class82159308_util_824B2008 gives 1
+    char vehicleTypeOneKey[0x20];  // 0x00, the challenge text key while Multiplayer_GetVehicleType gives 1
     char vehicleTypeZeroKey[0x20]; // 0x20, and while it gives 0
     uint8_t unk40[0x20];
     uint32_t timerSeconds; // 0x60, the multiplayer timer's seconds while the game info's leavesAutomatically is clear
@@ -118,7 +118,7 @@ struct LiveGameTypeListHeader // 0x82E1BED8
     LiveGameTypeTeam teams[2];     // 0x498
     uint32_t menuMusicCue;   // 0x520, the multiplayer menu's music cue
     float menuMusicVolume;   // 0x524, its volume
-    uint32_t menuMusicDucks; // 0x528, its duck flag, as ScriptCommand_util takes it
+    uint32_t menuMusicDucks; // 0x528, its duck flag, as WorldMusic_PushMusic takes it
 };
 static_assert(sizeof(LiveGameTypeListHeader) == 0x52C);
 extern LiveGameTypeListHeader g_liveGameTypes;
@@ -126,7 +126,7 @@ extern LiveGameTypeListHeader g_liveGameTypes;
 extern int32_t g_multiplayerMenuMusic;
 struct GameWorld;
 // The menu's music leaves the world's stack when it's on top, else it's paused.
-void Class82150178_shared(GameWorld* world); // 0x824AD070
+void MultiPlayerMenu_StopMusic(GameWorld* world); // 0x824AD070
 
 struct LocTextReader;
 extern LocTextReader g_liveChallengesLocText;    // "livechallenges_loctext", section "game"
@@ -139,24 +139,24 @@ extern AssetId g_lobbyAnyTeamIcon;               // "mplobbyanyteamicon"
 extern std::vector<std::u16string> g_liveLoadingTexts; // the texts of the header's loadingTextKeys that have one
 
 // Opens the loctexts and loads the game type list: its header, categories and challenges, then the colours and sides.
-void UsesStr_livechallenges_loctext(); // 0x824ACBC0
+void LiveChallenges_Load(); // 0x824ACBC0
 // Fills the record's category once, then loads its challenges; dlc marks them.
-void UsesStr_livechallenges_loctext_helper(const LiveChallengeCategoryRecord* record, bool dlc); // 0x824AD750
+void LiveChallenges_LoadCategory(const LiveChallengeCategoryRecord* record, bool dlc); // 0x824AD750
 // Gives the challenges their ids a category at a time, the fullest first, filing each as it goes.
-void UsesStr_livechallenges_loctext_helper_824ADC68(); // 0x824ADC68
-void UsesStr_livechallenges_loctext_helper_824AE1C8(LiveChallenge* challenge); // 0x824AE1C8, files it by kind
+void LiveChallenges_AssignIds(); // 0x824ADC68
+void LiveChallenges_FileBySkillGroup(LiveChallenge* challenge); // 0x824AE1C8, files it by kind
 // The key's text from the live challenge loctext, else the DLC one's; empty for neither.
 std::u16string LocText_LookupUIString(const std::string& key); // 0x824AEA60
 extern std::unordered_map<uint32_t, LiveChallenge*> g_liveChallengesById; // the live challenges by id
 
-// The challenges UsesStr_livechallenges_loctext_helper lists for category 6.
+// The challenges LiveChallenges_LoadCategory lists for category 6.
 extern std::vector<LiveChallenge*> g_liveChallengesWithoutDlc;
 // The challenges loaded; a series of all challenges counts this many games while MultiplayerInfo's includesDlc is set.
 extern uint32_t g_liveChallengeCount;
 
-LiveChallenge* MultiPlayerMenu_util(uint32_t id); // 0x824AD1A0, the challenge with the id; traps without one
+LiveChallenge* LiveChallenges_GetById(uint32_t id); // 0x824AD1A0, the challenge with the id; traps without one
 // A random text of g_liveLoadingTexts, the clock seeding rand.
-const char16_t* UsesStr_mpmenus_ComponentOptionsSummary_helper(); // 0x824ACFC0
+const char16_t* LiveChallenges_PickLoadingText(); // 0x824ACFC0
 // The vehicles the challenge advises, as its "mpmenus_GameEntryInfoVehicleAdvise<count>" text puts them.
 std::u16string MultiPlayerMenu_FormatVehicleAdvise(const LiveChallenge* challenge); // 0x824AD2D8
 
@@ -170,26 +170,26 @@ struct LiveChallengeChoice // 0x824C1728
 };
 class NetField;
 // Reads a 6-bit challenge id and a flag bit from the field; the id must name a challenge.
-LiveChallengeChoice* Group824AD130_824C1728(LiveChallengeChoice* out, NetField* field); // 0x824C1728
+LiveChallengeChoice* NetField_GetChallengeChoice(LiveChallengeChoice* out, NetField* field); // 0x824C1728
 // Writes the challenge's id and flag to the field the same way.
-void MultiplayerPrompts_util_824C1690(NetField* field, const LiveChallengeChoice* challenge); // 0x824C1690
+void NetField_SetChallengeChoice(NetField* field, const LiveChallengeChoice* challenge); // 0x824C1690
 extern uint32_t g_liveChallengeIdBits; // the bits a challenge id takes in a series; the challenge loader sets it
 // Category 6 takes the id with first set, else the index into g_liveChallengesWithoutDlc; others index their lists.
-LiveChallenge* MultiplayerPrompts_util_824AD210(int32_t category, uint32_t index, bool first); // 0x824AD210
+LiveChallenge* LiveChallenges_GetByIndex(int32_t category, uint32_t index, bool first); // 0x824AD210
 // The category's first challenge from challenges, or with first clear from challengesWithoutDlc; null for none.
-LiveChallenge* Group824AD130(int32_t category, bool first); // 0x824AD130
+LiveChallenge* LiveChallenges_GetFirst(int32_t category, bool first); // 0x824AD130
 // 96 bytes on the Xbox: the challenges the loader files under one of the 9 values, with the kinds they come in.
 struct LiveChallengeSkillGroup // 0x82E284A0
 {
     std::map<uint32_t, std::vector<uint32_t>> kindsById;           // 0x00, by challenge id: kinds 9, 5, 10 or 6
     std::map<uint32_t, std::vector<uint32_t>> kindsByIdWithoutDlc; // 0x20, likewise without the DLC challenges
-    std::deque<uint32_t> recentPicks;                              // 0x40, the last 3 ids Group824AD130_824AE630 picked
+    std::deque<uint32_t> recentPicks;                              // 0x40, the last 3 ids LiveChallenges_PickForSkillGroup picked
 };
 extern LiveChallengeSkillGroup g_liveChallengeSkillGroups[9];
 // A random challenge filed under the value, passing over the last picks on the first lap; null while none is.
 // Of a random kind it comes in, teamGame is set without bit 1 and vehicleType without bit 4.
-LiveChallenge* Group824AD130_824AE630(int32_t value, bool* teamGame, bool* vehicleType, bool all); // 0x824AE630
+LiveChallenge* LiveChallenges_PickForSkillGroup(int32_t value, bool* teamGame, bool* vehicleType, bool all); // 0x824AE630
 // A random challenge of the category (3 for 0 and 1); with flagged set it walks on to one with a coopLevel.
-LiveChallenge* Group824AD130_824AE4E0(uint32_t category, bool flagged, bool first); // 0x824AE4E0
+LiveChallenge* LiveChallenges_PickRandom(uint32_t category, bool flagged, bool first); // 0x824AE4E0
 // Fills the first entry of each of the menu's four lists with a random challenge.
-void Common_util_8257FD90(MultiPlayerMenu_SpecificChallengeMenu_c* menu); // 0x8257FD90
+void SpecificChallengeMenu_FillRandomEntries(MultiPlayerMenu_SpecificChallengeMenu_c* menu); // 0x8257FD90

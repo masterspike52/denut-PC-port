@@ -58,7 +58,7 @@ void VisitLiveChallenge(Codec& c, uint32_t at)
     c.Text("coopLoadingTextKey", at + 0x80, kLiveKey);
     c.Text("teamLoadingTextKey", at + 0xA0, kLiveKey);
     c.Text("noTeamsLoadingTextKey", at + 0xC0, kLiveKey);
-    c.I32("unkE0", at + 0xE0);
+    c.I32("allowsRewind", at + 0xE0);
     c.I32("allowsVehicleOwnerChange", at + 0xE4);
     c.I32s("skillGroups", at + 0xEC, 8);
     c.U32("advisedVehicles", at + 0x10C);

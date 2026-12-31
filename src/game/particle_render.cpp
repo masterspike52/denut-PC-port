@@ -37,7 +37,7 @@ constexpr int32_t kStateSprites = 0;
 constexpr int32_t kStateDualTexture = 1;
 constexpr int32_t kStateSprites3d = 2;
 constexpr int32_t kStateDualTexture3d = 3;
-constexpr int32_t kStateHidden = 4;
+constexpr int32_t kStateDrawObject = 4;
 constexpr int32_t kStateArrows = 6;
 constexpr int32_t kStateModels = 7;
 
@@ -47,7 +47,7 @@ uint64_t SamplerBit(uint32_t sampler)
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     uint32_t& fetch = device->fetchConstants[sampler][0];
     fetch = (fetch & ~0x1C00u) | ((first & 7) << 10);
@@ -57,14 +57,14 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
 }
 
 // Sets bits 23-24 of the sampler's fetch word 3 to 1.
-void SetFetchWord3Bit23(D3DDevice* device, uint32_t sampler)
+void SetSamplerMipLinear(D3DDevice* device, uint32_t sampler)
 {
     device->fetchConstants[sampler][3] = (device->fetchConstants[sampler][3] & ~0x01800000u) | 0x00800000u;
     device->dirtyFetchConstants |= SamplerBit(sampler);
 }
 
 // colourWriteMask, with colourWriteMasks's low 4 bits following it while renderTarget is set.
-void Set2E5C(D3DDevice* device, uint32_t value)
+void SetColourWriteEnable(D3DDevice* device, uint32_t value)
 {
     device->colourWriteMask = value;
     device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | ((device->renderTarget ? value : 0u) & 0xF);
@@ -148,7 +148,7 @@ uint16_t FloatToHalf(float value)
 }
 
 // A value in -1 to 1 as a 10-bit field, truncated.
-uint32_t Field10(float value)
+uint32_t ToSigned10Bits(float value)
 {
     return static_cast<uint32_t>(static_cast<int32_t>(value * 511.0f));
 }
@@ -256,7 +256,7 @@ int ParticleEmitter_CompareDistance(const void* a, const void* b)
 }
 
 // 0x82248010
-int32_t Game_shared_82248010(ParticleEmitterTable* table, GameWorld* world, int32_t viewport)
+int32_t ParticleEmitterTable_Render(ParticleEmitterTable* table, GameWorld* world, int32_t viewport)
 {
     int32_t drawn = 0;
     const Vec4 eye = Eye(viewport);
@@ -275,17 +275,17 @@ int32_t Game_shared_82248010(ParticleEmitterTable* table, GameWorld* world, int3
                       Sort_CompareFloatKeyDescending);
     for (int32_t i = 0; i < count; ++i)
         drawn += ParticleEmitter_Render(table->distances[i].emitter, world, viewport);
-    Game_util_82248170(1, g_device);
+    Render_SetDepthMode(1, g_device);
     return drawn;
 }
 
 // 0x82325058. Draws the emitter if its box is in view and returns its particles in use.
 int32_t ParticleEmitter_Render(ParticleEmitter* emitter, GameWorld* world, int32_t viewport)
 {
-    if (!ParticleEmitterObject_util_82A03D50(&g_cameraFrustum, &emitter->boundsLow, &emitter->boundsHigh))
+    if (!Frustum_TestBox(&g_cameraFrustum, &emitter->boundsLow, &emitter->boundsHigh))
         return 0;
     emitter->awaitsDraw = 0;
-    if (emitter->state == kStateHidden)
+    if (emitter->state == kStateDrawObject)
         return 0;
 
     int32_t inUse = 0;
@@ -298,7 +298,7 @@ int32_t ParticleEmitter_Render(ParticleEmitter* emitter, GameWorld* world, int32
     if (inUse <= 0)
         return inUse;
 
-    Game_shared_helper_82324F58(emitter, viewport);
+    ParticleEmitter_SetRenderState(emitter, viewport);
     const uint32_t state = static_cast<uint32_t>(emitter->state);
     switch (state)
     {
@@ -317,23 +317,23 @@ int32_t ParticleEmitter_Render(ParticleEmitter* emitter, GameWorld* world, int32
             if (particle.nextFree != kParticleInUse)
                 continue;
             if (emitter->state == kStateArrows)
-                Game_shared_helper_82328C48(&particle);
+                Particle_RenderArrow(&particle);
             else if (emitter->state == kStateModels)
-                Game_shared_helper_82328D78(&particle, world, viewport);
+                Particle_RenderModel(&particle, world, viewport);
         }
         break;
     }
 
     if (static_cast<uint32_t>(emitter->state) < 4)
-        D3DDevice_SetStateBits8(g_device, 7);
+        D3DDevice_SetDestBlend(g_device, 7);
     else if (emitter->state == kStateArrows)
         g_drawingParticleArrows = 0;
-    Set2E5C(g_device, 15);
+    SetColourWriteEnable(g_device, 15);
     return inUse;
 }
 
 // 0x82324F58. Rebuilds the view, then sets the device up for the emitter's state.
-void Game_shared_helper_82324F58(ParticleEmitter* emitter, int32_t viewport)
+void ParticleEmitter_SetRenderState(ParticleEmitter* emitter, int32_t viewport)
 {
     Restart_Begin();
     Viewport_ApplyAspect();
@@ -342,11 +342,11 @@ void Game_shared_helper_82324F58(ParticleEmitter* emitter, int32_t viewport)
     {
     case kStateSprites:
     case kStateSprites3d:
-        Game_shared_82248370(emitter->flags & 0x200, 1, emitter->flags & 0x800, viewport);
+        Sprites_SetRenderStates(emitter->flags & 0x200, 1, emitter->flags & 0x800, viewport);
         break;
     case kStateDualTexture:
     case kStateDualTexture3d:
-        Game_shared_helper_82259630(emitter->flags & 0x200, viewport);
+        ParticleSprite_SetNormalMappedState(emitter->flags & 0x200, viewport);
         break;
     case kStateArrows:
         g_drawingParticleArrows = 1;
@@ -357,35 +357,35 @@ void Game_shared_helper_82324F58(ParticleEmitter* emitter, int32_t viewport)
     default:
         break;
     }
-    Game_util_82248170(static_cast<int32_t>(emitter->depthMode), g_device);
-    Set2E5C(g_device, 7);
+    Render_SetDepthMode(static_cast<int32_t>(emitter->depthMode), g_device);
+    SetColourWriteEnable(g_device, 7);
 }
 
 // 0x82259630. The device state for "particlenormalmapped" sprites: two filtered samplers and the projection.
-void Game_shared_helper_82259630(int32_t additive, int32_t viewport)
+void ParticleSprite_SetNormalMappedState(int32_t additive, int32_t viewport)
 {
     D3DDevice* device = g_device;
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
-    D3DDevice_SetStateBit31(g_device, 1);
+    D3DDevice_SetAlphaBlendEnable(g_device, 1);
     device = g_device;
     device->alphaTest |= 8;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBits5(g_device, 0);
-    D3DDevice_SetStateBits0(g_device, 6);
-    D3DDevice_SetStateBits8(g_device, 7);
+    D3DDevice_SetBlendOp(g_device, 0);
+    D3DDevice_SetSrcBlend(g_device, 6);
+    D3DDevice_SetDestBlend(g_device, 7);
     device = g_device;
     device->alphaReference = 5.0f / 255.0f; // flt_8210A24C
     device->dirtyStates |= 0x8000000;
     for (uint32_t sampler = 0; sampler < 2; ++sampler)
     {
-        SetFetchBits10And13(g_device, sampler, 2, 2);
+        SetSamplerAddressModes(g_device, sampler, 2, 2);
         D3DDevice_SetSamplerMinFilter(g_device, sampler, 1);
         D3DDevice_SetSamplerMagFilter(g_device, sampler, 1);
-        SetFetchWord3Bit23(g_device, sampler);
+        SetSamplerMipLinear(g_device, sampler);
     }
     if (additive)
-        D3DDevice_SetStateBits8(g_device, 1);
+        D3DDevice_SetDestBlend(g_device, 1);
 
     D3DDevice_SetVertexShader(g_device, g_particleNormalMapVertexShader);
     device = g_device;
@@ -420,7 +420,7 @@ int32_t ParticleEmitter_SortParticlesByDistance(ParticleEmitter* emitter, int32_
 }
 
 // 0x82327EB0. Draws the particles as sprites, one quad list per animation frame; dual turns each by all three angles.
-void ParticleEmitter_RenderSprites(ParticleEmitter* emitter, bool dual, int32_t viewport)
+void ParticleEmitter_RenderSprites(ParticleEmitter* emitter, bool turnsAllAngles, int32_t viewport)
 {
     D3DDevice* const device = g_device;
     uint8_t counts[32] = {};
@@ -475,7 +475,7 @@ void ParticleEmitter_RenderSprites(ParticleEmitter* emitter, bool dual, int32_t 
                     const float inverse = 1.0f / length;
                     const Vec4 direction{velocity.x * inverse, velocity.y * inverse, velocity.z * inverse,
                                          velocity.w * inverse};
-                    Game_shared_helper_823535D0(&direction, particle, &color, &color, 0.4f); // flt_82100528
+                    Particle_LightColour(&direction, particle, &color, &color, 0.4f); // flt_82100528
                 }
                 else
                 {
@@ -493,21 +493,21 @@ void ParticleEmitter_RenderSprites(ParticleEmitter* emitter, bool dual, int32_t 
             const uint32_t rgba = PackColorTurned(color);
             float angles[3];
             ParticleAngles(*particle, angles);
-            if (dual)
-                Game_shared_822DEC78(&cursor, &particle->position, width, height, angles, std::rotr(rgba, 8), viewport);
+            if (turnsAllAngles)
+                ParticleSprite_WriteRotated(&cursor, &particle->position, width, height, angles, std::rotr(rgba, 8), viewport);
             else
-                Game_shared_822DDE98(&cursor, &particle->position, width, height, angles[2], std::rotr(rgba, 8),
-                                     (flags & 0x800) ? 1.0f / emitter->unk17C : 0.0f, viewport);
+                ParticleSprite_WriteBillboard(&cursor, &particle->position, width, height, angles[2], std::rotr(rgba, 8),
+                                     (flags & 0x800) ? 1.0f / emitter->spatialSize : 0.0f, viewport);
         }
         device->commandPosition = device->verticesEnd;
     }
 }
 
 // 0x82328438. Draws the particles with their frame of both textures, normal mapped and unlit.
-void ParticleEmitter_RenderDualTextureSprites(ParticleEmitter* emitter, bool dual, int32_t viewport)
+void ParticleEmitter_RenderDualTextureSprites(ParticleEmitter* emitter, bool turnsAllAngles, int32_t viewport)
 {
     D3DDevice* const device = g_device;
-    Game_shared_helper_823295C0(emitter, device, &ViewMatrix(viewport));
+    ParticleEmitter_SetLightingConstants(emitter, device, &ViewMatrix(viewport));
     uint8_t counts[32] = {};
     const int32_t frames = CountFrames(emitter, counts);
     const int32_t listed =
@@ -538,10 +538,10 @@ void ParticleEmitter_RenderDualTextureSprites(ParticleEmitter* emitter, bool dua
             float angles[3];
             ParticleAngles(*particle, angles);
             const uint32_t color = std::rotr(Color_PackFloat4ToU32(particle->colorFade.currentValues), 8);
-            if (dual)
-                Game_shared_822DEC78(&cursor, &particle->position, width, height, angles, color, viewport);
+            if (turnsAllAngles)
+                ParticleSprite_WriteRotated(&cursor, &particle->position, width, height, angles, color, viewport);
             else
-                Game_shared_822DDE98(&cursor, &particle->position, width, height, angles[2], color, 0.0f, viewport);
+                ParticleSprite_WriteBillboard(&cursor, &particle->position, width, height, angles[2], color, 0.0f, viewport);
         }
         device->commandPosition = device->verticesEnd;
     }
@@ -549,7 +549,7 @@ void ParticleEmitter_RenderDualTextureSprites(ParticleEmitter* emitter, bool dua
 
 // 0x823295C0. Pixel constants 1 to 5: the light's direction in view space, its colour, the ambient, a half vector
 // between the flipped camera forward and the light, and the emitter's colour.
-void Game_shared_helper_823295C0(const ParticleEmitter* emitter, D3DDevice* device, const Matrix44* view)
+void ParticleEmitter_SetLightingConstants(const ParticleEmitter* emitter, D3DDevice* device, const Matrix44* view)
 {
     const Matrix44& m = *view;
     const Vec4& light = g_environmentConstants.lightDirection;
@@ -580,8 +580,8 @@ void Game_shared_helper_823295C0(const ParticleEmitter* emitter, D3DDevice* devi
     device->pixelConstant4[3] = half.w;
     device->dirtyPixelConstants |= 1ull << 62;
 
-    const Vec4 tint = LoadColorTurned(emitter->tintColor);
-    device->pixelConstant5[3] = emitter->unk178;
+    const Vec4 tint = LoadColorTurned(emitter->highlightColour);
+    device->pixelConstant5[3] = emitter->highlightPower;
     device->pixelConstant5[0] = tint.x;
     device->pixelConstant5[1] = tint.y;
     device->pixelConstant5[2] = tint.z;
@@ -589,7 +589,7 @@ void Game_shared_helper_823295C0(const ParticleEmitter* emitter, D3DDevice* devi
 }
 
 // 0x823535D0. Lights the colour: the light's colour by the wrapped facing of the normal, if any, plus the ambient.
-void Game_shared_helper_823535D0(const Vec4* normal, const Particle* particle, const Vec4* in, Vec4* out, float wrap)
+void Particle_LightColour(const Vec4* normal, const Particle* particle, const Vec4* in, Vec4* out, float wrap)
 {
     (void)particle;
     Vec4 light = g_environmentConstants.lightColor;
@@ -609,13 +609,13 @@ void Game_shared_helper_823535D0(const Vec4* normal, const Particle* particle, c
 }
 
 // 0x822DDE98. A sprite facing the camera, turned by angle, its centre in view space with spatial as the fourth half.
-void Game_shared_822DDE98(ParticleSpriteVertex** cursor, const Vec4* position, float width, float height, float angle,
+void ParticleSprite_WriteBillboard(ParticleSpriteVertex** cursor, const Vec4* position, float width, float height, float angle,
                           uint32_t color, float spatial, int32_t viewport)
 {
     float s;
     float c;
     Math_SinCos(angle, &s, &c);
-    const uint32_t axes[3] = {Field10(c) - (Field10(s) << 10), Field10(s) - (Field10(-c) << 10), 0x1FF00000u};
+    const uint32_t axes[3] = {ToSigned10Bits(c) - (ToSigned10Bits(s) << 10), ToSigned10Bits(s) - (ToSigned10Bits(-c) << 10), 0x1FF00000u};
     const Matrix44& m = ViewMatrix(viewport);
     const Vec4& p = *position;
     const Vec4 centre{m.r[0].x * p.x + m.r[1].x * p.y + m.r[2].x * p.z + m.r[3].x,
@@ -626,7 +626,7 @@ void Game_shared_822DDE98(ParticleSpriteVertex** cursor, const Vec4* position, f
 
 // 0x822DEC78. A sprite turned by all three angles (pitch, yaw, roll) in view space. Traps: the Xbox leaves the centre's
 // fourth half as uninitialised stack, zero here, and builds row 3 from an uninitialised register, taken as (0, 0, 0, 1).
-void Game_shared_822DEC78(ParticleSpriteVertex** cursor, const Vec4* position, float width, float height,
+void ParticleSprite_WriteRotated(ParticleSpriteVertex** cursor, const Vec4* position, float width, float height,
                           const float* angles, uint32_t color, int32_t viewport)
 {
     float sp;
@@ -649,7 +649,7 @@ void Game_shared_822DEC78(ParticleSpriteVertex** cursor, const Vec4* position, f
     const float* const row1 = &turned.r[1].x;
     const float* const row2 = &turned.r[2].x;
     for (int j = 0; j < 3; ++j)
-        axes[j] = Field10(row0[j]) - (((Field10(-row2[j]) << 10) + Field10(-row1[j])) << 10);
+        axes[j] = ToSigned10Bits(row0[j]) - (((ToSigned10Bits(-row2[j]) << 10) + ToSigned10Bits(-row1[j])) << 10);
     const Vec4& p = *position;
     const Vec4 centre{p.x * view.r[0].x + p.y * view.r[1].x + p.z * view.r[2].x + view.r[3].x,
                       p.x * view.r[0].y + p.y * view.r[1].y + p.z * view.r[2].y + view.r[3].y,
@@ -658,7 +658,7 @@ void Game_shared_822DEC78(ParticleSpriteVertex** cursor, const Vec4* position, f
 }
 
 // 0x82328C48. A state 6 particle: a triangle at its position, faded out towards the tip.
-void Game_shared_helper_82328C48(Particle* particle)
+void Particle_RenderArrow(Particle* particle)
 {
     const ParticleEmitter* const emitter = particle->emitter;
     const uint32_t rgba = Color_PackFloat4ToU32(particle->colorFade.currentValues);
@@ -674,11 +674,11 @@ void Game_shared_helper_82328C48(Particle* particle)
     float angles[3];
     ParticleAngles(*particle, angles);
     if (emitter->state == kStateArrows)
-        Game_shared_helper_822DF4C0(&particle->position, scale, angles, rgba, rgba & ~0xFFu);
+        ParticleArrow_RenderAt(&particle->position, scale, angles, rgba, rgba & ~0xFFu);
 }
 
 // 0x82328D78. A state 7 particle: the emitter's model, tinted, scaled and turned at the particle's position.
-void Game_shared_helper_82328D78(Particle* particle, GameWorld* world, int32_t viewport)
+void Particle_RenderModel(Particle* particle, GameWorld* world, int32_t viewport)
 {
     ParticleEmitter* const emitter = particle->emitter;
     const float size = emitter->scale * particle->radius;
@@ -706,24 +706,24 @@ void Game_shared_helper_82328D78(Particle* particle, GameWorld* world, int32_t v
 
     const Matrix44 transform = ParticleTransform(particle->position, scale, angles);
     const Matrix44 context = g_drawContexts[2]->view;
-    Class82159308_util(&particle->emitter->model->objectState, 0, &context, &transform, 10.0f, 16, 0); // flt_821089C0
-    Common_util_82373EB8(nullptr, g_drawContexts[2], 4);
-    Common_util_822E4EE0(particle->emitter->model, &message, &transform, 1, 0, viewport);
-    Common_util_822E4EE0(particle->emitter->model, &message2, &transform, 1, 0, viewport);
+    ModelObjectState_SelectLods(&particle->emitter->model->objectState, 0, &context, &transform, 10.0f, 16, 0); // flt_821089C0
+    DrawContext_PrepareForMode(nullptr, g_drawContexts[2], 4);
+    ModelInstance_Draw(particle->emitter->model, &message, &transform, 1, 0, viewport);
+    ModelInstance_Draw(particle->emitter->model, &message2, &transform, 1, 0, viewport);
 }
 
 // 0x822DF4C0. The scale is (x, 1, y); a missing position or scale is zero and missing angles are none.
-void Game_shared_helper_822DF4C0(const Vec4* position, const float* scale, const float* angles, uint32_t color,
+void ParticleArrow_RenderAt(const Vec4* position, const float* scale, const float* angles, uint32_t color,
                                  uint32_t color2)
 {
     static constexpr float kNoAngles[3] = {0.0f, 0.0f, 0.0f}; // flt_82105ED0
     const Vec4 origin = position ? *position : Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     const Vec4 size = scale ? Vec4{scale[0], 1.0f, scale[1], 0.0f} : Vec4{0.0f, 0.0f, 0.0f, 0.0f};
-    Game_shared_helper_822DF3A8(color, color2, ParticleTransform(origin, size, angles ? angles : kNoAngles));
+    ParticleArrow_RenderWithMatrix(color, color2, ParticleTransform(origin, size, angles ? angles : kNoAngles));
 }
 
 // 0x822DF3A8. A triangle pointing up y through "diffuse": its tip in color2, its base in color, both turned to ARGB.
-void Game_shared_helper_822DF3A8(uint32_t color, uint32_t color2, Matrix44 matrix)
+void ParticleArrow_RenderWithMatrix(uint32_t color, uint32_t color2, Matrix44 matrix)
 {
     struct Vertex
     {
@@ -743,12 +743,12 @@ void Game_shared_helper_822DF3A8(uint32_t color, uint32_t color2, Matrix44 matri
     device->dirtyStates |= 0x80000;
     D3DDevice_SetVertexShader(g_device, g_vertexShaders[10]); // "diffuse"
     D3DDevice_SetPixelShader(g_device, g_pixelShaders[0]);    // "diffuse"
-    Game_shared_helper_822DFB58(&matrix);
+    Render_SetWorldViewProjection(&matrix);
     D3DDevice_DrawVerticesUP(g_device, kTriangleList, 3, vertices, sizeof(Vertex));
 }
 
 // 0x822DFB58. Vertex constants 0 to 3: the matrix, the view and the projection, transposed.
-void Game_shared_helper_822DFB58(const Matrix44* matrix)
+void Render_SetWorldViewProjection(const Matrix44* matrix)
 {
     const Matrix44 view = matrix ? Matrix44_Multiply(*matrix, g_viewMatrix) : g_viewMatrix;
     const Matrix44 constants = Matrix44_Transpose(Matrix44_Multiply(view, g_projectionMatrix));

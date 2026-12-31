@@ -21,7 +21,7 @@ uint32_t VisitBlock(Codec& c, const char* name, uint32_t at)
 
 void VisitPathEnginePreprocess(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at);
+    c.U32("shapeCount", at);
     c.F32s("radii", at + 0x04, kShapeCount);
     uint32_t next = VisitBlock(c, "mesh", at + 0x10);
     c.BeginList("shapes");

@@ -78,7 +78,7 @@ struct PortalProximity : WorldMessage // objMsgId_Avatar_PortalProximity
     Entity* actor;    // 0x08, the actor
 };
 
-Entity_AC0Portal& Fields(Entity* entity)
+EntityAvatarPortalState& Fields(Entity* entity)
 {
     return entity->portal;
 }
@@ -114,8 +114,8 @@ bool HasOpenChallenges(const WorldChallengesAct& act)
 
 void Activate(Entity* entity)
 {
-    entityStateDriveVehicle_util_82265BD0(entity, "activating", nullptr);
-    Common_util_822E8258(&Model(entity)->objectValues, 1, 1);
+    Entity_PlayAnimByName(entity, "activating", nullptr);
+    ModelObjectValues_Set(&Model(entity)->objectValues, 1, 1);
     Fields(entity).state = kActivated;
 }
 
@@ -141,7 +141,7 @@ bool PressesEnter(Entity* actor)
 {
     constexpr uint32_t kAtPortal = 0x4000; // in the actor's blockedButtons
     constexpr uint32_t kButtonEnter = 0x4000;
-    const WorldPad* const pad = Common_util_8227D588(actor);
+    const WorldPad* const pad = Entity_GetUsablePad(actor);
     if (!pad)
         return false;
     actor->blockedButtons |= kAtPortal;
@@ -162,33 +162,33 @@ bool RideHoldsObjects(const Entity* actor)
 // The button takes the actor through, or has one of two dialogs once first.
 void Enter(Entity* entity, GameWorld* world, Entity* actor)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     Profile* const player = g_session.players[0];
     AssetId dialog = 0;
     if (own.fullContainerDialog && RideHoldsObjects(actor) && !PlayerHasFlag(kFlagContainerDialog))
     {
         Player_SetFlag(player, 0, kFlagContainerDialog, true);
         EntityAvatarPortal_HideEnterPrompt(entity, actor);
-        Common_util_823999D0(&world->scriptRequests, &own.fullContainerDialog, 1);
+        WorldScriptRequests_RequestDialog(&world->scriptRequests, &own.fullContainerDialog, 1);
     }
     else if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level) && !PlayerHasFlag(kFlagDlcDialog) &&
              NamedAssets_Find("dlc_enterdlc1doordialogue", &dialog))
     {
         Player_SetFlag(player, 0, kFlagDlcDialog, true);
         EntityAvatarPortal_HideEnterPrompt(entity, actor);
-        Common_util_823999D0(&world->scriptRequests, &dialog, 1);
+        WorldScriptRequests_RequestDialog(&world->scriptRequests, &dialog, 1);
         own.awaitsDialog = 1;
     }
     else
     {
-        UsesStr_dlc_enterdlc1doordialogue_helper(entity, actor);
+        EntityAvatarPortal_PullPlayerIn(entity, actor);
     }
 }
 
 // The prompt is up while someone who may go through is in front.
 void StepPrompt(Entity* entity, GameWorld* world, Entity* actor)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     const bool inFront = !own.isFrontOnly || Vec4_Dot3(Vec4_Sub(actor->position, entity->position), own.frontAxis) > 0.0f;
     if (!own.isPromptShown)
     {
@@ -211,7 +211,7 @@ void StepOpen(Entity* entity)
     constexpr int32_t kSoundOpen = 4;
     constexpr float kFadeInDistance = 13.0f;
     constexpr float kFadeOutDistance = 10.0f;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     const Animation* const animation = Playing(entity);
     if (own.isOpeningAnimated)
     {
@@ -232,27 +232,27 @@ void StepOpen(Entity* entity)
     {
         if (distance > kFadeInDistance)
         {
-            entityStateDriveVehicle_util_82265BD0(entity, "fadein", nullptr);
+            Entity_PlayAnimByName(entity, "fadein", nullptr);
             own.isFadedOut = 0;
         }
     }
     else if (distance < kFadeOutDistance)
     {
-        entityStateDriveVehicle_util_82265BD0(entity, "fadeout", nullptr);
+        Entity_PlayAnimByName(entity, "fadeout", nullptr);
         own.isFadedOut = 1;
     }
-    else if (animation && XuiAssetProtocol_GetTotalSize_thunk(&animation->clip) == 1)
+    else if (animation && AnimClip_GetWrapMode(&animation->clip) == 1)
     {
-        entityStateDriveVehicle_util_82265BD0(entity, "open", nullptr);
+        Entity_PlayAnimByName(entity, "open", nullptr);
         Avatar_SetAnimLayerSpeed(entity, 0, scene_control::RandomBetween(0.9f, 1.1f));
     }
 }
 
 // The digit's entry in the draw list, or null once it's full.
-WorldDrawEntry* DrawDigit(const Entity_AC0Portal::Digit& digit, WorldDrawList* list)
+WorldDrawEntry* DrawDigit(const EntityAvatarPortalState::Digit& digit, WorldDrawList* list)
 {
-    constexpr uint32_t kDrawFlag = 0x400000;
-    WorldDrawEntry* const entry = Common_util_8221A110(list);
+    constexpr uint32_t kDrawnWhenTiny = 0x400000;
+    WorldDrawEntry* const entry = WorldDrawList_AddEntry(list);
     if (!entry)
         return nullptr;
     *entry->frames = digit.transform;
@@ -261,13 +261,13 @@ WorldDrawEntry* DrawDigit(const Entity_AC0Portal::Digit& digit, WorldDrawList* l
     entry->radius = digit.modelRadius * kDigitScale;
     entry->center = digit.transform.r[3];
     for (uint32_t& flags : entry->flags)
-        flags |= kDrawFlag;
+        flags |= kDrawnWhenTiny;
     return entry;
 }
 
 void AvatarRemoved(Entity* entity, const WorldMessageAvatarInserted& removed)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     if (removed.object == entity)
     {
         if (own.phantom)
@@ -287,18 +287,18 @@ void AvatarRemoved(Entity* entity, const WorldMessageAvatarInserted& removed)
 
 void Inserted(Entity* entity)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     own.frontAxis = Vec4_Scaled(entity->transform.r[2], 1.0f / (entity->modelScale * entity->scaleZ));
-    Common_util_822BA6C0(entity, &own.sideAxis);
-    Common_util_82257258(entity, &own.upAxis);
+    Entity_GetSideAxis(entity, &own.sideAxis);
+    Entity_GetUpAxis(entity, &own.upAxis);
     if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level))
     {
-        EntityAvatarPortal_util_8240F9F8(entity);
+        EntityAvatarPortal_AddIndicators(entity);
     }
     else if (!own.gameFlag || own.state == kOpen)
     {
-        EntityAvatarPortal_util_8240F9F8(entity);
-        EntityAvatarPortal_util_8240FA80(entity);
+        EntityAvatarPortal_AddIndicators(entity);
+        EntityAvatarPortal_AddFirstPortalIndicator(entity);
     }
     EntityAvatarPortal_CreateTriggerPhantom(entity);
 }
@@ -314,9 +314,9 @@ const ObjectClass* EntityAvatarPortal_GetClass()
         table.init = EntityAvatarPortal_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarPortal_HandleMessage;
-        table.step = EntityAvatarPortal_Slot5;
-        table.stepAfterPhysics = EntityAvatarPortal_Slot6;
-        table.addToDrawList = EntityAvatarPortal_Slot12;
+        table.step = EntityAvatarPortal_Step;
+        table.stepAfterPhysics = EntityAvatarPortal_StepAfterPhysics;
+        table.addToDrawList = EntityAvatarPortal_AddToDrawList;
         return table;
     }();
     return &objectClass;
@@ -336,51 +336,51 @@ int32_t EntityAvatarPortal_Init(Object* object, const ObjCreateParams* params)
     constexpr uint32_t kFlagAllWorlds = 222;
     constexpr uint32_t kAchievement = 57;
     Entity* const entity = AsEntity(object);
-    Entity_AC0Portal& own = Fields(entity);
-    const auto& own1C0 = *static_cast<const EntityAvatarPortalParams*>(params);
+    EntityAvatarPortalState& own = Fields(entity);
+    const auto& ownParams = *static_cast<const EntityAvatarPortalParams*>(params);
     const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
     entity->gridEntry.skipsAutoUpdate = 1;
-    std::copy(std::begin(own1C0.phantomSize), std::end(own1C0.phantomSize), own.phantomSize);
-    own.isFrontOnly = static_cast<uint8_t>(own1C0.isFrontOnly);
-    own.indicatorType = WorldChallenges_FindSortedName_wrapper(own1C0.indicatorName);
+    std::copy(std::begin(ownParams.phantomSize), std::end(ownParams.phantomSize), own.phantomSize);
+    own.isFrontOnly = static_cast<uint8_t>(ownParams.isFrontOnly);
+    own.indicatorType = HudIndicators_FindTypeByName(ownParams.indicatorName);
     own.levelInfoScene = kNoScene;
-    own.digitHeight = own1C0.digitHeight;
+    own.digitHeight = ownParams.digitHeight;
     own.awaitsDialog = 0;
-    own.gameFlag = GameFlagByName(own1C0.gameFlagName);
+    own.gameFlag = GameFlagByName(ownParams.gameFlagName);
 
     // Being in an act's level counts as having got to it.
     int32_t index = 0;
     uint8_t act = 0xFF;
-    if (g_session.hasFirstPlayer && Common_util_824A2270(&world->assetId, &index, &act) && kFirstActFlags[index])
+    if (g_session.hasFirstPlayer && WorldChallenges_FindActOfLevel(&world->assetId, &index, &act) && kFirstActFlags[index])
     {
         Player_SetFlag(g_session.players[0], 0, act + kFirstActFlags[index] - 1, true);
         if (g_loadedDlcCount > 0 && PlayerHasFlag(kFlagAllWorlds))
             Player_AwardAchievement(g_session.players[0], kAchievement);
     }
     if (own.gameFlag)
-        UsesStr_activating_helper(entity, &own1C0);
+        EntityAvatarPortal_SetUpDestination(entity, &ownParams);
 
-    own.level = own1C0.level;
-    if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level) && Common_util_824A2270(&own.level, &index, &act) &&
+    own.level = ownParams.level;
+    if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level) && WorldChallenges_FindActOfLevel(&own.level, &index, &act) &&
         HasOpenChallenges(ActOf(index, act)))
         own.indicatorType = kIndicatorDlc;
-    own.openingCutscene = own1C0.openingCutscene;
-    own.fullContainerDialog = own1C0.fullContainerDialog;
-    own.openedDialog = own1C0.openedDialog;
+    own.openingCutscene = ownParams.openingCutscene;
+    own.fullContainerDialog = ownParams.fullContainerDialog;
+    own.openedDialog = ownParams.openedDialog;
     if (own.requiredJiggies)
     {
         own.digits[0].digit = static_cast<int32_t>(own.requiredJiggies / 10);
         own.digits[1].digit = static_cast<int32_t>(own.requiredJiggies % 10);
-        for (Entity_AC0Portal::Digit& digit : own.digits)
+        for (EntityAvatarPortalState::Digit& digit : own.digits)
             digit.model = world->objectHolder->digitModels[digit.digit];
         own.hasDigitModels = own.digits[0].model && own.digits[1].model;
         if (own.hasDigitModels)
         {
-            for (Entity_AC0Portal::Digit& digit : own.digits)
+            for (EntityAvatarPortalState::Digit& digit : own.digits)
                 digit.modelRadius = ModelRadius(digit.model);
         }
     }
-    std::copy(std::begin(own1C0.openingAndActCues), std::end(own1C0.openingAndActCues), own.openingAndActCues);
+    std::copy(std::begin(ownParams.openingAndActCues), std::end(ownParams.openingAndActCues), own.openingAndActCues);
 
     own.state = kClosed;
     if (!own.gameFlag)
@@ -393,22 +393,22 @@ int32_t EntityAvatarPortal_Init(Object* object, const ObjCreateParams* params)
             Activate(entity);
         else
             EntityAvatarPortal_SetState(entity, kOpen);
-        Common_util_822084C8(entity, 0, 1.0f);
+        Avatar_SetAnimLayerTime(entity, 0, 1.0f);
     }
     return own.level != 0;
 }
 
 // 0x8240D558
-int32_t UsesStr_activating_helper(Entity* entity, const EntityAvatarPortalParams* params)
+int32_t EntityAvatarPortal_SetUpDestination(Entity* entity, const EntityAvatarPortalParams* params)
 {
     constexpr int32_t kIndicatorOpenChallenges = 52;
     constexpr int32_t kIndicatorNew = 53;
     constexpr int32_t kOneActWorld = 7;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     own.requiredJiggies = params->requiredJiggies;
     int32_t index = 0;
     uint8_t act = 0xFF;
-    if (Common_util_824A2270(&params->level, &index, &act) && index > 1)
+    if (WorldChallenges_FindActOfLevel(&params->level, &index, &act) && index > 1)
     {
         own.levelWorld = index;
         own.levelAct = act;
@@ -428,12 +428,12 @@ int32_t UsesStr_activating_helper(Entity* entity, const EntityAvatarPortalParams
         own.actPictureOffset = 0.0f;
         own.worldPictureOffset = 0.0f;
     }
-    UsesStr_file81(entity);
+    EntityAvatarPortal_HookPictureEmitters(entity);
     for (const WorldAct& marked : kMarkedActs)
     {
         if (marked.act == act && marked.world == index)
         {
-            Common_util_822B0CC0(entity, 3, 1, false);
+            Entity_SetModelValue(entity, 3, 1, false);
             break;
         }
     }
@@ -441,13 +441,13 @@ int32_t UsesStr_activating_helper(Entity* entity, const EntityAvatarPortalParams
 }
 
 // 0x8240D758
-void EntityAvatarPortal_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarPortal_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     if (own.awaitsDialog && world->scriptRequests.requests.data == world->scriptRequests.requests.end &&
         !RingQueue_Count(world->level->dialogQueue) && own.visitor)
     {
-        UsesStr_dlc_enterdlc1doordialogue_helper(entity, own.visitor);
+        EntityAvatarPortal_PullPlayerIn(entity, own.visitor);
         own.awaitsDialog = 0;
     }
     // A portal without a flag is gone while a game runs.
@@ -476,17 +476,17 @@ void EntityAvatarPortal_Slot5(Entity* entity, GameWorld* world)
         if (own.state == kOpen)
             StepOpen(entity);
         if (own.state && own.hasDigitModels)
-            UsesStr_dlc_enterdlc1doordialogue_helper_8240EAF8(entity);
+            EntityAvatarPortal_PlaceDigits(entity);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8240DD10. An activated portal shows how many jiggies it needs.
-WorldDrawEntry* EntityAvatarPortal_Slot12(Entity* entity, void* const* localPlayers, WorldDrawList* list)
+WorldDrawEntry* EntityAvatarPortal_AddToDrawList(Entity* entity, void* const* localPlayers, WorldDrawList* list)
 {
-    const Entity_AC0Portal& own = Fields(entity);
+    const EntityAvatarPortalState& own = Fields(entity);
     if (entity->model)
-        Common_util_82219FD8(entity, localPlayers, list);
+        Entity_AddToDrawList(entity, localPlayers, list);
     if (own.state == kClosed || own.state == kOpen || !own.hasDigitModels)
         return nullptr;
     WorldDrawEntry* const entry = DrawDigit(own.digits[1], list);
@@ -500,7 +500,7 @@ void EntityAvatarPortal_HandleMessage(Object* object, void* message)
 {
     constexpr int32_t kMsgGeneralReset = 3; // objMsgId_General_Reset
     Entity* const entity = AsEntity(object);
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgGeneralActivate:
@@ -524,7 +524,7 @@ void EntityAvatarPortal_HandleMessage(Object* object, void* message)
         break;
     case kObjMsgSceneBegin:
         if (own.gameFlag)
-            own.localPlayer = Common_util_821F4D38(entity->world);
+            own.localPlayer = World_GetLocalPlayerActor(entity->world);
         break;
     case kObjMsgSceneCutsceneFree:
     {
@@ -538,11 +538,11 @@ void EntityAvatarPortal_HandleMessage(Object* object, void* message)
         RemoveIndicators(entity);
         break;
     case scene_control::kObjMsgBanjoChallengeNotifyFinish:
-        EntityAvatarPortal_util_8240F9F8(entity);
+        EntityAvatarPortal_AddIndicators(entity);
         break;
     case kObjMsgBanjoJiggyBanked:
         if (own.state == kActivated && !own.hasAskedForCutscene && JiggyCount() >= own.requiredJiggies)
-            EntityAvatarPortal_GetClass_callback_helper_8240FB50(entity);
+            EntityAvatarPortal_RequestOpeningCutscene(entity);
         break;
     default:
         break;
@@ -551,17 +551,17 @@ void EntityAvatarPortal_HandleMessage(Object* object, void* message)
 }
 
 // 0x8240E2B0. An open portal's phantom finds who is at it.
-void EntityAvatarPortal_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarPortal_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     constexpr int32_t kGroup = 1;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     const bool active = own.state == kOpen && !world->holds.holdCounts[kGroup] && world->holds.releaseTimers[kGroup] <= 0.0f &&
                         !own.isHidden && !own.wasUsed;
     if (active && own.phantom)
     {
         if (!HavokPhantom_World(own.phantom))
         {
-            Common_util_8238EB08(&world->physics, own.phantom, 0);
+            WorldPhysics_AddPhantom(&world->physics, own.phantom, 0);
         }
         else
         {
@@ -589,18 +589,18 @@ void EntityAvatarPortal_Slot6(Entity* entity, GameWorld* world)
     else if (!active && own.phantom)
     {
         if (HavokPhantom_World(own.phantom))
-            Common_util_8238EB90(&world->physics, own.phantom, 0);
+            WorldPhysics_RemovePhantom(&world->physics, own.phantom, 0);
         if (own.isPromptShown)
         {
             EntityAvatarPortal_HideEnterPrompt(entity, own.visitor);
             own.visitor = nullptr;
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8240E478
-void UsesStr_dlc_enterdlc1doordialogue_helper(Entity* entity, Entity* player)
+void EntityAvatarPortal_PullPlayerIn(Entity* entity, Entity* player)
 {
     constexpr float kTargetHeight = 2.5f;
     constexpr int32_t kCalloutEnter = 248;
@@ -608,41 +608,41 @@ void UsesStr_dlc_enterdlc1doordialogue_helper(Entity* entity, Entity* player)
     EntityAvatarPortal_HideEnterPrompt(entity, player);
     Vec4 target = entity->position;
     target.y += kTargetHeight;
-    new EntityBreakUpEffect(world, player, 0, 0, nullptr, &target, UsesStr_dlc_enterdlc1doordialogue_callback, entity);
+    new EntityBreakUpEffect(world, player, 0, 0, nullptr, &target, EntityAvatarPortal_LoadLevel, entity);
     if (Entity* const ride = player->ride)
         new EntityBreakUpEffect(world, nullptr, 0, 0, ride, &target, nullptr, nullptr);
-    Common_util_82223698(entity, kCalloutEnter, nullptr);
-    Common_util_82383B88(&world->holds, kAllGroups, 0);
+    Entity_RunCallouts(entity, kCalloutEnter, nullptr);
+    EntityGroupPauses_HoldOrRelease(&world->holds, kAllGroups, 0);
     Fields(entity).visitor = nullptr;
     Fields(entity).wasUsed = 1;
 }
 
 // 0x8221B718. The level starts at the element the portal's linkedElementId names, when it has one.
-void UsesStr_dlc_enterdlc1doordialogue_callback(void* data)
+void EntityAvatarPortal_LoadLevel(void* data)
 {
     constexpr uint16_t kDlcStart = 959;
     auto* const entity = static_cast<Entity*>(data);
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     own.hasPlayerEntered = 1;
-    if (Common_util_825481D8(&own.level))
+    if (Level_IsShowdownTown(&own.level))
     {
-        Class82158240_util_82548080(entity->world);
+        Level_LoadTimeOfDayScene(entity->world);
         return;
     }
     const uint16_t start = Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level) ? kDlcStart : entity->linkedElementId;
     if (!start)
     {
-        Common_util_82548110(&own.level, entity->world, 1, nullptr);
+        Level_LeaveForScene(&own.level, entity->world, 1, nullptr);
         return;
     }
     const LevelElementLists* const lists = entity->world->elementLists;
     Vec4 position{};
     float angles[3] = {};
-    Common_util_823936E0(lists, start, &position);
-    Common_util_82393740(lists, start, angles);
+    LevelElements_GetPosition(lists, start, &position);
+    LevelElements_GetAngles(lists, start, angles);
     Matrix44 transform = Matrix44_RotationQuaternion(Quat_Normalize(Quat_FromEuler(angles)));
     transform.r[3] = Vec4{position.x, position.y, position.z, 1.0f};
-    Common_util_82548110(&own.level, entity->world, 1, &transform);
+    Level_LeaveForScene(&own.level, entity->world, 1, &transform);
 }
 
 // 0x8240E580
@@ -650,7 +650,7 @@ void EntityAvatarPortal_ShowEnterPrompt(Entity* entity, Entity* player)
 {
     constexpr int32_t kScenePortalInfo = 51;
     constexpr int32_t kLevelWithInfo = 1;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level) && g_loadedDlcCount <= 0)
         return;
     own.isPromptShown = 1;
@@ -667,30 +667,30 @@ void EntityAvatarPortal_ShowEnterPrompt(Entity* entity, Entity* player)
     }
     IngameView_ShowButtonMenu(profile, kEnterMenu);
     const char* label = "enterportal";
-    if (Common_util_825481D8(&own.level))
+    if (Level_IsShowdownTown(&own.level))
         label = "enterportalsdt";
     else if (Movie_SameAsset(&g_garageLevelId, &own.level))
         label = "enterportalmumbo";
     else if (Movie_SameAsset(&g_dlcTestTrackLevelId, &own.level))
         label = "enterportaldlc1";
-    Common_util_825525F0(profile, label);
+    FullButtonMenu_SetXLabel(profile, label);
 }
 
 // 0x8240E6E0
 void EntityAvatarPortal_HideEnterPrompt(Entity* entity, Entity* player)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     own.isPromptShown = 0;
     if (own.levelInfoScene != kNoScene)
         App_CloseScene(g_app, &own.levelInfoScene, 0);
     IngameView_HideButtonMenu(player->player, kEnterMenu, 0);
-    entityStateDriveVehicle_util_82552D70(player);
+    IngameView_UpdateFaceButtonMenu(player);
 }
 
 // 0x8240E750
 int32_t EntityAvatarPortal_TryActivate(Entity* entity)
 {
-    const Entity_AC0Portal& own = Fields(entity);
+    const EntityAvatarPortalState& own = Fields(entity);
     if (own.state == kOpen || !g_session.hasFirstPlayer)
         return 0;
     if (own.state == kClosed && !(own.gameFlag && PlayerHasFlag(own.gameFlag)))
@@ -698,7 +698,7 @@ int32_t EntityAvatarPortal_TryActivate(Entity* entity)
     if (JiggyCount() >= own.requiredJiggies)
     {
         EntityAvatarPortal_SetState(entity, kOpen);
-        EntityAvatarPortal_util_8240F9F8(entity);
+        EntityAvatarPortal_AddIndicators(entity);
         return 1;
     }
     if (own.state != kClosed)
@@ -710,7 +710,7 @@ int32_t EntityAvatarPortal_TryActivate(Entity* entity)
 // 0x8240E860
 void EntityAvatarPortal_SetState(Entity* entity, uint32_t state)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     switch (state)
     {
     case kClosed:
@@ -723,15 +723,15 @@ void EntityAvatarPortal_SetState(Entity* entity, uint32_t state)
         if (own.gameFlag)
         {
             if (own.state == kClosed)
-                entityStateDriveVehicle_util_82265BD0(entity, "openingandactivating", nullptr);
+                Entity_PlayAnimByName(entity, "openingandactivating", nullptr);
             else if (own.state == kActivated)
-                entityStateDriveVehicle_util_82265BD0(entity, "opening", nullptr);
+                Entity_PlayAnimByName(entity, "opening", nullptr);
             own.isOpeningAnimated = 1;
-            Common_util_822E8258(&Model(entity)->objectValues, 1, 0);
+            ModelObjectValues_Set(&Model(entity)->objectValues, 1, 0);
         }
         own.state = kOpen;
         if (entity->world)
-            EntityAvatarPortal_util_8240FA80(entity);
+            EntityAvatarPortal_AddFirstPortalIndicator(entity);
         break;
     default:
         break;
@@ -745,14 +745,14 @@ void EntityAvatarPortal_CreateTriggerPhantom(Entity* entity)
     constexpr int32_t kShapeMemoryClass = 39;
     constexpr float kShapeRadius = 0.05f; // flt_82D7669C
     constexpr uint32_t kFilterInfo = 0x18;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     const float width = own.phantomSize[0];
     const float height = own.phantomSize[1];
     const float depth = own.phantomSize[2];
     const Vec4 half = {width * 0.5f, height * 0.5f, own.isFrontOnly ? depth * 0.5f : depth, 0.0f};
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kBoxShapeSize, kShapeMemoryClass);
     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kBoxShapeSize;
-    HavokReferencedObject* const shape = hkpBoxShape_ctor_2(memory, &half, kShapeRadius);
+    HavokReferencedObject* const shape = hkpBoxShape_ctor(memory, &half, kShapeRadius);
 
     Matrix44 transform{};
     hkRotation_setFromQuaternion(&transform, &entity->rotation);
@@ -766,17 +766,17 @@ void EntityAvatarPortal_CreateTriggerPhantom(Entity* entity)
 }
 
 // 0x8240EAF8
-void UsesStr_dlc_enterdlc1doordialogue_helper_8240EAF8(Entity* entity)
+void EntityAvatarPortal_PlaceDigits(Entity* entity)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     const float height = own.digitHeight;
     const float scale = height * kDigitScale;
     own.digitTime += entity->frameTime;
-    const float sine = Math_Sin_8221C130(own.digitTime);
-    const float cosine = Math_Cos_8221C298(own.digitTime);
+    const float sine = Math_PolynomialSin(own.digitTime);
+    const float cosine = Math_PolynomialCos(own.digitTime);
     const float wobble[3] = {sine * 0.2f, cosine * -0.2f, cosine * 0.1f};
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     for (int32_t i = 0; i < 3; ++i)
         angles[i] += wobble[i];
 
@@ -788,7 +788,7 @@ void UsesStr_dlc_enterdlc1doordialogue_helper_8240EAF8(Entity* entity)
     middle = Vec4_AddScaled(middle, own.upAxis, height * 8.0f);
     for (int32_t i = 0; i < 2; ++i)
     {
-        Entity_AC0Portal::Digit& digit = own.digits[i];
+        EntityAvatarPortalState::Digit& digit = own.digits[i];
         const Vec4 position =
             Vec4_Add(Vector3_RotateByEuler(wobble, Vec4_Scaled(own.sideAxis, sides[i])), middle);
         digit.transform = Matrix44_Multiply(Matrix44_Scaling(scale, scale, scale),
@@ -800,7 +800,7 @@ void UsesStr_dlc_enterdlc1doordialogue_helper_8240EAF8(Entity* entity)
 }
 
 // 0x8240F8C0
-void Matrix_Translation_flt_82000C20_8240F8C0(const RenderGraphEmitterDesc*, RenderGraphEffects*,
+void EntityAvatarPortal_ShiftPicture(const RenderGraphEmitterDesc*, RenderGraphEffects*,
                                               RenderGraphEmitter* emitter, float, void* context)
 {
     const float offset = *static_cast<const float*>(context);
@@ -809,12 +809,12 @@ void Matrix_Translation_flt_82000C20_8240F8C0(const RenderGraphEmitterDesc*, Ren
 }
 
 // 0x8240F8E0
-void UsesStr_file81(Entity* entity)
+void EntityAvatarPortal_HookPictureEmitters(Entity* entity)
 {
     const ModelInstance* const model = Model(entity);
     if (!model || !model->renderGraph->effects)
         return;
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     struct Picture
     {
         const char* name;
@@ -825,14 +825,14 @@ void UsesStr_file81(Entity* entity)
     for (const Picture& picture : pictures)
     {
         RenderGraphEmitter* emitter = nullptr;
-        Group82BC49D8(model->renderGraph->effects, picture.name, 1, &emitter);
+        RenderGraphEffects_FindEmitters(model->renderGraph->effects, picture.name, 1, &emitter);
         if (emitter)
-            EntityAvatarBanjolandCactus_util(emitter, Matrix_Translation_flt_82000C20_8240F8C0, picture.offset);
+            RenderGraphEmitter_SetUpdate(emitter, EntityAvatarPortal_ShiftPicture, picture.offset);
     }
 }
 
 // 0x8240F9F8
-int32_t EntityAvatarPortal_util_8240F9F8(Entity* entity)
+int32_t EntityAvatarPortal_AddIndicators(Entity* entity)
 {
     const int32_t type = Fields(entity).indicatorType;
     if (!type)
@@ -851,26 +851,26 @@ int32_t EntityAvatarPortal_util_8240F9F8(Entity* entity)
 }
 
 // 0x8240FA80
-void EntityAvatarPortal_util_8240FA80(Entity* entity)
+void EntityAvatarPortal_AddFirstPortalIndicator(Entity* entity)
 {
     constexpr int32_t kFirstWorld = 2;
     constexpr uint32_t kFlagFirstAct = 13;
     constexpr int32_t kIndicatorFirstPortal = 37;
     constexpr float kInFront = 2.0f;
-    const Entity_AC0Portal& own = Fields(entity);
+    const EntityAvatarPortalState& own = Fields(entity);
     if (own.state != kOpen || own.levelWorld != kFirstWorld || own.levelAct != 1 || PlayerHasFlag(kFlagFirstAct))
         return;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const Vec4 position =
-        Vec4_Add(entity->position, Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[1], kInFront));
+        Vec4_Add(entity->position, Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[1], kInFront));
     HudIndicators_AddForLocalPlayers(entity, nullptr, kIndicatorFirstPortal, &position);
 }
 
 // 0x8240FB50
-void EntityAvatarPortal_GetClass_callback_helper_8240FB50(Entity* entity)
+void EntityAvatarPortal_RequestOpeningCutscene(Entity* entity)
 {
-    Entity_AC0Portal& own = Fields(entity);
+    EntityAvatarPortalState& own = Fields(entity);
     if (own.openingCutscene)
     {
         WorldScriptRequests* const block = &entity->world->scriptRequests;
@@ -879,10 +879,10 @@ void EntityAvatarPortal_GetClass_callback_helper_8240FB50(Entity* entity)
         request->kind = 0;
         request->priority = 0;
         request->assetId = own.openingCutscene;
-        InlineArray_Sort(&requests, EntityAvatarPortal_callback);
-        EntityAvatarPortal_util(block);
+        InlineArray_Sort(&requests, WorldScriptRequest_ComparePriority);
+        WorldScriptRequests_TakeNext(block);
         if (own.openedDialog)
-            Common_util_823999D0(block, &own.openedDialog, 0);
+            WorldScriptRequests_RequestDialog(block, &own.openedDialog, 0);
     }
     own.hasAskedForCutscene = 1;
 }

@@ -45,7 +45,7 @@ struct BeginCollectingMessage : WorldMessage
     HudIndicatorSet* indicators; // 0x08, the objective's indicators
 };
 
-Entity_AC0WorldOfSportHoop& Hoop(Entity* entity)
+EntityAvatarWorldOfSportHoopState& Hoop(Entity* entity)
 {
     return entity->worldOfSportHoop;
 }
@@ -53,7 +53,7 @@ Entity_AC0WorldOfSportHoop& Hoop(Entity* entity)
 // Whether its move has got it to moveTarget's height, or has run out.
 bool HasArrived(const Entity* entity)
 {
-    const Entity_AC0WorldOfSportHoop& own = entity->worldOfSportHoop;
+    const EntityAvatarWorldOfSportHoopState& own = entity->worldOfSportHoop;
     const float distance = entity->position.y - own.moveTarget.y;
     return (distance >= -kNear && distance < kNear) || own.moveTimeLeft == 0.0f;
 }
@@ -61,11 +61,11 @@ bool HasArrived(const Entity* entity)
 // Whether a whole move has gone by with it still no higher than it started.
 bool HasStayedDown(const Entity* entity)
 {
-    const Entity_AC0WorldOfSportHoop& own = entity->worldOfSportHoop;
+    const EntityAvatarWorldOfSportHoopState& own = entity->worldOfSportHoop;
     return !(entity->position.y > own.startPosition.y + kNear) && !(own.stateTime <= own.moveTime);
 }
 
-void ClearEntries(const Entity_AC0WorldOfSportHoop& own)
+void ClearEntries(const EntityAvatarWorldOfSportHoopState& own)
 {
     auto* const end = InlineArray_End<WorldOfSportHoopEntry>(own.scoredBalls);
     for (auto* entry = InlineArray_Begin<WorldOfSportHoopEntry>(own.scoredBalls); entry < end; ++entry)
@@ -91,11 +91,11 @@ const ObjectClass* EntityAvatarWorldOfSportHoop_GetClass()
         avatar_InitClass(&table);
         table.getSize = EntityAvatarWorldOfSportHoop_GetSize;
         table.init = EntityAvatarWorldOfSportHoop_Init;
-        table.destroy = InlineArray_Free_thunk_82433BD8;
+        table.destroy = EntityAvatarWorldOfSportHoop_Destroy;
         table.handleMessage = EntityAvatarWorldOfSportHoop_HandleMessage;
-        table.createNetObject = EntityAvatarWorldOfSportHoop_Slot4;
-        table.step = EntityAvatarWorldOfSportHoop_Slot5;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportHoop_Slot6;
+        table.createNetObject = EntityAvatarWorldOfSportHoop_CreateNetObject;
+        table.step = EntityAvatarWorldOfSportHoop_Step;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportHoop_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -105,7 +105,7 @@ const ObjectClass* EntityAvatarWorldOfSportHoop_GetClass()
 int32_t EntityAvatarWorldOfSportHoop_Init(Object* object, const ObjCreateParams* createParams)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     const auto* const params = static_cast<const EntityAvatarWorldOfSportHoopParams*>(createParams);
     own.moveTime = params->moveTime;
     own.scoreRadius = params->scoreRadius;
@@ -114,7 +114,7 @@ int32_t EntityAvatarWorldOfSportHoop_Init(Object* object, const ObjCreateParams*
     own.risePerPoint = params->risePerPoint;
     own.ballType = ObjType_FindByName(params->ballTypeName);
     own.maxRise = params->maxRise;
-    own.unk180 = 1;
+    own.needsNewTarget = 1;
     own.riseDelay = params->riseDelay;
     own.wantsNextState = 0;
     if (own.state != kStateAtStart)
@@ -136,15 +136,15 @@ int32_t EntityAvatarWorldOfSportHoop_Init(Object* object, const ObjCreateParams*
 }
 
 // 0x82433BD8
-void InlineArray_Free_thunk_82433BD8(Object* object)
+void EntityAvatarWorldOfSportHoop_Destroy(Object* object)
 {
     InlineArray_Free(&Hoop(AsEntity(object)).scoredBalls);
 }
 
 // 0x82433BE0
-void EntityAvatarWorldOfSportHoop_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportHoop_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     own.stateTime += entity->frameTime;
     own.moveTimeLeft = std::fmax(own.moveTimeLeft - entity->frameTime, 0.0f);
     MultiplayerObject* const net = entity->netObject;
@@ -155,15 +155,15 @@ void EntityAvatarWorldOfSportHoop_Slot5(Entity* entity, GameWorld* world)
         if (NetObj_IsLocal(net))
             NetField_SetByteInRange(field, static_cast<uint8_t>(score));
         else
-            score = static_cast<uint8_t>(field->vf14());
+            score = static_cast<uint8_t>(field->GetLocalValue());
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82433CA8
-void EntityAvatarWorldOfSportHoop_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportHoop_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     ClearEntries(own);
     int32_t next = own.state;
     switch (own.state)
@@ -214,16 +214,16 @@ void EntityAvatarWorldOfSportHoop_Slot6(Entity* entity, GameWorld* world)
         EntityAvatarWorldOfSportHoop_SetState(entity, next);
     }
 
-    EntityAvatarWorldOfSportHoop_GetClass_callback_helper(entity);
-    EntityAvatarWorldOfSportHoop_GetClass_callback_helper_824347A0(entity);
+    EntityAvatarWorldOfSportHoop_CollectBallsInside(entity);
+    EntityAvatarWorldOfSportHoop_ScoreBalls(entity);
     if (vehicle_core::IsLocal(entity))
     {
         const float time = std::fmax(own.moveTimeLeft, 1.0f);
-        own.unk180 = 0;
+        own.needsNewTarget = 0;
         entity->stopsActuator = 1;
         entity->holdsTarget = 0;
         entity->hasNewTarget = 1;
-        entity->unk5E4 = 0.7f;
+        entity->targetLinearSmoothing = 0.7f;
         entity->movesToTarget = 1;
         entity->targetLinearDamping = 0.94f;
         entity->turnsToTarget = 1;
@@ -236,16 +236,16 @@ void EntityAvatarWorldOfSportHoop_Slot6(Entity* entity, GameWorld* world)
     }
 
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     auto* const end = InlineArray_End<WorldOfSportHoopSound>(own.hoverSounds);
     for (auto* sound = InlineArray_Begin<WorldOfSportHoopSound>(own.hoverSounds); sound < end; ++sound)
     {
         const Vec4 position = Vec4_Through(sound->position, entity->transform);
         const Vec4 direction = Vector3_RotateByEuler(angles, sound->direction);
-        Common_util_82204B98(&sound->emitter, &position);
-        Common_util_8224ADE8(sound->emitter.emitter, &direction.x);
+        AudioEmitter_SetPosition(&sound->emitter, &position);
+        Audio_SetSoundDirection(sound->emitter.emitter, &direction.x);
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82434110
@@ -253,33 +253,33 @@ void EntityAvatarWorldOfSportHoop_HandleMessage(Object* object, void* message)
 {
     constexpr uint16_t kRingNode = 19;
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&own.scorePhantom, removed);
+        EntityPhantom_DropEntity(&own.scorePhantom, removed);
         if (removed != entity)
             break;
         if (HavokAction_World(own.hoverAction))
         {
-            Common_util_8238EAB0(&entity->world->physics, own.hoverAction);
+            WorldPhysics_RemoveAction(&entity->world->physics, own.hoverAction);
             hkpArrayAction_RemoveEntity(own.hoverAction, entity->rigidBody);
             HavokReferencedObject_RemoveReference(own.hoverAction);
         }
-        Common_util_823A75A0(&own.scorePhantom);
+        EntityPhantom_TearDown(&own.scorePhantom);
         auto* const end = InlineArray_End<WorldOfSportHoopSound>(own.hoverSounds);
         for (auto* sound = InlineArray_Begin<WorldOfSportHoopSound>(own.hoverSounds); sound < end; ++sound)
-            Common_util_8239F790(&sound->emitter, true, 0);
+            AudioEmitter_Release(&sound->emitter, true, 0);
         InlineArray_Free(&own.hoverSounds);
         break;
     }
     case kObjMsgSceneBegin:
     {
-        Common_util_823A73C0(&own.scorePhantom, entity, -own.scoreLength, own.scoreRadius, avatar_FindModelNodeById(entity, kRingNode),
+        EntityPhantom_SetUpCylinder(&own.scorePhantom, entity, -own.scoreLength, own.scoreRadius, avatar_FindModelNodeById(entity, kRingNode),
                              nullptr, 0, 2);
-        Common_util_823A7500(&own.scorePhantom);
+        EntityPhantom_AddToWorld(&own.scorePhantom);
         const Vec4 position = HavokEntity_CenterOfMass(entity->rigidBody);
         own.startPosition = position;
         own.unk90 = position;
@@ -325,12 +325,12 @@ int32_t EntityAvatarWorldOfSportHoop_SetState(Entity* entity, int32_t state)
     constexpr int32_t kCalloutToRest = 187;
     constexpr int32_t kCalloutStop = 188;
     constexpr int32_t kCalloutToStart = 238;
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     switch (state)
     {
     case 0:
     case kStateRisen:
-        Common_util_82223698(entity, kCalloutStop, nullptr);
+        Entity_RunCallouts(entity, kCalloutStop, nullptr);
         EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(entity, 0);
         break;
     case kStateScored:
@@ -340,13 +340,13 @@ int32_t EntityAvatarWorldOfSportHoop_SetState(Entity* entity, int32_t state)
         EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(entity, 1);
         break;
     case kStateToStart:
-        EntityAvatarWorldOfSportHoop_util_helper(entity, own.startPosition.y, own.moveTime);
-        Common_util_82223698(entity, kCalloutToStart, nullptr);
+        EntityAvatarWorldOfSportHoop_StartMoveToHeight(entity, own.startPosition.y, own.moveTime);
+        Entity_RunCallouts(entity, kCalloutToStart, nullptr);
         EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(entity, 1);
         break;
     case kStateToRest:
-        EntityAvatarWorldOfSportHoop_util_helper(entity, own.restPosition.y, own.moveDownTime);
-        Common_util_82223698(entity, kCalloutToRest, nullptr);
+        EntityAvatarWorldOfSportHoop_StartMoveToHeight(entity, own.restPosition.y, own.moveDownTime);
+        Entity_RunCallouts(entity, kCalloutToRest, nullptr);
         EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(entity, 0);
         break;
     }
@@ -356,11 +356,11 @@ int32_t EntityAvatarWorldOfSportHoop_SetState(Entity* entity, int32_t state)
 }
 
 // 0x82434588
-void EntityAvatarWorldOfSportHoop_util_helper(Entity* entity, float y, float time)
+void EntityAvatarWorldOfSportHoop_StartMoveToHeight(Entity* entity, float y, float time)
 {
     if (!vehicle_core::IsLocal(entity))
         return;
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     own.moveTimeLeft = time;
     own.moveDuration = time;
     own.moveTarget = own.startPosition;
@@ -369,14 +369,14 @@ void EntityAvatarWorldOfSportHoop_util_helper(Entity* entity, float y, float tim
     entity->hasNewTarget = 0;
     entity->stopsActuator = 1;
     entity->holdsTarget = 0;
-    own.unk180 = 1;
+    own.needsNewTarget = 1;
 }
 
 // 0x82434638
-void EntityAvatarWorldOfSportHoop_GetClass_callback_helper(Entity* entity)
+void EntityAvatarWorldOfSportHoop_CollectBallsInside(Entity* entity)
 {
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
-    Common_util_821F4F80(&own.scorePhantom, nullptr, nullptr);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
+    EntityPhantom_Update(&own.scorePhantom, nullptr, nullptr);
     ClearEntries(own);
     Entity** const end = InlineArray_End<Entity*>(own.scorePhantom.entities);
     for (Entity** it = InlineArray_Begin<Entity*>(own.scorePhantom.entities); it < end; ++it)
@@ -401,10 +401,10 @@ void EntityAvatarWorldOfSportHoop_GetClass_callback_helper(Entity* entity)
 }
 
 // 0x824347A0
-void EntityAvatarWorldOfSportHoop_GetClass_callback_helper_824347A0(Entity* entity)
+void EntityAvatarWorldOfSportHoop_ScoreBalls(Entity* entity)
 {
     constexpr float kForgetTime = 5.0f;
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     const float step = entity->frameTime;
     auto* const end = InlineArray_End<WorldOfSportHoopEntry>(own.scoredBalls);
     for (auto* entry = InlineArray_Begin<WorldOfSportHoopEntry>(own.scoredBalls); entry < end; ++entry)
@@ -423,7 +423,7 @@ void EntityAvatarWorldOfSportHoop_GetClass_callback_helper_824347A0(Entity* enti
             collected.object = reinterpret_cast<WorldEntityObject*>(entry->ball);
             collected.collector = nullptr;
             collected.region = nullptr;
-            collected.unk10 = 0;
+            collected.vanishes = 0;
             collected.wasCounted = 0;
             WorldMessages_Post(entity->world, &collected);
             entry->canBeReported = 0;
@@ -438,7 +438,7 @@ void EntityAvatarWorldOfSportHoop_GetClass_callback_helper_824347A0(Entity* enti
 void EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(Entity* entity, int32_t boost)
 {
     constexpr int32_t kLoopSlot = 4;
-    Entity_AC0WorldOfSportHoop& own = Hoop(entity);
+    EntityAvatarWorldOfSportHoopState& own = Hoop(entity);
     const char* const shown = boost ? "boostEffect" : "hoverEffect";
     const char* const hidden = boost == 1 ? "hoverEffect" : "boostEffect";
     GameWorld* const world = entity->world;
@@ -447,10 +447,10 @@ void EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(Entity* entity, int32_t b
         const ModelInstanceEffects* const locators = &Model(entity)->effects;
         for (Effect* effect = LocatorList_FindByName(locators, shown); effect;
              effect = LocatorList_FindNextByName(locators, shown, effect))
-            Common_util_821DDB40(effect);
+            Effect_Activate(effect);
         for (Effect* effect = LocatorList_FindByName(locators, hidden); effect;
              effect = LocatorList_FindNextByName(locators, hidden, effect))
-            Common_util_821DA768(effect);
+            Effect_Deactivate(effect);
     }
 
     const AssetId* const cue = boost == 1 ? &own.riseCue : &own.hoverCue;
@@ -460,7 +460,7 @@ void EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(Entity* entity, int32_t b
     for (auto* sound = InlineArray_Begin<WorldOfSportHoopSound>(own.hoverSounds); sound < end; ++sound)
     {
         const Vec4 position = Vec4_Through(sound->position, entity->transform);
-        Common_util_82261608(&world->audioWorkspace, &sound->emitter, cue, nullptr, kLoopSlot, &position, nullptr, 1.0f);
+        AudioEmitter_PlayCue(&world->audioWorkspace, &sound->emitter, cue, nullptr, kLoopSlot, &position, nullptr, 1.0f);
     }
 }
 
@@ -482,7 +482,7 @@ void EntityAvatarWorldOfSportHoop_CollectHoverEffectLocators(Entity* entity)
 }
 
 // 0x82434B58
-MultiplayerObject* EntityAvatarWorldOfSportHoop_Slot4(MultiplayerSession* party)
+MultiplayerObject* EntityAvatarWorldOfSportHoop_CreateNetObject(MultiplayerSession* party)
 {
     return EntityAvatarHoopNetObj_New(party);
 }

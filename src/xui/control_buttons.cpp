@@ -62,10 +62,10 @@ bool KeyPresses(uint32_t key, uint32_t pressKey)
 // The key does nothing more while its user holds a control down.
 void PressForKey(void* object, XuiMessage* message, uint32_t key)
 {
-    if (*Common_util_82A24528(static_cast<const XuiKeyData*>(message->payload)->user))
+    if (*XuiFocus_GetPressedControlSlot(static_cast<const XuiKeyData*>(message->payload)->user))
         message->isHandled = 1;
     else
-        XuiButton_util(XuiGetOuter(object), message, key);
+        XuiButton_PressWithKey(XuiGetOuter(object), message, key);
 }
 
 bool ShowsFocus(void* control, const XuiShowStateData* data)
@@ -105,7 +105,7 @@ int32_t XuiButton_ProcessMessage(void* object, XuiMessage* message, void* instan
     {
         PressForKey(object, message, static_cast<const XuiButtonData*>(instance)->pressKey);
     }
-    else if (message->id == kXm2006)
+    else if (message->id == kXmShowVisualState)
     {
         message->isHandled = 1;
         XuiButton_ShowState(object, static_cast<const XuiShowStateData*>(message->payload),
@@ -119,7 +119,7 @@ int32_t XuiNavButton_ProcessMessage(void*, XuiMessage* message, void* instance)
 {
     auto* const button = static_cast<XuiNavButtonData*>(instance);
     auto* const info = static_cast<XuiNavigationInfo*>(message->payload);
-    if (message->id == kXm2051)
+    if (message->id == kXmGetNavigationInfo)
     {
         message->isHandled = 1;
         info->path = button->pressPath;
@@ -127,7 +127,7 @@ int32_t XuiNavButton_ProcessMessage(void*, XuiMessage* message, void* instance)
         info->sourceTransition = button->sourceTransition;
         info->destinationTransition = button->destinationTransition;
     }
-    else if (message->id == kXm2052)
+    else if (message->id == kXmSetNavigationInfo)
     {
         message->isHandled = 1;
         const int32_t result = XuiClass_XuiCopyString(&button->pressPath, info->path);
@@ -218,10 +218,10 @@ int32_t XuiCheckbox_ProcessMessage(void* object, XuiMessage* message, void* inst
             box->flags &= ~kChecked;
         // A press shows the new state itself once it ends.
         if (!pressed && box->flags != before)
-            XuiSend_XM_2006(XuiGetOuter(object));
+            XuiControl_SendShowState(XuiGetOuter(object));
         break;
     }
-    case kXm2006:
+    case kXmShowVisualState:
         message->isHandled = 1;
         XuiCheckbox_ShowState(box, object, static_cast<const XuiShowStateData*>(message->payload));
         break;
@@ -239,18 +239,18 @@ bool IsGroupButton(void* element)
 // 0x82A31E48. Checks the button instead of the one checked before; null checks none.
 int32_t XuiRadioGroup_SelectButton(XuiRadioGroupData* group, void* button)
 {
-    if (button && !XuiElementIsDescendant_thunk(group->object, XuiGetOuter(button)))
+    if (button && !XuiElement_HasDescendant(group->object, XuiGetOuter(button)))
         return kXuiErrorNoListItem;
     void* const previous = group->checkedButton;
     if (button == previous)
         return 0;
     if (previous)
-        XuiSend_XM_2001_82A2FEF8(previous, 0);
+        XuiControl_SetChecked(previous, 0);
     if (button)
-        XuiSend_XM_2001_82A2FEF8(button, 1);
+        XuiControl_SetChecked(button, 1);
     group->checkedButton = button;
     const int32_t previousIndex = XuiControl_GetTabIndex(previous);
-    XuiBubble_XM_NOTIFY_4(XuiGetOuter(group->object), XuiControl_GetTabIndex(button), previousIndex);
+    XuiControl_NotifySelChanged(XuiGetOuter(group->object), XuiControl_GetTabIndex(button), previousIndex);
     return 0;
 }
 
@@ -269,19 +269,19 @@ int32_t OnGroupNotify(XuiRadioGroupData* group, XuiMessage* message)
         const int32_t result = XuiRadioGroup_SelectButton(group, notify->source);
         if (result < 0)
             return result;
-        Common_util_82A31578(group->object, *static_cast<const uint8_t*>(notify->payload));
+        XuiControl_NotifyPressed(group->object, *static_cast<const uint8_t*>(notify->payload));
         break;
     }
     case kXnSetFocus:
     {
         void* const previous = *static_cast<void* const*>(notify->payload);
-        if (XuiElementIsDescendant_thunk(group->object, notify->source)
-            && !(previous && XuiElementIsDescendant_thunk(group->object, previous)))
+        if (XuiElement_HasDescendant(group->object, notify->source)
+            && !(previous && XuiElement_HasDescendant(group->object, previous)))
             XuiControlShowFocusState(group->object, 1);
         break;
     }
     case kXnKillFocus:
-        if (!XuiElementIsDescendant_thunk(group->object, *static_cast<void* const*>(notify->payload)))
+        if (!XuiElement_HasDescendant(group->object, *static_cast<void* const*>(notify->payload)))
             XuiControlShowFocusState(group->object, 0);
         break;
     default:
@@ -298,14 +298,14 @@ void GiveGroupFocus(XuiRadioGroupData* group, XuiMessage* message)
     XuiMessage notify{};
     XuiNotifyData data;
     void* previous = nullptr;
-    XuiMsgInit_XM_NOTIFY_2(&notify, &data, &previous, outer, focus->otherElement);
+    XuiMessage_InitSetFocusNotify(&notify, &data, &previous, outer, focus->otherElement);
     void* parent = nullptr;
     XuiElementGetParent(outer, &parent);
     XuiBubbleMessage(parent, &notify);
 
     if (group->checkedButton)
     {
-        if (j_XuiElementSetUserFocus(group->checkedButton, focus->user) >= 0)
+        if (XuiElement_FocusForUser(group->checkedButton, focus->user) >= 0)
             message->isHandled = 1;
         return;
     }
@@ -342,7 +342,7 @@ int32_t XuiRadioGroup_ProcessMessage(void* object, XuiMessage* message, void* in
         void* const child = *static_cast<void* const*>(message->payload);
         if (IsGroupButton(child))
         {
-            group->nextTabIndex = XuiScene_NumberControl_82A2DF68(object);
+            group->nextTabIndex = XuiScene_NumberAllControls(object);
             XuiControl_SetTabIndex(child, -1);
         }
         break;
@@ -352,14 +352,14 @@ int32_t XuiRadioGroup_ProcessMessage(void* object, XuiMessage* message, void* in
         break;
     case kXmNotify:
         return OnGroupNotify(group, message);
-    case kXm2004:
+    case kXmGetCheckedButton:
         message->isHandled = 1;
         *static_cast<void**>(message->payload) = group->checkedButton;
         break;
-    case kXm2005:
+    case kXmSetCheckedButton:
         message->isHandled = 1;
         return XuiRadioGroup_SelectButton(group, *static_cast<void* const*>(message->payload));
-    case kXm2007:
+    case kXmGetCurrentItem:
     {
         auto* const data = static_cast<XuiCurrentItemData*>(message->payload);
         message->isHandled = 1;
@@ -367,10 +367,10 @@ int32_t XuiRadioGroup_ProcessMessage(void* object, XuiMessage* message, void* in
         data->control = group->checkedButton;
         break;
     }
-    case kXm2008:
+    case kXmSetCurrentItem:
     {
         message->isHandled = 1;
-        void* const button = XuiSend_XM_2009(object, *static_cast<const int32_t*>(message->payload));
+        void* const button = XuiList_GetItemControl(object, *static_cast<const int32_t*>(message->payload));
         return button ? XuiRadioGroup_SelectButton(group, button) : kXuiErrorNoObject;
     }
     default:
@@ -381,7 +381,7 @@ int32_t XuiRadioGroup_ProcessMessage(void* object, XuiMessage* message, void* in
 } // namespace
 
 // 0x82A31A48
-void XuiButton_util(void* control, XuiMessage* message, uint32_t key)
+void XuiButton_PressWithKey(void* control, XuiMessage* message, uint32_t key)
 {
     const auto* const data = static_cast<const XuiKeyData*>(message->payload);
     const bool presses = KeyPresses(data->key, key);
@@ -389,7 +389,7 @@ void XuiButton_util(void* control, XuiMessage* message, uint32_t key)
     {
         message->isHandled = 1;
         if (presses)
-            XuiList_util_82A31500(control, data->user, 1);
+            XuiControl_NotifyPressing(control, data->user, 1);
         return;
     }
     if (!presses)
@@ -399,7 +399,7 @@ void XuiButton_util(void* control, XuiMessage* message, uint32_t key)
         return;
     XuiMessage press{};
     XuiPressData pressData;
-    XuiMsgInit_XM_2021(&press, &pressData, data->user);
+    XuiMessage_InitPress(&press, &pressData, data->user);
     pressData.isKeyPress = 1;
     XuiSendMessage(control, &press);
 }

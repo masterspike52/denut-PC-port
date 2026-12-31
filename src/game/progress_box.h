@@ -21,9 +21,9 @@ struct ProgressBox : UIScene
     ProgressBox();
     ~ProgressBox() override;                   // 0x82598E90, its deleting form
     int32_t OnInit(const void* data) override; // 0x82598EE8, data is the ProgressBoxParams
-    void vf5() override;                       // 0x82598FD8
-    void vf6(float frameTime) override;        // 0x82599030
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825990A8
+    void OnDestroy() override;                       // 0x82598FD8
+    void Update(float frameTime) override;        // 0x82599030
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825990A8
 
     uint8_t unkB1[0xF];
     void* context = nullptr;               // 0xC0, the cancel callback's context

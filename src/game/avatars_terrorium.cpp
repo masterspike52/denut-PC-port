@@ -63,7 +63,7 @@ bool AnimOver(const Entity* entity)
 // Tells what the button made, or everything the switch works, whether it's in.
 void TellSwitch(Entity* entity, bool in)
 {
-    const Entity_AC0TerroriumButton& own = entity->terroriumButton;
+    const EntityAvatarTerroriumButtonState& own = entity->terroriumButton;
     WorldMessageSwitchActivate message{};
     WorldMessage_Init(&message, kMsgSwitchActivate);
     message.isOn = in;
@@ -76,7 +76,7 @@ void TellSwitch(Entity* entity, bool in)
     else
     {
         message.switchId[0] = own.switchId;
-        Common_util_8220B828(entity->world, &message);
+        World_SendToObjects(entity->world, &message);
     }
 }
 } // namespace
@@ -91,8 +91,8 @@ const ObjectClass* EntityAvatarTerroriumButton_GetClass()
         table.init = EntityAvatarTerroriumButton_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumButton_HandleMessage;
-        table.step = EntityAvatarTerroriumButton_Slot5;
-        table.stepAfterPhysics = EntityAvatarTerroriumButton_Slot6;
+        table.step = EntityAvatarTerroriumButton_Step;
+        table.stepAfterPhysics = EntityAvatarTerroriumButton_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -109,28 +109,28 @@ void EntityAvatarTerroriumButton_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarTerroriumButton_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumButton& own = entity->terroriumButton;
-    const auto& own1C0 = *static_cast<const EntityAvatarTerroriumButtonParams*>(params);
-    own.spawnedAsset = own1C0.spawnedAsset;
+    EntityAvatarTerroriumButtonState& own = entity->terroriumButton;
+    const auto& ownParams = *static_cast<const EntityAvatarTerroriumButtonParams*>(params);
+    own.spawnedAsset = ownParams.spawnedAsset;
     own.spawned = nullptr;
-    own.switchId = own1C0.switchId;
-    own.stayInTime = own1C0.stayInTime;
+    own.switchId = ownParams.switchId;
+    own.stayInTime = ownParams.stayInTime;
     own.timeIn = 0.0f;
-    own.requiredPush = own1C0.requiredPush;
+    own.requiredPush = ownParams.requiredPush;
     own.pushAxis = Quat_Rotate(entity->rotation, kUnitZ);
-    own.travel = own1C0.travel;
+    own.travel = ownParams.travel;
     own.pressedShare = 0.0f;
     own.wantedShare = 0.0f;
     own.outPosition = entity->position;
-    own.tellsOnlySpawned = own1C0.tellsOnlySpawned;
+    own.tellsOnlySpawned = ownParams.tellsOnlySpawned;
     own.isHeldIn = 0;
     return 1;
 }
 
 // 0x8242C038
-void EntityAvatarTerroriumButton_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumButton_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumButton& own = entity->terroriumButton;
+    EntityAvatarTerroriumButtonState& own = entity->terroriumButton;
     const float step = entity->frameTime;
     float push = 0.0f;
     const InlineArray& contacts = entity->collisionInfo.contacts;
@@ -165,33 +165,33 @@ void EntityAvatarTerroriumButton_Slot5(Entity* entity, GameWorld* world)
         {
             if (own.spawned)
                 TellSwitch(entity, false);
-            Common_util_82223698(entity, kCalloutButtonOut, nullptr);
+            Entity_RunCallouts(entity, kCalloutButtonOut, nullptr);
         }
         else if (own.pressedShare == 1.0f)
         {
             TellSwitch(entity, true);
-            Common_util_82223698(entity, kCalloutButtonIn, nullptr);
+            Entity_RunCallouts(entity, kCalloutButtonIn, nullptr);
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242C360
-void EntityAvatarTerroriumButton_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumButton_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0TerroriumButton& own = entity->terroriumButton;
+    const EntityAvatarTerroriumButtonState& own = entity->terroriumButton;
     const float time = std::max(std::fabs(own.wantedShare - own.pressedShare), kLeastMoveTime);
     const Vec4 position = Vec4_AddScaled(own.outPosition, own.pushAxis, own.travel * own.wantedShare);
     const Vec4 rotation = entity->rotation;
-    Common_util_829DBDC0(&position, &rotation, 1.0f / time, entity->rigidBody);
-    avatar_Slot6(entity, world);
+    hkpKeyFrameUtility_applyHardKeyFrame(&position, &rotation, 1.0f / time, entity->rigidBody);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8242C438
 void EntityAvatarTerroriumButton_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumButton& own = entity->terroriumButton;
+    EntityAvatarTerroriumButtonState& own = entity->terroriumButton;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgHitByActor:
@@ -216,7 +216,7 @@ void EntityAvatarTerroriumButton_HandleMessage(Object* object, void* message)
         {
             const Vec4 position = entity->position;
             float angles[3];
-            Common_util_82217FD0(entity, angles);
+            Entity_GetWorldAngles(entity, angles);
             own.spawned = SpawnAt(inserted->world, &own.spawnedAsset, position, angles);
         }
         return;
@@ -228,7 +228,7 @@ void EntityAvatarTerroriumButton_HandleMessage(Object* object, void* message)
             own.spawned = nullptr;
         if (removed == entity && own.spawned)
         {
-            Common_util_82384340(own.spawned, 0);
+            Entity_RemoveWithChildren(own.spawned, 0);
             own.spawned = nullptr;
         }
         break;
@@ -236,8 +236,8 @@ void EntityAvatarTerroriumButton_HandleMessage(Object* object, void* message)
     case kObjMsgSceneBegin:
     {
         TargetShape shape;
-        Common_util_821E37E8(entity, &shape);
-        Common_util_823A0968(&entity->world->targets, entity, kBoxKind, 0, 0, &shape, 1, 4);
+        Entity_GetTargetShape(entity, &shape);
+        TargetBox_Create(&entity->world->targets, entity, kBoxKind, 0, 0, &shape, 1, 4);
         break;
     }
     case kObjMsgObjectGetInteractState:
@@ -276,14 +276,14 @@ const ObjectClass* EntityAvatarTerroriumFlowerHead_GetClass()
         table.init = EntityAvatarTerroriumFlowerHead_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumFlowerHead_HandleMessage;
-        table.step = EntityAvatarTerroriumFlowerHead_Slot5;
-        table.stepAfterPhysics = EntityAvatarTerroriumFlowerHead_Slot6;
+        table.step = EntityAvatarTerroriumFlowerHead_Step;
+        table.stepAfterPhysics = EntityAvatarTerroriumFlowerHead_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
 }
 
-// The Xbox's own entity is 2784 bytes; it shares EntityAvatarCPUFlubberSpongeSponge's step.
+// The Xbox's own entity is 2784 bytes; it shares EntityAvatarCPUFlubberSpongeSponge_GetSize, 0x8242D688.
 void EntityAvatarTerroriumFlowerHead_GetSize(ObjectSizes* sizes)
 {
     sizes->objectSize = sizeof(Entity);
@@ -295,7 +295,7 @@ int32_t EntityAvatarTerroriumFlowerHead_Init(Object* object, const ObjCreatePara
 {
     constexpr float kRadiusScale = 2.5f;
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumFlowerHead& own = entity->terroriumFlowerHead;
+    EntityAvatarTerroriumFlowerHeadState& own = entity->terroriumFlowerHead;
     own.state = kFlowerClosed;
     own.openDelay = static_cast<const EntityAvatarTerroriumFlowerHeadParams*>(params)->openDelay;
     own.awaitsOpening = 1;
@@ -305,9 +305,9 @@ int32_t EntityAvatarTerroriumFlowerHead_Init(Object* object, const ObjCreatePara
 }
 
 // 0x8242D788
-void EntityAvatarTerroriumFlowerHead_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumFlowerHead_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumFlowerHead& own = entity->terroriumFlowerHead;
+    EntityAvatarTerroriumFlowerHeadState& own = entity->terroriumFlowerHead;
     const float step = entity->frameTime;
     switch (own.state)
     {
@@ -336,13 +336,13 @@ void EntityAvatarTerroriumFlowerHead_Slot5(Entity* entity, GameWorld* world)
     default:
         break;
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242DB08
-void EntityAvatarTerroriumFlowerHead_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumFlowerHead_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
     const bool closed = entity->terroriumFlowerHead.awaitsOpening != 0;
     if (entity->collidesCount)
     {
@@ -381,7 +381,7 @@ void EntityAvatarTerroriumFlowerHead_HandleMessage(Object* object, void* message
 // 0x8242D918
 void EntityAvatarTerroriumFlowerHead_SetState(Entity* entity, uint32_t state)
 {
-    Entity_AC0TerroriumFlowerHead& own = entity->terroriumFlowerHead;
+    EntityAvatarTerroriumFlowerHeadState& own = entity->terroriumFlowerHead;
     const float gone = own.openDelayTime / own.openDelay;
     own.state = static_cast<int32_t>(state);
     switch (state)
@@ -390,22 +390,22 @@ void EntityAvatarTerroriumFlowerHead_SetState(Entity* entity, uint32_t state)
         own.rustleDelay = scene_control::RandomBetween(2.0f - gone, 4.0f - gone * 2.5f);
         [[fallthrough]];
     case kFlowerClosed:
-        entityStateDriveVehicle_util_82265BD0(entity, "rustling", nullptr);
+        Entity_PlayAnimByName(entity, "rustling", nullptr);
         Avatar_SetAnimLayerSpeed(entity, 0, 0.0f);
         own.awaitsOpening = 1;
         break;
     case kFlowerRustling:
         own.rustleDelay = scene_control::RandomBetween(gone * 0.5f + 0.5f, gone + 1.0f);
-        entityStateDriveVehicle_util_82265BD0(entity, "rustling", nullptr);
+        Entity_PlayAnimByName(entity, "rustling", nullptr);
         Avatar_SetAnimLayerSpeed(entity, 0, 1.0f);
         break;
     case kFlowerOpening:
         Avatar_SetAnimLayerSpeed(entity, 0, 1.0f);
-        entityStateDriveVehicle_util_82265BD0(entity, "opening", nullptr);
+        Entity_PlayAnimByName(entity, "opening", nullptr);
         break;
     case kFlowerOpen:
         Avatar_SetAnimLayerSpeed(entity, 0, 1.0f);
-        entityStateDriveVehicle_util_82265BD0(entity, "open", nullptr);
+        Entity_PlayAnimByName(entity, "open", nullptr);
         own.awaitsOpening = 0;
         break;
     default:
@@ -423,8 +423,8 @@ const ObjectClass* EntityAvatarTerroriumFungusBall_GetClass()
         table.init = EntityAvatarTerroriumFungusBall_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumFungusBall_HandleMessage;
-        table.step = EntityAvatarTerroriumFungusBall_Slot5;
-        table.stepAfterPhysics = EntityAvatarTerroriumFungusBall_Slot6;
+        table.step = EntityAvatarTerroriumFungusBall_Step;
+        table.stepAfterPhysics = EntityAvatarTerroriumFungusBall_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -441,41 +441,41 @@ void EntityAvatarTerroriumFungusBall_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarTerroriumFungusBall_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumFungusBall& own = entity->terroriumFungusBall;
-    const auto& own1C0 = *static_cast<const EntityAvatarTerroriumFungusBallParams*>(params);
+    EntityAvatarTerroriumFungusBallState& own = entity->terroriumFungusBall;
+    const auto& ownParams = *static_cast<const EntityAvatarTerroriumFungusBallParams*>(params);
     own.startHeight = entity->position.y;
-    own.burstHeight = own1C0.burstHeight;
-    own.maxAddedMass = own1C0.maxAddedMass;
-    own.maxMassHeight = own1C0.maxMassHeight;
+    own.burstHeight = ownParams.burstHeight;
+    own.maxAddedMass = ownParams.maxAddedMass;
+    own.maxMassHeight = ownParams.maxMassHeight;
     own.initialMass = -1.0f;
-    own.unk18 = own1C0.unk1C4;
-    own.unk1C = own1C0.unk1C8;
-    own.isActive = own1C0.startsActive;
-    Common_util_822B0CC0(entity, 1, own.isActive != 0, false);
+    own.unk18 = ownParams.unk1C4;
+    own.unk1C = ownParams.unk1C8;
+    own.isActive = ownParams.startsActive;
+    Entity_SetModelValue(entity, 1, own.isActive != 0, false);
     return 1;
 }
 
 // 0x8242DD78
-void EntityAvatarTerroriumFungusBall_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumFungusBall_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumFungusBall& own = entity->terroriumFungusBall;
+    EntityAvatarTerroriumFungusBallState& own = entity->terroriumFungusBall;
     if (own.isActive)
     {
         const float height = entity->position.y;
-        Common_util_823A7DB0(entity, &own.effects);
+        CalloutEffects_MoveToEntity(entity, &own.effects);
         if (height > own.startHeight + own.burstHeight)
         {
-            Common_util_82223698(entity, kCalloutBurst, nullptr);
-            Common_util_82384340(entity, 0);
+            Entity_RunCallouts(entity, kCalloutBurst, nullptr);
+            Entity_RemoveWithChildren(entity, 0);
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242DE10
-void EntityAvatarTerroriumFungusBall_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumFungusBall_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumFungusBall& own = entity->terroriumFungusBall;
+    EntityAvatarTerroriumFungusBallState& own = entity->terroriumFungusBall;
     void* const body = entity->rigidBody;
     if (own.initialMass < 0.0f)
         own.initialMass = hkpRigidBody_getMass(HavokEntity_Motion(body));
@@ -483,16 +483,16 @@ void EntityAvatarTerroriumFungusBall_Slot6(Entity* entity, GameWorld* world)
     {
         const float height = std::min(std::max(entity->position.y - own.startHeight, 0.0f), own.maxMassHeight);
         entity->mass = Math_Remap(height, 0.0f, own.maxMassHeight, 0.0f, own.maxAddedMass) + own.initialMass;
-        EntityAvatarTerroriumFungusBall_util(body, entity->mass);
+        hkpRigidBody_setMass(body, entity->mass);
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8242DEC8
 void EntityAvatarTerroriumFungusBall_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumFungusBall& own = entity->terroriumFungusBall;
+    EntityAvatarTerroriumFungusBallState& own = entity->terroriumFungusBall;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsertHavok:
@@ -504,7 +504,7 @@ void EntityAvatarTerroriumFungusBall_HandleMessage(Object* object, void* message
             StartEffects(entity, kCalloutActive, &own.effects);
         break;
     case kObjMsgSceneEnd:
-        Common_util_821B6020(entity, &own.effects);
+        CalloutEffects_Stop(entity, &own.effects);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = 0;
@@ -516,14 +516,14 @@ void EntityAvatarTerroriumFungusBall_HandleMessage(Object* object, void* message
         if (!own.isActive && InChallenge(entity))
         {
             own.isActive = 1;
-            Common_util_822B0CC0(entity, 1, 1, false);
+            Entity_SetModelValue(entity, 1, 1, false);
             StartEffects(entity, kCalloutActive, &own.effects);
         }
         break;
     case kMsgNotifyFinish:
         own.isActive = 0;
-        Common_util_822B0CC0(entity, 1, 0, false);
-        Common_util_821B6020(entity, &own.effects);
+        Entity_SetModelValue(entity, 1, 0, false);
+        CalloutEffects_Stop(entity, &own.effects);
         break;
     default:
         break;
@@ -541,7 +541,7 @@ const ObjectClass* EntityAvatarTerroriumLiquidSquirter_GetClass()
         table.init = EntityAvatarTerroriumLiquidSquirter_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumLiquidSquirter_HandleMessage;
-        table.step = EntityAvatarTerroriumLiquidSquirter_Slot5;
+        table.step = EntityAvatarTerroriumLiquidSquirter_Step;
         return table;
     }();
     return &objectClass;
@@ -557,21 +557,21 @@ void EntityAvatarTerroriumLiquidSquirter_GetSize(ObjectSizes* sizes)
 // 0x8242E0D0
 int32_t EntityAvatarTerroriumLiquidSquirter_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0TerroriumLiquidSquirter& own = AsEntity(object)->terroriumLiquidSquirter;
-    const auto& own1C0 = *static_cast<const EntityAvatarTerroriumLiquidSquirterParams*>(params);
+    EntityAvatarTerroriumLiquidSquirterState& own = AsEntity(object)->terroriumLiquidSquirter;
+    const auto& ownParams = *static_cast<const EntityAvatarTerroriumLiquidSquirterParams*>(params);
     own.unk24 = 0;
-    own.unk00 = own1C0.unk1C0;
-    own.switchId = own1C0.switchId;
+    own.unk00 = ownParams.projectileAsset;
+    own.switchId = ownParams.switchId;
     own.isOn = 0;
     own.unk14 = 0;
-    std::memcpy(own.unk28, own1C0.unk1C4, sizeof(own.unk28));
+    std::memcpy(own.unk28, ownParams.unk1C4, sizeof(own.unk28));
     return 1;
 }
 
 // 0x8242E128
-void EntityAvatarTerroriumLiquidSquirter_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumLiquidSquirter_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumLiquidSquirter& own = entity->terroriumLiquidSquirter;
+    EntityAvatarTerroriumLiquidSquirterState& own = entity->terroriumLiquidSquirter;
     const ModelInstanceEffects* const effects = &Model(entity)->effects;
     if (!own.liquidLocator)
         own.liquidLocator = LocatorList_FindByName(effects, "liquidEffect");
@@ -583,18 +583,18 @@ void EntityAvatarTerroriumLiquidSquirter_Slot5(Entity* entity, GameWorld* world)
         if (!locator)
             continue;
         if (own.isOn)
-            Common_util_821DDB40(locator);
+            Effect_Activate(locator);
         else
-            Common_util_821DA768(locator);
+            Effect_Deactivate(locator);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242E218
 void EntityAvatarTerroriumLiquidSquirter_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumLiquidSquirter& own = entity->terroriumLiquidSquirter;
+    EntityAvatarTerroriumLiquidSquirterState& own = entity->terroriumLiquidSquirter;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsertHavok:
@@ -630,8 +630,8 @@ const ObjectClass* EntityAvatarTerroriumMudMonster_GetClass()
         table.init = EntityAvatarTerroriumMudMonster_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumMudMonster_HandleMessage;
-        table.step = EntityAvatarTerroriumMudMonster_Slot5;
-        table.stepAfterPhysics = EntityAvatarTerroriumMudMonster_Slot6;
+        table.step = EntityAvatarTerroriumMudMonster_Step;
+        table.stepAfterPhysics = EntityAvatarTerroriumMudMonster_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -648,7 +648,7 @@ void EntityAvatarTerroriumMudMonster_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarTerroriumMudMonster_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumMudMonster& own = entity->terroriumMudMonster;
+    EntityAvatarTerroriumMudMonsterState& own = entity->terroriumMudMonster;
     const auto& own1FC = *static_cast<const EntityAvatarTerroriumMudMonsterParams*>(params);
     own.landAnimation = own1FC.landAnimation;
     own.waterAnimation = own1FC.waterAnimation;
@@ -657,34 +657,34 @@ int32_t EntityAvatarTerroriumMudMonster_Init(Object* object, const ObjCreatePara
 }
 
 // 0x8242E378
-void EntityAvatarTerroriumMudMonster_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumMudMonster_Step(Entity* entity, GameWorld* world)
 {
-    EntityAvatarBall_Slot5(entity, world);
+    EntityAvatarBall_Step(entity, world);
 }
 
 // 0x8242E380
-void EntityAvatarTerroriumMudMonster_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumMudMonster_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TerroriumMudMonster& own = entity->terroriumMudMonster;
+    EntityAvatarTerroriumMudMonsterState& own = entity->terroriumMudMonster;
     const int32_t inWater = entity->isPartlySubmerged || entity->isProbeInWater;
     if (inWater != own.isInWater)
     {
         own.isInWater = inWater;
-        Common_util_8229AFD0(entity, inWater ? &own.waterAnimation : &own.landAnimation, nullptr);
+        avatar_PlayLoopedAnim(entity, inWater ? &own.waterAnimation : &own.landAnimation, nullptr);
     }
-    EntityAvatarBall_Slot6(entity, world);
+    EntityAvatarBall_StepAfterPhysics(entity, world);
 }
 
 // 0x8242E410
 void EntityAvatarTerroriumMudMonster_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumMudMonster& own = entity->terroriumMudMonster;
+    EntityAvatarTerroriumMudMonsterState& own = entity->terroriumMudMonster;
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgSceneBegin)
     {
         own.isInWater = 0;
-        Common_util_8229AFD0(entity, &own.landAnimation, nullptr);
+        avatar_PlayLoopedAnim(entity, &own.landAnimation, nullptr);
     }
     else if (type == kObjMsgObjectGetInteractState)
     {
@@ -704,7 +704,7 @@ const ObjectClass* EntityAvatarTerroriumRotator_GetClass()
         table.init = EntityAvatarTerroriumRotator_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTerroriumRotator_HandleMessage;
-        table.stepAfterPhysics = EntityAvatarTerroriumRotator_Slot6;
+        table.stepAfterPhysics = EntityAvatarTerroriumRotator_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -727,26 +727,26 @@ int32_t EntityAvatarTerroriumRotator_Init(Object* object, const ObjCreateParams*
 }
 
 // 0x8242E558
-void EntityAvatarTerroriumRotator_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTerroriumRotator_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    const Entity_758* const part = entity->terroriumRotator.turnedPart;
+    const MovingPart* const part = entity->terroriumRotator.turnedPart;
     if (part && part->body)
         hkpEntity_Activate(part->body);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8242E5B0
 void EntityAvatarTerroriumRotator_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TerroriumRotator& own = entity->terroriumRotator;
+    EntityAvatarTerroriumRotatorState& own = entity->terroriumRotator;
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgSceneAvatarRemoved &&
         static_cast<const WorldMessageAvatarInserted*>(message)->object == entity && own.turnAction)
     {
         if (HavokAction_World(own.turnAction))
         {
-            Common_util_8238EAB0(&entity->world->physics, own.turnAction);
+            WorldPhysics_RemoveAction(&entity->world->physics, own.turnAction);
             hkpArrayAction_RemoveEntity(own.turnAction, avatar_FindPhysicsPartsByName(entity, kRotatorPart, nullptr)->body);
         }
         HavokReferencedObject_RemoveReference(own.turnAction);

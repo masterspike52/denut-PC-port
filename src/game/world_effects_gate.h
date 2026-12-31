@@ -10,14 +10,14 @@ struct Entity;
 struct TextureAsset;
 
 // The world object vtable 0x82113B98 starts, 0x90C0 bytes on the Xbox: small coloured squares that rise from a point
-// for two seconds, then sink back. Group8230F020_82420F50 makes it.
+// for two seconds, then sink back. EntityAvatarShowDownTownJigOVend_StartSquares makes it.
 class FallingSquaresEffect final : public LinkedWorldObject
 {
 public:
     FallingSquaresEffect(GameWorld* world, const Vec4& position, uint32_t colour); // 0x8230F020
-    int32_t vf1(float frameTime, int32_t index) override;                          // 0x8230F190
-    void vf3(const RenderFrameMessage* message) override;                          // 0x8230F548
-    void vf4(const RenderFrameMessage* message, int32_t slot) override;            // 0x8230F620
+    int32_t Update(float frameTime, int32_t index) override;                          // 0x8230F190
+    void BeginDraw(const RenderFrameMessage* message) override;                          // 0x8230F548
+    void Draw(const RenderFrameMessage* message, int32_t slot) override;            // 0x8230F620
 
     static constexpr int32_t kSquares = 256;
 
@@ -32,7 +32,7 @@ public:
         uint8_t unk24[0xC];
     };
 
-    // What vf1 last saw for a viewport slot, which vf4 draws with; 0x3010 bytes on the Xbox.
+    // What Update last saw for a viewport slot, which Draw draws with; 0x3010 bytes on the Xbox.
     struct Values
     {
         Square squares[kSquares]; // 0x0000
@@ -70,10 +70,10 @@ public:
                   const AssetId* picture, const AssetId* middle, const AssetId* trail0, const AssetId* trail1,
                   int32_t rectangle, const Vec4& position, const Vec4& axis); // 0x8230FA90
     ~AirGateEffect() override; // 0x8230FDC0, the deleting form of 0x8230FE18
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x8230FEB8
-    void vf3(const RenderFrameMessage* message) override;               // 0x82310030
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x823100F8
-    void vf6(void* message) override;                                   // 0x823117F0
+    int32_t Update(float frameTime, int32_t index) override;               // 0x8230FEB8
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82310030
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x823100F8
+    void HandleMessage(void* message) override;                                   // 0x823117F0
 
     static constexpr int32_t kMaxTrails = 16;
 
@@ -85,7 +85,7 @@ public:
         uint8_t unk21[0xF];
     };
 
-    // What vf1 last saw for a frame's slot, which vf4 draws with; 0x660 bytes on the Xbox. The pairs are per
+    // What Update last saw for a frame's slot, which Draw draws with; 0x660 bytes on the Xbox. The pairs are per
     // viewport, RenderFrameMessage's.
     struct Values
     {

@@ -142,7 +142,7 @@ bool CastSphere(const uint8_t* entry, const Matrix44* matrix, const Matrix44* in
                 const Vec4* from, Vec4* to, float margin, Vec4* point, Vec4* centre, float* reach)
 {
     const Vec4 start = TransformPoint(*from, *inverse);
-    *reach = actor_util_822DD3A8(entry, nullptr, bones, centre);
+    *reach = ModelSphere_GetCentreAndRadius(entry, nullptr, bones, centre);
     if (*reach == 0.0f)
         return false;
     const Vec4 delta = Sub(TransformPoint(*to, *inverse), start);
@@ -191,7 +191,7 @@ bool Math_IntersectRaySphere(const Vec4* point, const Vec4* delta, const Vec4* c
 }
 
 // 0x8236F3F0
-void Group822DD480_8236F3F0(CastHit* hit, const Matrix44* matrix)
+void CastHit_TransformShape(CastHit* hit, const Matrix44* matrix)
 {
     if (hit->shapeKind == 0)
     {
@@ -206,7 +206,7 @@ void Group822DD480_8236F3F0(CastHit* hit, const Matrix44* matrix)
 }
 
 // 0x822DD480. The entry's word at 4, half at 2 and byte at 10 are kept with it.
-void Group822DD480(CastHit* hit, const uint8_t* entry, const Matrix44* matrix, const Vec4* point,
+void ModelSphere_FillHit(CastHit* hit, const uint8_t* entry, const Matrix44* matrix, const Vec4* point,
                    const Vec4* centre, float radius)
 {
     hit->position = TransformPoint(*point, *matrix);
@@ -216,15 +216,15 @@ void Group822DD480(CastHit* hit, const uint8_t* entry, const Matrix44* matrix, c
     hit->unk38 = 1;
     hit->shapePoints[0] = *centre;
     hit->shapePoints[1].x = radius;
-    Group822DD480_8236F3F0(hit, matrix);
+    CastHit_TransformShape(hit, matrix);
     hit->surface = entry[10];
     hit->surfaceFlags = static_cast<uint32_t>(ReadS32(entry + 4));
-    hit->unk20 = static_cast<uint16_t>(ReadS16(entry + 2));
+    hit->bone = static_cast<uint16_t>(ReadS16(entry + 2));
     hit->isHit = 1;
 }
 
 // 0x822DCA38
-int32_t DataRef_82107880(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphere_CastRay(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
                          const EntityBones* bones, const Vec4* from, Vec4* to, CastHit* hit)
 {
     Vec4 point, centre;
@@ -232,12 +232,12 @@ int32_t DataRef_82107880(const uint8_t* entry, const Matrix44* matrix, const Mat
     if (!CastSphere(entry, matrix, inverse, bones, from, to, 0.0f, &point, &centre, &reach))
         return 0;
     if (hit)
-        Group822DD480(hit, entry, matrix, &point, &centre, reach);
+        ModelSphere_FillHit(hit, entry, matrix, &point, &centre, reach);
     return 1;
 }
 
 // 0x822DCC28
-int32_t DataRef_82107884(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphere_CastRayAll(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
                          const EntityBones* bones, const Vec4* from, Vec4* to, Array** hits)
 {
     Vec4 point, centre;
@@ -247,14 +247,14 @@ int32_t DataRef_82107884(const uint8_t* entry, const Matrix44* matrix, const Mat
     if (hits)
     {
         CastHit* const hit = PushHit(hits);
-        Group822DD480(hit, entry, matrix, &point, &centre, reach);
+        ModelSphere_FillHit(hit, entry, matrix, &point, &centre, reach);
         OffsetHit(hit, to);
     }
     return 1;
 }
 
 // 0x822DCE60
-int32_t DataRef_82107888(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphere_CastSphere(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
                          const EntityBones* bones, const Vec4* from, Vec4* to, float radius,
                          CastHit* hit)
 {
@@ -266,13 +266,13 @@ int32_t DataRef_82107888(const uint8_t* entry, const Matrix44* matrix, const Mat
     if (hit)
     {
         point = OntoSphere(point, centre, reach, margin);
-        Group822DD480(hit, entry, matrix, &point, &centre, reach);
+        ModelSphere_FillHit(hit, entry, matrix, &point, &centre, reach);
     }
     return 1;
 }
 
 // 0x822DD0D8
-int32_t DataRef_8210788C(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphere_CastSphereAll(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
                          const EntityBones* bones, const Vec4* from, Vec4* to, float radius, Array** hits)
 {
     const float margin = ColumnScale(*inverse) * radius;
@@ -284,39 +284,39 @@ int32_t DataRef_8210788C(const uint8_t* entry, const Matrix44* matrix, const Mat
     {
         CastHit* const hit = PushHit(hits);
         point = OntoSphere(point, centre, reach, margin);
-        Group822DD480(hit, entry, matrix, &point, &centre, reach);
+        ModelSphere_FillHit(hit, entry, matrix, &point, &centre, reach);
         OffsetHit(hit, to);
     }
     return 1;
 }
 
 // 0x822DD5D0. The hit keeps the point asked about, not one on the sphere.
-int32_t DataRef_82107890(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphere_OverlapSphere(const uint8_t* entry, const Matrix44* matrix, const Matrix44* inverse,
                          const EntityBones* bones, const Vec4* point, float radius, Array** hits)
 {
     const Vec4 local = TransformPoint(*point, *inverse);
     const float margin = ColumnScale(*inverse) * radius;
     Vec4 centre;
-    const float reach = actor_util_822DD3A8(entry, nullptr, bones, &centre);
+    const float reach = ModelSphere_GetCentreAndRadius(entry, nullptr, bones, &centre);
     if (reach == 0.0f)
         return 0;
     const Vec4 offset = Sub(local, centre);
     if (Dot3(offset, offset) > (margin + reach) * (margin + reach))
         return 0;
     if (hits)
-        Group822DD480(PushHit(hits), entry, matrix, &local, &centre, reach);
+        ModelSphere_FillHit(PushHit(hits), entry, matrix, &local, &centre, reach);
     return 1;
 }
 
 // 0x822DC410
-int32_t avatar_Slot7_helper(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphereList_CastRay(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
                             const EntityBones* bones, const Vec4* from, Vec4* to, uint32_t mask,
                             const uint8_t* masks, CastHit* hit)
 {
     if (CastTooShort(from, to))
         return 0;
     const int32_t any = RunSpheres(list, mask, masks, [&](const uint8_t* entry) {
-        return DataRef_82107880(entry, matrix, inverse, bones, from, to, hit);
+        return ModelSphere_CastRay(entry, matrix, inverse, bones, from, to, hit);
     });
     if (any && hit)
         OffsetHit(hit, to);
@@ -324,26 +324,26 @@ int32_t avatar_Slot7_helper(const uint8_t* list, const Matrix44* matrix, const M
 }
 
 // 0x822DC570
-int32_t avatar_Slot8_helper(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphereList_CastRayAll(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
                             const EntityBones* bones, const Vec4* from, Vec4* to, uint32_t mask,
                             const uint8_t* masks, Array** hits)
 {
     if (CastTooShort(from, to))
         return 0;
     return RunSpheres(list, mask, masks, [&](const uint8_t* entry) {
-        return DataRef_82107884(entry, matrix, inverse, bones, from, to, hits);
+        return ModelSphere_CastRayAll(entry, matrix, inverse, bones, from, to, hits);
     });
 }
 
 // 0x822DC698
-int32_t avatar_Slot9_helper(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphereList_CastSphere(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
                             const EntityBones* bones, const Vec4* from, Vec4* to, float radius, uint32_t mask,
                             const uint8_t* masks, CastHit* hit)
 {
     if (CastTooShort(from, to))
         return 0;
     const int32_t any = RunSpheres(list, mask, masks, [&](const uint8_t* entry) {
-        return DataRef_82107888(entry, matrix, inverse, bones, from, to, radius, hit);
+        return ModelSphere_CastSphere(entry, matrix, inverse, bones, from, to, radius, hit);
     });
     if (any && hit)
         OffsetHit(hit, to);
@@ -351,35 +351,35 @@ int32_t avatar_Slot9_helper(const uint8_t* list, const Matrix44* matrix, const M
 }
 
 // 0x822DC810
-int32_t avatar_Slot10_helper(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphereList_CastSphereAll(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
                              const EntityBones* bones, const Vec4* from, Vec4* to, float radius, uint32_t mask,
                              const uint8_t* masks, Array** hits)
 {
     if (CastTooShort(from, to))
         return 0;
     return RunSpheres(list, mask, masks, [&](const uint8_t* entry) {
-        return DataRef_8210788C(entry, matrix, inverse, bones, from, to, radius, hits);
+        return ModelSphere_CastSphereAll(entry, matrix, inverse, bones, from, to, radius, hits);
     });
 }
 
 // 0x822DC948
-int32_t avatar_Slot11_helper(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
+int32_t ModelSphereList_OverlapSphere(const uint8_t* list, const Matrix44* matrix, const Matrix44* inverse,
                              const EntityBones* bones, const Vec4* point, float radius, uint32_t mask,
                              const uint8_t* masks, Array** hits)
 {
     return RunSpheres(list, mask, masks, [&](const uint8_t* entry) {
-        return DataRef_82107890(entry, matrix, inverse, bones, point, radius, hits);
+        return ModelSphere_OverlapSphere(entry, matrix, inverse, bones, point, radius, hits);
     });
 }
 
 // 0x822AFE28
-bool avatar_shared_822AFE28(const Entity* entity, const Vec4* from, const Vec4* to)
+bool avatar_IsOutOfRayReach(const Entity* entity, const Vec4* from, const Vec4* to)
 {
-    return avatar_shared_822AFED0(entity, from, to, 0.0f);
+    return avatar_IsOutOfSphereCastReach(entity, from, to, 0.0f);
 }
 
 // 0x822AFED0
-bool avatar_shared_822AFED0(const Entity* entity, const Vec4* from, const Vec4* to, float radius)
+bool avatar_IsOutOfSphereCastReach(const Entity* entity, const Vec4* from, const Vec4* to, float radius)
 {
     const Vec4 middle = Add(Scale(Sub(*to, *from), 0.5f), *from);
     const Vec4 half = Sub(*from, middle);
@@ -390,52 +390,52 @@ bool avatar_shared_822AFED0(const Entity* entity, const Vec4* from, const Vec4* 
 }
 
 // 0x822B0150
-int32_t avatar_Slot7(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, CastHit* hit)
+int32_t avatar_CastRay(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, CastHit* hit)
 {
     const uint8_t* const list = SphereList(entity);
     const uint32_t allowed = static_cast<uint32_t>(entity->queryMask) & mask;
-    if (!list || !allowed || avatar_shared_822AFE28(entity, from, to))
+    if (!list || !allowed || avatar_IsOutOfRayReach(entity, from, to))
         return 0;
-    return avatar_Slot7_helper(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, allowed,
+    return ModelSphereList_CastRay(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, allowed,
                                SphereMasks(entity), hit);
 }
 
 // 0x822B0230
-int32_t avatar_Slot8(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, Array** hits)
+int32_t avatar_CastRayAll(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, Array** hits)
 {
     const uint8_t* const list = SphereList(entity);
     const uint32_t allowed = static_cast<uint32_t>(entity->queryMask) & mask;
-    if (!list || !allowed || avatar_shared_822AFE28(entity, from, to))
+    if (!list || !allowed || avatar_IsOutOfRayReach(entity, from, to))
         return 0;
-    return avatar_Slot8_helper(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, allowed,
+    return ModelSphereList_CastRayAll(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, allowed,
                                SphereMasks(entity), hits);
 }
 
 // 0x822AFF80
-int32_t avatar_Slot9(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
+int32_t avatar_CastSphere(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
                      CastHit* hit)
 {
     const uint8_t* const list = SphereList(entity);
     const uint32_t allowed = static_cast<uint32_t>(entity->queryMask) & mask;
-    if (!list || !allowed || avatar_shared_822AFED0(entity, from, to, radius))
+    if (!list || !allowed || avatar_IsOutOfSphereCastReach(entity, from, to, radius))
         return 0;
-    return avatar_Slot9_helper(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, radius, allowed,
+    return ModelSphereList_CastSphere(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, radius, allowed,
                                SphereMasks(entity), hit);
 }
 
 // 0x822B0068
-int32_t avatar_Slot10(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask, Array** hits)
+int32_t avatar_CastSphereAll(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask, Array** hits)
 {
     const uint8_t* const list = SphereList(entity);
     const uint32_t allowed = static_cast<uint32_t>(entity->queryMask) & mask;
-    if (!list || !allowed || avatar_shared_822AFED0(entity, from, to, radius))
+    if (!list || !allowed || avatar_IsOutOfSphereCastReach(entity, from, to, radius))
         return 0;
-    return avatar_Slot10_helper(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, radius, allowed,
+    return ModelSphereList_CastSphereAll(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), from, to, radius, allowed,
                                 SphereMasks(entity), hits);
 }
 
 // 0x822B0310
-int32_t avatar_Slot11(Entity* entity, const Vec4* point, float radius, uint32_t mask, Array** hits)
+int32_t avatar_OverlapSphere(Entity* entity, const Vec4* point, float radius, uint32_t mask, Array** hits)
 {
     const uint8_t* const list = SphereList(entity);
     const uint32_t allowed = static_cast<uint32_t>(entity->queryMask) & mask;
@@ -445,24 +445,24 @@ int32_t avatar_Slot11(Entity* entity, const Vec4* point, float radius, uint32_t 
     const float reach = entity->sphereRadius * entity->scaleZ * entity->modelScale + radius;
     if (Dot3(offset, offset) > reach * reach)
         return 0;
-    return avatar_Slot11_helper(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), point, radius, allowed,
+    return ModelSphereList_OverlapSphere(list, &entity->transform, &entity->inverseTransform, BoneSlot(entity), point, radius, allowed,
                                 SphereMasks(entity), hits);
 }
 
 // 0x82211440
-const ModelAsset_10_54_148* avatar_util_82211440(const ModelAsset_10_54* graph, int32_t index)
+const ModelTextureBounds* RenderGraph_GetTextureBounds(const RenderGraph* graph, int32_t index)
 {
-    return reinterpret_cast<const ModelAsset_10_54_148*>(Caff_Pointer(graph->textureBounds)) + index;
+    return reinterpret_cast<const ModelTextureBounds*>(Caff_Pointer(graph->textureBounds)) + index;
 }
 
 // 0x82BC37F0
-float avatar_shared_helper_82BC37F0(float scale, float levels, float texelScale)
+float Texture_GetDistanceForMips(float scale, float levels, float texelScale)
 {
-    return Math_Sqrt(scale / (avatar_shared_helper_829FB280(4.0f, levels - 1.0f) * texelScale));
+    return Math_Sqrt(scale / (Math_PowEstimate(4.0f, levels - 1.0f) * texelScale));
 }
 
 // 0x829FB280
-float avatar_shared_helper_829FB280(float base, float exponent)
+float Math_PowEstimate(float base, float exponent)
 {
     constexpr float kLimit = 127.0f; // past the largest and the smallest power of 2 a float holds
     constexpr float kLog2Terms[9] = {-0.0088746967f, 0.050277509f, -0.13453425f, 0.23923166f, -0.34599602f,
@@ -505,20 +505,20 @@ float avatar_shared_helper_829FB280(float base, float exponent)
 }
 
 // 0x82227628
-WorldDrawEntry* Unreferenced_82227628(Entity* entity, void* const* localPlayers, WorldDrawList* list)
+WorldDrawEntry* avatar_AddToDrawList(Entity* entity, void* const* localPlayers, WorldDrawList* list)
 {
-    return entity->model ? Common_util_82219FD8(entity, localPlayers, list) : nullptr;
+    return entity->model ? Entity_AddToDrawList(entity, localPlayers, list) : nullptr;
 }
 
 // 0x82219FD8. The flags it's drawn with come from its drawFlags and which viewports it's shown, faded or looked from
 // in.
-WorldDrawEntry* Common_util_82219FD8(Entity* entity, void* const* localPlayers, WorldDrawList* list)
+WorldDrawEntry* Entity_AddToDrawList(Entity* entity, void* const* localPlayers, WorldDrawList* list)
 {
-    WorldDrawEntry* const entry = Common_util_8221A110(list);
+    WorldDrawEntry* const entry = WorldDrawList_AddEntry(list);
     entry->model = reinterpret_cast<ModelInstance*>(entity->model);
     *entry->frames = entity->transform;
-    EntityGenerateEffect_util(entity, &entry->center, &entry->radius);
-    const Vec4 tint = Common_util_82219CA0(entity);
+    Entity_GetDrawSphere(entity, &entry->center, &entry->radius);
+    const Vec4 tint = Entity_GetColour(entity);
     entry->color[0] = tint.x;
     entry->color[1] = tint.y;
     entry->color[2] = tint.z;

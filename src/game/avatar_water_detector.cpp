@@ -10,7 +10,7 @@ namespace
 {
 constexpr int32_t kCalloutWet = 263;
 
-Entity_AC0WaterDetector& Fields(Entity* entity)
+EntityAvatarWaterDetectorState& Fields(Entity* entity)
 {
     return entity->waterDetector;
 }
@@ -26,7 +26,7 @@ const ObjectClass* EntityAvatarWaterDetector_GetClass()
         table.init = EntityAvatarWaterDetector_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarWaterDetector_HandleMessage;
-        table.step = EntityAvatarWaterDetector_Slot5;
+        table.step = EntityAvatarWaterDetector_Step;
         return table;
     }();
     return &objectClass;
@@ -42,7 +42,7 @@ void EntityAvatarWaterDetector_GetSize(ObjectSizes* sizes)
 // 0x8242F9D8
 int32_t EntityAvatarWaterDetector_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0WaterDetector& own = Fields(AsEntity(object));
+    EntityAvatarWaterDetectorState& own = Fields(AsEntity(object));
     const auto& detector = *static_cast<const EntityAvatarWaterDetectorParams*>(params);
     own.unk00 = 0.01f;
     own.hasBeenInWater = 0;
@@ -54,15 +54,15 @@ int32_t EntityAvatarWaterDetector_Init(Object* object, const ObjCreateParams* pa
 }
 
 // 0x8242FA18
-void EntityAvatarWaterDetector_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWaterDetector_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WaterDetector& own = Fields(entity);
+    EntityAvatarWaterDetectorState& own = Fields(entity);
     LevelWater* const water = world->water;
     Vec4 point = entity->position;
     point.y -= Size(entity);
     float height = 0.0f;
     if (water)
-        Common_util_8221D328(water, &point.x, &height, nullptr, 0);
+        LevelWater_GetHeight(water, &point.x, &height, nullptr, 0);
     if (entity->isProbeInWater && !own.hasBeenInWater)
     {
         own.hasBeenInWater = 1;
@@ -78,11 +78,11 @@ void EntityAvatarWaterDetector_Slot5(Entity* entity, GameWorld* world)
                 body->currentDuration = own.currentTime;
                 body->currentTime = 0.0f;
             }
-            Common_util_82223698(entity, kCalloutWet, nullptr);
+            Entity_RunCallouts(entity, kCalloutWet, nullptr);
             own.hasSetCurrent = 1;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242FB30

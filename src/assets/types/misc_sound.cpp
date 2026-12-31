@@ -10,17 +10,17 @@ constexpr uint32_t kSoundName = 0x40;
 // What LoadSoundTable of game/sound_effects.h reads: a cue and the index it goes to.
 void VisitIndexedCue(Codec& c, uint32_t at)
 {
-    c.I32("unk00", at);
-    c.U32("unk04", at + 4);
+    c.I32("index", at);
+    c.U32("cue", at + 4);
 }
 
 // What FillTable of game/mp_level_game.cpp reads for a ChallengeCue.
 void VisitChallengeSound(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at);
+    c.U32("index", at);
     c.U32("unk04", at + 4);
     c.U32("unk08", at + 8);
-    c.U32("unk0C", at + 0xC);
+    c.U32("cue", at + 0xC);
 }
 
 // The table VehicleEditorParams names, by index.
@@ -38,7 +38,7 @@ void VisitPhysicsSound(Codec& c, uint32_t at)
     c.U32("impactCue", at + 0x40);
     c.U32("scrapeCue", at + 0x44);
     c.U32("rollCue", at + 0x48);
-    c.U32("unk4C", at + 0x4C);
+    c.U32("usesVehicleSounds", at + 0x4C);
     c.I32("soundsFlaggedContacts", at + 0x50);
     c.U32("surfaceType", at + 0x54);
     c.I32("hasSurfaceSharpness", at + 0x58);
@@ -48,15 +48,15 @@ void VisitPhysicsSound(Codec& c, uint32_t at)
     c.F32s("boxMin", at + 0x68, 3);
     c.F32s("boxMax", at + 0x74, 3);
     c.Text("boxSoundName", at + 0x80, kSoundName);
-    c.U32("unkC0", at + 0xC0);
+    c.U32("surfaceFlags", at + 0xC0);
 }
 
 // A row of "interactphysics_sfx" as game/avatar_physics.cpp looks one up by name.
 void VisitInteractSound(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, kSoundName);
-    c.U32("unk40", at + 0x40);
-    c.U32("unk44", at + 0x44);
+    c.Text("name", at, kSoundName);
+    c.U32("swingCue", at + 0x40);
+    c.U32("hitCue", at + 0x44);
 }
 
 // SurfaceSound

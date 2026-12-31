@@ -37,12 +37,12 @@ constexpr int32_t kNoPage = 5;
 constexpr uint32_t kButtonA = 0x1000;
 constexpr uint32_t kButtonBack = 0x20;
 
-ChallengesSlot& Slot(Challenges* garage, Profile* player)
+GaragePlayerSlot& Slot(PitStopGarage* garage, Profile* player)
 {
     return garage->slots[Player_SlotFromController(player)];
 }
 
-const PadSample& Pad(const ChallengesSlot& slot)
+const PadSample& Pad(const GaragePlayerSlot& slot)
 {
     const PadState& pad = slot.pad->state;
     return pad.samples[pad.latestIndex];
@@ -58,11 +58,11 @@ GaragePartsDisplay* PartsDisplay(Profile* player)
     return static_cast<GaragePartsDisplay*>(IngameView_GetGarageScene(g_app->layoutStack, player));
 }
 
-void Queue(GameWorld* world, const AssetId* dialog, const ChallengesSlot& slot, Profile* player, int32_t unk3,
-           int32_t unk8)
+void Queue(GameWorld* world, const AssetId* dialog, const GaragePlayerSlot& slot, Profile* player, int32_t popsWhenClosed,
+           int32_t showsContinue)
 {
-    Common_util_823F0890(world->level->dialogQueue, dialog, reinterpret_cast<SceneListObject*>(slot.entity), player,
-                         "", unk3, nullptr, 0, nullptr, 0, 0, unk8, 0);
+    Dialog_QueueAsset(world->level->dialogQueue, dialog, reinterpret_cast<SceneListObject*>(slot.entity), player,
+                         "", popsWhenClosed, nullptr, 0, nullptr, 0, 0, showsContinue, 0);
 }
 
 bool ReturnOne(void*, Profile*) // 0x826B9BD0's part as a message box's callback
@@ -71,9 +71,9 @@ bool ReturnOne(void*, Profile*) // 0x826B9BD0's part as a message box's callback
 }
 
 // Step 1: puts the garage in the mode the step names.
-void EnterStepMode(Challenges* garage, Profile* player)
+void EnterStepMode(PitStopGarage* garage, Profile* player)
 {
-    const ChallengesSlot& slot = Slot(garage, player);
+    const GaragePlayerSlot& slot = Slot(garage, player);
     int32_t mode = 5;
     switch (slot.tutorialStep[2])
     {
@@ -82,23 +82,23 @@ void EnterStepMode(Challenges* garage, Profile* player)
     case 3: mode = kExitMode; break;
     }
     if (slot.mode != mode)
-        EntityAvatarPitStop_SetGarageMode(garage, player, mode, 0);
+        Garage_SetMode(garage, player, mode, 0);
 }
 
 // Step 6: clears the bench and all that lies around it.
-void ClearBench(Challenges* garage, Profile* player)
+void ClearBench(PitStopGarage* garage, Profile* player)
 {
-    Class8215BD30_util_824EAE58(garage, player, 1);
-    Class8215BD30_util_824EAE58(garage, player, 0);
-    Class8215BD30_util_824EAF38(garage, player);
-    Class8215BD30_util_824EB088(garage, player);
+    Garage_TakeBackVehicle(garage, player, 1);
+    Garage_TakeBackVehicle(garage, player, 0);
+    Garage_TakeBackOtherVehicles(garage, player);
+    Garage_PutEmptyVehicleOnBench(garage, player);
 }
 } // namespace
 
 // 0x824F0C00
-bool UsesStr_enter_parts_helper_824F0C00(Challenges* garage, Profile* player, const uint32_t* cell, int32_t turn)
+bool Garage_IsTutorialPlace(PitStopGarage* garage, Profile* player, const uint32_t* cell, int32_t turn)
 {
-    const ChallengesSlot& slot = Slot(garage, player);
+    const GaragePlayerSlot& slot = Slot(garage, player);
     if (!slot.tutorialStep || *slot.tutorialStep != kPlaceStep)
         return false;
     const bool turnFits = !slot.tutorialChecksTurn || turn == slot.tutorialTurn || (slot.tutorialAllowsOtherTurn && turn == slot.tutorialOtherTurn);
@@ -106,9 +106,9 @@ bool UsesStr_enter_parts_helper_824F0C00(Challenges* garage, Profile* player, co
 }
 
 // 0x824F0CF0
-bool UsesStr_enter_parts_helper_824F0CF0(Challenges* garage, Profile* player)
+bool Garage_QueueTutorialPlaceDialog(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (!slot.tutorialPlaceDialog)
         return false;
     Queue(garage->world, &slot.tutorialPlaceDialog, slot, player, 1, 0);
@@ -117,13 +117,13 @@ bool UsesStr_enter_parts_helper_824F0CF0(Challenges* garage, Profile* player)
 }
 
 // 0x824F0DA0. Runs the player's steps until one isn't done yet; Back asks whether to quit.
-void EntityAvatarPitStop_UpdateGarageTutorial(Challenges* garage, Profile* player, GameWorld* world)
+void Garage_UpdateTutorial(PitStopGarage* garage, Profile* player, GameWorld* world)
 {
     constexpr uint32_t kTutorialDoneFlag = 1401;
     constexpr uint32_t kFirstTutorial = 3;
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (garage->visitDialogId == -1 && !scene_control::HasFlag(player, kTutorialDoneFlag) && !slot.tutorialAsset && !g_isOnline)
-        EntityAvatarPitStop_StartGarageTutorial(garage, player, kFirstTutorial, 0);
+        Garage_StartTutorial(garage, player, kFirstTutorial, 0);
     if (!slot.tutorialAsset)
         return;
     if (slot.pad && (Pad(slot).pressed & kButtonBack))
@@ -131,7 +131,7 @@ void EntityAvatarPitStop_UpdateGarageTutorial(Challenges* garage, Profile* playe
         char16_t text[2048] = {};
         LocTextReader_Get(&garage->locText, slot.tutorialRunsFromMode ? "tutorial_quit" : "tutorial_quitintro", text, 2048, 1);
         IngameView_ShowMsgBoxTwoButtons(player, text, "confirm",
-                                        GarageCallback<EntityAvatarPitStop_OnTutorialQuitConfirm>, garage, "cancel",
+                                        GarageCallback<Garage_OnTutorialQuitConfirm>, garage, "cancel",
                                         ReturnOne, garage);
         return;
     }
@@ -141,14 +141,14 @@ void EntityAvatarPitStop_UpdateGarageTutorial(Challenges* garage, Profile* playe
     {
         switch (*slot.tutorialStep)
         {
-        case 0: done = UsesStr_tutorial_quit_helper(garage, player); break;
+        case 0: done = Garage_StepTutorialPickBlock(garage, player); break;
         case 1:
             EnterStepMode(garage, player);
             done = true;
             break;
-        case 2: done = UsesStr_tutorial_quit_helper_824F1740(garage, player); break;
-        case 3: done = UsesStr_tutorial_quit_helper_824F12D8(garage, player, world); break;
-        case kPlaceStep: done = UsesStr_tutorial_quit_helper_824F1520(garage, player); break;
+        case 2: done = Garage_StepTutorialMenuPage(garage, player); break;
+        case 3: done = Garage_StepTutorialDialog(garage, player, world); break;
+        case kPlaceStep: done = Garage_StepTutorialPlaceBlock(garage, player); break;
         case 5:
             slot.tutorialEditorBits = slot.tutorialStep[2];
             done = true;
@@ -157,7 +157,7 @@ void EntityAvatarPitStop_UpdateGarageTutorial(Challenges* garage, Profile* playe
             ClearBench(garage, player);
             done = true;
             break;
-        case 7: done = UsesStr_tutorial_quit_helper_824F1410(garage, player, world); break;
+        case 7: done = Garage_StepTutorialMovie(garage, player, world); break;
         default: break;
         }
         slot.tutorialStepStarts = 0;
@@ -169,15 +169,15 @@ void EntityAvatarPitStop_UpdateGarageTutorial(Challenges* garage, Profile* playe
             break;
     }
     if (!slot.tutorialStep || *slot.tutorialStep == kEndStep)
-        EntityAvatarPitStop_EndGarageTutorial(garage, player, 0);
+        Garage_EndTutorial(garage, player, 0);
 }
 
 // 0x824F10C8. Opens the parts at the block the step names and waits until the player picks it.
-bool UsesStr_tutorial_quit_helper(Challenges* garage, Profile* player)
+bool Garage_StepTutorialPickBlock(PitStopGarage* garage, Profile* player)
 {
     constexpr int32_t kEntriesPage = 2;
     constexpr int32_t kShown = 2;
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     const int32_t* const step = slot.tutorialStep;
     const AssetId* const block = StepAsset(step, 2);
     if (slot.tutorialStepStarts)
@@ -190,16 +190,16 @@ bool UsesStr_tutorial_quit_helper(Challenges* garage, Profile* player)
             String_CopyTruncated(slot.tutorialSubGrouping, sizeof(slot.tutorialSubGrouping), asset->sub2Name);
             if (GaragePartsDisplay* const scene = PartsDisplay(player))
             {
-                if (scene->pageState == kShown)
+                if (scene->pageHideState == kShown)
                 {
-                    j_XuiElementSetUserFocus(GaragePartsDisplay_ListClasses_c_FromHandle(scene->classList)->object,
+                    XuiElement_FocusForUser(GaragePartsDisplay_ListClasses_c_FromHandle(scene->classList)->object,
                                              static_cast<uint8_t>(scene->userIndex));
                     scene->page = 0;
                     scene->sub1State = 0;
                     scene->sub2State = 0;
                     GaragePartsDisplay_c_SelectSavedClass(scene);
                 }
-                GaragePartsDisplay_util_825BC120(scene, kEntriesPage);
+                GaragePartsDisplay_c_UpdateEnabledItems(scene, kEntriesPage);
             }
             Asset_Release(asset);
         }
@@ -212,14 +212,14 @@ bool UsesStr_tutorial_quit_helper(Challenges* garage, Profile* player)
     slot.tutorialGrouping[0] = '\0';
     slot.tutorialSubGrouping[0] = '\0';
     if (GaragePartsDisplay* const scene = PartsDisplay(player))
-        GaragePartsDisplay_util_825BC120(scene, kEntriesPage);
+        GaragePartsDisplay_c_UpdateEnabledItems(scene, kEntriesPage);
     return true;
 }
 
 // 0x824F12D8
-bool UsesStr_tutorial_quit_helper_824F12D8(Challenges* garage, Profile* player, GameWorld* world)
+bool Garage_StepTutorialDialog(PitStopGarage* garage, Profile* player, GameWorld* world)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.tutorialStepStarts)
     {
         const int32_t* const step = slot.tutorialStep;
@@ -229,7 +229,7 @@ bool UsesStr_tutorial_quit_helper_824F12D8(Challenges* garage, Profile* player, 
         if (*StepAsset(step, 2))
             Queue(world, StepAsset(step, 2), slot, player, 1, 0);
         if (step[4])
-            EntityAvatarPitStop_SetGarageMode(garage, player, kExitMode, 0);
+            Garage_SetMode(garage, player, kExitMode, 0);
     }
     slot.tutorialStepTime -= scene_control::WorldStep(world);
     if (slot.tutorialStepTime >= 0.0f)
@@ -239,9 +239,9 @@ bool UsesStr_tutorial_quit_helper_824F12D8(Challenges* garage, Profile* player, 
 }
 
 // 0x824F1410
-bool UsesStr_tutorial_quit_helper_824F1410(Challenges* garage, Profile* player, GameWorld* world)
+bool Garage_StepTutorialMovie(PitStopGarage* garage, Profile* player, GameWorld* world)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.tutorialStepStarts)
     {
         const int32_t* const step = slot.tutorialStep;
@@ -251,7 +251,7 @@ bool UsesStr_tutorial_quit_helper_824F1410(Challenges* garage, Profile* player, 
         if (*StepAsset(step, 2))
         {
             World_PlayMovie(world, StepAsset(step, 2), 1, false);
-            WorldHook4_util_82393AF0(world, 0, 0);
+            World_StartMoviePlayback(world, 0, 0);
         }
         return false;
     }
@@ -263,9 +263,9 @@ bool UsesStr_tutorial_quit_helper_824F1410(Challenges* garage, Profile* player, 
 }
 
 // 0x824F1520. Shows the held vehicle where the step wants it, until tutorialBlockWasPlaced says it was placed.
-bool UsesStr_tutorial_quit_helper_824F1520(Challenges* garage, Profile* player)
+bool Garage_StepTutorialPlaceBlock(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.tutorialStepStarts)
     {
         const int32_t* const step = slot.tutorialStep;
@@ -288,11 +288,11 @@ bool UsesStr_tutorial_quit_helper_824F1520(Challenges* garage, Profile* player)
         {
             uint32_t cell = 0;
             VehicleBlockGrid_GetCentroidGridPos(&held->blockGrid, &cell);
-            vehicleBlock_util_82367368(&cell, &turn, &cell);
+            PackedGridPos_Rotate(&cell, &turn, &cell);
             cell = PackedGridPos_Sub(slot.tutorialTargetCell, cell);
             Vec4 position;
             Vec4 rotation;
-            entityMindPlayer_util_825E7C00(vehicle, held, &cell, &turn, &position, &rotation);
+            Vehicle_GetPlacementOnGrid(vehicle, held, &cell, &turn, &position, &rotation);
             SelectEffect* const effect = slot.tutorialEffect;
             effect->shownVehicle = held;
             effect->shownPosition = position;
@@ -312,16 +312,16 @@ bool UsesStr_tutorial_quit_helper_824F1520(Challenges* garage, Profile* player)
 }
 
 // 0x824F1740. Waits in the exit mode until the player leaves it from the step's page.
-bool UsesStr_tutorial_quit_helper_824F1740(Challenges* garage, Profile* player)
+bool Garage_StepTutorialMenuPage(PitStopGarage* garage, Profile* player)
 {
     constexpr int32_t kPages[] = {3, 1, 4, 0, 2};
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.tutorialStepStarts)
     {
         const auto page = static_cast<uint32_t>(slot.tutorialStep[2]);
         if (page < 5)
             slot.tutorialPage = kPages[page];
-        EntityAvatarPitStop_SetGarageMode(garage, player, kExitMode, 0);
+        Garage_SetMode(garage, player, kExitMode, 0);
     }
     if (slot.lastExitPage != static_cast<uint32_t>(slot.tutorialPage))
         return false;
@@ -330,8 +330,8 @@ bool UsesStr_tutorial_quit_helper_824F1740(Challenges* garage, Profile* player)
 }
 
 // 0x824F1810
-bool EntityAvatarPitStop_OnTutorialQuitConfirm(Challenges* garage, Profile* player)
+bool Garage_OnTutorialQuitConfirm(PitStopGarage* garage, Profile* player)
 {
-    EntityAvatarPitStop_EndGarageTutorial(garage, player, 1);
+    Garage_EndTutorial(garage, player, 1);
     return true;
 }

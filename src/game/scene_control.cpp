@@ -21,7 +21,7 @@ int32_t sceneControlObj_Init(Object* object, const ObjCreateParams* params)
     const auto* const own = static_cast<const SceneControlObjParams*>(params);
     auto* const world = reinterpret_cast<GameWorld*>(Caff_Pointer(own->worldAddress));
     AppendWorldLink(&world->arrivingSceneObjects, &self->sceneLink);
-    self->unk58 = own->blocksPause;
+    self->wantsPauseBlocked = own->blocksPause;
     self->unk5C = own->unk9C;
     self->unk60 = own->unkA0;
     const bool local = self->netObject ? NetObj_IsLocal(self->netObject) : self->isLocal != 0;
@@ -56,7 +56,7 @@ void sceneControlObj_HandleMessage(Object* object, void* message)
     case kObjMsgSceneControllerRemoved:
     {
         void* const removed = static_cast<const WorldMessageObject*>(message)->object;
-        SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfId, removed);
+        SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfOfWorld, removed);
         if (removed == self)
             self->world = nullptr;
         break;
@@ -77,7 +77,7 @@ void sceneControlObj_HandleMessage(Object* object, void* message)
             if (g_app)
                 g_app->activeWorld = world;
         }
-        SceneTable_ForEach(g_app->sceneTable, sceneControlObj_callback, self);
+        SceneTable_ForEach(g_app->sceneTable, Scene_OnWorldReturned, self);
         break;
     }
     case kObjMsgSceneControlSceneInsert:
@@ -88,8 +88,8 @@ void sceneControlObj_HandleMessage(Object* object, void* message)
     }
 }
 
-// 0x821B3EA8. Slot 5: adds up how long it has run.
-void Unreferenced_821B3EA8(Object* object, GameWorld*, float frameTime)
+// 0x821B3EA8. Adds up how long it has run.
+void sceneControlObj_Step(Object* object, GameWorld*, float frameTime)
 {
     static_cast<SceneControlObj*>(object)->age += frameTime;
 }
@@ -101,10 +101,10 @@ void sceneControlObj_InitClass(SceneControlObjClass* objectClass)
     objectClass->init = sceneControlObj_Init;
     objectClass->destroy = sceneControlObj_Destroy;
     objectClass->handleMessage = sceneControlObj_HandleMessage;
-    objectClass->step = Unreferenced_821B3EA8;
+    objectClass->step = sceneControlObj_Step;
     objectClass->lateStep = ObjectClass_DoNothing;
     objectClass->renderFrame = ObjectClass_DoNothing;
-    objectClass->unk20 = ObjectClass_DoNothing;
+    objectClass->renderOncePerFrame = ObjectClass_DoNothing;
     objectClass->renderScenePass = ObjectClass_DoNothing;
 }
 

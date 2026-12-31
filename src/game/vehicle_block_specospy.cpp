@@ -72,7 +72,7 @@ void ReleaseSlot(VehicleBlockSpecospy* self)
 void SetSlider(const VehicleBlockSoundSlot* slot, const char* name, float value)
 {
     AudioEmitter_SetSliderValue(slot->emitter.emitter, name, value);
-    VehicleEngine_util(slot->emitter.emitter, name);
+    LevelScript_RecordCueSlider(slot->emitter.emitter, name);
 }
 
 // Whether the vehicle's own Spec-O-Spies or those of the ones attached are off already.
@@ -110,14 +110,14 @@ void vehicleBlockSpecospy_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockSpecospy_Init;
     table->destroy = vehicleBlockSpecospy_Destroy;
     table->handleMessage = vehicleBlockSpecospy_HandleMessage;
-    table->attachToVehicle = vehicleBlockSpecospy_Slot5;
-    table->detachFromVehicle = vehicleBlockSpecospy_Slot6;
-    table->update = vehicleBlockSpecospy_Slot7;
-    table->secondUpdate = vehicleBlockSpecospy_Slot8;
-    table->onSplit = vehicleBlockSpecospy_Slot14;
-    table->fire = vehicleBlockSpecospy_Slot18;
-    table->stopFire = vehicleBlockSpecospy_Slot19;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->attachToVehicle = vehicleBlockSpecospy_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockSpecospy_DetachFromVehicle;
+    table->update = vehicleBlockSpecospy_Update;
+    table->secondUpdate = vehicleBlockSpecospy_SecondUpdate;
+    table->onDriverLeft = vehicleBlockSpecospy_OnDriverLeft;
+    table->fire = vehicleBlockSpecospy_Fire;
+    table->stopFire = vehicleBlockSpecospy_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x8261DAC0
@@ -139,11 +139,11 @@ int32_t vehicleBlockSpecospy_Init(Object* object, const ObjCreateParams* created
     self->cue = params->cue;
     self->soundSlot = -1;
     self->flags |= kFlag;
-    Common_util_8260FDC8(self, kThereValue, 0);
-    Common_util_8260FDC8(self, kHeldValue, 1);
+    vehicleBlock_SetModelValue(self, kThereValue, 0);
+    vehicleBlock_SetModelValue(self, kHeldValue, 1);
 
     HavokReferencedObject* const shape = AllocHavokObject(kSphereSize, kShapeMemoryClass);
-    hkpSphereShape_ctor_8292ACF0(reinterpret_cast<HavokSphereShape*>(shape), kRadius);
+    hkpSphereShape_ctor(reinterpret_cast<HavokSphereShape*>(shape), kRadius);
     const Matrix44 transform{
         {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}}};
     self->phantom =
@@ -173,32 +173,32 @@ void vehicleBlockSpecospy_HandleMessage(Object* object, void* message)
     }
     else if (type == kVehicleMsgRewindStarting && self->state == kFlying)
     {
-        vehicleBlockSpecospy_shared(self, self->vehicle);
+        vehicleBlockSpecospy_EndFlight(self, self->vehicle);
     }
     vehicleBlock_HandleMessage(object, message);
 }
 
 // 0x8261DC98
-int32_t vehicleBlockSpecospy_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockSpecospy_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                    uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 3;
-    if (!vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     ++vehicle->specospyCount[0];
     return 1;
 }
 
 // 0x8261DCE0
-void vehicleBlockSpecospy_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpecospy_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     ReleaseSlot(Specospy(block));
     --vehicle->specospyCount[0];
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8261DD50
-void vehicleBlockSpecospy_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSpecospy_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Specospy(block);
     if (!self->flyer)
@@ -216,42 +216,42 @@ void vehicleBlockSpecospy_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
     if (self->state == kReady && stunned)
         SetState(self, kStunned);
     else if (self->state == kFlying)
-        vehicleBlockSpecospy_InitClass_callback_helper(self, vehicle);
+        vehicleBlockSpecospy_UpdateFlight(self, vehicle);
     else if (self->state == kStunned && !stunned)
         SetState(self, kReady);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8261DE58
-void vehicleBlockSpecospy_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSpecospy_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Specospy(block);
     const Matrix44 transform{{{1.0f, 0.0f, 0.0f, 0.0f},
                               {0.0f, 1.0f, 0.0f, 0.0f},
                               {0.0f, 0.0f, 1.0f, 0.0f},
                               TransformPoint(self->localTransform.r[3], vehicle->transform)}};
-    Common_util_829784F8(self->phantom, &transform);
-    Common_util_8260F5C8(self, vehicle, dt);
+    hkpShapePhantom_setTransform(self->phantom, &transform);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
     self->usesFoldedPhantom = 1;
 }
 
 // 0x8261E010
-void vehicleBlockSpecospy_Slot14(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockSpecospy_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     if (Specospy(block)->state == kFlying)
-        vehicleBlockSpecospy_shared(Specospy(block), vehicle);
-    vehicleBlock_Slot14(block, vehicle);
+        vehicleBlockSpecospy_EndFlight(Specospy(block), vehicle);
+    vehicleBlock_OnDriverLeft(block, vehicle);
 }
 
 // 0x8261E060
-void vehicleBlockSpecospy_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockSpecospy_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Specospy(block);
     if (g_isOnline || self->buttonIsHeld || vehicle->specospyNeedsRelease)
         return;
     if (self->state == kFlying)
     {
-        vehicleBlockSpecospy_shared(self, vehicle);
+        vehicleBlockSpecospy_EndFlight(self, vehicle);
     }
     else if (self->state == kReady && !vehicle->isSpecospyOut && !vehicle->isEjectorHeld && !self->shapesAreHeld)
     {
@@ -260,35 +260,35 @@ void vehicleBlockSpecospy_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
         Entity* const spy = self->flyer;
         spy->area = nullptr;
         spy->areaBox = nullptr;
-        Common_util_8238B2E8(&self->vehicle->world->enclosedAreas, spy);
+        EnclosedAreas_RemoveEntity(&self->vehicle->world->enclosedAreas, spy);
         EnclosedArea* const group = self->vehicle->area;
         if (group && spy->area != group)
-            vehicleBlockSpecospy_util(group, spy);
-        Common_util_8260FDC8(self, kThereValue, 1);
-        Common_util_8260FDC8(self, kHeldValue, 0);
+            EnclosedArea_AddEntity(group, spy);
+        vehicleBlock_SetModelValue(self, kThereValue, 1);
+        vehicleBlock_SetModelValue(self, kHeldValue, 0);
     }
     self->buttonIsHeld = 1;
 }
 
 // 0x8261E170
-void vehicleBlockSpecospy_Slot19(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockSpecospy_StopFire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     Specospy(block)->buttonIsHeld = 0;
     vehicle->specospyNeedsRelease = 0;
 }
 
 // 0x8261E180
-void vehicleBlockSpecospy_shared(VehicleBlockSpecospy* block, Entity* vehicle)
+void vehicleBlockSpecospy_EndFlight(VehicleBlockSpecospy* block, Entity* vehicle)
 {
     if (block->state != kFlying)
         return;
     vehicle->specospyNeedsRelease = 1;
     Entity* const spy = block->flyer;
-    Entity_AC0Specospy& own = spy->specospy;
+    EntityAvatarSpecospyState& own = spy->specospy;
     if (own.state)
     {
-        Common_util_823A5D18(spy);
-        Common_util_823A5D68(spy, true);
+        Entity_RemoveFromVisibleList(spy);
+        Entity_RemoveFromPhysicalList(spy, true);
         if (own.isCameraInUse)
         {
             CameraSystem_RemoveCamera(&own.camera);
@@ -301,23 +301,23 @@ void vehicleBlockSpecospy_shared(VehicleBlockSpecospy* block, Entity* vehicle)
     SetState(block, kReady);
     ReleaseSlot(block);
     vehicle->isSpecospyOut = 0;
-    Common_util_8260FDC8(block, kThereValue, 0);
-    Common_util_8260FDC8(block, kHeldValue, 1);
+    vehicleBlock_SetModelValue(block, kThereValue, 0);
+    vehicleBlock_SetModelValue(block, kHeldValue, 1);
 }
 
 // 0x8261E268. Sends its flyer off as it's switched on, then waits for that to come to an end.
-void vehicleBlockSpecospy_InitClass_callback_helper(VehicleBlockSpecospy* block, Entity* vehicle)
+void vehicleBlockSpecospy_UpdateFlight(VehicleBlockSpecospy* block, Entity* vehicle)
 {
     constexpr float kAbove = 0.2f;
     if (block->stateChanged)
     {
         const Vec4 rotation = vehicle->rotation;
         const Vec4 position = Add(block->transform.r[3], Quat_Rotate(rotation, Vec4{0.0f, kAbove, 0.0f, 0.0f}));
-        const Entity_18E8_08* const steering = AnyFlying(vehicle) ? nullptr : Common_util_82201350(vehicle, false);
+        const VehicleDriverPad* const steering = AnyFlying(vehicle) ? nullptr : Vehicle_GetDriverPad(vehicle, false);
         EntityAvatarSpecospy_Launch(block->flyer, vehicle, &position, &rotation, steering);
         block->stateChanged = 0;
         ++vehicle->disabledCount;
-        vehicleBlockSpecospy_InitClass_callback_helper_8261E468(block);
+        vehicleBlockSpecospy_StartSound(block);
     }
     if (block->flyer->specospy.state != kFlying)
     {
@@ -327,7 +327,7 @@ void vehicleBlockSpecospy_InitClass_callback_helper(VehicleBlockSpecospy* block,
 }
 
 // 0x8261E468
-void vehicleBlockSpecospy_InitClass_callback_helper_8261E468(VehicleBlockSpecospy* block)
+void vehicleBlockSpecospy_StartSound(VehicleBlockSpecospy* block)
 {
     ReleaseSlot(block);
     if (block->cue)
@@ -353,7 +353,7 @@ void vehicleBlockSpecospy_UpdateSoundSliders(VehicleBlockSpecospy* block, const 
     if (block->flyer)
     {
         float angles[3];
-        Common_util_82217FD0(block->flyer, angles);
+        Entity_GetWorldAngles(block->flyer, angles);
         const float bank = std::fabs(angles[2]);
         SetSlider(slot, "specospy_bankangle",
                   bank <= kQuarterTurn ? Math_Remap(bank, 0.0f, kFullBank, 0.0f, kMost)
@@ -361,5 +361,5 @@ void vehicleBlockSpecospy_UpdateSoundSliders(VehicleBlockSpecospy* block, const 
         SetSlider(slot, "specospy_pitchangle", Math_Remap(angles[0], -kQuarterTurn, kQuarterTurn, kMost, -kMost));
     }
     SetSlider(slot, "specospy_speed", Math_Remap(Length3(*velocity), 0.0f, kFastest, 0.0f, 100.0f));
-    Common_util_82204B98(&slot->emitter, position);
+    AudioEmitter_SetPosition(&slot->emitter, position);
 }

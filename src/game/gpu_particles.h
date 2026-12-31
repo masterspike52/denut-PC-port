@@ -40,8 +40,8 @@ public:
         int32_t userCount;          // 0x04, the instances using it
         uint32_t byteCount;         // 0x08, its vertices' bytes
         uint8_t drawsOverSceneCopy; // 0x0C, the emitter's was 1: drawn over the scene copy by 0x8223C178
-        uint8_t drawsInFirstPass;   // 0x0D, likewise: drawn in vf6
-        uint8_t drawsLate;          // 0x0E, likewise: drawn in vf8 rather than vf7
+        uint8_t drawsEarly;   // 0x0D, likewise: drawn in DrawEarly
+        uint8_t drawsLate;          // 0x0E, likewise: drawn in DrawLate rather than DrawMiddle
         BufferNode* next;           // 0x10, the next
     };
 
@@ -49,13 +49,13 @@ public:
     ~ParticleSystem() override; // 0x8231EF00, its deleting form 0x8231EEA8
     // Null past 5 MB of vertices (4 MB in multiplayer or while the script's isReplay and replayWasOnline are set), or
     // while the emitter's texture isn't loaded.
-    EffectInstance* vf1(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x82244490
-    bool vf2(Effect* effect) override;                        // 0x822390D8
-    void vf3(GameWorld* world, float time) override;  // 0x821F8770
-    void vf6(float time, uint32_t viewport) override; // 0x82257428
-    void vf7(float time, uint32_t viewport) override; // 0x821F9D10
-    void vf8(float time, uint32_t viewport) override; // 0x821CF788
-    void vf9(float time) override; // 0x822443E0, drops the unused buffers whose last particle has died
+    EffectInstance* CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x82244490
+    bool RemoveInstance(Effect* effect) override;                        // 0x822390D8
+    void Update(GameWorld* world, float time) override;  // 0x821F8770
+    void DrawEarly(float time, uint32_t viewport) override; // 0x82257428
+    void DrawMiddle(float time, uint32_t viewport) override; // 0x821F9D10
+    void DrawLate(float time, uint32_t viewport) override; // 0x821CF788
+    void ReleaseUnused(float time) override; // 0x822443E0, drops the unused buffers whose last particle has died
 
     D3DVertexShader* vertexShaders[31]; // 0x08, made on first use
     D3DPixelShader* pixelShaders[18];   // 0x84, likewise
@@ -108,7 +108,7 @@ struct GpuParticleBuffer
     int32_t isShareable;    // 0x50
     int32_t isSoftEdged;    // 0x54, picks the soft-edged shaders; the lit blend's second texture then goes to sampler 2
     float softEdgeDistance; // 0x58, pixel constant 193's z is its reciprocal
-    float fourFrameSetting; // 0x5C, vertex constant 197's w
+    float framesPerSecond; // 0x5C, vertex constant 197's w
     float unk60;            // 0x60, 1
     float unk64;            // 0x64, 2
     float unk68;            // 0x68, 1
@@ -123,13 +123,13 @@ struct GpuParticleBuffer
     int32_t blendMode;        // 0x8C, the blend states: 1, 2 or any other
     float blendFactorAlpha;   // 0x90, above 0 the blend factor's alpha
     uint32_t highlightColour; // 0x94, a colour, 0xRRGGBBAA
-    float unk98;              // 0x98, 1
+    float highlightPower;              // 0x98, 1
     float perturbationScale;  // 0x9C, pixel constant 4's x and y in the perturbing blends
     int32_t isFourFrame;      // 0xA0, picks the four-frame shaders
     int32_t ignoresLight;     // 0xA4
     int32_t isShadowed;       // 0xA8, picks the shadowed shaders
-    int32_t unkAC;            // 0xAC, bool constant 0
-    int32_t unkB0;            // 0xB0, bool constant 2
+    int32_t skipsAxisDrag;            // 0xAC, bool constant 0
+    int32_t turnsAlongVelocity;            // 0xB0, bool constant 2
     int32_t wobbles;          // 0xB4, picks the wobbling shaders for kind 2
     float wobbleFirstA;       // 0xB8, vertex constants 211 to 212
     float wobbleFirstB;       // 0xBC
@@ -140,8 +140,8 @@ struct GpuParticleBuffer
     float wobbleSecondC;      // 0xD0
     float wobbleSecondD;      // 0xD4
     float dragBase;           // 0xD8, the velocity drag's base, at most 0.999, as logs in vertex constant 208
-    int32_t unkDC;            // 0xDC, bool constant 1
-    float unkE0;              // 0xE0, vertex constant 210's x
+    int32_t flickers;            // 0xDC, bool constant 1
+    float flickersPerSecond;              // 0xE0, vertex constant 210's x
     int32_t hasRamp;          // 0xE4, bool constant 3; vertex constants 213 and 214 are set only with it
     int32_t rampsBeforeSplit; // 0xE8
     float rampSplit;          // 0xEC
@@ -171,12 +171,12 @@ GpuParticleBuffer* GpuParticleBuffer_Create(ParticleSystem* system, uint32_t kin
                                             int32_t isFourFrame, int32_t isShareable, uint32_t count, uint32_t undrawnCount,
                                             float pointSize, int32_t ignoresLight, int32_t isShadowed, float dragBase, float endAlpha,
                                             float fadeInEnd, float fadeOutStart, int32_t unkAC, int32_t unkDC, float unkE0,
-                                            float gravity, float softEdgeDistance, float fourFrameSetting, int32_t unkB0, int32_t wobbles,
+                                            float gravity, float softEdgeDistance, float framesPerSecond, int32_t unkB0, int32_t wobbles,
                                             float wobbleFirstA, float wobbleFirstB, float wobbleFirstC, float wobbleFirstD, float wobbleSecondA,
                                             float wobbleSecondB, float wobbleSecondC, float wobbleSecondD, int32_t hasRamp, int32_t rampsBeforeSplit,
                                             float rampSplit); // 0x8231FB38
 void GpuParticleBuffer_Destroy(GpuParticleBuffer* buffer); // 0x823202C0
-void World_OnActivated_helper_823210C8(GpuParticleBuffer* buffer); // 0x823210C8
+void GpuParticleBuffer_Restart(GpuParticleBuffer* buffer); // 0x823210C8
 // The second texture is kept unless one is given.
 void GpuParticleBuffer_SetTextures(GpuParticleBuffer* buffer, const AssetId* texture,
                                    const AssetId* texture2); // 0x823203C0
@@ -200,7 +200,7 @@ int32_t GpuParticleBuffer_EmitThetaColouredRing(GpuParticleBuffer* buffer, const
                                                 float alpha, uint32_t colour, const Vec4* axis, float axisSpeed,
                                                 float axisAcceleration, float time, float prev); // 0x82320CF8
 // Once a frame (drawnThisFrame), until the last particle dies; tiled splits the draws by the screen's tiles.
-void Common_util_821F9DC8(GpuParticleBuffer* buffer, float time, uint32_t viewport, bool tiled); // 0x821F9DC8
+void GpuParticleBuffer_Draw(GpuParticleBuffer* buffer, float time, uint32_t viewport, bool tiled); // 0x821F9DC8
 
 // An entry of a world's 0xBB8 list.
 struct WorldParticleBuffer
@@ -218,7 +218,7 @@ struct GpuParticleIndependent
     D3DTexture* texture;              // 0x08
     D3DTexture* secondTexture;        // 0x0C
     uint32_t alphaReference;          // 0x10, the alpha reference, 127
-    uint32_t unk14;                   // 0x14, 1
+    uint32_t writesDepth;                   // 0x14, 1
     uint32_t nextParticle;            // 0x18, the next to write
     uint32_t particleCount;           // 0x1C, how many
     uint8_t* vertices;                // 0x20, the vertices, four 56-byte ones each
@@ -234,7 +234,7 @@ void GpuParticleIndependent_Destroy(GpuParticleIndependent* particles); // 0x822
 int32_t GpuParticleIndependent_AddParticle(GpuParticleIndependent* particles, const Vec4* position,
                                            const Vec4* velocity, float spin, float width, float height,
                                            uint32_t colour, float time, float life); // 0x822F8E20
-void ExplosionEffectInstance_vf0_helper(GpuParticleIndependent* particles, float time, uint32_t viewport); // 0x822FA068
+void GpuParticleIndependent_Draw(GpuParticleIndependent* particles, float time, uint32_t viewport); // 0x822FA068
 
 // A kind 2 effect's asset: four emitters, each with a rate, a duration and a life, then the quads' textures.
 struct ExplosionEffectAsset
@@ -295,9 +295,9 @@ public:
     ExplosionEffectInstance(Effect* effect, const ExplosionEffectAsset* asset, float time,
                   ParticleSystem* system); // 0x8231C578
     ~ExplosionEffectInstance() override;   // 0x8231C958, its deleting form 0x8231C900
-    void vf0(float time, uint32_t viewport) override; // 0x8231D8D0
+    void Draw(float time, uint32_t viewport) override; // 0x8231D8D0
     // 5 restarts every clock.
-    int32_t vf1(int32_t param, uintptr_t value) override; // 0x8231D9A8
+    int32_t SetParameter(int32_t param, uintptr_t value) override; // 0x8231D9A8
     void Update(float time);                              // 0x8231C9E8
 
     const ExplosionEffectAsset* explosionAsset; // 0x08
@@ -324,11 +324,11 @@ public:
     using EffectRenderer::EffectRenderer;
     ~ExplosionEffectSystem() override; // 0x8231DA68, its deleting form 0x8231DA10
     // extra is the manager's ParticleSystem.
-    EffectInstance* vf1(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x8231DAE0
-    void vf3(GameWorld* world, float time) override; // 0x8231DB68
-    void vf6(float, uint32_t) override {}
-    void vf7(float, uint32_t) override {}
-    void vf8(float, uint32_t) override {}
+    EffectInstance* CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x8231DAE0
+    void Update(GameWorld* world, float time) override; // 0x8231DB68
+    void DrawEarly(float, uint32_t) override {}
+    void DrawMiddle(float, uint32_t) override {}
+    void DrawLate(float, uint32_t) override {}
 };
 
 // A kind 3 effect's asset: quads the GPU moves and spins, emitted in a cone or a disc about the effect's axis.
@@ -383,7 +383,7 @@ struct QuadParticleDef
     uint8_t unkC8[4];
     int32_t usesPfvShader; // 0xCC, picks the PFV vertex shader
     int32_t usesYfvShader; // 0xD0, picks the YFV one
-    int32_t unkD4;         // 0xD4, bool constant 0
+    int32_t isUnlit;         // 0xD4, bool constant 0
 };
 static_assert(sizeof(QuadParticleDef) == 0xD8);
 
@@ -420,7 +420,7 @@ struct GpuParticleAsset
     D3DVertexShader* vertexShader;    // 0x74
     D3DPixelShader* pixelShader;      // 0x78
     float lastDeathTime;              // 0x7C, when the last particle dies
-    int32_t unk80;                    // 0x80, bool constant 0
+    int32_t isUnlit;                    // 0x80, bool constant 0
     int32_t isShareable;              // 0x84, set when others may share it
 };
 
@@ -433,7 +433,7 @@ int32_t GpuParticleAsset_AddParticle(GpuParticleAsset* particles, const Vec4* po
                                      uint32_t colour); // 0x822F97D8
 // Whether an effect with the asset can draw into the particles.
 bool EffectHandlerKind3_CanShareAsset(const QuadParticleDef* asset, const GpuParticleAsset* particles); // 0x822F7108
-void QuadParticleSystem_vf7_helper(GpuParticleAsset* particles, float time, uint32_t viewport); // 0x8223E138
+void GpuParticleAsset_Draw(GpuParticleAsset* particles, float time, uint32_t viewport); // 0x8223E138
 
 // A kind 3 effect's instance: it emits into a GpuParticleAsset while the effect is placed and on. 208 bytes on the
 // Xbox.
@@ -445,7 +445,7 @@ public:
                   const uint8_t* colour, GameWorld* world); // 0x822F7218
     ~QuadParticleInstance() override;                       // 0x822F76B8, its deleting form 0x822F7660
     // 5 places it at once, 7 sets how long it emits, 12 its wind and 22 restarts its clock.
-    int32_t vf1(int32_t param, uintptr_t value) override; // 0x822F8618
+    int32_t SetParameter(int32_t param, uintptr_t value) override; // 0x822F8618
 
     GpuParticleAsset* particleAsset;    // 0x08
     const QuadParticleDef* particleDef; // 0x0C, its asset
@@ -475,9 +475,9 @@ public:
 };
 
 // Emits the particles due since the clock, spread along the effect's path, then keeps its sound with it.
-void QuadParticleSystem_vf3_helper(QuadParticleInstance* instance, float time); // 0x822F7798
+void QuadParticleInstance_Update(QuadParticleInstance* instance, float time); // 0x822F7798
 // Exports the screen's colour under the effect, then reads it back in the same viewport's next pass to tint by.
-void QuadParticleSystem_vf6_helper(QuadParticleInstance* instance, uint32_t viewport); // 0x822F81D8
+void QuadParticleInstance_SampleScreenColour(QuadParticleInstance* instance, uint32_t viewport); // 0x822F81D8
 
 // The effect manager's system 3 (0x38): kind 3 effects, sharing GpuParticleAssets where they can. 24 bytes on the
 // Xbox.
@@ -509,13 +509,13 @@ public:
     }
     ~QuadParticleSystem() override; // 0x822F6D68, its deleting form 0x822F6D10
     // Null while the particles in use take more than 512 KB.
-    EffectInstance* vf1(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x822F6E18
-    bool vf2(Effect* effect) override;                        // 0x822F6F80
-    void vf3(GameWorld* world, float time) override;  // 0x821B2B60
-    void vf6(float time, uint32_t viewport) override; // 0x82274B30
-    void vf7(float time, uint32_t viewport) override; // 0x821B5798
-    void vf8(float, uint32_t) override {}
-    void vf9(float time) override; // 0x822F7050, drops the unused particles whose last has died
+    EffectInstance* CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x822F6E18
+    bool RemoveInstance(Effect* effect) override;                        // 0x822F6F80
+    void Update(GameWorld* world, float time) override;  // 0x821B2B60
+    void DrawEarly(float time, uint32_t viewport) override; // 0x82274B30
+    void DrawMiddle(float time, uint32_t viewport) override; // 0x821B5798
+    void DrawLate(float, uint32_t) override {}
+    void ReleaseUnused(float time) override; // 0x822F7050, drops the unused particles whose last has died
 
     Node* firstInstance;   // 0x08
     AssetNode* firstAsset; // 0x0C
@@ -535,11 +535,11 @@ struct GpuParticleEmitterDef
     uint32_t undrawnCount; // 0x14
     int32_t isSoftEdged;   // 0x18
     uint8_t unk1C[4];
-    int32_t drawsOverSceneCopy; // 0x20, 1 to draw in no pass
-    int32_t drawsInFirstPass;   // 0x24, 1 to draw in vf6
-    int32_t drawsLate;          // 0x28, 1 to draw in vf8 rather than vf7
+    int32_t drawsOverSceneCopy; // 0x20, 1 to draw over the scene copy, by 0x8223C178
+    int32_t drawsEarly;   // 0x24, 1 to draw in DrawEarly
+    int32_t drawsLate;          // 0x28, 1 to draw in DrawLate rather than DrawMiddle
     int32_t isFourFrame;        // 0x2C
-    int32_t unk30;              // 0x30, the buffer's unkB0
+    int32_t turnsAlongVelocity;              // 0x30
     AssetId textureId;          // 0x34, the textures
     AssetId secondTextureId;    // 0x38
     float colour[3];            // 0x3C, the colour unless the effect gives one
@@ -550,10 +550,10 @@ struct GpuParticleEmitterDef
     int32_t blendMode;          // 0x58
     float blendFactorAlpha;     // 0x5C, before it's clamped
     uint32_t highlightColour;   // 0x60
-    float unk64;                // 0x64, the buffer's unk98
+    float highlightPower;                // 0x64
     float perturbationScale;    // 0x68
     float softEdgeDistance;     // 0x6C
-    float fourFrameSetting;     // 0x70
+    float framesPerSecond;     // 0x70
     float pointSize;            // 0x74, the point size
     float offsetMin[3];         // 0x78, the least offset a particle spawns at
     float offsetMax[3];         // 0x84, the most
@@ -565,8 +565,8 @@ struct GpuParticleEmitterDef
     float endAlphaMin;          // 0xA4, the buffer's endAlpha; with endAlphaMax another range scaled by strength
     float endAlphaMax;          // 0xA8
     float fadeOutStart;         // 0xAC
-    int32_t unkB0;              // 0xB0, the buffer's unkDC
-    float unkB4;                // 0xB4, the buffer's unkE0
+    int32_t flickers;              // 0xB0
+    float flickersPerSecond;                // 0xB4
     float startSizeMin;         // 0xB8, two ranges, both scaled by scale
     float startSizeMax;         // 0xBC
     float endSizeMin;           // 0xC0
@@ -599,7 +599,7 @@ struct GpuParticleEmitterDef
     float distanceRate;         // 0x144, the particles per point size moved
     int32_t emitsInBursts;      // 0x148, set to emit in bursts
     int32_t emitsInCone;        // 0x14C, set to emit in a cone rather than a disc
-    int32_t unk150;             // 0x150, the buffer's unkAC
+    int32_t skipsAxisDrag;             // 0x150
     float axisSpeedMin;         // 0x154, the range of speed along the axis
     float axisSpeedMax;         // 0x158
     float axisAccelerationMin;  // 0x15C, the range of acceleration along it
@@ -644,10 +644,10 @@ public:
                   const FollowedParticle* extra, float time, const uint8_t* colour,
                   GameWorld* world); // 0x82245260
     ~GpuParticleInstance() override; // 0x821DD4D0, its deleting form 0x82246738
-    void vf0(float time, uint32_t viewport) override; // 0x8231F828
+    void Draw(float time, uint32_t viewport) override; // 0x8231F828
     // 5 and 6 place it, 7 sets how long it emits, 8 its delay, 9 its speed, 12 its wind, 15 its offset box, 20 its
     // emitter's scale and 22 restarts its clock.
-    int32_t vf1(int32_t param, uintptr_t value) override; // 0x8224A6B0
+    int32_t SetParameter(int32_t param, uintptr_t value) override; // 0x8224A6B0
 
     GpuParticleBuffer* particleBuffer;       // 0x08
     const GpuParticleEmitterDef* emitterDef; // 0x0C, its emitter
@@ -694,15 +694,15 @@ public:
 };
 
 // Emits the particles due since the clock: kinds 0 to 2 queue them for the GPU when they can, the rest are written.
-void ParticleSystem_vf3_helper(GpuParticleInstance* instance, GameWorld* world, float time); // 0x821F5D48
+void GpuParticleInstance_Update(GpuParticleInstance* instance, GameWorld* world, float time); // 0x821F5D48
 // Queues count particles from start, stride apart, for the GPU to generate; 0 when stopped or full.
-int32_t ParticleSystem_vf3_helper_821F5A68(GpuParticleBuffer* buffer, const GpuParticleEmitterDef* def, float alpha,
+int32_t GpuParticleBuffer_QueueParticles(GpuParticleBuffer* buffer, const GpuParticleEmitterDef* def, float alpha,
                                            float time, float step, float count, const Vec4* start,
                                            const Vec4* stride, const Vec4* axis, const Vec4* side, const Vec4* up,
                                            const Vec4* velocity); // 0x821F5A68
 // Generates the queued particles into the buffer's vertices by memory export.
-void ParticleSystem_vf3_helper_821F88B0(GpuParticleBuffer* buffer); // 0x821F88B0
+void GpuParticleBuffer_GenerateQueued(GpuParticleBuffer* buffer); // 0x821F88B0
 // Exports each particle's position and direction into the instance's locator records.
-void ParticleSystem_vf3_helper_8231F898(GpuParticleInstance* instance, float time); // 0x8231F898
-// As QuadParticleSystem_vf6_helper, for a kind 0 instance.
-void ParticleSystem_vf6_helper(GpuParticleInstance* instance, uint32_t viewport); // 0x822574F8
+void GpuParticleInstance_ExportLocators(GpuParticleInstance* instance, float time); // 0x8231F898
+// As QuadParticleInstance_SampleScreenColour, for a kind 0 instance.
+void GpuParticleInstance_SampleScreenColour(GpuParticleInstance* instance, uint32_t viewport); // 0x822574F8

@@ -92,7 +92,7 @@ void ScreenEffects_Update()
         else
         {
             // A sine arch over the fade: the target switches halfway, where the arch peaks.
-            const float arch = Math_Sin_8221C130(Math_Remap(g_screenFadeTimeLeft, g_screenFadeDuration, 0.0f, 0.0f, kPi));
+            const float arch = Math_PolynomialSin(Math_Remap(g_screenFadeTimeLeft, g_screenFadeDuration, 0.0f, 0.0f, kPi));
             const uint32_t target = g_screenFadeTimeLeft >= g_screenFadeDuration * 0.5f ? g_screenFadeFirstColour : g_screenFadeEndColour;
             const uint32_t color = ScreenEffects_LerpColor(g_screenFadeBaseColour, target, arch);
             g_screenFadeShown = 1;

@@ -14,7 +14,7 @@ namespace
 {
 constexpr uint32_t kXmTabShown = 2032;  // to the tab
 constexpr uint32_t kXmTabHidden = 2033; // to the tab
-constexpr uint32_t kXm3000 = 3000;      // to the scene once it's loaded; handled, its tabs stay as they are
+constexpr uint32_t kXmInitTabScene = 3000;      // to the scene once it's loaded; handled, its tabs stay as they are
 constexpr uint32_t kNoTab = 0xFFFFFFFF;
 
 struct XuiMessageBoxData // 16 bytes on the Xbox
@@ -60,7 +60,7 @@ void SendMessageBoxResult(void* owner, int32_t button)
 {
     XuiMessage message{};
     int32_t data = 0;
-    XuiObject_XuiMessage_82A661E0(&message, kXm2028);
+    XuiMessage_Init(&message, kXmMessageBoxResult);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data = button;
     XuiSendMessage(owner, &message);
@@ -74,7 +74,7 @@ int32_t XuiMessageBox_ProcessMessage(void*, XuiMessage* message, void* instance)
         return 0;
     const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
     const char16_t* id = nullptr;
-    if (notify->kind != kXnPress || XuiObject_XuiGetInstance_wrapper_82242A68(notify->source, &id) < 0 || !id)
+    if (notify->kind != kXnPress || XuiElementGetId(notify->source, &id) < 0 || !id)
         return 0;
     const std::u16string_view name(id);
     if (name.size() != kButton.size() + 1 || name.substr(0, kButton.size()) != kButton || name.back() < u'0' ||
@@ -84,7 +84,7 @@ int32_t XuiMessageBox_ProcessMessage(void*, XuiMessage* message, void* instance)
     const int32_t button = name.back() - u'0';
     const XuiMessageBoxData box = *static_cast<const XuiMessageBoxData*>(instance);
     XuiDestroyObject(box.object);
-    j_XuiElementSetUserFocus(box.previousFocus, box.focusUser);
+    XuiElement_FocusForUser(box.previousFocus, box.focusUser);
     SendMessageBoxResult(box.listener, button);
     return 0;
 }
@@ -92,7 +92,7 @@ int32_t XuiMessageBox_ProcessMessage(void*, XuiMessage* message, void* instance)
 void SendTab(void* tab, uint32_t id)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiSendMessage(tab, &message);
 }
 
@@ -232,7 +232,7 @@ int32_t OnKey(XuiTabSceneData* scene, XuiMessage* message)
 void OnInit(XuiTabSceneData* scene)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, kXm3000);
+    XuiMessage_Init(&message, kXmInitTabScene);
     XuiSendMessage(scene->object, &message);
     if (!message.isHandled)
         XuiTabScene_HideOtherTabs(scene);
@@ -251,11 +251,11 @@ int32_t OnSetFocus(const XuiTabSceneData* scene, XuiMessage* message)
     XuiMessage notify{};
     XuiNotifyData data;
     void* previous = nullptr;
-    XuiMsgInit_XM_NOTIFY_2(&notify, &data, &previous, outer, focus->otherElement);
+    XuiMessage_InitSetFocusNotify(&notify, &data, &previous, outer, focus->otherElement);
     void* parent = nullptr;
     XuiElementGetParent(outer, &parent);
     XuiBubbleMessage(parent, &notify);
-    return j_XuiElementSetUserFocus(scene->tabElement, focus->user);
+    return XuiElement_FocusForUser(scene->tabElement, focus->user);
 }
 
 // 0x82A35CD0

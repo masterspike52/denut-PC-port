@@ -152,42 +152,42 @@ WorldObject* WorldObject::FromLink(WorldLink* link)
     return reinterpret_cast<WorldObject*>(reinterpret_cast<uint8_t*>(link) - offsetof(WorldObject, link));
 }
 
-// The buckets World_Update_helper_8225A2A0 visits (6, 20 and 25).
-const int32_t dword_821072E8[kWorldObjectBuckets] = {
+// 0x821072E8. The buckets WorldObjectHolder_QueryWorld visits (6, 20 and 25).
+const int32_t kBucketQueriesWorld[kWorldObjectBuckets] = {
     0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 
-// 0x8225A2A0. Calls vf5 on the flagged buckets' objects, then on pending objects bound for one.
-void World_Update_helper_8225A2A0(WorldObjectHolder* objects)
+// 0x8225A2A0. Calls QueryWorld on the flagged buckets' objects, then on pending objects bound for one.
+void WorldObjectHolder_QueryWorld(WorldObjectHolder* objects)
 {
     WorldObjects* lists = objects->objects;
     for (int bucket = 0; bucket < kWorldObjectBuckets; ++bucket)
     {
-        if (!dword_821072E8[bucket])
+        if (!kBucketQueriesWorld[bucket])
             continue;
         for (WorldLink* link = lists->buckets[bucket].next; link; link = link->next)
-            WorldObject::FromLink(link)->vf5();
+            WorldObject::FromLink(link)->QueryWorld();
     }
     for (WorldLink* link = lists->pending.next; link; link = link->next)
     {
         WorldObject* object = WorldObject::FromLink(link);
-        if (dword_821072E8[object->bucket])
-            object->vf5();
+        if (kBucketQueriesWorld[object->bucket])
+            object->QueryWorld();
     }
 }
 
 // 0x8238E848. Splits the hkpWorld's marked islands while isActive is set; the rest is Havok housekeeping.
-void World_shared_8238E848(WorldPhysics* block)
+void WorldPhysics_SplitIslands(WorldPhysics* block)
 {
     if (!block->isActive || !block->havokWorld)
         return;
     HavokWorld_TidyBroadPhase(block->havokWorld);
-    HavokMemory_Vf11To13(g_sharedHavokMemory);
+    HavokMemory_FreeUnusedPages(g_sharedHavokMemory);
     hkpWorld_SplitAllMarkedIslands(block->havokWorld);
 }
 
 // 0x8220B828. Hands the message to every object in the 0x7FC list, keeping the loading screen alive between.
-void Common_util_8220B828(GameWorld* world, void* message)
+void World_SendToObjects(GameWorld* world, void* message)
 {
     const bool pump = LoadingScreen_ShouldPump();
     for (WorldObjectEntry* entry = InlineArray_Begin<WorldObjectEntry>(world->objects);
@@ -195,11 +195,11 @@ void Common_util_8220B828(GameWorld* world, void* message)
     {
         if (pump)
             LoadingScreen_KeepAlive();
-        entry->object->vf3(message);
+        entry->object->HandleMessage(message);
     }
 }
 
-SceneListObject* SceneListObject::FromLink40(WorldLink* link)
+SceneListObject* SceneListObject::FromUpdateLink(WorldLink* link)
 {
     return reinterpret_cast<SceneListObject*>(reinterpret_cast<uint8_t*>(link) -
                                                     offsetof(SceneListObject, updateLink));
@@ -211,20 +211,20 @@ WorldEntityObject* WorldEntityObject::FromLink(WorldLink* link)
                                                           offsetof(WorldEntityObject, insertLink));
 }
 
-WorldEntityObject* WorldEntityObject::FromLink38(WorldLink* link)
+WorldEntityObject* WorldEntityObject::FromRemovalLink(WorldLink* link)
 {
     return reinterpret_cast<WorldEntityObject*>(reinterpret_cast<uint8_t*>(link) -
                                                           offsetof(WorldEntityObject, removalLink));
 }
 
-SceneControlObj* SceneControlObj::FromLink50(WorldLink* link)
+SceneControlObj* SceneControlObj::FromDestroyLink(WorldLink* link)
 {
     return reinterpret_cast<SceneControlObj*>(reinterpret_cast<uint8_t*>(link) - offsetof(SceneControlObj, destroyLink));
 }
 
 // 0x821DB5B0. Casts from listenerPosition to a point 1 above clusterPosition; on a hit, casts back from 6 past it to
 // find the blocker's far side, and sets the occlusion targets targetOcclusion and targetVolume by how thick it is.
-void World_Update_helper_821DB5B0(WorldQuery* entry, void* event)
+void WorldQuery_TestAudioOcclusion(WorldQuery* entry, void* event)
 {
     static const float kProbe = 6.0f; // flt_82E2DF24, from flt_82108A18
     auto* const query = static_cast<AudioOcclusionQuery*>(event);
@@ -240,7 +240,7 @@ void World_Update_helper_821DB5B0(WorldQuery* entry, void* event)
 
     float occlusion = 0.0f;
     float level = 1.0f;
-    if (Common_util_82241C30(entry, &from, &to, 4, 1, 0))
+    if (WorldQuery_CastRay(entry, &from, &to, 4, 1, 0))
     {
         query->hasNearHit = 1;
         Vector3_Set(query->nearHit, to.x, to.y, to.z);
@@ -252,7 +252,7 @@ void World_Update_helper_821DB5B0(WorldQuery* entry, void* event)
                     hit.w + d.w * inverse * kProbe};
         occlusion = 0.5f;
         level = 0.75f;
-        if (Common_util_82241C30(entry, &from, &to, 4, 1, 0))
+        if (WorldQuery_CastRay(entry, &from, &to, 4, 1, 0))
         {
             query->hasFarHit = 1;
             Vector3_Set(query->farHit, to.x, to.y, to.z);
@@ -322,7 +322,7 @@ void UpdateEnclosedAreas(GameWorld* world)
     while (offset < end)
     {
         auto* entry = reinterpret_cast<EnclosedArea*>(entries.data + offset);
-        World_Update_helper_8238B5C0(world, entry);
+        EnclosedArea_Update(world, entry);
         if (!entry->boxes.count)
         {
             InlineArray_Free(&entry->boxes);
@@ -340,7 +340,7 @@ void PostWorldJob(GameWorld* world)
 {
     WorldNavigation& job = world->navigation;
     auto* message = static_cast<JobMessage*>(Mem_AllocZeroed(64));
-    message->type = kJobUnknown15;
+    message->type = kJobRunPathQueries;
     message->senderSlot = ThreadRegistry_GetSlot(platform::CurrentThreadId());
     message->queueIndex = kWorldJobQueue;
     message->args[0] = reinterpret_cast<uintptr_t>(&job);
@@ -364,35 +364,35 @@ void UpdatePlaying(GameWorld* world)
         message.end = shapes->brokenParts + shapes->brokenPartCount;
         for (WorldObjectEntry* it = InlineArray_Begin<WorldObjectEntry>(world->objects);
              it < InlineArray_End<WorldObjectEntry>(world->objects); ++it)
-            it->object->vf3(&message);
+            it->object->HandleMessage(&message);
         shapes->brokenPartCount = 0;
     }
     if (world->gravityChanged && world->gravityWorld->physics.havokWorld)
     {
         const Vec4 gravity = world->gravity;
-        World_Update_helper_8295F148(world->gravityWorld->physics.havokWorld, &gravity);
+        hkpWorld_SetGravity(world->gravityWorld->physics.havokWorld, &gravity);
         world->gravityChanged = 0;
     }
 
     g_canPumpNetwork = 0;
-    World_Update_helper_8221EFE8(&world->objectsWorld);
+    World_LateStepEntities(&world->objectsWorld);
     g_canPumpNetwork = 1;
     for (SceneListObject::Link* link = world->sceneObjects.next; link;)
     {
         SceneListObject* object = SceneListObject::FromLink(link);
         link = link->next;
-        object->vf6(world->messageWorld);
+        object->LateStep(world->messageWorld);
     }
-    World_Update_helper_8225A2A0(world->objectHolder);
+    WorldObjectHolder_QueryWorld(world->objectHolder);
     UpdateEnclosedAreas(world);
-    World_Update_helper_8226B3D0(&world->actorGroups);
+    WorldActorGroups_Update(&world->actorGroups);
 }
 
 // Begins the 0x524 objects and the 0x888 array, then steps and empties both.
 void UpdateSceneObjects(GameWorld* world)
 {
-    World_StepState_helper_823848A0(world); // inlined on the Xbox
-    World_StepState_helper_82394308(world); // likewise
+    World_BeginSceneObjects(world); // inlined on the Xbox
+    World_BeginObjects(world); // likewise
     InlineArray& actors = world->updatedObjects;
 
     GameWorld* owner = world->messageWorld;
@@ -400,7 +400,7 @@ void UpdateSceneObjects(GameWorld* world)
     while (WorldLink* link = world->steppedSceneObjects.next)
     {
         UnlinkWorldLink(link);
-        SceneListObject::FromLink40(link)->vf5(owner, ownerTime);
+        SceneListObject::FromUpdateLink(link)->Step(owner, ownerTime);
     }
 
     if (actors.end != actors.data)
@@ -413,35 +413,35 @@ void UpdateSceneObjects(GameWorld* world)
             if (actor->removalLink.prev)
                 continue;
             actor->frameTime = actor->timeScale * WorldFrameTime(actorWorld);
-            actor->vf5(actorWorld);
+            actor->Step(actorWorld);
         }
         actors.count = 0;
         actors.end = actors.data;
     }
 }
 
-// Drains the active world's audio events into the entry Common_util_8223A330 gives.
+// Drains the active world's audio events into the entry WorldQueries_ClaimQuery gives.
 void DrainAudioEvents(GameWorld* world)
 {
     GameWorld* active = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
     if (!active)
         return;
     const uint32_t workspace = active->audioWorkspace;
-    World_Update_helper_8226F7A8(workspace);
-    if (void* event = AudioManager_Vf14(workspace))
+    Audio_BeginOcclusionQueries(workspace);
+    if (void* event = Audio_GetNextOcclusionQuery(workspace))
     {
-        WorldQuery* entry = Common_util_8223A330(world->queries);
+        WorldQuery* entry = WorldQueries_ClaimQuery(world->queries);
         entry->collisionLayers = 26;
         do
         {
-            World_Update_helper_821DB5B0(entry, event);
-            event = AudioManager_Vf14(workspace);
+            WorldQuery_TestAudioOcclusion(entry, event);
+            event = Audio_GetNextOcclusionQuery(workspace);
         } while (event);
         entry->ignored.count = 0;
         entry->ignored.end = entry->ignored.data;
         entry->world->objectGrid.slotsInUse[entry->slot] = 0;
     }
-    AudioManager_Vf15(workspace);
+    Audio_EndOcclusionQueries(workspace);
 }
 
 // Runs the current environment record's fogBlendTimer.
@@ -474,7 +474,7 @@ void UpdateWorldObjects(WorldObjectHolder* objects, float frameTime)
         if (hold->framesLeft-- <= 1)
         {
             Asset_Release(hold->asset);
-            InlineArray_Remove_822ED9F0(&holds, hold); // the last entry now sits here
+            InlineArray_RemoveUnordered(&holds, hold); // the last entry now sits here
             continue;
         }
         offset += holds.elementSize;
@@ -519,14 +519,14 @@ float EnclosedBoxFacing(const EnclosedAreaBox* box, const Vec4& p)
 } // namespace
 
 // 0x8238B5C0
-void World_Update_helper_8238B5C0(GameWorld* world, EnclosedArea* group)
+void EnclosedArea_Update(GameWorld* world, EnclosedArea* group)
 {
     auto* const boxesEnd = InlineArray_End<EnclosedAreaBox>(group->boxes);
     for (auto* box = InlineArray_Begin<EnclosedAreaBox>(group->boxes); box < boxesEnd; ++box)
     {
         if (!box->isRemoved)
         {
-            World_Update_helper_8238B718(world, group, box);
+            EnclosedAreaBox_Update(world, group, box);
             continue;
         }
 
@@ -568,7 +568,7 @@ void World_Update_helper_8238B5C0(GameWorld* world, EnclosedArea* group)
 }
 
 // 0x8238B2E8. Takes the entity out of every group's members and every box's items.
-void Common_util_8238B2E8(InlineArray* groups, Entity* entity)
+void EnclosedAreas_RemoveEntity(InlineArray* groups, Entity* entity)
 {
     using Item = EnclosedAreaOccupant;
     for (auto* group = InlineArray_Begin<EnclosedArea>(*groups);
@@ -598,7 +598,7 @@ void Common_util_8238B2E8(InlineArray* groups, Entity* entity)
 }
 
 // 0x8238B3A8. The message carries no box.
-void vehicleBlockSpecospy_util(EnclosedArea* group, Entity* entity)
+void EnclosedArea_AddEntity(EnclosedArea* group, Entity* entity)
 {
     const auto* const owner = reinterpret_cast<const GameWorld*>(entity->world);
     if (!owner || entity != owner->background)
@@ -607,11 +607,11 @@ void vehicleBlockSpecospy_util(EnclosedArea* group, Entity* entity)
     WorldMessage_Init(&message, kObjMsgAvatarInEnclosedAccessPoint);
     message.group = group;
     message.box = nullptr;
-    reinterpret_cast<WorldActorObject*>(entity)->vf3(&message);
+    reinterpret_cast<WorldActorObject*>(entity)->HandleMessage(&message);
 }
 
 // 0x8238B1C8. The split vehicle joins each group the vehicle is in and each box holding it, told of each in turn.
-void Vehicle_util_helper_8238B1C8(InlineArray* groups, Entity* vehicle, Entity* split)
+void EnclosedAreas_AddSplitVehicle(InlineArray* groups, Entity* vehicle, Entity* split)
 {
     using Item = EnclosedAreaOccupant;
     auto* const target = reinterpret_cast<WorldActorObject*>(split);
@@ -627,7 +627,7 @@ void Vehicle_util_helper_8238B1C8(InlineArray* groups, Entity* vehicle, Entity* 
             WorldMessage_Init(&message, kObjMsgAvatarInEnclosedAccessPoint);
             message.group = group;
             message.box = nullptr;
-            target->vf3(&message);
+            target->HandleMessage(&message);
             break;
         }
         for (EnclosedAreaBox* box = InlineArray_Begin<EnclosedAreaBox>(group->boxes);
@@ -645,7 +645,7 @@ void Vehicle_util_helper_8238B1C8(InlineArray* groups, Entity* vehicle, Entity* 
                 WorldMessage_Init(&message, kObjMsgAvatarInEnclosedAccessPoint);
                 message.group = group;
                 message.box = box;
-                target->vf3(&message);
+                target->HandleMessage(&message);
                 break;
             }
         }
@@ -653,7 +653,7 @@ void Vehicle_util_helper_8238B1C8(InlineArray* groups, Entity* vehicle, Entity* 
 }
 
 // 0x8238B718
-void World_Update_helper_8238B718(GameWorld* world, EnclosedArea* group,
+void EnclosedAreaBox_Update(GameWorld* world, EnclosedArea* group,
                                   EnclosedAreaBox* box)
 {
     using Item = EnclosedAreaOccupant;
@@ -692,7 +692,7 @@ void World_Update_helper_8238B718(GameWorld* world, EnclosedArea* group,
                     WorldMessageLeftEnclosedArea message;
                     WorldMessage_Init(&message, kObjMsgAvatarLeftEnclosedArea);
                     message.box = box;
-                    reinterpret_cast<WorldActorObject*>(object)->vf3(&message);
+                    reinterpret_cast<WorldActorObject*>(object)->HandleMessage(&message);
                     InlineArray_Remove(&box->occupants, item);
                     // The Xbox then sets the item before to 2, which it already is (or writes before the array).
                     continue;
@@ -737,7 +737,7 @@ void World_Update_helper_8238B718(GameWorld* world, EnclosedArea* group,
             WorldMessage_Init(&message, kObjMsgAvatarInEnclosedAccessPoint);
             message.group = group;
             message.box = box;
-            reinterpret_cast<WorldActorObject*>(object)->vf3(&message);
+            reinterpret_cast<WorldActorObject*>(object)->HandleMessage(&message);
         }
     }
 
@@ -770,7 +770,7 @@ void World_Update_helper_8238B718(GameWorld* world, EnclosedArea* group,
 }
 
 // 0x821BE050. Removes each object on the 0x8DC list the first time round and frees it the next, or at once with force.
-void Common_util_821BE050(GameWorld* world, bool force)
+void World_FreeLeavingObjects(GameWorld* world, bool force)
 {
     WorldLink* link = world->leavingObjects.next;
     if (!link)
@@ -780,10 +780,10 @@ void Common_util_821BE050(GameWorld* world, bool force)
     bool fromWorkers = false;
     do
     {
-        WorldEntityObject* const object = WorldEntityObject::FromLink38(link);
+        WorldEntityObject* const object = WorldEntityObject::FromRemovalLink(link);
         link = link->next;
         if (!object->framesSinceRemoval)
-            Common_util_helper_82394530(world, object);
+            World_RemoveObject(world, object);
         if (object->framesSinceRemoval == 1 || force)
         {
             if (!fromWorkers)
@@ -804,7 +804,7 @@ void Common_util_821BE050(GameWorld* world, bool force)
 }
 
 // 0x82394530. Announces the object's removal, stops its sounds, detaches the emitters on it and drops its 0x7FC entry.
-void Common_util_helper_82394530(GameWorld* world, WorldEntityObject* object)
+void World_RemoveObject(GameWorld* world, WorldEntityObject* object)
 {
     GameWorld* const scene = world->objectsWorld;
     WorldMessageAvatarInserted removed; // the same shape, 12 bytes on the Xbox
@@ -817,19 +817,19 @@ void Common_util_helper_82394530(GameWorld* world, WorldEntityObject* object)
              other < InlineArray_End<WorldObjectEntry>(scene->objects); ++other)
         {
             if (other->object != object)
-                other->object->vf3(&removed);
+                other->object->HandleMessage(&removed);
         }
     }
     WorldMessages_Post(scene, &removed);
-    World_util_8238B010(scene->objectHolder, &removed);
-    object->vf3(&removed);
+    WorldObjectHolder_SendMessage(scene->objectHolder, &removed);
+    object->HandleMessage(&removed);
     object->sceneState = 5;
     if (object->isDialogActor)
     {
         GameWorld* const owner = object->world;
         for (EntitySound& sound : object->soundSlots)
-            Common_util_8239F790(&sound.handle, true, 0);
-        avatar_util_82B48C00(reinterpret_cast<const Entity*>(object), owner->audioWorkspace);
+            AudioEmitter_Release(&sound.handle, true, 0);
+        Audio_StopEntitySoundsInWorkspace(reinterpret_cast<const Entity*>(object), owner->audioWorkspace);
     }
     object->world = nullptr;
 
@@ -855,7 +855,7 @@ void Common_util_helper_82394530(GameWorld* world, WorldEntityObject* object)
     {
         if (entry->object == object)
         {
-            InlineArray_Remove_822ED9F0(&world->objects, entry);
+            InlineArray_RemoveUnordered(&world->objects, entry);
             return;
         }
     }
@@ -895,9 +895,9 @@ void TreeNode_RemovePromoteChildren(EntityNode* node)
 }
 
 // 0x82B48C00
-void avatar_util_82B48C00(const Entity* entity, uint32_t workspace)
+void Audio_StopEntitySoundsInWorkspace(const Entity* entity, uint32_t workspace)
 {
-    R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->vf16(entity);
+    R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->StopEntitySounds(entity);
 }
 
 // 0x82301340
@@ -918,7 +918,7 @@ LinkedWorldObject::LinkedWorldObject(GameWorld* world, int32_t bucket)
     PushWorldLink(&world->objectHolder->objects->pending, &link);
 }
 
-// 0x82301430. Unlinks itself, then drops its type 0 script handle and replay object like Level_util with event 82.
+// 0x82301430. Unlinks itself, then drops its type 0 script handle and replay object like LevelScript_ReleaseEffect with event 82.
 LinkedWorldObject::~LinkedWorldObject()
 {
     UnlinkWorldLink(&link);
@@ -931,7 +931,7 @@ LinkedWorldObject::~LinkedWorldObject()
             if (script->isRecording)
             {
                 uint32_t id = entry->id;
-                script->recorder->vf4(script, kLevelScriptEvent82, &id);
+                script->recorder->RecordEvent(script, kLevelScriptEventStopWorldEffect, &id);
             }
             ScriptHandles_Remove(handles, entry);
         }
@@ -939,7 +939,7 @@ LinkedWorldObject::~LinkedWorldObject()
     script = Level_CurrentScript();
     if (!script || !script->isReplay)
         return;
-    if (const ReplayObject* const object = FnTable821007C8_util_82519A50(script, this))
+    if (const ReplayObject* const object = ReplayObjects_FindByKey(script, this))
         ReplayObjects_Destroy(script, object->id);
 }
 
@@ -1014,7 +1014,7 @@ void SendToOwner(Entity* owner, WorldMessage* message)
 } // namespace
 
 // 0x8238DDD8. Sends EscapedBackground to the listed objects and frees particles on the listed bodies.
-void World_util_helper_8238DDD8(WorldBorder* lists, GameWorld* world)
+void WorldBorder_NotifyEscaped(WorldBorder* lists, GameWorld* world)
 {
     for (int32_t i = 0; i < lists->leftOwnerCount; ++i)
     {
@@ -1033,7 +1033,7 @@ void World_util_helper_8238DDD8(WorldBorder* lists, GameWorld* world)
 }
 
 // 0x821BDA30. Hands the queued Havok work to this thread's hkpWorld; each queue is emptied either way.
-void World_shared_821BDA30(WorldPhysics* block, GameWorld* world)
+void WorldPhysics_FlushQueues(WorldPhysics* block, GameWorld* world)
 {
     void* const physics = t_threadContext.world;
     if (block->bodiesToAdd.count && physics)
@@ -1070,7 +1070,7 @@ void World_shared_821BDA30(WorldPhysics* block, GameWorld* world)
         if (!world->isTearingDown)
         {
             for (void** body = QueueBegin(block->bodiesToRemove); body < QueueEnd(block->bodiesToRemove); ++body)
-                World_util_8238EA20(world, *body);
+                World_AnnounceBodyRemoval(world, *body);
         }
     }
     ClearQueue(block->bodiesToRemove);
@@ -1095,18 +1095,18 @@ void World_shared_821BDA30(WorldPhysics* block, GameWorld* world)
 }
 
 // 0x821C9878. On a thread with an hkpWorld, finishes the posted physics step once.
-void World_util(WorldPhysics* block, GameWorld* world)
+void WorldPhysics_FinishStep(WorldPhysics* block, GameWorld* world)
 {
     if (!t_threadContext.world || block->stepFinished)
         return;
     block->stepFinished = 1;
     Jobs_WaitForAcks();
-    World_util_helper_8238DDD8(block->border, world);
+    WorldBorder_NotifyEscaped(block->border, world);
     if (block->resetsBreakables)
     {
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgAvatarResetBreakable);
-        Common_util_8220B828(world, &message);
+        World_SendToObjects(world, &message);
         block->resetsBreakables = 0;
     }
 }
@@ -1127,7 +1127,7 @@ WorldGridNode** World_GridGetCellAtPos(WorldGrid* grid, const Vec4* position)
 
 // 0x821E9998. Once the texture paint threads are done, updates the viewport cameras and streams the textures
 // around them, outside multiplayer and while no transition model is up.
-void World_Update_helper_821E9998(WorldTextureStreaming* block)
+void WorldTextureStreaming_Update(WorldTextureStreaming* block)
 {
     while (g_texturePaintThreads.load())
         LoadingScreen_KeepAlive();
@@ -1143,17 +1143,17 @@ void World_Update_helper_821E9998(WorldTextureStreaming* block)
     {
         CameraSystem_UpdateViewports();
         StreamedTexture_FlushReleaseQueue();
-        if (!World_Update_helper_822D9B98(block))
-            World_Update_helper_822D9E38();
+        if (!WorldTextureStreaming_UpdateCells(block))
+            StreamedTextures_UpdateByDistance();
     }
 }
 
 // 0x8224B3A8. Posts the physics step to queue 5, with the frame time and a 60 Hz substep.
-void World_shared(WorldPhysics* block, GameWorld* world, float frameTime)
+void WorldPhysics_StartStep(WorldPhysics* block, GameWorld* world, float frameTime)
 {
     if (!block->isActive || !t_threadContext.world || !block->stepFinished)
         return;
-    World_shared_821BDA30(block, world);
+    WorldPhysics_FlushQueues(block, world);
     block->stepFinished = 0;
     t_threadContext.pendingReplies = 5;
     auto* message = static_cast<JobMessage*>(Mem_AllocZeroed(64));
@@ -1204,7 +1204,7 @@ void SceneStream_Reset(WorldMusic* block)
 }
 
 // 0x82392A90. Pauses or resumes the world's sounds; the top entry of each 0xB64 stack is resumed either way.
-void World_shared_82392A90(GameWorld* world, bool pause)
+void World_PauseSounds(GameWorld* world, bool pause)
 {
     Audio_PauseWorkspaceSounds(world->audioWorkspace, pause);
     WorldMusic* const block = world->music;
@@ -1230,14 +1230,14 @@ void World_OnLeaving(GameWorld* world, const AssetId* next)
     WorldMessage_Init(&message, kObjMsgSceneStackDemotion);
     message.world = world;
     WorldMessages_Post(world, &message);
-    Common_util_8220B828(world, &message);
+    World_SendToObjects(world, &message);
     if (next && Movie_SameAsset(&g_garageLevelId, next) && !world->level->gameId)
-        Common_util_825424C8(world, nullptr, nullptr);
+        World_RemoveLocalVehicles(world, nullptr, nullptr);
     Dialog_ClearAll(world->level->dialogQueue);
-    World_shared_82392A90(world, true);
-    World_OnLeaving_helper_82B48788(world->audioWorkspace);
-    AudioSystem_Vf4(1.0f);
-    Level_util_82B48D48();
+    World_PauseSounds(world, true);
+    Audio_SuspendWorkspace(world->audioWorkspace);
+    Audio_TickSystem(1.0f);
+    Audio_UnloadIdleWavebanks();
 
     FxMotionBlur& blur = world->motionBlur;
     if (blur.vertexShader)
@@ -1258,11 +1258,11 @@ void World_OnLeaving(GameWorld* world, const AssetId* next)
     D3DDevice* const device = g_device;
     const uint32_t fence = device->currentFence;
     device->frameFence = fence;
-    Game_util_821DFFF0(device);
+    D3DDevice_KickOff(device);
     D3D_BlockOnFence(fence);
     Render_ResetDeviceState();
     World_PrepareForLoad();
-    World_util_82211308();
+    StreamedTextures_ReleaseTops();
     {
         ScopedRecursiveLock lock(&g_texturePoolLock);
         world->texturePoolSize = g_texturePoolSize;
@@ -1298,7 +1298,7 @@ void World_OnLeaving(GameWorld* world, const AssetId* next)
         effects->blocksSpawning = 1;
     }
     if (world->screenDroplets)
-        World_OnLeaving_helper_823146C8(world->screenDroplets);
+        ScreenDroplets_Clear(world->screenDroplets);
     if (world->quadLists)
     {
         for (QuadList* list = world->quadLists->quadLists; list; list = list->next)
@@ -1326,12 +1326,12 @@ void World_OnLeaving(GameWorld* world, const AssetId* next)
         for (const AssetId& id : bundles.specialBundles)
         {
             if (id)
-                UsesStr_aid_bundle_banjox_common(&id);
+                BundleDatabase_DeactivateById(&id);
         }
     }
     if (world->releasesBundles)
     {
-        bool released = World_OnLeaving_helper_8228C0A8(&bundles);
+        bool released = BundleOwner_DropTextureMips(&bundles);
         if (!released)
         {
             auto* const avatar = static_cast<Entity*>(world->background);
@@ -1349,7 +1349,7 @@ void World_OnLeaving(GameWorld* world, const AssetId* next)
             world->textureGrid.texturesReleased = 1;
     }
     if (world->releasesBundles)
-        World_OnLeaving_helper(&bundles);
+        BundleOwner_UnloadSpecialBundles(&bundles);
 }
 
 // 0x82392E80. Remakes what World_OnLeaving freed once the world is the active one again.
@@ -1359,22 +1359,22 @@ void World_OnActivated(GameWorld* world)
     WorldMessage_Init(&message, kObjMsgSceneStackPromotion);
     message.world = world;
     WorldMessages_Post(world, &message);
-    Common_util_8220B828(world, &message);
-    World_shared_82392A90(world, false);
-    World_OnActivated_helper_82B487A8(world->audioWorkspace);
+    World_SendToObjects(world, &message);
+    World_PauseSounds(world, false);
+    Audio_ResumeWorkspace(world->audioWorkspace);
     g_uiPauseHolds = 0;
     g_previousUiPauseHolds = 0;
-    World_shared_82352F58(&world->physics.havokWorld);
+    Physics_SetHavokWorldOnThreads(&world->physics.havokWorld);
     if (!world->renderer)
     {
         void* const block = Mem_Alloc(sizeof(WorldRenderer));
         world->renderer = block ? WorldRenderer_Init(static_cast<WorldRenderer*>(block), world) : nullptr;
     }
-    if (world->objectHolder->unk68[0])
-        World_util_82373BE0(world->objectHolder->unk68);
+    if (world->objectHolder->sharedEnvMapFaceIds[0])
+        Render_DrawSharedEnvMapFaces(world->objectHolder->sharedEnvMapFaceIds);
     Render_ResetDeviceState();
     World_PrepareForLoad();
-    World_util_82211308();
+    StreamedTextures_ReleaseTops();
     TexturePools_Create(world->texturePoolSize, world->texturePoolBlockCount);
 
     if (EffectManager* const effects = world->effectManager; effects && effects->blocksSpawning)
@@ -1382,7 +1382,7 @@ void World_OnActivated(GameWorld* world)
         if (auto* const particles = static_cast<ParticleSystem*>(effects->systems[0]))
         {
             for (ParticleSystem::BufferNode* node = particles->firstBuffer; node; node = node->next)
-                World_OnActivated_helper_823210C8(node->buffer);
+                GpuParticleBuffer_Restart(node->buffer);
         }
         effects->blocksSpawning = 0;
     }
@@ -1401,7 +1401,7 @@ void World_OnActivated(GameWorld* world)
     }
     if (world->textureGrid.texturesReleased && world->releasesBundles)
     {
-        if (!World_OnActivated_helper(&world->bundles))
+        if (!BundleOwner_RestoreTextureMips(&world->bundles))
         {
             if (auto* const avatar = static_cast<Entity*>(world->background))
                 ModelInstance_ReacquireStreamedTextures(reinterpret_cast<const ModelInstance*>(avatar->model));
@@ -1413,7 +1413,7 @@ void World_OnActivated(GameWorld* world)
 }
 
 // 0x821E2D58. Drops the stacks' entries whose sound stopped, then in state 1 starts the waiting ones.
-void World_Update_helper_821E2D58(GameWorld* world)
+void World_UpdateMusic(GameWorld* world)
 {
     WorldMusic* const block = world->music;
     const auto prune = [world, block](const int32_t* stack, int32_t depth) {
@@ -1422,7 +1422,7 @@ void World_Update_helper_821E2D58(GameWorld* world)
             MusicTrack& entry = block->tracks[stack[i]];
             if (!entry.isPlaying || entry.isPaused)
                 continue;
-            if (!AudioEmitter_IsHandlePlaying(entry.sound) || !World_Update_helper_823A0410(world, block, stack[i]))
+            if (!AudioEmitter_IsHandlePlaying(entry.sound) || !WorldMusic_UpdateTrack(world, block, stack[i]))
                 block->tracks[stack[i]].isPlaying = 0;
         }
     };
@@ -1437,17 +1437,17 @@ void World_Update_helper_821E2D58(GameWorld* world)
         MusicTrack& entry = block->tracks[index];
         const uint32_t workspace = entry.playsWhilePaused ? 0 : block->workspace;
         if (entry.zones)
-            World_shared_823A0138(world, block, index);
+            WorldMusic_UpdateTrackZone(world, block, index);
         else
             entry.sound = Audio_PlayCueHash(&entry.cue, workspace, entry.volume);
-        Common_util_822617F0(entry.sound, &entry.cue, nullptr, nullptr, workspace, true, nullptr, entry.volume);
+        LevelScript_RecordCue(entry.sound, &entry.cue, nullptr, nullptr, workspace, true, nullptr, entry.volume);
         entry.isPlaying = 1;
     }
     block->tracksToStartCount = 0;
 }
 
 // 0x823A0410. Steps a playing entry's fade and zone and sets its volume; false once its sound has stopped.
-bool World_Update_helper_823A0410(GameWorld* world, WorldMusic* block, int32_t index)
+bool WorldMusic_UpdateTrack(GameWorld* world, WorldMusic* block, int32_t index)
 {
     float scale = block->backgroundVolume;
     for (int32_t i = 0; i < 6; ++i)
@@ -1463,7 +1463,7 @@ bool World_Update_helper_823A0410(GameWorld* world, WorldMusic* block, int32_t i
     if (!AudioEmitter_IsHandlePlaying(entry.sound))
         return false;
     if (entry.zones)
-        World_shared_823A0138(world, block, index);
+        WorldMusic_UpdateTrackZone(world, block, index);
 
     if (entry.volume != entry.fadeEndVolume)
     {
@@ -1472,7 +1472,7 @@ bool World_Update_helper_823A0410(GameWorld* world, WorldMusic* block, int32_t i
         if (entry.fadeTimer >= entry.fadeTime)
             entry.volume = entry.fadeEndVolume;
     }
-    Common_util_821ED008(entry.sound, entry.volume * scale);
+    Audio_SetSoundVolume(entry.sound, entry.volume * scale);
 
     const float volume = entry.volume * scale;
     LevelScript* const script = Level_CurrentScript();
@@ -1493,7 +1493,7 @@ bool World_Update_helper_823A0410(GameWorld* world, WorldMusic* block, int32_t i
 
 // 0x823A0138. Finds the zone the player is in and, once it has lasted 2 seconds, switches to that zone's cue.
 // The zone is looked at again 5 seconds after a switch.
-void World_shared_823A0138(GameWorld* world, WorldMusic* block, int32_t index)
+void WorldMusic_UpdateTrackZone(GameWorld* world, WorldMusic* block, int32_t index)
 {
     constexpr float kZoneHoldTime = 2.0f;
     constexpr float kZoneCheckDelay = 5.0f;
@@ -1509,7 +1509,7 @@ void World_shared_823A0138(GameWorld* world, WorldMusic* block, int32_t index)
     for (WorldActorEntry* it = world->actors; it < world->actorsEnd; ++it)
     {
         Entity* const candidate = reinterpret_cast<Entity*>(it->actor);
-        if (World_util_8239DBB8(nullptr, candidate, 0x2000))
+        if (Entity_PassesQueryFlags(nullptr, candidate, 0x2000))
         {
             player = candidate;
             break;
@@ -1543,7 +1543,7 @@ void World_shared_823A0138(GameWorld* world, WorldMusic* block, int32_t index)
             id = zone->zoneId;
             break;
         }
-        if (const LevelShape* const shape = Common_util_82206B70(&world->levelShapes, &position, 0x200, 0))
+        if (const LevelShape* const shape = LevelShapes_FindByFlagsContainingPoint(&world->levelShapes, &position, 0x200, 0))
             id = shape->id;
         break;
     }
@@ -1581,7 +1581,7 @@ void World_shared_823A0138(GameWorld* world, WorldMusic* block, int32_t index)
         return;
     entry.cue = zone->cues[cue].cue;
     entry.sound = Audio_PlayCueHash(&entry.cue, block->workspace, entry.volume);
-    Common_util_822617F0(entry.sound, &entry.cue, nullptr, nullptr, block->workspace, true, nullptr, entry.volume);
+    LevelScript_RecordCue(entry.sound, &entry.cue, nullptr, nullptr, block->workspace, true, nullptr, entry.volume);
     zone->playingIndex = cue;
     zone->checkDelay = kZoneCheckDelay;
 }
@@ -1601,7 +1601,7 @@ int32_t FreeMusicEntry(const WorldMusic* block)
 } // namespace
 
 // 0x823A0568. Ducks the entries of the stacks asked for, and marks the entry at index as ducking them.
-void ScriptCommand_util_helper(WorldMusic* block, bool duckA, bool duckB, int32_t index)
+void WorldMusic_DuckStacks(WorldMusic* block, bool duckA, bool duckB, int32_t index)
 {
     if (duckA)
     {
@@ -1642,7 +1642,7 @@ void ScriptCommand_util_helper(WorldMusic* block, bool duckA, bool duckB, int32_
 }
 
 // 0x823A0708. Takes a duck off the entries of the stacks asked for; those no longer ducked fade back.
-void Common_util_helper_823A0708(WorldMusic* block, bool a, bool b)
+void WorldMusic_UnduckStacks(WorldMusic* block, bool a, bool b)
 {
     const auto unduck = [block](const int32_t* stack, int32_t depth) {
         for (int32_t i = 0; i < depth; ++i)
@@ -1665,7 +1665,7 @@ void Common_util_helper_823A0708(WorldMusic* block, bool a, bool b)
 
 // 0x823A0040. Stops the top entry of a stack, frees it and lifts its ducks; returns -1.
 // The Xbox passes only the stack and reads its depth just after it.
-int32_t Common_util_823A0040(WorldMusic* block, int32_t* stack, int32_t* depth)
+int32_t WorldMusic_PopTrack(WorldMusic* block, int32_t* stack, int32_t* depth)
 {
     MusicTrack& top = block->tracks[stack[*depth - 1]];
     const bool a = top.ducksBackground != 0;
@@ -1695,18 +1695,18 @@ int32_t Common_util_823A0040(WorldMusic* block, int32_t* stack, int32_t* depth)
         Mem_Free(entry.zones);
         entry.zones = nullptr;
     }
-    Common_util_helper_823A0708(block, a, b);
+    WorldMusic_UnduckStacks(block, a, b);
     return -1;
 }
 
 // 0x821ECEB8. Pushes a cue on musicStack and queues it to start; the top is reused when it plays the
 // same cue. The Xbox's r5 slot is the volume's and is otherwise unused.
-int32_t ScriptCommand_util(WorldMusic* block, const uint32_t* cue, float volume, uint8_t duckA)
+int32_t WorldMusic_PushMusic(WorldMusic* block, const uint32_t* cue, float volume, uint8_t duckA)
 {
     if (block->musicDepth > 0)
     {
         const int32_t top = block->musicStack[block->musicDepth - 1];
-        if (top != -1 && ScriptCommand_util_helper_82B48C80(*cue, block->tracks[top].cue))
+        if (top != -1 && Audio_IsSameCue(*cue, block->tracks[top].cue))
         {
             block->tracks[top].cue = *cue;
             block->tracksToStart[block->tracksToStartCount++] = top;
@@ -1725,7 +1725,7 @@ int32_t ScriptCommand_util(WorldMusic* block, const uint32_t* cue, float volume,
         entry.isTaken = 1;
     }
     block->tracksToStart[block->tracksToStartCount++] = index;
-    ScriptCommand_util_helper(block, duckA != 0, true, index);
+    WorldMusic_DuckStacks(block, duckA != 0, true, index);
     block->musicStack[block->musicDepth++] = index;
     MusicTrack& entry = block->tracks[index];
     entry.ducksBackground = duckA;
@@ -1735,7 +1735,7 @@ int32_t ScriptCommand_util(WorldMusic* block, const uint32_t* cue, float volume,
 }
 
 // 0x8239FF98. Pushes a cue on backgroundStack and queues it to start; it ducks nothing.
-int32_t ScriptCommand_util_8239FF98(WorldMusic* block, const uint32_t* cue, float volume)
+int32_t WorldMusic_PushBackground(WorldMusic* block, const uint32_t* cue, float volume)
 {
     const int32_t index = FreeMusicEntry(block);
     if (index != -1)
@@ -1756,7 +1756,7 @@ int32_t ScriptCommand_util_8239FF98(WorldMusic* block, const uint32_t* cue, floa
 }
 
 // 0x823A0870. Adds a zone's cue to the top musicStack entry, first pushing a zoned entry when the top has no zones.
-void ScriptCommand_Sound_helper(WorldMusic* block, const uint32_t* cue, uint32_t zoneId,
+void WorldMusic_AddZoneCue(WorldMusic* block, const uint32_t* cue, uint32_t zoneId,
                                 uint32_t source)
 {
     constexpr int32_t kZoneCapacity = 6;
@@ -1764,7 +1764,7 @@ void ScriptCommand_Sound_helper(WorldMusic* block, const uint32_t* cue, uint32_t
         block->musicDepth > 0 ? block->tracks[block->musicStack[block->musicDepth - 1]].zones : nullptr;
     if (!zones)
     {
-        const int32_t index = ScriptCommand_util(block, cue, 1.0f, 0);
+        const int32_t index = WorldMusic_PushMusic(block, cue, 1.0f, 0);
         zones = static_cast<MusicZones*>(
             Mem_AllocZeroed(offsetof(MusicZones, cues) +
                             kZoneCapacity * sizeof(MusicZoneCue)));
@@ -1780,7 +1780,7 @@ void ScriptCommand_Sound_helper(WorldMusic* block, const uint32_t* cue, uint32_t
 }
 
 // 0x82392610. Takes the oldest queued state off and enters it, leaving the current state first.
-void World_StepState_helper_82392610(GameWorld* world, int32_t state)
+void World_EnterQueuedState(GameWorld* world, int32_t state)
 {
     const int32_t previous = world->state;
     --world->queuedStateCount;
@@ -1789,7 +1789,7 @@ void World_StepState_helper_82392610(GameWorld* world, int32_t state)
 
     if (previous == 0 || previous == 3)
     {
-        World_shared_82392A90(world, false);
+        World_PauseSounds(world, false);
     }
     else if (previous == 2)
     {
@@ -1817,7 +1817,7 @@ void World_StepState_helper_82392610(GameWorld* world, int32_t state)
         // Leaving state 1 only pauses when another state but 1 is still queued.
         const int32_t depth = world->queuedStateCount;
         if (previous != 1 || (depth > 0 && depth < 4 && world->queuedStates[depth - 1] != 1))
-            World_shared_82392A90(world, true);
+            World_PauseSounds(world, true);
         break;
     }
     case 2:
@@ -1828,10 +1828,10 @@ void World_StepState_helper_82392610(GameWorld* world, int32_t state)
             ++g_pauseBlockCount;
         }
         world->unk48 = 4;
-        World_StepState_helper_82391A48(&world->setup, world);
+        WorldSetup_BeginLoad(&world->setup, world);
         break;
     case 3:
-        World_shared_82392A90(world, true);
+        World_PauseSounds(world, true);
         break;
     default:
         break;
@@ -1847,12 +1847,12 @@ void World_StepState(GameWorld* world)
     {
         const int32_t* next = world->queuedStates;
         do
-            World_StepState_helper_82392610(world, *next++);
+            World_EnterQueuedState(world, *next++);
         while (world->queuedStateCount);
     }
     if (g_worldHooks.onStateStep)
         g_worldHooks.onStateStep(world);
-    World_StepState_helper(world);
+    World_UpdateMovie(world);
 
     switch (world->state)
     {
@@ -1862,33 +1862,33 @@ void World_StepState(GameWorld* world)
             g_worldHooks.onStoppedStep(world);
         break;
     case 1:
-        World_StepState_helper_823927E0(world);
+        World_StepPlaying(world);
         break;
     case 2:
     {
         if (world->hasLoaded)
             break;
         if (world->physics.isActive)
-            World_util(&world->physics, world);
+            WorldPhysics_FinishStep(&world->physics, world);
         const bool ready =
-            !g_isOnline || (g_lobby && Common_util_82357230(g_lobby) == 4);
+            !g_isOnline || (g_lobby && LobbyNetObject_GetLoadState(g_lobby) == 4);
         if (ready)
         {
             g_environmentConstants.lightBoxes = 0;
             g_environmentConstants.otherWaterFogColor = Vec4{1.0f, 0.0f, 0.0f, 1.0f};
             world->isLoading = 0;
-            World_StepState_helper_82391AF0(&world->setup, world);
-            World_util_8225F138(&world->scriptRequests);
+            WorldSetup_FinishLoad(&world->setup, world);
+            WorldScriptRequests_Update(&world->scriptRequests);
             Level_FinishLoad(world->stateAfterLoad, true);
             world->hasLoaded = 1;
         }
-        World_shared_8238E848(&world->physics);
+        WorldPhysics_SplitIslands(&world->physics);
         const int32_t rate = g_fiftyHzVideo && !g_forceSixtyHz ? 25 : 30;
-        World_shared(&world->physics, world, 1.0f / static_cast<float>(rate) * world->clock.timeScale);
+        WorldPhysics_StartStep(&world->physics, world, 1.0f / static_cast<float>(rate) * world->clock.timeScale);
         break;
     }
     case 4:
-        Common_util_821BE050(world, false);
+        World_FreeLeavingObjects(world, false);
         Hooks_Call(10, reinterpret_cast<intptr_t>(world));
         World_PushState(world, 1);
         break;
@@ -1899,7 +1899,7 @@ void World_StepState(GameWorld* world)
 
 // 0x8226B848, given world+0x508 on the Xbox. Moves each waiting 0x510 object to the front of the 0x508 list and the
 // end of the 0x520 list, then tells it which world it is in.
-void World_shared_8226B848(GameWorld* world, GameWorld* insertWorld)
+void World_InsertArrivingSceneObjects(GameWorld* world, GameWorld* insertWorld)
 {
     if (!world->arrivingSceneObjects.next)
         return;
@@ -1921,13 +1921,13 @@ void World_shared_8226B848(GameWorld* world, GameWorld* insertWorld)
         last->next = &object->updateLink;
         object->updateLink.next = nullptr;
         object->updateLink.prev = last;
-        object->vf3(&message);
+        object->HandleMessage(&message);
     }
 }
 
 // 0x82268DD0, given world+0x7F8 on the Xbox. Inserts each object waiting on the 0x8D4 list into objectsWorld's scene,
 // adds it to the 0x7FC and 0x888 arrays and announces it.
-void World_shared_82268DD0(GameWorld* world)
+void World_InsertArrivingObjects(GameWorld* world)
 {
     if (!world->arrivingObjects.next)
         return;
@@ -1945,7 +1945,7 @@ void World_shared_82268DD0(GameWorld* world)
         if (pump)
             LoadingScreen_KeepAlive();
         object->sceneState = 1;
-        object->vf3(&insert);
+        object->HandleMessage(&insert);
         object->sceneState = 2;
         UnlinkWorldLink(link);
         auto* entry = static_cast<WorldObjectEntry*>(InlineArray_Push(&world->objects));
@@ -1954,7 +1954,7 @@ void World_shared_82268DD0(GameWorld* world)
         *static_cast<WorldEntityObject**>(InlineArray_Push(&world->updatedObjects)) = object;
 
         inserted.object = object;
-        object->vf3(&inserted);
+        object->HandleMessage(&inserted);
         bool post = true;
         if (object->elementId || (object->stateFlags & 8))
         {
@@ -1966,13 +1966,13 @@ void World_shared_82268DD0(GameWorld* world)
                  other < InlineArray_End<WorldObjectEntry>(scene->objects); ++other)
             {
                 if (other->object != object)
-                    other->object->vf3(&inserted);
+                    other->object->HandleMessage(&inserted);
             }
         }
         if (post)
             WorldMessages_Post(scene, &inserted);
         if (object->stateFlags & 1)
-            World_util_8238B010(scene->objectHolder, &inserted);
+            WorldObjectHolder_SendMessage(scene->objectHolder, &inserted);
     }
 }
 
@@ -1981,7 +1981,7 @@ void World_Update(GameWorld* world)
 {
     const float frameTime = world->state == 1 ? WorldFrameTime(world) : 0.0f;
     if (world->physics.isActive)
-        World_util(&world->physics, world);
+        WorldPhysics_FinishStep(&world->physics, world);
 
     world->navigation.queriesDone = 0;
     world->navigation.stopRequested = 0;
@@ -1997,37 +1997,37 @@ void World_Update(GameWorld* world)
 
     if (g_worldHooks.onUpdateEnd)
         g_worldHooks.onUpdateEnd(world);
-    Job_Post(kJobSetFlag50, kWorldJobQueue, reinterpret_cast<uintptr_t>(&world->navigation));
+    Job_Post(kJobRequestStop, kWorldJobQueue, reinterpret_cast<uintptr_t>(&world->navigation));
     while (!world->navigation.queriesDone)
         JobWorker_Loop();
 
-    World_shared_8226B848(world, world);
-    World_shared_82268DD0(world);
+    World_InsertArrivingSceneObjects(world, world);
+    World_InsertArrivingObjects(world);
     UpdateSceneObjects(world);
     if (world->state == 1)
-        World_Update_helper(&world->particles);
+        ParticleManager_UpdateModelEmitters(&world->particles);
 
     WorldMessageObject removed;
     WorldMessage_Init(&removed, kObjMsgSceneControllerRemoved);
     for (WorldLink* link = world->sceneObjectsToDestroy.next; link;)
     {
-        SceneControlObj* object = SceneControlObj::FromLink50(link);
+        SceneControlObj* object = SceneControlObj::FromDestroyLink(link);
         link = link->next;
         removed.object = object;
-        Common_util_8220B828(world, &removed);
+        World_SendToObjects(world, &removed);
         WorldMessages_Post(world, &removed);
         Object_DestroyAndFree(object);
     }
-    Common_util_821BE050(world, false);
+    World_FreeLeavingObjects(world, false);
     DrainAudioEvents(world);
 
-    World_shared(&world->physics, world, frameTime);
+    WorldPhysics_StartStep(&world->physics, world, frameTime);
     if (world->state != 2)
-        World_Update_helper_821E9998(&world->textureGrid);
+        WorldTextureStreaming_Update(&world->textureGrid);
     if (world->state == 1)
     {
         Hooks_Call(16, reinterpret_cast<intptr_t>(world));
-        World_Update_helper_8226D238(&world->particles);
+        ParticleManager_UpdateModellessEmitters(&world->particles);
     }
     else if (world->state == 5)
     {
@@ -2035,7 +2035,7 @@ void World_Update(GameWorld* world)
     }
     for (WorldLink* node = world->audioPaths.next; node; node = node->next)
         meTickPath(&world->audioWorkspace, static_cast<WorldAudioPath*>(node));
-    World_Update_helper_821E2D58(world);
+    World_UpdateMusic(world);
     UpdateEnvironmentTimer(world->environment, frameTime);
 
     if (world->state == 1)
@@ -2074,7 +2074,7 @@ void WorldObjects_Update(WorldObjects* objects, float frameTime, int32_t index)
         for (WorldLink* link = bucket.next; link;)
         {
             WorldObject* object = WorldObject::FromLink(link);
-            const int32_t retired = object->vf1(frameTime, index);
+            const int32_t retired = object->Update(frameTime, index);
             object->isStepped[index] = 1;
             link = link->next;
             if (retired)
@@ -2089,7 +2089,7 @@ void WorldObjects_Update(WorldObjects* objects, float frameTime, int32_t index)
     for (WorldLink* link = objects->pending.next; link;)
     {
         WorldObject* object = WorldObject::FromLink(link);
-        const int32_t retired = object->vf1(frameTime, index);
+        const int32_t retired = object->Update(frameTime, index);
         object->isStepped[index] = 1;
         link = link->next;
         UnlinkWorldLink(&object->link);
@@ -2107,7 +2107,7 @@ void WorldObjects_Update(WorldObjects* objects, float frameTime, int32_t index)
 
 // 0x8238F240. Sets isOn of the lights whose lightId is the id, marking them changed; a change is recorded with
 // event 49 by the environment's world's level script, or the current one.
-void EntitySceneControlRegionalLightsAnims_util(WorldEnvironment* environment, int32_t id, int32_t value)
+void WorldEnvironment_SwitchLights(WorldEnvironment* environment, int32_t id, int32_t value)
 {
     constexpr int32_t kEvent = 49;
     for (int32_t i = 0; i < environment->lightCount; ++i)
@@ -2125,7 +2125,7 @@ void EntitySceneControlRegionalLightsAnims_util(WorldEnvironment* environment, i
             if (script && script->isRecording && !script->isReplay)
             {
                 const int32_t event[2] = {id, value};
-                script->recorder->vf4(script, kEvent, event);
+                script->recorder->RecordEvent(script, kEvent, event);
             }
         }
         light.isOn = value;
@@ -2147,7 +2147,7 @@ void FxGravityGun_RemoveEntry(WorldEnvironment* environment, int32_t handle)
     const int32_t slot = environment->boxOfHandle[handle];
     environment->lightOfHandle[handle] = environment->lightCount;
     if (slot >= 0)
-        avatar_util_822EDF50(environment->lightBoxes->boxes, slot);
+        SortedBoxes_Remove(environment->lightBoxes->boxes, slot);
 }
 
 // 0x822EDD88
@@ -2160,9 +2160,9 @@ SortedBoxes* ParticlePool_Init(SortedBoxes* pool)
     pool->usedCount = 0;
     pool->boxes = nullptr;
     pool->unk10 = nullptr;
-    pool->unk14 = 1024;
-    pool->unk18 = 0;
-    pool->unk1C = nullptr;
+    pool->pairCapacity = 1024;
+    pool->pairCount = 0;
+    pool->pairs = nullptr;
     for (int axis = 0; axis < 3; ++axis)
     {
         pool->ends[axis] = nullptr;
@@ -2173,7 +2173,7 @@ SortedBoxes* ParticlePool_Init(SortedBoxes* pool)
     pool->boxes = static_cast<SortedBox*>(Mem_Alloc(sizeof(SortedBox) * kSlots));
     std::memset(pool->boxes, 0, sizeof(SortedBox) * static_cast<uint32_t>(pool->capacity));
     pool->unk10 = static_cast<uint32_t*>(Mem_Alloc(sizeof(uint32_t) * static_cast<uint32_t>(pool->capacity)));
-    pool->unk1C = static_cast<uint64_t*>(Mem_Alloc(sizeof(uint64_t) * static_cast<uint32_t>(pool->unk14)));
+    pool->pairs = static_cast<uint64_t*>(Mem_Alloc(sizeof(uint64_t) * static_cast<uint32_t>(pool->pairCapacity)));
     for (SortedBoxEnd*& ends : pool->ends)
         ends = static_cast<SortedBoxEnd*>(
             Mem_Alloc(sizeof(SortedBoxEnd) * 2 * static_cast<uint32_t>(pool->capacity)));
@@ -2183,10 +2183,10 @@ SortedBoxes* ParticlePool_Init(SortedBoxes* pool)
 }
 
 // 0x82219598. Frees the pool's arrays, then the pool.
-void Level_Destroy_helper_82219598(SortedBoxes* pool)
+void SortedBoxes_Destroy(SortedBoxes* pool)
 {
     for (void* block : {static_cast<void*>(pool->boxes), static_cast<void*>(pool->unk10),
-                        static_cast<void*>(pool->unk1C), static_cast<void*>(pool->ends[0]),
+                        static_cast<void*>(pool->pairs), static_cast<void*>(pool->ends[0]),
                         static_cast<void*>(pool->ends[1]), static_cast<void*>(pool->ends[2]),
                         static_cast<void*>(pool->endIndices[0]), static_cast<void*>(pool->endIndices[1]),
                         static_cast<void*>(pool->endIndices[2])})
@@ -2227,13 +2227,13 @@ void WorldEnvironment_InitLights(WorldEnvironment* environment)
     {
         record.ambientColor = LoadColour(0x6E6E6E00);
         record.lightColor = LoadColour(0xFFFFFF00);
-        record.lightDirection = Normalize3(cameraModeGame_util_8221EEB8(Vec4{}, 44.75f * kDegrees, 90.0f * kDegrees, 1.0f));
+        record.lightDirection = Normalize3(Vector3_MoveAlongAngles(Vec4{}, 44.75f * kDegrees, 90.0f * kDegrees, 1.0f));
         record.lightIntensity = 1.0f;
         record.secondLightIntensity = 0.0f;
         record.intensity = 1.0f;
         record.alternateAmbientColor = LoadColour(0x6E6E6E00);
         record.secondLightColor = LoadColour(0);
-        record.secondLightDirection = Normalize3(cameraModeGame_util_8221EEB8(Vec4{}, 44.75f * kDegrees, 268.0f * kDegrees, 1.0f));
+        record.secondLightDirection = Normalize3(Vector3_MoveAlongAngles(Vec4{}, 44.75f * kDegrees, 268.0f * kDegrees, 1.0f));
         record.secondLightColor = Vec4{record.secondLightColor.x * 0.0f, record.secondLightColor.y * 0.0f, record.secondLightColor.z * 0.0f, record.secondLightColor.w * 0.0f};
         record.fogColor = LoadColour(0xFFFFFF00);
         record.fogAmount = 0.7f;
@@ -2255,7 +2255,7 @@ void WorldEnvironment_InitLights(WorldEnvironment* environment)
 }
 
 // 0x822EDF50. Clears the slot and lowers the block's counts.
-void avatar_util_822EDF50(SortedBoxes* block, int32_t index)
+void SortedBoxes_Remove(SortedBoxes* block, int32_t index)
 {
     SortedBox& entry = block->boxes[index];
     entry.lowCorner = {}; // v45 | v77 on the Xbox, taken as zero
@@ -2272,7 +2272,7 @@ void avatar_util_822EDF50(SortedBoxes* block, int32_t index)
             --block->slotsEnd;
         while (!block->boxes[block->slotsEnd - 1].isUsed);
     }
-    block->unk18 = 0;
+    block->pairCount = 0;
     block->needsSorting = 1;
 }
 
@@ -2290,7 +2290,7 @@ Vec4 BoxMax(const Vec4& center, float radius)
 } // namespace
 
 // 0x823533A0. Takes the first free slot from lowestFreeSlot on; the box's ends get sorted in later.
-int32_t avatar_util_823533A0(SortedBoxes* block, const Vec4& center, int32_t kind, int32_t unk2, int32_t handle,
+int32_t SortedBoxes_Add(SortedBoxes* block, const Vec4& center, int32_t kind, int32_t pairMask, int32_t handle,
                              float radius)
 {
     if (block->usedCount == block->capacity)
@@ -2305,10 +2305,10 @@ int32_t avatar_util_823533A0(SortedBoxes* block, const Vec4& center, int32_t kin
     entry.highCorner = BoxMax(center, radius);
     entry.userValues[1] = kind;
     entry.userValues[0] = 0;
-    entry.userValues[2] = unk2;
+    entry.userValues[2] = pairMask;
     entry.userValues[3] = handle;
     entry.isUsed = 1;
-    block->unk18 = 0;
+    block->pairCount = 0;
     block->lowestFreeSlot = slot + 1;
     ++block->usedCount;
     if (block->slotsEnd < slot + 1)
@@ -2318,7 +2318,7 @@ int32_t avatar_util_823533A0(SortedBoxes* block, const Vec4& center, int32_t kin
 }
 
 // 0x823534C0. Moves the slot's box; while the ends are sorted, their places on each axis follow.
-void Vehicle_util_823534C0(SortedBoxes* block, int32_t slot, const Vec4& center, float radius)
+void SortedBoxes_Move(SortedBoxes* block, int32_t slot, const Vec4& center, float radius)
 {
     const Vec4 min = BoxMin(center, radius);
     const Vec4 max = BoxMax(center, radius);
@@ -2363,7 +2363,7 @@ int32_t FxGravityGun_AddEntry(WorldEnvironment* environment, const Vec4* positio
         ++handle;
     ++environment->lightCount;
     environment->boxOfHandle[handle] =
-        avatar_util_823533A0(environment->lightBoxes->boxes, *position, 1, 0, handle, radius);
+        SortedBoxes_Add(environment->lightBoxes->boxes, *position, 1, 0, handle, radius);
     return handle;
 }
 
@@ -2395,7 +2395,7 @@ Vec4 Lerp(const Vec4& from, const Vec4& to, float t)
 } // namespace
 
 // 0x821C1E38. A light that follows a bone is placed by the bone's frame when the instance's bone slot has one.
-void Vehicle_util(WorldEnvironment* environment, int32_t handle, const Matrix44& transform, ModelInstance* instance)
+void WorldEnvironment_UpdateLight(WorldEnvironment* environment, int32_t handle, const Matrix44& transform, ModelInstance* instance)
 {
     constexpr float kMoveBound = 0.001f;  // 0x820FEFEC
     constexpr float kTwoPi = 6.28318548f; // flt_8210987C
@@ -2410,8 +2410,8 @@ void Vehicle_util(WorldEnvironment* environment, int32_t handle, const Matrix44&
             static_cast<const EntityBones*>(instance->boneSlots[environment->world->frameIndex]);
         if (bones)
         {
-            const SkeletonBone* const bone = Common_util_82212020(reinterpret_cast<void**>(instance), light.bone);
-            Vehicle_util_82282ED8(&frame, bones, transform, bone, static_cast<uint16_t>(light.bone));
+            const SkeletonBone* const bone = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(instance), light.bone);
+            SkeletonBone_GetWorldFrame(&frame, bones, transform, bone, static_cast<uint16_t>(light.bone));
         }
     }
     const Vec4& p = light.localPosition;
@@ -2431,7 +2431,7 @@ void Vehicle_util(WorldEnvironment* environment, int32_t handle, const Matrix44&
         light.hasChanged = 1;
     const int32_t slot = environment->boxOfHandle[handle];
     if (slot >= 0)
-        Vehicle_util_823534C0(environment->lightBoxes->boxes, slot, position, light.radius);
+        SortedBoxes_Move(environment->lightBoxes->boxes, slot, position, light.radius);
     const int32_t mode = light.changeMode;
     if (!mode)
         return;
@@ -2442,7 +2442,7 @@ void Vehicle_util(WorldEnvironment* environment, int32_t handle, const Matrix44&
     if (mode == kBlink)
         light.color = light.changeProgress < 0.5f ? light.firstColor : light.secondColor;
     else if (mode == kPulse)
-        light.color = Lerp(light.secondColor, light.firstColor, (Math_Cos_8221C298(light.changeProgress * kTwoPi) + 1.0f) * 0.5f);
+        light.color = Lerp(light.secondColor, light.firstColor, (Math_PolynomialCos(light.changeProgress * kTwoPi) + 1.0f) * 0.5f);
     else if (mode == kFlicker)
         light.color = Lerp(light.firstColor, light.secondColor, LightRandomUnit());
 }
@@ -2505,12 +2505,12 @@ void WorldEnvironment_UpdateBlend(WorldEnvironment* environment)
 
 // 0x8226B1E8. Makes record 1 from record 0 with the colours, the light direction from the angles and the floats, then
 // switches to it and posts objMsgId_Scene_LightingUpdated. The world in r9 isn't read.
-void Group8221EEB8(WorldEnvironment* environment, uint32_t color0, uint32_t color1, const float* angles,
+void WorldEnvironment_OverrideLighting(WorldEnvironment* environment, uint32_t color0, uint32_t color1, const float* angles,
                    uint32_t color2, GameWorld*, uint32_t color3, float f1, float f2, float f3, float f4,
                    float f5, float f6, float f7, float f8, float f9, float f10, float f11, float f12, float f13)
 {
     // The Xbox's base is v45 | v77, taken as zero as elsewhere; it makes the same direction twice.
-    const Vec4 direction = cameraModeGame_util_8221EEB8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[0], angles[1], 1.0f);
+    const Vec4 direction = Vector3_MoveAlongAngles(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[0], angles[1], 1.0f);
     WorldEnvironmentRecord& record = environment->records[1];
     record = environment->records[0];
     record.lightIntensity = f1;
@@ -2537,7 +2537,7 @@ void Group8221EEB8(WorldEnvironment* environment, uint32_t color0, uint32_t colo
     environment->isApplied = 0;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneLightingUpdated);
-    Common_util_8220B828(environment->world, &message);
+    World_SendToObjects(environment->world, &message);
 }
 
 // 0x8226A858. Copies the current record into the shader constants, scaling two colours by its intensity.
@@ -2551,7 +2551,7 @@ void WorldEnvironment_Apply(WorldEnvironment* environment)
     constants.lightDirection = record.lightDirection;
     constants.secondLightColor = ScaleVec4(record.secondLightColor, record.secondLightIntensity * record.intensity);
     constants.secondLightDirection = record.secondLightDirection;
-    WorldEnvironment_Apply_helper(record.intensity);
+    WorldEnvironment_FillAmbientConstants(record.intensity);
     constants.fogColor = record.blendedFogColor;
     constants.fogAmount = record.blendedFogAmount;
     constants.fogStart = record.blendedFogStart;
@@ -2570,7 +2570,7 @@ void WorldEnvironment_Apply(WorldEnvironment* environment)
 
 // 0x8226A9D8. Fills the ambient SH constants with a hemisphere light whose top and bottom are the ambient colour
 // at scaled values, then scales the first four coefficients of each channel.
-void WorldEnvironment_Apply_helper(float intensity)
+void WorldEnvironment_FillAmbientConstants(float intensity)
 {
     constexpr uint32_t kShOrder = 4;
     constexpr Vec4 kShScale = {0.886227f, 1.0233267f, 1.0233267f, 1.0233267f}; // kColourCoefficientScales
@@ -2583,7 +2583,7 @@ void WorldEnvironment_Apply_helper(float intensity)
     bottom.w = 0.0f;
 
     const Vec4 direction{kVecNegUnitY.x, kVecNegUnitY.y, kVecNegUnitY.z, kVecNegUnitY.w}; // v69
-    WorldEnvironment_util(kShOrder, &direction, top, bottom, constants.ambientRed, constants.ambientGreen, constants.ambientBlue);
+    D3DXSHEvalHemisphereLight(kShOrder, &direction, top, bottom, constants.ambientRed, constants.ambientGreen, constants.ambientBlue);
 
     const float* const sources[] = {constants.ambientRed, constants.ambientGreen, constants.ambientBlue};
     Vec4* const targets[] = {&constants.scaledAmbientRed[0], &constants.scaledAmbientGreen[0], &constants.scaledAmbientBlue[0]};
@@ -2597,7 +2597,7 @@ void WorldEnvironment_Apply_helper(float intensity)
 
 // 0x82394020. Unless g_scriptEventFilter turns it down, appends a copy of the message to the list with the position
 // (zero when null) and the two values. The Xbox doesn't check the allocation.
-void World_util_82394020(ScriptEventList* list, const void* message, const Vec4* position, float lifetime, float radius)
+void ScriptEvents_Add(ScriptEventList* list, const void* message, const Vec4* position, float lifetime, float radius)
 {
     if (!g_scriptEventFilter || !g_scriptEventFilter(list, static_cast<const int32_t*>(message)))
         return;
@@ -2627,7 +2627,7 @@ void App_BroadcastWorldMessage(void* message)
     if (type == kObjMsgSceneBegin || type == kObjMsgSceneEnd)
         app->ignoresStoppedWorld = 0;
     XuiWorldMessage xui{};
-    XuiObject_XuiMessage_82A661E0(&xui.message, 0x08000004);
+    XuiMessage_Init(&xui.message, 0x08000004);
     xui.worldMessage = message;
     SceneTable_ForEach(app->sceneTable, App_SendToScene, &xui.message);
 }
@@ -2672,8 +2672,8 @@ void CloseIntroScenes(WorldMovie& movie)
         Profile* const player = Session_GetLocalPlayerInSlot(slot, false);
         if (!player)
             continue;
-        App_50* const owner = g_app->layoutStack;
-        App_50_Entry* const top = App_50_Top(owner);
+        ViewportLayoutStack* const owner = g_app->layoutStack;
+        ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
         if (!top)
             continue;
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -2698,10 +2698,10 @@ void World_PlayMovie(GameWorld* world, const AssetId* id, int32_t flag, bool loo
     {
         uint32_t size = 0;
         Profile* const player = g_session.players[0];
-        if (!player->isSignedOut && Profile_FindLocal_wrapper_82287C68(player))
+        if (!player->isSignedOut && Profile_IsDlcReady(player))
         {
             const AssetKey key(*id);
-            if (FileManager_Contains(&key, static_cast<uint8_t>(Profile_FindLocal_wrapper_82287AC8(player))))
+            if (FileManager_Contains(&key, static_cast<uint8_t>(Profile_GetDlcDatabase(player))))
             {
                 movie.storageData = Storage_LoadAssetSync(id, g_session.players[0], 0, 1, 1);
                 size = Asset_GetSize(movie.storageData);
@@ -2723,7 +2723,7 @@ void World_PlayMovie(GameWorld* world, const AssetId* id, int32_t flag, bool loo
 
 // 0x82393940. Opens and starts the movie in the world's next movie slot. A player it got is called once with
 // g_notDrawingMovie clear, then the device is flushed.
-void ScriptCommand_shared_82393940(GameWorld* world, const AssetId* id)
+void World_PreopenMovie(GameWorld* world, const AssetId* id)
 {
     WorldMovie& movies = world->movie;
     movies.openedMovies[movies.openedCount] = Movie_Create(0);
@@ -2733,24 +2733,24 @@ void ScriptCommand_shared_82393940(GameWorld* world, const AssetId* id)
     if (!movie->isDrawnByXui && movie->player)
     {
         g_notDrawingMovie = 0;
-        Game_util_82A67B00(movie->player, nullptr, nullptr);
+        XMedia2Player_RenderNextFrame(movie->player, nullptr, nullptr);
         g_notDrawingMovie = 1;
     }
-    Game_util_821D53E8(g_device, 1);
+    D3DDevice_SetViewportEnabled(g_device, 1);
     LoadingScreen_KeepAlive();
     ++movies.openedCount;
 }
 
-// 0x82393A10. Plays the first movie ScriptCommand_shared_82393940 opened, stopping the current one; false when there
+// 0x82393A10. Plays the first movie World_PreopenMovie opened, stopping the current one; false when there
 // is none.
-bool Group82393A10(GameWorld* world, int32_t flag, bool loop)
+bool World_PlayPreopenedMovie(GameWorld* world, int32_t flag, bool loop)
 {
     WorldMovie& movie = world->movie;
     if (movie.openedCount <= 0)
         return false;
     if (movie.movie)
         World_StopMovie(world);
-    Display_SetShaderGprPreset(2);
+    Display_SetPresentPreset(2);
     movie.renderFlags = flag ? 2 : 0;
     --movie.openedCount;
     movie.movie = movie.openedMovies[0];
@@ -2763,7 +2763,7 @@ bool Group82393A10(GameWorld* world, int32_t flag, bool loop)
 
 // 0x82393AF0. Readies the world for its movie: outside the start intro, once the loading screen is up the file
 // requests are waited out. Pauses the music, shows the skip prompt when asked and the intro scene of the kind.
-void WorldHook4_util_82393AF0(GameWorld* world, int32_t intro, int32_t skip)
+void World_StartMoviePlayback(GameWorld* world, int32_t intro, int32_t skip)
 {
     WorldMovie& movie = world->movie;
     if (g_loadingScreenReady && !Movie_SameAsset(&g_startIntroLevelId, &world->assetId))
@@ -2786,10 +2786,10 @@ void WorldHook4_util_82393AF0(GameWorld* world, int32_t intro, int32_t skip)
     movie.state = 2;
     movie.skipPromptShown = 0;
     if (g_app)
-        AudioListener_Attach(g_app->layoutStack, g_uiWorld, 1);
+        ViewportLayoutStack_SetLayout(g_app->layoutStack, g_uiWorld, 1);
     if (skip && g_session.hasFirstPlayer)
     {
-        UsesStr_skip(g_session.players[0]);
+        IngameView_ShowSkipPrompt(g_session.players[0]);
         movie.skipPromptShown = 1;
     }
     PauseTopSounds(world, true);
@@ -2814,13 +2814,13 @@ void World_StopMovie(GameWorld* world)
     if (movie.movie)
     {
         if (movie.skipPromptShown && g_session.hasFirstPlayer)
-            Common_util_823B9450(g_app->layoutStack, g_session.players[0], 0);
+            IngameView_HideReturnUI(g_app->layoutStack, g_session.players[0], 0);
         PauseTopSounds(world, false);
         XMPRestoreBackgroundMusic();
         if (movie.state == 2 || movie.state == 4)
         {
             if (movie.movie->player)
-                Common_util_helper_82A67D48(movie.movie->player, 0);
+                XMedia2Player_Stop(movie.movie->player, 0);
             movie.state = 1;
         }
         Movie_Destroy(movie.movie);
@@ -2835,8 +2835,8 @@ void World_StopMovie(GameWorld* world)
 }
 
 // 0x82393EF0. Takes the playing movie from state 1 to 3, and from 2 or 3 to 4 once its player reports state 3 and
-// its vf22 succeeds.
-void World_util_82393EF0(GameWorld* world)
+// pausing it succeeds.
+void World_PauseMovie(GameWorld* world)
 {
     WorldMovie& movie = world->movie;
     Movie* const playing = movie.movie;
@@ -2850,14 +2850,14 @@ void World_util_82393EF0(GameWorld* world)
     if (movie.state < 2 || movie.state > 3 || !playing->player)
         return;
     XMediaPlayerStatus status{};
-    World_util_82A67D58(playing->player, &status);
-    if (status.state == 3 && XuiVideo_util(playing->player) >= 0)
+    XMedia2Player_GetStatus(playing->player, &status);
+    if (status.state == 3 && XMedia2Player_Pause(playing->player) >= 0)
         movie.state = 4;
 }
 
-// 0x82393F98. Takes the playing movie from state 3 or 4 back to 2; from 4 its player gets vf23 while it reports
+// 0x82393F98. Takes the playing movie from state 3 or 4 back to 2; from 4 its player is resumed if it reports
 // state 5, and the movie's isStarting is set.
-void World_util_82393F98(GameWorld* world)
+void World_ResumeMovie(GameWorld* world)
 {
     WorldMovie& movie = world->movie;
     Movie* const playing = movie.movie;
@@ -2868,9 +2868,9 @@ void World_util_82393F98(GameWorld* world)
         if (playing->player)
         {
             XMediaPlayerStatus status{};
-            World_util_82A67D58(playing->player, &status);
+            XMedia2Player_GetStatus(playing->player, &status);
             if (status.state == 5)
-                XuiVideo_util_8269BD38(playing->player);
+                XMedia2Player_Resume(playing->player);
             playing->isStarting = 1;
         }
     }
@@ -2883,7 +2883,7 @@ void World_util_82393F98(GameWorld* world)
 
 // 0x8226A5B0. Pauses or resumes the level movie with overridesPause and wantsPause, then stops a looping one at its
 // end or marks a finished one 5; while at 2 it runs the clock and hands the intro scenes where it is.
-void World_StepState_helper(GameWorld* world)
+void World_UpdateMovie(GameWorld* world)
 {
     WorldMovie& movie = world->movie;
     if (!movie.movie || movie.state == 0 || movie.state == 5)
@@ -2891,18 +2891,18 @@ void World_StepState_helper(GameWorld* world)
     if (!movie.overridesPause)
     {
         if (world->state == 1)
-            World_util_82393F98(world);
+            World_ResumeMovie(world);
         else
-            World_util_82393EF0(world);
+            World_PauseMovie(world);
     }
     else if (movie.wantsPause)
     {
         if (movie.state != 4)
-            World_util_82393EF0(world);
+            World_PauseMovie(world);
     }
     else if (movie.state == 4)
     {
-        World_util_82393F98(world);
+        World_ResumeMovie(world);
         if (movie.state != 4)
             movie.overridesPause = 0;
     }
@@ -2918,7 +2918,7 @@ void World_StepState_helper(GameWorld* world)
     else if (movie.movie->player)
     {
         XMediaPlayerStatus status{};
-        World_util_82A67D58(movie.movie->player, &status);
+        XMedia2Player_GetStatus(movie.movie->player, &status);
         if (status.state == 7)
         {
             movie.state = 5;
@@ -2955,9 +2955,9 @@ void World_StepState_helper(GameWorld* world)
 }
 
 // 0x82384028. Makes the object the asset's params describe in the world, at the position (zero without one) with
-// the angles (zero without them); unk10C is only set when given.
-Object* Common_util_82384028(GameWorld* world, const AssetId* id, const Vec4* position, const float* angles,
-                             float scale, uint32_t gameRef, uint32_t staysAfterGame, uint32_t unk10C)
+// the angles (zero without them); without bodyStartsActive the asset's own is kept.
+Object* World_CreateObjectAt(GameWorld* world, const AssetId* id, const Vec4* position, const float* angles,
+                             float scale, uint32_t gameRef, uint32_t staysAfterGame, uint32_t bodyStartsActive)
 {
     auto* const params = static_cast<AvatarParams*>(Asset_AllocCopy(id));
     if (!params)
@@ -2976,15 +2976,15 @@ Object* Common_util_82384028(GameWorld* world, const AssetId* id, const Vec4* po
     params->anglesAndScale[3] = scale;
     params->gameRef = gameRef;
     params->staysAfterGame = staysAfterGame;
-    if (unk10C)
-        params->unk10C = unk10C;
+    if (bodyStartsActive)
+        params->bodyStartsActive = bodyStartsActive;
     Object* const object = Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(params)), params, nullptr);
     Mem_Free(params);
     return object;
 }
 
 // 0x82384248. The same with a rotation, none for null, in place of the angles.
-Object* Common_util_82384248(GameWorld* world, const AssetId* id, const Vec4* position, const Vec4* rotation)
+Object* World_CreateObjectWithRotation(GameWorld* world, const AssetId* id, const Vec4* position, const Vec4* rotation)
 {
     auto* const params = static_cast<AvatarParams*>(Asset_AllocCopy(id));
     if (!params)
@@ -2993,7 +2993,7 @@ Object* Common_util_82384248(GameWorld* world, const AssetId* id, const Vec4* po
     params->position[1] = position ? position->y : 0.0f;
     params->position[2] = position ? position->z : 0.0f;
     static const Vec4 kDefaultRotation = {0.0f, 0.0f, 0.0f, 1.0f}; // 0x82105F10
-    Common_util_822B9CE8(params, rotation ? rotation : &kDefaultRotation);
+    AvatarParams_SetAnglesFromQuat(params, rotation ? rotation : &kDefaultRotation);
     params->worldAddress = Caff_Address(world);
     params->gameRef = 0;
     params->staysAfterGame = 0;
@@ -3005,7 +3005,7 @@ Object* Common_util_82384248(GameWorld* world, const AssetId* id, const Vec4* po
 
 namespace
 {
-// ScriptCommand_util_823ACBD0's test: a local object in the groups (any without them), of the types (any without
+// World_RemoveMatchingObjects's test: a local object in the groups (any without them), of the types (any without
 // them); unless all is set, objects with gameRef bits must have leavingGameRef set.
 bool RemovesObject(const WorldEntityObject* object, uint32_t groups, uint32_t types, bool all)
 {
@@ -3022,13 +3022,13 @@ bool RemovesObject(const WorldEntityObject* object, uint32_t groups, uint32_t ty
 
 // 0x823ACBD0. Takes out the world's matching objects and frees the waiting ones; the slot's listed blocks in the
 // groups are announced as removed to its entities, then freed.
-void ScriptCommand_util_823ACBD0(GameWorld* world, uint32_t groups, uint32_t types, bool all)
+void World_RemoveMatchingObjects(GameWorld* world, uint32_t groups, uint32_t types, bool all)
 {
     WorldObjectEntry* const end = InlineArray_End<WorldObjectEntry>(world->objects);
     for (WorldObjectEntry* it = InlineArray_Begin<WorldObjectEntry>(world->objects); it < end; ++it)
     {
         if (RemovesObject(it->object, groups, types, all))
-            Common_util_82384340(reinterpret_cast<Entity*>(it->object), 1);
+            Entity_RemoveWithChildren(reinterpret_cast<Entity*>(it->object), 1);
     }
     WorldLink* previous = &world->arrivingObjects;
     for (WorldLink* link = previous->next; link; link = previous->next)
@@ -3055,16 +3055,16 @@ void ScriptCommand_util_823ACBD0(GameWorld* world, uint32_t groups, uint32_t typ
         const WorldLevel* const slot = blocks->world->level;
         Entity** const end = InlineArray_End<Entity*>(slot->vehicles);
         for (Entity** it = InlineArray_Begin<Entity*>(slot->vehicles); it < end; ++it)
-            reinterpret_cast<WorldEntityObject*>(*it)->vf3(&message);
+            reinterpret_cast<WorldEntityObject*>(*it)->HandleMessage(&message);
         entry->block->drawFlags |= 0x10;
-        WorldHook2_util_8260FBC8(entry->block);
-        InlineArray_Remove_822ED9F0(&blocks->blocks, entry);
+        vehicleBlock_UnregisterAndFree(entry->block);
+        InlineArray_RemoveUnordered(&blocks->blocks, entry);
     }
 }
 
 // 0x823843C8. Queues the entity for removal on its world's 0x8DC list, once: it hears objMsgId_Scene_End unless
 // isDialogActor is set, and lets go of its player slots. Without a world an entity on the 0x8D4 list is freed at once.
-void Common_shared_823843C8(Entity* entity)
+void Entity_QueueRemoval(Entity* entity)
 {
     auto* const object = reinterpret_cast<WorldEntityObject*>(entity);
     GameWorld* const world = object->world;
@@ -3079,7 +3079,7 @@ void Common_shared_823843C8(Entity* entity)
     {
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgSceneEnd);
-        object->vf3(&message);
+        object->HandleMessage(&message);
     }
     if (object->removalLink.prev)
         return;
@@ -3096,13 +3096,13 @@ void Common_shared_823843C8(Entity* entity)
 
 // 0x823844A0. Queues the siblings' entities and their children's; filtered, only those whose gameRef shares bits
 // with the root's and which have leavingGameRef set or no gameRef bits at all.
-void Common_util_helper_823844A0(EntityNode* node, bool filtered, const Entity* root)
+void EntityNode_QueueTreeRemoval(EntityNode* node, bool filtered, const Entity* root)
 {
     const auto* const rootObject = reinterpret_cast<const WorldEntityObject*>(root);
     while (node)
     {
         if (node->firstChild)
-            Common_util_helper_823844A0(node->firstChild, filtered, root);
+            EntityNode_QueueTreeRemoval(node->firstChild, filtered, root);
         Entity* const entity = Entity_FromNode(node);
         node = node->nextSibling;
         if (filtered)
@@ -3112,19 +3112,19 @@ void Common_util_helper_823844A0(EntityNode* node, bool filtered, const Entity* 
             if (!(rootObject->gameRef & bits) || (!object->leavingGameRef && bits))
                 continue;
         }
-        Common_shared_823843C8(entity);
+        Entity_QueueRemoval(entity);
     }
 }
 
 // 0x82384340. Queues the entity's children for removal as above, then the entity.
-void Common_util_82384340(Entity* entity, int32_t filtered)
+void Entity_RemoveWithChildren(Entity* entity, int32_t filtered)
 {
-    Common_util_helper_823844A0(entity->node.firstChild, filtered != 0, entity);
-    Common_shared_823843C8(entity);
+    EntityNode_QueueTreeRemoval(entity->node.firstChild, filtered != 0, entity);
+    Entity_QueueRemoval(entity);
 }
 
 // 0x8238BA98
-void Background_util_8238BA98(WorldBounds* box, const Vec4* low, const Vec4* high)
+void WorldBounds_Set(WorldBounds* box, const Vec4* low, const Vec4* high)
 {
     constexpr float kMargin = 5.0f; // unk_8211E780 and unk_8211E790
     box->lowCorner = Vec4{low->x - kMargin, low->y - kMargin, low->z - kMargin, low->w};
@@ -3145,20 +3145,20 @@ void WorldMessages_Post(GameWorld* world, void* message)
     {
         SceneListObject* object = SceneListObject::FromLink(link);
         link = link->next;
-        object->vf3(message);
+        object->HandleMessage(message);
     }
     App_BroadcastWorldMessage(message);
 }
 
 // 0x82384910. Queues the object on its world's 0x528 list for World_Update to destroy, once; it hears
 // objMsgId_Scene_End first.
-void EntitySceneControlSpiralMountFatBanjo_util(SceneListObject* object)
+void SceneListObject_QueueDestroy(SceneListObject* object)
 {
     if (object->destroyLink.prev)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneEnd);
-    object->vf3(&message);
+    object->HandleMessage(&message);
     if (object->destroyLink.prev)
         return;
     WorldLink* last = &object->world->sceneObjectsToDestroy;
@@ -3171,18 +3171,18 @@ void EntitySceneControlSpiralMountFatBanjo_util(SceneListObject* object)
 
 // 0x822CFFC0. Destroys and frees the entry's objects and blocks, tells the 0x89C objects with
 // objMsgId_Actor_CourseRemoved, then unlinks and frees the entry.
-void Common_util_822CFFC0(WorldPath* entry)
+void WorldPath_Destroy(WorldPath* entry)
 {
     for (auto** it = InlineArray_Begin<WorldPathPart*>(entry->points);
          it < InlineArray_End<WorldPathPart*>(entry->points); ++it)
     {
-        (*it)->vf0(0);
+        (*it)->Destroy(0);
         Mem_Free(*it);
     }
     for (auto** it = InlineArray_Begin<WorldPathPart*>(entry->segments);
          it < InlineArray_End<WorldPathPart*>(entry->segments); ++it)
     {
-        (*it)->vf0(0);
+        (*it)->Destroy(0);
         Mem_Free(*it);
     }
     for (void** it = InlineArray_Begin<void*>(entry->followers); it < InlineArray_End<void*>(entry->followers); ++it)
@@ -3195,7 +3195,7 @@ void Common_util_822CFFC0(WorldPath* entry)
     message.object = entry;
     GameWorld* const world = entry->world;
     for (WorldActorEntry* it = world->actors; it < world->actorsEnd; ++it)
-        it->actor->vf3(&message);
+        it->actor->HandleMessage(&message);
     // The Xbox links the first entry to the world's 0x53C as if it were an entry; here it has no previous.
     if (entry->previous)
         entry->previous->next = entry->next;
@@ -3209,13 +3209,13 @@ void Common_util_822CFFC0(WorldPath* entry)
 }
 
 // 0x82395100. Hands the message to every 0x7FC object of the type.
-void Common_util_82395100(GameWorld* world, void* message, int32_t type)
+void World_SendToObjectsOfType(GameWorld* world, void* message, int32_t type)
 {
     for (WorldObjectEntry* entry = InlineArray_Begin<WorldObjectEntry>(world->objects);
          entry < InlineArray_End<WorldObjectEntry>(world->objects); ++entry)
     {
         if (entry->type == type)
-            entry->object->vf3(message);
+            entry->object->HandleMessage(message);
     }
 }
 
@@ -3299,17 +3299,17 @@ void World_DetachPad(GameWorld* world, WorldPad* pad)
 }
 
 // 0x8223A330. Claims a query slot of the world's grid and returns the slot's entry, its layers set to 0x2010F8BE.
-WorldQuery* Common_util_8223A330(WorldQueries* block)
+WorldQuery* WorldQueries_ClaimQuery(WorldQueries* block)
 {
     constexpr uint32_t kEntryMark = 0x2010F8BE;
     ObjectGrid* const grid = &block->world->objectGrid;
-    WorldQuery* const entry = &block->queries[Common_util_82230050(grid)];
+    WorldQuery* const entry = &block->queries[ObjectGrid_ClaimQuerySlot(grid)];
     entry->collisionLayers = kEntryMark;
     return entry;
 }
 
 // 0x823A16B8. Empties the entry in use, making its arrays the first time, and sets its value.
-void World_util_823A16B8(WorldScripts* block, int32_t value)
+void WorldScripts_ResetStack(WorldScripts* block, int32_t value)
 {
     ScriptStack& entry = block->stacks[block->stackIndex];
     if (entry.scripts)
@@ -3324,7 +3324,7 @@ void World_util_823A16B8(WorldScripts* block, int32_t value)
 }
 
 // 0x823A15F8. Pushes the script onto the entry in use, keeping it as the item's script when keep is set.
-void Array_Push_wrapper_823A15F8(GameWorld* world, void* script, int32_t keep)
+void World_PushScript(GameWorld* world, void* script, int32_t keep)
 {
     WorldScripts& stack = world->scripts;
     auto* const item = static_cast<ScriptStackItem*>(Array_Push(&stack.stacks[stack.stackIndex].scripts));
@@ -3333,15 +3333,15 @@ void Array_Push_wrapper_823A15F8(GameWorld* world, void* script, int32_t keep)
 }
 
 // 0x823A1658. Pushes a new entry for the script asset onto the world's script stack.
-void Common_util_823A1658(GameWorld* world, void* script, int32_t value)
+void World_PushScriptOnNewStack(GameWorld* world, void* script, int32_t value)
 {
     ++world->scripts.stackIndex;
-    World_util_823A16B8(&world->scripts, value);
-    Array_Push_wrapper_823A15F8(world, script, 1);
+    WorldScripts_ResetStack(&world->scripts, value);
+    World_PushScript(world, script, 1);
 }
 
 // 0x823998F0
-bool Common_util_823998F0(const GameWorld* world)
+bool World_CanTakeScriptRequest(const GameWorld* world)
 {
     if (world->scriptRequests.holdCount)
         return false;
@@ -3362,7 +3362,7 @@ void AssetId_FromName_aid_script_banjox_lightsetup_terrorium_a()
 static const bool s_lightSetupIdBuilt = (AssetId_FromName_aid_script_banjox_lightsetup_terrorium_a(), true);
 
 // 0x8252D6F8. True for g_terroriumAct3LightSetupId and the ids in the script's supportedScripts array.
-bool Common_util_helper_8252D6F8(LevelScript* script, const AssetId* id)
+bool LevelScript_SupportsScript(LevelScript* script, const AssetId* id)
 {
     if (Movie_SameAsset(&g_terroriumAct3LightSetupId, id))
         return true;
@@ -3379,17 +3379,17 @@ bool Common_util_helper_8252D6F8(LevelScript* script, const AssetId* id)
 }
 
 // 0x82399828. Keeps the script asset and notes its id on the current level script when that records.
-void Common_util_82399828(WorldScriptRequests* block, void* script, const AssetId* id)
+void WorldScriptRequests_NoteStartedScript(WorldScriptRequests* block, void* script, const AssetId* id)
 {
     *static_cast<void**>(InlineArray_Push(&block->startedScripts)) = script;
     LevelScript* const level = Level_CurrentScript();
-    if (!level || !level->keepsHandles || level->isReplay || !Common_util_helper_8252D6F8(level, id))
+    if (!level || !level->keepsHandles || level->isReplay || !LevelScript_SupportsScript(level, id))
         return;
     *static_cast<AssetId*>(Array_Push(&level->notedAssets)) = *id;
     if (level->isRecording && !level->isReplay)
     {
         AssetId value = *id;
-        level->recorder->vf4(level, kLevelScriptEvent76, &value);
+        level->recorder->RecordEvent(level, kLevelScriptEventPushWorldScript, &value);
     }
 }
 
@@ -3403,16 +3403,16 @@ void PushRequest(WorldScriptRequests* block, uint32_t kind, const AssetId* id, i
     request->priority = static_cast<uint32_t>(priority);
     request->kind = kind;
     request->assetId = *id;
-    InlineArray_Sort(&requests, EntityAvatarPortal_callback);
+    InlineArray_Sort(&requests, WorldScriptRequest_ComparePriority);
 }
 } // namespace
 
 // 0x8225F690. Takes the first request once nothing holds requests back: a cutscene to play, a dialog to queue or a
 // script asset to run. False when there was none, or when the cutscene or dialog didn't start.
-bool EntityAvatarPortal_util(WorldScriptRequests* block)
+bool WorldScriptRequests_TakeNext(WorldScriptRequests* block)
 {
     InlineArray& requests = block->requests;
-    if (requests.end == requests.data || !Common_util_823998F0(block->world))
+    if (requests.end == requests.data || !World_CanTakeScriptRequest(block->world))
         return false;
 
     GameWorld* const world = block->world;
@@ -3423,17 +3423,17 @@ bool EntityAvatarPortal_util(WorldScriptRequests* block)
         if (CutscenePlayer_Play(world->cutscenePlayer, &request->assetId, 1, 0, 0))
         {
             block->waitsOnCutscene = 1;
-            Common_util_82383B88(&world->holds, 0xFFFF, 0);
+            EntityGroupPauses_HoldOrRelease(&world->holds, 0xFFFF, 0);
             taken = false;
         }
     }
     else if (request->kind == 1)
     {
-        block->waitedDialogId = Common_util_823F0890(world->level->dialogQueue, &request->assetId, 0, g_session.players[0], "", 0,
+        block->waitedDialogId = Dialog_QueueAsset(world->level->dialogQueue, &request->assetId, 0, g_session.players[0], "", 0,
                                             nullptr, 0, 0, 0, 0, 0, 0);
         if (block->waitedDialogId != -1)
         {
-            Common_util_82383B88(&world->holds, 0xFFFF, 0);
+            EntityGroupPauses_HoldOrRelease(&world->holds, 0xFFFF, 0);
             taken = false;
         }
     }
@@ -3441,8 +3441,8 @@ bool EntityAvatarPortal_util(WorldScriptRequests* block)
     {
         if (void* const script = Asset_Get(&request->assetId, 0))
         {
-            Common_util_823A1658(world, script, 1);
-            Common_util_82399828(block, script, &request->assetId);
+            World_PushScriptOnNewStack(world, script, 1);
+            WorldScriptRequests_NoteStartedScript(block, script, &request->assetId);
         }
     }
     InlineArray_Remove(&requests, request);
@@ -3450,7 +3450,7 @@ bool EntityAvatarPortal_util(WorldScriptRequests* block)
 }
 
 // 0x82399A48
-int EntityAvatarPortal_callback(const void* a, const void* b)
+int WorldScriptRequest_ComparePriority(const void* a, const void* b)
 {
     const auto first = static_cast<int32_t>(static_cast<const WorldScriptRequest*>(a)->priority);
     const auto second = static_cast<int32_t>(static_cast<const WorldScriptRequest*>(b)->priority);
@@ -3458,24 +3458,24 @@ int EntityAvatarPortal_callback(const void* a, const void* b)
 }
 
 // 0x82399958
-bool Common_util_82399958(WorldScriptRequests* block, const AssetId* id, int32_t priority)
+bool WorldScriptRequests_RequestScript(WorldScriptRequests* block, const AssetId* id, int32_t priority)
 {
     constexpr uint32_t kRunScript = 2;
     PushRequest(block, kRunScript, id, priority);
-    return EntityAvatarPortal_util(block);
+    return WorldScriptRequests_TakeNext(block);
 }
 
 // 0x823999D0
-bool Common_util_823999D0(WorldScriptRequests* block, const AssetId* id, int32_t priority)
+bool WorldScriptRequests_RequestDialog(WorldScriptRequests* block, const AssetId* id, int32_t priority)
 {
     constexpr uint32_t kQueueDialog = 1;
     PushRequest(block, kQueueDialog, id, priority);
-    return EntityAvatarPortal_util(block);
+    return WorldScriptRequests_TakeNext(block);
 }
 
 // 0x8225F4B8. Tests each condition; a met one queues the command after it, and a test returning 1 also drops the
 // condition, the last one taking its place.
-void World_util_helper_8225F4B8(Array* conditions, GameWorld* world)
+void ScriptConditions_Test(Array* conditions, GameWorld* world)
 {
     uint8_t* end = conditions->end;
     for (uint8_t* entry = conditions->begin; entry < end; entry += conditions->elementSize)
@@ -3504,13 +3504,13 @@ void World_util_helper_8225F4B8(Array* conditions, GameWorld* world)
 
 // 0x8225F288. Runs the scripts of the stack entry in use, newest first: each command goes to the handlers until one
 // owns it. A finished script is removed, and a finished entry with popsWhenDone set is popped. True once one finished.
-bool World_util_helper(GameWorld* world)
+bool World_RunScripts(GameWorld* world)
 {
     WorldScripts& stack = world->scripts;
     ScriptStack* entry = &stack.stacks[stack.stackIndex];
     int32_t result = kScriptCommandDone;
     if (entry->conditions && !world->holds.holdCounts[1])
-        World_util_helper_8225F4B8(entry->conditions, world);
+        ScriptConditions_Test(entry->conditions, world);
     if (!entry->scripts || entry->scripts->end == entry->scripts->begin)
         return false;
 
@@ -3590,7 +3590,7 @@ bool World_util_helper(GameWorld* world)
 
 // 0x8225F138. While a cutscene or dialog it started plays, waits for it to end (true), then lets the world's 0x60
 // groups go. Then runs the scripts, taking requests while none ran; true while scripts remain.
-bool World_util_8225F138(WorldScriptRequests* block)
+bool WorldScriptRequests_Update(WorldScriptRequests* block)
 {
     GameWorld* const world = block->world;
     if (block->waitsOnCutscene)
@@ -3602,7 +3602,7 @@ bool World_util_8225F138(WorldScriptRequests* block)
             return true;
         CutscenePlayer_StopAll(player);
         block->waitsOnCutscene = 0;
-        Common_util_82383B88(&world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&world->holds, 0xFFFF, 1);
     }
     else if (block->waitedDialogId != -1)
     {
@@ -3616,20 +3616,20 @@ bool World_util_8225F138(WorldScriptRequests* block)
             hud->dialogAnswer = dialog->chosenButton;
         }
         block->waitedDialogId = -1;
-        Common_util_82383B88(&world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&world->holds, 0xFFFF, 1);
     }
 
-    if (!World_util_helper(world))
+    if (!World_RunScripts(world))
     {
-        while (EntityAvatarPortal_util(&world->scriptRequests))
-            World_util_helper(world);
+        while (WorldScriptRequests_TakeNext(&world->scriptRequests))
+            World_RunScripts(world);
     }
     const Array* const cursors = world->scripts.stacks[world->scripts.stackIndex].scripts;
     return cursors && cursors->begin != cursors->end;
 }
 
 // 0x82391A48. The first world also resets the rumble state.
-void World_StepState_helper_82391A48(WorldSetup* block, GameWorld* world)
+void WorldSetup_BeginLoad(WorldSetup* block, GameWorld* world)
 {
     block->hasLoaded = 1;
     if (world == g_worldSlots[0].world)
@@ -3644,17 +3644,17 @@ void World_StepState_helper_82391A48(WorldSetup* block, GameWorld* world)
     if (g_worldLoadHook)
         g_worldLoadHook();
     world->scripts.stackIndex = 0;
-    World_util_823A16B8(&world->scripts, 0);
+    WorldScripts_ResetStack(&world->scripts, 0);
 }
 
 // 0x8239EEB0
-void Common_util_8239EEB0(WorldPendingTask* task, const Vec4* position, const Vec4* rotation, uint32_t kind,
+void WorldPendingTask_AddPlacement(WorldPendingTask* task, const Vec4* position, const Vec4* rotation, uint32_t kind,
                           uint32_t isInFrame, uint32_t id, uint32_t age)
 {
     constexpr double kTwoPi = 0x1.921FB6p+2;
     constexpr double kPi = 0x1.921FB6p+1;
     constexpr double kInvPi = 0x1.45F306446F9B4p-2; // a value just under 1/pi
-    auto* const entry = static_cast<WorldPendingTask_0C*>(InlineArray_Push(&task->placements));
+    auto* const entry = static_cast<WorldPendingTaskPlacement*>(InlineArray_Push(&task->placements));
     uint8_t bytes[4];
     BitStream stream{0, 0, bytes, sizeof(bytes), bytes, sizeof(bytes)};
     float axis[3];
@@ -3695,12 +3695,12 @@ Vec4 Quaternion_Decompress32(const uint32_t* packed)
     float axis[3];
     BitStream_ReadCompressedUnitVector(&stream, axis);
     Vec4 rotation;
-    FnTable821007C8_util_829FBB38(axis, static_cast<float>(angle), &rotation);
+    Quaternion_FromAxisAngle(axis, static_cast<float>(angle), &rotation);
     return rotation;
 }
 
 // 0x8239F0C0
-void World_RunPendingTask(WorldPendingTask* task)
+void WorldPendingTask_Destroy(WorldPendingTask* task)
 {
     if (task->previous)
         task->previous->next = task->next;
@@ -3713,7 +3713,7 @@ void World_RunPendingTask(WorldPendingTask* task)
 }
 
 // 0x8239F528. A null level id still goes through the hook and Asset_Get.
-void World_StepState_helper_8239F528(GameWorld* world)
+void World_RunLevelScript(GameWorld* world)
 {
     g_depthOfFieldRanges[0] = 0.0f;
     g_depthOfFieldRanges[1] = 0.0f;
@@ -3727,45 +3727,45 @@ void World_StepState_helper_8239F528(GameWorld* world)
     if (world->assetId)
     {
         id = world->assetId;
-        Common_util_82BF3C38(&id, AssetType_Script);
+        AssetId_SetType(&id, AssetType_Script);
     }
     if (g_worldScriptIdHook)
         g_worldScriptIdHook(&id);
     void* script = Asset_Get(&id, 0);
     if (script)
     {
-        Array_Push_wrapper_823A15F8(world, script, 1); // inlined on the Xbox
-        Common_util_82399828(&world->scriptRequests, script, &id);
-        if (World_util_8225F138(&world->scriptRequests))
+        World_PushScript(world, script, 1); // inlined on the Xbox
+        WorldScriptRequests_NoteStartedScript(&world->scriptRequests, script, &id);
+        if (WorldScriptRequests_Update(&world->scriptRequests))
             script = nullptr;
     }
     if (g_worldScriptHook)
         g_worldScriptHook(script);
-    XuiPackage_Load(Common_util_825481D8(&world->assetId) ? 8 : 7, nullptr);
+    XuiPackage_Load(Level_IsShowdownTown(&world->assetId) ? 8 : 7, nullptr);
 }
 
 // 0x82391AF0. Takes the pending task left for this world's levelNumber while the world loads.
-void World_StepState_helper_82391AF0(WorldSetup* block, GameWorld* world)
+void WorldSetup_FinishLoad(WorldSetup* block, GameWorld* world)
 {
     world->elementsId = 0;
     world->highElementsId = 0;
     if (world->assetId)
-        World_StepState_helper_8239F528(world);
+        World_RunLevelScript(world);
     Frontend_FinishIntro();
 
     for (WorldPendingTaskLink* link = g_pendingTasks.next; link; link = link->next)
     {
         auto* const task = static_cast<WorldPendingTask*>(link);
-        if (task->levelNumber == world->unk15A8->levelNumber)
+        if (task->levelNumber == world->pendingTaskWorld->levelNumber)
         {
             world->pendingTask = task;
             break;
         }
     }
-    World_StepState_helper_82391BA0(block, world);
+    WorldSetup_LoadWorld(block, world);
     if (world->pendingTask)
     {
-        World_RunPendingTask(world->pendingTask);
+        WorldPendingTask_Destroy(world->pendingTask);
         world->pendingTask = nullptr;
     }
     Hooks_Call(17, reinterpret_cast<intptr_t>(world));
@@ -3780,12 +3780,12 @@ LevelElementList* LoadElements(const AssetId* id, int16_t idOffset)
     auto* const list = static_cast<LevelElementList*>(Mem_Alloc(sizeof(LevelElementList)));
     list->count = 0;
     list->size = sizeof(LevelElementList);
-    return World_util_82364768(id, list, idOffset);
+    return LevelElementList_AppendAsset(id, list, idOffset);
 }
 } // namespace
 
 // 0x82391BA0. The world load: resets the fade globals, builds the paths, physics and grids, and spawns the objects.
-void World_StepState_helper_82391BA0(WorldSetup* block, GameWorld* world)
+void WorldSetup_LoadWorld(WorldSetup* block, GameWorld* world)
 {
     g_screenFadeColour = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     g_screenFadeRunning = 0;
@@ -3829,37 +3829,37 @@ void World_StepState_helper_82391BA0(WorldSetup* block, GameWorld* world)
     World_SpawnPendingBackground(world->setup.background);
     Physics_CreateHavokWorld(&world->physics, world);
     if (world->assetId)
-        World_StepState_helper_8238F5C8(world);
+        World_LoadLevelLightProbes(world);
     Hooks_Call(1, arg);
     ObjectGrid_Init(&world->objectGrid, world);
-    World_shared_82268DD0(world);
-    World_shared_821BDA30(&world->physics, world);
-    World_StepState_helper_82385350(world->water);
+    World_InsertArrivingObjects(world);
+    WorldPhysics_FlushQueues(&world->physics, world);
+    LevelWater_BuildWhenDelayEnds(world->water);
     Hooks_Call(2, arg);
     if (g_frontendOnWorldInit)
         g_frontendOnWorldInit(g_frontendContext);
 
     QueuedObjectParams* const objects = world->setup.queuedObjects;
     for (int32_t i = 0; i < objects->paramsCount; ++i)
-        World_util_823849B8(&objects->paramsIds[i], world);
+        World_CreateObjectFromParams(&objects->paramsIds[i], world);
     objects->paramsCount = 0;
 
-    World_StepState_helper_82397758(&world->turningParts, world);
-    World_StepState_helper_823ABE88(world);
-    World_util_82384DB8(world, 0);
-    World_shared_8226B848(world, world);
-    World_shared_82268DD0(world);
-    World_StepState_helper_82396280(&world->navigation);
+    TurningParts_RunQueuedMotions(&world->turningParts, world);
+    World_RunLevelElements(world);
+    World_CreateCheckpointPaths(world, 0);
+    World_InsertArrivingSceneObjects(world, world);
+    World_InsertArrivingObjects(world);
+    WorldNavigation_FinishMesh(&world->navigation);
 
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneBegin);
-    World_util_82394020(&world->scriptEvents, &message, nullptr, 0.0f, 0.0f);
+    ScriptEvents_Add(&world->scriptEvents, &message, nullptr, 0.0f, 0.0f);
     App_BroadcastWorldMessage(&message);
 
-    World_StepState_helper_82394398(world);
-    World_StepState_helper_823848A0(world);
+    World_PrepareObjects(world);
+    World_BeginSceneObjects(world);
     World_CreateNuttyAcresBackgroundCollision(world);
-    World_StepState_helper_82394308(world);
+    World_BeginObjects(world);
     while (WorldLink* link = world->steppedSceneObjects.next)
         UnlinkWorldLink(link);
     world->updatedObjects.count = 0;
@@ -3874,7 +3874,7 @@ namespace
 struct BackgroundParams : AvatarParams
 {
     uint8_t unk1C0[4];
-    float unk1C4[5]; // 0x1C4, WorldBackground's unk14
+    float boundsAndTint[5]; // 0x1C4, WorldBackground's boundsAndTint
 };
 static_assert(sizeof(BackgroundParams) == 0x1D8);
 } // namespace
@@ -3893,20 +3893,20 @@ void World_CreateBackgroundObject(WorldBackground* background, const AssetId* mo
     }
     else
     {
-        Common_util_822B9B40(&local);
+        AvatarParams_InitDefaults(&local);
         String_Printf(local.definitionName, sizeof(local.definitionName), "objDefId_%s", ObjectType_Name(kBackgroundType));
         local.size = sizeof(BackgroundParams);
         ObjCreateParams_SetTag(&local, 8);
         local.animationId = 0;
-        local.unk1C4[0] = 0.0f;
-        local.unk1C4[1] = 0.0f;
-        local.unk1C4[2] = 1.0f;
-        local.unk1C4[3] = 1.0f;
-        local.unk1C4[4] = 1.0f;
+        local.boundsAndTint[0] = 0.0f;
+        local.boundsAndTint[1] = 0.0f;
+        local.boundsAndTint[2] = 1.0f;
+        local.boundsAndTint[3] = 1.0f;
+        local.boundsAndTint[4] = 1.0f;
         params = &local;
     }
     for (int i = 0; i < 5; ++i)
-        params->unk1C4[i] = background->unk14[i];
+        params->boundsAndTint[i] = background->boundsAndTint[i];
     params->anglesAndScale[3] = 1.0f;
     params->worldAddress = Caff_Address(background->world);
     if (*model)
@@ -3998,7 +3998,7 @@ void World_CreateNuttyAcresBackgroundCollision(GameWorld* world)
 
     void* const meshMemory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kMeshSize, kShapeMemoryClass);
     static_cast<HavokReferencedObject*>(meshMemory)->memSizeAndFlags = kMeshSize;
-    g_triangleMeshShape = hkpExtendedMeshShape_ctor_8292CC40(meshMemory, kConvexRadius, 12);
+    g_triangleMeshShape = hkpExtendedMeshShape_ctor(meshMemory, kConvexRadius, 12);
     g_triangleMaterial = static_cast<HavokMeshMaterial*>(Mem_AllocZeroed(sizeof(HavokMeshMaterial)));
     g_triangleMaterial->surface = 19;
     g_triangleMaterial->flags = 4;
@@ -4014,7 +4014,7 @@ void World_CreateNuttyAcresBackgroundCollision(GameWorld* world)
     part.vertices = g_triangleVertices;
     part.vertexStride = 3 * sizeof(float);
     part.vertexCount = 3;
-    part.unk20 = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
+    part.extrusion = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     part.indices = g_triangleIndices;
     part.indexStride = 3 * sizeof(uint16_t);
     part.indexKind = 1;
@@ -4029,12 +4029,12 @@ void World_CreateNuttyAcresBackgroundCollision(GameWorld* world)
                                  nullptr);
     void* const treeMemory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kTreeSize, kShapeMemoryClass);
     static_cast<HavokReferencedObject*>(treeMemory)->memSizeAndFlags = kTreeSize;
-    g_triangleTreeShape = hkMoppBvTreeShapeBase_dtor_2(treeMemory, g_triangleMeshShape, g_triangleMoppCode);
+    g_triangleTreeShape = hkpMoppBvTreeShape_ctor(treeMemory, g_triangleMeshShape, g_triangleMoppCode);
     hkpExtendedMeshShape_computeWeldingInfo(g_triangleMeshShape, g_triangleTreeShape, kWeldingType);
     constexpr Vec4 kIdentity{0.0f, 0.0f, 0.0f, 1.0f}; // kDefaultRotation
     g_triangleBody =
         RigidBody_CreateFixed(g_triangleTreeShape, world->background, 1.0f, 1.0f, Vec4{0.0f, 0.0f, 0.0f, 0.0f}, kIdentity);
-    Common_util_8238E8E8(&world->physics, g_triangleBody, 1);
+    WorldPhysics_AddBody(&world->physics, g_triangleBody, 1);
 }
 
 // 0x823921E0. Takes the Nutty Acres background's collision out of the world and frees it.
@@ -4045,7 +4045,7 @@ void World_DestroyNuttyAcresBackgroundCollision(GameWorld* world)
         return;
     if (g_triangleBody)
     {
-        Common_util_8238E990(&world->physics, world, g_triangleBody, 1);
+        WorldPhysics_RemoveBody(&world->physics, world, g_triangleBody, 1);
         hkReferencedObject_removeReference(g_triangleBody);
         g_triangleBody = nullptr;
     }
@@ -4069,7 +4069,7 @@ void World_DestroyNuttyAcresBackgroundCollision(GameWorld* world)
 }
 
 // 0x8238F658. Copies a version 6 light probes asset into the world's lightProbes and tells the objects.
-void World_StepState_helper_8238F658(GameWorld* world, const AssetId* id)
+void World_LoadLightProbesFromAsset(GameWorld* world, const AssetId* id)
 {
     AssetKey key(*id);
     if (!FileManager_Contains(&key, 0xFF))
@@ -4102,11 +4102,11 @@ void World_StepState_helper_8238F658(GameWorld* world, const AssetId* id)
 
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneLightingUpdated);
-    Common_util_8220B828(world, &message);
+    World_SendToObjects(world, &message);
 }
 
 // 0x8238F5C8. Loads the light probes named by the world's asset, or by the script's replayLevel while isReplay is set.
-void World_StepState_helper_8238F5C8(GameWorld* world)
+void World_LoadLevelLightProbes(GameWorld* world)
 {
     const LevelScript* script = Level_CurrentScript();
     const AssetId* source = &world->assetId;
@@ -4118,24 +4118,24 @@ void World_StepState_helper_8238F5C8(GameWorld* world)
     if (!*source)
         return;
     AssetId id = *source;
-    Common_util_82BF3C38(&id, AssetType_LightProbes);
-    World_StepState_helper_8238F658(world, &id);
+    AssetId_SetType(&id, AssetType_LightProbes);
+    World_LoadLightProbesFromAsset(world, &id);
 }
 
 // 0x823848A0. Hands objMsgId_Scene_Begin to the 0x524 objects; the Xbox passes world + 0x508.
-void World_StepState_helper_823848A0(GameWorld* world)
+void World_BeginSceneObjects(GameWorld* world)
 {
     if (!world->steppedSceneObjects.next)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgSceneBegin);
     for (WorldLink* link = world->steppedSceneObjects.next; link; link = link->next)
-        SceneListObject::FromLink40(link)->vf3(&message);
+        SceneListObject::FromUpdateLink(link)->HandleMessage(&message);
 }
 
 // 0x82394308. Hands objMsgId_Scene_Begin to the 0x888 actors that aren't leaving; the Xbox passes world + 0x7F8.
 // One that hears it after its objMsgId_Scene_End would stay a user of its streamed textures once it's gone.
-void World_StepState_helper_82394308(GameWorld* world)
+void World_BeginObjects(GameWorld* world)
 {
     InlineArray& actors = world->updatedObjects;
     if (actors.end == actors.data)
@@ -4145,14 +4145,14 @@ void World_StepState_helper_82394308(GameWorld* world)
     for (auto** it = InlineArray_Begin<WorldEntityObject*>(actors); it < InlineArray_End<WorldEntityObject*>(actors); ++it)
     {
         if (!(*it)->removalLink.prev)
-            (*it)->vf3(&message);
+            (*it)->HandleMessage(&message);
     }
     if (actors.count > 5)
-        World_shared_8238E848(&world->objectsWorld->physics);
+        WorldPhysics_SplitIslands(&world->objectsWorld->physics);
 }
 
 // 0x82394398. Hands objMsgId_Scene_Prepare to every 0x888 actor; the Xbox passes world + 0x7F8.
-void World_StepState_helper_82394398(GameWorld* world)
+void World_PrepareObjects(GameWorld* world)
 {
     InlineArray& actors = world->updatedObjects;
     if (actors.end == actors.data)
@@ -4160,26 +4160,26 @@ void World_StepState_helper_82394398(GameWorld* world)
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgScenePrepare);
     for (auto** it = InlineArray_Begin<WorldEntityObject*>(actors); it < InlineArray_End<WorldEntityObject*>(actors); ++it)
-        (*it)->vf3(&message);
+        (*it)->HandleMessage(&message);
 }
 
 // 0x8238B010. Hands the message to every object: the buckets, then the retired and the pending list.
-void World_util_8238B010(WorldObjectHolder* objects, void* message)
+void WorldObjectHolder_SendMessage(WorldObjectHolder* objects, void* message)
 {
     WorldObjects* const lists = objects->objects;
     for (WorldLink& bucket : lists->buckets)
     {
         for (WorldLink* link = bucket.next; link; link = link->next)
-            WorldObject::FromLink(link)->vf6(message);
+            WorldObject::FromLink(link)->HandleMessage(message);
     }
     for (WorldLink* link = lists->retired.next; link; link = link->next)
-        WorldObject::FromLink(link)->vf6(message);
+        WorldObject::FromLink(link)->HandleMessage(message);
     for (WorldLink* link = lists->pending.next; link; link = link->next)
-        WorldObject::FromLink(link)->vf6(message);
+        WorldObject::FromLink(link)->HandleMessage(message);
 }
 
 // 0x8238B0E8. Holds the asset for three more world steps before it's released.
-void Common_util_8238B0E8(WorldObjectHolder* objects, void* asset)
+void WorldObjectHolder_HoldAsset(WorldObjectHolder* objects, void* asset)
 {
     const WorldAssetHold hold{asset, 3};
     std::memcpy(InlineArray_Push(&objects->assetHolds), &hold, objects->assetHolds.elementSize);
@@ -4215,7 +4215,7 @@ WorldObjectHolder* WorldMaterials_Create(GameWorld* world)
         {
         case 0: objects->boltCue = cue; break;
         case 1: objects->prizeCue = cue; break;
-        case 2: objects->unk24 = cue; break;
+        case 2: objects->rewardCue = cue; break;
         case 3: objects->hidesAmbientEffects = static_cast<int32_t>(cue); break;
         default: break;
         }
@@ -4225,7 +4225,7 @@ WorldObjectHolder* WorldMaterials_Create(GameWorld* world)
 }
 
 // 0x8238ACC8. Each object's deleting destructor takes it off its list.
-void Level_Destroy_helper_8238ACC8(WorldObjectHolder* objects)
+void WorldObjectHolder_Destroy(WorldObjectHolder* objects)
 {
     WorldObjects* const lists = objects->objects;
     for (WorldLink& bucket : lists->buckets)
@@ -4256,7 +4256,7 @@ void Level_Destroy_helper_8238ACC8(WorldObjectHolder* objects)
 }
 
 // 0x8238EA20. Tells everything the body is going, frees its particles and drops its 0x6E0 entry.
-void World_util_8238EA20(GameWorld* world, void* body)
+void World_AnnounceBodyRemoval(GameWorld* world, void* body)
 {
     WorldMessageRigidBody message;
     WorldMessage_Init(&message, kObjMsgSceneRigidBodyRemoved);
@@ -4265,15 +4265,15 @@ void World_util_8238EA20(GameWorld* world, void* body)
         message.owner = HavokEntity_UserData(body);
         message.body = body;
     }
-    Common_util_8220B828(world, &message);
-    World_util_8238B010(world->objectHolder, &message);
+    World_SendToObjects(world, &message);
+    WorldObjectHolder_SendMessage(world->objectHolder, &message);
     ParticleEmitters_FreeParticlesWithBody(&world->particles, body);
     if (body)
-        World_util_helper_8233CAC0(world->physics.breakOffParts, body);
+        BreakOffPartsRegistry_RemoveBody(world->physics.breakOffParts, body);
 }
 
 // 0x8238E990. A body still queued to be added just leaves the queue; otherwise it's taken out of the hkpWorld.
-void Common_util_8238E990(WorldPhysics* block, GameWorld* world, void* body, int32_t)
+void WorldPhysics_RemoveBody(WorldPhysics* block, GameWorld* world, void* body, int32_t)
 {
     for (void** queued = QueueBegin(block->bodiesToAdd); queued < QueueEnd(block->bodiesToAdd); ++queued)
     {
@@ -4284,13 +4284,13 @@ void Common_util_8238E990(WorldPhysics* block, GameWorld* world, void* body, int
         }
     }
     if (!world->isTearingDown)
-        World_util_8238EA20(world, body);
+        World_AnnounceBodyRemoval(world, body);
     int32_t result;
     hkpWorld_RemoveEntity(&result, t_threadContext.world, body);
 }
 
 // 0x8238EAB0. An action still queued to be added just leaves the queue; one in the hkpWorld is taken out at once.
-void Common_util_8238EAB0(WorldPhysics* block, void* action)
+void WorldPhysics_RemoveAction(WorldPhysics* block, void* action)
 {
     for (void** queued = QueueBegin(block->actionsToAdd); queued < QueueEnd(block->actionsToAdd); ++queued)
     {
@@ -4305,7 +4305,7 @@ void Common_util_8238EAB0(WorldPhysics* block, void* action)
 }
 
 // 0x8238EB08. A phantom still queued for removal only leaves that queue.
-void Common_util_8238EB08(WorldPhysics* block, void* phantom, int32_t now)
+void WorldPhysics_AddPhantom(WorldPhysics* block, void* phantom, int32_t now)
 {
     for (void** queued = QueueBegin(block->phantomsToRemove); queued < QueueEnd(block->phantomsToRemove); ++queued)
     {
@@ -4322,7 +4322,7 @@ void Common_util_8238EB08(WorldPhysics* block, void* phantom, int32_t now)
 }
 
 // 0x8238EB90
-void Common_util_8238EB90(WorldPhysics* block, void* phantom, int32_t immediately)
+void WorldPhysics_RemovePhantom(WorldPhysics* block, void* phantom, int32_t immediately)
 {
     for (void** queued = QueueBegin(block->phantomsToAdd); queued < QueueEnd(block->phantomsToAdd); ++queued)
     {
@@ -4350,13 +4350,13 @@ void* World_PlayCue(GameWorld* world, const uint32_t* cue, const Vec4* position,
                                          volume);
     else
         handle = Audio_PlayCueHash(cue, world->audioWorkspace, volume);
-    Common_util_822617F0(nullptr, cue, position, direction, world->audioWorkspace, false, nullptr, volume);
+    LevelScript_RecordCue(nullptr, cue, position, direction, world->audioWorkspace, false, nullptr, volume);
     return handle;
 }
 
 // 0x8238E8E8. A body still queued to be removed just leaves the queue; otherwise it's added to the hkpWorld and its
 // owner told.
-void Common_util_8238E8E8(WorldPhysics* block, void* body, int32_t startsInactive)
+void WorldPhysics_AddBody(WorldPhysics* block, void* body, int32_t startsInactive)
 {
     for (void** queued = QueueBegin(block->bodiesToRemove); queued < QueueEnd(block->bodiesToRemove); ++queued)
     {
@@ -4375,17 +4375,17 @@ void Common_util_8238E8E8(WorldPhysics* block, void* body, int32_t startsInactiv
 }
 
 // 0x8233D8E8. Whether the map holds the key.
-bool* World_util_8233D8E8(bool* out, HavokMap* map, void* key)
+bool* hkMap_hasKey(bool* out, HavokMap* map, void* key)
 {
     *out = hkMap_findKey(map, reinterpret_cast<uintptr_t>(key)) <= map->hashMod;
     return out;
 }
 
 // 0x8233CAC0. Frees the body's entry and its arrays, then forgets the body.
-void World_util_helper_8233CAC0(BreakOffPartsRegistry* block, void* body)
+void BreakOffPartsRegistry_RemoveBody(BreakOffPartsRegistry* block, void* body)
 {
     bool found;
-    if (!*World_util_8233D8E8(&found, &block->breakableOfBody, body))
+    if (!*hkMap_hasKey(&found, &block->breakableOfBody, body))
         return;
     const int32_t index = hkMap_getWithDefault(&block->breakableOfBody, reinterpret_cast<uintptr_t>(body), -1);
     hkMap_dtor(&block->breakables[index].partOfShapeKey);
@@ -4437,12 +4437,12 @@ void PlaceItem(void* body, const BreakOffPart& item, const void* parentBody)
     const Matrix44 parent = HavokRigidBody_Transform(parentBody);
     Matrix44 transform;
     hkTransform_setMul(&transform, &item.transform, &parent);
-    Class82115548_util(body, &transform);
+    hkpRigidBody_setTransform(body, &transform);
 }
 
 // 0x8233D1F0. The items the part holds up (its properties 0x2004 to 0x2005 over heldPartIndices) that are still
 // off the world and neither motion type 6 nor 7 are placed, put in the system and broken off in turn.
-void actor_util_8233D1F0(BreakOffPartsRegistry* block, void* part, BreakOffBody* entry,
+void BreakOffPartsRegistry_BreakOffHeldParts(BreakOffPartsRegistry* block, void* part, BreakOffBody* entry,
                          std::vector<uint32_t>* keys, HavokPhysicsSystem* system)
 {
     if (!HavokEntity_HasProperty(part, kPropertyFirstIndex))
@@ -4468,9 +4468,9 @@ void actor_util_8233D1F0(BreakOffPartsRegistry* block, void* part, BreakOffBody*
         int32_t count = 0;
         void* const* const bodies = HavokPhysicsSystem_RigidBodies(system, &count);
         if (std::find(bodies, bodies + count, body) == bodies + count)
-            hkpBreakOffPartsUtil_util_829680E0(system, body);
+            hkpPhysicsSystem_AddRigidBody(system, body);
         TakeItem(entry, index);
-        actor_util_8233D1F0(block, body, entry, keys, system);
+        BreakOffPartsRegistry_BreakOffHeldParts(block, body, entry, keys, system);
     }
 }
 } // namespace
@@ -4478,10 +4478,10 @@ void actor_util_8233D1F0(BreakOffPartsRegistry* block, void* part, BreakOffBody*
 // 0x8233D498. Unless the item at the key is already in a world, it takes the body's velocities and place and goes
 // into a physics system with what it holds up. Their keys leave the body's shape (type 10 or 11), the reference is
 // kept for World_Update, and the system joins the body's world either way.
-void* actor_util_helper_8233D498(BreakOffPartsRegistry* block, void* body, int32_t key)
+void* BreakOffPartsRegistry_BreakOffPart(BreakOffPartsRegistry* block, void* body, int32_t key)
 {
     HavokPhysicsSystem system;
-    hkpPhysicsSystem_ctor_82967B80(&system);
+    hkpPhysicsSystem_ctor(&system);
     std::vector<uint32_t> keys;
     void* part = nullptr;
     const int32_t index = hkMap_getWithDefault(&block->breakableOfBody, reinterpret_cast<uintptr_t>(body), -1);
@@ -4497,9 +4497,9 @@ void* actor_util_helper_8233D498(BreakOffPartsRegistry* block, void* body, int32
         hkpRigidBody_setLinearVelocity(part, &linear);
         hkpRigidBody_setAngularVelocity(part, &angular);
         PlaceItem(part, item, body);
-        hkpBreakOffPartsUtil_util_829680E0(&system, part);
+        hkpPhysicsSystem_AddRigidBody(&system, part);
         TakeItem(entry, itemIndex);
-        actor_util_8233D1F0(block, part, entry, &keys, &system);
+        BreakOffPartsRegistry_BreakOffHeldParts(block, part, entry, &keys, &system);
         if (block->brokenPartCount == (block->brokenPartCapacity & 0x3FFFFFFF))
             hkArrayUtil__reserveMore(&block->brokenParts, sizeof(BrokenOffPart));
         block->brokenParts[block->brokenPartCount++] = BrokenOffPart{body, key, part};
@@ -4509,7 +4509,7 @@ void* actor_util_helper_8233D498(BreakOffPartsRegistry* block, void* body, int32
     {
         const int32_t type = HavokShape_Type(HavokEntity_Shape(body));
         if (type == 10 || type == 11)
-            WorldHook7_util_829D9B88(body, keys.data(), static_cast<int32_t>(keys.size()));
+            hkpBreakOffPartsUtil_DisableShapeKeys(body, keys.data(), static_cast<int32_t>(keys.size()));
     }
     hkpWorld_AddPhysicsSystem(HavokEntity_World(body), &system);
     hkpPhysicsSystem_dtor(&system);
@@ -4576,13 +4576,13 @@ void BreakOffPartsRegistry::operator delete(void* p)
 int32_t BreakOffPartsRegistry::BreakOffSubPart(const HavokBreakOffEvent* event, std::vector<uint32_t>* keys,
                                                HavokPhysicsSystem* system)
 {
-    constexpr uint32_t kProperty201C = 0x201C; // a touching body with it breaks nothing off
+    constexpr uint32_t kPropertyBreaksNothingOff = 0x201C; // a touching body with it breaks nothing off
     void* const body = event->body;
     std::vector<uint32_t> seen;
     for (int32_t i = 0; i < event->pointCount; ++i)
     {
         const HavokBreakOffPoint& point = event->points[i];
-        if (point.body && HavokEntity_HasProperty(point.body, kProperty201C))
+        if (point.body && HavokEntity_HasProperty(point.body, kPropertyBreaksNothingOff))
             continue;
         const uint32_t key = point.shapeKey;
         const bool repeated = std::find(seen.begin(), seen.end(), key) != seen.end();
@@ -4611,7 +4611,7 @@ int32_t BreakOffPartsRegistry::BreakOffSubPart(const HavokBreakOffEvent* event, 
         int32_t count = 0;
         void* const* const bodies = HavokPhysicsSystem_RigidBodies(system, &count);
         if (std::find(bodies, bodies + count, part) == bodies + count)
-            hkpBreakOffPartsUtil_util_829680E0(system, part);
+            hkpPhysicsSystem_AddRigidBody(system, part);
         const uint8_t bodyMotion = HavokEntity_MotionType(body);
         if (bodyMotion == 6 || bodyMotion == 7)
         {
@@ -4619,10 +4619,10 @@ int32_t BreakOffPartsRegistry::BreakOffSubPart(const HavokBreakOffEvent* event, 
             const Vec4& normal = point.contactPoint->normal;
             const Vec4 impulse{normal.x * strength, normal.y * strength, normal.z * strength, normal.w * strength};
             hkpEntity_Activate(part);
-            HavokMotion_Vf19(HavokEntity_Motion(part), &impulse, &point.contactPoint->position);
+            HavokMotion_ApplyPointImpulse(HavokEntity_Motion(part), &impulse, &point.contactPoint->position);
         }
         TakeItem(entry, itemIndex);
-        actor_util_8233D1F0(this, part, entry, keys, system);
+        BreakOffPartsRegistry_BreakOffHeldParts(this, part, entry, keys, system);
         if (brokenPartCount == (brokenPartCapacity & kHavokArrayCapacityMask))
             hkArrayUtil__reserveMore(&brokenParts, sizeof(BrokenOffPart));
         brokenParts[brokenPartCount++] = BrokenOffPart{body, static_cast<int32_t>(key), part};
@@ -4632,14 +4632,14 @@ int32_t BreakOffPartsRegistry::BreakOffSubPart(const HavokBreakOffEvent* event, 
     {
         const int32_t type = HavokShape_Type(HavokEntity_Shape(body));
         if (type == 10 || type == 11)
-            WorldHook7_util_829D9B88(body, keys->data(), static_cast<int32_t>(keys->size()));
+            hkpBreakOffPartsUtil_DisableShapeKeys(body, keys->data(), static_cast<int32_t>(keys->size()));
     }
     return 0;
 }
 
 // 0x8233D748. Puts each entry's part bodies that left the hkpWorld back in it, then hands their shape keys to
-// WorldHook7_util_829D9B88 when the entry body's shape is type 10 or 11.
-void WorldHook7_helper_8233D748(BreakOffPartsRegistry* bodies, GameWorld* world)
+// hkpBreakOffPartsUtil_DisableShapeKeys when the entry body's shape is type 10 or 11.
+void BreakOffPartsRegistry_ReleaseAllParts(BreakOffPartsRegistry* bodies, GameWorld* world)
 {
     void* const hkWorld = world->physics.havokWorld;
     for (int32_t i = 0; i < bodies->breakableCount; ++i)
@@ -4660,7 +4660,7 @@ void WorldHook7_helper_8233D748(BreakOffPartsRegistry* bodies, GameWorld* world)
             continue;
         const int32_t type = HavokShape_Type(HavokEntity_Shape(entry.body));
         if (type == 10 || type == 11)
-            WorldHook7_util_829D9B88(entry.body, keys.data(), static_cast<int32_t>(keys.size()));
+            hkpBreakOffPartsUtil_DisableShapeKeys(entry.body, keys.data(), static_cast<int32_t>(keys.size()));
     }
 }
 
@@ -4670,7 +4670,7 @@ void Particle_RemoveRigidBody(GameWorld* world, Particle* particle)
     if (!particle->body || particle->isBodyRemoved)
         return;
     particle->isBodyRemoved = 1;
-    Common_util_8238E990(&world->physics, world, particle->body, 1);
+    WorldPhysics_RemoveBody(&world->physics, world, particle->body, 1);
     hkReferencedObject_removeReference(particle->body);
     particle->body = nullptr;
 }
@@ -4717,7 +4717,7 @@ void avatar_UpdateModelLightTransforms(Entity* entity)
         ModelLights_SetTransform(&reinterpret_cast<ModelInstance*>(entity->model)->effects, &entity->transform);
     if (entity->type != 267)
         return;
-    for (Entity_1498* entry = entity->blocks; entry < entity->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = entity->blocks; entry < entity->blocksEnd; ++entry)
     {
         if (VehicleBlock* const block = entry->block)
         {
@@ -4728,7 +4728,7 @@ void avatar_UpdateModelLightTransforms(Entity* entity)
 }
 
 // 0x82395370. Walks the entity tree; the original inlines avatar_UpdateModelLightTransforms.
-void WorldHook5_helper_82395370(EntityNode* node, GameWorld* world)
+void EntityNode_UpdateTreeModelLights(EntityNode* node, GameWorld* world)
 {
     while (node)
     {
@@ -4737,14 +4737,14 @@ void WorldHook5_helper_82395370(EntityNode* node, GameWorld* world)
         if (!entity->removalLink.prev)
             avatar_UpdateModelLightTransforms(entity);
         if (node->firstChild)
-            WorldHook5_helper_82395370(node->firstChild, world);
+            EntityNode_UpdateTreeModelLights(node->firstChild, world);
         node = next;
     }
 }
 
 // 0x82223D10. Stores (target - the body's linear velocity, +0x1A0) / time as contactListener's acceleration, then sets
 // that velocity to target.
-void EntityBodyHuman_util_82223D10(EntityAC8_6F8_54* body, const Vec4* target, float time)
+void hkpCharacterRigidBody_setLinearVelocity(HavokCharacterRigidBody* body, const Vec4* target, float time)
 {
     const Vec4 current = HavokRigidBody_LinearVelocity(body->rigidBody);
     const float s = 1.0f / time;
@@ -4753,8 +4753,8 @@ void EntityBodyHuman_util_82223D10(EntityAC8_6F8_54* body, const Vec4* target, f
     hkpRigidBody_setLinearVelocity(body->rigidBody, target);
 }
 
-// 0x82394418. Walks the entity tree: each entity's vf6, then its grid entry moves when its world box has.
-void World_Update_helper_82394418(EntityNode* node, GameWorld* world)
+// 0x82394418. Walks the entity tree: each entity's StepAfterPhysics, then its grid entry moves when its world box has.
+void EntityNode_LateStepTree(EntityNode* node, GameWorld* world)
 {
     const auto withinBound = [](const Vec4& a, const Vec4& b) {
         constexpr float kBound = 0x1.AD7F2Ap-23f; // 0x82109B24
@@ -4767,7 +4767,7 @@ void World_Update_helper_82394418(EntityNode* node, GameWorld* world)
         Entity* const entity = Entity_FromNode(node);
         if (!entity->removalLink.prev)
         {
-            reinterpret_cast<WorldActorObject*>(entity)->vf6(world);
+            reinterpret_cast<WorldActorObject*>(entity)->StepAfterPhysics(world);
             if (!entity->gridEntry.skipsAutoUpdate && !entity->keepsGridBox)
             {
                 Vec4 min;
@@ -4781,19 +4781,19 @@ void World_Update_helper_82394418(EntityNode* node, GameWorld* world)
                     entity->gridEntry.max = max;
                     // The Xbox reads the entity's world here.
                     auto* const owner = reinterpret_cast<GameWorld*>(entity->world);
-                    Common_util_8222B950(&owner->objectGrid, &entity->gridEntry);
+                    ObjectGrid_UpdateEntry(&owner->objectGrid, &entity->gridEntry);
                 }
             }
         }
         if (node->firstChild)
-            World_Update_helper_82394418(node->firstChild, world);
+            EntityNode_LateStepTree(node->firstChild, world);
         node = next;
     }
 }
 
 // 0x824FEC30. A player value's end entry: online unpacked from the game object, offline from its scores. The Xbox
 // hands it the level's 0x1B60; offline it tests placedPlayers's words against their own indices, not the value.
-void WorldHook4_util_helper_824FEC30(WorldLevel* level, int32_t value, bool* has, int32_t* place,
+void WorldLevel_GetPlayerResult(WorldLevel* level, int32_t value, bool* has, int32_t* place,
                                      int32_t* score, int32_t* pair, float* time, bool* hasFinished, bool* isInRound)
 {
     bool found = false;
@@ -4804,12 +4804,12 @@ void WorldHook4_util_helper_824FEC30(WorldLevel* level, int32_t value, bool* has
             const Profile* const player = level->players[value].profile;
             if (level->playerScores[value].isPlaying && player && !(player->isLocal && player->isAI) && level->netGame)
             {
-                WorldHook4_util_823D7138(&LevelGameFields(level->netGame)->playerResults[value], &found, place, score, pair,
+                LevelGameObject_ReadPlayerResult(&LevelGameFields(level->netGame)->playerResults[value], &found, place, score, pair,
                                          time, hasFinished, isInRound);
             }
         }
         else if (value < level->playerCount && Session_FindPlayerByValue(value) && level->playerEntities &&
-                 level->playerEntities[value] && Common_util_82206CB0(level->playerEntities[value]))
+                 level->playerEntities[value] && Entity_IsLocalHumanPlayer(level->playerEntities[value]))
         {
             bool matched = false;
             for (int32_t i = 0; i < 8; ++i)
@@ -4837,7 +4837,7 @@ void WorldHook4_util_helper_824FEC30(WorldLevel* level, int32_t value, bool* has
 
 // 0x825014D8. State 10: online, takes out both cameras, then releases the transition hold it took. Once the
 // transition is idle it moves to state 11, and online stops the level script's recording and starts it again.
-void WorldHook4_helper_825014D8(WorldLevel* level)
+void LevelGame_StepTransitionIn(WorldLevel* level)
 {
     if (g_isOnline)
     {
@@ -4859,8 +4859,8 @@ void WorldHook4_helper_825014D8(WorldLevel* level)
     }
     if (!Transitions_IsIdle())
         return;
-    if (g_isOnline && WorldHook4_util_82353878() && level->netGame)
-        WorldHook4_util_823D6860(level->netGame);
+    if (g_isOnline && SlaveParty_IsHosting() && level->netGame)
+        LevelGameObject_ScheduleStart(level->netGame);
     if (level->gameState == 11)
         return;
     level->gameState = 11;
@@ -4873,7 +4873,7 @@ void WorldHook4_helper_825014D8(WorldLevel* level)
     {
         if (LevelScript* const script = Level_CurrentScript())
         {
-            WorldHook4_util_82527D58(script);
+            LevelScript_ReleaseRecording(script);
             LevelScript_OnLoaded(script);
         }
     }
@@ -4881,22 +4881,22 @@ void WorldHook4_helper_825014D8(WorldLevel* level)
 
 // 0x82503770. State 15: stops recording two seconds of world time after recordingEndTime, and offline marks the player
 // entities; once playersDone is set for all it moves to state 20. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82503770(WorldLevel* level)
+void LevelGame_StepWaitForPlayersDone(WorldLevel* level)
 {
     GameWorld* const world = level->world;
     if (world->clock.replayTime - level->recordingEndTime > 2.0f)
     {
-        WorldHook4_util_82528500(&world->level->script);
+        LevelScript_StopRecording(&world->level->script);
         level->recordingEndTime = 99999.0f;
     }
     int32_t all = 1;
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
         const uint32_t value = Session_LookupPlayerValue(g_session.players[i]);
-        if (!g_isOnline && level->unk1DE4)
+        if (!g_isOnline && level->showsEndCountdown)
         {
             Entity* const entity = level->playerEntities[value];
-            if (Common_util_82206CB0(entity))
+            if (Entity_IsLocalHumanPlayer(entity))
                 entity->camera->requestedMode = 14;
         }
         all &= level->playersDone[value];
@@ -4904,12 +4904,12 @@ void WorldHook4_helper_82503770(WorldLevel* level)
     if (!all || level->gameState == 20)
         return;
     level->gameState = 20;
-    WorldHook4_util_82528500(&world->level->script);
+    LevelScript_StopRecording(&world->level->script);
 }
 
 // 0x82507EF8. State 19: like state 15, but waits on endCountdownDone of every players entry with endCountdownShown,
 // then hides both local players' finish positions. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82507EF8(WorldLevel* level)
+void LevelGame_StepWaitForEndCountdowns(WorldLevel* level)
 {
     const auto script = [level]() -> LevelScript* {
         GameWorld* const world =
@@ -4918,7 +4918,7 @@ void WorldHook4_helper_82507EF8(WorldLevel* level)
     };
     if (level->world->clock.replayTime - level->recordingEndTime > 2.0f)
     {
-        WorldHook4_util_82528500(script());
+        LevelScript_StopRecording(script());
         level->recordingEndTime = 99999.0f;
     }
     bool all = true;
@@ -4937,14 +4937,14 @@ void WorldHook4_helper_82507EF8(WorldLevel* level)
     if (level->gameState == 20)
         return;
     level->gameState = 20;
-    WorldHook4_util_82528500(script());
+    LevelScript_StopRecording(script());
 }
 
 // 0x824FCE00. State 5: each taking-part player with no entity is spawned at the type 4 element whose spawnId is its
 // value (online none matches), and its score block keeps the start. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_824FCE00(WorldLevel* level)
+void LevelGame_SpawnPlayers(WorldLevel* level)
 {
-    constexpr uint16_t kElementType4 = 4;
+    constexpr uint16_t kElementPlayerSpawn = 4;
     GameWorld* const world = level->world;
     LevelElementLists* const lists = world->elementLists;
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
@@ -4954,27 +4954,27 @@ void WorldHook4_helper_824FCE00(WorldLevel* level)
         if (g_isOnline)
         {
             MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
-            if (net && static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()))
+            if (net && static_cast<uint8_t>(PlayerFields(net)->isAi()->GetLocalValue()))
                 continue;
         }
         if (player && !player->isAI && static_cast<uint32_t>(player->padIndex) < 4 &&
             world->players[player->padIndex].entity)
             continue;
-        uint16_t id = LevelElements_FindIdByType(lists, kElementType4, false, 0, false);
+        uint16_t id = LevelElements_FindIdByType(lists, kElementPlayerSpawn, false, 0, false);
         while (id)
         {
             if (!g_isOnline &&
-                static_cast<uint32_t>(static_cast<LevelElement4*>(LevelElements_FindById(lists, id))->spawnId) == value)
+                static_cast<uint32_t>(static_cast<LevelElementPlayerSpawn*>(LevelElements_FindById(lists, id))->spawnId) == value)
                 break;
-            id = LevelElements_FindNextIdByType(lists, id, kElementType4, false, 0);
+            id = LevelElements_FindNextIdByType(lists, id, kElementPlayerSpawn, false, 0);
         }
         if (!id)
             continue;
         Vec4 position;
         float angles[4];
-        Common_util_823936E0(lists, id, &position);
-        Common_util_82393740(lists, id, angles);
-        auto* const entity = reinterpret_cast<Entity*>(FrontendHook0(world, &position, angles));
+        LevelElements_GetPosition(lists, id, &position);
+        LevelElements_GetAngles(lists, id, angles);
+        auto* const entity = reinterpret_cast<Entity*>(World_SpawnPlayerActor(world, &position, angles));
         if (!entity)
             continue;
         level->playerEntities[value] = entity;
@@ -4983,13 +4983,13 @@ void WorldHook4_helper_824FCE00(WorldLevel* level)
         scores.startPosition = entity->position;
         scores.startEnclosedArea = entity->area;
         scores.finishWait = 0.0f;
-        Common_util_82217FD0(entity, scores.startAngles);
+        Entity_GetWorldAngles(entity, scores.startAngles);
     }
 }
 
 // 0x82500648. State 2: begins the transition, then once loading moves to state 3 online or 4 offline. The Xbox hands
 // it the level's 0x1B60.
-void WorldHook4_helper_82500648(WorldLevel* level)
+void LevelGame_StepBeginTransition(WorldLevel* level)
 {
     if (!level->hasTransitionHold)
     {
@@ -5010,15 +5010,15 @@ void WorldHook4_helper_82500648(WorldLevel* level)
     }
 }
 
-// 0x825006F0. State 3: makes the level's game object once g_makesNetObjects and WorldHook4_util_82353878 allow it. The
+// 0x825006F0. State 3: makes the level's game object once g_makesNetObjects and SlaveParty_IsHosting allow it. The
 // Xbox hands it the level's 0x1B60.
-void WorldHook4_shared_825006F0(WorldLevel* level)
+void LevelGame_CreateNetGame(WorldLevel* level)
 {
-    if (!g_makesNetObjects || !WorldHook4_util_82353878() || level->netGame)
+    if (!g_makesNetObjects || !SlaveParty_IsHosting() || level->netGame)
         return;
     void* const block = Mem_Alloc(sizeof(LevelGameObject));
     level->netGame = block ? new (block) LevelGameObject(level) : nullptr;
-    Common_util_8267BB18(level->netGame);
+    NetObj_SendCreateToAll(level->netGame);
 }
 
 namespace
@@ -5034,14 +5034,14 @@ LevelScript* GameWorldScript(const WorldLevel* level)
 
 void ReloadScript(LevelScript* script)
 {
-    WorldHook4_util_82527D58(script);
+    LevelScript_ReleaseRecording(script);
     LevelScript_OnLoaded(script);
 }
 } // namespace
 
 // 0x824FEDD8. Moves the multiplayer game to the state and runs what entering it does; the Xbox hands it the
 // level's 0x1B60 and reads the world's clock at 14 and 19 before checking the world.
-void WorldHook4_util_824FEDD8(WorldLevel* level, uint32_t state)
+void LevelGame_SetState(WorldLevel* level, uint32_t state)
 {
     if (level->gameState == static_cast<int32_t>(state))
         return;
@@ -5066,7 +5066,7 @@ void WorldHook4_util_824FEDD8(WorldLevel* level, uint32_t state)
     }
     case 2:
         if (LevelScript* const script = Level_CurrentScript())
-            WorldHook4_util_82527D58(script);
+            LevelScript_ReleaseRecording(script);
         break;
     case 11:
         if (g_finishedGameReplay)
@@ -5103,7 +5103,7 @@ void WorldHook4_util_824FEDD8(WorldLevel* level, uint32_t state)
         }
         break;
     case 20:
-        WorldHook4_util_82528500(GameWorldScript(level));
+        LevelScript_StopRecording(GameWorldScript(level));
         break;
     default:
         break;
@@ -5112,7 +5112,7 @@ void WorldHook4_util_824FEDD8(WorldLevel* level, uint32_t state)
 
 // 0x82500780. State 4, then on to state 5; online with the world's slot at 1 it frees the results block. The Xbox
 // uses the start record unchecked and hands it the level's 0x1B60.
-void WorldHook4_helper_82500780(WorldLevel* level)
+void LevelGame_StepPrepareLevel(WorldLevel* level)
 {
     constexpr int32_t kLoaded = 1;
     constexpr int32_t kNotFound = 2;
@@ -5124,11 +5124,11 @@ void WorldHook4_helper_82500780(WorldLevel* level)
         record = nullptr;
     if (!record->holdsGroupsAtCountdown && level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, 0xFFFF, 1);
         level->holdsWorldGroups = 0;
     }
     if (!g_isOnline && !level->needsGroupReset)
-        Common_util_825424C8(level->world, nullptr, 0);
+        World_RemoveLocalVehicles(level->world, nullptr, 0);
     if (g_isOnline)
     {
         int32_t state = kNotFound;
@@ -5142,7 +5142,7 @@ void WorldHook4_helper_82500780(WorldLevel* level)
         }
         if (state == kLoaded)
         {
-            MultiplayerResultsState* const prompts = Common_util_824DCC38();
+            MultiplayerResultsState* const prompts = MultiplayerResults_Get();
             delete prompts->gameResults;
             prompts->gameResults = nullptr;
             if (prompts->isSeries)
@@ -5155,7 +5155,7 @@ void WorldHook4_helper_82500780(WorldLevel* level)
 
 // 0x82503978. State 20: begins the transition, then counts leaveDelay down by the world's scaled frame time while its
 // clock runs, then moves to state 21 once loading. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82503978(WorldLevel* level)
+void LevelGame_StepTransitionOut(WorldLevel* level)
 {
     if (!level->hasTransitionHold)
     {
@@ -5177,7 +5177,7 @@ void WorldHook4_helper_82503978(WorldLevel* level)
 
 // 0x82503E90. State 17: plays the first type 1 record's movie, if it has one, then finishes the game once the movie
 // is done. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82503E90(WorldLevel* level)
+void LevelGame_StepEndMovie(WorldLevel* level)
 {
     if (!level->movieStarted)
     {
@@ -5190,24 +5190,24 @@ void WorldHook4_helper_82503E90(WorldLevel* level)
         if (record && record->movieId)
         {
             World_PlayMovie(level->world, &record->movieId, 0, false);
-            WorldHook4_util_82393AF0(level->world, 0, 1);
+            World_StartMoviePlayback(level->world, 0, 1);
             level->movieStarted = 1;
             return;
         }
-        WorldHook4_util_824FF978(level);
+        LevelGame_TearDown(level);
         return;
     }
     const WorldMovie& movie = level->world->movie;
     if (movie.movie && movie.state == 5)
     {
         World_StopMovie(level->world);
-        WorldHook4_util_824FF978(level);
+        LevelGame_TearDown(level);
     }
 }
 
 // 0x82503B98. State 22: releases the transition hold it took, then once the transition is idle moves on: offline to
 // state 16 with playsResultDialog set or the finish without, online to state 23. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82503B98(WorldLevel* level)
+void LevelGame_StepEndTransitionIn(WorldLevel* level)
 {
     if (level->hasTransitionHold)
     {
@@ -5223,7 +5223,7 @@ void WorldHook4_helper_82503B98(WorldLevel* level)
     {
         if (!level->playsResultDialog)
         {
-            WorldHook4_util_824FF978(level);
+            LevelGame_TearDown(level);
             return;
         }
         level->gameState = 16;
@@ -5234,11 +5234,11 @@ void WorldHook4_helper_82503B98(WorldLevel* level)
 
 // 0x821BD590. Steps the level's multiplayer game: places each player's camera while g_isOnline is set in states
 // 6 to 17, then runs the state. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_821BD590(WorldLevel* level)
+void LevelGame_Step(WorldLevel* level)
 {
     constexpr int32_t kObjMsgBanjoChallengeFullyInitialised = 249;
     if (level->netGame)
-        UsesStr_dlc_upsell_dialog(level->netGame);
+        LevelGameObject_Update(level->netGame);
     const int32_t state = level->gameState;
     const bool online = g_isOnline != 0;
     if (online && state >= 6 && state < 18)
@@ -5250,28 +5250,28 @@ void WorldHook4_helper_821BD590(WorldLevel* level)
                 continue;
             ChallengePlayer& entry = level->players[Session_LookupPlayerValue(player)];
             if (entry.vehicle)
-                WorldHook4_util_82500FC8(entry.vehicle, entry.position, entry.angles);
+                Vehicle_HoldAt(entry.vehicle, entry.position, entry.angles);
         }
     }
 
     switch (state)
     {
     case 1:
-        WorldHook4_helper_824FFEB8(level);
+        LevelGame_StepWaitForPlayersReady(level);
         break;
     case 2:
-        WorldHook4_helper_82500648(level);
+        LevelGame_StepBeginTransition(level);
         break;
     case 3:
-        WorldHook4_shared_825006F0(level);
+        LevelGame_CreateNetGame(level);
         if (level->netGame)
-            WorldHook4_util_824FEDD8(level, level->nextState);
+            LevelGame_SetState(level, level->nextState);
         break;
     case 4:
-        WorldHook4_helper_82500780(level);
+        LevelGame_StepPrepareLevel(level);
         break;
     case 5:
-        WorldHook4_helper_824FCE00(level);
+        LevelGame_SpawnPlayers(level);
         level->gameState = 6;
         break;
     case 6:
@@ -5286,28 +5286,28 @@ void WorldHook4_helper_821BD590(WorldLevel* level)
         }
         if (!record)
             std::abort();
-        WorldHook4_util_824FCFD0(level, record->seatsPlayerInVehicle != 0 || record->playerElementId != 0);
+        LevelGame_SpawnPlayerVehicles(level, record->seatsPlayerInVehicle != 0 || record->playerElementId != 0);
         level->gameState = 7;
         break;
     }
     case 7:
-        WorldHook4_helper_82500900(level);
+        LevelGame_StepInitialiseObjects(level);
         break;
     case 8:
         if (online)
         {
             level->netGame->isLevelReady = 1;
-            if (WorldHook4_util_823D7378(level->netGame) != 3)
+            if (LevelGameObject_GetLoadState(level->netGame) != 3)
                 break;
         }
         level->gameState = 9;
         break;
     case 9:
     {
-        WorldHook4_util_824FC908(level, 0);
+        LevelGame_SetUpObjectives(level, 0);
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgBanjoChallengeFullyInitialised);
-        Common_util_8220B828(level->world, &message);
+        World_SendToObjects(level->world, &message);
         WorldMessages_Post(level->world, &message);
         level->world->environment->challengeStarted = 1;
         level->isRestarting = 0;
@@ -5315,54 +5315,54 @@ void WorldHook4_helper_821BD590(WorldLevel* level)
         break;
     }
     case 10:
-        WorldHook4_helper_825014D8(level);
+        LevelGame_StepTransitionIn(level);
         break;
     case 11:
-        WorldHook4_helper_82501D98(level);
+        LevelGame_StepBeginStartCountdown(level);
         break;
     case 13:
-        WorldHook4_helper_82502B68(level);
+        LevelGame_StepPlaying(level);
         break;
     case 14:
-        WorldHook4_helper_82503568(level);
+        LevelGame_StepGiveResults(level);
         break;
     case 15:
-        WorldHook4_helper_82503770(level);
+        LevelGame_StepWaitForPlayersDone(level);
         break;
     case 16:
-        WorldHook4_helper_82503C70(level);
+        LevelGame_StepResultDialog(level);
         break;
     case 17:
-        WorldHook4_helper_82503E90(level);
+        LevelGame_StepEndMovie(level);
         break;
     case 18:
-        WorldHook4_helper_82504EC8(level);
+        LevelGame_StepPlayingOnline(level);
         break;
     case 19:
-        WorldHook4_helper_82507EF8(level);
+        LevelGame_StepWaitForEndCountdowns(level);
         break;
     case 20:
-        WorldHook4_helper_82503978(level);
+        LevelGame_StepTransitionOut(level);
         break;
     case 21:
-        UsesStr_bingocard_params_82503A28(level);
+        WorldLevel_EndGameAndGivePrize(level);
         break;
     case 22:
-        WorldHook4_helper_82503B98(level);
+        LevelGame_StepEndTransitionIn(level);
         break;
     case 23:
     {
         bool finish = true;
-        if (WorldHook4_util_82353878())
+        if (SlaveParty_IsHosting())
         {
-            finish = WorldHook4_util_823D7378(level->netGame) == 5;
+            finish = LevelGameObject_GetLoadState(level->netGame) == 5;
             if (finish)
-                WorldHook4_shared_8269E788(g_slaveParty);
+                MultiplayerSession_SetMatchOver(g_slaveParty);
         }
         if (finish)
         {
-            WorldHook4_helper_82508B48(level);
-            WorldHook4_util_824FF978(level);
+            LevelGame_RecordOnlineResults(level);
+            LevelGame_TearDown(level);
         }
         break;
     }
@@ -5372,7 +5372,7 @@ void WorldHook4_helper_821BD590(WorldLevel* level)
 }
 
 // 0x822683B0. Turns each part about its axis by its rate times the world clock, wrapped to a turn.
-void WorldHook4_helper_822683B0(TurningParts* block)
+void TurningParts_Update(TurningParts* block)
 {
     constexpr float kInvTwoPi = 0.15915494f;      // flt_82109928
     constexpr double kJustUnderHalf = 0.49999999; // dbl_82109918
@@ -5387,22 +5387,22 @@ void WorldHook4_helper_822683B0(TurningParts* block)
         const float angle = static_cast<float>((static_cast<double>(turns) - whole) * kTwoPi);
         Matrix44 turn;
         if (entry->axis == 0)
-            Matrix_Rotation_wrapper(&turn, angle);
+            Matrix44_SetRotationX(&turn, angle);
         else if (entry->axis == 1)
-            WarpPadEffect_util(&turn, angle);
+            Matrix44_SetRotationY(&turn, angle);
         else
-            turn = *Common_util_82209868(&turn, angle);
+            turn = *Matrix44_RotationZ(&turn, angle);
 
         auto* const bones = static_cast<EntityBones*>(entry->boneModel->boneSlots[world->frameIndex]);
         if (bones)
         {
-            Common_util_82217308(bones, entry->bone, turn);
+            EntityBones_SetMatrix(bones, entry->bone, turn);
             if (entry->attachedModel)
                 ModelAttachments_Reset(entry->attachedModel, &turn, true, world->bufferIndex);
         }
         else
         {
-            WorldHook4_helper_822E7640(entry->frameModel, &turn, entry->frame, entry->afterTurn, world->bufferIndex);
+            ModelAttachments_PlaceFrame(entry->frameModel, &turn, entry->frame, entry->afterTurn, world->bufferIndex);
         }
     }
 }
@@ -5418,26 +5418,26 @@ void QueueTurns(TurningParts* block, const AssetId* id, float value, uint32_t bo
 {
     auto* const avatar = static_cast<Entity*>(block->world->background);
     if (avatar && avatar->model)
-        World_util_82397900(block, reinterpret_cast<ModelInstance*>(avatar->model), id, value, bone, axis, nullptr);
+        TurningParts_AddMatchingAttachments(block, reinterpret_cast<ModelInstance*>(avatar->model), id, value, bone, axis, nullptr);
     if (ModelInstance* const model = block->world->skyModels->models[0].model)
-        World_util_82397900(block, model, id, value, bone, axis, nullptr);
+        TurningParts_AddMatchingAttachments(block, model, id, value, bone, axis, nullptr);
 }
 } // namespace
 
 // 0x82397C70. Flags the attachment and every one under it.
-void World_util_helper_82397C70(ModelInstanceAttachment* attachment)
+void ModelInstanceAttachment_MarkTreeTurning(ModelInstanceAttachment* attachment)
 {
     attachment->flags |= kAttachmentFlagged;
     if (ModelInstance* const instance = attachment->instance)
     {
         for (int32_t i = 0; i < instance->attachmentCount; ++i)
-            World_util_helper_82397C70(&instance->attachments[i]);
+            ModelInstanceAttachment_MarkTreeTurning(&instance->attachments[i]);
     }
 }
 
 // 0x82397900. Queues a turning entry for each attachment under the instance made from the asset, flagging it and all
 // under it. The Xbox doesn't check the attachments' instances.
-void World_util_82397900(TurningParts* block, ModelInstance* instance, const AssetId* id, float value,
+void TurningParts_AddMatchingAttachments(TurningParts* block, ModelInstance* instance, const AssetId* id, float value,
                          uint32_t bone, uint32_t axis, const Matrix44* postMatrix)
 {
     if (!instance)
@@ -5458,14 +5458,14 @@ void World_util_82397900(TurningParts* block, ModelInstance* instance, const Ass
             entry->axis = axis;
             entry->afterTurn = postMatrix;
             entry->attachedModel = child->attachmentCount > 0 ? child : nullptr;
-            World_util_helper_82397C70(attachment);
+            ModelInstanceAttachment_MarkTreeTurning(attachment);
         }
-        World_util_82397900(block, child, id, value, bone, axis, attachment->firstFrame);
+        TurningParts_AddMatchingAttachments(block, child, id, value, bone, axis, attachment->firstFrame);
     }
 }
 
 // 0x82397840
-void ScriptCommand_World_helper_82397840(TurningParts* block, const AssetId* id, float value, uint32_t bone,
+void TurningParts_TurnModel(TurningParts* block, const AssetId* id, float value, uint32_t bone,
                                          uint32_t axis, bool immediately)
 {
     if (immediately)
@@ -5477,12 +5477,12 @@ void ScriptCommand_World_helper_82397840(TurningParts* block, const AssetId* id,
     item->kind = kQueuedTurn;
     item->assetId = *id;
     item->speed = value;
-    item->unk0C = bone;
-    item->unk10 = axis;
+    item->bone = bone;
+    item->axis = axis;
 }
 
 // 0x82397758. Runs the items on the block's queuedMotions, then frees them.
-void World_StepState_helper_82397758(TurningParts* block, GameWorld* world)
+void TurningParts_RunQueuedMotions(TurningParts* block, GameWorld* world)
 {
     auto* const end = InlineArray_End<QueuedPartMotion>(block->queuedMotions);
     for (auto* item = InlineArray_Begin<QueuedPartMotion>(block->queuedMotions); item < end; ++item)
@@ -5490,7 +5490,7 @@ void World_StepState_helper_82397758(TurningParts* block, GameWorld* world)
         if (item->kind == kQueuedMotor)
             World_ApplyVelocityMotorToNamedConstraints(world, item->constraintName, item->speed, item->motorForce);
         else if (item->kind == kQueuedTurn)
-            QueueTurns(block, &item->assetId, item->speed, item->unk0C, item->unk10);
+            QueueTurns(block, &item->assetId, item->speed, item->bone, item->axis);
     }
     InlineArray_Free(&block->queuedMotions);
 }
@@ -5507,17 +5507,17 @@ void World_ApplyVelocityMotorToNamedConstraints(GameWorld* world, const char* na
     constexpr int32_t kDeactivatorType = 1;
 
     InlineArray parts;
-    InlineArray_Init(&parts, sizeof(Entity_758*), 0, 0); // 4 bytes on the Xbox
+    InlineArray_Init(&parts, sizeof(MovingPart*), 0, 0); // 4 bytes on the Xbox
     auto* const avatar = static_cast<Entity*>(world->background);
     const AssetId id = AssetId_FromName(name, 0);
-    for (Entity_758* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
+    for (MovingPart* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
     {
         if (part->attachmentNameId == id)
-            *static_cast<Entity_758**>(InlineArray_Push(&parts)) = part;
+            *static_cast<MovingPart**>(InlineArray_Push(&parts)) = part;
     }
 
-    auto** const end = InlineArray_End<Entity_758*>(parts);
-    for (auto** it = InlineArray_Begin<Entity_758*>(parts); it < end; ++it)
+    auto** const end = InlineArray_End<MovingPart*>(parts);
+    for (auto** it = InlineArray_Begin<MovingPart*>(parts); it < end; ++it)
     {
         void* const body = (*it)->body;
         const int32_t count = hkpEntity_GetNumConstraints(body);
@@ -5537,9 +5537,9 @@ void World_ApplyVelocityMotorToNamedConstraints(GameWorld* world, const char* na
             HavokLimitedHinge_SetAngleLimits(data, kMinAngle, kMaxAngle);
             hkpLimitedHingeConstraintData_SetMotor(data, motor);
             hkReferencedObject_removeReference(motor);
-            Common_util_8296A518(body, kDeactivatorType);
+            hkpRigidBody_SetDeactivatorType(body, kDeactivatorType);
             hkpWorld_AddConstraint(t_threadContext.world, constraint);
-            vehicleBlockWing_util_8296E678(data, constraint, true);
+            hkpLimitedHingeConstraintData_SetMotorEnabled(data, constraint, true);
             hkpEntity_ActivateOrQueue(body);
         }
     }
@@ -5547,7 +5547,7 @@ void World_ApplyVelocityMotorToNamedConstraints(GameWorld* world, const char* na
 }
 
 // 0x823849B8. The params' world is set before the object is made; the copy is freed after.
-Object* World_util_823849B8(const AssetId* id, GameWorld* world)
+Object* World_CreateObjectFromParams(const AssetId* id, GameWorld* world)
 {
     ObjCreateParams* const params = Asset_AllocCopy(id);
     if (!params)
@@ -5562,12 +5562,12 @@ Object* World_util_823849B8(const AssetId* id, GameWorld* world)
 void avatar_RemovePhysicsPartsById(Entity* entity, const ModelInstanceAttachment* attachment)
 {
     int32_t result;
-    for (Entity_744* part = entity->bodyParts; part < entity->bodyPartsEnd; ++part)
+    for (EntityBodyPart* part = entity->bodyParts; part < entity->bodyPartsEnd; ++part)
     {
         if (part->attachment == attachment && part->body && HavokEntity_World(part->body))
             hkpWorld_RemoveEntity(&result, HavokEntity_World(part->body), part->body);
     }
-    for (Entity_758* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
+    for (MovingPart* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
     {
         if (part->attachment == attachment && part->body && HavokEntity_World(part->body))
             hkpWorld_RemoveEntity(&result, HavokEntity_World(part->body), part->body);
@@ -5575,20 +5575,20 @@ void avatar_RemovePhysicsPartsById(Entity* entity, const ModelInstanceAttachment
 }
 
 // 0x823A8DB8. Sets parameter 5 of each of the model's effects with the name, then parameter 7 to unk while it's above
-// 0, else hands the effect to Common_util_821DDB40. Only while the world has an effect manager.
-void Common_util_823A8DB8(GameWorld* world, ModelInstance* model, const char* name, float unk)
+// 0, else hands the effect to Effect_Activate. Only while the world has an effect manager.
+void ModelEffects_StartByName(GameWorld* world, ModelInstance* model, const char* name, float unk)
 {
-    constexpr int32_t kParam5 = 5;
-    constexpr int32_t kParam7 = 7;
+    constexpr int32_t kParamRestart = 5;
+    constexpr int32_t kParamDuration = 7;
     if (!world->effectManager)
         return;
-    for (EffectInstance* effect = Common_util_82235610(&model->effects, name); effect;)
+    for (EffectInstance* effect = LocatorList_FindInstanceByName(&model->effects, name); effect;)
     {
-        effect->vf1(kParam5, 0);
+        effect->SetParameter(kParamRestart, 0);
         if (unk > 0.0f)
-            effect->vf1(kParam7, std::bit_cast<uint32_t>(unk));
+            effect->SetParameter(kParamDuration, std::bit_cast<uint32_t>(unk));
         else
-            Common_util_821DDB40(effect->ownerEffect);
+            Effect_Activate(effect->ownerEffect);
         Effect* const next = LocatorList_FindNextByName(&model->effects, name, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
     }
@@ -5596,7 +5596,7 @@ void Common_util_823A8DB8(GameWorld* world, ModelInstance* model, const char* na
 
 // 0x821CFAE8. Spins the entries' angles, wrapped to half a turn either way, and updates their models; the fog's
 // skyMarksStencil says whether any entry has its marksStencil set.
-void WorldHook4_helper_821CFAE8(SkyModels* block)
+void SkyModels_Update(SkyModels* block)
 {
     constexpr float kInvTwoPi = 0.15915494f;      // flt_82109928
     constexpr double kTwoPi = 6.2831854820251465; // dbl_82109930
@@ -5682,7 +5682,7 @@ FxFog* FxFog_Create(GameWorld* world)
     TextureResource_D3DTexture(fog->perturbationAsset, &fog->perturbationTexture);
     void* const caustics = LoadNamed("fxFogWaterCausticsTexture", &id);
     constexpr uint32_t kDefault = 0xFFFFFFFF; // D3DX_DEFAULT
-    UsesStr_fxFogPixelShader_helper(g_device, caustics, Asset_GetSize(caustics), kDefault, kDefault, kDefault, 6,
+    D3DXCreateVolumeTextureFromFileInMemoryEx(g_device, caustics, Asset_GetSize(caustics), kDefault, kDefault, kDefault, 6,
                                     0, kDefault, 0, kDefault, kDefault, 0, nullptr, nullptr, &fog->causticsTexture);
     Asset_Release(caustics);
     fog->time = world->clock.time;
@@ -5713,7 +5713,7 @@ void FxFog_Destroy(FxFog* fog)
 
 // 0x8239FBB0. Gives the entry a new instance of the model and sets the world's box to the model's bounds. The Xbox
 // uses the instance unchecked and takes the corners' w from a register it doesn't set here.
-void ScriptCommand_util_8239FBB0(SkyModels* block, int32_t index, const AssetId* id, float value,
+void SkyModels_SetModel(SkyModels* block, int32_t index, const AssetId* id, float value,
                                  int32_t marksStencil)
 {
     constexpr int kModelBoundsSlot = 5; // chunk 5: its box's low corner at 0x28, its high one at 0x34
@@ -5728,11 +5728,11 @@ void ScriptCommand_util_8239FBB0(SkyModels* block, int32_t index, const AssetId*
     const auto* const box = static_cast<const float*>(chunks->chunks[kModelBoundsSlot]);
     const Vec4 low{box[10], box[11], box[12], 0.0f};
     const Vec4 high{box[13], box[14], box[15], 0.0f};
-    Background_util_8238BA98(&block->world->bounds, &low, &high);
+    WorldBounds_Set(&block->world->bounds, &low, &high);
 }
 
 // 0x8239FC90. Sets the entry's spin rates, or stops it spinning when each is a whole number of turns.
-void ScriptCommand_util_8239FC90(SkyModels* block, int32_t index, const float* rates)
+void SkyModels_SetSpinRates(SkyModels* block, int32_t index, const float* rates)
 {
     constexpr float kInvTwoPi = 0.15915494f;
     SkyModel& entry = block->models[index];
@@ -5753,7 +5753,7 @@ void ScriptCommand_util_8239FC90(SkyModels* block, int32_t index, const float* r
 
 // 0x822A2A98. Whether the entity is held: its effects' holdCount is up, the game is loading, its world plays a
 // cutscene, or their settleTime is above 0. The Xbox is handed the entity's collision effects and the entity.
-bool entityAvatarBuggy_util_822A2A98(Entity* entity)
+bool Entity_AreCollisionEffectsHeld(Entity* entity)
 {
     const CollisionEffects& effects = entity->collisionInfo.effects;
     const bool held = effects.holdCount > 0 || Game_IsLoading() ||
@@ -5763,7 +5763,7 @@ bool entityAvatarBuggy_util_822A2A98(Entity* entity)
 
 // 0x82536B18. Direction index of 13: axis tilted by coneAngle about the unit y point moved by placement (not for 12),
 // turned index/13 of a circle about axis.
-Vec4 WorldHook6_util(LevelPusher* object, uint32_t index)
+Vec4 LevelPusher_GetCastDirection(LevelPusher* object, uint32_t index)
 {
     constexpr uint32_t kDirections = 13;
     constexpr float kTwoPi = 6.2831855f;
@@ -5787,7 +5787,7 @@ Vec4 WorldHook6_util(LevelPusher* object, uint32_t index)
 }
 
 // 0x82537280
-void WorldHook6_util_82537280(LevelPusher* object)
+void LevelPusher_UpdatePlacement(LevelPusher* object)
 {
     constexpr Vec4 kQuarterTurnX = {0.70710677f, 0.0f, 0.0f, 0.70710677f}; // unk_82105F30
     Matrix44 placement = Matrix44_RotationQuaternion(Quat_Multiply(object->rotation, kQuarterTurnX));
@@ -5799,10 +5799,10 @@ void WorldHook6_util_82537280(LevelPusher* object)
 }
 
 // 0x82536018
-LevelPusher* Common_util_82536018(WorldLevel* level, int32_t unk, float strength,
+LevelPusher* LevelPusher_Create(WorldLevel* level, int32_t unk, float strength,
                                                      float length, float nearRadius, float farRadius, Entity* entity,
                                                      void* body, const Vec4& position, const Vec4& rotation,
-                                                     int32_t isActive, int32_t unk8, int32_t unk9)
+                                                     int32_t isActive, int32_t isKept, int32_t unk9)
 {
     constexpr uint32_t kDirections = 13;
     auto* const object =
@@ -5817,7 +5817,7 @@ LevelPusher* Common_util_82536018(WorldLevel* level, int32_t unk, float strength
     object->position = position;
     object->rotation = rotation;
     object->coneAngle = Math_AtanFast(farRadius / length);
-    object->castLength = object->farRadius / Math_Sin_8221C130(object->coneAngle);
+    object->castLength = object->farRadius / Math_PolynomialSin(object->coneAngle);
     object->averageReach = 1.0f;
     std::memset(object->castsBlocked, 0, sizeof(object->castsBlocked));
     std::memset(object->castHits, 0, sizeof(object->castHits));
@@ -5832,9 +5832,9 @@ LevelPusher* Common_util_82536018(WorldLevel* level, int32_t unk, float strength
     object->nextPosition = position;
     object->nextIsActive = isActive;
     object->nextRotation = rotation;
-    WorldHook6_util_82537280(object);
+    LevelPusher_UpdatePlacement(object);
     object->axis = Quat_Rotate(object->rotation, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, 0.0f});
-    InlineArray* const list = unk8 ? &level->keptPushers : &level->pushers;
+    InlineArray* const list = isKept ? &level->keptPushers : &level->pushers;
     *static_cast<LevelPusher**>(InlineArray_Push(list)) = object;
     return object;
 }
@@ -5854,8 +5854,8 @@ public:
     explicit LevelPusherPhantom(const Vec4* aabb);
     ~LevelPusherPhantom() override;
     static void operator delete(void* p, std::size_t size);
-    void vf7(const HavokCdBody* collidable) override;
-    void vf9(const HavokCdBody* collidable) override;
+    void AddOverlappingCollidable(const HavokCdBody* collidable) override;
+    void RemoveOverlappingCollidable(const HavokCdBody* collidable) override;
 
     Entry* Find(const void* body);
 
@@ -5880,7 +5880,7 @@ void ReleaseChanger(HavokReferencedObject*& changer)
 {
     if (void* const body = HavokMassChanger_BodyA(changer))
     {
-        HavokMassChanger_ListenerVf4(changer, body);
+        HavokMassChanger_LetGo(changer, body);
         HavokEntity_CompactCollisionListeners(body);
     }
     HavokReferencedObject_RemoveReference(changer);
@@ -5925,7 +5925,7 @@ LevelPusherPhantom::Entry* LevelPusherPhantom::Find(const void* body)
 }
 
 // 0x82350E48. A body other than referenceBody starts overlapping: it's added, or kept if it was leaving.
-void LevelPusherPhantom::vf7(const HavokCdBody* collidable)
+void LevelPusherPhantom::AddOverlappingCollidable(const HavokCdBody* collidable)
 {
     RecursiveLock_Enter(&lock, 1, platform::CurrentThreadId() + 1);
     void* const body = HavokCollidable_Entity(collidable);
@@ -5942,12 +5942,12 @@ void LevelPusherPhantom::vf7(const HavokCdBody* collidable)
             entries[entryCount++] = Entry{body, nullptr, 0};
         }
     }
-    HavokAabbPhantom::vf7(collidable);
+    HavokAabbPhantom::AddOverlappingCollidable(collidable);
     RecursiveLock_Leave(&lock);
 }
 
 // 0x82350F60. A body other than referenceBody stops overlapping: it's marked to go at the next purge.
-void LevelPusherPhantom::vf9(const HavokCdBody* collidable)
+void LevelPusherPhantom::RemoveOverlappingCollidable(const HavokCdBody* collidable)
 {
     RecursiveLock_Enter(&lock, 1, platform::CurrentThreadId() + 1);
     void* const body = HavokCollidable_Entity(collidable);
@@ -5956,7 +5956,7 @@ void LevelPusherPhantom::vf9(const HavokCdBody* collidable)
         if (Entry* const entry = Find(body))
             entry->hasLeft = 1;
     }
-    HavokAabbPhantom::vf9(collidable);
+    HavokAabbPhantom::RemoveOverlappingCollidable(collidable);
     RecursiveLock_Leave(&lock);
 }
 
@@ -5996,7 +5996,7 @@ void LevelPusherPhantom_PurgeRemovedEntries(LevelPusherPhantom* phantom)
 
 // 0x82351140. With enable and referenceBody, each overlapping body without one gets a mass changer against it, unless
 // it has property 8201 or is on layer 20; otherwise they lose theirs. Changers whose body went are dropped.
-void WorldHook6_helper_82351140(LevelPusherPhantom* phantom, int32_t enable)
+void LevelPusherPhantom_UpdateMassChangers(LevelPusherPhantom* phantom, int32_t enable)
 {
     constexpr float kMassA = 0.1f;
     constexpr float kMassB = 1.0f;
@@ -6014,7 +6014,7 @@ void WorldHook6_helper_82351140(LevelPusherPhantom* phantom, int32_t enable)
                     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kChangerSize,
                                                                       kChangerMemoryClass);
                     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kChangerSize;
-                    entry.massChanger = hkpCollisionListener_dtor_5(memory, phantom->referenceBody, body, kMassA, kMassB);
+                    entry.massChanger = hkpMassChangerUtil_ctor(memory, phantom->referenceBody, body, kMassA, kMassB);
                 }
             }
             else if (entry.massChanger)
@@ -6033,7 +6033,7 @@ void WorldHook6_helper_82351140(LevelPusherPhantom* phantom, int32_t enable)
 } // namespace
 
 // 0x82351370. A new body for the mass changers drops every one there is.
-void vehicleBlockBlower_util_82351370(LevelPusherPhantom* phantom, void* body)
+void LevelPusherPhantom_SetReferenceBody(LevelPusherPhantom* phantom, void* body)
 {
     if (body != phantom->referenceBody)
     {
@@ -6049,11 +6049,11 @@ void vehicleBlockBlower_util_82351370(LevelPusherPhantom* phantom, void* body)
 namespace
 {
 // 0x82536370. Makes the entry's phantom over its box, owned by its entity, and adds it to the world.
-void WorldHook6_helper_82536370(WorldLevel* level, LevelPusher* object)
+void LevelPusher_CreatePhantom(WorldLevel* level, LevelPusher* object)
 {
     void* const physics = level->pusherWorld->physics.havokWorld;
     Vec4 aabb[2];
-    WorldHook6_shared(object, &aabb[0], &aabb[1]);
+    LevelPusher_GetAabb(object, &aabb[0], &aabb[1]);
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(LevelPusherPhantom), kPhantomMemoryClass);
     auto* const phantom = new (memory) LevelPusherPhantom(aabb);
     phantom->memSizeAndFlags = sizeof(LevelPusherPhantom);
@@ -6063,7 +6063,7 @@ void WorldHook6_helper_82536370(WorldLevel* level, LevelPusher* object)
 }
 
 // 0x82536470. While pushing, wakes every body still overlapping and moves the phantom to the entry's box.
-void WorldHook6_helper_82536470(LevelPusher* object)
+void LevelPusher_MovePhantom(LevelPusher* object)
 {
     if (!object->isActive)
         return;
@@ -6074,21 +6074,21 @@ void WorldHook6_helper_82536470(LevelPusher* object)
             hkpEntity_Activate(it->body);
     }
     Vec4 aabb[2];
-    WorldHook6_shared(object, &aabb[0], &aabb[1]);
+    LevelPusher_GetAabb(object, &aabb[0], &aabb[1]);
     hkpAabbPhantom_SetAabb(phantom, aabb);
 }
 
 // 0x825366D8. A point of the body inside the entry's cone is pushed straight away from position (toward it for a
 // negative strength) by strength times the falloff: a contact on the body's entity, and an impulse ten times that.
 // Within 25 of position, a part breaking off there takes the impulse in place of a breakable entity's body.
-void WorldHook6_helper_825366D8(LevelPusher* object, void* body, const Vec4* point, int32_t key)
+void LevelPusher_PushBodyAtPoint(LevelPusher* object, void* body, const Vec4* point, int32_t key)
 {
     constexpr float kPartRange = 25.0f;      // flt_820FEE04
     constexpr float kImpulseScale = -10.0f;  // flt_8210A0E8
     constexpr int32_t kNoContactId = -2;
     constexpr uint32_t kContactFlags = 2;
     float falloff = 0.0f;
-    if (!WorldHook6_util_825375F8(point, &object->inversePlacement, object->nearRadius, object->farRadius, object->length, &falloff))
+    if (!LevelPusher_IsPointInCone(point, &object->inversePlacement, object->nearRadius, object->farRadius, object->length, &falloff))
         return;
     const Vec4 offset = {point->x - object->position.x, point->y - object->position.y, point->z - object->position.z,
                          point->w - object->position.w};
@@ -6103,7 +6103,7 @@ void WorldHook6_helper_825366D8(LevelPusher* object, void* body, const Vec4* poi
                           direction.w * strength};
     auto* const owner = static_cast<Entity*>(HavokEntity_UserData(body));
     void* part = nullptr;
-    Common_util_823A89A0(owner, body, object->entity, nullptr, point, &direction, &impulse, key, kNoContactId,
+    Entity_RecordContactAtShapeKey(owner, body, object->entity, nullptr, point, &direction, &impulse, key, kNoContactId,
                          kContactFlags, length < kPartRange ? &part : nullptr);
     const Vec4 scaled = {impulse.x * kImpulseScale, impulse.y * kImpulseScale, impulse.z * kImpulseScale,
                          impulse.w * kImpulseScale};
@@ -6123,7 +6123,7 @@ void WorldHook6_helper_825366D8(LevelPusher* object, void* body, const Vec4* poi
 
 // 0x82536518. While pushing, each body overlapping the phantom whose entity isn't the pushed one is pushed at each
 // shape subpart of its extended mesh (also under a type 11 shape), or else at its position.
-void WorldHook6_helper_82536518(LevelPusher* object)
+void LevelPusher_PushOverlappingBodies(LevelPusher* object)
 {
     constexpr int32_t kShapeBvTree = 11;
     constexpr int32_t kShapeExtendedMesh = 15;
@@ -6150,7 +6150,7 @@ void WorldHook6_helper_82536518(LevelPusher* object)
         if (!mesh)
         {
             const Vec4 position = HavokEntity_Position(body);
-            WorldHook6_helper_825366D8(object, body, &position, -1);
+            LevelPusher_PushBodyAtPoint(object, body, &position, -1);
             continue;
         }
         for (int32_t j = 0; j < HavokExtendedMesh_ShapeSubpartCount(mesh); ++j)
@@ -6159,10 +6159,10 @@ void WorldHook6_helper_82536518(LevelPusher* object)
             if (!HavokExtendedMesh_ShapeSubpartPoint(mesh, j, &local))
                 continue;
             Matrix44 transform;
-            Rope_util_8234AB60(&transform, body);
+            HavokRigidBody_GetCurrentTransform(&transform, body);
             Vec4 point;
             hkVector4_setTransformedPos(&point, &transform, &local);
-            WorldHook6_helper_825366D8(object, body, &point,
+            LevelPusher_PushBodyAtPoint(object, body, &point,
                                        static_cast<int32_t>(HavokExtendedMesh_ShapeSubpartKey(mesh, j)));
         }
     }
@@ -6171,7 +6171,7 @@ void WorldHook6_helper_82536518(LevelPusher* object)
 // 0x825368C8. While pushing, casts a half-unit sphere along the current direction from 0.7 to 0.7 + castLength past
 // position (skipping body unless castsHitBody), noting what it hit and how far; after the 13th, averageReach is
 // their mean share of castLength. While not pushing, every direction is reset.
-void WorldHook6_helper_825368C8(LevelPusher* object, GameWorld* world)
+void LevelPusher_StepCast(LevelPusher* object, GameWorld* world)
 {
     constexpr uint32_t kDirections = 13;
     constexpr float kOffset = 0.7f;          // flt_8210050C
@@ -6187,18 +6187,18 @@ void WorldHook6_helper_825368C8(LevelPusher* object, GameWorld* world)
         return;
     }
     const uint32_t index = object->castIndex;
-    const Vec4 direction = WorldHook6_util(object, index);
+    const Vec4 direction = LevelPusher_GetCastDirection(object, index);
     const Vec4& base = object->position;
     const float top = object->castLength + kOffset;
     const Vec4 from = {direction.x * kOffset + base.x, direction.y * kOffset + base.y, direction.z * kOffset + base.z,
                        direction.w * kOffset + base.w};
     Vec4 to = {direction.x * top + base.x, direction.y * top + base.y, direction.z * top + base.z,
                direction.w * top + base.w};
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     if (!object->castsHitBody)
         *static_cast<void**>(InlineArray_Push(&query->ignored)) = object->body;
     float reach;
-    if (Common_util_82394E98(query, &from, &to, kCastRadius, kCastMask, 0, 0, 0))
+    if (WorldQuery_SphereCast(query, &from, &to, kCastRadius, kCastMask, 0, 0, 0))
     {
         const auto* const record = reinterpret_cast<const CastHit*>(query->results[0].hits->begin);
         object->castHits[index] = record->body;
@@ -6231,7 +6231,7 @@ void WorldHook6_helper_825368C8(LevelPusher* object, GameWorld* world)
 } // namespace
 
 // 0x82536230
-int32_t Vehicle_util_82536230(WorldLevel* level, void* body)
+int32_t LevelPushers_HasBodyInside(WorldLevel* level, void* body)
 {
     for (const InlineArray* list : {&level->keptPushers, &level->pushers})
     {
@@ -6258,7 +6258,7 @@ namespace
 {
 // 0x82536E20. The point, moved lead toward position, gets the entry's push added to out when it's in the cone and the
 // cast for its direction (12 near the axis) didn't stop short of it; 0 when it isn't.
-int32_t EntityBodyHuman_util_helper(const LevelPusher* object, void* body, const Vec4* point,
+int32_t LevelPusher_AddPushAtPoint(const LevelPusher* object, void* body, const Vec4* point,
                                     Vec4* out, float lead)
 {
     constexpr float kMinusOne = -1.0f;           // flt_820FF2E8
@@ -6287,7 +6287,7 @@ int32_t EntityBodyHuman_util_helper(const LevelPusher* object, void* body, const
         }
     }
     float falloff = 0.0f;
-    const int32_t inside = WorldHook6_util_825375F8(&at, &object->inversePlacement, object->nearRadius, object->farRadius, object->length,
+    const int32_t inside = LevelPusher_IsPointInCone(&at, &object->inversePlacement, object->nearRadius, object->farRadius, object->length,
                                                     &falloff)
                                ? 1
                                : 0;
@@ -6357,7 +6357,7 @@ int32_t EntityBodyHuman_util_helper(const LevelPusher* object, void* body, const
 } // namespace
 
 // 0x82232750. The pushers' push at the point, summed into out from zero; 0 while the world's group 2 holds it off.
-int32_t EntityBodyHuman_util_82232750(WorldLevel* level, void* body, const Vec4* point, Vec4* out,
+int32_t LevelPushers_GetPushAtPoint(WorldLevel* level, void* body, const Vec4* point, Vec4* out,
                                       float lead)
 {
     *out = Vec4{0.0f, 0.0f, 0.0f, 0.0f}; // v77
@@ -6369,13 +6369,13 @@ int32_t EntityBodyHuman_util_82232750(WorldLevel* level, void* body, const Vec4*
     {
         auto** const end = InlineArray_End<LevelPusher*>(*list);
         for (auto** it = InlineArray_Begin<LevelPusher*>(*list); it < end; ++it)
-            pushed |= EntityBodyHuman_util_helper(*it, body, point, out, lead);
+            pushed |= LevelPusher_AddPushAtPoint(*it, body, point, out, lead);
     }
     return pushed;
 }
 
 // 0x825375F8. The Xbox's Math_Remap leaves its range registers, which the second call reuses.
-bool WorldHook6_util_825375F8(const Vec4* point, const Matrix44* matrix, float bottom, float top, float height,
+bool LevelPusher_IsPointInCone(const Vec4* point, const Matrix44* matrix, float bottom, float top, float height,
                               float* falloff)
 {
     const Vec4 local = {
@@ -6391,7 +6391,7 @@ bool WorldHook6_util_825375F8(const Vec4* point, const Matrix44* matrix, float b
 
 // 0x825378C8. The box about the square inside its circle at both ends of the entry's cone, placed by rotation at
 // position.
-void WorldHook6_shared(const LevelPusher* object, Vec4* min, Vec4* max)
+void LevelPusher_GetAabb(const LevelPusher* object, Vec4* min, Vec4* max)
 {
     const float radius = object->nearRadius - object->farRadius >= 0.0f ? object->nearRadius : object->farRadius;
     const float half = std::sqrt(radius * radius * 0.5f);
@@ -6429,7 +6429,7 @@ void WorldHook6_shared(const LevelPusher* object, Vec4* min, Vec4* max)
 
 // 0x821BE770. The keptPushers entries keep their phantoms. Each pushers entry with isReleased 1 is freed; each other
 // one takes its new settings, steps its cast, and pushes what overlaps it.
-void WorldHook6_helper(WorldLevel* level)
+void LevelPushers_Update(WorldLevel* level)
 {
     for (auto** it = InlineArray_Begin<LevelPusher*>(level->keptPushers);
          it < InlineArray_End<LevelPusher*>(level->keptPushers); ++it)
@@ -6439,9 +6439,9 @@ void WorldHook6_helper(WorldLevel* level)
         if (object->phantom)
             LevelPusherPhantom_PurgeRemovedEntries(object->phantom);
         if (object->phantom)
-            WorldHook6_helper_82536470(object);
+            LevelPusher_MovePhantom(object);
         else
-            WorldHook6_helper_82536370(level, object);
+            LevelPusher_CreatePhantom(level, object);
     }
 
     InlineArray& list = level->pushers;
@@ -6458,22 +6458,22 @@ void WorldHook6_helper(WorldLevel* level)
                 object->phantom = nullptr;
             }
             Mem_Free(object);
-            InlineArray_Remove_822ED9F0(&list, it);
+            InlineArray_RemoveUnordered(&list, it);
             --it;
             --end;
             continue;
         }
         if (!object->phantom)
-            WorldHook6_helper_82536370(level, object);
+            LevelPusher_CreatePhantom(level, object);
         LevelPusherPhantom_PurgeRemovedEntries(object->phantom);
         if (object->nextSpreads)
         {
-            vehicleBlockBlower_util_82351370(object->phantom, object->body);
-            WorldHook6_helper_82351140(object->phantom, object->nextIsActive);
+            LevelPusherPhantom_SetReferenceBody(object->phantom, object->body);
+            LevelPusherPhantom_UpdateMassChangers(object->phantom, object->nextIsActive);
         }
         else if (object->spreadsBodies)
         {
-            WorldHook6_helper_82351140(object->phantom, 0);
+            LevelPusherPhantom_UpdateMassChangers(object->phantom, 0);
         }
         if (object->nextIsActive && !object->isActive)
             object->castIndex = 12;
@@ -6485,18 +6485,18 @@ void WorldHook6_helper(WorldLevel* level)
         if (object->placementChanged)
         {
             object->axis = Quat_Rotate(object->rotation, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, 0.0f});
-            WorldHook6_util_82537280(object);
+            LevelPusher_UpdatePlacement(object);
             object->placementChanged = 0;
         }
-        WorldHook6_helper_825368C8(object, level->pusherWorld);
-        WorldHook6_helper_82536470(object);
-        WorldHook6_helper_82536518(object);
+        LevelPusher_StepCast(object, level->pusherWorld);
+        LevelPusher_MovePhantom(object);
+        LevelPusher_PushOverlappingBodies(object);
     }
 }
 
-// 0x825376C8. Tests the span from 0.7 to 0.7 + castLength along the point's current direction against the water. With
-// its top under the surface, pushes the entity along it where the water meets it, scaled by nextStrength and the place.
-void WorldHook4_helper_825376C8(LevelPusher* object)
+// 0x825376C8. Tests the span from 0.7 to 0.7 + castLength along the pusher's current direction against the water.
+// With its end under the surface, the entity makes a splash, scaled by nextStrength and the place they meet.
+void LevelPusher_SplashWater(LevelPusher* object)
 {
     constexpr float kOffset = 0.7f;     // flt_8210050C
     constexpr float kMinSpan = 0.01f;   // flt_821051C0
@@ -6506,7 +6506,7 @@ void WorldHook4_helper_825376C8(LevelPusher* object)
     const uint32_t index = object->castIndex;
     if (object->castsBlocked[index])
         return;
-    const Vec4 direction = WorldHook6_util(object, index);
+    const Vec4 direction = LevelPusher_GetCastDirection(object, index);
     const Vec4& base = object->nextPosition;
     float height = object->castLength + kOffset;
     const Vec4 low = {direction.x * kOffset + base.x, direction.y * kOffset + base.y, direction.z * kOffset + base.z,
@@ -6514,7 +6514,7 @@ void WorldHook4_helper_825376C8(LevelPusher* object)
     const Vec4 top = {direction.x * height + base.x, direction.y * height + base.y, direction.z * height + base.z,
                       direction.w * height + base.w};
     auto* const world = reinterpret_cast<GameWorld*>(entity->world);
-    if (!world->water || !Common_util_8221D328(world->water, &top.x, &height, nullptr, 0))
+    if (!world->water || !LevelWater_GetHeight(world->water, &top.x, &height, nullptr, 0))
         return;
     if (top.y > height || std::fabs(top.y - low.y) <= kMinSpan)
         return;
@@ -6523,7 +6523,7 @@ void WorldHook4_helper_825376C8(LevelPusher* object)
     t = t >= 0.0f ? t : 0.0f;
     t = t - 1.0f >= 0.0f ? 1.0f : t;
     const float strength = (1.0f - t) * object->nextStrength;
-    if (!entity->collisionInfo.effects.mayPlay || entityAvatarBuggy_util_822A2A98(entity))
+    if (!entity->collisionInfo.effects.mayPlay || Entity_AreCollisionEffectsHeld(entity))
         return;
     const Vec4 span = {top.x - low.x, top.y - low.y, top.z - low.z, top.w - low.w};
     const Vec4 point = {t * span.x + low.x, t * span.y + low.y, t * span.z + low.z, t * span.w + low.w};
@@ -6535,12 +6535,12 @@ void WorldHook4_helper_825376C8(LevelPusher* object)
         const float scale = strength / std::sqrt(lengthSquared);
         force = {span.x * scale, span.y * scale, span.z * scale, span.w * scale};
     }
-    entityAvatarBuggy_util(entity, 1.0f, point, force);
+    Entity_SplashAtPoint(entity, 1.0f, point, force);
 }
 
 // 0x821B57F8. Whether the point is inside one of the world's 0x1080 boxes and over a texel of its DXT5 texture
 // with nonzero alpha; only the first box holding it is asked. The Xbox takes the world's 0x107C.
-bool WorldHook4_helper_821B57F8(GameWorld* world, const Vec4& point)
+bool World_IsOnScatterPatch(GameWorld* world, const Vec4& point)
 {
     for (const ScatterPatch* entry = InlineArray_Begin<ScatterPatch>(world->scatterPatches);
          entry < InlineArray_End<ScatterPatch>(world->scatterPatches); ++entry)
@@ -6567,7 +6567,7 @@ bool WorldHook4_helper_821B57F8(GameWorld* world, const Vec4& point)
 
 // 0x821BE148. Eases each pad's entity speed towards its ground speed capped at 6, faster in vehicle states 150-153
 // and 156-161, and flags its vehicle while it's over a marked texel of the world's 0x1080 boxes.
-void WorldHook4_helper_821BE148(WorldPlayer* pads, GameWorld* world)
+void WorldPlayers_UpdateGroundSpeeds(WorldPlayer* pads, GameWorld* world)
 {
     constexpr float kMaxSpeed = 6.0f;  // flt_82108A18
     constexpr float kFast = 2.0f;      // flt_820FF0B0
@@ -6579,7 +6579,7 @@ void WorldHook4_helper_821BE148(WorldPlayer* pads, GameWorld* world)
         Entity* const entity = pad.entity;
         if (!entity)
             continue;
-        EntityAC8* const vehicle = entity->body;
+        ActorBody* const vehicle = entity->body;
         bool special = false;
         if (vehicle)
         {
@@ -6614,7 +6614,7 @@ void WorldHook4_helper_821BE148(WorldPlayer* pads, GameWorld* world)
         pad.groundSpeed = current;
         if (vehicle)
         {
-            if (WorldHook4_helper_821B57F8(world, entity->position))
+            if (World_IsOnScatterPatch(world, entity->position))
                 vehicle->flags->flags56 |= 0x02;
             else
                 vehicle->flags->flags56 &= ~0x02;
@@ -6623,7 +6623,7 @@ void WorldHook4_helper_821BE148(WorldPlayer* pads, GameWorld* world)
 }
 
 // 0x823952C0. Walks the entity tree, stepping each entity that isn't held with its own share of the world's time.
-void WorldHook4_helper_823952C0(EntityNode* node, GameWorld* world)
+void EntityNode_StepTree(EntityNode* node, GameWorld* world)
 {
     while (node)
     {
@@ -6632,21 +6632,21 @@ void WorldHook4_helper_823952C0(EntityNode* node, GameWorld* world)
         if (!entity->removalLink.prev)
         {
             entity->frameTime = entity->timeScale * WorldFrameTime(world);
-            reinterpret_cast<WorldActorObject*>(entity)->vf5(world);
+            reinterpret_cast<WorldActorObject*>(entity)->Step(world);
         }
         if (node->firstChild)
-            WorldHook4_helper_823952C0(node->firstChild, world);
+            EntityNode_StepTree(node->firstChild, world);
         node = next;
     }
 }
 
 // 0x8221EFE8. Settles the 0x89C list's bodies, then updates the avatar and the entity tree.
-void World_Update_helper_8221EFE8(GameWorld** block)
+void World_LateStepEntities(GameWorld** block)
 {
     GameWorld* const world = *block;
     for (WorldActorEntry* entry = world->actors; entry < world->actorsEnd; ++entry)
     {
-        const EntityAC8_6F8* const x = reinterpret_cast<Entity*>(entry->actor)->body->capsule;
+        const ActorCapsule* const x = reinterpret_cast<Entity*>(entry->actor)->body->capsule;
         if (!x)
             continue;
         bool settle = x->entity->isHeld == 0;
@@ -6655,18 +6655,18 @@ void World_Update_helper_8221EFE8(GameWorld** block)
         if (settle)
         {
             const Vec4 zero{0.0f, 0.0f, 0.0f, 0.0f};
-            EntityBodyHuman_util_82223D10(x->characterBody, &zero, x->entity->frameTime);
+            hkpCharacterRigidBody_setLinearVelocity(x->characterBody, &zero, x->entity->frameTime);
         }
     }
     if (world->background)
-        static_cast<WorldActorObject*>(world->background)->vf6(world);
-    World_Update_helper_82394418(world->entityRoot, world);
+        static_cast<WorldActorObject*>(world->background)->StepAfterPhysics(world);
+    EntityNode_LateStepTree(world->entityRoot, world);
 }
 
 // 0x825138C0, handed level + 0x4820 on the Xbox. Makes the hint the level's, keeping the one before in previousHint;
 // that one comes back when its timer was running, the new one's time isn't shorter and its flag isn't set unless
 // the new one's is. False when it's the same dialog.
-bool SharedVf6_util_825138C0(WorldLevel* level, Profile* player, const LevelDialogHint* hint)
+bool WorldLevel_SetHint(WorldLevel* level, Profile* player, const LevelDialogHint* hint)
 {
     constexpr float kNoTime = -1.0f; // flt_820FF2E8
     auto flagSet = [player](const char* name) {
@@ -6697,7 +6697,7 @@ bool SharedVf6_util_825138C0(WorldLevel* level, Profile* player, const LevelDial
 }
 
 // 0x82513AC8, handed level + 0x4820 on the Xbox. Queues the dialog for the level's player, then sets the named flag.
-bool WorldHook4_helper_82513AC8(WorldLevel* level, GameWorld* world, const uint32_t* dialog)
+bool WorldLevel_QueueHintDialog(WorldLevel* level, GameWorld* world, const uint32_t* dialog)
 {
     auto* const dialogs = world->level->dialogQueue;
     if (!*dialog)
@@ -6705,7 +6705,7 @@ bool WorldHook4_helper_82513AC8(WorldLevel* level, GameWorld* world, const uint3
     const AssetKey key(*dialog);
     if (!FileManager_Contains(&key, 0xFF))
         return false;
-    if (!Common_util_823F0890(dialogs, dialog, 0, level->hintPlayer, "", 1, nullptr, 0, 0, 0, 0, 0, 0))
+    if (!Dialog_QueueAsset(dialogs, dialog, 0, level->hintPlayer, "", 1, nullptr, 0, 0, 0, 0, 0, 0))
         return false;
     const int32_t index =
         WorldChallenges_FindSortedName(static_cast<int32_t>(g_gameStateDefinition.flagCount) - 1,
@@ -6718,7 +6718,7 @@ bool WorldHook4_helper_82513AC8(WorldLevel* level, GameWorld* world, const uint3
 
 // 0x82207320. The world's step: the level's play time and ticks, the level's timers and blocks, the objects, the
 // avatar and the entity tree, then the level's fillers, dialogs and time of day.
-void WorldHook4(void* world)
+void WorldLevel_OnWorldStep(void* world)
 {
     constexpr uint32_t kMaxPlayTime = 360000000; // 100 hours, in milliseconds
     constexpr float kTicksPerSecond = 300.0f;   // flt_820FF2DC
@@ -6750,8 +6750,8 @@ void WorldHook4(void* world)
     w->stepTicks = step * kTicksPerSecond;
 
     const float levelTime = WorldFrameTime(level->eventWorld);
-    auto* const timersEnd = InlineArray_End<Element38Entry>(level->dialogEvents);
-    for (auto* entry = InlineArray_Begin<Element38Entry>(level->dialogEvents); entry < timersEnd; ++entry)
+    auto* const timersEnd = InlineArray_End<LevelElementDialogEventEntry>(level->dialogEvents);
+    for (auto* entry = InlineArray_Begin<LevelElementDialogEventEntry>(level->dialogEvents); entry < timersEnd; ++entry)
     {
         if (entry->waitTimer != 0.0f)
         {
@@ -6769,15 +6769,15 @@ void WorldHook4(void* world)
             WorldMessageDialog message;
             WorldMessage_Init(&message, kObjMsgDirectorBroadcastInterceptableDialog);
             message.dialogId = entry->dialogId;
-            World_util_82394020(&level->eventWorld->scriptEvents, &message, &entry->position, entry->eventDuration, entry->eventRadius);
+            ScriptEvents_Add(&level->eventWorld->scriptEvents, &message, &entry->position, entry->eventDuration, entry->eventRadius);
             entry->waitTimer = entry->eventDuration;
         }
     }
 
-    WorldHook4_helper(level->dialogQueue);
-    WorldHook4_helper_8226EB00(w->cutscenePlayer);
-    WorldHook4_helper_82267F80(&level->script);
-    WorldHook4_helper_82238138(&level->script);
+    DialogManager_Update(level->dialogQueue);
+    CutscenePlayer_UpdateQueue(w->cutscenePlayer);
+    Replay_UpdateObjects(&level->script);
+    LevelScript_UpdateRecording(&level->script);
 
     int32_t raised[4];
     bool any = false;
@@ -6794,7 +6794,7 @@ void WorldHook4(void* world)
     {
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgActorActionBegin);
-        WorldHook4_util_82383CB0(&w->holds, &message, raised);
+        EntityGroupPauses_SendToGroups(&w->holds, &message, raised);
     }
 
     GameWorld* const owner = w->messageWorld;
@@ -6803,51 +6803,51 @@ void WorldHook4(void* world)
     {
         SceneListObject* const object = SceneListObject::FromLink(link);
         link = link->next;
-        object->vf5(owner, ownerTime);
+        object->Step(owner, ownerTime);
     }
 
     Entity* const avatar = static_cast<Entity*>(w->background);
     if (avatar && !avatar->removalLink.prev)
     {
         avatar->frameTime = avatar->timeScale * WorldFrameTime(w);
-        reinterpret_cast<WorldActorObject*>(avatar)->vf5(w);
+        reinterpret_cast<WorldActorObject*>(avatar)->Step(w);
     }
     g_canPumpNetwork = 0;
-    WorldHook4_helper_823952C0(w->entityRoot, w);
+    EntityNode_StepTree(w->entityRoot, w);
     g_canPumpNetwork = 1;
 
     Array* const indicators = level->indicators.sets;
     auto** const indicatorsEnd = reinterpret_cast<HudIndicatorSet**>(indicators->end);
     for (auto** it = reinterpret_cast<HudIndicatorSet**>(indicators->begin); it < indicatorsEnd; ++it)
-        WorldHook4_helper_82512A38(&level->indicators, *it);
-    WorldHook4_helper_821CA708(level->display, WorldFrameTime(w));
-    WorldHook4_helper_821BD590(level);
-    UsesStr_mpfrontend_showmenu_824FC1F8(&level->menuStack);
+        HudIndicators_UpdateSet(&level->indicators, *it);
+    LevelDisplay_Update(level->display, WorldFrameTime(w));
+    LevelGame_Step(level);
+    MultiplayerSceneStack_Update(&level->menuStack);
 
     LevelFillers& fillers = level->fillers;
     if (level->fillRequested)
     {
         level->fillRequested = 0;
-        Common_util_82510780(&fillers, &level->fillPosition);
+        LevelFillers_FillRegionsAround(&fillers, &level->fillPosition);
     }
     Vec4 point;
-    if (static_cast<uint32_t>(++fillers.unk48) > 2 && WorldHook4_util_821F47C0(&fillers, &point))
+    if (static_cast<uint32_t>(++fillers.stepsSinceQueued) > 2 && LevelFillers_GetViewerPosition(&fillers, &point))
     {
         int32_t budget = 1;
-        auto* const end = InlineArray_End<Element47Entry>(fillers.regions);
-        for (auto* entry = InlineArray_Begin<Element47Entry>(fillers.regions); entry < end; ++entry)
+        auto* const end = InlineArray_End<LevelElementFillerRegionEntry>(fillers.regions);
+        for (auto* entry = InlineArray_Begin<LevelElementFillerRegionEntry>(fillers.regions); entry < end; ++entry)
         {
             const float margin = entry->fillMargin;
-            entry->playerInside = Common_util_82510D08(entry, Vec4{margin, margin, margin, margin}, point);
+            entry->playerInside = LevelElementFillerRegionEntry_ContainsPoint(entry, Vec4{margin, margin, margin, margin}, point);
             if (entry->playerInside && entry->placedCount < entry->maxCount && budget > 0 &&
-                WorldHook4_util_82510858(&fillers, entry, 0))
+                LevelFillers_QueueRandomFiller(&fillers, entry, 0))
                 --budget;
         }
     }
 
-    WorldHook4_helper_821CFAE8(w->skyModels);
-    WorldHook4_helper_822683B0(&w->turningParts);
-    WorldHook4_helper_821BE148(w->players, w);
+    SkyModels_Update(w->skyModels);
+    TurningParts_Update(&w->turningParts);
+    WorldPlayers_UpdateGroundSpeeds(w->players, w);
 
     InlineArray& owned = level->townsfolkSpots.madeSpots;
     for (auto** it = InlineArray_Begin<LevelTownsfolkSpot*>(owned);
@@ -6861,23 +6861,23 @@ void WorldHook4(void* world)
         }
         Mem_Free(entry);
         *it = nullptr;
-        InlineArray_Remove_822ED9F0(&owned, it);
+        InlineArray_RemoveUnordered(&owned, it);
     }
     auto** const ownedEnd = InlineArray_End<LevelTownsfolkSpot*>(owned);
     for (auto** it = InlineArray_Begin<LevelTownsfolkSpot*>(owned); it < ownedEnd; ++it)
-        WorldHook4_util_821EC0A0(&level->townsfolkSpots, *it);
+        TownsfolkSpots_UpdateSpot(&level->townsfolkSpots, *it);
 
     if (level->hint.dialogId)
     {
         if (const RingQueue* const dialogs = level->dialogQueue->queue)
         {
             if (uint8_t* const front = RingQueue_Front(dialogs))
-                WorldHook4_util_823EB620(reinterpret_cast<Dialog*>(front), 10000, false);
+                Dialog_ClearLineMessage(reinterpret_cast<Dialog*>(front), 10000, false);
         }
         level->hintTimer -= WorldFrameTime(w);
         if (level->hintTimer < 0.0f)
         {
-            if (WorldHook4_helper_82513AC8(level, w, &level->hint.dialogId))
+            if (WorldLevel_QueueHintDialog(level, w, &level->hint.dialogId))
                 level->hint.dialogId = 0;
             else
                 level->hintTimer = level->hint.delay;
@@ -6886,7 +6886,7 @@ void WorldHook4(void* world)
 
     auto** const objectsEnd = InlineArray_End<LevelPusher*>(level->pushers);
     for (auto** it = InlineArray_Begin<LevelPusher*>(level->pushers); it < objectsEnd; ++it)
-        WorldHook4_helper_825376C8(*it);
+        LevelPusher_SplashWater(*it);
     WorldClock_AdvanceTimeOfDay(&level->timeOfDay);
 }
 
@@ -6898,7 +6898,7 @@ void VehicleParams_LoadAssets(LevelTubes* params, GameWorld* world)
     // The Xbox sizes are 272, 64, 76, 68, 8, 4, 160 and 80.
     InlineArray_Init(&lists->wheels, sizeof(VehicleWheelEntry), 10, 1);
     InlineArray_Init(&lists->engines, sizeof(VehicleEngineEntry), 10, 1);
-    InlineArray_Init(&lists->wings, sizeof(VehicleWingEntry), 10, 1);
+    InlineArray_Init(&lists->thrusters, sizeof(VehicleThrusterEntry), 10, 1);
     InlineArray_Init(&lists->surfaces, sizeof(VehicleSurfaceEntry), 10, 1);
     InlineArray_Init(&lists->boatEntries, sizeof(VehicleBoatEntry), 20, 1);
     InlineArray_Init(&lists->aircushionIds, sizeof(uint32_t), 10, 1);
@@ -6909,7 +6909,7 @@ void VehicleParams_LoadAssets(LevelTubes* params, GameWorld* world)
     if (NamedAssets_Find("vehicleFixedParams", &id))
         params->fixedParams = Asset_Get(&id, 0);
     if (!world->quadLists)
-        world->quadLists = Group82301128();
+        world->quadLists = WorldQuadLists_Create();
     params->quadLists = world->quadLists;
     if (NamedAssets_Find("vehicleFlightFixedParams", &id))
         params->flightFixedParams = Asset_Get(&id, 0);
@@ -6956,7 +6956,7 @@ void VehicleParams_ReleaseAssets(LevelTubes* params)
     {
         InlineArray_Free(&lists->engines);
         InlineArray_Free(&lists->wheels);
-        InlineArray_Free(&lists->wings);
+        InlineArray_Free(&lists->thrusters);
         InlineArray_Free(&lists->surfaces);
         InlineArray_Free(&lists->boatEntries);
         InlineArray_Free(&lists->aircushionIds);
@@ -7000,7 +7000,7 @@ Vec4 FloorPlane(const Vec4* position)
 } // namespace
 
 // 0x825110E8. With a box the Xbox writes the height unchecked.
-void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* height,
+void EnclosedArea_GetWaterSurface(void* unk, void* body, const Vec4* position, float* height,
                          float* rate, Vec4* plane, Vec4* velocity)
 {
     const auto* const entity = static_cast<const Entity*>(HavokEntity_UserData(body));
@@ -7024,7 +7024,7 @@ void WorldHook1_callback(void* unk, void* body, const Vec4* position, float* hei
 }
 
 // 0x82511238
-void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position, float radius, float* density,
+void EnclosedArea_GetThinAir(void* unk, void* body, const Vec4* position, float radius, float* density,
                                   Vec4* push)
 {
     if (density)
@@ -7034,7 +7034,7 @@ void WorldHook1_callback_82511238(void* unk, void* body, const Vec4* position, f
 }
 
 // 0x82511270. Only answers when asked for the height.
-void WorldHook1_callback_82511270(void* unk, void* body, const Vec4* position,
+void EnclosedArea_GetWaterIfHeightAsked(void* unk, void* body, const Vec4* position,
                                   float* height, float* rate, Vec4* plane, Vec4* velocity)
 {
     if (!height)
@@ -7052,12 +7052,12 @@ void WorldHook1_callback_82511270(void* unk, void* body, const Vec4* position,
 
 // 0x82513DB8. The level's share of every world message: the multiplayer game, indicators, group boxes, the replay
 // script's flames, dialogs and the HUD all drop what a removed avatar leaves.
-void WorldHook1_callback_82513DB8(GameWorld* world, void* message)
+void WorldLevel_HandleMessage(GameWorld* world, void* message)
 {
     const auto* const msg = static_cast<const WorldMessage*>(message);
     void* const object = static_cast<const WorldMessageObject*>(msg)->object;
     WorldLevel* const level = world->level;
-    WorldHook1_callback_helper_824FE3E0(level, msg);
+    LevelGame_HandleMessage(level, msg);
 
     if (msg->type == kObjMsgSceneAvatarRemoved)
     {
@@ -7087,7 +7087,7 @@ void WorldHook1_callback_82513DB8(GameWorld* world, void* message)
 
     if (msg->type == kObjMsgSceneAvatarRemoved)
     {
-        Common_util_8238B2E8(&world->enclosedAreas, static_cast<Entity*>(object));
+        EnclosedAreas_RemoveEntity(&world->enclosedAreas, static_cast<Entity*>(object));
     }
     else if (msg->type == kObjMsgSceneEnclosedAreasReset)
     {
@@ -7104,7 +7104,7 @@ void WorldHook1_callback_82513DB8(GameWorld* world, void* message)
     }
 
     if (level->script.isReplay && msg->type == kObjMsgSceneEnd)
-        WorldHook1_callback_helper_82522FF8(&level->script);
+        Replay_StopFlames(&level->script);
 
     if (msg->type == kObjMsgSceneAvatarRemoved)
     {
@@ -7138,7 +7138,7 @@ void WorldHook1_callback_82513DB8(GameWorld* world, void* message)
     LevelDisplay* const display = level->display;
     if (display && msg->type == kObjMsgSceneAvatarRemoved)
     {
-        Common_util_825564F8(display->healthBadges, static_cast<Object*>(object));
+        ObjectHealthBadges_Remove(display->healthBadges, static_cast<Object*>(object));
         for (CrosshairCursor& cursor : display->cursors)
         {
             if (cursor.isShown && cursor.player == object)
@@ -7152,7 +7152,7 @@ void WorldHook1_callback_82513DB8(GameWorld* world, void* message)
 
 // 0x825141B0. Makes the world's level block: its arrays, photo mode, replay script, vehicle params, indicators,
 // multiplayer game, group callbacks, dialogs, HUD and time of day.
-WorldLevel* WorldHook1(GameWorld* world)
+WorldLevel* WorldLevel_Create(GameWorld* world)
 {
     constexpr int kTimeOfDayRecords = 4;
     constexpr uint32_t kTimeOfDayStride = 80;
@@ -7162,8 +7162,8 @@ WorldLevel* WorldHook1(GameWorld* world)
     InlineArray_Init(&level->fliers, sizeof(WorldFlier), 20, 0);
     PhotoMode_Init(&level->photoMode, world);
     level->script.world = world;
-    UsesStr_camera_globalsettings(&level->script);
-    UsesStr_replay_supportedscripts(&level->script);
+    Replay_SetUpPlayback(&level->script);
+    Replay_SetUpRecording(&level->script);
     level->poleWorld = world;
     InlineArray_Init(&level->poles, sizeof(LevelPole), 0, 0);
     level->vehicleParams.world = world;
@@ -7177,7 +7177,7 @@ WorldLevel* WorldHook1(GameWorld* world)
     level->waitedDialogId = -1;
 
     level->eventWorld = world;
-    InlineArray_Init(&level->dialogEvents, sizeof(Element38Entry), 4, 0);
+    InlineArray_Init(&level->dialogEvents, sizeof(LevelElementDialogEventEntry), 4, 0);
     TownsfolkSpots& tubes = level->townsfolkSpots;
     tubes.world = world;
     tubes.isInGrid = 0;
@@ -7193,10 +7193,10 @@ WorldLevel* WorldHook1(GameWorld* world)
     level->boundsLow = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     fillers.usesPlayerPosition = 1;
     level->boundsHigh = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
-    fillers.unk48 = 2;
+    fillers.stepsSinceQueued = 2;
     level->fillPosition = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     fillers.maxFillers = 50;
-    InlineArray_Init(&fillers.regions, sizeof(Element47Entry), 0, 0);
+    InlineArray_Init(&fillers.regions, sizeof(LevelElementFillerRegionEntry), 0, 0);
     InlineArray_Init(&fillers.placedFillers, sizeof(PlacedFiller), 0, 0);
     InlineArray_Init(&fillers.queuedFillers, sizeof(FillerPlacement), 0, 0);
     level->hintPlayer = nullptr;
@@ -7209,14 +7209,14 @@ WorldLevel* WorldHook1(GameWorld* world)
     for (AssetId& type : level->indicators.mapIconTextures)
         type = 0;
     HudIndicators_Init(&level->indicators, &id, world);
-    UsesStr_challenge_sfx(level, world);
+    LevelGame_Init(level, world);
     InlineArray_Init(&level->places, sizeof(LevelPlace), 0, 0);
     level->nextPlaceId = 1;
 
     const EnclosedAreaSurface groups[] = {
-        {0, WorldHook1_callback, nullptr, 1},
-        {1, nullptr, WorldHook1_callback_82511238, 0},
-        {2, WorldHook1_callback_82511270, nullptr, 1},
+        {0, EnclosedArea_GetWaterSurface, nullptr, 1},
+        {1, nullptr, EnclosedArea_GetThinAir, 0},
+        {2, EnclosedArea_GetWaterIfHeightAsked, nullptr, 1},
         {3, nullptr, nullptr, 0},
     };
     for (const EnclosedAreaSurface& group : groups)
@@ -7225,9 +7225,9 @@ WorldLevel* WorldHook1(GameWorld* world)
     level->pusherWorld = world;
     InlineArray_Init(&level->keptPushers, sizeof(LevelPusher*), 0, 0);
     InlineArray_Init(&level->pushers, sizeof(LevelPusher*), 0, 0);
-    world->messageCallback = WorldHook1_callback_82513DB8;
+    world->messageCallback = WorldLevel_HandleMessage;
     level->dialogQueue = Dialog_CreateManager(world);
-    level->display = UsesStr_crosshairtexture(world);
+    level->display = LevelDisplay_Create(world);
     auto* const blocks = static_cast<LooseBlocks*>(Mem_AllocZeroed(sizeof(LooseBlocks)));
     blocks->world = world;
     InlineArray_Init(&blocks->blocks, sizeof(LooseBlockEntry), 0, 0);
@@ -7267,7 +7267,7 @@ WorldLevel* WorldHook1(GameWorld* world)
     time.lastSeconds = 43199.98828125f;
     time.rate = 120.0f;
     time.minuteTimer = 60.0f;
-    world->cutscenePlayer->onActorSpawned = WorldHook1_callback_8254DC28;
+    world->cutscenePlayer->onActorSpawned = Cutscene_SpawnActorVehicle;
     return level;
 }
 
@@ -7292,9 +7292,9 @@ void FreePushers(InlineArray* entries, GameWorld* world)
 }
 } // namespace
 
-// 0x82514610. Frees what WorldHook1 made; the block sets go with the last world loaded. The indicator types are
+// 0x82514610. Frees what WorldLevel_Create made; the block sets go with the last world loaded. The indicator types are
 // let go from type 1, and each one's loaded flag is cleared one along.
-void WorldHook2(GameWorld* world, WorldLevel* level)
+void WorldLevel_Destroy(GameWorld* world, WorldLevel* level)
 {
     constexpr int kIndicatorTypes = 200;
     InlineArray_Free(&level->vehicles);
@@ -7302,11 +7302,11 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
     InlineArray_Free(&level->fliers);
     PhotoMode_Shutdown(&level->photoMode);
     LevelScript& script = level->script;
-    WorldHook2_helper_82517BE0(&script);
+    Replay_TearDownPlayback(&script);
     if (script.keepsHandles)
     {
-        WorldHook4_util_82527D58(&script);
-        WorldHook3_util(Common_util_8226CBC8());
+        LevelScript_ReleaseRecording(&script);
+        CompressionArena_UpdateReplaySaves(CompressionArena_GetInstance());
         if (script.thumbnail)
         {
             script.thumbnail->Release();
@@ -7317,9 +7317,9 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
         Mem_Free(script.notedAssets);
         Mem_Free(script.notedBundles);
         Mem_Free(script.notedStreamBundles);
-        Common_util_822732D8(&script.handleArena);
+        ChunkedArena_Free(&script.handleArena);
         if (script.replaySave)
-            WorldHook2_util_82530D80(&script);
+            LevelScript_ReleaseReplaySave(&script);
         ScriptHandles_Destroy(&script.handles);
         if (AssetIdList* const ids = script.supportedScripts)
         {
@@ -7345,7 +7345,7 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
     InlineArray_Free(&tubes.tubes);
     VehicleParams_ReleaseAssets(&tubes);
     InlineArray_Free(&level->places);
-    WorldHook2_helper(level, world);
+    LevelGame_Destroy(level, world);
 
     HudIndicators& indicators = level->indicators;
     for (int type = 1; type <= kIndicatorTypes; ++type)
@@ -7426,10 +7426,10 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
         Asset_Release(const_cast<float*>(level->timeOfDay.hourlyScales));
         level->timeOfDay.hourlyScales = nullptr;
     }
-    if (level->challenges)
+    if (level->garage)
     {
-        EntityAvatarPitStop_DestroyGarage(level->challenges);
-        level->challenges = nullptr;
+        Garage_Destroy(level->garage);
+        level->garage = nullptr;
     }
     if (DialogManager* const dialogs = level->dialogQueue)
     {
@@ -7444,7 +7444,7 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
             if (Profile* const player = Session_GetLocalPlayerInSlot(slot, false))
             {
                 DialogSpeechBox box{0xFFFFFFFF, 1, 0, {}};
-                WorldHook2_util_82554AA0(&box, player);
+                DialogSpeechBox_Hide(&box, player);
             }
         }
         Mem_Free(dialogs);
@@ -7483,7 +7483,7 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
              entry < InlineArray_End<LooseBlockEntry>(blocks->blocks); ++entry)
         {
             entry->block->drawFlags |= 0x10;
-            WorldHook2_util_8260FBC8(entry->block);
+            vehicleBlock_UnregisterAndFree(entry->block);
         }
         InlineArray_Free(&blocks->blocks);
         Mem_Free(blocks);
@@ -7506,17 +7506,17 @@ void WorldHook2(GameWorld* world, WorldLevel* level)
 }
 
 // 0x82514128
-void WorldHook5(void* world)
+void WorldLevel_OnStoppedStep(void* world)
 {
     GameWorld* const w = static_cast<GameWorld*>(world);
     Entity* const avatar = static_cast<Entity*>(w->background);
     if (avatar && !avatar->removalLink.prev)
         avatar_UpdateModelLightTransforms(avatar);
-    WorldHook5_helper_82395370(w->entityRoot, w);
+    EntityNode_UpdateTreeModelLights(w->entityRoot, w);
 }
 
-// 0x821BDCE8. While a replay plays, runs every replay object's vf10; then steps the level's 0x1B34 block.
-void WorldHook6(void* world)
+// 0x821BDCE8. While a replay plays, updates every replay object's body; then steps the level's 0x1B34 block.
+void WorldLevel_OnUpdateStart(void* world)
 {
     WorldLevel* const level = static_cast<GameWorld*>(world)->level;
     LevelScript* const script = &level->script;
@@ -7525,14 +7525,14 @@ void WorldHook6(void* world)
         ReplayObjectCursor cursor{};
         for (ReplayObject* object = ReplayObjects_First(script, &cursor); object;
              object = ReplayObjects_Next(script, &cursor))
-            ScriptHandleKind_vf10(object->kindId, script, object);
+            ScriptHandleKind_UpdateReplayBody(object->kindId, script, object);
     }
-    WorldHook6_helper(level);
+    LevelPushers_Update(level);
 }
 
 // 0x8221CDD8. Frames the playing dialog line's camera, places the time-of-day fillers and sets the motion of the
 // avatar parts queued at 0x4730; then steps the photo mode, the replay script and the full-viewport scene.
-void WorldHook7(void* world)
+void WorldLevel_OnUpdateEnd(void* world)
 {
     WorldLevel* const level = static_cast<GameWorld*>(world)->level;
     const DialogManager* const dialogs = level->dialogQueue;
@@ -7544,10 +7544,10 @@ void WorldHook7(void* world)
         {
             auto* const line = static_cast<DialogLine*>(Array_At(lines, static_cast<uint32_t>(dialog->lineIndex)));
             if (line && line->wasStarted)
-                WorldHook7_helper_823ED3C8(line, dialog);
+                DialogCamera_FrameLine(line, dialog);
         }
     }
-    WorldHook7_helper_821BD8F8(&level->fillers);
+    LevelFillers_SpawnQueued(&level->fillers);
 
     TownsfolkSpots& parts = level->townsfolkSpots;
     for (auto* it = InlineArray_Begin<TownsfolkSpotMotion>(parts.queuedMotions);
@@ -7555,7 +7555,7 @@ void WorldHook7(void* world)
     {
         const auto* const avatar = static_cast<const Entity*>(parts.world->background);
         const void* const attachment = it->spot->follow;
-        for (Entity_758* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
+        for (MovingPart* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
         {
             if (part->attachment == attachment)
             {
@@ -7563,28 +7563,28 @@ void WorldHook7(void* world)
                 break;
             }
         }
-        InlineArray_Remove_822ED9F0(&parts.queuedMotions, it);
+        InlineArray_RemoveUnordered(&parts.queuedMotions, it);
     }
 
-    WorldHook7_helper_82268538(&level->photoMode);
-    WorldHook7_helper_82528B90(&level->script);
-    WorldHook7_helper_821BE2B8(&level->script);
+    PhotoMode_FlyCamera(&level->photoMode);
+    LevelScript_UpdateBodyHandlePoses(&level->script);
+    Replay_PlayRecords(&level->script);
     if (g_session.hasFirstPlayer)
     {
         if (UIScene* const scene = IngameView_GetFullViewportScene(g_app->layoutStack, g_session.players[0]))
         {
-            if (scene->sceneIndex == kFullViewportScene33)
-                WorldHook7_helper_825CC878(scene);
-            else if (scene->sceneIndex == kFullViewportScene75)
-                WorldHook7_helper_825CEA60(scene);
+            if (scene->sceneIndex == kFullViewportBoggysGym)
+                BoggysGym_FrameBoggy(scene);
+            else if (scene->sceneIndex == kFullViewportCommonShop)
+                CommonShop_FrameShopkeeper(scene);
         }
     }
-    WorldHook7_helper();
+    PlayerSights_Update();
 }
 
 // 0x822691F8. Plays the front cut camera with the world's scaled frame time, popping it once done; then steps the
 // photo mode, the replay controls and the replay saves.
-void WorldHook3(void* world)
+void WorldLevel_OnStateStep(void* world)
 {
     GameWorld* const w = static_cast<GameWorld*>(world);
     CutCamQueue* const cutCams = w->cutCams;
@@ -7600,9 +7600,9 @@ void WorldHook3(void* world)
                 CutCamQueue_PopFront(cutCams);
         }
     }
-    UsesStr_ReplayPhotoHideShow(&level->photoMode);
-    UsesStr_replay_really_quit_title(&level->script);
-    WorldHook3_util(Common_util_8226CBC8());
+    PhotoMode_Update(&level->photoMode);
+    Replay_UpdateControls(&level->script);
+    CompressionArena_UpdateReplaySaves(CompressionArena_GetInstance());
 }
 
 namespace
@@ -7652,7 +7652,7 @@ void ShrinkPicture(uint8_t* dest, const XGTextureDesc& destDesc, const uint8_t* 
 }
 
 // 0x825160B0. Copies the front buffer into the texture, shrunk if it's larger; false when there is none.
-bool WorldHook8_util(D3DTexture* texture)
+bool FrontBuffer_CopyToTexture(D3DTexture* texture)
 {
     D3DDevice_BlockUntilIdle(g_device);
     D3DTexture* const front = g_device->frontBuffer;
@@ -7672,14 +7672,14 @@ bool WorldHook8_util(D3DTexture* texture)
     void* dest = nullptr;
     uint32_t sourceLayout[3] = {};
     uint32_t destLayout[3] = {};
-    World_util_8263E420(&copy, 0, 0, 0, &source, &sourceLayout[0], &sourceLayout[1], &sourceLayout[2]);
-    World_util_8263E420(texture, 0, 0, 0, &dest, &destLayout[0], &destLayout[1], &destLayout[2]);
+    D3DTexture_LockLevel(&copy, 0, 0, 0, &source, &sourceLayout[0], &sourceLayout[1], &sourceLayout[2]);
+    D3DTexture_LockLevel(texture, 0, 0, 0, &dest, &destLayout[0], &destLayout[1], &destLayout[2]);
     XGTextureDesc destDesc;
     D3DTexture_WriteLevel(texture, 0, &destDesc);
     if (destDesc.width == frontDesc.width && destDesc.height == frontDesc.height)
     {
         const D3DRect rect{0, 0, static_cast<int32_t>(frontDesc.width), static_cast<int32_t>(frontDesc.height)};
-        TextureResource_util_827E5428(dest, destDesc.rowPitch, nullptr, source,
+        XGUntileSurface(dest, destDesc.rowPitch, nullptr, source,
                                       frontDesc.rowPitch / frontDesc.bytesPerBlock, frontDesc.heightInBlocks, &rect,
                                       frontDesc.bytesPerBlock);
     }
@@ -7695,13 +7695,13 @@ bool WorldHook8_util(D3DTexture* texture)
 }
 
 // 0x82514080. Grabs the screen for the paused level script when it asks.
-void WorldHook8(void* world)
+void WorldLevel_OnFrameEnd(void* world)
 {
     // The Xbox doesn't check the world has a level block.
     LevelScript* const script = &static_cast<GameWorld*>(world)->level->script;
     if (!script->isRecording || script->isReplay || !script->wantsScreenGrab)
         return;
-    WorldHook8_util(&g_photoTexture);
+    FrontBuffer_CopyToTexture(&g_photoTexture);
     script->screenWasGrabbed = 1;
     script->wantsScreenGrab = 0;
 }

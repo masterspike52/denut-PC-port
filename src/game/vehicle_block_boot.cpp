@@ -58,7 +58,7 @@ void CountDown(float* time)
 // Its swing once out, dying down.
 float Swing(const VehicleBlockBootInABox* self)
 {
-    return Math_Sin_8221C130((1.0f - self->stateTimeLeft) * self->swingFrequency * kTwoPi) * (self->stateTimeLeft / self->swingDecayTime) *
+    return Math_PolynomialSin((1.0f - self->stateTimeLeft) * self->swingFrequency * kTwoPi) * (self->stateTimeLeft / self->swingDecayTime) *
            self->swingDistance;
 }
 } // namespace
@@ -82,16 +82,16 @@ void vehicleBlockBootInABox_InitClass(VehicleBlockTable* table)
     vehicleBlock_InitClass(table);
     table->getSize = vehicleBlockBootInABox_GetSize;
     table->init = vehicleBlockBootInABox_Init;
-    table->destroy = vehicleBlockBootInABox_callback<VehicleBlockBootInABox>;
+    table->destroy = vehicleBlock_DestroyAction<VehicleBlockBootInABox>;
     table->handleMessage = vehicleBlockBootInABox_HandleMessage;
     table->attachToVehicle = vehicleBlockBootInABox_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockBootInABox_DetachFromVehicle;
     table->update = vehicleBlockBootInABox_Update;
-    table->secondUpdate = vehicleBlockBootInABox_InitClass_callback_82605310;
-    table->enterWorld = vehicleBlockBootInABox_InitClass_callback_82604FB8;
-    table->leaveWorld = vehicleBlockBootInABox_InitClass_callback_826056A0;
-    table->fire = vehicleBlockBootInABox_InitClass_callback_82605740;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->secondUpdate = vehicleBlockBootInABox_SecondUpdate;
+    table->enterWorld = vehicleBlockBootInABox_EnterWorld;
+    table->leaveWorld = vehicleBlockBootInABox_LeaveWorld;
+    table->fire = vehicleBlockBootInABox_Fire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x826041D8
@@ -148,7 +148,7 @@ int32_t vehicleBlockBootInABox_Init(Object* object, const ObjCreateParams* creat
     if (self->hasDamageType)
     {
         const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
-        self->damageType = Common_util_82384E78(&world->collisionEffects, params->hitDamageTypeName);
+        self->damageType = CollisionDamageTable_FindRow(&world->collisionEffects, params->hitDamageTypeName);
     }
     self->unk688 = 0;
     self->swings = params->swings;
@@ -201,7 +201,7 @@ void vehicleBlockBootInABox_HandleMessage(Object* object, void* message)
         break;
     }
     case kVehicleMsgVehicleRemoved:
-        vehicleBlockBootInABox_InitClass_callback_helper(self);
+        vehicleBlockBootInABox_StopSounds(self);
         break;
     default:
         break;
@@ -215,14 +215,14 @@ int32_t vehicleBlockBootInABox_AttachToVehicle(VehicleBlock* block, Entity* vehi
 {
     constexpr uint32_t kSlot5Flags = 0x48243;
     auto* const self = Boot(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, MultiRef_callback_825F9878);
-    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, MultiRef_callback_825F9878);
-    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, MultiRef_callback_825F9878);
-    self->retractSoundHandle = Block_MakeSound(vehicle, self->retractSound, MultiRef_callback_825F9878);
-    self->worldSwingSoundHandle = Block_MakeSound(vehicle, self->worldSwingSound, MultiRef_callback_825F9878);
-    self->objectSwingSoundHandle = Block_MakeSound(vehicle, self->objectSwingSound, MultiRef_callback_825F9878);
+    self->outSoundHandle = Block_MakeSound(vehicle, self->outSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->hitSoundHandle = Block_MakeSound(vehicle, self->hitSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->backSoundHandle = Block_MakeSound(vehicle, self->backSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->retractSoundHandle = Block_MakeSound(vehicle, self->retractSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->worldSwingSoundHandle = Block_MakeSound(vehicle, self->worldSwingSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->objectSwingSoundHandle = Block_MakeSound(vehicle, self->objectSwingSound, vehicleBlock_PlaceSoundAtVehicle);
     if (Block_IsReplaying() && self->bone != kNoBone && Block_KeepAnimPlayer(self))
         Block_HookBone(self, static_cast<uint32_t>(self->bone), kAnimBoneHook, self);
     return 1;
@@ -238,7 +238,7 @@ void vehicleBlockBootInABox_DetachFromVehicle(VehicleBlock* block, Entity* vehic
     Block_DropSound(vehicle, self, self->retractSoundHandle);
     Block_DropSound(vehicle, self, self->worldSwingSoundHandle);
     Block_DropSound(vehicle, self, self->objectSwingSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82604920
@@ -285,7 +285,7 @@ void vehicleBlockBootInABox_Update(VehicleBlock* block, Entity* vehicle, float d
             self->stateTimeLeft = self->returnDelay;
             self->state = kWaits;
             Block_PlayAtBlock(vehicle, self, self->backSoundHandle);
-            Common_util_821C95F8(self, 0);
+            vehicleBlock_SetAnimMode(self, 0);
             Block_ChangeState(self, 3, 3);
         }
         break;
@@ -337,18 +337,18 @@ void vehicleBlockBootInABox_Update(VehicleBlock* block, Entity* vehicle, float d
     }
     if (vehicle->vehicleFlags & kHitByEmp)
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82604FB8. Puts its action on the vehicle's body, ahead of its bone.
-void vehicleBlockBootInABox_InitClass_callback_82604FB8(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockBootInABox_EnterWorld(VehicleBlock* block, Entity* vehicle,
                                                         GameWorld* world)
 {
     auto* const self = Boot(block);
     HavokActionSpring* const action = self->action;
     const Vec4& turn = kBlockTurns[self->turn];
     const SkeletonBone* const bone =
-        Common_util_82212020(reinterpret_cast<void**>(self->model), static_cast<uint32_t>(self->bone));
+        ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(self->model), static_cast<uint32_t>(self->bone));
     const Vec4 offset = Add(Vec4{bone->position[0], bone->position[1], bone->position[2], 0.0f}, self->actionOffset);
     self->vehicleDirection = Quat_Rotate(turn, Direction(self->direction));
 
@@ -367,12 +367,12 @@ void vehicleBlockBootInABox_InitClass_callback_82604FB8(VehicleBlock* block, Ent
         InlineArray_Remove(&physics->actionsToRemove, leaving);
     else
         hkpWorld_AddAction(t_threadContext.world, action);
-    Common_util_8238EB08(physics, action->phantom, 0);
-    vehicleBlock_Slot9(self, vehicle, world);
+    WorldPhysics_AddPhantom(physics, action->phantom, 0);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x82605310. Follows its action, and tells the first thing it hits.
-void vehicleBlockBootInABox_InitClass_callback_82605310(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockBootInABox_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr int32_t kOwnDamageType = -2;
     constexpr uint32_t kHitFlags = 0x100010;
@@ -415,7 +415,7 @@ void vehicleBlockBootInABox_InitClass_callback_82605310(VehicleBlock* block, Ent
     default:
         break;
     }
-    Common_util_8222C388(self, static_cast<uint32_t>(self->bone),
+    vehicleBlock_MoveBone(self, static_cast<uint32_t>(self->bone),
                          Scale(self->direction, self->boneLead + self->length));
 
     if (!self->hasHit && hit)
@@ -425,13 +425,13 @@ void vehicleBlockBootInABox_InitClass_callback_82605310(VehicleBlock* block, Ent
         {
             const Vec4 normal = Scale(action->hitDirection, -1.0f);
             void* part = nullptr;
-            known = Common_util_823A89A0(entity, hit, vehicle, nullptr, &action->hitPoint, &normal, &action->closingVelocity,
+            known = Entity_RecordContactAtShapeKey(entity, hit, vehicle, nullptr, &action->hitPoint, &normal, &action->closingVelocity,
                                          static_cast<int32_t>(action->hitShapeKey),
                                          entity == vehicle ? kOwnDamageType : self->damageType, kHitFlags, &part);
             if (part)
-                Common_util_8234ADF0(part, &action->hitPoint, &action->lastForce, kXboxFrameTime);
+                HavokRigidBody_ApplyForceAtPoint(part, &action->hitPoint, &action->lastForce, kXboxFrameTime);
             if (self->hitRumble)
-                Common_util_825E93B8(vehicle, &self->hitRumble);
+                Vehicle_RumbleDriverPad(vehicle, &self->hitRumble);
         }
         self->hasHit = 1;
         if (self->hasDamageType)
@@ -456,41 +456,41 @@ void vehicleBlockBootInABox_InitClass_callback_82605310(VehicleBlock* block, Ent
                               nullptr, nullptr);
     }
     action->hitEntity = nullptr;
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x826056A0
-void vehicleBlockBootInABox_InitClass_callback_826056A0(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockBootInABox_LeaveWorld(VehicleBlock* block, Entity* vehicle,
                                                         GameWorld* world)
 {
     auto* const self = Boot(block);
     if (HavokActionSpring* const action = self->action)
     {
-        Common_util_8238EAB0(&world->physics, action);
-        Common_util_8238EB90(&world->physics, action->phantom, 1);
+        WorldPhysics_RemoveAction(&world->physics, action);
+        WorldPhysics_RemovePhantom(&world->physics, action->phantom, 1);
         if (action->entity)
             hkReferencedObject_removeReference(action->entity);
         action->entity = nullptr;
     }
     if (self->countsInVehicle)
         --vehicle->activeCounts[1];
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x82605740
-void vehicleBlockBootInABox_InitClass_callback_82605740(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockBootInABox_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Boot(block);
     if ((vehicle->vehicleFlags & kHitByEmp) || self->state != kIn || self->stateTimeLeft > 0.0f)
         return;
     self->stateTimeLeft = self->startDelay;
     self->state = kWaitsToGo;
-    Common_util_821C95F8(self, 0);
+    vehicleBlock_SetAnimMode(self, 0);
     Block_ChangeState(self, 1, 3);
 }
 
 // 0x826058B8
-void vehicleBlockBootInABox_InitClass_callback_helper(VehicleBlock* block)
+void vehicleBlockBootInABox_StopSounds(VehicleBlock* block)
 {
     auto* const self = Boot(block);
     Block_StopSound(self->vehicle, self, self->outSoundHandle);

@@ -31,15 +31,15 @@ public:
     static void* operator new(size_t size) noexcept { return Mem_Alloc(static_cast<uint32_t>(size)); }
     static void operator delete(void* block) { Mem_Free(block); }
 
-    void vf0(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime) override; // 0x825DD240
-    void vf1(void* body, RigidBodyProbe* probe, float deltaTime) override;                            // 0x825DD560
+    void AdjustForces(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime) override; // 0x825DD240
+    void OnForcesApplied(void* body, RigidBodyProbe* probe, float deltaTime) override;                            // 0x825DD560
 
     int32_t isEnabled = 1;      // 0x04, it steps only while set
     int32_t isReversing = 0;    // 0x08, set in reverse
     float steeringAngle = 0.0f; // 0x0C, the boat's
     float stickPitch = 0.0f;    // 0x10, likewise
     float throttle = 0.0f;      // 0x14, its throttle
-    float sticks[2] = {};       // 0x18, the driver's sticks from Common_util_825DC418; the Xbox leaves them unset
+    float sticks[2] = {};       // 0x18, the driver's sticks from Vehicle_GetStickInput; the Xbox leaves them unset
     float strength = 0.0f;      // 0x20, the boat's activity; it does little under 0.5
     int32_t propulsion = 3;     // 0x24, the boat's
     float pushThrottle = 0.0f;  // 0x28, its throttle again
@@ -71,31 +71,31 @@ public:
 };
 
 // A vehicle's boat (vtable 0x82003548, 480 bytes on the Xbox), its controllers[2].
-class VehicleBoat1068 final : public Entity_1060
+class VehicleBoat final : public VehicleController
 {
 public:
     static void* operator new(size_t size) noexcept { return Mem_Alloc(static_cast<uint32_t>(size)); }
     static void operator delete(void* block) { Mem_Free(block); }
 
-    explicit VehicleBoat1068(Entity* vehicle); // inlined in 0x825DC068
-    ~VehicleBoat1068() override;               // 0x825DC698
-    void vf1() override;                       // 0x825DC6E8
-    void vf2(bool on) override;                // 0x825DC808
-    void vf3() override;                       // 0x825DC820
-    void vf5(float deltaTime) override;        // 0x821D64E8
-    void vf6(float deltaTime) override;        // 0x821D3528
-    void vf7(float deltaTime) override;        // 0x821D96A8
-    void vf8(float deltaTime) override;        // 0x825DC878
-    float vf9(int32_t id, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d, int32_t e, int32_t f, int32_t g,
+    explicit VehicleBoat(Entity* vehicle); // inlined in 0x825DC068
+    ~VehicleBoat() override;               // 0x825DC698
+    void Start() override;                       // 0x825DC6E8
+    void SetEnabled(bool on) override;                // 0x825DC808
+    void Stop() override;                       // 0x825DC820
+    void Step(float deltaTime) override;        // 0x821D64E8
+    void UpdateControls(float deltaTime) override;        // 0x821D3528
+    void StepAfterPhysicsWhileActive(float deltaTime) override;        // 0x821D96A8
+    void StepAfterPhysics(float deltaTime) override;        // 0x825DC878
+    float GetBlockForce(int32_t id, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d, int32_t e, int32_t f, int32_t g,
               float h, Vec4* out, Vec4* out2, Vec4* out3, Vec4* out4) override; // 0x825DC8F8
-    float vf11(uint32_t value) override;                                       // 0x825DCFF8
+    float GetSpeedForTurn(uint32_t value) override;                                       // 0x825DCFF8
 
     VehicleBoatRow tuningRows[5] = {}; // 0x0C, "vehicleBoatFixedParams", by top speed
     VehicleBoatRow tuning{};           // 0xAC, those blended for its top speed, valid while hasTuning is set
     int32_t hasTuning = 0;             // 0xCC
     float steering = 0.0f;             // 0xD0, the steering, eased
     float throttle = 0.0f;             // 0xD4, the throttle, eased
-    VehicleBoatListener* listener = nullptr; // 0xD8, its listener, which vf1 makes
+    VehicleBoatListener* listener = nullptr; // 0xD8, its listener, which Start makes
     int32_t isReversing = 0;            // 0xDC, set in reverse, which turns the steering round
     uint8_t unkE0[4];
     float steeringAngle = 0.0f; // 0xE4, steering as an angle
@@ -124,32 +124,32 @@ public:
 };
 
 // Blends tuning from the rows about its topSpeed, or while that's 0 its engines' thrust over its share of mass.
-void Class82003548_util(VehicleBoat1068* boat); // 0x825DD068
+void VehicleBoat_BlendTuning(VehicleBoat* boat); // 0x825DD068
 // The vehicle's jet engines' thrust added up.
-Vec4 Class82003548_util_helper(const Entity* vehicle); // 0x825EE3B0
+Vec4 Vehicle_GetJetEngineThrust(const Entity* vehicle); // 0x825EE3B0
 
-// The steps of vf6: the steering, stickPitch and the throttle, each eased towards what the driver asks for.
-void Class82003548_vf6_helper_821D2110(VehicleBoat1068* boat, const Entity_18E8_08* driver,
+// The steps of UpdateControls: the steering, stickPitch and the throttle, each eased towards what the driver asks for.
+void VehicleBoat_UpdateSteering(VehicleBoat* boat, const VehicleDriverPad* driver,
                                        float deltaTime); // 0x821D2110
-void Class82003548_vf6_helper(VehicleBoat1068* boat, const Entity_18E8_08* driver, float deltaTime); // 0x821D1E90
-void Class82003548_vf6_helper_821D1FC0(VehicleBoat1068* boat, const Entity_18E8_08* driver,
+void VehicleBoat_UpdateStickPitch(VehicleBoat* boat, const VehicleDriverPad* driver, float deltaTime); // 0x821D1E90
+void VehicleBoat_UpdateThrottle(VehicleBoat* boat, const VehicleDriverPad* driver,
                                        float deltaTime); // 0x821D1FC0
 
 // Zeroes up and out, and gives level as v made level but as long as it was.
-void Class82003548_vf9_helper_82266748(const Vec4* v, Vec4* up, Vec4* level, Vec4* out); // 0x82266748
+void VehicleBoat_SplitPush(const Vec4* v, Vec4* up, Vec4* level, Vec4* out); // 0x82266748
 // The steering's push out of the turn, along z; less the further the vehicle's up leans from the world's.
-Vec4* Class82003548_vf9_helper(Vec4* out, const VehicleBoat1068* boat, const Vec4* rotation); // 0x821BFA88
+Vec4* VehicleBoat_GetTurnPush(Vec4* out, const VehicleBoat* boat, const Vec4* rotation); // 0x821BFA88
 // Brings the pitch of each into -15 to 0 degrees, keeping its length.
-void Class82003548_vf9_helper_821C50D8(Vec4* a, Vec4* b); // 0x821C50D8
+void VehicleBoat_ClampPushPitches(Vec4* a, Vec4* b); // 0x821C50D8
 
-// The steps of the listener's vf0 and vf1.
-void DataRef_helper_825DD5B0(VehicleBoatListener* listener, float deltaTime); // 0x825DD5B0
-void DataRef_helper_825DD6D0(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime); // 0x825DD6D0
-void DataRef_helper_825DDB08(VehicleBoatListener* listener, void* body, const Matrix44* transform, RigidBodyProbe* probe,
+// The steps of the listener's AdjustForces and OnForcesApplied.
+void VehicleBoatListener_UpdateDragScales(VehicleBoatListener* listener, float deltaTime); // 0x825DD5B0
+void VehicleBoatListener_UpdateLiftScale(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime); // 0x825DD6D0
+void VehicleBoatListener_Steer(VehicleBoatListener* listener, void* body, const Matrix44* transform, RigidBodyProbe* probe,
                              float deltaTime); // 0x825DDB08
-void DataRef_helper_825DD930(void* body, const Matrix44* transform, RigidBodyProbe* probe,
+void VehicleBoatListener_BringUpright(void* body, const Matrix44* transform, RigidBodyProbe* probe,
                              float deltaTime); // 0x825DD930
-void DataRef_helper_825DDE20(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe); // 0x825DDE20
-void DataRef_helper_825DDED8(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe); // 0x825DDED8
-void DataRef_helper_825DE160(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime); // 0x825DE160
-void Unreferenced_helper_825DE370(VehicleBoatListener* listener, void* body, float deltaTime); // 0x825DE370
+void VehicleBoatListener_DampRise(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe); // 0x825DDE20
+void VehicleBoatListener_ScaleDrag(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe); // 0x825DDED8
+void VehicleBoatListener_LimitLift(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime); // 0x825DE160
+void VehicleBoatListener_AlignVelocity(VehicleBoatListener* listener, void* body, float deltaTime); // 0x825DE370

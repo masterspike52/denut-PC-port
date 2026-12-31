@@ -23,12 +23,12 @@ constexpr uint32_t kGridTypeInfoPoint = 0x20;
 constexpr uint32_t kFlashColor = 0x808080FF;
 constexpr float kLightOff = 3.1f; // a U offset past the light
 
-Entity_AC0BanjolandChristmasTreeLight& Light(Entity* entity)
+EntityAvatarBanjolandChristmasTreeLightState& Light(Entity* entity)
 {
     return entity->banjolandChristmasTreeLight;
 }
 
-Entity_AC0BanjolandInfoPoint& InfoPoint(Entity* entity)
+EntityAvatarBanjolandInfoPointState& InfoPoint(Entity* entity)
 {
     return entity->banjolandInfoPoint;
 }
@@ -42,11 +42,11 @@ float WrapOne(float value)
 } // namespace
 
 // 0x823F3CE8
-void MultiRef_callback_823F3CE8(Entity* entity, GameWorld* world)
+void propsSubclass_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    avatar_Slot6(entity, world);
-    Common_util_823703C0(entity);
-    Common_util_821DD6A0(entity);
+    avatar_StepAfterPhysics(entity, world);
+    props_ApplyDrag(entity);
+    props_UpdateBody(entity);
 }
 
 // 0x823F3B80
@@ -66,8 +66,8 @@ const ObjectClass* EntityAvatarBanjolandChristmasTreeLight_GetClass()
         table.init = EntityAvatarBanjolandChristmasTreeLight_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = props_HandleMessage;
-        table.step = props_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = props_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -80,10 +80,10 @@ int32_t EntityAvatarBanjolandChristmasTreeLight_Init(Object* object, const ObjCr
         return 0;
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarBanjolandChristmasTreeLightParams*>(createParams);
-    Entity_AC0BanjolandChristmasTreeLight& own = Light(entity);
+    EntityAvatarBanjolandChristmasTreeLightState& own = Light(entity);
     own.modelEffects = Model(entity)->renderGraph->effects;
     RenderGraphEmitter* const emitter = own.modelEffects->emitters;
-    EntityAvatarBanjolandCactus_util(emitter, EntityAvatarBanjolandChristmasTreeLight_UpdateNodeTransform, entity);
+    RenderGraphEmitter_SetUpdate(emitter, EntityAvatarBanjolandChristmasTreeLight_UpdateNodeTransform, entity);
     emitter->offsetU += params->startOffset;
     own.needsStartOffset = 1;
     own.startOffset = params->startOffset;
@@ -100,7 +100,7 @@ void EntityAvatarBanjolandChristmasTreeLight_UpdateNodeTransform(const RenderGra
                                                                  RenderGraphEmitter* emitter, float dt, void* context)
 {
     Entity* const entity = static_cast<Entity*>(context);
-    Entity_AC0BanjolandChristmasTreeLight& own = Light(entity);
+    EntityAvatarBanjolandChristmasTreeLightState& own = Light(entity);
     if (own.needsStartOffset)
     {
         emitter->offsetU = own.startOffset;
@@ -150,8 +150,8 @@ const ObjectClass* EntityAvatarBanjolandInfoPoint_GetClass()
         table.init = EntityAvatarBanjolandInfoPoint_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarBanjolandInfoPoint_HandleMessage;
-        table.step = EntityAvatarBanjolandInfoPoint_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityAvatarBanjolandInfoPoint_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -169,36 +169,36 @@ int32_t EntityAvatarBanjolandInfoPoint_Init(Object* object, const ObjCreateParam
 }
 
 // 0x823F3F68
-void EntityAvatarBanjolandInfoPoint_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandInfoPoint_Step(Entity* entity, GameWorld* world)
 {
     if (InfoPoint(entity).wantsFlash)
-        Common_util_8229D7C8(entity, 1, kFlashColor, 0.16f, 1.0f, 4.0f, 1, 1);
+        Entity_SetTintAndGlow(entity, 1, kFlashColor, 0.16f, 1.0f, 4.0f, 1, 1);
     InfoPoint(entity).wantsFlash = 0;
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x823F3FF0
 void EntityAvatarBanjolandInfoPoint_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BanjolandInfoPoint& own = InfoPoint(entity);
+    EntityAvatarBanjolandInfoPointState& own = InfoPoint(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgActorNPCAccept:
         own.wantsFlash = own.isAttached;
         break;
     case kMsgActorNPCPreTalkTo:
-        if (own.isAttached && entityStrategyNPC_util_82243EF0(entity))
+        if (own.isAttached && Entity_IsAwaitedByScript(entity))
         {
             // The message's 0x04 is who talks to it.
             const Entity* const who = static_cast<const WorldMessagePlayerTalkToQuery*>(message)->asker;
             Profile* const player = who->player;
             InfoPointView* const views = who->world->level->display->infoPointViews;
-            Common_util_82223698(entity, kCalloutAccept, nullptr);
+            Entity_RunCallouts(entity, kCalloutAccept, nullptr);
             Vec4 position;
             Vec4 rotation;
             const int32_t found =
-                EntityAvatarBanjolandInfoPoint_GetClass_callback_helper(entity, &position, &rotation);
+                EntityAvatarBanjolandInfoPoint_GetCameraPlace(entity, &position, &rotation);
             InfoPointView& view = views[Player_SlotFromController(player)];
             if (found)
             {
@@ -213,8 +213,8 @@ void EntityAvatarBanjolandInfoPoint_HandleMessage(Object* object, void* message)
         }
         break;
     case kMsgActorPlayerTalkToQuery:
-        if (own.isAttached && entityStrategyNPC_util_82243EF0(entity))
-            Common_util_823AC3F0(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
+        if (own.isAttached && Entity_IsAwaitedByScript(entity))
+            Entity_AnswerTalkQuery(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
         break;
     default:
         break;
@@ -223,14 +223,14 @@ void EntityAvatarBanjolandInfoPoint_HandleMessage(Object* object, void* message)
 }
 
 // 0x823F4120
-int32_t EntityAvatarBanjolandInfoPoint_GetClass_callback_helper(Entity* entity, Vec4* position, Vec4* rotation)
+int32_t EntityAvatarBanjolandInfoPoint_GetCameraPlace(Entity* entity, Vec4* position, Vec4* rotation)
 {
     if (!entity->linkedElementId)
         return 0;
     const LevelElementLists* const elements = entity->world->elementLists;
     float angles[3];
-    Common_util_823936E0(elements, entity->linkedElementId, position);
-    Common_util_82393740(elements, entity->linkedElementId, angles);
+    LevelElements_GetPosition(elements, entity->linkedElementId, position);
+    LevelElements_GetAngles(elements, entity->linkedElementId, angles);
     *rotation = Quat_Normalize(Quat_FromEuler(angles));
     return 1;
 }

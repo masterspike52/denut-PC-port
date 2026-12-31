@@ -46,15 +46,15 @@ constexpr float kUnbreakable = 1.0e9f;
 constexpr int32_t kShapeTree = 11;
 constexpr int32_t kShapeMesh = 15;
 constexpr int32_t kVehicleType = 267;
-constexpr uint32_t kPropertyBodyEntry = 0x201E; // the Entity_758 of a body
-constexpr uint32_t kPropertyRope = 0x200B;
-constexpr uint32_t kProperty2025 = 0x2025;
+constexpr uint32_t kPropertyBodyEntry = 0x201E; // the MovingPart of a body
+constexpr uint32_t kPropertyCollectable = 0x200B;
+constexpr uint32_t kPropertyRopeEnd = 0x2025;
 
 // CollisionContact::flags.
 constexpr uint32_t kContactTriangle = 0x20;
 constexpr uint32_t kContactCharacter = 0x8;
 
-// EntityAC8_6F8::flags.
+// ActorCapsule::flags.
 constexpr uint32_t kPhysicsStuckTest = 0x2;
 constexpr uint32_t kPhysicsLocalHeight = 0x20;
 constexpr uint32_t kPhysicsTellFloor = 0x40;
@@ -107,7 +107,7 @@ void ClearHit(CastHit* hit)
 void TakeHit(const CollisionContact* contact, CastHit* hit)
 {
     if (contact)
-        actor_shared(contact, hit);
+        CollisionContact_ToCastHit(contact, hit);
     else
         ClearHit(hit);
 }
@@ -130,7 +130,7 @@ const EntityBones* Bones(const Entity* entity)
 class GridQuery
 {
 public:
-    explicit GridQuery(GameWorld* world) : entry(Common_util_8223A330(world->queries)) {}
+    explicit GridQuery(GameWorld* world) : entry(WorldQueries_ClaimQuery(world->queries)) {}
     ~GridQuery()
     {
         entry->ignored.end = entry->ignored.data;
@@ -178,7 +178,7 @@ void ShowOutline(SelectEffect* outline, uint32_t slot)
 }
 
 // Outlines what's held for the player: the entity, the part of one the body is, or what it answers it to be.
-void OutlineHeld(SelectEffect* outline, const EntityAC8_6F8_180* carry, uint32_t slot)
+void OutlineHeld(SelectEffect* outline, const ActorWrenchCarry* carry, uint32_t slot)
 {
     Entity* const held = carry->heldEntity;
     void* const body = carry->heldBody;
@@ -188,7 +188,7 @@ void OutlineHeld(SelectEffect* outline, const EntityAC8_6F8_180* carry, uint32_t
         outline->outlinedBody.bodyEntry = nullptr;
         outline->outlinedVehicle = held;
     }
-    else if (held->unk1B6[0])
+    else if (held->hasGrabJoints)
     {
         WorldMessageFindJoint find{};
         WorldMessage_Init(&find, kObjMsgBanjoAvatarGrabFindJointToCarry);
@@ -200,19 +200,19 @@ void OutlineHeld(SelectEffect* outline, const EntityAC8_6F8_180* carry, uint32_t
         outline->outlinedBody.body = body;
         outline->outlinedBody.bone = find.bone;
     }
-    else if (auto* const part = static_cast<Entity_758*>(HavokEntity_PropertyPointer(body, kPropertyBodyEntry)))
+    else if (auto* const part = static_cast<MovingPart*>(HavokEntity_PropertyPointer(body, kPropertyBodyEntry)))
     {
         if (part->entity == outline->world->background && !part->attachment)
             return;
         ClearOutline(outline);
         outline->outlinedBody.bodyEntry = part;
     }
-    else if (HavokEntity_HasProperty(body, kPropertyRope))
+    else if (HavokEntity_HasProperty(body, kPropertyCollectable))
     {
         outline->modelBody = body;
         outline->bodyModel = reinterpret_cast<ModelInstance*>(held->model);
     }
-    else if (HavokEntity_HasProperty(body, kProperty2025))
+    else if (HavokEntity_HasProperty(body, kPropertyRopeEnd))
     {
         WorldMessageFindModel find{};
         WorldMessage_Init(&find, kObjMsgBanjoAvatarGrabFindModelToCarry);
@@ -233,11 +233,11 @@ void OutlineHeld(SelectEffect* outline, const EntityAC8_6F8_180* carry, uint32_t
 } // namespace
 
 // 0x822316E0
-void actor_shared(const CollisionContact* contact, CastHit* hit)
+void CollisionContact_ToCastHit(const CollisionContact* contact, CastHit* hit)
 {
     hit->position = contact->point;
     hit->normal = contact->normal;
-    hit->unk20 = 0;
+    hit->bone = 0;
     hit->unk38 = 1;
     hit->unk34 = 64;
     if (contact->flags & kContactTriangle)
@@ -262,7 +262,7 @@ void actor_shared(const CollisionContact* contact, CastHit* hit)
 }
 
 // 0x8222F088
-void actor_Slot5_helper(EntityAC8_6F8* physics)
+void actorBody_SortCapsuleContacts(ActorCapsule* physics)
 {
     constexpr float kTiltTolerance = 0.001f;
     constexpr float kUpward = 0.1f;
@@ -277,7 +277,7 @@ void actor_Slot5_helper(EntityAC8_6F8* physics)
     constexpr Vec4 kDown{0.0f, -1.0f, 0.0f, 0.0f};
     constexpr int32_t kFloating[] = {33, 36, 77}; // dword_82115BE0
 
-    EntityAC8* const body = physics->body;
+    ActorBody* const body = physics->body;
     Entity* const entity = physics->entity;
     Vec4 velocity = entity->velocity;
     const Vec4 position = entity->position;
@@ -371,7 +371,7 @@ void actor_Slot5_helper(EntityAC8_6F8* physics)
         found = true;
         ground.position = position;
         ground.normal = kUp;
-        ground.unk20 = 0;
+        ground.bone = 0;
         ground.isHit = 1;
         ground.surface = 0;
         ground.surfaceFlags = 4;
@@ -384,7 +384,7 @@ void actor_Slot5_helper(EntityAC8_6F8* physics)
         ground.body = nullptr;
     }
     if (found && velocity.y < 0.0f && body->targetVelocity[1] <= 0.0f && !Flag(body, kActorBodyFlagIsJumping) &&
-        (stuck || !Common_util_821DE6D8(body, kFloating, 3)))
+        (stuck || !actorBody_HasAnyFlag(body, kFloating, 3)))
     {
         velocity.y = stuck ? kStuckFall : 0.0f;
         Actor_SetVelocity(body, &velocity, false);
@@ -400,7 +400,7 @@ void actor_Slot5_helper(EntityAC8_6F8* physics)
     else
     {
         physics->airTime += entity->frameTime;
-        if (Common_util_822397B0(body, kNearFloor))
+        if (actorBody_IsNearFloor(body, kNearFloor))
         {
             found = true;
             body->floorSurface = ground.surface;
@@ -424,7 +424,7 @@ void actor_Slot5_helper(EntityAC8_6F8* physics)
 }
 
 // 0x82239F40
-void actor_Slot5_helper_82239F40(EntityAC8* body)
+void actorBody_UpdateFloorContact(ActorBody* body)
 {
     const Entity* const entity = body->entity;
     CastHit& ground = body->contacts[0];
@@ -443,7 +443,7 @@ void actor_Slot5_helper_82239F40(EntityAC8* body)
     ClearHit(&body->contacts[1]);
     if (floor)
     {
-        actor_shared(floor, &ground);
+        CollisionContact_ToCastHit(floor, &ground);
         ground.surface = floor->otherSurface;
         body->floorFlags = static_cast<int32_t>(ground.surfaceFlags);
         body->floorSurface = floor->otherSurface;
@@ -467,31 +467,31 @@ void actor_Slot5_helper_82239F40(EntityAC8* body)
 }
 
 // 0x82212D80
-void actor_Slot6_helper_82212D80(EntityAC8_6F8* physics)
+void actorBody_SyncWithCapsule(ActorCapsule* physics)
 {
     constexpr uint32_t kPlacedByEntity = 0x4; // Entity::bodyFlags
     Entity* const entity = physics->entity;
     void* const capsule = physics->characterBody->rigidBody;
     if (entity->bodyFlags & kPlacedByEntity)
     {
-        const Vec4 position = Add(entity->position, EntityBodyHuman_util_82342B90(physics));
+        const Vec4 position = Add(entity->position, EntityBodyHuman_GetCapsuleOffset(physics));
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         const Vec4 rotation = Quat_Multiply(Quat_Normalize(Quat_FromEuler(angles)), physics->turn);
-        Common_util_8296B078(capsule, &position);
-        Common_util_8296B0C0(capsule, &rotation);
-        EntityBodyHuman_util_82223D10(physics->characterBody, &kZero, entity->frameTime);
+        hkpRigidBody_setPosition(capsule, &position);
+        hkpRigidBody_setRotation(capsule, &rotation);
+        hkpCharacterRigidBody_setLinearVelocity(physics->characterBody, &kZero, entity->frameTime);
         hkpRigidBody_setAngularVelocity(capsule, &kZero);
     }
     else
     {
-        const Vec4 position = Sub(Common_util_8234ABB0(capsule), EntityBodyHuman_util_82342B90(physics));
+        const Vec4 position = Sub(HavokRigidBody_GetCurrentPosition(capsule), EntityBodyHuman_GetCapsuleOffset(physics));
         entity->translation =
-            Common_util_82217A50(entity) ? PointThrough(position, entity->attachment->inverseParentFrame) : position;
+            Entity_GetParentKind(entity) ? PointThrough(position, entity->attachment->inverseParentFrame) : position;
         if (!physics->body->isUnpushed && !physics->body->wasUnpushed)
             entity->wantedPosition = entity->translation;
         entity->hasTransform = 0;
-        Common_util_82217AC8(entity);
+        Entity_UpdateTransform(entity);
     }
     if (physics->flags & kPhysicsLocalHeight)
     {
@@ -501,15 +501,15 @@ void actor_Slot6_helper_82212D80(EntityAC8_6F8* physics)
 }
 
 // 0x82202588
-void actor_Slot6_helper_82202588(EntityAC8_6F8* physics)
+void actorBody_UpdateCarryEffects(ActorCapsule* physics)
 {
-    constexpr uint32_t kCarryOntoVehicle = 0x10; // EntityAC8_6F8_180::flags
+    constexpr uint32_t kCarryOntoVehicle = 0x10; // ActorWrenchCarry::flags
     constexpr uint32_t kCarryFits = 0x20;
     constexpr uint32_t kCarryOwnPosition = 0x40;
     constexpr uint32_t kCarrySecondBeam = 0x80;
-    constexpr uint32_t kCarry100 = 0x100;
+    constexpr uint32_t kCarryHeld = 0x100;
 
-    EntityAC8_6F8_180* const carry = physics->carry;
+    ActorWrenchCarry* const carry = physics->carry;
     if (!carry)
         return;
     if (carry->heldEntity)
@@ -555,14 +555,14 @@ void actor_Slot6_helper_82202588(EntityAC8_6F8* physics)
         }
     }
     carry->ontoVehicle = nullptr;
-    carry->flags &= ~(kCarryOntoVehicle | kCarrySecondBeam | kCarry100);
+    carry->flags &= ~(kCarryOntoVehicle | kCarrySecondBeam | kCarryHeld);
 }
 
 // 0x82256720
-void actor_Slot6_helper_82256720(Entity* entity, EntityAC8_460* points)
+void actorBody_UpdateAttackPoints(Entity* entity, ActorAttackPoints* points)
 {
-    for (auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(points->hits);
-         hit < InlineArray_End<EntityAC8_460_Hit>(points->hits); ++hit)
+    for (auto* hit = InlineArray_Begin<ActorAttackPointHit>(points->hits);
+         hit < InlineArray_End<ActorAttackPointHit>(points->hits); ++hit)
         hit->time += entity->frameTime;
     if (!points->activeCount || !(entity->frameTime > 0.0f))
         return;
@@ -571,7 +571,7 @@ void actor_Slot6_helper_82256720(Entity* entity, EntityAC8_460* points)
     if (!entity->usesLayerSix)
     {
         points->defersRemovals = 1;
-        actor_Slot6_helper_823AA478(entity, points);
+        actorBody_SweepAttackPoints(entity, points);
         points->defersRemovals = 0;
     }
     if (!points->deferredRemovals)
@@ -579,12 +579,12 @@ void actor_Slot6_helper_82256720(Entity* entity, EntityAC8_460* points)
     void** const end = reinterpret_cast<void**>(points->deferredRemovals->end);
     for (void** gone = reinterpret_cast<void**>(points->deferredRemovals->begin); gone < end; ++gone)
     {
-        for (auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(points->hits);
-             hit < InlineArray_End<EntityAC8_460_Hit>(points->hits); ++hit)
+        for (auto* hit = InlineArray_Begin<ActorAttackPointHit>(points->hits);
+             hit < InlineArray_End<ActorAttackPointHit>(points->hits); ++hit)
         {
             if (hit->entity == *gone)
             {
-                InlineArray_Remove_822ED9F0(&points->hits, hit);
+                InlineArray_RemoveUnordered(&points->hits, hit);
                 break;
             }
         }
@@ -594,7 +594,7 @@ void actor_Slot6_helper_82256720(Entity* entity, EntityAC8_460* points)
 }
 
 // 0x823AA478
-void actor_Slot6_helper_823AA478(Entity* entity, EntityAC8_460* points)
+void actorBody_SweepAttackPoints(Entity* entity, ActorAttackPoints* points)
 {
     constexpr uint16_t kPointSweeps = 0x10; // an Item's flags
     constexpr uint32_t kMostHits = 32;
@@ -603,19 +603,19 @@ void actor_Slot6_helper_823AA478(Entity* entity, EntityAC8_460* points)
     const auto ignore = [entry](const void* object) {
         *static_cast<const void**>(InlineArray_Push(&entry->ignored)) = object;
     };
-    for (const auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(points->hits);
-         hit < InlineArray_End<EntityAC8_460_Hit>(points->hits); ++hit)
+    for (const auto* hit = InlineArray_Begin<ActorAttackPointHit>(points->hits);
+         hit < InlineArray_End<ActorAttackPointHit>(points->hits); ++hit)
         ignore(hit->entity);
     ignore(entity);
 
     const EntityBones* const bones = Bones(entity);
     for (int32_t i = 0; i < points->pointCount; ++i)
     {
-        EntityAC8_460::Item& item = points->points[i];
+        ActorAttackPoints::Item& item = points->points[i];
         if (!item.isActive)
             continue;
         Vec4 to;
-        const float reach = actor_util_822DD3A8(item.modelEntry, &entity->transform, bones, &to);
+        const float reach = ModelSphere_GetCentreAndRadius(item.modelEntry, &entity->transform, bones, &to);
         if (reach == 0.0f)
             continue;
         const float radius = item.radiusScale * reach;
@@ -626,7 +626,7 @@ void actor_Slot6_helper_823AA478(Entity* entity, EntityAC8_460* points)
         entry->resultCount = 0;
         const WorldQueryIgnored skip = WorldQuery_Ignore(entry);
         const int32_t count =
-            actor_Slot6_helper_82346230(entity->world, &from, &to, kMostHits, entry->results, &skip, radius);
+            World_SphereCastAllHits(entity->world, &from, &to, kMostHits, entry->results, &skip, radius);
         for (int32_t result = 0; result < count; ++result)
         {
             const Array* const hits = entry->results[result].hits;
@@ -636,10 +636,10 @@ void actor_Slot6_helper_823AA478(Entity* entity, EntityAC8_460* points)
             auto* const target = static_cast<Entity*>(HavokEntity_UserData(entry->results[result].body));
             int16_t kind;
             std::memcpy(&kind, item.modelEntry + 2, sizeof(kind));
-            const int32_t stop = actor_Slot6_helper_8227B340(entity, target, &part, &point, hits, kind);
+            const int32_t stop = actorBody_DeliverAttackPointHit(entity, target, &part, &point, hits, kind);
             if (!points->activeCount) // the hit ended the attack
                 return;
-            actorBody_util_823AA400(points, entity, part);
+            actorBody_AddAttackPointHit(points, entity, part);
             ignore(target);
             if (stop)
                 return;
@@ -648,14 +648,14 @@ void actor_Slot6_helper_823AA478(Entity* entity, EntityAC8_460* points)
 }
 
 // 0x8227B340
-int32_t actor_Slot6_helper_8227B340(Entity* entity, Entity* target, void** part, const Vec4* point, const Array* hits,
+int32_t actorBody_DeliverAttackPointHit(Entity* entity, Entity* target, void** part, const Vec4* point, const Array* hits,
                                     int16_t kind)
 {
     constexpr float kImpulse = 5.0f;
     constexpr int32_t kMostTold = 50;
     constexpr uint32_t kTellsOfEach = 2; // Entity::collisionFlags
     constexpr uint32_t kHitFlags = 0x10000;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     const Vec4 direction = Scale(Vec3_Normalize(Sub(*point, entity->position)), kImpulse);
 
     WorldMessageHitByActor hitBy{};
@@ -673,7 +673,7 @@ int32_t actor_Slot6_helper_8227B340(Entity* entity, Entity* target, void** part,
     void* broken = nullptr;
     const auto* const end = reinterpret_cast<const CastHit*>(hits->end);
     for (const CastHit* hit = first; hit < end && hit - first < told; ++hit)
-        actor_util_823A8A30(target, hit->body, hit->part, entity, entity->rigidBody, &hit->position, &hit->normal,
+        Entity_RecordContact(target, hit->body, hit->part, entity, entity->rigidBody, &hit->position, &hit->normal,
                             hit->shapeKey, &direction, body->attackDamageRow, kHitFlags, broken ? nullptr : &broken, 1.0f);
     if (broken)
         *part = broken;
@@ -693,7 +693,7 @@ int32_t actor_Slot6_helper_8227B340(Entity* entity, Entity* target, void** part,
         CollisionContact contact{}; // the Xbox hands the hit itself, which starts alike; only the point is read
         contact.point = first->position;
         contact.normal = first->normal;
-        connected.material = actor_util_822A0B00(static_cast<Entity*>(first->entity), first->body, first->part,
+        connected.material = Entity_GetSurfaceAtContact(static_cast<Entity*>(first->entity), first->body, first->part,
                                               &contact, nullptr);
     }
     Send(entity, &connected);
@@ -703,13 +703,13 @@ int32_t actor_Slot6_helper_8227B340(Entity* entity, Entity* target, void** part,
 }
 
 // 0x821E5050
-void actor_Slot6_helper(EntityAC8* body)
+void actorBody_StepMover(ActorBody* body)
 {
     Entity* const entity = body->entity;
     PutFlag(body, kActorBodyFlagIsAtWaterTop, entity->isPartlySubmerged != 0);
-    actor_Slot6_helper_821E4CF0(body);
+    actorBody_UpdateStabilisers(body);
 
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     if (own->action)
     {
         WorldPhysics* const block = &entity->world->physics;
@@ -726,7 +726,7 @@ void actor_Slot6_helper(EntityAC8* body)
         }
         else if (!own->actionHoldCount && inWorld)
         {
-            Common_util_8238EAB0(block, own->action);
+            WorldPhysics_RemoveAction(block, own->action);
         }
         if (own->deletesAction)
         {
@@ -735,8 +735,8 @@ void actor_Slot6_helper(EntityAC8* body)
             own->deletesAction = 0;
         }
     }
-    actor_Slot6_helper_821E51F8(body);
-    actor_Slot6_helper_821E45E0(body);
+    actorBody_UpdateSpecospyAction(body);
+    actorBody_UpdateAvoidance(body);
 
     if (own->listShape && own->sphereUseChanged)
     {
@@ -746,16 +746,16 @@ void actor_Slot6_helper(EntityAC8* body)
         hkpWorld_UpdateCollisionFilterOnEntity(t_threadContext.world, entity->rigidBody, 0, 1);
         own->sphereUseChanged = 0;
     }
-    actor_util(&own->constraint);
+    GruntbotConstraint_Step(&own->constraint);
 }
 
 // 0x821E4CF0
-void actor_Slot6_helper_821E4CF0(EntityAC8* body)
+void actorBody_UpdateStabilisers(ActorBody* body)
 {
     constexpr float kSameTolerance = 0.01f;
     constexpr float kTurnShare = 0.8f;
     Entity* const entity = body->entity;
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     GameWorld* const world = entity->world;
     if (!entity->isPlayerNear)
     {
@@ -773,7 +773,7 @@ void actor_Slot6_helper_821E4CF0(EntityAC8* body)
                     actorBody_ReleaseStabiliserMouseSpring(body, world);
                 if (own->rotationDashpot)
                     actorBody_ReleaseStabiliserAngularDashpot(body, world);
-                Common_util_8295DB70(entity->rigidBody);
+                hkpEntity_Deactivate(entity->rigidBody);
                 own->isAtRest = 1;
             }
         }
@@ -790,7 +790,7 @@ void actor_Slot6_helper_821E4CF0(EntityAC8* body)
         {
             own->positionSpring->maxAcceleration = own->springStrength;
             const Vec4 goal = own->goalPosition;
-            EntityBodyHuman_util_82338BC8(own->positionSpring, &goal);
+            HavokActionMouseSpring_SetTarget(own->positionSpring, &goal);
         }
     }
     else if (own->positionSpring)
@@ -817,10 +817,10 @@ void actor_Slot6_helper_821E4CF0(EntityAC8* body)
 }
 
 // 0x821E51F8
-void actor_Slot6_helper_821E51F8(EntityAC8* body)
+void actorBody_UpdateSpecospyAction(ActorBody* body)
 {
     const Entity* const entity = body->entity;
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     if (!entity->isPlayerNear && !hkpEntity_IsActive(entity->rigidBody))
         return;
     if (body->health == 0.0f && body->maxHealth != 0.0f)
@@ -850,7 +850,7 @@ void actor_Slot6_helper_821E51F8(EntityAC8* body)
 }
 
 // 0x821E4B28
-void actor_util(GruntbotConstraint* constraint)
+void GruntbotConstraint_Step(GruntbotConstraint* constraint)
 {
     if (constraint->breakableData)
     {
@@ -878,8 +878,8 @@ void actor_util(GruntbotConstraint* constraint)
     {
         if (!constraint->isDone)
         {
-            const Vec4 point = entityStrategyGruntbotStealer_util(constraint);
-            entityAvatarProjectileRustbin_util(constraint, constraint->heldEntity, nullptr, constraint->target, &point,
+            const Vec4 point = GruntbotConstraint_GetWorldPoint(constraint);
+            GruntbotConstraint_Attach(constraint, constraint->heldEntity, nullptr, constraint->target, &point,
                                                constraint->isBreakable, constraint->currentThreshold, constraint->endBreakThreshold,
                                                constraint->thresholdTimeLeft);
             if (constraint->isBreakable)
@@ -892,13 +892,13 @@ void actor_util(GruntbotConstraint* constraint)
     }
     if (constraint->beam)
     {
-        constraint->beam->fixedEnd = entityStrategyGruntbotStealer_util(constraint);
+        constraint->beam->fixedEnd = GruntbotConstraint_GetWorldPoint(constraint);
         constraint->beam->hasFixedEnd = 1;
     }
 }
 
 // 0x82279C10
-bool actor_Slot6_helper_82279C10(const EntityAC8* body, const CastHit* hit)
+bool actorBody_HasToSteerOffHit(const ActorBody* body, const CastHit* hit)
 {
     const Entity* const entity = body->entity;
     const auto* const other = static_cast<const Entity*>(hit->entity);
@@ -921,7 +921,7 @@ bool actor_Slot6_helper_82279C10(const EntityAC8* body, const CastHit* hit)
 }
 
 // 0x82279DB8
-float actor_Slot6_helper_82279DB8(const EntityAC8* body, const Vec4* push)
+float actorBody_GetAvoidanceTurn(const ActorBody* body, const Vec4* push)
 {
     constexpr float kPi = 3.1415927f;
     constexpr float kTwoPi = 6.2831855f;
@@ -936,21 +936,21 @@ float actor_Slot6_helper_82279DB8(const EntityAC8* body, const Vec4* push)
 }
 
 // 0x82279F98
-float actor_Slot6_helper_82279F98(const EntityAC8* body)
+float actorBody_GetAvoidanceRadius(const ActorBody* body)
 {
     const auto radius = [](const Entity* entity) { return entity->modelScale * entity->sphereRadius * entity->scaleZ; };
-    const Entity* const parent = Common_util_822179F0(body->entity);
+    const Entity* const parent = Entity_GetParent(body->entity);
     const float own = radius(body->entity);
     return parent ? std::max(radius(parent), own) : own;
 }
 
 // 0x821E45E0
-void actor_Slot6_helper_821E45E0(EntityAC8* body)
+void actorBody_UpdateAvoidance(ActorBody* body)
 {
     constexpr int32_t kSteps = 2;
     constexpr float kStart = 0.2f; // in radii ahead of its middle
     constexpr uint32_t kMaterialMask = 4;
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     if (--own->avoidStepsLeft > 0)
         return;
     own->avoidStepsLeft = kSteps;
@@ -963,14 +963,14 @@ void actor_Slot6_helper_821E45E0(EntityAC8* body)
 
     Entity* const entity = body->entity;
     GameWorld* const world = entity->world;
-    const bool held = Common_util_822179F0(entity) != nullptr;
-    const float radius = actor_Slot6_helper_82279F98(body) * g_avoidanceSettings[held ? 10 : 9];
+    const bool held = Entity_GetParent(entity) != nullptr;
+    const float radius = actorBody_GetAvoidanceRadius(body) * g_avoidanceSettings[held ? 10 : 9];
     const float farthest = g_avoidanceSettings[held ? 3 : 1];
     const float nearest = g_avoidanceSettings[held ? 2 : 0];
     const float topSpeed = body->carrySpeedScale * body->speedLimitScale * body->speedScale * body->runSpeed;
     const float distance = Math_Remap(Length3(entity->velocity), 0.0f, topSpeed, nearest, farthest);
     const Vec4 forward = Forward(entity);
-    const Vec4 from = Add(entity->position, Scale(forward, actor_Slot6_helper_82279F98(body) * kStart));
+    const Vec4 from = Add(entity->position, Scale(forward, actorBody_GetAvoidanceRadius(body) * kStart));
     Vec4 to = Add(from, Scale(forward, distance));
 
     GridQuery query(world);
@@ -984,7 +984,7 @@ void actor_Slot6_helper_821E45E0(EntityAC8* body)
     }
     if (world->bounds.isSet && !Aabb_ContainsPoint(&world->bounds.lowCorner, &world->bounds.highCorner, &to))
         return;
-    if (!Common_util_82394E98(query.entry, &from, &to, radius, kMaterialMask, 0, 0, 0))
+    if (!WorldQuery_SphereCast(query.entry, &from, &to, radius, kMaterialMask, 0, 0, 0))
         return;
 
     int32_t count = 0;
@@ -994,11 +994,11 @@ void actor_Slot6_helper_821E45E0(EntityAC8* body)
     for (int32_t i = 0; i < query.entry->resultCount; ++i)
     {
         const auto* const hit = reinterpret_cast<const CastHit*>(query.entry->results[i].hits->begin);
-        if (!actor_Slot6_helper_82279C10(body, hit))
+        if (!actorBody_HasToSteerOffHit(body, hit))
             continue;
         ++count;
         Vec4 up;
-        Common_util_82257258(entity, &up);
+        Entity_GetUpAxis(entity, &up);
         Vec4 side = Vec3_Cross(up, forward);
         if (Dot3(side, hit->normal) < 0.0f)
         {
@@ -1014,7 +1014,7 @@ void actor_Slot6_helper_821E45E0(EntityAC8* body)
         const float share = Math_Remap(Length3(Sub(hit->position, entity->position)), g_avoidanceSettings[1], g_avoidanceSettings[0],
                                        0.0f, 1.0f);
         const Vec4 push = Scale(Vec3_Normalize(side), share);
-        turn = actor_Slot6_helper_82279DB8(body, &push); // only the last one's is kept
+        turn = actorBody_GetAvoidanceTurn(body, &push); // only the last one's is kept
         sum = Add(sum, push);
     }
     if (!count)

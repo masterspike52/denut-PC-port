@@ -48,7 +48,7 @@ public:
     AssetState* state = nullptr;
 };
 
-// vtable 0x82167054; 52 bytes on the Xbox. Runs a database's vf20 task, then records the key in it.
+// vtable 0x82167054; 52 bytes on the Xbox. Runs a database's CreateAddTask task, then records the key in it.
 class AddAssetRequest : public FileRequest
 {
 public:
@@ -70,7 +70,7 @@ public:
     AssetDatabaseTask* task = nullptr;
 };
 
-// vtable 0x82167064; 44 bytes on the Xbox. Runs a database's vf22 task, then passes the key to its vf15.
+// vtable 0x82167064; 44 bytes on the Xbox. Runs a database's CreateRemoveTask task, then passes the key to RemoveAsset.
 class RemoveAssetRequest : public FileRequest
 {
 public:
@@ -85,7 +85,7 @@ public:
     uint8_t databaseId = 0;
     int32_t priority = 2;
     AssetDatabase* database = nullptr;
-    IoFile* file = nullptr; // 0x24, vf22 can fill it in
+    IoFile* file = nullptr; // 0x24, CreateRemoveTask can fill it in
     AssetDatabaseTask* task = nullptr;
 };
 
@@ -109,7 +109,7 @@ public:
     ResolvedCallback resolved = nullptr;
 };
 
-// Called with the vf20 request's unk; true when it filled in data and size.
+// Called with AddAssetRequest's fetchContext; true when it filled in data and size.
 using AssetDataFetch = bool (*)(uintptr_t unk, void** data, uint32_t* size);
 
 // 320 bytes on the Xbox, zeroed. The userData of Asset_Request and the bundle requests.
@@ -122,18 +122,18 @@ struct AssetRequestData
     IoCallback callback; // run with callbackData once the load is done
     void* callbackData;
     platform::Event* event; // set by AssetBundle_OnLoaded
-    AssetDataFetch fetch;   // 0x1C, gives the DLC database's vf20 task the asset's data
+    AssetDataFetch fetch;   // 0x1C, gives DlcAddTask the asset's data
     uint8_t unk20[0x12C - 0x20];
     uint32_t* thumbnailSize; // 0x12C, in and out
     uint8_t slot;            // 0x130, the bundle slot AssetBundle_Load is mounting
     BundleDatabase* parent;  // 0x134, the bundle a dependency's load is counted against
     uint32_t allowsFailure;  // 0x138, Asset_Get's failed loads show the dirty-disc error while clear
-    Profile* profile;        // 0x13C, the profile Player_OnInviteAccepted mounts storage for
+    Profile* profile;        // 0x13C, the profile Profile_MountContent mounts storage for
 };
 
 extern std::atomic<int32_t> g_syncLoadCount; // synchronous loads in flight, each holding a g_syncLoadEvents event
 
-void Class82157E70_util_callback_8228E128(const AssetKey* key, uint8_t databaseId, IoFile* file,
+void AssetRequest_FetchThumbnail(const AssetKey* key, uint8_t databaseId, IoFile* file,
                                           void* userData); // 0x8228E128, fetches a content thumbnail
 bool ContentDatabase_GetThumbnail(AssetDatabase* database, const uint32_t* id, void* thumbnail,
                                 uint32_t* thumbnailSize); // 0x82297C48
@@ -143,16 +143,16 @@ bool ContentDatabase_SetThumbnail(AssetDatabase* database, const uint32_t* id, c
 uint32_t AssetRequest_Post(const AssetKey* key, uint8_t database, int32_t priority, uint32_t reload,
                            uint8_t freeWhenUnused, LoadAssetRequest* group, IoCallback callback,
                            void* userData); // 0x821F01E0
-uint32_t Class82159308_util_826CC928(const AssetKey* key, IoFile* file, uint8_t database, uintptr_t fetchContext,
+uint32_t AssetRequest_PostAdd(const AssetKey* key, IoFile* file, uint8_t database, uintptr_t fetchContext,
                                      IoCallback callback, void* userData); // 0x826CC928
-uint32_t Group8228F978_826CCA60(const AssetKey* key, uint8_t database, void* userData); // 0x826CCA60
-uint32_t Class82157E70_util_helper(const AssetKey* key, uint8_t database, void* userData); // 0x826CCD18
+uint32_t AssetRequest_PostRemove(const AssetKey* key, uint8_t database, void* userData); // 0x826CCA60
+uint32_t AssetRequest_PostThumbnail(const AssetKey* key, uint8_t database, void* userData); // 0x826CCD18
 
 void AssetRequest_OnLoaded(IoResult* result, void* userData);                  // 0x8228F160
 void AssetBundle_OnLoaded(IoResult* result, void* userData);                   // 0x8228B5E8
-void Class82157E70_util_callback_8228E180(IoResult* result, void* userData);   // 0x8228E180
-void meFileReadNow_helper_8228F930(IoResult* result, void* userData);          // 0x8228F930
-AssetFileReader* Music_Init_callback_helper_8228F880(const AssetId* id, int32_t priority); // 0x8228F880
+void AssetRequest_OnThumbnailFetched(IoResult* result, void* userData);   // 0x8228E180
+void AssetRequest_OnReaderDone(IoResult* result, void* userData);          // 0x8228F930
+AssetFileReader* AssetFileReader_Create(const AssetId* id, int32_t priority); // 0x8228F880
 uint32_t Asset_Request(const AssetId* id, void** outData, int32_t priority, LoadAssetRequest* group,
                        uint8_t freeWhenUnused, IoCallback callback, void* callbackData); // 0x8228ECA0
 platform::Event* AssetGet_TakeEvent();                             // 0x8228F810

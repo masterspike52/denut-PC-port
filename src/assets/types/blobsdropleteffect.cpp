@@ -5,7 +5,7 @@ namespace assets
 {
 void VisitBlobsDropletEffect(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
+    c.U32("effectKind", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
     c.U32("soundCue", at + 0x04);
     c.U32("blobType", at + 0x08);
     c.U32("slotCount", at + 0x0C);

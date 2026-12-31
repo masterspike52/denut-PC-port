@@ -21,8 +21,8 @@ constexpr int32_t kObjMsgObjectGetIndicatorOverrideData = 157; // objMsgId_Objec
 constexpr int32_t kCalloutWentCold = 76;
 constexpr int32_t kCalloutChanging = 80;
 constexpr int32_t kCalloutBurns = 196;
-constexpr uint8_t kMaterial11 = 11;
-constexpr uint8_t kMaterial12 = 12;
+constexpr uint8_t kSurfaceSwamp = 11;
+constexpr uint8_t kHotSurface = 12;
 constexpr uint32_t kProbeLayers = 2;
 constexpr float kProbeHeight = 10.0f;
 constexpr float kColdTint = 0.4f;
@@ -86,23 +86,23 @@ void UpdateChanging(EntityAvatarNuttyAcresFireball* self, bool hot)
         StopSound(self, 4);
         StopSound(self, 7);
         StopSound(self, 8);
-        Common_util_821B6020(self, &self->changingEffects);
+        CalloutEffects_Stop(self, &self->changingEffects);
         self->startedChangingEffects = 0;
         return;
     }
     if (!self->heat.isChanging)
     {
         StopSound(self, 4);
-        Common_util_821B6020(self, &self->changingEffects);
+        CalloutEffects_Stop(self, &self->changingEffects);
         self->startedChangingEffects = 0;
     }
-    else if (!Common_util_82271610(self, &self->changingEffects) && !self->startedChangingEffects)
+    else if (!CalloutEffects_HasRunning(self, &self->changingEffects) && !self->startedChangingEffects)
     {
         StartEffects(self, kCalloutChanging, &self->changingEffects);
         self->startedChangingEffects = 1;
     }
-    Common_util_823A7DB0(self, &self->changingEffects);
-    Common_util_823A7DB0(self, &self->fireEffects);
+    CalloutEffects_MoveToEntity(self, &self->changingEffects);
+    CalloutEffects_MoveToEntity(self, &self->fireEffects);
 }
 } // namespace
 
@@ -138,8 +138,8 @@ const ObjectClass* EntityAvatarNuttyAcresFireball_GetClass()
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarNuttyAcresFireball_HandleMessage;
         table.createNetObject = EntityAvatarBallNetObj_New;
-        table.step = EntityAvatarNuttyAcresFireball_Slot5;
-        table.stepAfterPhysics = EntityAvatarNuttyAcresFireball_Slot6;
+        table.step = EntityAvatarNuttyAcresFireball_Step;
+        table.stepAfterPhysics = EntityAvatarNuttyAcresFireball_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -163,8 +163,8 @@ int32_t EntityAvatarNuttyAcresFireball_Init(Object* object, const ObjCreateParam
     self->timeSinceChange = 0.0f;
     self->wasCollected = 0;
     self->burnOutTime = params->burnOutTime;
-    self->unkB24 = params->unk1C0;
-    self->unkB28 = params->unk1C4;
+    self->challengeKind = params->challengeKind;
+    self->challengeBits = params->challengeBits;
     self->indicatorAsset = params->indicatorAsset;
 
     HeatState& state = self->heat;
@@ -195,18 +195,18 @@ int32_t EntityAvatarNuttyAcresFireball_Init(Object* object, const ObjCreateParam
 }
 
 // 0x82409AE8
-void EntityAvatarNuttyAcresFireball_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresFireball_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsFireball(entity);
     HeatState& state = self->heat;
-    const float dt = Common_util_822BAB60(entity);
+    const float dt = Entity_GetUnpausedFrameTime(entity);
     const Vec4 position = self->position;
     const bool wasHot = state.isHot != 0;
     if (!self->staysOnceCollected || !self->wasCollected)
-        UsesStr_weldarsbreath_82548C60(&state, world, &position, entity);
+        HeatState_Step(&state, world, &position, entity);
     UpdateChanging(self, wasHot);
     if (state.hasChangedOver)
-        EntityAvatarNuttyAcresFireball_util(entity);
+        EntityAvatarNuttyAcresFireball_ShowHeatChange(entity);
 
     if (state.isHot)
     {
@@ -222,19 +222,19 @@ void EntityAvatarNuttyAcresFireball_Slot5(Entity* entity, GameWorld* world)
     self->timeSinceChange += dt;
     self->tintWeight = Clamp01(self->tintWeight);
     EntityAvatarNuttyAcresFireball_UpdateGlowTint(entity);
-    if (!state.isHot && Common_util_82271610(entity, &self->fireEffects))
-        Common_util_821B6020(entity, &self->fireEffects);
-    avatar_Slot5(entity, world);
+    if (!state.isHot && CalloutEffects_HasRunning(entity, &self->fireEffects))
+        CalloutEffects_Stop(entity, &self->fireEffects);
+    avatar_Step(entity, world);
 }
 
 // 0x8240A120
-void EntityAvatarNuttyAcresFireball_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresFireball_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsFireball(entity);
     const Vec4 from = self->position;
     if (!self->staysOnceCollected || !self->wasCollected)
-        EntityAvatarNuttyAcresFireball_util_82549138(&self->heat, world, &from, entity, self->position);
-    avatar_Slot6(entity, world);
+        HeatState_ProbeSurfaces(&self->heat, world, &from, entity, self->position);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8240A1A0
@@ -253,15 +253,15 @@ void EntityAvatarNuttyAcresFireball_HandleMessage(Object* object, void* message)
         break;
     case kObjMsgActorStandingOnSolidObject:
         if (hot)
-            static_cast<WorldMessageStandingOnSolidObject*>(message)->material = kMaterial12;
+            static_cast<WorldMessageStandingOnSolidObject*>(message)->material = kHotSurface;
         break;
     case kObjMsgSceneBegin:
         if (!self->world->level->gameId)
             StartEffects(self, kCalloutBurns, &self->fireEffects);
-        EntityAvatarNuttyAcresFireball_GetClass_callback_helper(self);
+        EntityAvatarNuttyAcresFireball_SetUpHeatHaze(self);
         break;
     case kObjMsgSceneEnd:
-        Common_util_821B6020(self, &self->fireEffects);
+        CalloutEffects_Stop(self, &self->fireEffects);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = !hot;
@@ -284,15 +284,15 @@ void EntityAvatarNuttyAcresFireball_HandleMessage(Object* object, void* message)
         self->heat.freezeTimeLeft = static_cast<const WorldMessageFreeze*>(message)->duration;
         break;
     case kMsgBanjoChallengeStart:
-        if (hot && !Common_util_82271610(self, &self->fireEffects))
-            EntityAvatarNuttyAcresFireball_util(self);
+        if (hot && !CalloutEffects_HasRunning(self, &self->fireEffects))
+            EntityAvatarNuttyAcresFireball_ShowHeatChange(self);
         break;
     case kMsgBanjoChallengeFullyInitialised:
     case kMsgBanjoChallengeNotifyFinish:
-        if (self->unkB24)
+        if (self->challengeKind)
         {
             int32_t index; // the Xbox does nothing with it either
-            Common_util_824A2270(&self->world->assetId, &index, nullptr);
+            WorldChallenges_FindActOfLevel(&self->world->assetId, &index, nullptr);
         }
         break;
     case kObjMsgBanjoChallengeCollectedObject:
@@ -323,44 +323,44 @@ void EntityAvatarNuttyAcresFireball_UpdateGlowTint(Entity* entity)
 }
 
 // 0x8240A528
-void EntityAvatarNuttyAcresFireball_util(Entity* entity)
+void EntityAvatarNuttyAcresFireball_ShowHeatChange(Entity* entity)
 {
     auto* const self = AsFireball(entity);
     self->timeSinceChange = 0.0f;
     if (self->heat.isHot)
     {
         StartEffectsOnce(entity, kCalloutBurns, &self->fireEffects);
-        Common_util_823A8DB8(entity->world, Model(entity), "propLocator", 0.0f);
+        ModelEffects_StartByName(entity->world, Model(entity), "propLocator", 0.0f);
         return;
     }
-    Common_util_82223698(entity, kCalloutWentCold, nullptr);
+    Entity_RunCallouts(entity, kCalloutWentCold, nullptr);
     if (self->endsWhenCold)
     {
-        Common_util_82223698(entity, kCalloutWentCold, nullptr);
-        Common_util_82384340(entity, 0);
+        Entity_RunCallouts(entity, kCalloutWentCold, nullptr);
+        Entity_RemoveWithChildren(entity, 0);
     }
-    Common_util_823A8E90(entity->world, Model(entity), "propLocator");
+    ModelEffects_StopByName(entity->world, Model(entity), "propLocator");
 }
 
 // 0x8240A610
-void EntityAvatarNuttyAcresFireball_GetClass_callback_helper(Entity* entity)
+void EntityAvatarNuttyAcresFireball_SetUpHeatHaze(Entity* entity)
 {
     constexpr const char* kLocator = "heatHazeLocator";
     if (!AsFireball(entity)->heat.isHot)
         return;
     const ModelInstanceEffects* const effects = &Model(entity)->effects;
     const uint32_t value = std::bit_cast<uint32_t>(4.0f);
-    for (EffectInstance* effect = Common_util_82235610(effects, kLocator); effect;)
+    for (EffectInstance* effect = LocatorList_FindInstanceByName(effects, kLocator); effect;)
     {
-        effect->vf1(3, value);
-        effect->vf1(2, value);
+        effect->SetParameter(3, value);
+        effect->SetParameter(2, value);
         const Effect* const next = LocatorList_FindNextByName(effects, kLocator, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
     }
 }
 
 // 0x82549138
-int32_t EntityAvatarNuttyAcresFireball_util_82549138(HeatState* state, GameWorld* world, const Vec4* from,
+int32_t HeatState_ProbeSurfaces(HeatState* state, GameWorld* world, const Vec4* from,
                                                      Entity* entity, const Vec4& to)
 {
     state->isInFlames = 0;
@@ -370,15 +370,15 @@ int32_t EntityAvatarNuttyAcresFireball_util_82549138(HeatState* state, GameWorld
     query.entry->collisionLayers = kProbeLayers;
     query.Ignore(entity);
     Vec4 end = to;
-    if (Common_util_82394E98(query.entry, &start, &end, state->probeRadius, 0xFFFFFFFF, 0, 0, 0) == 1)
+    if (WorldQuery_SphereCast(query.entry, &start, &end, state->probeRadius, 0xFFFFFFFF, 0, 0, 0) == 1)
     {
         for (int32_t i = 0; i < query.entry->resultCount; ++i)
         {
             const uint8_t material = query.First(i).surface;
-            if (material == kMaterial12)
+            if (material == kHotSurface)
                 state->isInFlames = 1;
-            else if (material == kMaterial11)
-                state->touchesLiquid = 1;
+            else if (material == kSurfaceSwamp)
+                state->touchesSwamp = 1;
         }
     }
     return state->isInFlames;

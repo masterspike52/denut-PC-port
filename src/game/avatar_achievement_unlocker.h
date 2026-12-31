@@ -21,4 +21,4 @@ void EntityAvatarAchievementUnlocker_GetSize(ObjectSizes* sizes);               
 const ObjectClass* EntityAvatarAchievementUnlocker_GetClass();                               // 0x823F1330
 int32_t EntityAvatarAchievementUnlocker_Init(Object* object, const ObjCreateParams* params); // 0x823F13C0
 void EntityAvatarAchievementUnlocker_HandleMessage(Object* object, void* message);           // 0x823F1420
-void EntityAvatarAchievementUnlocker_Slot6(Entity* entity, GameWorld* world);                // 0x823F1550
+void EntityAvatarAchievementUnlocker_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F1550

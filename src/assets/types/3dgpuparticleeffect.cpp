@@ -5,7 +5,7 @@ namespace assets
 {
 void Visit3dGpuParticleEffect(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
+    c.U32("effectKind", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
     c.U32("soundCue", at + 0x04);
     c.U32("keptCount", at + 0x08);
     c.U32("undrawnCount", at + 0x0C);
@@ -54,6 +54,6 @@ void Visit3dGpuParticleEffect(Codec& c, uint32_t at)
     c.U32("unkC8", at + 0xC8);
     c.I32("usesPfvShader", at + 0xCC);
     c.I32("usesYfvShader", at + 0xD0);
-    c.I32("unkD4", at + 0xD4);
+    c.I32("isUnlit", at + 0xD4);
 }
 } // namespace assets

@@ -1,7 +1,7 @@
 #include "particles_motion.hlsli"
 #include "memory.hlsli"
 
-// Tell the game where each particle is and which way it goes, with ParticleSystem_vf3_helper_8231F898's constants.
+// Tell the game where each particle is and which way it goes, with GpuParticleInstance_ExportLocators's constants.
 
 RWByteAddressBuffer memory194 : register(u4); // two float4 a particle
 

@@ -60,7 +60,7 @@ struct XuiComboBoxDropData // the notify's own data, 20 bytes
 
 bool IsListShown(const XuiComboBoxData* combo)
 {
-    return combo->listElement && XuiElementIsShown_82A25F30(combo->listElement) != 0;
+    return combo->listElement && XuiElementGetShowState(combo->listElement) != 0;
 }
 
 // 0x82A247B0
@@ -89,7 +89,7 @@ void XuiComboBox_SetOuterImage(void* control, const char16_t* path)
 {
     XuiMessage message{};
     XuiSetImageData data{};
-    XuiObject_XuiMessage_82A661E0(&message, kXmControlSetImage);
+    XuiMessage_Init(&message, kXmControlSetImage);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data.path = path;
     XuiSendMessage(XuiGetOuter(control), &message);
@@ -102,7 +102,7 @@ void ShowItemAsValue(const XuiComboBoxData* combo, int32_t item)
 }
 
 // 0x82A36818. Takes the parts out of the visual, as the list has to outlive a change of it and lie above the others.
-int32_t UsesStr_ComboBoxValue(XuiComboBoxData* combo)
+int32_t XuiComboBox_TakeVisualParts(XuiComboBoxData* combo)
 {
     void* visual = nullptr;
     XuiControlGetVisual(combo->object, &visual);
@@ -139,14 +139,14 @@ int32_t UsesStr_ComboBoxValue(XuiComboBoxData* combo)
     combo->listLayout = listData->layout;
 
     void* control = nullptr;
-    const int32_t item = Common_util_823B1600(combo->listElement, &control);
+    const int32_t item = XuiList_GetCurrentItemAndControl(combo->listElement, &control);
     if (control && item >= 0)
         ShowItemAsValue(combo, item);
     return 0;
 }
 
 // 0x82A2E268. The size the list needs for that many items.
-void XuiComboBox_ObjectProc_helper_82A2E268(const XuiListData* list, uint32_t count, float* size)
+void XuiComboBox_MeasureList(const XuiListData* list, uint32_t count, float* size)
 {
     size[0] = 0.0f;
     size[1] = 0.0f;
@@ -162,7 +162,7 @@ void XuiComboBox_ObjectProc_helper_82A2E268(const XuiListData* list, uint32_t co
 bool IsOnScreen(const XuiComboBoxData* combo, const float* position, const float* size)
 {
     Matrix44 matrix = Matrix44_Scaling(1.0f, 1.0f, 1.0f);
-    XuiComboBox_util_82A250C8(combo->object, &matrix);
+    XuiElementGetWorldMatrix(combo->object, &matrix);
     for (int32_t corner = 0; corner < 4; ++corner)
     {
         const float x = position[0] + ((corner & 1) ? size[0] : 0.0f);
@@ -181,14 +181,14 @@ bool IsOnScreen(const XuiComboBoxData* combo, const float* position, const float
 }
 
 // 0x82A365E0. Finds the place for the list: below the value or else above it, with as many items as fit there.
-int32_t XuiComboBox_ObjectProc_helper_82A365E0(const XuiComboBoxData* combo, Vec4* position, float* size)
+int32_t XuiComboBox_PlaceList(const XuiComboBoxData* combo, Vec4* position, float* size)
 {
     Vec4 value{};
     float valueWidth = 0.0f;
     float valueHeight = 0.0f;
     XuiElementGetPosition(combo->valueElement, &value);
     XuiElementGetBounds(combo->valueElement, &valueWidth, &valueHeight);
-    uint32_t count = std::min(Common_util_823B1660(combo->listElement), combo->maxVisibleItems);
+    uint32_t count = std::min(XuiList_GetItemCount(combo->listElement), combo->maxVisibleItems);
     const auto* const list = static_cast<const XuiListData*>(XuiObject_XuiGetInstance(combo->listElement, g_xuiListClass));
     if (!list)
         return kXuiErrorFail;
@@ -197,7 +197,7 @@ int32_t XuiComboBox_ObjectProc_helper_82A365E0(const XuiComboBoxData* combo, Vec
     *position = {below[0], below[1], below[2], 0.0f};
     for (;; --count)
     {
-        XuiComboBox_ObjectProc_helper_82A2E268(list, count, size);
+        XuiComboBox_MeasureList(list, count, size);
         if (IsOnScreen(combo, below, size))
             return 0;
         const float above[3] = {below[0], value.y - (combo->listOffsetY - valueHeight) - size[1], value.z};
@@ -217,7 +217,7 @@ bool BubbleDrop(const XuiComboBoxData* combo, Vec4* position, float* size, int32
     XuiMessage message{};
     XuiNotifyData notify;
     XuiComboBoxDropData data;
-    Common_util_82A0FD78(&message, &notify, kXnComboBoxDrop, combo->object);
+    XuiMessage_InitNotify(&message, &notify, kXnComboBoxDrop, combo->object);
     XuiNotify_AttachData(&notify, &data, sizeof(data));
     data = {position->x, position->y, size[0], size[1], shown};
     XuiBubbleMessage(XuiGetOuter(combo->object), &message);
@@ -231,7 +231,7 @@ bool BubbleDrop(const XuiComboBoxData* combo, Vec4* position, float* size, int32
 }
 
 // 0x82A3DDD0
-int32_t XuiComboBox_ObjectProc_helper_82A3DDD0(XuiComboBoxData* combo, DropAction action)
+int32_t XuiComboBox_OpenOrCloseList(XuiComboBoxData* combo, DropAction action)
 {
     if (!combo->listElement)
         return 0;
@@ -243,24 +243,24 @@ int32_t XuiComboBox_ObjectProc_helper_82A3DDD0(XuiComboBoxData* combo, DropActio
     float size[2] = {};
     if (shown)
     {
-        XuiComboBox_util_82A3C390(XuiGetOuter(combo->object), 0, nullptr);
+        XuiElement_SetDrawnOnTop(XuiGetOuter(combo->object), 0, nullptr);
         XuiElementSetShow(combo->listElement, 0);
         BubbleDrop(combo, &position, size, 0);
         return 0;
     }
-    const int32_t result = XuiComboBox_ObjectProc_helper_82A365E0(combo, &position, size);
+    const int32_t result = XuiComboBox_PlaceList(combo, &position, size);
     if (result < 0)
         return result;
     BubbleDrop(combo, &position, size, 1);
     XuiElement_SetPositionFromHandle(combo->listElement, &position);
     XuiElementSetBounds(combo->listElement, size[0], size[1]);
-    combo->itemAtDrop = Common_util_823B1600(combo->listElement, nullptr);
+    combo->itemAtDrop = XuiList_GetCurrentItemAndControl(combo->listElement, nullptr);
     XuiElementSetShow(combo->listElement, 1);
     return 0;
 }
 
 // 0x82A3DF80. Destroys the parts; the control takes the focus from them.
-void XuiComboBox_ObjectProc_helper_82A3DF80(XuiComboBoxData* combo)
+void XuiComboBox_DestroyParts(XuiComboBoxData* combo)
 {
     void* const value = combo->valueElement;
     void* const drop = combo->dropElement;
@@ -269,15 +269,15 @@ void XuiComboBox_ObjectProc_helper_82A3DF80(XuiComboBoxData* combo)
     combo->dropElement = nullptr;
     combo->listElement = nullptr;
 
-    void* const focus = XuiComboBox_util();
+    void* const focus = XuiElementGetSharedFocus();
     const auto hasFocus = [focus](void* part) {
-        return part && (focus == part || XuiElementIsDescendant_thunk(part, focus));
+        return part && (focus == part || XuiElement_HasDescendant(part, focus));
     };
     if (focus && (hasFocus(value) || hasFocus(list) || hasFocus(drop)))
         FocusForAll(combo->object);
     if (list)
     {
-        XuiComboBox_util_82A3C390(XuiGetOuter(list), 0, nullptr);
+        XuiElement_SetDrawnOnTop(XuiGetOuter(list), 0, nullptr);
         XuiDestroyObject(list);
     }
     if (drop)
@@ -289,7 +289,7 @@ void XuiComboBox_ObjectProc_helper_82A3DF80(XuiComboBoxData* combo)
 // Message 9: the base makes the new visual, which the parts are then taken from.
 int32_t OnSkinChanged(XuiComboBoxData* combo, XuiMessage* message)
 {
-    XuiComboBox_ObjectProc_helper_82A3DF80(combo);
+    XuiComboBox_DestroyParts(combo);
     void* base = nullptr;
     XuiGetBaseObject(combo->object, &base);
     if (!base)
@@ -298,23 +298,23 @@ int32_t OnSkinChanged(XuiComboBoxData* combo, XuiMessage* message)
     message->isHandled = 1;
     if (result < 0)
         return result;
-    result = UsesStr_ComboBoxValue(combo);
+    result = XuiComboBox_TakeVisualParts(combo);
     if (result < 0)
         return result;
-    if (XuiComboBox_util() == combo->object && combo->valueElement)
+    if (XuiElementGetSharedFocus() == combo->object && combo->valueElement)
         FocusForAll(combo->valueElement);
     return 0;
 }
 
 void ToggleAndFocusValue(XuiComboBoxData* combo)
 {
-    XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Toggle);
+    XuiComboBox_OpenOrCloseList(combo, DropAction::Toggle);
     FocusForAll(combo->valueElement);
 }
 
 void CloseAndFocusValue(XuiComboBoxData* combo)
 {
-    XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Close);
+    XuiComboBox_OpenOrCloseList(combo, DropAction::Close);
     FocusForAll(combo->valueElement);
 }
 
@@ -327,7 +327,7 @@ void OnNotify(XuiComboBoxData* combo, XuiMessage* message)
         if (source == combo->dropElement)
             ToggleAndFocusValue(combo);
         else if (source == combo->valueElement && !combo->style)
-            XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Toggle);
+            XuiComboBox_OpenOrCloseList(combo, DropAction::Toggle);
         else if (IsListItem(source))
             CloseAndFocusValue(combo);
         else
@@ -345,13 +345,13 @@ void OnNotify(XuiComboBoxData* combo, XuiMessage* message)
         return;
     // The list closes once the focus goes to something else than the control and its list.
     void* const next = *static_cast<void* const*>(notify->payload);
-    if (XuiElementIsDescendant_thunk(combo->object, next) || next == combo->listElement ||
-        XuiElementIsDescendant_thunk(combo->listElement, next))
+    if (XuiElement_HasDescendant(combo->object, next) || next == combo->listElement ||
+        XuiElement_HasDescendant(combo->listElement, next))
         return;
     void* const focus = XuiElementGetFocusInside(combo->object);
     if (focus && XuiGetOuter(focus) == XuiGetOuter(combo->listElement))
         combo->focusLeftFromList = 1;
-    XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Close);
+    XuiComboBox_OpenOrCloseList(combo, DropAction::Close);
 }
 
 // Message 36: Alt with up or down drops the list or closes it, and Escape or B leaves it with the item it had.
@@ -370,7 +370,7 @@ void OnKey(XuiComboBoxData* combo, XuiMessage* message)
         if (!IsListShown(combo) || (key->key != kKeyEscape && key->key != kKeyPadB))
             return;
         CloseAndFocusValue(combo);
-        Common_util_82570CA0(combo->listElement, combo->itemAtDrop);
+        XuiList_SetCurrentItem(combo->listElement, combo->itemAtDrop);
     }
     message->isHandled = 1;
 }
@@ -398,7 +398,7 @@ void OnNavigate(XuiComboBoxData* combo, XuiMessage* message)
         }
         else if (fromList)
         {
-            XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Close);
+            XuiComboBox_OpenOrCloseList(combo, DropAction::Close);
             FocusForAll(combo->object);
         }
         break;
@@ -427,7 +427,7 @@ void OnNavigate(XuiComboBoxData* combo, XuiMessage* message)
         break;
     }
     if (leavesList)
-        XuiComboBox_ObjectProc_helper_82A3DDD0(combo, DropAction::Close);
+        XuiComboBox_OpenOrCloseList(combo, DropAction::Close);
     if (!to)
         return;
     data->target = to;
@@ -435,7 +435,7 @@ void OnNavigate(XuiComboBoxData* combo, XuiMessage* message)
 }
 
 // 0x82A2E908
-void XuiComboBox_ObjectProc_helper_82A2E908(const XuiComboBoxData* combo, const XuiSizeData* size)
+void XuiComboBox_LayOutParts(const XuiComboBoxData* combo, const XuiSizeData* size)
 {
     for (void* const part : {combo->valueElement, combo->dropElement})
     {
@@ -474,7 +474,7 @@ int32_t XuiComboBox_ProcessMessage(void*, XuiMessage* message, void* instance)
     case kXmSkinChanged:
         return OnSkinChanged(combo, message);
     case kXmDestroy:
-        XuiComboBox_ObjectProc_helper_82A3DF80(combo);
+        XuiComboBox_DestroyParts(combo);
         break;
     case kXmWantFocus:
         if (combo->focusLeftFromList)
@@ -495,10 +495,10 @@ int32_t XuiComboBox_ProcessMessage(void*, XuiMessage* message, void* instance)
         OnNotify(combo, message);
         break;
     case kXmSize:
-        XuiComboBox_ObjectProc_helper_82A2E908(combo, static_cast<const XuiSizeData*>(message->payload));
+        XuiComboBox_LayOutParts(combo, static_cast<const XuiSizeData*>(message->payload));
         message->isHandled = 1;
         break;
-    case kXm33:
+    case kXmChildSaving:
         OnChildSaving(combo, message);
         break;
     case kXmKeyDown:
@@ -506,9 +506,9 @@ int32_t XuiComboBox_ProcessMessage(void*, XuiMessage* message, void* instance)
         break;
     case kXmDiscardResources:
         if (*static_cast<const uint32_t*>(message->payload))
-            XuiComboBox_ObjectProc_helper_82A3DF80(combo);
+            XuiComboBox_DestroyParts(combo);
         break;
-    case kXm2022:
+    case kXmNavigate:
         OnNavigate(combo, message);
         break;
     default:
@@ -528,11 +528,11 @@ bool ListTellsComboBox(const XuiMessage* message)
         return notify->kind == kXnPress ? IsListItem(notify->source)
                                          : notify->kind == kXnSelChanged || notify->kind == kXnKillFocus;
     }
-    case kXm2012:
+    case kXmCountItems:
     case kXmControlGetText:
     case kXmControlGetImage:
         return true;
-    case kXm2022:
+    case kXmNavigate:
     {
         const uint32_t direction = static_cast<const XuiNavigateData*>(message->payload)->direction;
         return direction == kXuiNavigateTabForward || direction == kXuiNavigateTabBackward;
@@ -551,13 +551,13 @@ int32_t XuiComboBoxList_ProcessMessage(void*, XuiMessage* message, void* instanc
         const auto* const data = static_cast<const XuiRenderData*>(message->payload);
         if (!(data->renderFlags & kRenderDeferred))
         {
-            XuiComboBox_util_82A3C390(XuiGetOuter(list->object), 1, data);
+            XuiElement_SetDrawnOnTop(XuiGetOuter(list->object), 1, data);
             message->isHandled = 1;
         }
     }
     else if (message->id == kXmDestroy)
     {
-        XuiComboBox_util_82A3C390(XuiGetOuter(list->object), 0, nullptr);
+        XuiElement_SetDrawnOnTop(XuiGetOuter(list->object), 0, nullptr);
     }
     else if (list->comboBox && ListTellsComboBox(message))
     {

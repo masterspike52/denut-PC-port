@@ -14,7 +14,7 @@ struct VehicleNetFieldDescs : AvatarNetFieldDescs
 {
     VehicleNetFieldDescs();           // 0x824B9E28
     ~VehicleNetFieldDescs() override; // 0x824B9ED8; 0x824BA388 deletes
-    void vf1() override;              // 0x825F2070
+    void AddFields() override;              // 0x825F2070
 
     NetDefU8_c resources[3]; // 0x568, "Resource {Fuel}", "{Ammo}" and "{Power}", 0 to 25, 25 to start
     // 0x688, "Pad": the driver's input, as NetField_WriteQuantizedTriple packs it, sent along with the position.
@@ -35,10 +35,10 @@ class VehicleRewindingField : public NetWatchedField<NetByteField>
 public:
     VehicleRewindingField() : NetWatchedField<NetByteField>(0) {}
     ~VehicleRewindingField() override; // 0x8235EC18 deletes
-    void vf1() override;               // 0x824BE948
-    void vf3() override;               // 0x824BF9C0
-    void vf9() override;               // 0x824BE948
-    void vf11() override;              // 0x824BF9C0
+    void OnRemoteChanging() override;               // 0x824BE948
+    void OnRemoteChanged() override;               // 0x824BF9C0
+    void OnLocalChanging() override;               // 0x824BE948
+    void OnLocalChanged() override;              // 0x824BF9C0
 };
 
 // vtable 0x82143054: the "Invulnerable signal" field, a count of the times the vehicle turned invulnerable. A new
@@ -48,13 +48,13 @@ class VehicleInvulnerableSignalField : public NetWordField
 public:
     VehicleInvulnerableSignalField() : NetWordField(4) {}
     ~VehicleInvulnerableSignalField() override; // 0x8235EBC0 deletes
-    void vf3() override;                        // 0x824BFA60
-    void vf11() override;                       // 0x824BFA60
+    void OnRemoteChanged() override;                        // 0x824BFA60
+    void OnLocalChanged() override;                       // 0x824BFA60
 
     void* watcher = nullptr; // 0x38, the watcher, a MultiplayerObject
     uint32_t lastCount = 0;  // 0x3C, the count last seen
 };
-void FnTable82143054_3_helper(VehicleInvulnerableSignalField* field); // 0x824C0000
+void VehicleInvulnerableSignalField_ShowEffect(VehicleInvulnerableSignalField* field); // 0x824C0000
 
 // vtable 0x82143048, 1676 bytes on the Xbox: a vehicle's fields.
 class VehicleNetFields : public AvatarNetFields
@@ -62,7 +62,7 @@ class VehicleNetFields : public AvatarNetFields
 public:
     explicit VehicleNetFields(MultiplayerObject* object); // 0x824B9FA8
     ~VehicleNetFields() override;                         // 0x824BA2A8; 0x824BA3E0 deletes
-    void vf2() override;                                  // 0x825F2320
+    void InstallFields() override;                                  // 0x825F2320
 
     NetByteField resources[3]{NetByteField(2), NetByteField(2), NetByteField(2)}; // 0x410, "Resource {...}"
     NetBytesFieldOf<1> pad;                            // 0x4B8, "Pad"
@@ -84,7 +84,7 @@ inline VehicleNetFields* VehicleFields(const MultiplayerObject* vehicle)
 struct VehicleBlockNetFieldDescs : ObjNetFieldDescs
 {
     ~VehicleBlockNetFieldDescs() override; // 0x824BA528; 0x824BA720 deletes
-    void vf1() override;                   // 0x82616F40
+    void AddFields() override;                   // 0x82616F40
 
     NetDefNetObjID_c controls; // 0x164, "Controls"
     NetDefU32_c activation;    // 0x1BC, "Activation", 0 to 15
@@ -97,13 +97,13 @@ class BlockActivationField : public NetWordField
 public:
     BlockActivationField() : NetWordField(4) {}
     ~BlockActivationField() override; // 0x8235EBC0 deletes
-    void vf3() override;              // 0x824BFA68
-    void vf11() override;             // 0x824BFA68
+    void OnRemoteChanged() override;              // 0x824BFA68
+    void OnLocalChanged() override;             // 0x824BFA68
 
     void* watcher = nullptr; // 0x38, the watcher, a VehicleBlockNetObject
     uint32_t lastCount = 0;  // 0x3C, the count last seen
 };
-void FnTable82143164_3_helper(BlockActivationField* field); // 0x824C00F0
+void BlockActivationField_PassOnActivations(BlockActivationField* field); // 0x824C00F0
 
 // vtable 0x82143158, 524 bytes on the Xbox: a vehicle block's fields.
 class VehicleBlockNetFields : public ObjNetFields
@@ -111,7 +111,7 @@ class VehicleBlockNetFields : public ObjNetFields
 public:
     explicit VehicleBlockNetFields(MultiplayerObject* object); // 0x824BA5A0
     ~VehicleBlockNetFields() override;                         // 0x824BA6A8; 0x824BA778 deletes
-    void vf2() override;                                       // 0x82617080
+    void InstallFields() override;                                       // 0x82617080
 
     NetBytesFieldOf<4> controls;     // 0x15C, "Controls", the key of the object that aims it
     BlockActivationField activation; // 0x194, "Activation"
@@ -122,7 +122,7 @@ public:
 struct WeaponBlockNetFieldDescs : VehicleBlockNetFieldDescs
 {
     ~WeaponBlockNetFieldDescs() override; // 0x824BA7D0 deletes
-    void vf1() override;                  // 0x826284E8
+    void AddFields() override;                  // 0x826284E8
 };
 
 // vtable 0x821431A8, 524 bytes on the Xbox: a weapon block's fields, likewise.
@@ -131,14 +131,14 @@ class WeaponBlockNetFields : public VehicleBlockNetFields
 public:
     explicit WeaponBlockNetFields(MultiplayerObject* object) : VehicleBlockNetFields(object) {} // inlined in 0x824C0868
     ~WeaponBlockNetFields() override; // 0x824BA828 deletes
-    void vf2() override;              // 0x826284F0
+    void InstallFields() override;              // 0x826284F0
 };
 
 // vtable 0x82143204, 244 bytes on the Xbox: a weapon block's controls' descriptions, made into WeaponControlsNetFields.
 struct WeaponControlsNetFieldDescs : LiveNetFieldDescs
 {
     ~WeaponControlsNetFieldDescs() override; // 0x824BA880; 0x824BAA18 deletes
-    void vf1() override;                     // 0x82628CB0
+    void AddFields() override;                     // 0x82628CB0
 
     NetDefU32_c fireSignal;                      // 0x34, "Fire sig", 0 to 31
     NetDefUnitQuat2OneToAll_c turretOrientation; // 0x9C, "Turret orientation"
@@ -150,15 +150,15 @@ class WeaponFireSignalField : public NetWordField
 public:
     WeaponFireSignalField() : NetWordField(4) {}
     ~WeaponFireSignalField() override; // 0x8235EBC0 deletes
-    void vf3() override;               // 0x824BFA70
-    void vf11() override;              // 0x824BFA70
+    void OnRemoteChanged() override;               // 0x824BFA70
+    void OnLocalChanged() override;              // 0x824BFA70
 
     void* watcher = nullptr; // 0x38, the watcher, a VehicleBlockWeaponNetObjControls
     uint32_t lastCount = 0;  // 0x3C, the count last seen
 };
-void FnTable821431C8_3_helper(WeaponFireSignalField* field); // 0x824C01D0
+void WeaponFireSignalField_PassOnShots(WeaponFireSignalField* field); // 0x824C01D0
 // Has the controls' block fire count times on the machines that don't own the controls.
-void FnTable821431C8_3_helper_82628BF8(VehicleBlockWeaponNetObjControls* controls, uint32_t count); // 0x82628BF8
+void VehicleBlockWeaponNetObjControls_FireShots(VehicleBlockWeaponNetObjControls* controls, uint32_t count); // 0x82628BF8
 
 // vtable 0x821431BC, 300 bytes on the Xbox: a weapon block's controls' fields.
 class WeaponControlsNetFields : public NetObjectFields
@@ -166,7 +166,7 @@ class WeaponControlsNetFields : public NetObjectFields
 public:
     explicit WeaponControlsNetFields(MultiplayerObject* object); // 0x824BA8F0
     ~WeaponControlsNetFields() override;                         // 0x824BA9A8; 0x824BAA70 deletes
-    void vf2() override;                                         // 0x82628D60
+    void InstallFields() override;                                         // 0x82628D60
 
     WeaponFireSignalField fireSignal;     // 0xB4, "Fire sig"
     NetBytesFieldOf<4> turretOrientation; // 0xF4, "Turret orientation"

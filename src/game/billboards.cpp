@@ -22,7 +22,7 @@ constexpr uint64_t kSampler0 = 1ull << 31;
 constexpr uint64_t kSampler1 = 1ull << 30;
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     const uint64_t dirty = (1ull << 63) >> (sampler + 32);
     uint32_t& fetch = device->fetchConstants[sampler][0];
@@ -33,7 +33,7 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
 }
 
 // Sets bits 23-24 of the sampler's fetch word 3 to 1.
-void SetFetchWord3Bit23(D3DDevice* device, uint32_t sampler)
+void SetSamplerMipLinear(D3DDevice* device, uint32_t sampler)
 {
     device->fetchConstants[sampler][3] = (device->fetchConstants[sampler][3] & ~0x01800000u) | 0x00800000u;
     device->dirtyFetchConstants |= (1ull << 63) >> (sampler + 32);
@@ -48,7 +48,7 @@ Vec4 LoadColorTurned(uint32_t color)
 } // namespace
 
 // 0x822DE350
-int Game_RenderFrame_callback(const void* a, const void* b)
+int Billboard_CompareDistance(const void* a, const void* b)
 {
     const Billboard* const first = *static_cast<Billboard* const*>(a);
     const Billboard* const second = *static_cast<Billboard* const*>(b);
@@ -56,7 +56,7 @@ int Game_RenderFrame_callback(const void* a, const void* b)
 }
 
 // 0x822DDBC0
-void Game_RenderFrame_helper_822DDBC0(const Matrix44* view, const Vec4* position, float angle)
+void Billboard_SetTransformConstants(const Matrix44* view, const Vec4* position, float angle)
 {
     float s;
     float c;
@@ -73,9 +73,9 @@ void Game_RenderFrame_helper_822DDBC0(const Matrix44* view, const Vec4* position
 }
 
 // 0x822DDCE8
-void Game_RenderFrame_helper_822DDCE8(const TextureRecord* texture, uint32_t frame, uint32_t color, float* u, float* v)
+void Billboard_SetTextureAndColour(const TextureRecord* texture, uint32_t frame, uint32_t color, float* u, float* v)
 {
-    Game_util_82266CC0(texture, 0, frame);
+    TextureRecord_BindFrame(texture, 0, frame);
     const Vec4 constant = LoadColorTurned(color);
     *u = 1.0f;
     *v = 1.0f;
@@ -108,40 +108,40 @@ void Render_DrawCenteredQuad(float u, float v, const float* size)
 }
 
 // 0x822598E0
-void Game_RenderFrame_helper_822598E0(const TextureRecord* texture, const Vec4* position, const float* size,
+void Billboard_Draw(const TextureRecord* texture, const Vec4* position, const float* size,
                                       float angle, uint32_t color, int32_t frame, int32_t viewport)
 {
     const ViewportView& slot = g_viewportViews[viewport];
-    Game_RenderFrame_helper_822DDBC0(slot.isActive ? &slot.view : &g_viewMatrix, position, angle);
+    Billboard_SetTransformConstants(slot.isActive ? &slot.view : &g_viewMatrix, position, angle);
     float u;
     float v;
-    Game_RenderFrame_helper_822DDCE8(texture, static_cast<uint32_t>(frame), color, &u, &v);
+    Billboard_SetTextureAndColour(texture, static_cast<uint32_t>(frame), color, &u, &v);
     Render_DrawCenteredQuad(u, v, size);
 }
 
 // 0x82248370
-void Game_shared_82248370(int32_t additive, int32_t useParticleShader, int32_t useSpatialTexture, int32_t viewport)
+void Sprites_SetRenderStates(int32_t additive, int32_t useParticleShader, int32_t useSpatialTexture, int32_t viewport)
 {
-    Game_util_82248170(1, g_device);
+    Render_SetDepthMode(1, g_device);
     D3DDevice* device = g_device;
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
-    D3DDevice_SetStateBit31(g_device, 1);
+    D3DDevice_SetAlphaBlendEnable(g_device, 1);
     device = g_device;
     device->alphaTest |= 8;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBits5(g_device, 0);
-    D3DDevice_SetStateBits0(g_device, 6);
-    D3DDevice_SetStateBits8(g_device, 7);
+    D3DDevice_SetBlendOp(g_device, 0);
+    D3DDevice_SetSrcBlend(g_device, 6);
+    D3DDevice_SetDestBlend(g_device, 7);
     device = g_device;
     device->alphaReference = 0.0039215689f; // flt_82109874, 1 / 255
     device->dirtyStates |= 0x8000000;
-    SetFetchBits10And13(g_device, 0, 2, 2);
+    SetSamplerAddressModes(g_device, 0, 2, 2);
     D3DDevice_SetSamplerMinFilter(g_device, 0, 1);
     D3DDevice_SetSamplerMagFilter(g_device, 0, 1);
-    SetFetchWord3Bit23(g_device, 0);
+    SetSamplerMipLinear(g_device, 0);
     if (additive)
-        D3DDevice_SetStateBits8(g_device, 1);
+        D3DDevice_SetDestBlend(g_device, 1);
 
     if (useParticleShader)
     {
@@ -152,13 +152,13 @@ void Game_shared_82248370(int32_t additive, int32_t useParticleShader, int32_t u
         {
             D3DDevice_SetVertexShader(g_device, g_sprite3dSpatialVertexShader);
             D3DDevice_SetPixelShader(g_device, g_sprite3dSpatialPixelShader);
-            SetFetchBits10And13(g_device, 1, 6, 6);
+            SetSamplerAddressModes(g_device, 1, 6, 6);
             device = g_device;
             device->fetchConstants[1][5] = (device->fetchConstants[1][5] & ~3u) | 1;
             device->dirtyFetchConstants |= kSampler1;
             D3DDevice_SetSamplerMinFilter(g_device, 1, 1);
             D3DDevice_SetSamplerMagFilter(g_device, 1, 1);
-            SetFetchWord3Bit23(g_device, 1);
+            SetSamplerMipLinear(g_device, 1);
         }
         else
         {
@@ -182,7 +182,7 @@ void Game_shared_82248370(int32_t additive, int32_t useParticleShader, int32_t u
 
 // 0x821D66F8. Trap: without g_currentCamera the Xbox measures from an uninitialised vector register; zero here. An
 // entry with raisesByHeight keeps the height it was raised by, so a second viewport raises it again.
-void Game_RenderFrame_helper_821D66F8(int32_t viewport)
+void Billboards_DrawQueued(int32_t viewport)
 {
     if (g_billboardCount <= 0)
         return;
@@ -197,9 +197,9 @@ void Game_RenderFrame_helper_821D66F8(int32_t viewport)
         entry.distanceSquared = dx * dx + dy * dy + dz * dz;
         g_sortedBillboards[i] = &entry;
     }
-    Sort_Elements(g_sortedBillboards, static_cast<size_t>(g_billboardCount), sizeof(g_sortedBillboards[0]), Game_RenderFrame_callback);
-    Game_shared_82248370(0, 0, 0, viewport);
-    Game_util_82248170(2, g_device);
+    Sort_Elements(g_sortedBillboards, static_cast<size_t>(g_billboardCount), sizeof(g_sortedBillboards[0]), Billboard_CompareDistance);
+    Sprites_SetRenderStates(0, 0, 0, viewport);
+    Render_SetDepthMode(2, g_device);
 
     for (int32_t i = 0; i < g_billboardCount; ++i)
     {
@@ -207,7 +207,7 @@ void Game_RenderFrame_helper_821D66F8(int32_t viewport)
         if (entry->viewport != viewport && entry->viewport != -1)
             continue;
         if (entry->isAdditive)
-            D3DDevice_SetStateBits8(g_device, 1);
+            D3DDevice_SetDestBlend(g_device, 1);
 
         float grown[2];
         const float* size = entry->halfSize;
@@ -225,11 +225,11 @@ void Game_RenderFrame_helper_821D66F8(int32_t viewport)
                 entry->position.y += grown[1];
             size = grown;
         }
-        Game_RenderFrame_helper_822598E0(entry->texture, &entry->position, size, entry->angle, entry->colour, entry->frame,
+        Billboard_Draw(entry->texture, &entry->position, size, entry->angle, entry->colour, entry->frame,
                                          viewport);
         if (entry->isAdditive)
-            D3DDevice_SetStateBits8(g_device, 7);
+            D3DDevice_SetDestBlend(g_device, 7);
     }
-    D3DDevice_SetStateBits8(g_device, 7);
-    Game_util_82248170(1, g_device);
+    D3DDevice_SetDestBlend(g_device, 7);
+    Render_SetDepthMode(1, g_device);
 }

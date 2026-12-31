@@ -22,7 +22,7 @@ void HuffmanNodeBase::operator delete(void* block)
 HuffmanNodeBase::~HuffmanNodeBase() {}
 
 // 0x826977C0
-void HuffmanLeaf::vf1(std::ostream& out, int32_t depth)
+void HuffmanLeaf::Print(std::ostream& out, int32_t depth)
 {
     const auto indent = std::string(static_cast<size_t>(depth), '\t');
     out << indent << "Leaf: Value = " << static_cast<unsigned long>(symbol) << ", Freq = "
@@ -38,18 +38,18 @@ HuffmanNode::~HuffmanNode()
 }
 
 // 0x826976B0
-void HuffmanNode::vf1(std::ostream& out, int32_t depth)
+void HuffmanNode::Print(std::ostream& out, int32_t depth)
 {
     const auto indent = std::string(static_cast<size_t>(depth), '\t');
     out << indent << "Node: Freq = " << static_cast<unsigned long>(weight) << std::endl;
     out << indent << "{" << std::endl;
-    zeroBranch->vf1(out, depth + 1);
-    oneBranch->vf1(out, depth + 1);
+    zeroBranch->Print(out, depth + 1);
+    oneBranch->Print(out, depth + 1);
     out << indent << "}" << std::endl;
 }
 
 // 0x82CC5170
-int32_t HuffmanNode::vf3()
+int32_t HuffmanNode::GetHeight()
 {
     return height;
 }
@@ -101,15 +101,15 @@ HuffmanTree::HuffmanTree(uint32_t count, const uint32_t* weights, bool escape)
         queue.pop_front();
         HuffmanNodeBase* const second = queue.front();
         queue.pop_front();
-        const bool swap = first->vf3() > second->vf3() ||
-                          (first->vf3() == second->vf3() && first->weight < second->weight);
+        const bool swap = first->GetHeight() > second->GetHeight() ||
+                          (first->GetHeight() == second->GetHeight() && first->weight < second->weight);
         auto* const node = new HuffmanNode;
         if (node)
         {
             HuffmanNodeBase* const zero = swap ? second : first;
             HuffmanNodeBase* const one = swap ? first : second;
             node->weight = zero->weight + one->weight;
-            node->height = one->vf3() + 1;
+            node->height = one->GetHeight() + 1;
             node->zeroBranch = zero;
             node->oneBranch = one;
             zero->parent = node;
@@ -129,7 +129,7 @@ HuffmanTree::~HuffmanTree()
 }
 
 // 0x82696E60
-HuffmanSymbol* Common_util_82696E60(HuffmanSymbol* out, const HuffmanTree* tree, uint32_t symbol)
+HuffmanSymbol* HuffmanTree_MakeSymbol(HuffmanSymbol* out, const HuffmanTree* tree, uint32_t symbol)
 {
     out->symbol = symbol;
     out->isEscape = tree->escapeLeaf == tree->leaves[symbol];
@@ -156,7 +156,7 @@ void HuffmanTree_WriteCodeBits(HuffmanTree* tree, const HuffmanNodeBase* node, B
 // 0x82697958
 HuffmanNodeBase* HuffmanTree_DecodeSymbol(HuffmanTree* tree, HuffmanNodeBase* node, BitStream* stream)
 {
-    if (node->vf2())
+    if (node->IsLeaf())
         return node;
     for (;;)
     {
@@ -166,7 +166,7 @@ HuffmanNodeBase* HuffmanTree_DecodeSymbol(HuffmanTree* tree, HuffmanNodeBase* no
             return tree->escapeLeaf;
         const auto* const branch = static_cast<HuffmanNode*>(node);
         node = bit ? branch->oneBranch : branch->zeroBranch;
-        if (node->vf2())
+        if (node->IsLeaf())
             return node;
     }
 }

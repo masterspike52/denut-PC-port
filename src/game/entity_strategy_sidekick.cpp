@@ -11,7 +11,7 @@ using actor_state::Random;
 
 namespace
 {
-constexpr int32_t kTargetType = 149; // Entity_AC0::targetObjectType of the one that looks after its target
+constexpr int32_t kTargetType = 149; // ActorStrategy::targetObjectType of the one that looks after its target
 
 struct SidekickStrategy : BanjoActorStrategy // 204 bytes on the Xbox
 {
@@ -54,7 +54,7 @@ static int32_t entityStrategySidekick_Init(Object* object, const ObjCreateParams
     SidekickStrategy* const self = Self(object);
     const auto* const own = static_cast<const SidekickParams*>(params);
     const Entity* const entity = self->entity;
-    self->evadesVehicles = Common_util_821B2CA8(entity->mind, "evadevehicle") != nullptr;
+    self->evadesVehicles = actorMind_FindActionGoals(entity->mind, "evadevehicle") != nullptr;
     self->setupReturn = StrategySetupReturn{};
     self->targetRange = own->targetRange;
     self->greetRange = own->greetRange;
@@ -75,7 +75,7 @@ static bool entityStrategySidekick_TickRandomTimer(SidekickStrategy* self, const
 }
 
 // 0x82491238. Whether it's near enough to the target.
-static bool entityStrategySidekick_Slot5_helper_82491238(const SidekickStrategy* self, const Entity* entity,
+static bool entityStrategySidekick_IsNearTarget(const SidekickStrategy* self, const Entity* entity,
                                                          const TargetBox* target)
 {
     const float reach = Radius(entity->body->entity) + target->shape.radius;
@@ -83,7 +83,7 @@ static bool entityStrategySidekick_Slot5_helper_82491238(const SidekickStrategy*
 }
 
 // 0x824912D8. Gives up without a target in its shape; whether it did.
-static bool entityStrategySidekick_Slot5_helper_824912D8(SidekickStrategy* self, const Entity* entity,
+static bool entityStrategySidekick_GiveUpLostTarget(SidekickStrategy* self, const Entity* entity,
                                                          const TargetBox* target)
 {
     if (target)
@@ -97,7 +97,7 @@ static bool entityStrategySidekick_Slot5_helper_824912D8(SidekickStrategy* self,
 }
 
 // 0x82491370. Turns to greet a player nearby, keeping the target for afterwards; whether it did.
-static bool entityStrategySidekick_Slot5_helper_82491370(SidekickStrategy* self, TargetBox* target, Entity* entity)
+static bool entityStrategySidekick_GreetNearbyPlayer(SidekickStrategy* self, TargetBox* target, Entity* entity)
 {
     constexpr uint32_t kTargetPlayer = 1;
     constexpr uint32_t kSearchFlags = 4;
@@ -105,27 +105,27 @@ static bool entityStrategySidekick_Slot5_helper_82491370(SidekickStrategy* self,
         return false;
     float distance;
     TargetBox* found =
-        entity->targetShape ? entityStrategySidekick_util(entity, entity->targetShape, entity->avoidedShape, self->greetRange, &distance,
+        entity->targetShape ? TargetSearch_FindNearestInShape(entity, entity->targetShape, entity->avoidedShape, self->greetRange, &distance,
                                                      kTargetPlayer, kSearchFlags, 0, -1, 0)
-                       : Common_util_8239E058(&entity->world->targets, entity, self->greetRange, &distance, kTargetPlayer,
+                       : TargetSearch_FindNearest(&entity->world->targets, entity, self->greetRange, &distance, kTargetPlayer,
                                               kSearchFlags, 0, -1, 0);
     if (!found && self->targetObjectType == kTargetType)
         found = target;
     if (!found)
         return false;
     self->interruptedTarget = target;
-    Common_util_8227E238(entity->mind, found, 0);
+    actorMind_SetTarget(entity->mind, found, 0);
     actorStrategy_SetState(self, kActorStrategyObserve);
     return true;
 }
 
 // 0x82490AD0
-static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategySidekick_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                          GameWorld* world)
 {
     SidekickStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
-    if (Common_util_821EFE20(self))
+    banjoactorStrategy_Step(object, mind, body, entity, world);
+    if (actorStrategy_CanChangeStrategy(self))
     {
         CountDown(&self->greetDelay, entity->frameTime);
         if (self->threateningVehicle && self->evadesVehicles && self->currentStrategy != kActorStrategyEvadeVehicle)
@@ -136,15 +136,15 @@ static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, Entit
     }
     // Stays by the target, or goes to it.
     const auto closeIn = [&](const TargetBox* target) {
-        actorStrategy_SetState(self, entityStrategySidekick_Slot5_helper_82491238(self, entity, target)
+        actorStrategy_SetState(self, entityStrategySidekick_IsNearTarget(self, entity, target)
                                          ? kActorStrategyNear
                                          : kActorStrategyApproach);
     };
     // Whether it left the target, or greets someone first.
     const auto turnsAway = [&](TargetBox* target) {
-        return entityStrategySidekick_Slot5_helper_824912D8(self, entity, target) ||
+        return entityStrategySidekick_GiveUpLostTarget(self, entity, target) ||
                (entityStrategySidekick_TickRandomTimer(self, entity) &&
-                entityStrategySidekick_Slot5_helper_82491370(self, target, entity));
+                entityStrategySidekick_GreetNearbyPlayer(self, target, entity));
     };
     switch (self->currentStrategy)
     {
@@ -175,23 +175,23 @@ static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, Entit
         break;
     case kActorStrategyFar:
     {
-        Common_util_821F4728(self, -1.0f);
+        actorStrategy_UpdatePlayerNear(self, -1.0f);
         TargetBox* target = mind->target;
-        if (!target && self->returnsToSetup && Common_util_82242AC8(self, &self->setupReturn))
+        if (!target && self->returnsToSetup && actorStrategy_ReturnToSetupWhenAway(self, &self->setupReturn))
             break;
         if (!entity->isPlayerNear)
             break;
         if (entityStrategySidekick_TickRandomTimer(self, entity))
         {
-            target = mind->target ? mind->target : Common_util_82274130(self);
+            target = mind->target ? mind->target : actorStrategy_FindTarget(self);
             if (target)
             {
-                Common_util_8227E238(mind, target, 0);
+                actorMind_SetTarget(mind, target, 0);
             }
             else
             {
                 DropTarget(mind);
-                if (entityStrategySidekick_Slot5_helper_82491370(self, nullptr, entity))
+                if (entityStrategySidekick_GreetNearbyPlayer(self, nullptr, entity))
                     break;
             }
         }
@@ -202,7 +202,7 @@ static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, Entit
         break;
     }
     case kActorStrategyKnockedDown:
-        if (Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     case kActorStrategyNear:
@@ -210,7 +210,7 @@ static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, Entit
         TargetBox* const target = mind->target;
         if (turnsAway(target))
             break;
-        if (!entityStrategySidekick_Slot5_helper_82491238(self, entity, target))
+        if (!entityStrategySidekick_IsNearTarget(self, entity, target))
             actorStrategy_SetState(self, kActorStrategyApproach);
         else if (!HasGoals(mind))
             PlayAction(mind, "sidekick_withtarget");
@@ -224,11 +224,11 @@ static void entityStrategySidekick_Slot5(Object* object, Entity_AC4* mind, Entit
             actorStrategy_SetState(self, kActorStrategyFar);
             break;
         }
-        Common_util_8227E238(mind, self->interruptedTarget, 0);
+        actorMind_SetTarget(mind, self->interruptedTarget, 0);
         closeIn(self->interruptedTarget);
         break;
     case kActorStrategyReturnToSetupPosition:
-        UsesStr_returntosetupposition(self, &self->setupReturn);
+        actorStrategy_StepReturnToSetupPosition(self, &self->setupReturn);
         break;
     default:
         break;
@@ -255,14 +255,14 @@ static void entityStrategySidekick_HandleMessage(Object* object, void* message)
         self->setupReturn.timeLeft = kReturnTime;
         break;
     case kObjMsgSceneActorHit:
-        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && Common_util_821EFE20(self))
+        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && actorStrategy_CanChangeStrategy(self))
             actorStrategy_SetState(self, kActorStrategyKnockedDown);
         break;
     case kObjMsgSceneBegin:
         // A small one is slowed down with its size.
         if (entity->modelScale < 1.0f)
         {
-            EntityAC8* const body = entity->body;
+            ActorBody* const body = entity->body;
             const float more = self->targetObjectType == kTargetType ? 0.25f : 0.15f;
             body->runSpeed = std::min((more + 1.0f) * entity->modelScale, 1.0f) * body->baseRunSpeed;
         }
@@ -277,7 +277,7 @@ static void entityStrategySidekick_HandleMessage(Object* object, void* message)
 }
 
 // 0x82490FD8
-static void entityStrategySidekick_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategySidekick_OnEnter(Object* object, int32_t state, int32_t old)
 {
     SidekickStrategy* const self = Self(object);
     switch (state)
@@ -301,13 +301,13 @@ static void entityStrategySidekick_Slot7(Object* object, int32_t state, int32_t 
             --self->setupReturn.blockedCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x824910E0
-static void entityStrategySidekick_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategySidekick_OnLeave(Object* object, int32_t old, int32_t)
 {
     SidekickStrategy* const self = Self(object);
     switch (old)
@@ -333,10 +333,10 @@ const ObjectClass* EntityStrategySidekick_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategySidekick_GetSize, entityStrategySidekick_Init, ObjectClass_DoNothing,
          entityStrategySidekick_HandleMessage, nullptr},
-        entityStrategySidekick_Slot5,
+        entityStrategySidekick_Step,
         ObjectClass_DoNothing,
-        entityStrategySidekick_Slot7,
-        entityStrategySidekick_Slot8,
+        entityStrategySidekick_OnEnter,
+        entityStrategySidekick_OnLeave,
     };
     return &objectClass;
 }

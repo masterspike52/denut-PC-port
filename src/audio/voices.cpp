@@ -20,7 +20,7 @@ EffectAllocator::~EffectAllocator()
         ::operator delete(block, kEffectAlignment);
 }
 
-void* EffectAllocator::vf5(uint32_t size)
+void* EffectAllocator::Allocate(uint32_t size)
 {
     void* const block = ::operator new(size, kEffectAlignment, std::nothrow);
     if (!block)
@@ -415,52 +415,52 @@ void IXAudioSubmixVoice::ProcessFrame()
 }
 
 // 0x82234910
-int32_t AudioDSP_LockedVf5(IXAudioSubmixVoice* voice, uint32_t effect, uint8_t* enabled)
+int32_t AudioDSP_GetEffectState(IXAudioSubmixVoice* voice, uint32_t effect, uint8_t* enabled)
 {
     return voice->GetEffectState(effect, enabled);
 }
 
 // 0x821C2C80
-int32_t AudioDSP_SetLocked(IXAudioSubmixVoice* voice, uint32_t effect, bool enable)
+int32_t AudioDSP_SetEffectState(IXAudioSubmixVoice* voice, uint32_t effect, bool enable)
 {
     return voice->SetEffectState(effect, enable);
 }
 
 // 0x821F3CD0
-int32_t AudioDSP_LockedVf7(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
+int32_t AudioDSP_GetEffectParam(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
                            XAudioEffectParam* value)
 {
     return voice->GetEffectParam(effect, param, type, value);
 }
 
 // 0x821F3D40
-int32_t AudioDSP_LockedVf8(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
+int32_t AudioDSP_SetEffectParam(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
                            const XAudioEffectParam* value)
 {
     return voice->SetEffectParam(effect, param, type, value);
 }
 
 // 0x821DFD90
-int32_t Common_util_821DFD90(IXAudioSubmixVoice* voice)
+int32_t XAudioVoice_Release(IXAudioSubmixVoice* voice)
 {
     return static_cast<int32_t>(voice->Release());
 }
 
 // 0x82224038
-int32_t R1_Audio_util_82224038(IXAudioSubmixVoice* voice, const XAudioVoiceOutputVolume* volume)
+int32_t XAudioVoice_SetOutputVolume(IXAudioSubmixVoice* voice, const XAudioVoiceOutputVolume* volume)
 {
     return voice->SetVoiceOutputVolume(volume);
 }
 
 // 0x821D5590
-int32_t R1_Audio_util_821D5590(IXAudioSubmixVoice* voice, uint8_t* state)
+int32_t XAudioVoice_GetState(IXAudioSubmixVoice* voice, uint8_t* state)
 {
     *state = voice->GetVoiceState();
     return audio::kOk;
 }
 
 // 0x8264E7B0. The context of an effect's Process is the frame's buffer.
-int32_t Common_util_8264E7B0(void* context, XAudioEffectBuffer* buffer)
+int32_t XAudioEffect_GetFrameBuffer(void* context, XAudioEffectBuffer* buffer)
 {
     *buffer = *static_cast<const XAudioEffectBuffer*>(context);
     return audio::kOk;

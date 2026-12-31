@@ -15,7 +15,7 @@ namespace
 constexpr float kPi = 3.1415927f;       // flt_82109804
 constexpr uint8_t kGridTypeTarget = 4; // the grid's type for TargetBox boxes
 
-// What Common_util_8239E058's callbacks share, 0x44 bytes on the Xbox.
+// What TargetSearch_FindNearest's callbacks share, 0x44 bytes on the Xbox.
 struct TargetQuery
 {
     Entity* entity;                  // 0x00
@@ -31,7 +31,7 @@ struct TargetQuery
     float nearestDistanceSq;         // 0x40, its distance squared
 };
 
-// What entityStrategySidekick_util hands its callback.
+// What TargetSearch_FindNearestInShape hands its callback.
 struct ShapeTargetQuery
 {
     Entity* entity;                  // 0x00
@@ -61,12 +61,12 @@ void TakeIfNearer(TargetQuery* query, TargetBox* box, float distanceSq)
 {
     if (query->nearest && !(distanceSq <= query->nearestDistanceSq))
         return;
-    if (!entityAvatarProjectileTorpedile_util_8239E478(query->entity, box, query->kinds, query->flags, query->team, 0,
+    if (!TargetSearch_IsCandidate(query->entity, box, query->kinds, query->flags, query->team, 0,
                                                        query->maxPursuers, query->targetType))
         return;
     if (query->excludedShape && LevelShape_ContainsPoint(&box->shape.base, query->excludedShape))
         return;
-    if (!entityAvatarProjectileTorpedile_util_8239E6F0(query->entity, box, query->flags))
+    if (!TargetSearch_PassesReachTests(query->entity, box, query->flags))
         return;
     query->nearestDistanceSq = distanceSq;
     query->nearest = box;
@@ -74,26 +74,26 @@ void TakeIfNearer(TargetQuery* query, TargetBox* box, float distanceSq)
 } // namespace
 
 // 0x8239E538
-int32_t entityAvatarProjectileTorpedile_util_helper(const Entity* entity, const TargetBox* box, uint32_t flags,
+int32_t TargetSearch_PassesFlagTests(const Entity* entity, const TargetBox* box, uint32_t flags,
                                                     int32_t team, int32_t unk2)
 {
     const Entity* const target = box->entity;
-    const bool isKind0 = box->kind == 0;
+    const bool isActor = box->kind == 0;
     if (box->removedCount > 0)
         return 0;
     if ((flags & 4) && !(box->flags & 1))
         return 0;
     if (!(flags & 8) && box->untargetableCount)
         return 0;
-    if ((flags & 0x10) && isKind0 && (target->entityKind == 2 || Common_util_82206CB0(target)))
+    if ((flags & 0x10) && isActor && (target->entityKind == 2 || Entity_IsLocalHumanPlayer(target)))
         return 0;
     if ((flags & 0x200) && (box->flags & 4))
         return 0;
-    if ((flags & 0x400) && isKind0 && target->droneShape)
+    if ((flags & 0x400) && isActor && target->droneShape)
         return 0;
-    if ((flags & 0x800) && isKind0 && (target->body->flags->flags32 & 4))
+    if ((flags & 0x800) && isActor && (target->body->flags->flags32 & 4))
         return 0;
-    if ((flags & 0x1000) && isKind0)
+    if ((flags & 0x1000) && isActor)
     {
         const TargetBox* const other = target->mind ? target->mind->target : nullptr;
         if (!other || other->entity != entity)
@@ -103,7 +103,7 @@ int32_t entityAvatarProjectileTorpedile_util_helper(const Entity* entity, const 
         return 0;
     if ((flags & 0x4000) && box->unk10 >= unk2)
         return 0;
-    if ((flags & 0x10000) && isKind0 && !(target->body->flags->flags56 & 4))
+    if ((flags & 0x10000) && isActor && !(target->body->flags->flags56 & 4))
         return 0;
     if ((box->flags & 0x20) && !(flags & 0x40000))
         return 0;
@@ -113,7 +113,7 @@ int32_t entityAvatarProjectileTorpedile_util_helper(const Entity* entity, const 
 }
 
 // 0x8239E478. Neither the entity itself nor what is attached to it is ever let through.
-int32_t entityAvatarProjectileTorpedile_util_8239E478(Entity* entity, TargetBox* box, uint32_t kinds,
+int32_t TargetSearch_IsCandidate(Entity* entity, TargetBox* box, uint32_t kinds,
                                                       uint32_t flags, int32_t team, int32_t unk2, int32_t limit,
                                                       int32_t type)
 {
@@ -129,11 +129,11 @@ int32_t entityAvatarProjectileTorpedile_util_8239E478(Entity* entity, TargetBox*
         return 0;
     if (!((1u << box->kind) & kinds))
         return 0;
-    return entityAvatarProjectileTorpedile_util_helper(entity, box, flags, team, unk2) != 0;
+    return TargetSearch_PassesFlagTests(entity, box, flags, team, unk2) != 0;
 }
 
 // 0x8239E6F0
-int32_t entityAvatarProjectileTorpedile_util_8239E6F0(Entity* entity, const TargetBox* box, uint32_t flags)
+int32_t TargetSearch_PassesReachTests(Entity* entity, const TargetBox* box, uint32_t flags)
 {
     if (flags & 0x20)
     {
@@ -142,7 +142,7 @@ int32_t entityAvatarProjectileTorpedile_util_8239E6F0(Entity* entity, const Targ
                          position.w - entity->position.w};
         float yaw = 0.0f;
         Vector3_ToYaw(&yaw, toBox);
-        const Vec4 point = Common_util_82208AE8(position, yaw + kPi, box->shape.radius);
+        const Vec4 point = Vector3_MoveAlongYaw(position, yaw + kPi, box->shape.radius);
         const int32_t how = ((flags & 0x100) ? 4 : 0) | ((flags & 0x40) ? 2 : 0);
         if (g_isReachableHook && !g_isReachableHook(entity, &point, how, nullptr))
             return 0;
@@ -157,8 +157,8 @@ int32_t entityAvatarProjectileTorpedile_util_8239E6F0(Entity* entity, const Targ
     return 1;
 }
 
-// 0x8239E970, Common_util_8239E058's grid callback
-static int32_t Common_util_8239E970(void* entry, void* context)
+// 0x8239E970, TargetSearch_FindNearest's grid callback
+static int32_t TargetSearch_ConsiderGridEntry(void* entry, void* context)
 {
     auto* const query = static_cast<TargetQuery*>(context);
     auto* const box = static_cast<TargetBox*>(static_cast<ObjectGridEntry*>(entry)->owner);
@@ -169,7 +169,7 @@ static int32_t Common_util_8239E970(void* entry, void* context)
 }
 
 // 0x8239ECC8
-void Common_util_helper_8239ECC8(const InlineArray* boxes, void* context)
+void TargetSearch_ConsiderAll(const InlineArray* boxes, void* context)
 {
     auto* const query = static_cast<TargetQuery*>(context);
     auto* const end = InlineArray_End<WorldTargetEntry>(*boxes);
@@ -178,7 +178,7 @@ void Common_util_helper_8239ECC8(const InlineArray* boxes, void* context)
 }
 
 // 0x8239E058
-TargetBox* Common_util_8239E058(InlineArray* boxes, Entity* entity, float radius, float* distance,
+TargetBox* TargetSearch_FindNearest(InlineArray* boxes, Entity* entity, float radius, float* distance,
                                      uint32_t kinds, uint32_t flags, int32_t team, int32_t limit, int32_t type)
 {
     TargetQuery query{};
@@ -193,13 +193,13 @@ TargetBox* Common_util_8239E058(InlineArray* boxes, Entity* entity, float radius
     query.nearestDistanceSq = FLT_MAX;
     if (radius == 0.0f)
     {
-        Common_util_helper_8239ECC8(boxes, &query);
+        TargetSearch_ConsiderAll(boxes, &query);
     }
     else
     {
         ObjectGrid* const grid = &entity->world->objectGrid;
-        const int32_t slot = Common_util_82230050(grid);
-        Common_util_8222BB58(grid, &query.position, radius, kGridTypeTarget, Common_util_8239E970, slot, &query);
+        const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+        ObjectGrid_QueryCube(grid, &query.position, radius, kGridTypeTarget, TargetSearch_ConsiderGridEntry, slot, &query);
         grid->slotsInUse[slot] = 0;
     }
     if (query.nearest)
@@ -208,7 +208,7 @@ TargetBox* Common_util_8239E058(InlineArray* boxes, Entity* entity, float radius
 }
 
 // 0x8239E140
-TargetBox* entityStrategyTapOn_Slot5_helper_8239E140(Entity* entity, const Vec4* point, float* distance,
+TargetBox* TargetSearch_FindTapOnTargetNear(Entity* entity, const Vec4* point, float* distance,
                                                           int32_t team)
 {
     constexpr float kRadius = 10000000.0f;
@@ -222,20 +222,20 @@ TargetBox* entityStrategyTapOn_Slot5_helper_8239E140(Entity* entity, const Vec4*
     query.maxPursuers = -1;
     query.nearestDistanceSq = FLT_MAX;
     ObjectGrid* const grid = &entity->world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &query.position, kRadius, kGridTypeTarget, Common_util_8239E970, slot, &query);
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &query.position, kRadius, kGridTypeTarget, TargetSearch_ConsiderGridEntry, slot, &query);
     grid->slotsInUse[slot] = 0;
     if (query.nearest)
         *distance = std::sqrt(query.nearestDistanceSq);
     return query.nearest;
 }
 
-// 0x8239EB88, entityStrategySidekick_util's grid callback
-static int32_t entityStrategySidekick_util_callback(void* entry, void* context)
+// 0x8239EB88, TargetSearch_FindNearestInShape's grid callback
+static int32_t TargetSearch_ConsiderInShape(void* entry, void* context)
 {
     auto* const query = static_cast<ShapeTargetQuery*>(context);
     auto* const box = static_cast<TargetBox*>(static_cast<ObjectGridEntry*>(entry)->owner);
-    if (!entityAvatarProjectileTorpedile_util_8239E478(query->entity, box, query->kinds, query->flags, query->team, 0,
+    if (!TargetSearch_IsCandidate(query->entity, box, query->kinds, query->flags, query->team, 0,
                                                        query->maxPursuers, query->targetType))
         return 1;
     Vec4 middle = box->shape.base;
@@ -244,7 +244,7 @@ static int32_t entityStrategySidekick_util_callback(void* entry, void* context)
         return 1;
     if (query->excludedShape && LevelShape_ContainsPoint(&middle, query->excludedShape))
         return 1;
-    if (!entityAvatarProjectileTorpedile_util_8239E6F0(query->entity, box, query->flags))
+    if (!TargetSearch_PassesReachTests(query->entity, box, query->flags))
         return 1;
     const float distanceSq = DistanceSq(middle, query->position);
     if (distanceSq <= query->radiusSq && (!query->nearest || distanceSq < query->nearestDistanceSq))
@@ -256,7 +256,7 @@ static int32_t entityStrategySidekick_util_callback(void* entry, void* context)
 }
 
 // 0x8239E2F0
-TargetBox* entityStrategySidekick_util(Entity* entity, const LevelShape* shape, const LevelShape* excluded,
+TargetBox* TargetSearch_FindNearestInShape(Entity* entity, const LevelShape* shape, const LevelShape* excluded,
                                             float radius, float* distance, uint32_t kinds, uint32_t flags, int32_t team,
                                             int32_t limit, int32_t type)
 {
@@ -272,7 +272,7 @@ TargetBox* entityStrategySidekick_util(Entity* entity, const LevelShape* shape, 
     query.maxPursuers = limit;
     query.radiusSq = radius * radius;
     query.nearestDistanceSq = FLT_MAX;
-    ObjectGrid_QueryLevelShape(entity->world, shape, kGridTypeTarget, entityStrategySidekick_util_callback, &query);
+    ObjectGrid_QueryLevelShape(entity->world, shape, kGridTypeTarget, TargetSearch_ConsiderInShape, &query);
     if (query.nearest)
         *distance = std::sqrt(query.nearestDistanceSq);
     return query.nearest;
@@ -280,7 +280,7 @@ TargetBox* entityStrategySidekick_util(Entity* entity, const LevelShape* shape, 
 
 namespace
 {
-// What entityAvatarProjectileTorpedile_util hands its callback.
+// What TargetSearch_FindNearestToDirection hands its callback.
 struct AimTargetQuery
 {
     Entity* entity;                  // 0x00
@@ -299,7 +299,7 @@ struct AimTargetQuery
 } // namespace
 
 // 0x8239EA48
-static int32_t entityAvatarProjectileTorpedile_util_callback(void* entry, void* context)
+static int32_t TargetSearch_ConsiderByAngle(void* entry, void* context)
 {
     auto* const query = static_cast<AimTargetQuery*>(context);
     auto* const box = static_cast<TargetBox*>(static_cast<ObjectGridEntry*>(entry)->owner);
@@ -310,12 +310,12 @@ static int32_t entityAvatarProjectileTorpedile_util_callback(void* entry, void* 
     const float dot = way.x * query->direction.x + way.y * query->direction.y + way.z * query->direction.z;
     if (!(dot >= query->minCosine) || (query->best && !(dot >= query->bestCosine)))
         return 1;
-    if (!entityAvatarProjectileTorpedile_util_8239E478(query->entity, box, query->kinds, query->flags, query->team, 0,
+    if (!TargetSearch_IsCandidate(query->entity, box, query->kinds, query->flags, query->team, 0,
                                                        query->maxPursuers, query->targetType))
         return 1;
     if (query->excludedShape && LevelShape_ContainsPoint(&box->shape.base, query->excludedShape))
         return 1;
-    if (!entityAvatarProjectileTorpedile_util_8239E6F0(query->entity, box, query->flags))
+    if (!TargetSearch_PassesReachTests(query->entity, box, query->flags))
         return 1;
     query->bestCosine = dot;
     query->best = box;
@@ -323,7 +323,7 @@ static int32_t entityAvatarProjectileTorpedile_util_callback(void* entry, void* 
 }
 
 // 0x8239E208
-TargetBox* entityAvatarProjectileTorpedile_util(Entity* entity, const Vec4* position, const Vec4* direction,
+TargetBox* TargetSearch_FindNearestToDirection(Entity* entity, const Vec4* position, const Vec4* direction,
                                                      float radius, float angle, float* found, uint32_t kinds,
                                                      uint32_t flags, int32_t team)
 {
@@ -334,11 +334,11 @@ TargetBox* entityAvatarProjectileTorpedile_util(Entity* entity, const Vec4* posi
     query.team = team;
     query.position = *position;
     query.direction = *direction;
-    query.minCosine = Math_Cos_8221C298(angle);
+    query.minCosine = Math_PolynomialCos(angle);
     query.maxPursuers = -1;
     ObjectGrid* const grid = &entity->world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &query.position, radius, kGridTypeTarget, entityAvatarProjectileTorpedile_util_callback,
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &query.position, radius, kGridTypeTarget, TargetSearch_ConsiderByAngle,
                          slot, &query);
     grid->slotsInUse[slot] = 0;
     if (query.best)

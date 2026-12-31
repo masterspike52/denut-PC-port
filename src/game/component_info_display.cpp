@@ -35,7 +35,7 @@ namespace
 constexpr int32_t kEOutOfMemory = static_cast<int32_t>(0x8007000Eu);
 constexpr int32_t kComponentInfoScene = 18;
 constexpr uint32_t kMessageNotify = 14;
-constexpr int32_t kNotify4 = 4;
+constexpr int32_t kNotifyFocusMoved = 4;
 constexpr int32_t kTextSize = 2048;
 constexpr size_t kKeySize = 64;
 constexpr uint32_t kAllGroups = 0xFFFF;
@@ -138,7 +138,7 @@ void NotifyScene(XuiClassList* list)
     XuiElementGetParent(list->object, &parent);
     ComponentInfoDisplay* const scene = ComponentInfoDisplay_c_FromHandle(parent);
     ++scene->muteCount;
-    ComponentInfoDisplay_util_825B1118(scene, list->object);
+    ComponentInfoDisplay_c_OnItemFocused(scene, list->object);
     --scene->muteCount;
 }
 
@@ -146,7 +146,7 @@ void DeleteAllItems(XuiClassList* list)
 {
     const auto count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 void ClearDialogHint(Profile* player)
@@ -154,7 +154,7 @@ void ClearDialogHint(Profile* player)
     WorldLevel* const level = g_uiWorld->level;
     level->previousHint.dialogId = 0;
     level->hint.dialogId = 0;
-    Common_util_823F0CC0(level->dialogQueue, player);
+    Dialog_EndHeldForPlayer(level->dialogQueue, player);
 }
 } // namespace
 
@@ -182,14 +182,14 @@ ComponentInfoDisplay::ComponentInfoDisplay() : UIScene(kComponentInfoScene)
 {
 }
 
-// 0x825B05E8. A list's notify 4 goes to ComponentInfoDisplay_util_825B1118.
+// 0x825B05E8. A list's notify 4 goes to ComponentInfoDisplay_c_OnItemFocused.
 int32_t ComponentInfoDisplay::ProcessMessage(XuiMessage* message)
 {
     if (message->id == kMessageNotify)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
-        if (notify->kind == kNotify4)
-            return ComponentInfoDisplay_util_825B1118(this, notify->source);
+        if (notify->kind == kNotifyFocusMoved)
+            return ComponentInfoDisplay_c_OnItemFocused(this, notify->source);
     }
     return UIScene::ProcessMessage(message);
 }
@@ -309,8 +309,8 @@ int32_t ComponentInfoDisplay::OnInit(const void* data)
     XuiElementGetChildById(object, u"notesHeader", &notesHeader);
 
     char16_t text[kTextSize] = {};
-    GameText_GetIngame(Key(Common_util_82A257D0(currentSettingTitleText)).c_str(), text, kTextSize, 1);
-    Common_util_82A25780(currentSettingTitleText, text);
+    GameText_GetIngame(Key(XuiTextElement_GetText(currentSettingTitleText)).c_str(), text, kTextSize, 1);
+    XuiTextElement_SetText(currentSettingTitleText, text);
 
     modelAngles[0] = kPreviewTilt;
     modelAngles[1] = 0.0f;
@@ -332,7 +332,7 @@ int32_t ComponentInfoDisplay::OnInit(const void* data)
     AssetId id = 0;
     NamedAssets_Find("paint_colours", &id);
     paintColours = Asset_Get(&id, 0);
-    modelView = Common_util_823B5160(XuiClass_DynamicTexture_c_FromHandle(blockPreview), nullptr, nullptr, 0.0f, nullptr,
+    modelView = DialogSceneView_Create(XuiClass_DynamicTexture_c_FromHandle(blockPreview), nullptr, nullptr, 0.0f, nullptr,
                                   nullptr);
     this->components = params->components;
 
@@ -358,14 +358,14 @@ int32_t ComponentInfoDisplay::OnInit(const void* data)
         buttonMenus = kPickMenus;
         IngameView_ShowButtonMenu(player, kPickMenus);
         FullButtonMenu_ClearAllTexts(player);
-        Common_util_82552510(player, "select");
+        FullButtonMenu_SetALabel(player, "select");
     }
-    Common_util_82552580(player, listsSettings || canPick || canToggleClass ? "back" : "closeinfo");
+    FullButtonMenu_SetBLabel(player, listsSettings || canPick || canToggleClass ? "back" : "closeinfo");
     return 1;
 }
 
 // 0x825B0E38. Spins the model, two radians a second, and runs the frame callback while the scene shows.
-void ComponentInfoDisplay::vf6(float frameTime)
+void ComponentInfoDisplay::Update(float frameTime)
 {
     DialogSceneView* const view = modelView;
     modelAngles[1] += frameTime * 2.0f;
@@ -377,24 +377,24 @@ void ComponentInfoDisplay::vf6(float frameTime)
     XuiElementSetShow(notesHeader, canPick);
 }
 
-// 0x825B0DA0. Lowers the world's groups while it shows.
+// 0x825B0DA0. Holds the world's groups while it shows.
 void ComponentInfoDisplay::OnTransitionIn()
 {
     if (g_uiWorld)
-        Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 0);
+        EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 0);
     if (usesSceneStacks)
         UIScene_RegisterFocus(this);
 }
 
 // 0x825B0E08
-void ComponentInfoDisplay::vf9()
+void ComponentInfoDisplay::OnTransitionedOut()
 {
     if (g_uiWorld)
-        Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 1);
+        EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 1);
 }
 
 // 0x825B0EE8. Back closes it, the toggle swaps the lists, and a component or setting picked goes to the callback.
-int32_t ComponentInfoDisplay::vf13(void* source, int32_t, uint8_t user)
+int32_t ComponentInfoDisplay::OnPressing(void* source, int32_t, uint8_t user)
 {
     Profile* const player = user == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(user);
     if (source == backButton)
@@ -418,7 +418,7 @@ int32_t ComponentInfoDisplay::vf13(void* source, int32_t, uint8_t user)
     {
         if (canPick)
         {
-            const int32_t index = XuiSend_XM_2007(componentsList);
+            const int32_t index = XuiList_GetCurrentItem(componentsList);
             ComponentInfoEntry* picked = nullptr;
             if (index != -1)
             {
@@ -433,13 +433,13 @@ int32_t ComponentInfoDisplay::vf13(void* source, int32_t, uint8_t user)
     else if (source == advancedSettingsList)
     {
         ComponentInfoDisplay_ListSettings* const settings = ComponentInfoDisplay_ListSettings_c_FromHandle(advancedSettingsList);
-        const int32_t index = XuiSend_XM_2007(advancedSettingsList);
+        const int32_t index = XuiList_GetCurrentItem(advancedSettingsList);
         if (index != -1)
         {
             char16_t text[kTextSize] = {};
             const ComponentInfoSetting& setting = settings->settings[index];
             GameText_GetIngame(setting.textKey, text, kTextSize, 1);
-            Common_util_82A25780(currentSettingText, text);
+            XuiTextElement_SetText(currentSettingText, text);
             Audio_PlayCueFromTable(g_frontendSounds, kSelectCue);
             if (callback)
                 callback(callbackData, setting.setting, nullptr, 0);
@@ -450,12 +450,12 @@ int32_t ComponentInfoDisplay::vf13(void* source, int32_t, uint8_t user)
 }
 
 // 0x825B1118. A setting focused colours the model through the colour callback; a component focused is shown.
-int32_t ComponentInfoDisplay_util_825B1118(ComponentInfoDisplay* scene, void* source)
+int32_t ComponentInfoDisplay_c_OnItemFocused(ComponentInfoDisplay* scene, void* source)
 {
     if (source == scene->advancedSettingsList)
     {
         ComponentInfoDisplay_ListSettings* const settings = ComponentInfoDisplay_ListSettings_c_FromHandle(scene->advancedSettingsList);
-        const int32_t index = XuiSend_XM_2007(scene->advancedSettingsList);
+        const int32_t index = XuiList_GetCurrentItem(scene->advancedSettingsList);
         if (index != -1)
         {
             scene->currentSetting = settings->settings[index].setting;
@@ -471,7 +471,7 @@ int32_t ComponentInfoDisplay_util_825B1118(ComponentInfoDisplay* scene, void* so
     }
     else if (source == scene->componentsList)
     {
-        const int32_t index = XuiSend_XM_2007(scene->componentsList);
+        const int32_t index = XuiList_GetCurrentItem(scene->componentsList);
         if (index != -1)
         {
             scene->selectedComponent = index;
@@ -492,22 +492,22 @@ int32_t ComponentInfoDisplay_RemoveComponentAndRefresh(ComponentInfoDisplay* sce
     if (component)
         Array_RemoveElement(scene->components, component);
     ComponentInfoDisplay_ListComponents_c_SetItems(list, scene->components);
-    const int32_t count = list->vf12();
+    const int32_t count = list->GetItemCount();
     int32_t index = selected < 0 ? 0 : selected;
     if (index >= count)
         index = count;
     scene->selectedComponent = index;
-    if (XuiList_util_82A30148(scene->componentsList, index))
-        Common_util_82570CA0(scene->componentsList, scene->selectedComponent);
+    if (XuiList_IsItemInView(scene->componentsList, index))
+        XuiList_SetCurrentItem(scene->componentsList, scene->selectedComponent);
     else
-        Common_util_82570DF8(scene->componentsList, scene->selectedComponent);
-    if (list->vf12())
+        XuiList_SetCurrentItemInView(scene->componentsList, scene->selectedComponent);
+    if (list->GetItemCount())
         return 1;
-    if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(scene->blockPreview))
+    if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(scene->blockPreview))
     {
         texture->draw = nullptr;
         texture->drawData = nullptr;
-        Common_util_823B1100(texture);
+        XuiClassDynamicTexture_Clear(texture);
     }
     return 0;
 }
@@ -519,9 +519,9 @@ void ComponentInfoDisplay_SetupFaceButtons(ComponentInfoDisplay* scene, Profile*
     {
         scene->buttonMenus = kBuyMenus;
         IngameView_ShowButtonMenu(player, kBuyMenus);
-        Common_util_82552510(player, "buy");
-        Common_util_82552580(player, "back");
-        Common_util_825525F0(player, "toggledisplay");
+        FullButtonMenu_SetALabel(player, "buy");
+        FullButtonMenu_SetBLabel(player, "back");
+        FullButtonMenu_SetXLabel(player, "toggledisplay");
     }
     else
     {
@@ -529,11 +529,11 @@ void ComponentInfoDisplay_SetupFaceButtons(ComponentInfoDisplay* scene, Profile*
             return;
         scene->buttonMenus = kToggleMenus;
         IngameView_ShowButtonMenu(player, kToggleMenus);
-        Common_util_82552510(player, "");
-        Common_util_82552580(player, "back");
-        Common_util_825525F0(player, "toggledisplay");
+        FullButtonMenu_SetALabel(player, "");
+        FullButtonMenu_SetBLabel(player, "back");
+        FullButtonMenu_SetXLabel(player, "toggledisplay");
     }
-    Class8215D560_util(player, "");
+    FullButtonMenu_SetYLabel(player, "");
 }
 
 // 0x825B1428. Swaps the components list for the block's class and back; without the class it stays off.
@@ -546,7 +546,7 @@ void ComponentInfoDisplay_c_ToggleDisplay(ComponentInfoDisplay* scene)
         ComponentInfoDisplay_ListComponents_c_SetItems(ComponentInfoDisplay_ListComponents_c_FromHandle(scene->componentsList2),
                                                        scene->classComponents);
     else
-        j_XuiElementSetUserFocus(scene->componentsList, scene->userIndex);
+        XuiElement_FocusForUser(scene->componentsList, scene->userIndex);
     XuiElementSetShow(scene->componentsOwnedText, scene->showsBlockClass);
     XuiElementSetShow(scene->componentsList2, scene->showsBlockClass);
     XuiElementSetShow(scene->categoryList, scene->showsBlockClass == 0);
@@ -565,12 +565,12 @@ int32_t ComponentInfoDisplay_c_ShowSelectedComponent(ComponentInfoDisplay* scene
         if (scene->classComponents)
             Mem_Free(scene->classComponents);
         scene->classComponents = Array_Create(sizeof(ComponentInfoEntry), 1); // 100 bytes on the Xbox
-        UsesStr_componentinfo_contentstitle_helper(&entry->block, &scene->classComponents, player);
+        GarageBlocks_ListSameKind(&entry->block, &scene->classComponents, player);
         ComponentInfoDisplay_ListComponents_c_SetItems(ComponentInfoDisplay_ListComponents_c_FromHandle(scene->componentsList2),
                                                        scene->classComponents);
     }
     if (entry->hint.dialogId)
-        SharedVf6_util_825138C0(g_uiWorld->level, player, &entry->hint);
+        WorldLevel_SetHint(g_uiWorld->level, player, &entry->hint);
     else
         ClearDialogHint(player);
     if (!scene->canToggleClass)
@@ -589,17 +589,17 @@ int32_t ComponentInfoDisplay_c_ShowSelectedComponent(ComponentInfoDisplay* scene
     }
     Vec4 centre{};
     float radius = 0.0f;
-    scene->model = ComponentSelection_util(reinterpret_cast<const ObjCreateParams*>(scene->blockAsset), 1, &centre,
+    scene->model = vehicleBlock_CreateDisplayModel(reinterpret_cast<const ObjCreateParams*>(scene->blockAsset), 1, &centre,
                                             &radius, 1);
     const GarageBlockAsset* const block = scene->blockAsset;
     if (scene->model)
     {
-        WorldHook4_util_823B5200(scene->modelView, scene->model, scene->modelAngles, nullptr, &centre, radius);
+        DialogSceneView_SetModel(scene->modelView, scene->model, scene->modelAngles, nullptr, &centre, radius);
         uint32_t colour = kDefaultColour;
         if (block->paintColourName[0])
         {
             if (const auto* const paint = static_cast<const uint8_t*>(
-                    AssetTable_FindEntry40ByName(scene->paintColours, block->paintColourName)))
+                    PaintColours_FindByName(scene->paintColours, block->paintColourName)))
                 std::memcpy(&colour, paint + 0x24, sizeof(colour));
         }
         scene->modelView->hasTint = 1;
@@ -607,18 +607,18 @@ int32_t ComponentInfoDisplay_c_ShowSelectedComponent(ComponentInfoDisplay* scene
     }
 
     LocTextReader_Get(&g_blockText, block->textKey, text, kTextSize, 1);
-    Common_util_82A25780(scene->blockNameText, text);
+    XuiTextElement_SetText(scene->blockNameText, text);
     GameText_GetIngame("componentinfo_contentstitle", text, kTextSize, 1);
-    Common_util_82A25780(scene->contentsTitle, text);
+    XuiTextElement_SetText(scene->contentsTitle, text);
     GameText_GetIngame("componentinfo_partsowned", text, kTextSize, 1);
-    Common_util_82A25780(scene->componentsOwnedText, text);
+    XuiTextElement_SetText(scene->componentsOwnedText, text);
     ComponentInfoDisplay_ListCategories_c_FillFromComponent(ListCategoriesFromHandle(scene->categoryList), block);
 
     if (scene->listsSettings)
     {
         ComponentInfoDisplay_ListSettings* const settings = ComponentInfoDisplay_ListSettings_c_FromHandle(scene->advancedSettingsList);
         const int32_t many = ComponentInfoDisplay_ListSettings_c_SetItems(settings, entry->settings, entry->settingCount);
-        j_XuiElementSetUserFocus(scene->advancedSettingsList, scene->userIndex);
+        XuiElement_FocusForUser(scene->advancedSettingsList, scene->userIndex);
         if (many)
             result |= 1;
         int32_t found = -1;
@@ -633,9 +633,9 @@ int32_t ComponentInfoDisplay_c_ShowSelectedComponent(ComponentInfoDisplay* scene
         }
         if (found != -1)
         {
-            Common_util_82A25780(scene->currentSettingText, text);
-            Common_util_82570CA0(scene->advancedSettingsList, found);
-            XuiList_util(scene->advancedSettingsList, found);
+            XuiTextElement_SetText(scene->currentSettingText, text);
+            XuiList_SetCurrentItem(scene->advancedSettingsList, found);
+            XuiList_SetTopItem(scene->advancedSettingsList, found);
         }
         scene->currentSetting = entry->setting;
     }
@@ -654,7 +654,7 @@ int32_t ComponentInfoDisplay_c_ShowSelectedComponent(ComponentInfoDisplay* scene
     {
         WString_Printf(text, kTextSize, u"%d", entry->count);
         XuiElementSetShow(scene->numComponentsText, 1);
-        Common_util_82A25780(scene->numComponentsText, text);
+        XuiTextElement_SetText(scene->numComponentsText, text);
     }
     return result;
 }
@@ -667,14 +667,14 @@ ComponentInfoDisplay_ListCategories::~ComponentInfoDisplay_ListCategories()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ComponentInfoDisplay_ListCategories::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825B19B0. The property's name, then its level.
-int32_t ComponentInfoDisplay_ListCategories::vf10(int32_t index, GameListItem* item)
+int32_t ComponentInfoDisplay_ListCategories::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const ComponentInfoCategory& category = InlineArray_Begin<ComponentInfoCategory>(categories)[index];
@@ -688,8 +688,8 @@ int32_t ComponentInfoDisplay_ListCategories::vf10(int32_t index, GameListItem* i
     return 1;
 }
 
-// The vtable holds Get32_1C itself here.
-int32_t ComponentInfoDisplay_ListCategories::vf12()
+// 0x8291DFD8, shared
+int32_t ComponentInfoDisplay_ListCategories::GetItemCount()
 {
     return itemCount;
 }
@@ -724,7 +724,7 @@ void ComponentInfoDisplay_ListCategories_c_FillFromComponent(ComponentInfoDispla
         Asset_Release(properties);
     if (list->itemCount > 0)
     {
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
         NotifyScene(list);
     }
 }
@@ -736,14 +736,14 @@ ComponentInfoDisplay_ListSettings::~ComponentInfoDisplay_ListSettings()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ComponentInfoDisplay_ListSettings::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825B1D00
-int32_t ComponentInfoDisplay_ListSettings::vf10(int32_t index, GameListItem* item)
+int32_t ComponentInfoDisplay_ListSettings::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     GameText_GetIngame(settings[index].textKey, text, kTextSize, 1);
@@ -751,8 +751,8 @@ int32_t ComponentInfoDisplay_ListSettings::vf10(int32_t index, GameListItem* ite
     return 1;
 }
 
-// The vtable holds Get32_1C itself here.
-int32_t ComponentInfoDisplay_ListSettings::vf12()
+// 0x8291DFD8, shared
+int32_t ComponentInfoDisplay_ListSettings::GetItemCount()
 {
     return itemCount;
 }
@@ -770,7 +770,7 @@ int32_t ComponentInfoDisplay_ListSettings_c_SetItems(ComponentInfoDisplay_ListSe
     if (settings)
         list->itemCount = count;
     if (list->itemCount > 0)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     NotifyScene(list);
     return list->itemCount > 1;
 }
@@ -785,14 +785,14 @@ ComponentInfoDisplay_ListComponents::~ComponentInfoDisplay_ListComponents()
     unk28 = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ComponentInfoDisplay_ListComponents::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825B1EC0. The block's name, with its count when showsCountInName asks; then its count or its price.
-int32_t ComponentInfoDisplay_ListComponents::vf10(int32_t index, GameListItem* item)
+int32_t ComponentInfoDisplay_ListComponents::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     char16_t name[kTextSize] = {};
@@ -825,8 +825,8 @@ int32_t ComponentInfoDisplay_ListComponents::vf10(int32_t index, GameListItem* i
     return 1;
 }
 
-// The vtable holds Get32_1C itself here.
-int32_t ComponentInfoDisplay_ListComponents::vf12()
+// 0x8291DFD8, shared
+int32_t ComponentInfoDisplay_ListComponents::GetItemCount()
 {
     return itemCount;
 }
@@ -842,7 +842,7 @@ int32_t ComponentInfoDisplay_ListComponents_c_SetItems(ComponentInfoDisplay_List
     list->components = entries;
     list->itemCount = static_cast<int32_t>(Array_Count(entries));
     if (list->itemCount > 0)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     NotifyScene(list);
     return list->itemCount > 1;
 }

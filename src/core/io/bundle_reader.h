@@ -13,7 +13,7 @@ class BundleReader : public IoAllocated
 {
 public:
     virtual ~BundleReader() = default; // 0x826CF610
-    virtual uint32_t vf1(void* state, IoFile* file, uint32_t size, void* userData,
+    virtual uint32_t OnReadStarted(void* state, IoFile* file, uint32_t size, void* userData,
                          IoResult* result); // 0x826B9BC8, returns 0
     virtual uint32_t Feed(void* state, const void* data, uint32_t size, IoFile* file,
                           IoResult* result);                                // 0x826CF698

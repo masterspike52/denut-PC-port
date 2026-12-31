@@ -1053,7 +1053,7 @@ private:
 } // namespace
 
 // 0x8264FD28. 309936 on the Xbox.
-int32_t Unreferenced_8264FD28(void*, uint32_t* size)
+int32_t ReverbEffect_GetSize(void*, uint32_t* size)
 {
     *size = static_cast<uint32_t>(sizeof(ReverbEffect));
     return audio::kOk;
@@ -1062,7 +1062,7 @@ int32_t Unreferenced_8264FD28(void*, uint32_t* size)
 // 0x8264FD40
 int32_t ReverbEffect_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator, void** effect)
 {
-    void* memory = allocator->vf5(sizeof(ReverbEffect));
+    void* memory = allocator->Allocate(sizeof(ReverbEffect));
     if (!memory)
         return audio::kOutOfMemory;
     *effect = static_cast<XAudioEffect*>(new (memory) ReverbEffect(info->context));

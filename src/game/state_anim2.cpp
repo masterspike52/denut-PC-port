@@ -104,7 +104,7 @@ struct EntityStateAnim2TreadWater : ActorState
     StickSteering steering;          // 0x88
     SteeredSpeed steeredSpeed;       // 0xC0
     StateFlagButtons flagPressState; // 0xC8
-    StateOffFloor offFloorState;     // 0xD4
+    StateOnFloor onFloorState;     // 0xD4
     StateButtons leaveWaterState;    // 0xE0
     StateButtons pressState;         // 0xE8
     StateInteractions interactions;  // 0xF0
@@ -131,9 +131,9 @@ struct EntityStateAnim2TreadWaterParams : ActorStateParams
     int32_t liesDown;                      // 0x20C, set, its body lies down
     AssetId steering;                      // 0x210
     StateFlagButtonsParams flagPressState; // 0x214
-    char offFloorState[0x40];              // 0x298
-    int32_t offFloorIgnoresMovable;        // 0x2D8
-    int32_t offFloorIgnoresTarget;         // 0x2DC
+    char onFloorState[0x40];              // 0x298
+    int32_t onFloorIgnoresMovable;        // 0x2D8
+    int32_t onFloorIgnoresTarget;         // 0x2DC
     char leaveWaterState[0x40];            // 0x2E0
     uint32_t leaveWaterButtons;            // 0x320
     char pressState[0x40];                 // 0x324
@@ -145,16 +145,16 @@ static_assert(sizeof(EntityStateAnim2TreadWaterParams) == 0x478);
 } // namespace
 
 // 0x821E8C10
-bool entityStateAnim2Stand_util(ActorState* state, const int32_t* next, const WorldPad* pad, int32_t keepGoing,
+bool actorState_ChangeOverDrop(ActorState* state, const int32_t* next, const WorldPad* pad, int32_t keepGoing,
                                 float scale)
 {
-    EntityAC8* const body = state->body;
-    if (!*next || !Common_util_821E8B38(body, scale))
+    ActorBody* const body = state->body;
+    if (!*next || !actorBody_IsOverDrop(body, scale))
         return false;
     if (keepGoing)
     {
         float stick[2];
-        Common_util_82230888(body->entity, pad, stick, 0);
+        Entity_GetStick(body->entity, pad, stick, 0);
         if (std::sqrt(stick[0] * stick[0] + stick[1] * stick[1]) > 0.60000002f)
         {
             body->abilityDelays[1] = 0.30000001f;
@@ -177,7 +177,7 @@ int32_t entityStateAnim2Stand_Init(Object* object, const ObjCreateParams* params
 {
     auto* const self = static_cast<EntityStateAnim2Stand*>(object);
     const auto* const own = static_cast<const EntityStateAnim2StandParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->afterState = StateByName(own->afterState);
     self->stickPicksState = static_cast<uint8_t>(own->stickPicksState);
@@ -198,17 +198,17 @@ int32_t entityStateAnim2Stand_Init(Object* object, const ObjCreateParams* params
     self->endsOnStickRelease = own->endsOnStickRelease;
     self->collisionsQuiet = 0;
     if (own->stopsCarried)
-        Common_util_823CC4F0(body);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
+        actorBody_StopBuddy(body);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
     self->boltHeadState = {StateByName(own->boltHeadState), own->boltHeadButtons};
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->pressState = {StateByName(own->pressState), own->pressButtons};
     self->slideState = StateByName(own->slideState);
     self->fallState = StateByName(own->fallState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     self->touchedState = StateByName(own->touchedState);
     if (own->grabsLedges)
-        self->grabsLedges = body->states.states && Common_util_821C5540(&body->states, kStateLedgeGrab) != nullptr;
+        self->grabsLedges = body->states.states && actorBody_FindState(&body->states, kStateLedgeGrab) != nullptr;
     self->activeFlag = FlagByName(own->activeFlag);
     PushAcceleration(body, own->accelerationScale);
 
@@ -241,7 +241,7 @@ int32_t entityStateAnim2Stand_Init(Object* object, const ObjCreateParams* params
     if (body->physicsKind == 1)
     {
         self->rootPosition = entity->position;
-        self->rootRotation = Common_util_821D7FF0(body, nullptr);
+        self->rootRotation = actorBody_GetRotationOnGround(body, nullptr);
         self->collisionsQuiet = QuietCollisions(body);
     }
     return 1;
@@ -251,13 +251,13 @@ int32_t entityStateAnim2Stand_Init(Object* object, const ObjCreateParams* params
 void entityStateAnim2Stand_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateAnim2Stand*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->resumesCarried)
     {
         if (self->animationEventEnded)
-            Common_util_823CC4F0(body);
+            actorBody_StopBuddy(body);
         else
-            Common_util_823CC480(body);
+            actorBody_RestartBuddy(body);
     }
     if (self->ignoresRootMotion)
         body->ignoresRootMotion = 0;
@@ -270,7 +270,7 @@ void entityStateAnim2Stand_Destroy(Object* object)
     ClearFlag(body, kActorBodyFlagIsStanding);
     ClearFlag(body, kActorBodyFlagIsWaterBased);
     if (self->playsSound)
-        Common_util_8239F790(&body->entity->soundSlots[4].handle, true, 0);
+        AudioEmitter_Release(&body->entity->soundSlots[4].handle, true, 0);
     PopAcceleration(body);
     body->gravityScale = self->gravityScaleBefore;
     ClearStepAssist(body);
@@ -283,9 +283,9 @@ void entityStateAnim2Stand_Destroy(Object* object)
 }
 
 // 0x824522D8. Picks the state after it: its own, else the body's for the stick.
-void entityStateAnim2Stand_Slot5_helper(EntityStateAnim2Stand* self, const WorldPad* pad)
+void entityStateAnim2Stand_PickNextState(EntityStateAnim2Stand* self, const WorldPad* pad)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->resumesCarried = self->resumesCarriedAtEnd;
     if (self->deadState && body->health == 0.0f && body->maxHealth != 0.0f)
@@ -294,7 +294,7 @@ void entityStateAnim2Stand_Slot5_helper(EntityStateAnim2Stand* self, const World
         return;
     }
     const bool stickIdle = StickIdle(pad, entity);
-    if (self->afterState && !(self->stickPicksState && (!stickIdle || ClassState28(body) == kStateDrop)))
+    if (self->afterState && !(self->stickPicksState && (!stickIdle || actorState_GetStandState(body) == kStateDrop)))
     {
         self->nextState = self->afterState;
         return;
@@ -302,7 +302,7 @@ void entityStateAnim2Stand_Slot5_helper(EntityStateAnim2Stand* self, const World
     if (!stickIdle)
     {
         entity->usesFirstMixFlag = 1;
-        self->nextState = ClassState2C(body);
+        self->nextState = actorState_GetWalkState(body);
         return;
     }
     if (body->awaitsSafeChange)
@@ -311,21 +311,21 @@ void entityStateAnim2Stand_Slot5_helper(EntityStateAnim2Stand* self, const World
         return;
     }
     ClearFlag(body, kActorBodyFlagIsStanding);
-    self->nextState = ClassState28(body);
+    self->nextState = actorState_GetStandState(body);
 }
 
 // 0x82451680
-void entityStateAnim2Stand_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateAnim2Stand_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateAnim2Stand*>(object);
     self->runTime += entity->frameTime;
     if (self->stickMoves)
     {
-        Common_util_82230808(body, pad, 1.0f, self->tiltsWithGround, 0, 1, 1, 0.0f, 0);
+        actorBody_MoveByStick(body, pad, 1.0f, self->tiltsWithGround, 0, 1, 1, 0.0f, 0);
         const float speed = std::max(LengthXZ(body->entity->velocity), TopSpeed(body) * 0.5f);
         float length;
-        if (Common_util_821EACB0(body, speed, &length))
-            Actor_SetAnimSlotSpeed(entity, 0, length);
+        if (actorBody_GetAnimDurationForSpeed(body, speed, &length))
+            Actor_SetAnimSlotDuration(entity, 0, length);
     }
     else
     {
@@ -335,26 +335,26 @@ void entityStateAnim2Stand_Slot5(Object* object, EntityAC8* body, Entity* entity
             float angles[3] = {0.0f, 0.0f, 0.0f};
             Vector3_ToYaw(&angles[1], Vec4{after->position.x - entity->position.x, after->position.y - entity->position.y,
                                            after->position.z - entity->position.z, 0.0f});
-            Common_util_822276F0(body->entity, angles);
+            Entity_SetWantedAngles(body->entity, angles);
         }
         else
         {
-            Common_util_822302C8(body);
+            actorBody_StandUpright(body);
         }
         if (self->tiltsWithGround)
-            Common_util_821E3CC0(body);
+            actorBody_TiltWithGround(body);
     }
     if (self->keepsVelocity)
         Vector3_Store(body->targetVelocity, body->entity->velocity);
 
-    if (Common_util_821F3030(self, &self->touchedState) || Common_util_821F3368(entity, self, pad, &self->interactions) ||
-        Common_util_821F31D0(self, &self->waterState) ||
-        Common_util_821F3118(self, &self->slideState, StickIdle(pad, entity)))
+    if (actorState_ChangeOnTouchingVehicle(self, &self->touchedState) || actorState_UpdateInteractions(entity, self, pad, &self->interactions) ||
+        actorState_ChangeOnEnteringWater(self, &self->waterState) ||
+        actorState_ChangeOnSliding(self, &self->slideState, StickIdle(pad, entity)))
         return;
 
     bool finished;
     const Animation* const animation = PrimaryAnimation(entity);
-    if (animation && XuiAssetProtocol_GetTotalSize_thunk(&animation->clip))
+    if (animation && AnimClip_GetWrapMode(&animation->clip))
     {
         finished = Animation_IsFinished(animation);
     }
@@ -372,12 +372,12 @@ void entityStateAnim2Stand_Slot5(Object* object, EntityAC8* body, Entity* entity
         self->loopTime -= entity->frameTime;
         finished = self->loopTime < 0.0f;
     }
-    if (Common_util_821F2EC0(self, pad, &self->pressState, 0, 1))
+    if (actorState_ChangeOnRecentPress(self, pad, &self->pressState, 0, 1))
         return;
     int32_t found = 0;
-    if (Common_util_821F3260(self, pad, &self->boltHeadState, &found) ||
-        (!found && Common_util_821F2E00(self, pad, &self->flagPressState)) ||
-        entityStateAnim2Stand_util(self, &self->fallState, pad, self->stickMoves, 1.0f))
+    if (actorState_ChangeOnBoltHeadPress(self, pad, &self->boltHeadState, &found) ||
+        (!found && actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState)) ||
+        actorState_ChangeOverDrop(self, &self->fallState, pad, self->stickMoves, 1.0f))
         return;
 
     bool breaksOut = false;
@@ -388,19 +388,19 @@ void entityStateAnim2Stand_Slot5(Object* object, EntityAC8* body, Entity* entity
         breaksOut = !StickIdle(pad, entity);
     }
     if (breaksOut || finished || (self->endsOnStickRelease && StickIdle(pad, entity)))
-        entityStateAnim2Stand_Slot5_helper(self, pad);
+        entityStateAnim2Stand_PickNextState(self, pad);
 }
 
 // 0x82451B40
-void entityStateAnim2Stand_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateAnim2Stand_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateAnim2Stand*>(object);
-    if (StepFlip(self, &self->interactions) || (self->grabsLedges && Common_util_825405F8(self)) || body->physicsKind != 1)
+    if (StepFlip(self, &self->interactions) || (self->grabsLedges && actorState_ChangeOnReachingLedge(self)) || body->physicsKind != 1)
         return;
 
-    self->rootRotation = Common_util_821D7FF0(body, nullptr);
+    self->rootRotation = actorBody_GetRotationOnGround(body, nullptr);
     float turned[3];
-    if (Common_util_82214750(entity, turned))
+    if (Entity_GetRootTurn(entity, turned))
     {
         float angles[3];
         QuaternionToAngles(self->rootRotation, angles);
@@ -409,7 +409,7 @@ void entityStateAnim2Stand_Slot6(Object* object, EntityAC8* body, Entity* entity
         self->rootRotation = Quat_Normalize(Quat_FromEuler(angles));
     }
     Vec4 moved;
-    if (entityStateAnim2Stand_util_82214528(entity, &moved))
+    if (Entity_GetRootTranslation(entity, &moved))
         self->rootPosition = Vec4{self->rootPosition.x + moved.x, self->rootPosition.y + moved.y, self->rootPosition.z + moved.z,
                            self->rootPosition.w + moved.w};
     if (self->holdsRotation)
@@ -428,7 +428,7 @@ void entityStateAnim2Stand_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<EntityStateAnim2Stand*>(object);
     if (self->endsOnOthersCarry && IsOthersCarry(self->body, message))
-        self->nextState = ClassState28(self->body);
+        self->nextState = actorState_GetStandState(self->body);
     if (IsAnimationEvent(message))
     {
         const auto* const event = static_cast<const StateAnimationEventMessage*>(message);
@@ -444,8 +444,8 @@ const ObjectClass* EntityStateAnim2Stand_GetClass()
     static const ActorPartClass objectClass = {{entityStateAnim2Stand_GetSize, entityStateAnim2Stand_Init,
                                                 entityStateAnim2Stand_Destroy, entityStateAnim2Stand_HandleMessage,
                                                 nullptr},
-                                               entityStateAnim2Stand_Slot5,
-                                               entityStateAnim2Stand_Slot6};
+                                               entityStateAnim2Stand_Step,
+                                               entityStateAnim2Stand_LateStep};
     return &objectClass;
 }
 
@@ -461,25 +461,25 @@ int32_t entityStateAnim2TreadWater_Init(Object* object, const ObjCreateParams* p
 {
     auto* const self = static_cast<EntityStateAnim2TreadWater*>(object);
     const auto* const own = static_cast<const EntityStateAnim2TreadWaterParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->afterState = StateByName(own->afterState);
     self->breakOutState = StateByName(own->breakOutState);
     self->turnState = StateByName(own->turnState);
     self->boostState = StateByName(own->boostState);
     self->breakOutTime = own->breakOutTime;
     self->turnTime = own->turnTime;
-    self->hasSteering = Common_util_82540DF0(&self->steering, &own->steering);
-    Common_util_825410B0(&self->steeredSpeed, body);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
+    self->hasSteering = StickSteering_LoadAsset(&self->steering, &own->steering);
+    SteeredSpeed_Init(&self->steeredSpeed, body);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
     self->leaveWaterState = {StateByName(own->leaveWaterState), own->leaveWaterButtons};
     self->pressState = {StateByName(own->pressState), own->pressButtons};
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     self->activeFlag = FlagByName(own->activeFlag);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
     if (own->stopsCarried)
-        Common_util_823CC4F0(body);
+        actorBody_StopBuddy(body);
     self->endsOnOthersCarry = own->endsOnOthersCarry;
     self->holdsCarried = own->holdsCarried;
     if (self->holdsCarried)
@@ -489,8 +489,8 @@ int32_t entityStateAnim2TreadWater_Init(Object* object, const ObjCreateParams* p
     body->rightStickByCamera = 0;
     body->leftStickByCamera = self->hasSteering == 0;
     PushTurnRecords(body);
-    Common_util_8227C5C0(body, own->turnScale);
-    if (EntityAC8_6F8* const physics = body->capsule)
+    actorBody_ScaleTurnRecords(body, own->turnScale);
+    if (ActorCapsule* const physics = body->capsule)
     {
         if (own->liesDown)
             physics->targetTurn = Vec4{0.70710701f, 0.0f, 0.0f, 0.70710701f};
@@ -501,7 +501,7 @@ int32_t entityStateAnim2TreadWater_Init(Object* object, const ObjCreateParams* p
             physics->flags &= ~0x80u;
     }
     float angles[3];
-    Common_util_82217FD0(body->entity, angles);
+    Entity_GetWorldAngles(body->entity, angles);
     self->yaw = angles[1];
     self->gravityScaleBefore = body->gravityScale;
     body->gravityScale = own->gravityScale;
@@ -514,7 +514,7 @@ int32_t entityStateAnim2TreadWater_Init(Object* object, const ObjCreateParams* p
 void entityStateAnim2TreadWater_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateAnim2TreadWater*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->holdsCarried)
         ReleaseCarried(body);
     if (self->activeFlag)
@@ -524,7 +524,7 @@ void entityStateAnim2TreadWater_Destroy(Object* object)
     PopTurnRecords(body);
     body->gravityScale = self->gravityScaleBefore;
     body->medium = self->mediumBefore;
-    if (EntityAC8_6F8* const physics = body->capsule)
+    if (ActorCapsule* const physics = body->capsule)
     {
         physics->targetTurn = Vec4{0.0f, 0.0f, 0.0f, 1.0f};
         physics->targetOffset = Vec4{};
@@ -533,7 +533,7 @@ void entityStateAnim2TreadWater_Destroy(Object* object)
 }
 
 // 0x82452988
-void entityStateAnim2TreadWater_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*,
+void entityStateAnim2TreadWater_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*,
                                       WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateAnim2TreadWater*>(object);
@@ -542,20 +542,20 @@ void entityStateAnim2TreadWater_Slot5(Object* object, EntityAC8* body, Entity* e
     if (self->hasSteering)
     {
         float stick[2];
-        Common_util_822302C8(body);
-        Common_util_82230888(entity, pad, stick, 0);
-        Common_util_82540E68(body, stick, &self->steering);
-        Common_util_82540F98(body, stick, &self->steering);
-        Common_util_82541138(&self->steeredSpeed, body, pad, self->steering.boostButtons);
+        actorBody_StandUpright(body);
+        Entity_GetStick(entity, pad, stick, 0);
+        actorBody_SteerYawAndRoll(body, stick, &self->steering);
+        actorBody_SteerPitch(body, stick, &self->steering);
+        SteeredSpeed_Step(&self->steeredSpeed, body, pad, self->steering.boostButtons);
     }
     else
     {
-        offBy = Common_util_8222E370(body, entity, pad, 0, &self->yaw);
+        offBy = actorBody_TurnWithStick(body, entity, pad, 0, &self->yaw);
     }
-    if (Common_util_821F3368(entity, self, pad, &self->interactions) ||
-        (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState)) ||
-        Common_util_82540040(self, pad, &self->leaveWaterState) || Common_util_825403D8(self, pad, &self->pressState) ||
-        Common_util_821F2E00(self, pad, &self->flagPressState))
+    if (actorState_UpdateInteractions(entity, self, pad, &self->interactions) ||
+        (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState)) ||
+        actorState_ChangeOnPressToLeaveWater(self, pad, &self->leaveWaterState) || actorState_ChangeOnPressOrCeilingHit(self, pad, &self->pressState) ||
+        actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState))
         return;
     if (self->steering.boostButtons && self->boostState && (Sample(pad).buttons & self->steering.boostButtons))
     {
@@ -581,7 +581,7 @@ void entityStateAnim2TreadWater_Slot5(Object* object, EntityAC8* body, Entity* e
 }
 
 // 0x82452C10
-void entityStateAnim2TreadWater_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateAnim2TreadWater_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateAnim2TreadWater*>(object);
     StepFlip(self, &self->interactions);
@@ -592,7 +592,7 @@ void entityStateAnim2TreadWater_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<EntityStateAnim2TreadWater*>(object);
     if (self->endsOnOthersCarry && IsOthersCarry(self->body, message))
-        self->nextState = ClassState28(self->body);
+        self->nextState = actorState_GetStandState(self->body);
     actorState_HandleMessage(object, message);
 }
 
@@ -602,7 +602,7 @@ const ObjectClass* EntityStateAnim2TreadWater_GetClass()
     static const ActorPartClass objectClass = {{entityStateAnim2TreadWater_GetSize, entityStateAnim2TreadWater_Init,
                                                 entityStateAnim2TreadWater_Destroy,
                                                 entityStateAnim2TreadWater_HandleMessage, nullptr},
-                                               entityStateAnim2TreadWater_Slot5,
-                                               entityStateAnim2TreadWater_Slot6};
+                                               entityStateAnim2TreadWater_Step,
+                                               entityStateAnim2TreadWater_LateStep};
     return &objectClass;
 }

@@ -144,50 +144,50 @@ void entityStrategyGruntbot_GetSize(ObjectSizes* sizes);                        
 int32_t entityStrategyGruntbot_Init(Object* object, const ObjCreateParams* params); // 0x8247F858
 void entityStrategyGruntbot_Destroy(Object* object);                                // 0x8247FB30
 void entityStrategyGruntbot_HandleMessage(Object* object, void* message);           // 0x82480738
-void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyGruntbot_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                   GameWorld* world);                        // 0x8247FB88
-void entityStrategyGruntbot_Slot6(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyGruntbot_LateStep(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                   GameWorld* world);                             // 0x824805E0
-void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old);   // 0x82480C70
-void entityStrategyGruntbot_Slot8(Object* object, int32_t old, int32_t state);   // 0x82481130
+void entityStrategyGruntbot_OnEnter(Object* object, int32_t state, int32_t old);   // 0x82480C70
+void entityStrategyGruntbot_OnLeave(Object* object, int32_t old, int32_t state);   // 0x82481130
 void entityStrategyGruntbotCharger_HandleMessage(Object* object, void* message); // 0x82482FF0
 void entityStrategyGruntbotNudger_GetSize(ObjectSizes* sizes);                   // 0x82483F20
 void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message);  // 0x824845D0
-void entityStrategyGruntbotNudger_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyGruntbotNudger_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                         GameWorld* world);                  // 0x82484320
-void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t old); // 0x82484780
-void entityStrategyGruntbotNudger_Slot8(Object* object, int32_t old, int32_t state); // 0x824849B0
+void entityStrategyGruntbotNudger_OnEnter(Object* object, int32_t state, int32_t old); // 0x82484780
+void entityStrategyGruntbotNudger_OnLeave(Object* object, int32_t old, int32_t state); // 0x824849B0
 
 // Has its mind follow what its search finds unless it won't take it; gives its target then.
-TargetBox* entityStrategyGruntbot_util_824812F8(GruntbotStrategy* self, Entity_AC4* mind); // 0x824812F8
-void entityStrategyGruntbot_Slot5_helper_82481410(GruntbotStrategy* self); // 0x82481410, that six times a second
-void entityStrategyGruntbot_Slot5_helper_82481498(GruntbotStrategy* self); // 0x82481498, being held or knocked out
-bool entityStrategyGruntbot_Slot5_helper_824815D0(const GruntbotStrategy* self); // 0x824815D0, whether it attacks again
-void entityStrategyGruntbot_Slot5_helper_82481668(GruntbotStrategy* self); // 0x82481668, fills contacts
+TargetBox* entityStrategyGruntbot_AcquireTarget(GruntbotStrategy* self, ActorMind* mind); // 0x824812F8
+void entityStrategyGruntbot_LookForTarget(GruntbotStrategy* self); // 0x82481410, that six times a second
+void entityStrategyGruntbot_UpdateHeldAndKnockOut(GruntbotStrategy* self); // 0x82481498, being held or knocked out
+bool entityStrategyGruntbot_CanAttackAgain(const GruntbotStrategy* self); // 0x824815D0, whether it attacks again
+void entityStrategyGruntbot_CollectPushContacts(GruntbotStrategy* self); // 0x82481668, fills contacts
 // Throws what it ran into back.
-void entityStrategyGruntbot_Slot6_helper(GruntbotStrategy* self, const GruntbotContact* contact); // 0x82481830
+void entityStrategyGruntbot_ThrowBackActor(GruntbotStrategy* self, const GruntbotContact* contact); // 0x82481830
 // Pushes what it ran into away.
-void entityStrategyGruntbot_Slot6_helper_82481900(GruntbotStrategy* self, const GruntbotContact* contact); // 0x82481900
-void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self); // 0x824819E0, its end
-void entityStrategyGruntbot_Slot5_helper_82481D18(GruntbotStrategy* self); // 0x82481D18, its health badge
-void entityStrategyGruntbot_Slot6_helper_82481E40(GruntbotStrategy* self); // 0x82481E40, on to another phase
-void entityStrategyGruntbot_Slot5_helper_82482110(GruntbotStrategy* self); // 0x82482110, an approach's step
+void entityStrategyGruntbot_PushRigidBody(GruntbotStrategy* self, const GruntbotContact* contact); // 0x82481900
+void entityStrategyGruntbot_UpdateDying(GruntbotStrategy* self); // 0x824819E0, its end
+void entityStrategyGruntbot_UpdateHealthBadge(GruntbotStrategy* self); // 0x82481D18, its health badge
+void entityStrategyGruntbot_UpdatePhase(GruntbotStrategy* self); // 0x82481E40, on to another phase
+void entityStrategyGruntbot_UpdateApproach(GruntbotStrategy* self); // 0x82482110, an approach's step
 void entityStrategyGruntbot_SetPhase(GruntbotStrategy* self, int32_t phase); // 0x824822A8
 // Queues the goals of the action that goes with the phase, or with the buggy the actor drives; null for none.
-void entityStrategyGruntbot_Slot7_helper(Entity_AC4* mind, int32_t phase, const char* walk, const char* air,
+void entityStrategyGruntbot_PlayPhaseAction(ActorMind* mind, int32_t phase, const char* walk, const char* air,
                                          const char* water, const char* buggy, const char* boat,
                                          const char* plane); // 0x82482400
-void entityStrategyGruntbot_shared_helper(GruntbotStrategy* self, int32_t on); // 0x824824C8, its phase's effects
-bool entityStrategyGruntbot_Slot5_helper_82482590(GruntbotStrategy* self); // 0x82482590, whether its attack is over
+void entityStrategyGruntbot_SetPhaseEffects(GruntbotStrategy* self, int32_t on); // 0x824824C8, its phase's effects
+bool entityStrategyGruntbot_IsAttackOver(GruntbotStrategy* self); // 0x82482590, whether its attack is over
 int32_t entityStrategyGruntbot_SelectPhase(GruntbotStrategy* self); // 0x82482650, the GruntbotPhase it should be in
-void entityStrategyGruntbot_Slot5_helper(Entity_AC0* strategy); // 0x82281A80, drops a target that got away
+void entityStrategyGruntbot_DropTargetOutOfReach(ActorStrategy* strategy); // 0x82281A80, drops a target that got away
 // Whether its target is near enough to attack.
-bool entityStrategyGruntbot_util_8253B530(const Entity* entity, const GruntbotStrategy* self); // 0x8253B530
-bool entityStrategyGruntbot_shared_8253B640(GruntbotStrategy* self); // 0x8253B640, whether it has to fly
+bool entityStrategyGruntbot_IsTargetInAttackRange(const Entity* entity, const GruntbotStrategy* self); // 0x8253B530
+bool entityStrategyGruntbot_HasToFly(GruntbotStrategy* self); // 0x8253B640, whether it has to fly
 // Whether it's over something solid; only looks now and then unless forced.
-bool entityStrategyGruntbot_shared_helper_8253B838(GruntbotStrategy* self, bool force); // 0x8253B838
+bool entityStrategyGruntbot_IsAboveSolid(GruntbotStrategy* self, bool force); // 0x8253B838
 // Attacks its target once it faces it within the angle; whether it did.
-bool entityStrategyGruntbotNudger_Slot5_helper_8253B9F8(Entity* entity, float angle); // 0x8253B9F8
+bool entityStrategyGruntbotNudger_FireAtTarget(Entity* entity, float angle); // 0x8253B9F8
 
 // Port-only helpers for the code the gruntbots inline.
 namespace gruntbot
@@ -208,13 +208,13 @@ inline float Reach(const Entity* entity)
 // Changes to the state unless it isn't free to or is dying.
 inline bool SetStateUnlessDying(GruntbotStrategy* self, int32_t state)
 {
-    if (!Common_util_821EFE20(self) || self->currentStrategy == kActorStrategyDying)
+    if (!actorStrategy_CanChangeStrategy(self) || self->currentStrategy == kActorStrategyDying)
         return false;
     actorStrategy_SetState(self, state);
     return true;
 }
 void EndEffects(GruntbotStrategy* self); // those of its phase, with callout 69 when any still run
-bool IsKnocked(const EntityAC8* body);   // down, frozen, being hit or sucked up
+bool IsKnocked(const ActorBody* body);   // down, frozen, being hit or sucked up
 bool OnFoot(const TargetBox* box);       // whether it's the box of an actor that isn't in a vehicle
 bool IsDown(const TargetBox* box);       // whether it's the box of an actor that is down or dizzy
 void ReleaseHold(Entity* entity);        // lets go of the place its targetPosition holds it at

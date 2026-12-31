@@ -43,15 +43,15 @@ public:
         }
     }
     ~NetDefBits_c() override {}
-    void vf1(MultiplayerSession*, BitStream* stream, const NetFieldValue* value) override
+    void WriteValue(MultiplayerSession*, BitStream* stream, const NetFieldValue* value) override
     {
         NetDefBits_Write(stream, value, Bits);
     }
-    void vf2(MultiplayerSession*, BitStream* stream, NetFieldValue* value) override
+    void ReadValue(MultiplayerSession*, BitStream* stream, NetFieldValue* value) override
     {
         NetDefBits_Read(stream, value, Bits);
     }
-    std::string vf3(int32_t, const NetFieldValue* value) override
+    std::string FormatValue(int32_t, const NetFieldValue* value) override
     {
         return NetDefBits_ToString(value, kBytes);
     }
@@ -63,10 +63,10 @@ class NetDefPackedBitsOneToAll_c : public NetDefBits_c<(Parts + ...)>
 {
 public:
     NetDefPackedBitsOneToAll_c() : NetDefBits_c<(Parts + ...)>(1) {}
-    std::string vf3(int32_t html, const NetFieldValue* value) override
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override
     {
         return NetDefPacked_ToString("NetDefPackedBitsOneToAll_c<", {Parts...},
-                                     NetDefBits_c<(Parts + ...)>::vf3(html, value));
+                                     NetDefBits_c<(Parts + ...)>::FormatValue(html, value));
     }
 };
 
@@ -76,10 +76,10 @@ class NetDefPackedBitsAllToArray_c : public NetDefBits_c<(Parts + ...)>
 {
 public:
     NetDefPackedBitsAllToArray_c() : NetDefBits_c<(Parts + ...)>(2) {}
-    std::string vf3(int32_t html, const NetFieldValue* value) override
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override
     {
         return NetDefPacked_ToString("NetDefPackedBitsAllToArray_c<", {Parts...},
-                                     NetDefBits_c<(Parts + ...)>::vf3(html, value));
+                                     NetDefBits_c<(Parts + ...)>::FormatValue(html, value));
     }
 };
 
@@ -87,7 +87,7 @@ public:
 class NetDefQuantisedVector3OneToAll_c : public NetDefPackedBitsOneToAll_c<1, 15, 1, 15, 1, 15>
 {
 public:
-    std::string vf3(int32_t html, const NetFieldValue* value) override; // 0x8235D2D0
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override; // 0x8235D2D0
 };
 
 // vtable 0x82116774, 88 bytes on the Xbox: a rotation, 8 bits for the angle's 256ths of a half turn and then the
@@ -96,7 +96,7 @@ class NetDefUnitQuat2OneToAll_c : public NetDefBits_c<25>
 {
 public:
     NetDefUnitQuat2OneToAll_c() : NetDefBits_c<25>(1) {}
-    std::string vf3(int32_t html, const NetFieldValue* value) override; // 0x8235D7C8
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override; // 0x8235D7C8
 };
 
 // "NetAxisFloatMagnitudeVector3_c - {x, y, z}, {<inner>}"
@@ -109,11 +109,11 @@ template <void (*Unpack)(uint32_t packed, float* out)>
 class NetAxisFloatMagnitudeVector3_c : public NetDefPackedBitsOneToAll_c<22>
 {
 public:
-    std::string vf3(int32_t html, const NetFieldValue* value) override
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override
     {
         float v[3];
         Unpack(NetAxisFloatMagnitudeVector3_Bits(value), v);
-        return NetAxisFloatMagnitudeVector3_ToString(v, NetDefPackedBitsOneToAll_c<22>::vf3(html, value));
+        return NetAxisFloatMagnitudeVector3_ToString(v, NetDefPackedBitsOneToAll_c<22>::FormatValue(html, value));
     }
 };
 using NetDefVec3Mag7 = NetAxisFloatMagnitudeVector3_c<NetVec3Mag7_Unpack>; // vtable 0x82116824
@@ -125,9 +125,9 @@ class NetDefBool_c : public NetFieldDesc
 public:
     explicit NetDefBool_c(int32_t ownerKind = 1); // 0x82361CD0 with 1; others inline it
     ~NetDefBool_c() override; // 0x82361C78 deletes
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AC40
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269AC58
-    std::string vf3(int32_t unk, const NetFieldValue* value) override;                           // 0x8269ACA0
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AC40
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269AC58
+    std::string FormatValue(int32_t unk, const NetFieldValue* value) override;                           // 0x8269ACA0
 };
 
 // vtable 0x82116B70, 96 bytes on the Xbox: a byte field from minByte to maxByte, sent less minByte in minWord bits.
@@ -136,9 +136,9 @@ class NetDefU8_c : public NetFieldDesc
 public:
     NetDefU8_c(); // 0x82361D78, the whole byte range in 8 bits
     ~NetDefU8_c() override; // 0x82361D20 deletes
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AB00
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269AB20
-    std::string vf3(int32_t unk, const NetFieldValue* value) override;                           // 0x8269ABA8
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AB00
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269AB20
+    std::string FormatValue(int32_t unk, const NetFieldValue* value) override;                           // 0x8269ABA8
 };
 
 // vtable 0x82116B60, 104 bytes on the Xbox: a word field from minWord to maxWord. With minByte set it's sent in as
@@ -148,9 +148,9 @@ class NetDefU32_c : public NetFieldDesc
 public:
     explicit NetDefU32_c(int32_t ownerKind = 1); // 0x82361FC0 with 1, the whole range in 32 bits; others inline it
     ~NetDefU32_c() override; // 0x823615B8 deletes
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269A8D8
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269A978
-    std::string vf3(int32_t unk, const NetFieldValue* value) override;                           // 0x8269AA68
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269A8D8
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269A978
+    std::string FormatValue(int32_t unk, const NetFieldValue* value) override;                           // 0x8269AA68
 
     uint32_t bitCount = 32; // 0x64, the bits while minByte is 0
 };
@@ -161,9 +161,9 @@ class NetDefS32_c : public NetFieldDesc
 public:
     NetDefS32_c(); // inline on the Xbox, the whole range in 32 bits
     ~NetDefS32_c() override; // 0x82361C20 deletes
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AD38
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269ADF8
-    std::string vf3(int32_t unk, const NetFieldValue* value) override;                           // 0x8269AF10
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AD38
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269ADF8
+    std::string FormatValue(int32_t unk, const NetFieldValue* value) override;                           // 0x8269AF10
 
     uint32_t bitCount = 32; // 0x64
 };
@@ -174,9 +174,9 @@ class NetDefVariable_c : public NetFieldDesc
 public:
     NetDefVariable_c(); // 0x82361B48
     ~NetDefVariable_c() override; // 0x82361AF0 deletes
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AFA8
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269B010
-    std::string vf3(int32_t html, const NetFieldValue* value) override;                          // 0x8269B138
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x8269AFA8
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x8269B010
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override;                          // 0x8269B138
 };
 
 // vtable 0x82116C2C, 88 bytes on the Xbox: a net object's key, packed in four bytes as NetObjID_FromPacked reads it.
@@ -184,15 +184,15 @@ class NetDefNetObjID_c : public NetDefBits_c<32>
 {
 public:
     NetDefNetObjID_c() : NetDefBits_c<32>(1) {} // 0x82361668
-    void vf1(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x823616C0
-    void vf2(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x82361738
-    std::string vf3(int32_t html, const NetFieldValue* value) override;                          // 0x82361800
+    void WriteValue(MultiplayerSession* party, BitStream* stream, const NetFieldValue* value) override; // 0x823616C0
+    void ReadValue(MultiplayerSession* party, BitStream* stream, NetFieldValue* value) override;       // 0x82361738
+    std::string FormatValue(int32_t html, const NetFieldValue* value) override;                          // 0x82361800
 };
 
-// Inlined in the descriptions' vf1: the value's byte, its first in the word.
+// Inlined in the descriptions' AddFields: the value's byte, its first in the word.
 void SetValueByte(NetFieldValue* value, uint8_t byte);
 
-// The least bits that hold the value, as the descriptions' vf1 count them for minWord.
+// The least bits that hold the value, as the descriptions' AddFields count them for minWord.
 inline uint32_t NetDefBitCount(uint32_t value)
 {
     uint32_t bits = 0;
@@ -204,7 +204,7 @@ inline uint32_t NetDefBitCount(uint32_t value)
     return bits;
 }
 
-// Inlined in the descriptions' vf1: a field's default and the range it's sent in.
+// Inlined in the descriptions' AddFields: a field's default and the range it's sent in.
 void NetDef_SetRange(NetDefU8_c* desc, uint8_t value, uint8_t least, uint8_t most);
 void NetDef_SetRange(NetDefU32_c* desc, uint32_t value, uint32_t least, uint32_t most);
 void NetDef_SetRange(NetDefS32_c* desc, int32_t value, int32_t least, int32_t most);
@@ -213,7 +213,7 @@ void NetDef_SetNoKey(NetDefNetObjID_c* desc);
 
 // Adds the description to the end of the parent's chain of siblings, sent together. When either has a fixed
 // period, the whole chain takes the lesser.
-void Group8267B198(NetFieldDesc* desc, NetFieldDesc* parent); // 0x8267B198
+void NetDef_ChainTo(NetFieldDesc* desc, NetFieldDesc* parent); // 0x8267B198
 
 // vtable 0x8211657C, 52 bytes on the Xbox: a net object class's descriptions, of scope kind 1. Without fields of its
 // own it's the Stats party's "Global".
@@ -221,7 +221,7 @@ struct LiveNetFieldDescs : NetFieldBlockDesc
 {
     LiveNetFieldDescs() { scopeKind = 1; } // 0x82362900
     ~LiveNetFieldDescs() override; // 0x8235A220 deletes
-    void vf1() override {}         // 0x824E3AD0
+    void AddFields() override {}         // 0x824E3AD0
 };
 
 // vtable 0x82116D8C, 764 bytes on the Xbox: the Stats party's "Player" fields, made into PlayerNetFields.
@@ -229,7 +229,7 @@ struct PlayerNetFieldDescs : LiveNetFieldDescs
 {
     PlayerNetFieldDescs(); // 0x82361468
     ~PlayerNetFieldDescs() override; // 0x82360C48; 0x82360D18 deletes
-    void vf1() override;             // 0x82692D68
+    void AddFields() override;             // 0x82692D68
 
     NetDefBits_c<64> xuid{1};       // 0x34, "XUID"
     NetDefBits_c<128> gamerTag{1};  // 0x8C, "Gamer Tag"
@@ -247,7 +247,7 @@ struct MachineNetFieldDescs : NetFieldBlockDesc
 {
     MachineNetFieldDescs(); // 0x823606B0
     ~MachineNetFieldDescs() override;
-    void vf1() override; // 0x8235FD18
+    void AddFields() override; // 0x8235FD18
 
     NetDefPackedBitsOneToAll_c<3, 1, 1> migrationState;         // 0x34
     NetDefPackedBitsOneToAll_c<1, 64, 128> migrationNewSession; // 0x8C

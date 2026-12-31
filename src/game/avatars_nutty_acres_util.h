@@ -56,29 +56,29 @@ inline float Size(const Entity* entity)
 inline void StartEffects(Entity* entity, int32_t callout, CalloutEffects* effects)
 {
     if (entity->world)
-        Common_util_8229C850(entity->callouts, callout, Group822755D0_823A8098, nullptr, entity, effects);
+        AvatarCallout_RunWithId(entity->callouts, callout, AvatarCallout_RunKeepingEffects, nullptr, entity, effects);
 }
 
 inline void StartEffectsOnce(Entity* entity, int32_t callout, CalloutEffects* effects)
 {
-    if (!Common_util_82271610(entity, effects))
+    if (!CalloutEffects_HasRunning(entity, effects))
         StartEffects(entity, callout, effects);
 }
 
 inline void StopHandle(AudioEmitterHandle* sound)
 {
-    Common_util_8239F790(sound, true, 0);
+    AudioEmitter_Release(sound, true, 0);
 }
 
 // Shows or hides the model's effects of the name.
 inline void ShowEffects(const ModelInstance* model, const char* name, bool shown)
 {
-    for (const EffectInstance* effect = Common_util_82235610(&model->effects, name); effect;)
+    for (const EffectInstance* effect = LocatorList_FindInstanceByName(&model->effects, name); effect;)
     {
         if (shown)
-            Common_util_821DDB40(effect->ownerEffect);
+            Effect_Activate(effect->ownerEffect);
         else
-            Common_util_821DA768(effect->ownerEffect);
+            Effect_Deactivate(effect->ownerEffect);
         const Effect* const next = LocatorList_FindNextByName(&model->effects, name, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
     }

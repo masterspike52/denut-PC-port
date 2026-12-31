@@ -42,7 +42,7 @@ public:
     void vf1() override {}
     void vf2() override {}
     void vf3() override {}
-    void vf4() override {}
+    void OnBeforeRelease() override {}
 };
 
 // hkpShape's type at +0x0C on the Xbox.

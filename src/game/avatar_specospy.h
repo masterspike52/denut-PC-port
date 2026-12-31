@@ -26,14 +26,14 @@ const ObjectClass* EntityAvatarSpecospy_GetClass();                             
 void EntityAvatarSpecospy_GetSize(ObjectSizes* sizes);                            // 0x824289D8
 int32_t EntityAvatarSpecospy_Init(Object* object, const ObjCreateParams* params); // 0x82428A80
 void EntityAvatarSpecospy_Destroy(Object* object);                                // 0x82428BB0
-void EntityAvatarSpecospy_Slot5(Entity* entity, GameWorld* world);                // 0x82428C00
-void EntityAvatarSpecospy_Slot6(Entity* entity, GameWorld* world);                // 0x82428C98
+void EntityAvatarSpecospy_Step(Entity* entity, GameWorld* world);                // 0x82428C00
+void EntityAvatarSpecospy_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82428C98
 void EntityAvatarSpecospy_HandleMessage(Object* object, void* message);           // 0x82428CE8
 
 // Starts it flying from the position under the pad (a WorldPad), or on its own with a null one. A user's pad gets
 // its camera.
 void EntityAvatarSpecospy_Launch(Entity* entity, Entity* vehicle, const Vec4* position, const Vec4* rotation,
-                                 const Entity_18E8_08* steering); // 0x82428E98
-void EntityAvatarSpecospy_GetClass_callback_helper(Entity* entity);          // 0x82429070, flags what its camera is in
-void EntityAvatarSpecospy_GetClass_callback_helper_82429260(Entity* entity); // 0x82429260, steers it
+                                 const VehicleDriverPad* steering); // 0x82428E98
+void EntityAvatarSpecospy_UpdateCameraWaterFlags(Entity* entity);          // 0x82429070, flags what its camera is in
+void EntityAvatarSpecospy_SteerAndPlaceCamera(Entity* entity); // 0x82429260, steers it
 void EntityAvatarSpecospy_SetState(Entity* entity, int32_t state);           // 0x82429540, 0 stops it, 1 has it fly

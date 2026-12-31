@@ -24,7 +24,7 @@ struct Movie
 };
 
 extern Movie* g_introMovie; // the movie the intro thread is playing
-extern int32_t g_notDrawingMovie; // 1 at start; ScriptCommand_shared_82393940 clears it around a movie's first call
+extern int32_t g_notDrawingMovie; // 1 at start; World_PreopenMovie clears it around a movie's first call
 
 // A level intro movie and its length.
 struct LevelIntro
@@ -35,7 +35,7 @@ struct LevelIntro
 constexpr int32_t kLevelIntroCount = 6;
 extern LevelIntro g_levelIntros[kLevelIntroCount];
 
-void UsesStr_aid_xmv_banjox_levelintros_banjoland();  // 0x82CEFDA0
+void LevelIntros_Build();  // 0x82CEFDA0
 Movie* Movie_Create(int32_t drawnByXui);               // 0x82369FE8
 int32_t Movie_Destroy(Movie* movie);                   // 0x8236A078
 void* Movie_Start(Movie* movie, const AssetId* intro); // 0x8236A1D8, the player

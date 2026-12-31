@@ -35,17 +35,17 @@ struct ReplayDownloader // 0x824E6CC8
     uint32_t currentLeaderboardId = 0;    // 0x0C, the running leaderboard id
     uint64_t currentXuid = 0;    // 0x10, the running XUID
     uint32_t requestedSize = 0;    // 0x18, the size asked for
-    uint64_t requestedXuid = 0;    // 0x20; ReplaySaving_util_824E6B98 runs while it's set and transfer is null
+    uint64_t requestedXuid = 0;    // 0x20; ReplayDownloader_StartRequested runs while it's set and transfer is null
     uint32_t requestedLeaderboardId = 0;    // 0x28, the leaderboard id asked for
 
     ~ReplayDownloader();
 };
 
-ReplayDownloader* Network_util_824E6CC8();                   // 0x824E6CC8
-void ReplaySaving_util_824E6B98(ReplayDownloader* download); // 0x824E6B98
-void ReplaySaving_shared_826C5E38(ReplayTransfer* download); // 0x826C5E38
-void ReplaySaving_util_helper_826C6028(ReplayTransfer* download); // 0x826C6028
-int32_t Group826C60D8(ReplayTransfer* download); // 0x826C60D8, its percentage, 100 once it isn't running
+ReplayDownloader* ReplayDownloader_GetInstance();                   // 0x824E6CC8
+void ReplayDownloader_StartRequested(ReplayDownloader* download); // 0x824E6B98
+void ReplayTransfer_Poll(ReplayTransfer* download); // 0x826C5E38
+void ReplayTransfer_StartDownload(ReplayTransfer* download); // 0x826C6028
+int32_t ReplayTransfer_GetProgress(ReplayTransfer* download); // 0x826C60D8, its percentage, 100 once it isn't running
 
 // A stats property, 24 bytes on the Xbox.
 struct XUserProperty
@@ -80,19 +80,19 @@ struct StatsUpload
 };
 
 // Sets the upload up empty with the session handle's slot and the memory functions.
-StatsUpload* ReplaySaving_util_826C5948(StatsUpload* upload, void** session, void* (*alloc)(uint32_t size),
+StatsUpload* StatsUpload_Init(StatsUpload* upload, void** session, void* (*alloc)(uint32_t size),
                                           void (*release)(void* memory)); // 0x826C5948
 // Once the running write finishes, sets its state and reports it.
-void ReplaySaving_util_826C59C0(StatsUpload* upload); // 0x826C59C0
-uint32_t ReplaySaving_util_826C5A60(StatsUpload* upload); // 0x826C5A60, starts the write
+void StatsUpload_Poll(StatsUpload* upload); // 0x826C59C0
+uint32_t StatsUpload_Start(StatsUpload* upload); // 0x826C5A60, starts the write
 // The view's entry gets room for count properties, taking the first free entry for a new view.
-void ReplaySaving_util_826C5AE8(StatsUpload* upload, uint32_t view, uint32_t count); // 0x826C5AE8
-void ReplaySaving_util_826C5C30(StatsUpload* upload); // 0x826C5C30, frees the list
+void StatsUpload_ReserveProperties(StatsUpload* upload, uint32_t view, uint32_t count); // 0x826C5AE8
+void StatsUpload_FreeEntries(StatsUpload* upload); // 0x826C5C30, frees the list
 // Sets the view's property to the 32-bit int; false when the view has no room for it.
-bool ReplaySaving_util_826C5CD0(StatsUpload* upload, uint32_t view, uint32_t property, int32_t value); // 0x826C5CD0
+bool StatsUpload_SetInt32(StatsUpload* upload, uint32_t view, uint32_t property, int32_t value); // 0x826C5CD0
 // The value of the view's property, taking its first free slot; null without either.
-XUserData* ReplaySaving_util_826C5D30(StatsUpload* upload, uint32_t view, uint32_t property); // 0x826C5D30
-void ReplaySaving_util_823D4E10(StatsUpload* upload); // 0x823D4E10, frees the list, clears it and frees it
+XUserData* StatsUpload_FindOrAddProperty(StatsUpload* upload, uint32_t view, uint32_t property); // 0x826C5D30
+void StatsUpload_Destroy(StatsUpload* upload); // 0x823D4E10, frees the list, clears it and frees it
 
 // The rows read before a score goes up: one that gets among them takes its replay along, without which the online
 // service doesn't list it. The Xbox reads 10.
@@ -127,17 +127,17 @@ struct LeaderboardUpload // 0x821BCFB8
     ~LeaderboardUpload(); // 0x82D00C80
 };
 
-LeaderboardUpload* Common_util_821BCFB8(); // 0x821BCFB8
+LeaderboardUpload* LeaderboardUpload_GetInstance(); // 0x821BCFB8
 // Makes the stats write for the waiting score in the stats party's session; false with one running or no session.
-bool ReplaySaving_Update_helper_823D4E70(LeaderboardUpload* upload); // 0x823D4E70
+bool LeaderboardUpload_WriteScore(LeaderboardUpload* upload); // 0x823D4E70
 // Polls the write and the transfer, and runs the stats party: a match while asked, the write once it's started.
-void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload); // 0x82267A00
-void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t context, bool success); // 0x823D4FF8
-void UsesStr_leaderboard_upload_replay_helper(LeaderboardUpload* upload, void* buffer, uint32_t size, uint32_t view,
+void LeaderboardUpload_Update(LeaderboardUpload* upload); // 0x82267A00
+void LeaderboardUpload_OnBoardRead(StatsReadTask* task, int32_t context, bool success); // 0x823D4FF8
+void LeaderboardUpload_SendReplay(LeaderboardUpload* upload, void* buffer, uint32_t size, uint32_t view,
                                               void* blueprint, uint32_t blueprintSize); // 0x823D5100
-void UsesStr_leaderboard_upload_replay_helper_826C5EF0(ReplayTransfer* upload); // 0x826C5EF0
+void ReplayTransfer_StartUpload(ReplayTransfer* upload); // 0x826C5EF0
 
-// A queued stats read, 92 bytes on the Xbox; MultiplayerPrompts_Update_helper_824E6218 queues a kind 3.
+// A queued stats read, 92 bytes on the Xbox; StatsReadQueue_AddSkillRead queues a kind 3.
 struct StatsReadRequest // 0x824E6048
 {
     int32_t id = 0;                  // 0x00, its id
@@ -147,7 +147,7 @@ struct StatsReadRequest // 0x824E6048
     uint32_t rowCount = 0;           // 0x38
     uint32_t startRank = 0;          // 0x3C
     std::vector<uint64_t> xuids;     // 0x40, the XUIDs
-    StatsTaskCallback callback = nullptr; // 0x58, MultiplayerPrompts_Update_callback_824CB4B8 for kind 3
+    StatsTaskCallback callback = nullptr; // 0x58, MultiplayerPrompts_OnSkillRead for kind 3
 
     ~StatsReadRequest(); // 0x824E6048
 };
@@ -165,8 +165,8 @@ struct StatsReadQueue // 0x8226C0B8
     ~StatsReadQueue(); // 0x82D01150
 };
 
-StatsReadQueue* Common_util_8226C0B8(); // 0x8226C0B8
-void Class8214D060_util(StatsReadQueue* reads, int32_t id); // 0x824E6A28, drops the queued read
+StatsReadQueue* StatsReadQueue_GetInstance(); // 0x8226C0B8
+void StatsReadQueue_RemoveRequest(StatsReadQueue* reads, int32_t id); // 0x824E6A28, drops the queued read
 
 // The skill read (kind 3): the XDK's skill view for game mode 1, with its skill, mu and sigma columns.
 constexpr int32_t kSkillRead = 3;
@@ -175,21 +175,21 @@ constexpr uint16_t kSkillColumn = 61;
 constexpr uint16_t kMuColumn = 63;
 constexpr uint16_t kSigmaColumn = 64;
 // Queues a skill read of the XUID and returns its id.
-int32_t MultiplayerPrompts_Update_helper_824E6218(StatsReadQueue* reads, uint64_t xuid); // 0x824E6218
+int32_t StatsReadQueue_AddSkillRead(StatsReadQueue* reads, uint64_t xuid); // 0x824E6218
 // The leaderboard reads below ask for the attachment size column and return the read's id.
 constexpr uint16_t kAttachmentSizeColumn = 0xFFFA;
 // Kind 0: count rows of the view from the rank start.
-int32_t Class8214D060_util_824E60C0(StatsReadQueue* reads, uint32_t view, uint32_t count, uint32_t start,
+int32_t StatsReadQueue_AddReadFromRank(StatsReadQueue* reads, uint32_t view, uint32_t count, uint32_t start,
                                     StatsTaskCallback callback); // 0x824E60C0
 // Kind 2: count rows of the view around the XUID, reported to Leaderboard_OnReadComplete.
-int32_t Class8214D060_util_helper_824E6158(StatsReadQueue* reads, uint32_t view, uint32_t count,
+int32_t StatsReadQueue_AddReadAroundXuid(StatsReadQueue* reads, uint32_t view, uint32_t count,
                                            uint64_t xuid); // 0x824E6158
 // Kind 1: the view's rows of the XUIDs, reported to Leaderboard_OnReadComplete.
-int32_t Class8214D060_util_helper_824E5F08(StatsReadQueue* reads, uint32_t view, uint32_t count,
+int32_t StatsReadQueue_AddReadByXuids(StatsReadQueue* reads, uint32_t view, uint32_t count,
                                            const uint64_t* xuids); // 0x824E5F08
 void Leaderboard_OnReadComplete(StatsReadTask* task, int32_t context, bool success); // 0x82565808
 // Stores the read's skill, mu and sigma in the local player waiting on it, or 0, 3 and 1 when it failed.
-void MultiplayerPrompts_Update_callback_824CB4B8(StatsReadTask* task, int32_t context, bool success); // 0x824CB4B8
-void ReplaySaving_Update_helper(StatsReadQueue* reads); // 0x8225E598
-void ReplaySaving_Update_helper_824E65D0(StatsReadQueue* reads); // 0x824E65D0
-void ReplaySaving_Update_helper_824E62F8(StatsReadTask* task, const StatsReadRequest* read); // 0x824E62F8
+void MultiplayerPrompts_OnSkillRead(StatsReadTask* task, int32_t context, bool success); // 0x824CB4B8
+void StatsReadQueue_Update(StatsReadQueue* reads); // 0x8225E598
+void StatsReadQueue_StartNextRead(StatsReadQueue* reads); // 0x824E65D0
+void StatsReadTask_AddSpecs(StatsReadTask* task, const StatsReadRequest* read); // 0x824E62F8

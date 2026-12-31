@@ -20,8 +20,8 @@ namespace
 constexpr int32_t kProgressSet = 4; // what she has yet to comment on
 constexpr int32_t kProgressSetSaid = 5;
 constexpr uint32_t kProgressHit = 9;
-constexpr uint32_t kGridType20 = 0x20;
-constexpr uint32_t kAchievement31 = 31;
+constexpr uint32_t kGridTypeNPC = 0x20;
+constexpr uint32_t kAchievementGruntyOnFire = 31;
 
 struct GruntyComment // a record of her asset, 12 bytes
 {
@@ -57,11 +57,11 @@ GruntyStrategy* Self(Object* object)
 } // namespace
 
 // 0x824AC380. Clears the progress flag she commented on, keeping it in the other set when asked to.
-static void entityStrategyGrunty_Slot5_helper_824AC380(uint32_t index, int32_t keep)
+static void entityStrategyGrunty_ClearProgressFlag(uint32_t index, int32_t keep)
 {
     Profile* const player = g_session.players[0];
     if (keep)
-        Common_util_824AC2D8(player, kProgressSetSaid, index, true);
+        Player_SetProgressFlag(player, kProgressSetSaid, index, true);
     const uint32_t bit = kProgressSetSizes[1] + kProgressSetSizes[2] + kProgressSetSizes[3] + index;
     uint8_t& bits = player->progressFlags->data[bit >> 3];
     const uint8_t mask = static_cast<uint8_t>(1u << (bit & 7));
@@ -90,7 +90,7 @@ static int32_t entityStrategyGrunty_Init(Object* object, const ObjCreateParams* 
     self->minCommentDelay = params->minCommentDelay;
     self->commentDelay = RandomBetween(self->minCommentDelay, self->maxCommentDelay);
     self->playerRange = params->playerRange;
-    self->entity->gridEntry.typeBits |= kGridType20;
+    self->entity->gridEntry.typeBits |= kGridTypeNPC;
     return 1;
 }
 
@@ -105,10 +105,10 @@ static void entityStrategyGrunty_Destroy(Object* object)
 }
 
 // 0x824876C0. Comments on what is new; with nothing new, taunts the player by one of their counters.
-static void entityStrategyGrunty_Slot5_helper(GruntyStrategy* self)
+static void entityStrategyGrunty_UpdateComments(GruntyStrategy* self)
 {
     constexpr uint32_t kFlagTaunts = 1699;
-    constexpr int kCounter57 = 57;
+    constexpr int kCounterJiggies = 57;
     constexpr uint32_t kFirstTaunt = 25;
     Entity* const entity = self->entity;
     GameWorld* const world = entity->world;
@@ -121,31 +121,31 @@ static void entityStrategyGrunty_Slot5_helper(GruntyStrategy* self)
             if (!Player_IsProgressFlagSet(player, kProgressSet, comment.progressFlag) || !comment.dialog)
                 continue;
             scene_control::QueueDialog(world, &comment.dialog);
-            entityStrategyGrunty_Slot5_helper_824AC380(comment.progressFlag, comment.marksAsSaid);
+            entityStrategyGrunty_ClearProgressFlag(comment.progressFlag, comment.marksAsSaid);
         }
         self->commentDelay = RandomBetween(self->minCommentDelay, self->maxCommentDelay);
         return;
     }
     if (!scene_control::HasFlag(player, kFlagTaunts))
         return;
-    const Entity* const nearest = Common_util_821ECDE8(world, entity, nullptr);
+    const Entity* const nearest = World_GetNearestPlayerActor(world, entity, nullptr);
     if (!nearest)
         return;
     CountDown(&self->commentDelay, entity->frameTime);
     if (self->commentDelay != 0.0f || !(Distance(nearest->position, entity->position) < self->playerRange))
         return;
-    const int32_t count = player->counters[kCounter57];
+    const int32_t count = player->counters[kCounterJiggies];
     const uint32_t taunt = kFirstTaunt + (count >= 25 ? 1 : 0) + (count >= 50 ? 1 : 0) + (count >= 75 ? 1 : 0);
-    Common_util_824AC2D8(player, kProgressSet, taunt, false);
+    Player_SetProgressFlag(player, kProgressSet, taunt, false);
     g_hasNewProgress = 1;
 }
 
 // 0x824872B0
-static void entityStrategyGrunty_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGrunty_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     GruntyStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyEvadeVehicle:
@@ -163,16 +163,16 @@ static void entityStrategyGrunty_Slot5(Object* object, Entity_AC4* mind, EntityA
         if (self->threateningVehicle)
         {
             entity->targetVehicle = self->threateningVehicle;
-            Common_util_8227E078(mind, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
             actorStrategy_SetState(self, kActorStrategyEvadeVehicle);
             break;
         }
         if (!HasGoals(mind))
             PlayAction(mind, "idle");
-        entityStrategyGrunty_Slot5_helper(self);
+        entityStrategyGrunty_UpdateComments(self);
         break;
     case kActorStrategyKnockedDown:
-        if (Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     default:
@@ -192,7 +192,7 @@ static void entityStrategyGrunty_HandleMessage(Object* object, void* message)
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgActorFindAttackReaction:
-        Common_util_824AC2D8(g_session.players[0], kProgressSet, kProgressHit, false);
+        Player_SetProgressFlag(g_session.players[0], kProgressSet, kProgressHit, false);
         g_hasNewProgress = 1;
         break;
     case kMsgActorNPCAccept:
@@ -202,23 +202,23 @@ static void entityStrategyGrunty_HandleMessage(Object* object, void* message)
         self->commentDelay = RandomBetween(self->minCommentDelay, self->maxCommentDelay);
         break;
     case kMsgActorPlayerTalkToQuery:
-        if (self->currentStrategy == kActorStrategyFar && !Common_util_821DE6D8(entity->body, kCanNotTalkFlags, 3))
-            Common_util_823AC3F0(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
+        if (self->currentStrategy == kActorStrategyFar && !actorBody_HasAnyFlag(entity->body, kCanNotTalkFlags, 3))
+            Entity_AnswerTalkQuery(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
         break;
     case kObjMsgSceneActorHit:
-        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && Common_util_821EFE20(self))
+        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && actorStrategy_CanChangeStrategy(self))
             actorStrategy_SetState(self, kActorStrategyKnockedDown);
         break;
     case kObjMsgSceneBegin:
-        EnsureTargetBox20(entity);
+        Entity_EnsureHiddenTargetBox(entity);
         break;
     case kVehicleMsgHitByFire:
     {
-        if (!Common_util_825481D8(&entity->world->assetId))
+        if (!Level_IsShowdownTown(&entity->world->assetId))
             break;
-        const Entity* const player = Common_util_821F4D38(entity->world);
+        const Entity* const player = World_GetLocalPlayerActor(entity->world);
         if (player && player->player)
-            Player_AwardAchievement(player->player, kAchievement31);
+            Player_AwardAchievement(player->player, kAchievementGruntyOnFire);
         break;
     }
     default:
@@ -227,7 +227,7 @@ static void entityStrategyGrunty_HandleMessage(Object* object, void* message)
 }
 
 // 0x824875D0
-static void entityStrategyGrunty_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGrunty_OnEnter(Object* object, int32_t state, int32_t old)
 {
     constexpr float kIdleAnimations = 5.0f;
     GruntyStrategy* const self = Self(object);
@@ -245,7 +245,7 @@ static void entityStrategyGrunty_Slot7(Object* object, int32_t state, int32_t ol
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -256,9 +256,9 @@ const ObjectClass* EntityStrategyGrunty_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGrunty_GetSize, entityStrategyGrunty_Init, entityStrategyGrunty_Destroy,
          entityStrategyGrunty_HandleMessage, nullptr},
-        entityStrategyGrunty_Slot5,
+        entityStrategyGrunty_Step,
         ObjectClass_DoNothing,
-        entityStrategyGrunty_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyGrunty_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }

@@ -27,7 +27,7 @@ namespace
 constexpr int32_t kResourceUsed = 0;
 constexpr int32_t kResourceFuel = 2;
 constexpr uint32_t kVehicleStepped = 0x80; // of a vehicle's vehicleState
-constexpr uint32_t kVehicleFlag100 = 0x100;
+constexpr uint32_t kVehicleCarReversing = 0x100;
 constexpr int32_t kDriverPart = 2;
 constexpr float kLeastWobbleTime = 1.5f;
 constexpr float kLeastWobble = 0.60000002f;
@@ -38,15 +38,15 @@ VehicleBlockEngine* Engine(VehicleBlock* block)
     return static_cast<VehicleBlockEngine*>(block);
 }
 
-void SetSlider(const Entity* vehicle, Entity_1390_Handle* handle, VehicleBlock* block, const char* name,
+void SetSlider(const Entity* vehicle, BlockSoundHandle* handle, VehicleBlock* block, const char* name,
                float value)
 {
     if (handle && vehicle->blockSounds)
-        Common_util_82204868(handle, block, name, value);
+        BlockSoundHandle_SetSlider(handle, block, name, value);
 }
 
 // Sets the slider when the value moved away from the last.
-void SetChangedSlider(const Entity* vehicle, Entity_1390_Handle* handle, VehicleBlock* block, const char* name,
+void SetChangedSlider(const Entity* vehicle, BlockSoundHandle* handle, VehicleBlock* block, const char* name,
                       float value, float* last)
 {
     constexpr float kChange = 0.0099999998f;
@@ -56,15 +56,15 @@ void SetChangedSlider(const Entity* vehicle, Entity_1390_Handle* handle, Vehicle
     *last = value;
 }
 
-void StopSound(VehicleBlock* block, Entity_1390_Handle* handle)
+void StopSound(VehicleBlock* block, BlockSoundHandle* handle)
 {
     if (handle && block->vehicle->blockSounds)
-        Common_util_823A21F8(block->vehicle->blockSounds, handle, block);
+        BlockSounds_Stop(block->vehicle->blockSounds, handle, block);
 }
 
-Entity_1390_Handle* MakeSound(Entity* vehicle, const Entity_1390_Record& record, VehicleBlockSoundCallback callback)
+BlockSoundHandle* MakeSound(Entity* vehicle, const BlockSoundRecord& record, VehicleBlockSoundCallback callback)
 {
-    return vehicle->blockSounds ? Common_util_823A1A58(vehicle->blockSounds, &record, callback) : nullptr;
+    return vehicle->blockSounds ? BlockSounds_AcquireHandle(vehicle->blockSounds, &record, callback) : nullptr;
 }
 
 bool AnyRiderSwitchedOff(const Entity* vehicle)
@@ -78,15 +78,15 @@ float StepThrottle(VehicleBlockEngine* self, Entity* vehicle, float dt)
 {
     if (AnyRiderSwitchedOff(vehicle))
         return 0.0f;
-    const Entity_18E8_08* const pad = Common_util_82201350(vehicle, false);
+    const VehicleDriverPad* const pad = Vehicle_GetDriverPad(vehicle, false);
     if (!pad)
         return 0.0f;
     const float most = vehicle->fuelShare;
-    float throttle = Common_util_825DC468(vehicle, pad, (vehicle->vehicleState & kVehicleFlag100) == 0);
+    float throttle = Vehicle_GetTriggerInput(vehicle, pad, (vehicle->vehicleState & kVehicleCarReversing) == 0);
     throttle = throttle > 0.0f ? std::fmin(throttle, most) : std::fmax(throttle, -most);
     const bool fed = Vehicle_ConsumeResource(vehicle, kResourceUsed, self->consumption * throttle * dt);
     if (!fed && self->isFed)
-        vehicleBlockJetEngine_util_82612BC8(self, vehicle->world, "nofuel", true, true);
+        vehicleBlock_SetNamedEffectsRunning(self, vehicle->world, "nofuel", true, true);
     self->isFed = fed;
     return throttle;
 }
@@ -110,10 +110,10 @@ const ObjectClass* VehicleBlockEngine_GetClass()
         table->handleMessage = VehicleBlockEngine_HandleMessage;
         table->attachToVehicle = VehicleBlockEngine_AttachToVehicle;
         table->detachFromVehicle = VehicleBlockEngine_DetachFromVehicle;
-        table->update = vehicleBlockJetEngine_Slot7;
-        table->onMerged = VehicleBlockEngine_GetClass_callback_8260D968;
-        table->onSplit = VehicleBlockEngine_GetClass_callback_8260DAD8;
-        table->addToPhysicsLists = VehicleBlockEngine_GetClass_callback;
+        table->update = VehicleBlockEngine_Update;
+        table->onDriverEntered = VehicleBlockEngine_OnDriverEntered;
+        table->onDriverLeft = VehicleBlockEngine_OnDriverLeft;
+        table->addToPhysicsLists = VehicleBlockEngine_AddToPhysicsLists;
     }>();
 }
 
@@ -166,16 +166,16 @@ int32_t VehicleBlockEngine_AttachToVehicle(VehicleBlock* block, Entity* vehicle,
     vehicle->thirdCapacity += self->fuel;
     vehicle->resourcesLeft[kResourceFuel] = std::fmin(vehicle->resourcesLeft[kResourceFuel] + self->fuel, vehicle->thirdCapacity);
     self->runningSoundHandle = MakeSound(vehicle, self->sounds[0], VehicleBlockEngine_SetThrottleSliders);
-    self->stopSoundHandle = MakeSound(vehicle, self->sounds[1], MultiRef_callback_825F9878);
+    self->stopSoundHandle = MakeSound(vehicle, self->sounds[1], vehicleBlock_PlaceSoundAtVehicle);
     if (vehicle->blockSounds && self->runningSoundHandle)
     {
-        if (Entity_1390_Group* const group = self->runningSoundHandle->group)
+        if (BlockSoundGroup* const group = self->runningSoundHandle->group)
         {
             group->callbackContext = vehicle;
-            group->onSlotEmptied = VehicleBlockEngine_callback;
+            group->onSlotEmptied = Vehicle_RestartEngineSounds;
         }
     }
-    return vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags);
+    return vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags);
 }
 
 // 0x8260D390
@@ -186,17 +186,17 @@ void VehicleBlockEngine_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, 
     vehicle->engineFuelUse = std::fmax(vehicle->engineFuelUse - self->consumption, 0.0f);
     vehicle->thirdCapacity -= self->fuel;
     Vehicle_ConsumeResource(vehicle, kResourceFuel, self->fuel);
-    for (Entity_1390_Handle** const handle : {&self->runningSoundHandle, &self->stopSoundHandle})
+    for (BlockSoundHandle** const handle : {&self->runningSoundHandle, &self->stopSoundHandle})
     {
         if (*handle)
-            Common_util_825F96A0(vehicle, self, *handle);
+            Vehicle_ReleaseBlockSound(vehicle, self, *handle);
         *handle = nullptr;
     }
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8260D448
-void VehicleBlockEngine_SetThrottleSliders(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void VehicleBlockEngine_SetThrottleSliders(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                            Vec4* position)
 {
     constexpr float kWobbles = 90.0f; // the throttle it starts at
@@ -223,14 +223,14 @@ void VehicleBlockEngine_SetThrottleSliders(Entity_1390_Handle* handle, int32_t, 
             self->wobbleChangeDelay = RandomUnit() * 2.0f + kLeastWobbleWait;
         }
         const float turns = self->wobbleTime / self->wobblePeriod;
-        wobble = Math_Cos_8221C298((turns - std::floor(turns)) * kTurn) * self->wobbleStrength;
+        wobble = Math_PolynomialCos((turns - std::floor(turns)) * kTurn) * self->wobbleStrength;
     }
     SetSlider(vehicle, handle, self, "engine_wobbler", wobble);
     *position = vehicle->position;
 }
 
 // 0x825F98F8
-void VehicleBlockEngine_callback(void* context)
+void Vehicle_RestartEngineSounds(void* context)
 {
     if (!context)
         return;
@@ -239,92 +239,92 @@ void VehicleBlockEngine_callback(void* context)
 }
 
 // 0x8260D708
-void VehicleBlockEngine_util(GameWorld* world, VehicleBlockEngine* block)
+void VehicleBlockEngine_Start(GameWorld* world, VehicleBlockEngine* block)
 {
     Entity* const vehicle = block->vehicle;
     StopSound(block, block->stopSoundHandle);
     if (block->runningSoundHandle)
     {
         block->smoothedRpmShare = 0.0f;
-        Common_util_825F9708(vehicle, block, block->runningSoundHandle, true, &vehicle->position);
+        Vehicle_PlayBlockSound(vehicle, block, block->runningSoundHandle, true, &vehicle->position);
     }
-    vehicleBlockJetEngine_util_82612BC8(block, world, "startup", true, true);
-    vehicleBlockJetEngine_util_82612BC8(block, world, "running", true, false);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "startup", true, true);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "running", true, false);
 }
 
 // 0x8260D7B0
-void UsesStr_flame_8260D7B0(GameWorld* world, VehicleBlockEngine* block)
+void VehicleBlockEngine_Stop(GameWorld* world, VehicleBlockEngine* block)
 {
     Entity* const vehicle = block->vehicle;
     if (block->runningSoundHandle)
     {
-        if (Common_util_821D15A0(vehicle, block, block->runningSoundHandle))
+        if (Vehicle_IsBlockSoundPlaying(vehicle, block, block->runningSoundHandle))
             StopSound(block, block->runningSoundHandle);
         if (block->stopSoundHandle)
         {
             const Vec4 position = block->transform.r[3];
-            Common_util_825F9708(vehicle, block, block->stopSoundHandle, true, &position);
+            Vehicle_PlayBlockSound(vehicle, block, block->stopSoundHandle, true, &position);
         }
     }
-    vehicleBlockJetEngine_util_82612BC8(block, world, "startup", false, false);
-    vehicleBlockJetEngine_util_82612BC8(block, world, "running", false, false);
-    vehicleBlockJetEngine_util_82612BC8(block, world, "flame", false, false);
-    vehicleBlockJetEngine_util_82612BC8(block, world, "flare", false, false);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "startup", false, false);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "running", false, false);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "flame", false, false);
+    vehicleBlock_SetNamedEffectsRunning(block, world, "flare", false, false);
 }
 
 // 0x8260D8D0
-void UsesStr_flame_helper_8260D8D0(VehicleBlock* block, float rate)
+void VehicleBlockEngine_SetRunningAnimSpeed(VehicleBlock* block, float rate)
 {
     constexpr int32_t kRunningState = 2;
     if (!Block_Bones(block) || !block->animation || block->animState != kRunningState)
         return;
-    const float length = entityStateDizzy_util(&block->animation->clip);
-    AnimClipNode_SetSignedSpeed(block->animation, (length * 0.25f - length) * rate + length);
+    const float length = AnimClip_GetLength(&block->animation->clip);
+    AnimClipNode_SetDuration(block->animation, (length * 0.25f - length) * rate + length);
 }
 
 // 0x8260D968
-void VehicleBlockEngine_GetClass_callback_8260D968(VehicleBlock* block, Entity* vehicle)
+void VehicleBlockEngine_OnDriverEntered(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Engine(block);
-    vehicleBlock_Slot13(self, vehicle);
+    vehicleBlock_OnDriverEntered(self, vehicle);
     if (vehicle->fuelCapacity == 0.0f)
     {
         if (!Block_StateLocked(self))
             Block_StartState(self, 0);
-        Common_util_821C95F8(self, 3);
+        vehicleBlock_SetAnimMode(self, 3);
         return;
     }
     if (!vehicle->world)
         return;
-    VehicleBlockEngine_util(vehicle->world, self);
+    VehicleBlockEngine_Start(vehicle->world, self);
     if (self->drivenModelValue != -1)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(self->drivenModelValue), 1);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(self->drivenModelValue), 1);
 }
 
 // 0x8260DAD8
-void VehicleBlockEngine_GetClass_callback_8260DAD8(VehicleBlock* block, Entity* vehicle)
+void VehicleBlockEngine_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Engine(block);
-    vehicleBlock_Slot14(self, vehicle);
+    vehicleBlock_OnDriverLeft(self, vehicle);
     if (vehicle->world)
     {
-        UsesStr_flame_8260D7B0(vehicle->world, self);
+        VehicleBlockEngine_Stop(vehicle->world, self);
         if (self->drivenModelValue != -1)
-            Common_util_8260FDC8(self, static_cast<uint8_t>(self->drivenModelValue), 0);
+            vehicleBlock_SetModelValue(self, static_cast<uint8_t>(self->drivenModelValue), 0);
     }
-    Common_util_821C95F8(self, 0);
+    vehicleBlock_SetAnimMode(self, 0);
 }
 
 // 0x8223A118
-void VehicleBlockEngine_GetClass_callback(VehicleBlock* block, VehiclePhysicsLists* lists)
+void VehicleBlockEngine_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     *static_cast<VehicleEngineEntry*>(InlineArray_Push(&lists->engines)) = Engine(block)->engineEntry;
 }
 
 // 0x821DE380
-float UsesStr_flame_helper(const Entity* vehicle)
+float Vehicle_GetMeanRpmShare(const Entity* vehicle)
 {
-    const Entity_AC0Vehicle& parts = vehicle->vehicleParts;
+    const EntityAvatarVehicleState& parts = vehicle->vehicleParts;
     if (!parts.carCount)
         return 0.0f;
     float sum = 0.0f;
@@ -334,14 +334,14 @@ float UsesStr_flame_helper(const Entity* vehicle)
 }
 
 // 0x82240418
-bool Group82240418(const VehicleBlock* block, const Entity* vehicle, float* depth)
+bool vehicleBlock_IsInWater(const VehicleBlock* block, const Entity* vehicle, float* depth)
 {
     if (!(vehicle->probeIdFlags[static_cast<uint8_t>(block->id)] & 1))
         return false;
     if (!depth)
         return true;
-    for (const Entity_630* it = InlineArray_Begin<Entity_630>(vehicle->waterContacts);
-         it < InlineArray_End<Entity_630>(vehicle->waterContacts); ++it)
+    for (const WaterContact* it = InlineArray_Begin<WaterContact>(vehicle->waterContacts);
+         it < InlineArray_End<WaterContact>(vehicle->waterContacts); ++it)
     {
         if (static_cast<int16_t>(it->blockId) == block->id)
         {
@@ -353,25 +353,25 @@ bool Group82240418(const VehicleBlock* block, const Entity* vehicle, float* dept
 }
 
 // 0x82612BC8
-void vehicleBlockJetEngine_util_82612BC8(const VehicleBlock* block, const GameWorld* world,
+void vehicleBlock_SetNamedEffectsRunning(const VehicleBlock* block, const GameWorld* world,
                                          const char* name, bool start, bool restart)
 {
     constexpr int32_t kRestart = 5; // a parameter of the effects
     if (!block->model || !world->effectManager)
         return;
     const ModelInstanceEffects* const effects = &block->model->effects;
-    EffectInstance* effect = Common_util_82235610(effects, name);
+    EffectInstance* effect = LocatorList_FindInstanceByName(effects, name);
     while (effect)
     {
         if (start)
         {
             if (restart)
-                effect->vf1(kRestart, 0);
-            Common_util_821DDB40(effect->ownerEffect);
+                effect->SetParameter(kRestart, 0);
+            Effect_Activate(effect->ownerEffect);
         }
         else
         {
-            Common_util_821DA768(effect->ownerEffect);
+            Effect_Deactivate(effect->ownerEffect);
         }
         const Effect* const next = LocatorList_FindNextByName(effects, name, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
@@ -379,7 +379,7 @@ void vehicleBlockJetEngine_util_82612BC8(const VehicleBlock* block, const GameWo
 }
 
 // 0x822356A8
-void vehicleBlockJetEngine_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockEngine_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kTaken = 0.0625f;
     constexpr float kFlames = 0.60000002f;
@@ -388,19 +388,19 @@ void vehicleBlockJetEngine_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
     constexpr float kFlareWait = 60.0f;
     auto* const self = Engine(block);
     GameWorld* const world = vehicle->world;
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     if (!(vehicle->vehicleState & kVehicleStepped))
     {
-        UsesStr_flame_helper_8260D8D0(self, 0.0f);
+        VehicleBlockEngine_SetRunningAnimSpeed(self, 0.0f);
         return;
     }
-    UsesStr_flame_helper_8260D8D0(self, UsesStr_flame_helper(vehicle));
+    VehicleBlockEngine_SetRunningAnimSpeed(self, Vehicle_GetMeanRpmShare(vehicle));
     const float throttle = StepThrottle(self, vehicle, dt);
-    self->smoothedRpmShare += (UsesStr_flame_helper(vehicle) - self->smoothedRpmShare) * Frame_ShareOver(kTaken, dt);
+    self->smoothedRpmShare += (Vehicle_GetMeanRpmShare(vehicle) - self->smoothedRpmShare) * Frame_ShareOver(kTaken, dt);
     if (self->restartsSounds)
     {
-        if (vehicle->fuelCapacity != 0.0f && Common_util_8223EBF0(vehicle, kDriverPart) > 0)
-            VehicleBlockEngine_util(world, self);
+        if (vehicle->fuelCapacity != 0.0f && Vehicle_CountRiders(vehicle, kDriverPart) > 0)
+            VehicleBlockEngine_Start(world, self);
         self->restartsSounds = 0;
     }
     if (world)
@@ -408,13 +408,13 @@ void vehicleBlockJetEngine_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         const bool flames = self->smoothedRpmShare > kFlames;
         if (flames != (self->flameIsOn != 0))
         {
-            vehicleBlockJetEngine_util_82612BC8(self, world, "flame", flames, false);
+            vehicleBlock_SetNamedEffectsRunning(self, world, "flame", flames, false);
             self->flameIsOn = flames;
         }
     }
     if (self->lastThrottle < kIdle && throttle > self->lastThrottle && self->framesUntilFlare == 0.0f)
     {
-        vehicleBlockJetEngine_util_82612BC8(self, world, "flare", true, true);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "flare", true, true);
         self->framesUntilFlare = kFlareWait;
     }
     self->lastThrottle = throttle;
@@ -422,6 +422,6 @@ void vehicleBlockJetEngine_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
     if (self->bubbles)
     {
         float depth;
-        self->bubbles->isActive = Group82240418(self, vehicle, &depth) && depth > kBubbles;
+        self->bubbles->isActive = vehicleBlock_IsInWater(self, vehicle, &depth) && depth > kBubbles;
     }
 }

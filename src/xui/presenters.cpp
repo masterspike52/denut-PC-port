@@ -110,7 +110,7 @@ Data* InstanceOf(void* object)
 // Text presenter.
 
 // 0x82A32BA8. Asks the control for the text; the presenter's own style and size are where the answer starts.
-int32_t XuiTextPresenter_ObjectProc_helper_82A32BA8(XuiTextPresenterData* presenter, PresentedText* shown)
+int32_t XuiTextPresenter_GetShownText(XuiTextPresenterData* presenter, PresentedText* shown)
 {
     shown->style = presenter->textStyle;
     if (!presenter->parentControl)
@@ -176,14 +176,14 @@ void* BackgroundBrush(uint32_t colour)
         return nullptr;
     void*& brush = brushes[colour];
     if (!brush)
-        Class820683B0_Create(colour, &brush);
+        XuiSolidBrush_Create(colour, &brush);
     return brush;
 }
 
 int32_t DrawPresentedText(XuiTextPresenterData* presenter, XuiRenderData* data)
 {
     PresentedText shown;
-    const int32_t result = XuiTextPresenter_ObjectProc_helper_82A32BA8(presenter, &shown);
+    const int32_t result = XuiTextPresenter_GetShownText(presenter, &shown);
     if (result < 0)
         return result;
     PrepareFont(presenter, shown);
@@ -194,7 +194,7 @@ int32_t DrawPresentedText(XuiTextPresenterData* presenter, XuiRenderData* data)
         runs[i] = {shown.runs[i].first, shown.runs[i].last, BackgroundBrush(shown.runs[i].backgroundColour),
                    shown.runs[i].colour};
     const XuiTextStyle style{presenter->textColour, presenter->shadowColour, presenter->font, presenter->lineSpacing};
-    return XuiText_util_82A32400(&style, presenter->object, shown.text, shown.style, shown.scroll, shown.runCount,
+    return XuiText_DrawInElement(&style, presenter->object, shown.text, shown.style, shown.scroll, shown.runCount,
                                  runs.empty() ? nullptr : runs.data(), data);
 }
 
@@ -220,7 +220,7 @@ int32_t XuiTextPresenter_ProcessMessage(void*, XuiMessage* message, void* instan
     case kXmInitResources:
     {
         PresentedText shown;
-        const int32_t result = XuiTextPresenter_ObjectProc_helper_82A32BA8(presenter, &shown);
+        const int32_t result = XuiTextPresenter_GetShownText(presenter, &shown);
         return result < 0 ? result : PrepareFont(presenter, shown);
     }
     default:
@@ -279,7 +279,7 @@ int32_t XuiText_SetFont(uint32_t, void* object, const XUIElementPropVal* value)
 }
 
 // 0x82A14640
-int32_t XuiText_util(XuiTextPresenterData* presenter, uint32_t style)
+int32_t XuiTextPresenter_ApplyTextStyle(XuiTextPresenterData* presenter, uint32_t style)
 {
     if ((presenter->textStyle ^ style) & kFontStyles)
     {
@@ -297,7 +297,7 @@ int32_t XuiText_SetTextStyle(uint32_t, void* object, const XUIElementPropVal* va
     auto* const presenter = InstanceOf<XuiTextPresenterData>(object);
     if (!presenter || value->type != kXuiValueUnsigned)
         return kXuiErrorArgument;
-    return XuiText_util(presenter, XuiValue_Number(value));
+    return XuiTextPresenter_ApplyTextStyle(presenter, XuiValue_Number(value));
 }
 
 XuiTextPresenterData* PresenterOf(void* element)
@@ -328,11 +328,11 @@ void XuiImage_ReleaseBrush(XuiImageData* image)
 }
 
 // 0x82A2E7D8. Shows the object as a child of the element.
-void XuiImagePresenter_util(XuiImageData* image, void* object)
+void XuiImage_ShowObject(XuiImageData* image, void* object)
 {
     image->image = object;
     XuiElementGetPosition(object, &image->objectPosition);
-    MultiPlayerCollectPoints_util(object, image->objectScale);
+    XuiElementGetScale(object, image->objectScale);
     XuiElementAddChild(image->object, object);
     image->shownKind = kShowsObject;
 }
@@ -356,7 +356,7 @@ int32_t XuiImageSource_Load(XuiImageData* image, void* base, const char16_t* pat
         void* object = nullptr;
         result = XuiLoadFromXur(locator, &object, 1, 0);
         if (result >= 0)
-            XuiImagePresenter_util(image, object);
+            XuiImage_ShowObject(image, object);
     }
     else
     {
@@ -369,14 +369,14 @@ int32_t XuiImageSource_Load(XuiImageData* image, void* base, const char16_t* pat
 }
 
 // 0x82A35048. Where the brush goes in the element, and the matrix that makes that place the whole texture.
-void XuiImagePresenter_util_82A35048(void* element, uint32_t sizeMode, void* brush, float* rect, Matrix44* matrix)
+void XuiImage_ComputeBrushPlacement(void* element, uint32_t sizeMode, void* brush, float* rect, Matrix44* matrix)
 {
     float width = 0.0f;
     float height = 0.0f;
     uint32_t brushWidth = 0;
     uint32_t brushHeight = 0;
     XuiElementGetBounds(element, &width, &height);
-    XuiNineGrid_util(brush, &brushWidth, &brushHeight);
+    XuiBrush_GetSize(brush, &brushWidth, &brushHeight);
     *matrix = Matrix44_Scaling(1.0f, 1.0f, 1.0f);
     if (width == 0.0f || height == 0.0f || !brushWidth || !brushHeight)
         return;
@@ -432,7 +432,7 @@ void XuiImagePresenter_util_82A35048(void* element, uint32_t sizeMode, void* bru
 }
 
 // 0x82A354B8. The same for an object, which gets a scale and a position.
-void XuiImage_util_helper_82A354B8(XuiImageData* image)
+void XuiImage_PlaceObject(XuiImageData* image)
 {
     if (!image->needsPlacement)
         return;
@@ -476,11 +476,11 @@ void XuiImage_util_helper_82A354B8(XuiImageData* image)
 }
 
 // 0x821DA6B0. An object draws itself, as it's a child.
-void XuiImage_util(XuiImageData* image, XuiMessage* message)
+void XuiImage_Render(XuiImageData* image, XuiMessage* message)
 {
     if (image->shownKind == kShowsObject)
     {
-        XuiImage_util_helper_82A354B8(image);
+        XuiImage_PlaceObject(image);
         return;
     }
     if (image->shownKind != kShowsBrush)
@@ -489,20 +489,20 @@ void XuiImage_util(XuiImageData* image, XuiMessage* message)
     void* const dc = data->deviceContext;
     message->isHandled = 1;
     XuiRenderSavedState saved{};
-    Common_util_8223F9D8(image->object, data, &saved);
+    XuiElementBeginRender(image->object, data, &saved);
     if (image->image)
     {
         if (image->needsPlacement)
         {
             Matrix44 matrix;
-            XuiImagePresenter_util_82A35048(image->object, image->sizeMode, image->image, image->imageRect, &matrix);
-            XuiFigure_util_822709B8(image->image, &matrix);
+            XuiImage_ComputeBrushPlacement(image->object, image->sizeMode, image->image, image->imageRect, &matrix);
+            XuiBrush_SetTransform(image->image, &matrix);
             image->needsPlacement = false;
         }
         ComObject_CallVf8(dc, image->image, image->brushFlags | kClampBrush);
         ComObject_CallVf10(dc, image->imageRect);
     }
-    XuiImagePresenter_Forward8222AFF8(image->object, data, &saved);
+    XuiElementEndRender(image->object, data, &saved);
 }
 
 // 0x821DA1E8
@@ -538,13 +538,13 @@ int32_t XuiImage_ObjectProc(void*, XuiMessage* message, void* instance)
         const int32_t result = XuiImage_LoadIfNeeded(image);
         if (result < 0)
             return result;
-        XuiImage_util(image, message);
+        XuiImage_Render(image, message);
         break;
     }
     case kXmSize:
         image->needsPlacement = true;
         break;
-    case kXm33:
+    case kXmChildSaving:
         message->isHandled = 1;
         static_cast<XuiChildSavingData*>(message->payload)->answer = 1;
         break;
@@ -562,7 +562,7 @@ int32_t XuiImage_ObjectProc(void*, XuiMessage* message, void* instance)
 }
 
 // 0x8224AA78. Asks the control for the image, and shows it when it's another than before.
-int32_t XuiImagePresenter_ObjectProc_helper_8224AA78(XuiImageData* image)
+int32_t XuiImagePresenter_UpdateImage(XuiImageData* image)
 {
     if (!image->parentControl)
         image->parentControl = XuiHtmlPresenter_ParentControl(image->object);
@@ -609,7 +609,7 @@ int32_t XuiImagePresenter_ObjectProc_helper_8224AA78(XuiImageData* image)
     }
     else if (from == kFromObject)
     {
-        XuiImagePresenter_util(image, data.imageObject);
+        XuiImage_ShowObject(image, data.imageObject);
     }
     image->source = from;
     image->needsPlacement = true;
@@ -624,12 +624,12 @@ int32_t XuiImagePresenter_ObjectProc(void*, XuiMessage* message, void* instance)
     {
     case kXmRender:
     {
-        const int32_t result = XuiImagePresenter_ObjectProc_helper_8224AA78(image);
+        const int32_t result = XuiImagePresenter_UpdateImage(image);
         if (result < 0)
             return result;
         if (image->shownKind != kShowsBrush)
         {
-            XuiImage_util(image, message);
+            XuiImage_Render(image, message);
             break;
         }
         // The brush can be shown by others too, so it's drawn with a matrix of the presenter's.
@@ -637,20 +637,20 @@ int32_t XuiImagePresenter_ObjectProc(void*, XuiMessage* message, void* instance)
         void* const dc = data->deviceContext;
         message->isHandled = 1;
         XuiRenderSavedState saved{};
-        Common_util_8223F9D8(image->object, data, &saved);
+        XuiElementBeginRender(image->object, data, &saved);
         if (image->image)
         {
             if (image->needsPlacement)
             {
                 Matrix44 matrix;
-                XuiImagePresenter_util_82A35048(image->object, image->sizeMode, image->image, image->imageRect, &matrix);
+                XuiImage_ComputeBrushPlacement(image->object, image->sizeMode, image->image, image->imageRect, &matrix);
                 image->brushMatrix = Matrix44_Transpose(matrix);
                 image->needsPlacement = false;
             }
             ComObject_CallVf9(dc, image->image, image->brushFlags | kClampBrush, &image->brushMatrix);
             ComObject_CallVf10(dc, image->imageRect);
         }
-        XuiImagePresenter_Forward8222AFF8(image->object, data, &saved);
+        XuiElementEndRender(image->object, data, &saved);
         break;
     }
     case kXmDestroy:
@@ -663,7 +663,7 @@ int32_t XuiImagePresenter_ObjectProc(void*, XuiMessage* message, void* instance)
         DiscardDrawing(image, message);
         break;
     case kXmInitResources:
-        return XuiImagePresenter_ObjectProc_helper_8224AA78(image);
+        return XuiImagePresenter_UpdateImage(image);
     default:
         break;
     }
@@ -728,7 +728,7 @@ int32_t XuiImage_SetImagePath(uint32_t, void* object, const XUIElementPropVal* v
 // Nine grid: a texture whose corners keep their size, whose edges stretch along the element and whose centre fills it.
 
 // 0x82A35F00 and 0x82A3ADD0. The strip goes along the three rows of cells; without the centre around it.
-void XuiNineGrid_ObjectProc_helper_82A35F00(XuiNineGridData* grid)
+void XuiNineGrid_BuildVertices(XuiNineGridData* grid)
 {
     grid->flags &= ~XuiNineGridData::kGridMoved;
     float width = 0.0f;
@@ -736,7 +736,7 @@ void XuiNineGrid_ObjectProc_helper_82A35F00(XuiNineGridData* grid)
     uint32_t brushWidth = 0;
     uint32_t brushHeight = 0;
     XuiElementGetBounds(grid->object, &width, &height);
-    XuiNineGrid_util(grid->brush, &brushWidth, &brushHeight);
+    XuiBrush_GetSize(grid->brush, &brushWidth, &brushHeight);
     if (!brushWidth || !brushHeight)
         return;
     const auto left = static_cast<float>(grid->leftOffset);
@@ -786,14 +786,14 @@ void DrawNineGrid(XuiNineGridData* grid, XuiRenderData* data)
     if (!grid->brush)
         return;
     if (grid->flags & XuiNineGridData::kGridMoved)
-        XuiNineGrid_ObjectProc_helper_82A35F00(grid);
+        XuiNineGrid_BuildVertices(grid);
     void* const dc = data->deviceContext;
     const uint32_t vertices = grid->hidesCenter ? 28 : 25;
     XuiRenderSavedState saved{};
-    Common_util_8223F9D8(grid->object, data, &saved);
+    XuiElementBeginRender(grid->object, data, &saved);
     ComObject_CallVf8(dc, grid->brush, kClampBrush);
-    Common_util_82A534C8(dc, 1, vertices - 2, grid->vertices, vertices);
-    XuiImagePresenter_Forward8222AFF8(grid->object, data, &saved);
+    XuiRender_DrawTexturedVertices(dc, 1, vertices - 2, grid->vertices, vertices);
+    XuiElementEndRender(grid->object, data, &saved);
 }
 
 // 0x82A3B148
@@ -808,7 +808,7 @@ int32_t XuiNineGrid_ProcessMessage(void*, XuiMessage* message, void* instance)
         break;
     case kXmSize:
         if (grid->brush && !(grid->flags & XuiNineGridData::kGridNoTexture))
-            XuiNineGrid_ObjectProc_helper_82A35F00(grid);
+            XuiNineGrid_BuildVertices(grid);
         message->isHandled = 1;
         break;
     case kXmDiscardResources:
@@ -823,7 +823,7 @@ int32_t XuiNineGrid_ProcessMessage(void*, XuiMessage* message, void* instance)
         const int32_t result = XuiNineGrid_LoadTexture(grid);
         if (result < 0)
             return result;
-        XuiNineGrid_ObjectProc_helper_82A35F00(grid);
+        XuiNineGrid_BuildVertices(grid);
         break;
     }
     default:
@@ -901,19 +901,19 @@ int32_t XuiTextPresenter_SetTextStyle(void* element, uint32_t style)
     XuiTextPresenterData* const presenter = PresenterOf(element);
     if (!presenter)
         return kXuiErrorNoElement;
-    XuiText_util(presenter, style);
+    XuiTextPresenter_ApplyTextStyle(presenter, style);
     return 0;
 }
 
 // 0x82A24B90
-int32_t XuiObject_XuiGetInstance_wrapper_82A24B90(void* element)
+int32_t XuiTextPresenter_GetLineSpacing(void* element)
 {
     const XuiTextPresenterData* const presenter = PresenterOf(element);
     return presenter ? presenter->lineSpacing : 0;
 }
 
 // 0x82A25808
-void Common_util_82A25808(void* element, const char16_t* path)
+void XuiImageElement_SetImagePath(void* element, const char16_t* path)
 {
     if (auto* const image = static_cast<XuiImageData*>(XuiObject_XuiGetInstance(element, g_xuiImageClass)))
         XuiImage_SetPath(image, path);

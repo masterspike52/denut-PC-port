@@ -41,4 +41,4 @@ extern int32_t g_isSaveRequestRunning; // set while a save is under way
 struct PlayerSaveRequest;
 
 void SaveQueue_Update(); // 0x8226DD48
-void Player_util_822F5EC0(Profile* profile, int32_t forceSelector, PlayerSaveRequest* request, int32_t changesSaveDevice); // 0x822F5EC0
+void SaveQueue_RequestSave(Profile* profile, int32_t forceSelector, PlayerSaveRequest* request, int32_t changesSaveDevice); // 0x822F5EC0

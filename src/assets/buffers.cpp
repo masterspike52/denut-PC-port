@@ -20,13 +20,13 @@ uint32_t FirstRevision(uint32_t usage)
 } // namespace
 
 // 0x827E2BD8
-void Common_util_827E2BD8(uint32_t length, uint32_t usage, uint32_t, uint32_t baseOffset, D3DVertexBuffer* buffer)
+void XGSetVertexBufferHeader(uint32_t length, uint32_t usage, uint32_t, uint32_t baseOffset, D3DVertexBuffer* buffer)
 {
     *buffer = {length & kSizeBits, platform::LowPointer(baseOffset), usage, FirstRevision(usage)};
 }
 
 // 0x827E2C70
-void Common_util_827E2C70(uint32_t length, uint32_t usage, uint32_t format, uint32_t, uint32_t baseOffset,
+void XGSetIndexBufferHeader(uint32_t length, uint32_t usage, uint32_t format, uint32_t, uint32_t baseOffset,
                           D3DIndexBuffer* buffer)
 {
     const uint32_t indexSize = format == kD3dIndex32 ? sizeof(uint32_t) : sizeof(uint16_t);

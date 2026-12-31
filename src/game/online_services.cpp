@@ -38,7 +38,7 @@ constexpr uint32_t kPathLength = 261;
 constexpr uint32_t kUserFileSeparators = 4;
 constexpr uint32_t kFacilityPerTitle = 2;
 
-// Inlined four times in the destructor and Group824C2EE0: deletes each entry and empties the list.
+// Inlined four times in the destructor and OnlineServices_Fail: deletes each entry and empties the list.
 template <typename File>
 void DeleteFiles(std::list<File*>& files)
 {
@@ -110,7 +110,7 @@ OnlineTitleFile::~OnlineTitleFile()
 OnlineUserFile::OnlineUserFile(const std::u16string& name, uint64_t owner, uint32_t size, uint32_t player)
     : path(name), playerIndex(player), ownerXuid(owner)
 {
-    std::memset(unk0C, 0, sizeof(unk0C));
+    std::memset(ownerAndCreationTime, 0, sizeof(ownerAndCreationTime));
     contents = Mem_Alloc(size + 1);
     if (contents)
     {
@@ -216,7 +216,7 @@ bool OnlineServices_GetFile(OnlineServices* online, const char16_t* name, void**
 }
 
 // 0x824C2798. Lists the title's OSInfo files, downloads each one it finds, and retries 5 seconds after a failure.
-void UsesStr_V_3i_OSInfo(OnlineServices* online)
+void OnlineServices_Update(OnlineServices* online)
 {
     switch (online->state)
     {
@@ -251,7 +251,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
     case kOnlineServicesListTitleFile:
         online->currentListing = online->pendingTitleFiles.front();
         online->pendingTitleFiles.pop_front();
-        if (UsesStr_V_3i_OSInfo_helper_824C3408(online))
+        if (OnlineServices_StartListing(online))
             online->state = kOnlineServicesListingTitleFile;
         return;
     case kOnlineServicesListingTitleFile:
@@ -264,7 +264,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
             if (!error)
                 online->state = kOnlineServicesTitleFileListed;
             else
-                Group824C2EE0(online, 9, error);
+                OnlineServices_Fail(online, 9, error);
             return;
         }
         if (!TimedOut(title->startTime))
@@ -272,7 +272,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
         if (!XCancelOverlapped(&title->overlapped))
             delete title;
         online->currentListing = nullptr;
-        Group824C2EE0(online, 12, 0);
+        OnlineServices_Fail(online, 12, 0);
         return;
     }
     case kOnlineServicesTitleFileListed:
@@ -281,7 +281,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
         const XStorageEnumerateResults* const results = title->results;
         if (results->returnedCount != results->totalCount)
         {
-            Group824C2EE0(online, 10, 0);
+            OnlineServices_Fail(online, 10, 0);
             return;
         }
         for (int32_t i = 0; i < static_cast<int32_t>(results->returnedCount); ++i)
@@ -298,7 +298,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
     case kOnlineServicesDownloadUserFile:
         online->currentDownload = online->pendingUserFiles.front();
         online->pendingUserFiles.pop_front();
-        if (UsesStr_V_3i_OSInfo_helper(online))
+        if (OnlineServices_StartDownload(online))
             online->state = kOnlineServicesDownloadingUserFile;
         return;
     case kOnlineServicesDownloadingUserFile:
@@ -314,7 +314,7 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
                 online->state = kOnlineServicesUserFileDownloaded;
                 return;
             }
-            Group824C2EE0(online, 2, error);
+            OnlineServices_Fail(online, 2, error);
         }
         file = online->currentDownload;
         if (!file || !TimedOut(file->startTime))
@@ -322,16 +322,16 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
         if (!XCancelOverlapped(&file->overlapped))
             delete file;
         online->currentDownload = nullptr;
-        Group824C2EE0(online, 13, 0);
+        OnlineServices_Fail(online, 13, 0);
         return;
     }
     case kOnlineServicesUserFileDownloaded:
     {
         OnlineUserFile* const file = online->currentDownload;
-        UsesStr_V_3i_OSInfo_helper_824C3AB8(file);
+        OnlineUserFile_MarkDownloaded(file);
         online->finishedUserFiles.push_back(file);
         file->totalBytes = 0;
-        std::memset(file->unk0C, 0, sizeof(file->unk0C));
+        std::memset(file->ownerAndCreationTime, 0, sizeof(file->ownerAndCreationTime));
         online->currentDownload = nullptr;
         online->state = kOnlineServicesIdle;
         return;
@@ -350,33 +350,33 @@ void UsesStr_V_3i_OSInfo(OnlineServices* online)
 }
 
 // 0x824C2D88
-bool UsesStr_V_3i_OSInfo_helper(OnlineServices* online)
+bool OnlineServices_StartDownload(OnlineServices* online)
 {
     OnlineUserFile* const file = online->currentDownload;
     if (!file->contents)
     {
-        Group824C2EE0(online, 3, 0);
+        OnlineServices_Fail(online, 3, 0);
         return false;
     }
     if (!HasMultiplayer(file->playerIndex))
     {
-        Group824C2EE0(online, 6, 0);
+        OnlineServices_Fail(online, 6, 0);
         return false;
     }
     char16_t path[kPathLength];
     path[0] = 0;
     WString_CopyN(path, kPathLength, file->path.c_str(), kPathLength);
     path[kPathLength - 1] = 0;
-    if (!Group824C3C58(file->playerIndex))
+    if (!OnlineServices_IsSignedInToLive(file->playerIndex))
     {
-        Group824C2EE0(online, 5, 0);
+        OnlineServices_Fail(online, 5, 0);
         return false;
     }
-    const uint32_t error = ReplaySaving_util_82A04490(file->playerIndex, path, file->size, file->contents,
+    const uint32_t error = XStorageDownloadToMemory(file->playerIndex, path, file->size, file->contents,
                                                       kDownloadResultsSize, &file->totalBytes, &file->overlapped);
     if (error != kErrorIoPending)
     {
-        Group824C2EE0(online, 5, error);
+        OnlineServices_Fail(online, 5, error);
         return false;
     }
     file->startTime = NowMilliseconds();
@@ -384,11 +384,11 @@ bool UsesStr_V_3i_OSInfo_helper(OnlineServices* online)
 }
 
 // 0x824C2EE0. The Xbox also copies currentDownload's name into a buffer it never reads.
-void Group824C2EE0(OnlineServices* online, uint32_t step, uint32_t error)
+void OnlineServices_Fail(OnlineServices* online, uint32_t step, uint32_t error)
 {
     online->failedResult = error;
     online->state = kOnlineServicesFailed;
-    online->failedError = j_GetLastError();
+    online->failedError = XGetLastError();
     online->failedStep = step;
     delete online->currentDownload;
     online->currentDownload = nullptr;
@@ -401,45 +401,45 @@ void Group824C2EE0(OnlineServices* online, uint32_t step, uint32_t error)
 }
 
 // 0x824C3408. Builds the server path for the pattern, per user when ownerXuid is set, and starts listing it.
-bool UsesStr_V_3i_OSInfo_helper_824C3408(OnlineServices* online)
+bool OnlineServices_StartListing(OnlineServices* online)
 {
     OnlineTitleFile* const title = online->currentListing;
     uint32_t pathLength = kPathLength;
     if (!title->resultsSize)
     {
-        Group824C2EE0(online, 4, 0);
+        OnlineServices_Fail(online, 4, 0);
         return false;
     }
     if (!HasMultiplayer(title->playerIndex))
     {
-        Group824C2EE0(online, 6, 0);
+        OnlineServices_Fail(online, 6, 0);
         return false;
     }
     char16_t pattern[kPathLength] = {};
     WString_CopyN(pattern, kPathLength, title->namePattern.c_str(), kPathLength - 1);
-    if (!Group824C3C58(title->playerIndex))
+    if (!OnlineServices_IsSignedInToLive(title->playerIndex))
     {
-        Group824C2EE0(online, 1, 0);
+        OnlineServices_Fail(online, 1, 0);
         return false;
     }
     char16_t serverPath[kPathLength];
-    uint32_t error = Group82A057D0(title->playerIndex, kFacilityPerTitle + (title->ownerXuid != 0), nullptr, 0, pattern,
+    uint32_t error = XStorageBuildServerPath(title->playerIndex, kFacilityPerTitle + (title->ownerXuid != 0), nullptr, 0, pattern,
                                    serverPath, &pathLength);
     if (error)
     {
-        Group824C2EE0(online, 1, error);
+        OnlineServices_Fail(online, 1, error);
         return false;
     }
-    if (!Group824C3C58(title->playerIndex))
+    if (!OnlineServices_IsSignedInToLive(title->playerIndex))
     {
-        Group824C2EE0(online, 8, 0);
+        OnlineServices_Fail(online, 8, 0);
         return false;
     }
-    error = UsesStr_V_3i_OSInfo_helper_82A04770(title->playerIndex, serverPath, 0, kTitleFileMaxResults, title->resultsSize,
+    error = XStorageEnumerate(title->playerIndex, serverPath, 0, kTitleFileMaxResults, title->resultsSize,
                                                 title->results, &title->overlapped);
     if (error != kErrorIoPending)
     {
-        Group824C2EE0(online, 8, error);
+        OnlineServices_Fail(online, 8, error);
         return false;
     }
     title->startTime = NowMilliseconds();
@@ -447,7 +447,7 @@ bool UsesStr_V_3i_OSInfo_helper_824C3408(OnlineServices* online)
 }
 
 // 0x824C3AB8. Turns the name's slashes into backslashes and keeps what follows its fourth backslash in name.
-void UsesStr_V_3i_OSInfo_helper_824C3AB8(OnlineUserFile* file)
+void OnlineUserFile_MarkDownloaded(OnlineUserFile* file)
 {
     file->isDownloaded = 1;
     if (file->path.find(u'/') != std::u16string::npos)
@@ -474,7 +474,7 @@ void UsesStr_V_3i_OSInfo_helper_824C3AB8(OnlineUserFile* file)
 }
 
 // 0x824C3C58
-bool Group824C3C58(uint32_t player)
+bool OnlineServices_IsSignedInToLive(uint32_t player)
 {
     if (player >= static_cast<uint32_t>(kLocalPlayers))
         return false;

@@ -39,8 +39,8 @@ struct ComponentSelection_ListComponents : XuiClassList
     ComponentSelection_ListComponents(); // 0x8255EF90's construction
     ~ComponentSelection_ListComponents() override; // 0x8255F868, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8255FBD0
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8255FBD0
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     ComponentEntry* Entry(int32_t index) const;
 
@@ -59,9 +59,9 @@ struct ComponentSelection : UIScene
     ~ComponentSelection() override; // 0x8255F038, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override; // 0x8255EEE8
     int32_t OnInit(const void* data) override;            // 0x8255F0B8
-    void vf5() override;                                  // 0x8255F468
-    void vf6(float frameTime) override;                   // 0x8255F4F0
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x8255F4F8
+    void OnDestroy() override;                                  // 0x8255F468
+    void Update(float frameTime) override;                   // 0x8255F4F0
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x8255F4F8
 
     uint8_t unkB1[0xF];
     void* titleText = nullptr;     // 0xC0, "titleText"

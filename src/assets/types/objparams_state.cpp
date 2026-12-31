@@ -9,7 +9,7 @@ void VisitState(Codec& c, uint32_t at)
 {
     c.U32("body", at + 0x98);
     c.U32("noGravity", at + 0x9C);
-    c.U32("unkA0", at + 0xA0);
+    c.U32("setsWaterMedium", at + 0xA0);
     c.U8("cameraMode", at + 0xA4);
     c.U8("bodyMode", at + 0xA5);
     c.U8("isTilted", at + 0xA6);
@@ -100,9 +100,9 @@ void VisitStateAnim2TreadWater(Codec& c, uint32_t at)
     c.I32("liesDown", at + 0x20C);
     c.Aid("steering", at + 0x210);
     c.Record("flagPressState", at + 0x214, VisitStateFlagButtons);
-    c.Text("offFloorState", at + 0x298, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x2D8);
-    c.I32("offFloorIgnoresTarget", at + 0x2DC);
+    c.Text("onFloorState", at + 0x298, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x2D8);
+    c.I32("onFloorIgnoresTarget", at + 0x2DC);
     c.Text("leaveWaterState", at + 0x2E0, 0x40);
     c.U32("leaveWaterButtons", at + 0x320);
     c.Text("pressState", at + 0x324, 0x40);
@@ -110,7 +110,8 @@ void VisitStateAnim2TreadWater(Codec& c, uint32_t at)
     c.Record("interactions", at + 0x368, VisitStateInteractions);
 }
 
-// The attack is one record of 0x60 bytes from attackName: the actor's body reads the first byte of unk568, and unk584.
+// The attack is one record of 0x60 bytes from attackName: the actor's body reads the first byte of unk568, and
+// attackFlags.
 void VisitStateAttack(Codec& c, uint32_t at)
 {
     VisitState(c, at);
@@ -157,12 +158,12 @@ void VisitStateAttack(Codec& c, uint32_t at)
     c.Text("callout", at + 0x4DC, 0x40);
     c.I32("usesHitPoints", at + 0x51C);
     c.U16("hitPointKind", at + 0x520);
-    c.U16("unk522", at + 0x522);
+    c.U16("hitPointFlags", at + 0x522);
     c.F32("hitPointScale", at + 0x524);
     c.Text("attackName", at + 0x528, 0x40);
     c.U8s("unk568", at + 0x568, 4);
     c.F32("unk574", at + 0x574);
-    c.U32("unk584", at + 0x584);
+    c.U32("attackFlags", at + 0x584);
     c.F32("lowMass", at + 0x588);
     c.F32("highMass", at + 0x58C);
     c.F32("lowMassPush", at + 0x590);
@@ -268,9 +269,9 @@ void VisitStateDive(Codec& c, uint32_t at)
     c.Text("callout", at + 0x17C, 0x40);
     c.I32("endsOnPress", at + 0x1BC);
     c.U32("diveButtons", at + 0x1C0);
-    c.Text("offFloorState", at + 0x1C4, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x204);
-    c.I32("offFloorIgnoresTarget", at + 0x208);
+    c.Text("onFloorState", at + 0x1C4, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x204);
+    c.I32("onFloorIgnoresTarget", at + 0x208);
     c.Record("interactions", at + 0x20C, VisitStateInteractions);
 }
 
@@ -414,9 +415,9 @@ void VisitStateFlip(Codec& c, uint32_t at)
     c.F32("turnScale", at + 0x13C);
     c.F32("maxStickAmount", at + 0x140);
     c.Record("waterState", at + 0x144, VisitStateCallout);
-    c.Text("offFloorState", at + 0x1C8, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x208);
-    c.I32("offFloorIgnoresTarget", at + 0x20C);
+    c.Text("onFloorState", at + 0x1C8, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x208);
+    c.I32("onFloorIgnoresTarget", at + 0x20C);
     c.Record("interactions", at + 0x210, VisitStateInteractions);
 }
 
@@ -450,9 +451,9 @@ void VisitStateFly(Codec& c, uint32_t at)
     c.F32("unk1F8", at + 0x1F8);
     c.F32("unk1FC", at + 0x1FC);
     c.F32s("flightSettings", at + 0x200, 24);
-    c.Text("offFloorState", at + 0x260, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x2A0);
-    c.I32("offFloorIgnoresTarget", at + 0x2A4);
+    c.Text("onFloorState", at + 0x260, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x2A0);
+    c.I32("onFloorIgnoresTarget", at + 0x2A4);
     c.Record("waterState", at + 0x2A8, VisitStateCallout);
     c.I32("climbsPoles", at + 0x32C);
     c.List("flagPressStates", at + 0x330, 2, 0x84, VisitStateFlagButtons);
@@ -484,9 +485,9 @@ void VisitStateFlyStill(Codec& c, uint32_t at)
     VisitState(c, at);
     c.Text("moveState", at + 0xA8, 0x40);
     c.Text("activeFlag", at + 0xE8, 0x40);
-    c.Text("offFloorState", at + 0x128, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x168);
-    c.I32("offFloorIgnoresTarget", at + 0x16C);
+    c.Text("onFloorState", at + 0x128, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x168);
+    c.I32("onFloorIgnoresTarget", at + 0x16C);
     c.Record("waterState", at + 0x170, VisitStateCallout);
 }
 
@@ -503,9 +504,9 @@ void VisitStateFrozen(Codec& c, uint32_t at)
     c.F32("riseAcceleration", at + 0x138);
     c.F32("waterGravityScale", at + 0x13C);
     c.Record("waterState", at + 0x140, VisitStateCallout);
-    c.Text("offFloorState", at + 0x1C4, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x204);
-    c.I32("offFloorIgnoresTarget", at + 0x208);
+    c.Text("onFloorState", at + 0x1C4, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x204);
+    c.I32("onFloorIgnoresTarget", at + 0x208);
     c.Text("waterTopState", at + 0x20C, 0x40);
 }
 
@@ -586,9 +587,9 @@ void VisitStateIntoWater(Codec& c, uint32_t at)
     c.Text("activeFlag", at + 0x1C4, 0x40);
     c.I32("unk204", at + 0x204);
     c.I32("pressWhileSinking", at + 0x208);
-    c.Text("offFloorState", at + 0x20C, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x24C);
-    c.I32("offFloorIgnoresTarget", at + 0x250);
+    c.Text("onFloorState", at + 0x20C, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x24C);
+    c.I32("onFloorIgnoresTarget", at + 0x250);
     c.Text("ceilingPressState", at + 0x254, 0x40);
     c.U32("ceilingPressButtons", at + 0x294);
     c.Text("deadState", at + 0x298, 0x40);
@@ -758,9 +759,9 @@ void VisitStatePush(Codec& c, uint32_t at)
     c.Text("waterTopState", at + 0x3B8, 0x40);
     c.Text("ceilingPressState", at + 0x3F8, 0x40);
     c.U32("ceilingPressButtons", at + 0x438);
-    c.Text("offFloorState", at + 0x43C, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x47C);
-    c.I32("offFloorIgnoresTarget", at + 0x480);
+    c.Text("onFloorState", at + 0x43C, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x47C);
+    c.I32("onFloorIgnoresTarget", at + 0x480);
     c.Record("interactions", at + 0x484, VisitStateInteractions);
 }
 
@@ -804,9 +805,9 @@ void VisitStateSaveBlueprint(Codec& c, uint32_t at)
     c.Text("saveAnimation", at + 0xE8, 0x40);
     c.F32("displayTime", at + 0x128);
     c.Record("waterState", at + 0x12C, VisitStateCallout);
-    c.Text("offFloorState", at + 0x1B0, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x1F0);
-    c.I32("offFloorIgnoresTarget", at + 0x1F4);
+    c.Text("onFloorState", at + 0x1B0, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x1F0);
+    c.I32("onFloorIgnoresTarget", at + 0x1F4);
 }
 
 // The game never reads unk18: the init step (0x8246E3E0) has its own 0.5.
@@ -985,9 +986,9 @@ void VisitStateSummonVehicle(Codec& c, uint32_t at)
     c.Text("slideState", at + 0x1FC, 0x40);
     c.Text("fallState", at + 0x23C, 0x40);
     c.Record("waterState", at + 0x27C, VisitStateCallout);
-    c.Text("offFloorState", at + 0x300, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x340);
-    c.I32("offFloorIgnoresTarget", at + 0x344);
+    c.Text("onFloorState", at + 0x300, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x340);
+    c.I32("onFloorIgnoresTarget", at + 0x344);
     c.Record("interactions", at + 0x348, VisitStateInteractions);
 }
 
@@ -1009,9 +1010,9 @@ void VisitStateSwim(Codec& c, uint32_t at)
     c.Record("flagPressState", at + 0x1C4, VisitStateFlagButtons);
     c.Text("boltHeadState", at + 0x248, 0x40);
     c.U32("boltHeadButtons", at + 0x288);
-    c.Text("offFloorState", at + 0x28C, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x2CC);
-    c.I32("offFloorIgnoresTarget", at + 0x2D0);
+    c.Text("onFloorState", at + 0x28C, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x2CC);
+    c.I32("onFloorIgnoresTarget", at + 0x2D0);
     c.Text("waterTopState", at + 0x2D4, 0x40);
     c.Record("interactions", at + 0x314, VisitStateInteractions);
 }
@@ -1031,9 +1032,9 @@ void VisitStateSwimStill(Codec& c, uint32_t at)
     c.Record("flagPressState", at + 0x240, VisitStateFlagButtons);
     c.Text("boltHeadState", at + 0x2C4, 0x40);
     c.U32("boltHeadButtons", at + 0x304);
-    c.Text("offFloorState", at + 0x308, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x348);
-    c.I32("offFloorIgnoresTarget", at + 0x34C);
+    c.Text("onFloorState", at + 0x308, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x348);
+    c.I32("onFloorIgnoresTarget", at + 0x34C);
     c.Text("waterTopState", at + 0x350, 0x40);
     c.Record("interactions", at + 0x390, VisitStateInteractions);
 }
@@ -1066,9 +1067,9 @@ void VisitStateSwimSurface(Codec& c, uint32_t at)
     c.U32("leaveWaterButtons", at + 0x260);
     c.Text("ceilingPressState", at + 0x264, 0x40);
     c.U32("ceilingPressButtons", at + 0x2A4);
-    c.Text("offFloorState", at + 0x2A8, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x2E8);
-    c.I32("offFloorIgnoresTarget", at + 0x2EC);
+    c.Text("onFloorState", at + 0x2A8, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x2E8);
+    c.I32("onFloorIgnoresTarget", at + 0x2EC);
     c.Record("interactions", at + 0x2F0, VisitStateInteractions);
 }
 
@@ -1123,9 +1124,9 @@ void VisitStateTreadWater(Codec& c, uint32_t at)
     c.U32("leaveWaterButtons", at + 0x1B8);
     c.Text("ceilingPressState", at + 0x1BC, 0x40);
     c.U32("ceilingPressButtons", at + 0x1FC);
-    c.Text("offFloorState", at + 0x200, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x240);
-    c.I32("offFloorIgnoresTarget", at + 0x244);
+    c.Text("onFloorState", at + 0x200, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x240);
+    c.I32("onFloorIgnoresTarget", at + 0x244);
     c.Record("interactions", at + 0x248, VisitStateInteractions);
 }
 
@@ -1147,9 +1148,9 @@ void VisitStateTurn(Codec& c, uint32_t at)
     c.U32("boltHeadButtons", at + 0x2FC);
     c.Text("fallState", at + 0x300, 0x40);
     c.Record("waterState", at + 0x340, VisitStateCallout);
-    c.Text("offFloorState", at + 0x3C4, 0x40);
-    c.I32("offFloorIgnoresMovable", at + 0x404);
-    c.I32("offFloorIgnoresTarget", at + 0x408);
+    c.Text("onFloorState", at + 0x3C4, 0x40);
+    c.I32("onFloorIgnoresMovable", at + 0x404);
+    c.I32("onFloorIgnoresTarget", at + 0x408);
     c.Text("ceilingPressState", at + 0x40C, 0x40);
     c.U32("ceilingPressButtons", at + 0x44C);
     c.Record("interactions", at + 0x450, VisitStateInteractions);

@@ -43,14 +43,14 @@ bool ConvertRecord(const SourceAsset& asset, std::vector<Output>* out, std::stri
 }
 
 constexpr Converter kConverters[] = {
-    {"anim", 2, ConvertAnim},
+    {"anim", 3, ConvertAnim},
     {"ddstexture", 1, ConvertDdsTexture},
     {"font", 3, ConvertFont},
-    {"havok", 2, ConvertHavok},
+    {"havok", 3, ConvertHavok},
     {"loctext", 1, ConvertLocText},
-    {"model", 4, ConvertModel},
+    {"model", 5, ConvertModel},
     {"pixelshader", 4, ConvertShader},
-    {"texture", 2, ConvertTextureAsset},
+    {"texture", 3, ConvertTextureAsset},
     {"vertexshader", 4, ConvertShader},
     {"xmv", 1, ConvertXmv},
     {"xwavebank", 1, ConvertXWaveBank},

@@ -18,8 +18,8 @@ struct MultiPlayerMenu_GameInfo_c : UIScene
     MultiPlayerMenu_GameInfo_c();                // 0x82573868
     ~MultiPlayerMenu_GameInfo_c() override;      // 0x82573940, its deleting form
     int32_t OnInit(const void* data) override;   // 0x82573998
-    void vf5() override;                         // 0x82573EA8
-    void vf6(float frameTime) override;          // 0x82573EB0
+    void OnDestroy() override;                         // 0x82573EA8
+    void Update(float frameTime) override;          // 0x82573EB0
 
     uint8_t unkB1[0x13];
     void* seriesTypeTitle = nullptr;         // 0xC4, "seriesTypeTitle"
@@ -75,8 +75,8 @@ struct MultiPlayerMenu_GameInfo_ComponentOptionsList_c : XuiClassList
 {
     ~MultiPlayerMenu_GameInfo_ComponentOptionsList_c() override; // 0x825751A0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82575218
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82575218
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0;          // 0x1C, the item count
     std::vector<uint32_t> componentKinds; // 0x20, the component kinds
@@ -101,8 +101,8 @@ void MultiPlayerMenu_GameInfo_c_UpdatePageTransition(MultiPlayerMenu_GameInfo_c*
 void MultiPlayerMenu_GameInfo_c_ShowCurrentPage(MultiPlayerMenu_GameInfo_c* info); // 0x82574300
 bool MultiPlayerMenu_GameInfo_c_ShowPlaylistInfo(MultiPlayerMenu_GameInfo_c* info); // 0x825743B0
 // The game page: the challenge being played, the slave's or the menu's choice; false while it's unknown.
-bool UsesStr_tex_mpGameInfo0x(MultiPlayerMenu_GameInfo_c* info); // 0x82574650
+bool MultiPlayerMenu_GameInfo_c_ShowGameInfo(MultiPlayerMenu_GameInfo_c* info); // 0x82574650
 void MultiPlayerMenu_GameInfo_c_UpdateVehicleAndTeamTexts(MultiPlayerMenu_GameInfo_c* info); // 0x82574C28
 bool MultiPlayerMenu_GameInfo_c_ShowSeriesInfo(MultiPlayerMenu_GameInfo_c* info); // 0x82574E70
 // The series' current game while one runs and has games left, else the current game.
-LiveChallenge* Class82151840_util(); // 0x82574058
+LiveChallenge* Multiplayer_GetUpcomingChallenge(); // 0x82574058

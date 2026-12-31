@@ -23,7 +23,7 @@ using actor_state::Random;
 
 namespace
 {
-constexpr int32_t kTag122 = 122;
+constexpr int32_t kInvincibleBanditTag = 122;
 constexpr uint8_t kLightValue = 6; // the model's value that is 1 while it hunts in its buggy
 
 struct GruntbotNudgerStrategy : GruntbotStrategy // 648 bytes on the Xbox
@@ -98,21 +98,21 @@ void entityStrategyGruntbotNudger_GetSize(ObjectSizes* sizes)
 }
 
 // 0x82484F10. Brings the buggy into the world where the gruntbot is, and has it get in.
-static void entityStrategyGruntbotNudger_Init_helper(GruntbotNudgerStrategy* self, const AssetId* asset,
+static void entityStrategyGruntbotNudger_CreateOwnBuggy(GruntbotNudgerStrategy* self, const AssetId* asset,
                                                      GameWorld* world)
 {
     Entity* const entity = self->entity;
     const Vec4 position = entity->position;
     const Vec4 rotation = entity->rotation;
     auto* const buggy = static_cast<AvatarBuggy*>(
-        reinterpret_cast<Entity*>(Common_util_82384248(world, asset, &position, &rotation)));
+        reinterpret_cast<Entity*>(World_CreateObjectWithRotation(world, asset, &position, &rotation)));
     Vec4 seat;
-    Common_util_823FB140(buggy, &seat, nullptr);
+    entityAvatarBuggy_GetDriverSeat(buggy, &seat, nullptr);
     const Vec4 place = Sub(position, seat);
-    buggy->translation = Common_util_82217A50(buggy) ? TransformPoint(place, buggy->attachment->inverseParentFrame) : place;
+    buggy->translation = Entity_GetParentKind(buggy) ? TransformPoint(place, buggy->attachment->inverseParentFrame) : place;
     buggy->wantedPosition = buggy->translation;
     buggy->hasTransform = 0;
-    Common_util_82217AC8(buggy);
+    Entity_UpdateTransform(buggy);
     buggy->bodyFlags |= 4;
     entity->buggy = buggy;
     buggy->intendedDriver = entity;
@@ -136,14 +136,14 @@ static int32_t entityStrategyGruntbotNudger_Init(Object* object, const ObjCreate
     if (own->ownBuggyAsset)
     {
         self->ownBuggyAsset = own->ownBuggyAsset;
-        entityStrategyGruntbotNudger_Init_helper(self, &own->ownBuggyAsset,
+        entityStrategyGruntbotNudger_CreateOwnBuggy(self, &own->ownBuggyAsset,
                                                  reinterpret_cast<GameWorld*>(Caff_Pointer(own->worldAddress)));
     }
     return 1;
 }
 
 // 0x82484BC0
-static int32_t entityStrategyGruntbotNudger_Slot5_callback(void* entry, void* context)
+static int32_t entityStrategyGruntbotNudger_KeepNearestBuggy(void* entry, void* context)
 {
     auto* const search = static_cast<BuggySearch*>(context);
     auto* const buggy = static_cast<AvatarBuggy*>(static_cast<Entity*>(static_cast<ObjectGridEntry*>(entry)->owner));
@@ -167,15 +167,15 @@ static int32_t entityStrategyGruntbotNudger_Slot5_callback(void* entry, void* co
 }
 
 // 0x82484A90. Picks the nearest buggy, one another gruntbot is after only when it's nearer to it than that one.
-static void entityStrategyGruntbotNudger_Slot5_helper(GruntbotNudgerStrategy* self)
+static void entityStrategyGruntbotNudger_ChooseBuggy(GruntbotNudgerStrategy* self)
 {
-    constexpr int32_t kGridTypeBuggy = 8;
+    constexpr int32_t kGridTypeBuggyIndex = 8;
     constexpr float kFarthest = 99999.898f;
     Entity* const entity = self->entity;
     BuggySearch search{nullptr, nullptr, kFarthest, kFarthest, entity->position};
     ObjectGrid* const grid = &entity->world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &search.origin, self->buggyRange, kGridTypeBuggy, entityStrategyGruntbotNudger_Slot5_callback,
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &search.origin, self->buggyRange, kGridTypeBuggyIndex, entityStrategyGruntbotNudger_KeepNearestBuggy,
                          slot, &search);
     grid->slotsInUse[slot] = 0;
 
@@ -191,21 +191,21 @@ static void entityStrategyGruntbotNudger_Slot5_helper(GruntbotNudgerStrategy* se
         return;
     entity->buggy = chosen;
     chosen->intendedDriver = entity;
-    Common_util_8227E238(entity->mind, chosen->targetBox, 0);
+    actorMind_SetTarget(entity->mind, chosen->targetBox, 0);
 }
 
-// 0x82484CA0. Whether its buggy is gone or another's; it gives up on it then unless it's just getting in.
-static bool entityStrategyGruntbotNudger_Slot5_helper_82484CA0(GruntbotNudgerStrategy* self, Entity* entity)
+// 0x82484CA0. Whether its buggy is gone or another's; it gives up on it then unless it's dizzy.
+static bool entityStrategyGruntbotNudger_HasLostBuggy(GruntbotNudgerStrategy* self, Entity* entity)
 {
-    constexpr uint32_t kBodyFlag31 = 31;
+    constexpr uint32_t kBodyFlagDizzy = 31;
     const AvatarBuggy* const buggy = Buggy(entity);
     const bool lost = !buggy || (buggy->driver && buggy->driver != entity) || (buggy->intendedDriver && buggy->intendedDriver != entity);
     if (!lost)
         return false;
-    if (!Flag(entity->body, kBodyFlag31))
+    if (!Flag(entity->body, kBodyFlagDizzy))
     {
         DropTarget(entity->mind);
-        Common_util_8227E078(entity->mind, nullptr);
+        actorMind_ClearGoals(entity->mind, nullptr);
         entity->buggy = nullptr;
         actorStrategy_SetState(self, kActorStrategyFar);
     }
@@ -213,7 +213,7 @@ static bool entityStrategyGruntbotNudger_Slot5_helper_82484CA0(GruntbotNudgerStr
 }
 
 // 0x8253B9F8
-bool entityStrategyGruntbotNudger_Slot5_helper_8253B9F8(Entity* entity, float angle)
+bool entityStrategyGruntbotNudger_FireAtTarget(Entity* entity, float angle)
 {
     constexpr uint32_t kPadAttack = 0x1000;
     const TargetBox* const target = entity->mind ? entity->mind->target : nullptr;
@@ -229,9 +229,9 @@ bool entityStrategyGruntbotNudger_Slot5_helper_8253B9F8(Entity* entity, float an
 }
 
 // 0x82484D68
-static bool entityStrategyGruntbotNudger_Slot5_helper_82484D68(GruntbotNudgerStrategy* self, Entity* entity)
+static bool entityStrategyGruntbotNudger_UpdateVehicleAttack(GruntbotNudgerStrategy* self, Entity* entity)
 {
-    const bool attacked = entityStrategyGruntbotNudger_Slot5_helper_8253B9F8(entity, self->fireAngle);
+    const bool attacked = entityStrategyGruntbotNudger_FireAtTarget(entity, self->fireAngle);
     if (attacked && CountDown(&self->vehicleAttackDelay, entity->frameTime))
     {
         self->vehicleAttackDelay = Random() + 1.0f;
@@ -241,11 +241,11 @@ static bool entityStrategyGruntbotNudger_Slot5_helper_82484D68(GruntbotNudgerStr
 }
 
 // 0x82484E70
-static void UsesStr_approachair(GruntbotNudgerStrategy* self)
+static void entityStrategyGruntbotNudger_PlayApproach(GruntbotNudgerStrategy* self)
 {
-    Entity_AC4* const mind = self->entity->mind;
+    ActorMind* const mind = self->entity->mind;
     self->approachPhase = self->phase;
-    Common_util_8227E078(mind, nullptr);
+    actorMind_ClearGoals(mind, nullptr);
     switch (self->approachPhase)
     {
     case kGruntbotPhaseWalk:
@@ -272,30 +272,30 @@ static int32_t LookForBuggy(GruntbotNudgerStrategy* self, const Entity* entity)
         if (self->buggySearchDelay <= 0.0f)
         {
             self->buggySearchDelay += kSearchTime;
-            entityStrategyGruntbotNudger_Slot5_helper(self);
+            entityStrategyGruntbotNudger_ChooseBuggy(self);
         }
     }
     return entity->buggy ? kActorStrategyEnterBuggy : kActorStrategyNull;
 }
 
 // 0x82484320
-void entityStrategyGruntbotNudger_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyGruntbotNudger_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                         GameWorld* world)
 {
     constexpr int32_t kCalloutLeavesWheel = 190;
-    constexpr uint32_t kBodyFlag53 = 53;
+    constexpr uint32_t kBodyFlagInBuggy = 53;
     GruntbotNudgerStrategy* const self = Nudger(object);
     if (self->ownBuggy && Flag(body, kActorBodyFlagIsDying))
     {
-        Common_util_82384340(self->ownBuggy, 0);
+        Entity_RemoveWithChildren(self->ownBuggy, 0);
         self->ownBuggy = nullptr;
     }
-    if (!Common_util_822012A8(self->entity))
+    if (!Entity_IsGroupReleased(self->entity))
     {
-        entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+        entityStrategyGruntbot_Step(object, mind, body, entity, world);
         return;
     }
-    if (entity->tag == kTag122 && entity->buggy && entity->targetShape &&
+    if (entity->tag == kInvincibleBanditTag && entity->buggy && entity->targetShape &&
         !LevelShape_ContainsPoint(&entity->position, entity->targetShape))
     {
         Entity* const buggy = entity->buggy;
@@ -318,21 +318,21 @@ void entityStrategyGruntbotNudger_Slot5(Object* object, Entity_AC4* mind, Entity
         break;
     case kActorStrategyAttack:
         if (self->approachPhase != self->phase)
-            UsesStr_approachair(self);
+            entityStrategyGruntbotNudger_PlayApproach(self);
         break;
     case kActorStrategyAttackFromVehicle:
-        if (!entityStrategyGruntbotNudger_Slot5_helper_82484CA0(self, entity))
-            entityStrategyGruntbotNudger_Slot5_helper_82484D68(self, entity);
+        if (!entityStrategyGruntbotNudger_HasLostBuggy(self, entity))
+            entityStrategyGruntbotNudger_UpdateVehicleAttack(self, entity);
         break;
     case kActorStrategyDriveBuggy:
-        if (entityStrategyGruntbotNudger_Slot5_helper_82484CA0(self, entity))
+        if (entityStrategyGruntbotNudger_HasLostBuggy(self, entity))
             break;
-        if (entityStrategyGruntbot_util_824812F8(self, mind) && self->mayAttack)
+        if (entityStrategyGruntbot_AcquireTarget(self, mind) && self->mayAttack)
         {
             self->leaveWheelDelay -= entity->frameTime;
             if (self->leaveWheelDelay < 0.0f)
             {
-                Common_util_82223698(entity, kCalloutLeavesWheel, nullptr);
+                Entity_RunCallouts(entity, kCalloutLeavesWheel, nullptr);
                 actorStrategy_SetState(self, self->leaveWheelStrategy);
             }
         }
@@ -340,8 +340,8 @@ void entityStrategyGruntbotNudger_Slot5(Object* object, Entity_AC4* mind, Entity
             next = kActorStrategyDriveBuggy;
         break;
     case kActorStrategyEnterBuggy:
-        if (!entityStrategyGruntbotNudger_Slot5_helper_82484CA0(self, entity) && !HasGoals(mind) &&
-            Flag(body, kBodyFlag53))
+        if (!entityStrategyGruntbotNudger_HasLostBuggy(self, entity) && !HasGoals(mind) &&
+            Flag(body, kBodyFlagInBuggy))
             next = kActorStrategyDriveBuggy;
         break;
     default:
@@ -349,14 +349,14 @@ void entityStrategyGruntbotNudger_Slot5(Object* object, Entity_AC4* mind, Entity
     }
     if (next != kActorStrategyNull)
         actorStrategy_SetState(self, next);
-    entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbot_Step(object, mind, body, entity, world);
 }
 
 // 0x824845D0
 void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message)
 {
     GruntbotNudgerStrategy* const self = Nudger(object);
-    const EntityAC8* const body = self->entity->body;
+    const ActorBody* const body = self->entity->body;
     Entity* const entity = body->entity;
     entityStrategyGruntbot_HandleMessage(object, message);
     switch (static_cast<const WorldMessage*>(message)->type)
@@ -366,7 +366,7 @@ void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message)
         auto* const ask = static_cast<AttackReactionMessage*>(message);
         if (!body->attackingCount || ask->isAnswered)
             return;
-        const Entity_AC4* const mind = self->entity->mind;
+        const ActorMind* const mind = self->entity->mind;
         Entity* const target = mind && mind->target ? mind->target->entity : nullptr;
         if (!target)
             return;
@@ -376,7 +376,7 @@ void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message)
             // Its target hits another, is hit, or is in what does: it goes for it itself.
             if (other != target && ask->asker != target)
             {
-                const Entity* const parent = Common_util_822179F0(target);
+                const Entity* const parent = Entity_GetParent(target);
                 if (!parent || other != parent)
                     return;
             }
@@ -392,12 +392,12 @@ void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message)
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
         if (removed == entity && self->ownBuggy && self->takesBuggyAlong)
         {
-            Common_util_82384340(self->ownBuggy, 0);
+            Entity_RemoveWithChildren(self->ownBuggy, 0);
             self->ownBuggy = nullptr;
         }
         if (self->ownBuggy && removed == self->ownBuggy)
         {
-            Common_util_82384340(self->ownBuggy, 0);
+            Entity_RemoveWithChildren(self->ownBuggy, 0);
             self->ownBuggy = nullptr;
         }
         break;
@@ -415,14 +415,14 @@ void entityStrategyGruntbotNudger_HandleMessage(Object* object, void* message)
 }
 
 // 0x82484780
-void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t old)
+void entityStrategyGruntbotNudger_OnEnter(Object* object, int32_t state, int32_t old)
 {
-    constexpr uint32_t kBoxFlag40 = 0x40;
+    constexpr uint32_t kBoxFlagReaching = 0x40;
     GruntbotNudgerStrategy* const self = Nudger(object);
-    Entity_AC4* const mind = self->entity->mind;
+    ActorMind* const mind = self->entity->mind;
     const Entity* const entity = mind->entity;
     AvatarBuggy* const buggy = Buggy(entity);
-    ModelInstance_8C* const values = &gruntbot::Model(entity)->objectValues;
+    ModelObjectValues* const values = &gruntbot::Model(entity)->objectValues;
     if (Approaches(state) || state == kActorStrategyAttack)
     {
         if (buggy && buggy->canFire)
@@ -430,7 +430,7 @@ void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t o
         ++self->entity->body->attackingCount;
         if (state == kActorStrategyAttack)
         {
-            UsesStr_approachair(self);
+            entityStrategyGruntbotNudger_PlayApproach(self);
             return;
         }
     }
@@ -438,7 +438,7 @@ void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t o
     {
         if (const TargetBox* const target = entity->mind ? entity->mind->target : nullptr)
         {
-            const bool rams = !(target->flags & kBoxFlag40);
+            const bool rams = !(target->flags & kBoxFlagReaching);
             if (buggy->canFire)
                 buggy->wantsToFire = rams;
             const char* name = rams ? "buggyram" : "buggyramwait";
@@ -448,11 +448,11 @@ void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t o
                 name = "buggyattack";
             PlayAction(mind, name);
         }
-        Common_util_822E8258(values, kLightValue, 1);
+        ModelObjectValues_Set(values, kLightValue, 1);
     }
     else if (state == kActorStrategyDriveBuggy)
     {
-        Common_util_822E8258(values, kLightValue, 1);
+        ModelObjectValues_Set(values, kLightValue, 1);
         if (buggy->buggyKind == kBuggyCar)
             PlayAction(mind, "wanderbuggy");
         else if (buggy->buggyKind == kBuggyPlane)
@@ -463,17 +463,17 @@ void entityStrategyGruntbotNudger_Slot7(Object* object, int32_t state, int32_t o
     else if (state == kActorStrategyEnterBuggy)
     {
         if (buggy->targetBox)
-            Common_util_8227E238(mind, buggy->targetBox, 0);
+            actorMind_SetTarget(mind, buggy->targetBox, 0);
         PlayAction(mind, "drivebuggy");
     }
-    entityStrategyGruntbot_Slot7(object, state, old);
+    entityStrategyGruntbot_OnEnter(object, state, old);
 }
 
 // 0x824849B0
-void entityStrategyGruntbotNudger_Slot8(Object* object, int32_t old, int32_t state)
+void entityStrategyGruntbotNudger_OnLeave(Object* object, int32_t old, int32_t state)
 {
     GruntbotNudgerStrategy* const self = Nudger(object);
-    Entity_AC4* const mind = self->entity->mind;
+    ActorMind* const mind = self->entity->mind;
     const Entity* const entity = mind->entity;
     AvatarBuggy* const buggy = Buggy(entity);
     if (buggy && buggy->canFire)
@@ -481,10 +481,10 @@ void entityStrategyGruntbotNudger_Slot8(Object* object, int32_t old, int32_t sta
     if (Approaches(old) || old == kActorStrategyAttack)
         --self->entity->body->attackingCount;
     else if (old == kActorStrategyAttackFromVehicle || old == kActorStrategyDriveBuggy)
-        Common_util_822E8258(&gruntbot::Model(entity)->objectValues, kLightValue, 0);
+        ModelObjectValues_Set(&gruntbot::Model(entity)->objectValues, kLightValue, 0);
     else if (old == kActorStrategyEnterBuggy)
         DropTarget(mind);
-    entityStrategyGruntbot_Slot8(object, old, state);
+    entityStrategyGruntbot_OnLeave(object, old, state);
 }
 
 // 0x82484168
@@ -493,10 +493,10 @@ const ObjectClass* EntityStrategyGruntbotNudger_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotNudger_GetSize, entityStrategyGruntbotNudger_Init, ObjectClass_DoNothing,
          entityStrategyGruntbotNudger_HandleMessage, nullptr},
-        entityStrategyGruntbotNudger_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotNudger_Slot7,
-        entityStrategyGruntbotNudger_Slot8,
+        entityStrategyGruntbotNudger_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotNudger_OnEnter,
+        entityStrategyGruntbotNudger_OnLeave,
     };
     return &objectClass;
 }
@@ -505,25 +505,25 @@ const ObjectClass* EntityStrategyGruntbotNudger_GetClass()
 static int32_t entityStrategyGruntbotMrPatch_Init(Object* object, const ObjCreateParams*)
 {
     constexpr uint32_t kAllCounters = 63;
-    Entity* const entity = static_cast<Entity_AC0*>(object)->entity;
-    Common_util_8227B178(entity->body, kAllCounters);
+    Entity* const entity = static_cast<ActorStrategy*>(object)->entity;
+    actorBody_AddInvulnerability(entity->body, kAllCounters);
     if (entity->navigation)
     {
-        avatar_util_823975A8(entity->navigation);
+        Navigation_Free(entity->navigation);
         entity->navigation = nullptr;
     }
     return 1;
 }
 
 // 0x82484018. It explodes once its buggy is gone or hits anything.
-static void entityStrategyGruntbotMrPatch_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotMrPatch_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                 GameWorld* world)
 {
     constexpr uint32_t kContactSkipped = 4;
     GruntbotNudgerStrategy* const self = Nudger(object);
     AvatarBuggy* const buggy = Buggy(entity);
     if (buggy)
-        buggy->unkBDC = 1;
+        buggy->countsUnmovableContacts = 1;
     if (!Flag(body, kActorBodyFlagIsDying))
     {
         if (!buggy || buggy->hasHitSomething)
@@ -545,15 +545,15 @@ static void entityStrategyGruntbotMrPatch_Slot5(Object* object, Entity_AC4* mind
             }
         }
     }
-    entityStrategyGruntbotNudger_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbotNudger_Step(object, mind, body, entity, world);
 }
 
 // 0x824840F8
-static void entityStrategyGruntbotMrPatch_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotMrPatch_OnEnter(Object* object, int32_t state, int32_t old)
 {
     if (state == kActorStrategyDying || state == kActorStrategyExplode)
-        PlayAction(static_cast<Entity_AC0*>(object)->entity->mind, "explode");
-    entityStrategyGruntbotNudger_Slot7(object, state, old);
+        PlayAction(static_cast<ActorStrategy*>(object)->entity->mind, "explode");
+    entityStrategyGruntbotNudger_OnEnter(object, state, old);
 }
 
 // 0x82483F38
@@ -562,10 +562,10 @@ const ObjectClass* EntityStrategyGruntbotMrPatch_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotNudger_GetSize, entityStrategyGruntbotMrPatch_Init, ObjectClass_DoNothing,
          entityStrategyGruntbotNudger_HandleMessage, nullptr},
-        entityStrategyGruntbotMrPatch_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotMrPatch_Slot7,
-        entityStrategyGruntbotNudger_Slot8,
+        entityStrategyGruntbotMrPatch_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotMrPatch_OnEnter,
+        entityStrategyGruntbotNudger_OnLeave,
     };
     return &objectClass;
 }
@@ -585,17 +585,17 @@ static int32_t entityStrategyGruntbotSaveOurStatue_Init(Object* object, const Ob
     Entity* const entity = self->entity;
     self->approachSound = static_cast<const GruntbotSaveOurStatueParams*>(params)->approachSound;
     self->unk28C = 0;
-    Common_util_8227B178(entity->body, kAllCounters);
+    actorBody_AddInvulnerability(entity->body, kAllCounters);
     if (entity->navigation)
     {
-        avatar_util_823975A8(entity->navigation);
+        Navigation_Free(entity->navigation);
         entity->navigation = nullptr;
     }
     return 1;
 }
 
 // 0x82485868. Whether it lost its buggy or touches something that isn't of its tag or the buggy's.
-static bool entityStrategyGruntbotSaveOurStatue_Slot5_helper(const GruntbotSaveOurStatueStrategy* self)
+static bool entityStrategyGruntbotSaveOurStatue_HasCrashed(const GruntbotSaveOurStatueStrategy* self)
 {
     constexpr uint32_t kRecordSkipped = 4;
     constexpr uint32_t kContactSkipped = 1;
@@ -619,14 +619,14 @@ static bool entityStrategyGruntbotSaveOurStatue_Slot5_helper(const GruntbotSaveO
 }
 
 // 0x824853A0
-static void entityStrategyGruntbotSaveOurStatue_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotSaveOurStatue_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                       GameWorld* world)
 {
     constexpr int32_t kSoundSlot = 4;
     constexpr float kLookTime = 2.0f;
     auto* const self = static_cast<GruntbotSaveOurStatueStrategy*>(object);
     const AvatarBuggy* const buggy = Buggy(entity);
-    if (Common_util_822012A8(self->entity) && entityStrategyGruntbotSaveOurStatue_Slot5_helper(self))
+    if (Entity_IsGroupReleased(self->entity) && entityStrategyGruntbotSaveOurStatue_HasCrashed(self))
     {
         actorStrategy_SetState(self, kActorStrategyDying);
         return;
@@ -637,7 +637,7 @@ static void entityStrategyGruntbotSaveOurStatue_Slot5(Object* object, Entity_AC4
     case kActorStrategyApproach:
     case kActorStrategyApproachFly:
     case kActorStrategyApproachSwim:
-        if (entityStrategyGruntbot_util_8253B530(entity, self))
+        if (entityStrategyGruntbot_IsTargetInAttackRange(entity, self))
             actorStrategy_SetState(self, kActorStrategyExplode);
         if (!HasGoals(mind))
             actorStrategy_SetState(self, kActorStrategyAttackFromVehicle);
@@ -650,7 +650,7 @@ static void entityStrategyGruntbotSaveOurStatue_Slot5(Object* object, Entity_AC4
     case kActorStrategyAttackFromVehicle:
         if (!HasGoals(mind))
             actorStrategy_SetState(self, kActorStrategyAttackDiveBomb);
-        if (entityStrategyGruntbot_util_8253B530(entity, self))
+        if (entityStrategyGruntbot_IsTargetInAttackRange(entity, self))
             actorStrategy_SetState(self, kActorStrategyExplode);
         sounds = true;
         break;
@@ -676,7 +676,7 @@ static void entityStrategyGruntbotSaveOurStatue_Slot5(Object* object, Entity_AC4
 
     if (!sounds && self->playsApproachSound)
     {
-        Common_util_8239F790(&entity->soundSlots[kSoundSlot].handle, true, 0);
+        AudioEmitter_Release(&entity->soundSlots[kSoundSlot].handle, true, 0);
         self->playsApproachSound = 0;
     }
     else if (sounds && !self->playsApproachSound && self->approachSound)
@@ -684,14 +684,14 @@ static void entityStrategyGruntbotSaveOurStatue_Slot5(Object* object, Entity_AC4
         avatar_PlaySlotSound(entity, kSoundSlot, &self->approachSound, nullptr, nullptr, 0);
         self->playsApproachSound = 1;
     }
-    entityStrategyGruntbotNudger_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbotNudger_Step(object, mind, body, entity, world);
 }
 
 // 0x82485790
-static void entityStrategyGruntbotSaveOurStatue_HandleMessage_helper(const Entity_AC0* self)
+static void entityStrategyGruntbotSaveOurStatue_JoinPath(const ActorStrategy* self)
 {
     const Entity* owner = self->entity;
-    Entity_AC4* const mind = owner->mind;
+    ActorMind* const mind = owner->mind;
     if (!owner->elementId)
         owner = owner->ride;
     if (owner)
@@ -703,14 +703,14 @@ static void entityStrategyGruntbotSaveOurStatue_HandleMessage(Object* object, vo
 {
     entityStrategyGruntbotNudger_HandleMessage(object, message);
     if (static_cast<const WorldMessage*>(message)->type == kObjMsgSceneBegin)
-        entityStrategyGruntbotSaveOurStatue_HandleMessage_helper(static_cast<Entity_AC0*>(object));
+        entityStrategyGruntbotSaveOurStatue_JoinPath(static_cast<ActorStrategy*>(object));
 }
 
 // 0x82485640
-static void entityStrategyGruntbotSaveOurStatue_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotSaveOurStatue_OnEnter(Object* object, int32_t state, int32_t old)
 {
-    const Entity* const entity = static_cast<Entity_AC0*>(object)->entity;
-    Entity_AC4* const mind = entity->mind;
+    const Entity* const entity = static_cast<ActorStrategy*>(object)->entity;
+    ActorMind* const mind = entity->mind;
     if (Approaches(state))
     {
         PlayAction(mind, "circletarget");
@@ -735,16 +735,16 @@ static void entityStrategyGruntbotSaveOurStatue_Slot7(Object* object, int32_t st
     {
         PlayAction(mind, "explode");
     }
-    entityStrategyGruntbotNudger_Slot7(object, state, old);
+    entityStrategyGruntbotNudger_OnEnter(object, state, old);
 }
 
 // 0x82485768
-static void entityStrategyGruntbotSaveOurStatue_Slot8(Object* object, int32_t old, int32_t state)
+static void entityStrategyGruntbotSaveOurStatue_OnLeave(Object* object, int32_t old, int32_t state)
 {
-    AvatarBuggy* const buggy = Buggy(static_cast<Entity_AC0*>(object)->entity);
+    AvatarBuggy* const buggy = Buggy(static_cast<ActorStrategy*>(object)->entity);
     if (old == kActorStrategyAttackDiveBomb && buggy)
         buggy->soundsFullThrottle = 0;
-    entityStrategyGruntbotNudger_Slot8(object, old, state);
+    entityStrategyGruntbotNudger_OnLeave(object, old, state);
 }
 
 // 0x824852A8
@@ -753,10 +753,10 @@ const ObjectClass* EntityStrategyGruntbotSaveOurStatue_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotSaveOurStatue_GetSize, entityStrategyGruntbotSaveOurStatue_Init,
          entityStrategySpringBreak_Destroy, entityStrategyGruntbotSaveOurStatue_HandleMessage, nullptr},
-        entityStrategyGruntbotSaveOurStatue_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotSaveOurStatue_Slot7,
-        entityStrategyGruntbotSaveOurStatue_Slot8,
+        entityStrategyGruntbotSaveOurStatue_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotSaveOurStatue_OnEnter,
+        entityStrategyGruntbotSaveOurStatue_OnLeave,
     };
     return &objectClass;
 }

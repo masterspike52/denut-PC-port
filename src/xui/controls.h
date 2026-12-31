@@ -21,40 +21,40 @@ constexpr uint32_t kXmControlGetCheck = 2000;
 constexpr uint32_t kXmControlSetCheck = 2001;
 constexpr uint32_t kXmControlGetEnable = 2002;
 constexpr uint32_t kXmControlSetEnable = 2003;
-constexpr uint32_t kXm2004 = 2004; // a radio group's checked button
-constexpr uint32_t kXm2005 = 2005; // checks a radio group's button
-constexpr uint32_t kXm2006 = 2006; // plays the visual state's frames
-constexpr uint32_t kXm2007 = 2007; // the current item
-constexpr uint32_t kXm2008 = 2008; // changes it
-constexpr uint32_t kXm2009 = 2009; // the control of an item
-constexpr uint32_t kXm2010 = 2010; // the top item
-constexpr uint32_t kXm2011 = 2011; // scrolls to one
-constexpr uint32_t kXm2012 = 2012; // a count of items
-constexpr uint32_t kXm2013 = 2013; // inserts items
-constexpr uint32_t kXm2014 = 2014; // deletes items
+constexpr uint32_t kXmGetCheckedButton = 2004; // a radio group's checked button
+constexpr uint32_t kXmSetCheckedButton = 2005; // checks a radio group's button
+constexpr uint32_t kXmShowVisualState = 2006; // plays the visual state's frames
+constexpr uint32_t kXmGetCurrentItem = 2007; // the current item
+constexpr uint32_t kXmSetCurrentItem = 2008; // changes it
+constexpr uint32_t kXmGetItemControl = 2009; // the control of an item
+constexpr uint32_t kXmGetTopItem = 2010; // the top item
+constexpr uint32_t kXmSetTopItem = 2011; // scrolls to one
+constexpr uint32_t kXmCountItems = 2012; // a count of items
+constexpr uint32_t kXmInsertItems = 2013; // inserts items
+constexpr uint32_t kXmDeleteItems = 2014; // deletes items
 constexpr uint32_t kXmControlGetText = 2015;
 constexpr uint32_t kXmControlSetText = 2016;
 constexpr uint32_t kXmControlGetImage = 2017;
 constexpr uint32_t kXmControlSetImage = 2018;
-constexpr uint32_t kXm2019 = 2019; // an item's check
-constexpr uint32_t kXm2020 = 2020; // changes it
-constexpr uint32_t kXm2021 = 2021; // presses the control
-constexpr uint32_t kXm2022 = 2022; // a navigation
-constexpr uint32_t kXm2023 = 2023; // a scroll end's state
-constexpr uint32_t kXm2024 = 2024; // whether an item's enabled
-constexpr uint32_t kXm2025 = 2025; // changes it
-constexpr uint32_t kXm2028 = 2028;
-constexpr uint32_t kXm2034 = 2034; // a list's smooth scrolling
-constexpr uint32_t kXm2035 = 2035; // changes it
-constexpr uint32_t kXm2039 = 2039; // whether the control's pressed
-constexpr uint32_t kXm2040 = 2040; // changes it
-constexpr uint32_t kXm2043 = 2043; // an HTML control's text
-constexpr uint32_t kXm2048 = 2048; // the first control of a tab stop
-constexpr uint32_t kXm2051 = 2051; // where an item navigates to
-constexpr uint32_t kXm2052 = 2052; // changes it
-constexpr uint32_t kXm2056 = 2056; // a scroll bar's range
-constexpr uint32_t kXm2059 = 2059; // an item's size
-constexpr uint32_t kXm2061 = 2061; // the element was laid out for a new size
+constexpr uint32_t kXmGetItemCheck = 2019; // an item's check
+constexpr uint32_t kXmSetItemCheck = 2020; // changes it
+constexpr uint32_t kXmPress = 2021; // presses the control
+constexpr uint32_t kXmNavigate = 2022; // a navigation
+constexpr uint32_t kXmSetScrollEndState = 2023; // a scroll end's state
+constexpr uint32_t kXmGetItemEnable = 2024; // whether an item's enabled
+constexpr uint32_t kXmSetItemEnable = 2025; // changes it
+constexpr uint32_t kXmMessageBoxResult = 2028;
+constexpr uint32_t kXmGetSmoothScroll = 2034; // a list's smooth scrolling
+constexpr uint32_t kXmSetSmoothScroll = 2035; // changes it
+constexpr uint32_t kXmControlGetPressed = 2039; // whether the control's pressed
+constexpr uint32_t kXmControlSetPressed = 2040; // changes it
+constexpr uint32_t kXmGetHtmlSource = 2043; // an HTML control's text
+constexpr uint32_t kXmGetTabStopControl = 2048; // the first control of a tab stop
+constexpr uint32_t kXmGetNavigationInfo = 2051; // where an item navigates to
+constexpr uint32_t kXmSetNavigationInfo = 2052; // changes it
+constexpr uint32_t kXmSetScrollRange = 2056; // a scroll bar's range
+constexpr uint32_t kXmGetItemSize = 2059; // an item's size
+constexpr uint32_t kXmLaidOut = 2061; // the element was laid out for a new size
 
 // Message 14's kinds.
 constexpr int32_t kXnPress = 1;
@@ -412,63 +412,63 @@ extern void* g_xuiProgressBarClass;    // XuiProgressBar
 extern void* g_xuiVideoClass;          // 0x82DAAE28, XuiVideo
 
 // Making the messages; each points the message at the data.
-void XuiMsgInit_XM_2051(XuiMessage* message, XuiNavigationInfo* data, int32_t item);        // 0x82A2EF60
-void XuiMsgInit_XM_2052(XuiMessage* message, XuiNavigationInfo* data, int32_t item, const char16_t* path,
+void XuiMessage_InitGetNavigationInfo(XuiMessage* message, XuiNavigationInfo* data, int32_t item);        // 0x82A2EF60
+void XuiMessage_InitSetNavigationInfo(XuiMessage* message, XuiNavigationInfo* data, int32_t item, const char16_t* path,
                         int32_t stayVisible, uint32_t source, uint32_t destination);         // 0x82A2EFB0
 // Zeroes the notify's own data and points the notify at it.
 void XuiNotify_AttachData(XuiNotifyData* notify, void* data, uint32_t size);                 // 0x82A2F040
 // Makes the message notify 14 of the kind, from the source.
-void Common_util_82A0FD78(XuiMessage* message, XuiNotifyData* notify, int32_t kind, void* source); // 0x82A0FD78
-void XuiMsgInit_XM_NOTIFY_1(XuiMessage* message, XuiNotifyData* notify, uint8_t* data, void* source,
+void XuiMessage_InitNotify(XuiMessage* message, XuiNotifyData* notify, int32_t kind, void* source); // 0x82A0FD78
+void XuiMessage_InitPressNotify(XuiMessage* message, XuiNotifyData* notify, uint8_t* data, void* source,
                             uint8_t user); // 0x82A2F158, a press
-void XuiMsgInit_XM_NOTIFY_2(XuiMessage* message, XuiNotifyData* notify, void** data, void* source,
+void XuiMessage_InitSetFocusNotify(XuiMessage* message, XuiNotifyData* notify, void** data, void* source,
                             void* previous); // 0x82A2F090, the focus came
-void XuiMsgInit_XM_NOTIFY_3(XuiMessage* message, XuiNotifyData* notify, void** data, void* source,
+void XuiMessage_InitKillFocusNotify(XuiMessage* message, XuiNotifyData* notify, void** data, void* source,
                             void* next); // 0x82A2F0D0, the focus went
-void XuiMsgInit_XM_NOTIFY_4(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t item,
+void XuiMessage_InitSelChangedNotify(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t item,
                             int32_t previous); // 0x82A2F110, the current item changed
-void XuiMsgInit_XM_NOTIFY_6(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t item,
+void XuiMessage_InitItemCheckChangedNotify(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t item,
                             int32_t check); // 0x82A2F1E0, an item's check changed
-void XuiMsgInit_XM_NOTIFY_7(XuiMessage* message, XuiNotifyData* notify, XuiNotify7Data* data, void* source,
+void XuiMessage_InitPressingNotify(XuiMessage* message, XuiNotifyData* notify, XuiPressingData* data, void* source,
                             uint8_t user, int32_t again); // 0x82A2F198, about to be pressed
-void XuiMsgInit_XM_NOTIFY_10(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t old,
+void XuiMessage_InitValueChangingNotify(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source, int32_t old,
                              int32_t value); // 0x82A2F988, a value is about to change
-void XuiMsgInit_XM_NOTIFY_11(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source,
+void XuiMessage_InitValueChangedNotify(XuiMessage* message, XuiNotifyData* notify, int32_t* data, void* source,
                              int32_t value); // 0x82A2F9D0, it changed
-void XuiControl_XuiMessage_82A2F300(XuiMessage* message, XuiShowStateData* data);            // 0x82A2F300, message 2006
-void XuiMsgInit_XM_2006_Focus(XuiMessage* message, XuiShowStateData* data, int32_t focus);   // 0x82A2F338
-void XuiMsgInit_XM_2009(XuiMessage* message, XuiCurrentItemData* data, int32_t item);        // 0x82A2F390
-void XuiMsgInit_XM_2013(XuiMessage* message, int32_t* data, int32_t index, int32_t count);   // 0x82A2F480
+void XuiMessage_InitShowState(XuiMessage* message, XuiShowStateData* data);            // 0x82A2F300, message 2006
+void XuiMessage_InitShowFocusState(XuiMessage* message, XuiShowStateData* data, int32_t focus);   // 0x82A2F338
+void XuiMessage_InitGetItemControl(XuiMessage* message, XuiCurrentItemData* data, int32_t item);        // 0x82A2F390
+void XuiMessage_InitInsertItems(XuiMessage* message, int32_t* data, int32_t index, int32_t count);   // 0x82A2F480
 void XuiMsgInit_XM_CONTROL_GET_TEXT(XuiMessage* message, XuiGetTextData* data, int32_t item, int32_t association,
                                     int32_t isItem); // 0x82A2F588
 void XuiMsgInit_XM_CONTROL_GET_IMAGE(XuiMessage* message, XuiGetImageData* data, int32_t item, int32_t association,
                                      int32_t isItem); // 0x82A2F5E0
-void XuiMsgInit_XM_2021(XuiMessage* message, XuiPressData* data, uint8_t user);              // 0x82A2F818
-void XuiMsgInit_XM_2022(XuiMessage* message, XuiNavigateData* data, uint32_t direction, void* from); // 0x82A2F868
-void XuiMsgInit_XM_2048(XuiMessage* message, XuiNavigateData* data, uint32_t mode, void* from);      // 0x82A2F8A8
-void XuiMsgInit_XM_2059(XuiMessage* message, XuiItemSizeData* data, int32_t item, int32_t current, float width,
+void XuiMessage_InitPress(XuiMessage* message, XuiPressData* data, uint8_t user);              // 0x82A2F818
+void XuiMessage_InitNavigate(XuiMessage* message, XuiNavigateData* data, uint32_t direction, void* from); // 0x82A2F868
+void XuiMessage_InitGetTabStopControl(XuiMessage* message, XuiNavigateData* data, uint32_t mode, void* from);      // 0x82A2F8A8
+void XuiMessage_InitGetItemSize(XuiMessage* message, XuiItemSizeData* data, int32_t item, int32_t current, float width,
                         float height); // 0x82A2F7B8
 
 // Sending them.
-int32_t XuiSend_XM_2006(void* control);                                   // 0x82A2FE28, shows the control's state
-int32_t XuiSend_XM_2006_Focus(void* control, int32_t focus);              // 0x82A2FE68, as the focus comes or goes
-int32_t XuiSend_XM_2019(void* list, int32_t index);                       // 0x82A2FF40, an item's check
-int32_t XuiSend_XM_2020(void* list, int32_t index, int32_t check);        // 0x82A2FC50
-int32_t XuiSend_XM_2040(void* control, int32_t pressed);                  // 0x82A2FDE0
+int32_t XuiControl_SendShowState(void* control);                                   // 0x82A2FE28, shows the control's state
+int32_t XuiControl_SendShowFocusState(void* control, int32_t focus);              // 0x82A2FE68, as the focus comes or goes
+int32_t XuiList_GetItemCheck(void* list, int32_t index);                       // 0x82A2FF40, an item's check
+int32_t XuiList_SetItemCheck(void* list, int32_t index, int32_t check);        // 0x82A2FC50
+int32_t XuiControl_SetPressed(void* control, int32_t pressed);                  // 0x82A2FDE0
 int32_t XuiButton_IsPressed(void* control);                               // 0x82A2FD98, message 2039's value
-int32_t XuiBubble_XM_NOTIFY_4(void* list, int32_t item, int32_t previous); // 0x82A2FB50
-int32_t XuiList_ObjectProc_helper_82A301A8(void* list, int32_t index);    // 0x82A301A8, selects it and scrolls to it
+int32_t XuiControl_NotifySelChanged(void* list, int32_t item, int32_t previous); // 0x82A2FB50
+int32_t XuiList_SelectAndScrollTo(void* list, int32_t index);    // 0x82A301A8, selects it and scrolls to it
 int32_t XuiCommonList_SetItemText(void* list, int32_t index, const char16_t* text);  // 0x82A2FFD0
 int32_t XuiCommonList_SetItemImage(void* list, int32_t index, const char16_t* path); // 0x82A30080
 const char16_t* XuiComboBox_GetItemText(void* list, int32_t index);       // 0x82A30028
-int32_t XuiSend_XM_2051(void* control, int32_t item, XuiNavigationInfo* info); // 0x82A301F8
-int32_t XuiSend_XM_2052(void* control, int32_t item, const char16_t* path, int32_t stayVisible, uint32_t source,
+int32_t XuiControl_GetNavigationInfo(void* control, int32_t item, XuiNavigationInfo* info); // 0x82A301F8
+int32_t XuiControl_SetNavigationInfo(void* control, int32_t item, const char16_t* path, int32_t stayVisible, uint32_t source,
                         uint32_t destination);                            // 0x82A30260
 int32_t XuiHtmlControl_SetScrollEndState(void* scrollEnd, int32_t state); // 0x82A0FF20, message 2023
 int32_t XuiHtmlControl_SetScrollBar(void* scrollBar, int32_t total, int32_t position, int32_t visible); // 0x82A0FF68
 // Tells the control's parents it's about to be pressed; nonzero when one of them won't have it.
-int32_t XuiList_util_82A31500(void* control, uint8_t user, int32_t again); // 0x82A31500
-int32_t Common_util_82A31578(void* control, uint8_t user);                // 0x82A31578, tells them it was pressed
+int32_t XuiControl_NotifyPressing(void* control, uint8_t user, int32_t again); // 0x82A31500
+int32_t XuiControl_NotifyPressed(void* control, uint8_t user);                // 0x82A31578, tells them it was pressed
 // Bubbles a notify without data of its own from the control to its parents.
 int32_t XuiHtmlPresenter_NotifyParents(void* control, int32_t kind);      // 0x82A0FFB8
 
@@ -481,7 +481,7 @@ void* XuiHtmlPresenter_ParentControl(void* element);                      // 0x8
 void* XuiTextPresenter_GetFont(void* element);                            // 0x82A24A98
 uint32_t XuiTextPresenter_GetTextStyle(void* element);                    // 0x82A24B58
 int32_t XuiTextPresenter_SetTextStyle(void* element, uint32_t style);     // 0x82A24B00
-int32_t XuiObject_XuiGetInstance_wrapper_82A24B90(void* element);         // 0x82A24B90
+int32_t XuiTextPresenter_GetLineSpacing(void* element);         // 0x82A24B90
 
 // The control's visual, tab index and navigation.
 int32_t XuiControl_ApplyVisualFromHandle(void* control);                  // 0x82240480
@@ -496,17 +496,17 @@ int32_t XuiInput_GetNavDirection(const void* key, int32_t keyboard);      // 0x8
 
 // The tab indices of an element's children: gives a control the next one, or all of them theirs.
 void XuiScene_NumberControl(void* parent, void* control, int32_t* next);  // 0x82A2DFC8
-int32_t XuiScene_NumberControl_82A2DF68(void* parent);                    // 0x82A2DF68, their count
+int32_t XuiScene_NumberAllControls(void* parent);                    // 0x82A2DF68, their count
 // The element at a path of ids split by '\', where ".." is the parent, or null.
-void* XuiControl_util_82A48638(void* element, const char16_t* path);      // 0x82A48638
+void* XuiElement_FindByPath(void* element, const char16_t* path);      // 0x82A48638
 // Presses the control for a key when it's the control's own; 0x5840 also takes Enter and Space, 0x5841 Escape.
-void XuiButton_util(void* control, XuiMessage* message, uint32_t key);    // 0x82A31A48
+void XuiButton_PressWithKey(void* control, XuiMessage* message, uint32_t key);    // 0x82A31A48
 
 // The control each user holds down, and the one held when all users share a focus.
 extern int32_t g_usersShareFocus; // 0x82D83058, set while they share it
 extern uint32_t g_xuiInitFlags; // 0x82DA9070, XuiInit's flags; 1 leaves the keyboard's keys to text
 extern void* g_sharedPressedControl;
 extern void* g_userPressedControls[4];
-void** Common_util_82A24528(uint8_t user);                                // 0x82A24528
-int32_t XuiControl_util_82A24568(void* control, int32_t pressed, uint8_t user); // 0x82A24568
+void** XuiFocus_GetPressedControlSlot(uint8_t user);                                // 0x82A24528
+int32_t XuiFocus_SetPressedControl(void* control, int32_t pressed, uint8_t user); // 0x82A24568
 void XuiFocus_Forget(void* control);                                      // 0x82A24600

@@ -43,7 +43,7 @@ void SendTimelineMessage(void* object, uint32_t id, bool bubble)
 {
     XuiMessage message;
     void* data;
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data = object;
     if (bubble)
@@ -422,7 +422,7 @@ void DeleteTimeline(XuiTimelineData* timeline)
 }
 
 // 0x82A2C0A0
-void XuiScene_ProcessMessage_helper_82A2C0A0(XuiTimelineData* timeline)
+void XuiTimeline_Stop(XuiTimelineData* timeline)
 {
     timeline->flags = 1;
 }
@@ -438,19 +438,19 @@ bool ReachesChildren(const XuiElementData* element)
 }
 
 // 0x82A30FE8
-int32_t XuiScene_ProcessMessage_helper_82A30FE8(XuiElementData* element, int32_t recurse)
+int32_t XuiElementData_StopTimeline(XuiElementData* element, int32_t recurse)
 {
     if (element->timeline)
-        XuiScene_ProcessMessage_helper_82A2C0A0(element->timeline);
+        XuiTimeline_Stop(element->timeline);
     if (recurse && ReachesChildren(element))
     {
         for (XuiElementData* child = element->firstChild; child; child = child->next)
         {
             if (!IsVisual(child))
-                XuiScene_ProcessMessage_helper_82A30FE8(child, 1);
+                XuiElementData_StopTimeline(child, 1);
         }
         for (XuiElementData* effect = element->firstEffect; effect; effect = effect->next)
-            XuiScene_ProcessMessage_helper_82A30FE8(effect, 1);
+            XuiElementData_StopTimeline(effect, 1);
     }
     return kXuiOk;
 }
@@ -600,7 +600,7 @@ void XuiTimeline_ApplyFrame(XuiTimelineData* timeline, int32_t frame)
 }
 
 // 0x82A31940
-void XuiScene_ProcessMessage_helper_82A31940(XuiTimelineData* timeline)
+void XuiTimeline_JumpToEnd(XuiTimelineData* timeline)
 {
     if (!timeline)
         return;
@@ -672,7 +672,7 @@ int32_t XuiElementSetTimeline(void* element, XuiTimelineData* timeline)
 }
 
 // 0x821CC990
-int32_t Common_util_821CC990(void* element, XuiTimeline** timeline)
+int32_t XuiElementGetTimeline(void* element, XuiTimeline** timeline)
 {
     *timeline = nullptr;
     const XuiElementData* const data = XuiElement_FromHandle(element);
@@ -713,7 +713,7 @@ int32_t XuiElementPlayTimeline(void* element, int32_t start, int32_t initial, in
 int32_t XuiElementStopTimeline(void* element, int32_t recurse)
 {
     XuiElementData* const data = XuiElement_FromHandle(element);
-    return data ? XuiScene_ProcessMessage_helper_82A30FE8(data, recurse) : kXuiErrorNoElement;
+    return data ? XuiElementData_StopTimeline(data, recurse) : kXuiErrorNoElement;
 }
 
 // 0x82A255C8
@@ -807,7 +807,7 @@ void XuiTimersRun()
             it->last = now;
             uint32_t id;
             XuiMessage message;
-            XuiObject_XuiMessage_82A661E0(&message, kXmTimer);
+            XuiMessage_Init(&message, kXmTimer);
             XuiObject_XuiMessageSetData(&message, &id, sizeof(id));
             id = it->id;
             XuiSendMessage(it->object, &message);

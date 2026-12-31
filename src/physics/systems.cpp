@@ -69,7 +69,7 @@ HavokPhysicsSystemBase::~HavokPhysicsSystemBase()
     Free(bodies);
 }
 
-void hkpPhysicsSystem_ctor_82967B80(HavokPhysicsSystem* system)
+void hkpPhysicsSystem_ctor(HavokPhysicsSystem* system)
 {
     new (system->storage) HavokPhysicsSystemBase;
 }
@@ -80,7 +80,7 @@ void hkpPhysicsSystem_dtor(HavokPhysicsSystem* system)
 }
 
 // 0x829680E0
-void hkpBreakOffPartsUtil_util_829680E0(HavokPhysicsSystem* system, void* body)
+void hkpPhysicsSystem_AddRigidBody(HavokPhysicsSystem* system, void* body)
 {
     if (!body)
         return;

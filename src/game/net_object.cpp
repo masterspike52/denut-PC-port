@@ -32,7 +32,7 @@ MultiplayerObject::MultiplayerObject(MultiplayerSession* party, uint16_t classId
     key = kNoNetObjKey;
     fieldScope.kind = 2;
     ++party->netObjects->objectCount;
-    Group8267B940(this, classId, nullptr, this->party->localMachine);
+    NetObj_Init(this, classId, nullptr, this->party->localMachine);
 }
 
 // 0x8267B718. The Xbox also builds the text "Remote netobj construct" and drops it.
@@ -43,11 +43,11 @@ MultiplayerObject::MultiplayerObject(const RemoteObjectParams* params)
     fieldScope.kind = 2;
     ++party->netObjects->objectCount;
     const NetObjKey key = params->key;
-    Group8267B940(this, key.classId, &key, params->machine);
-    unk5D = 1;
+    NetObj_Init(this, key.classId, &key, params->machine);
+    isAnnounced = 1;
     tellsLinks = 1;
-    NetObjNewOwner_util(this, params->fieldStates);
-    if (NetMachine* const link = Common_util_8268C3F0(party, static_cast<uint32_t>(fields->owner->key)))
+    NetObj_ApplyFieldStates(this, params->fieldStates);
+    if (NetMachine* const link = MultiplayerSession_FindMachineByKey(party, static_cast<uint32_t>(fields->owner->key)))
         createAcked[link->peerSlot] = true;
 }
 
@@ -55,7 +55,7 @@ MultiplayerObject::MultiplayerObject(const RemoteObjectParams* params)
 // 0x8267B6C0 is its deleting form.
 MultiplayerObject::~MultiplayerObject()
 {
-    Common_util_helper_8269FF50(SlaveNetParty_util_821CF4F8(), this);
+    NetPriorityTable_RemoveObject(NetPriorityTable_GetInstance(), this);
     MultiplayerSession* const party = this->party;
     --party->netObjects->objectCount;
     if (NetObj_IsLocal(this) && tellsLinks)
@@ -63,11 +63,11 @@ MultiplayerObject::~MultiplayerObject()
         for (const auto& [key, machine] : party->links)
         {
             if (machine->linkState == kLinkGetsObjects)
-                Common_util_helper_8267CF90(this, machine);
+                NetObj_SendDelete(this, machine);
         }
     }
-    unk5D = 0;
-    Common_util_helper_82680910(party->netObjects, this);
+    isAnnounced = 0;
+    PartyNetObjects_Remove(party->netObjects, this);
     if (key.machineSlot == party->localMachine->peerSlot && !keepsId)
         party->netObjects->freeIds.at(key.classId).push_back(key.index);
     key.isValid = 0;
@@ -79,7 +79,7 @@ MultiplayerObject::~MultiplayerObject()
 }
 
 // 0x8267C018
-void SlaveNetParty_util_8267C018(const std::string& name, uint16_t classId, uint16_t ids,
+void MultiplayerSession_AddNetObjectClass(const std::string& name, uint16_t classId, uint16_t ids,
                                  NetFieldBlock* (*makeFields)(MultiplayerObject* object),
                                  void (*makeRemote)(RemoteObjectParams* params),
                                  void (*destroy)(MultiplayerObject* object), NetFieldBlockDesc* desc,
@@ -103,9 +103,9 @@ void SlaveNetParty_util_8267C018(const std::string& name, uint16_t classId, uint
 }
 
 // 0x8267B940
-void Group8267B940(MultiplayerObject* object, uint16_t classId, const NetObjKey* key, NetMachine* machine)
+void NetObj_Init(MultiplayerObject* object, uint16_t classId, const NetObjKey* key, NetMachine* machine)
 {
-    object->unk5D = 0;
+    object->isAnnounced = 0;
     if (key && key != &object->key)
         object->key = *key;
     object->syncNumber = 0;
@@ -116,8 +116,8 @@ void Group8267B940(MultiplayerObject* object, uint16_t classId, const NetObjKey*
     object->askTime = 0.0f;
     object->handedTime = 0.0f;
     MultiplayerSession* const party = object->party;
-    if (machine->vf4())
-        object->key = Group8267B940_82680600(party->netObjects, static_cast<uint16_t>(party->localMachine->peerSlot), classId);
+    if (machine->IsLocalMachine())
+        object->key = PartyNetObjects_AllocKey(party->netObjects, static_cast<uint16_t>(party->localMachine->peerSlot), classId);
 
     PartyNetObjects* const objects = party->netObjects;
     const NetObjKey& own = object->key;
@@ -129,25 +129,25 @@ void Group8267B940(MultiplayerObject* object, uint16_t classId, const NetObjKey*
 
     object->objectClass = &objects->classes.at(classId);
     object->fields = object->objectClass->makeFields(object);
-    ObjectFieldCodec_util_8267B5B8(object->fields, machine);
-    NetMachine_util(object->fields, object->objectClass->fieldDescs, &object->fieldScope);
-    ObjectFieldCodec_util_8267B548(object->fields, true);
+    NetFieldBlock_SetOwner(object->fields, machine);
+    NetFieldBlock_Init(object->fields, object->objectClass->fieldDescs, &object->fieldScope);
+    NetFieldBlock_MakeOwnerSides(object->fields, true);
     object->createAcked.clear();
     object->createAcked.resize(16, false);
-    Group8267B940_82680818(objects, object);
+    PartyNetObjects_Add(objects, object);
     object->createTime = SystemClock_GetInstance()->GetMilliseconds();
 }
 
 // 0x8267B5B8
-void ObjectFieldCodec_util_8267B5B8(NetFieldBlock* block, NetMachine* machine)
+void NetFieldBlock_SetOwner(NetFieldBlock* block, NetMachine* machine)
 {
     block->owner = machine;
-    block->ownerPeer = Common_util_8268C608(machine);
+    block->ownerPeer = NetMachine_GetPeer(machine);
     block->ownerKey = machine->key;
 }
 
 // 0x8267B328
-void NetMachine_util(NetFieldBlock* block, NetFieldBlockDesc* desc, NetFieldScope* scope)
+void NetFieldBlock_Init(NetFieldBlock* block, NetFieldBlockDesc* desc, NetFieldScope* scope)
 {
     block->descs = desc;
     block->scope = scope;
@@ -155,22 +155,22 @@ void NetMachine_util(NetFieldBlock* block, NetFieldBlockDesc* desc, NetFieldScop
     block->fields = count ? static_cast<NetField**>(Mem_Alloc(count * sizeof(NetField*))) : nullptr;
     if (block->fields)
         std::fill_n(block->fields, count, nullptr);
-    block->vf2();
+    block->InstallFields();
 }
 
 // 0x8267B548
-void ObjectFieldCodec_util_8267B548(NetFieldBlock* block, bool initial)
+void NetFieldBlock_MakeOwnerSides(NetFieldBlock* block, bool initial)
 {
     const uint32_t count = block->descs->fieldCount;
     for (uint32_t i = 0; i < count; ++i)
     {
         NetField* const field = i < block->descs->fieldCount ? block->fields[i] : nullptr;
-        ObjectFieldCodec_util_helper(field, block->owner, initial);
+        NetField_MakeOwnerSide(field, block->owner, initial);
     }
 }
 
 // 0x8267CF90
-void Common_util_helper_8267CF90(MultiplayerObject* object, NetMachine* machine)
+void NetObj_SendDelete(MultiplayerObject* object, NetMachine* machine)
 {
     // A create message still queued for the machine goes; the peer isn't checked, as on the Xbox.
     NetPeerMessageCursor cursor{static_cast<uint32_t>(machine->peerId), nullptr};
@@ -180,7 +180,7 @@ void Common_util_helper_8267CF90(MultiplayerObject* object, NetMachine* machine)
         cursor.message = peer->resendQueue.first;
     while (cursor.message)
     {
-        if (cursor.message->vf1() == kCreateNetObjMsgType)
+        if (cursor.message->GetType() == kCreateNetObjMsgType)
         {
             auto* const create = static_cast<CreateNetObjMsg_c*>(cursor.message);
             if (create->isCreate && NetObjID_Equals(&create->netObjId, &object->key))
@@ -189,12 +189,12 @@ void Common_util_helper_8267CF90(MultiplayerObject* object, NetMachine* machine)
                 break;
             }
         }
-        ObjectFieldCodec_shared_8224C6C0(&cursor);
+        NetPeerMessageCursor_Advance(&cursor);
     }
 
     auto* const message = new CreateNetObjMsg_c(object, static_cast<uint32_t>(machine->key), false);
-    Common_util_823DF0A0(message, 1000);
-    Common_util_8269B890(object->party, message, Common_util_8268C608(machine));
+    NetMessage_SetResendInterval(message, 1000);
+    MultiplayerSession_SendMessage(object->party, message, NetMachine_GetPeer(machine));
 }
 
 // 0x8267EE90
@@ -212,7 +212,7 @@ std::string NetObj_FormatDebugString(MultiplayerObject* object, bool html)
 }
 
 // 0x82680600
-NetObjKey Group8267B940_82680600(PartyNetObjects* objects, uint16_t machine, uint16_t classId)
+NetObjKey PartyNetObjects_AllocKey(PartyNetObjects* objects, uint16_t machine, uint16_t classId)
 {
     std::deque<uint16_t>& ids = objects->freeIds.at(classId);
     uint16_t id = 0;
@@ -225,35 +225,35 @@ NetObjKey Group8267B940_82680600(PartyNetObjects* objects, uint16_t machine, uin
 }
 
 // 0x82680818
-void Group8267B940_82680818(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_Add(PartyNetObjects* objects, MultiplayerObject* object)
 {
     objects->objects.insert({object->key, object});
     objects->objectsByClass.at(object->key.classId).insert({object->key, object});
     if (NetObj_IsLocal(object))
     {
-        Group8267B940_82680C60(objects, object);
-        Group8267B940_82680BA0(objects, object);
+        PartyNetObjects_AddLocal(objects, object);
+        PartyNetObjects_AddStateSender(objects, object);
     }
     objects->objectList.push_back(object);
 }
 
 // 0x82680C60
-void Group8267B940_82680C60(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_AddLocal(PartyNetObjects* objects, MultiplayerObject* object)
 {
     objects->localObjects.insert({object->key, object});
     objects->localObjectsByClass.at(object->key.classId).insert({object->key, object});
 }
 
 // 0x82680BA0
-void Group8267B940_82680BA0(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_AddStateSender(PartyNetObjects* objects, MultiplayerObject* object)
 {
-    // The Xbox asks vf2 for them, but the object is still being made here and has none on the PC yet.
+    // The Xbox asks GetFields for them, but the object is still being made here and has none on the PC yet.
     if (object->fields->descs->clearsPeerStates)
         objects->stateSenders.insert({object->key.classId, object});
 }
 
 // 0x82680910
-void Common_util_helper_82680910(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_Remove(PartyNetObjects* objects, MultiplayerObject* object)
 {
     // The maps' finds are erased unchecked, as on the Xbox.
     objects->objects.erase(objects->objects.find(object->key));
@@ -264,15 +264,15 @@ void Common_util_helper_82680910(PartyNetObjects* objects, MultiplayerObject* ob
         objects->objectList.erase(listed);
     if (NetObj_IsLocal(object))
     {
-        Common_util_helper_82680E88(objects, object);
-        Common_util_helper_82680F50(objects, object);
+        PartyNetObjects_RemoveLocal(objects, object);
+        PartyNetObjects_RemoveStateSender(objects, object);
     }
-    Common_util_helper_82680A90(objects, object);
-    Common_util_helper_82680B28(objects, object);
+    PartyNetObjects_RemoveSettling(objects, object);
+    PartyNetObjects_CancelDestroy(objects, object);
 }
 
 // 0x82680E88
-void Common_util_helper_82680E88(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_RemoveLocal(PartyNetObjects* objects, MultiplayerObject* object)
 {
     objects->localObjects.erase(objects->localObjects.find(object->key));
     MultiplayerObjectMap& byClass = objects->localObjectsByClass.at(object->key.classId);
@@ -280,7 +280,7 @@ void Common_util_helper_82680E88(PartyNetObjects* objects, MultiplayerObject* ob
 }
 
 // 0x82680F50
-void Common_util_helper_82680F50(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_RemoveStateSender(PartyNetObjects* objects, MultiplayerObject* object)
 {
     auto [first, last] = objects->stateSenders.equal_range(object->key.classId);
     for (auto it = first; it != last; ++it)
@@ -294,7 +294,7 @@ void Common_util_helper_82680F50(PartyNetObjects* objects, MultiplayerObject* ob
 }
 
 // 0x82680A90
-void Common_util_helper_82680A90(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_RemoveSettling(PartyNetObjects* objects, MultiplayerObject* object)
 {
     const auto listed = std::find(objects->settlingObjects.begin(), objects->settlingObjects.end(), object);
     if (listed != objects->settlingObjects.end())
@@ -302,7 +302,7 @@ void Common_util_helper_82680A90(PartyNetObjects* objects, MultiplayerObject* ob
 }
 
 // 0x82680B28
-void Common_util_helper_82680B28(PartyNetObjects* objects, MultiplayerObject* object)
+void PartyNetObjects_CancelDestroy(PartyNetObjects* objects, MultiplayerObject* object)
 {
     const auto found = objects->objectsToDestroy.find(object);
     if (found != objects->objectsToDestroy.end())
@@ -310,7 +310,7 @@ void Common_util_helper_82680B28(PartyNetObjects* objects, MultiplayerObject* ob
 }
 
 // 0x821CF4F8. 0x8269F230 destroys it at exit.
-NetPriorityTable* SlaveNetParty_util_821CF4F8()
+NetPriorityTable* NetPriorityTable_GetInstance()
 {
     // 0x8269F0C0 makes it, with both containers empty.
     static NetPriorityTable instance;
@@ -318,7 +318,7 @@ NetPriorityTable* SlaveNetParty_util_821CF4F8()
 }
 
 // 0x8269FF50. The Xbox also searches the lists for the object and drops what it finds.
-void Common_util_helper_8269FF50(NetPriorityTable* table, MultiplayerObject* object)
+void NetPriorityTable_RemoveObject(NetPriorityTable* table, MultiplayerObject* object)
 {
     for (auto& [key, entry] : table->links)
     {
@@ -329,7 +329,7 @@ void Common_util_helper_8269FF50(NetPriorityTable* table, MultiplayerObject* obj
 }
 
 // 0x826A00B8
-NetPriorityTable::Entry* SlaveNetParty_util_826A00B8(NetPriorityTable* table, NetMachine* link)
+NetPriorityTable::Entry* NetPriorityTable_ResetLink(NetPriorityTable* table, NetMachine* link)
 {
     NetPriorityTable::Entry& entry = table->links[link];
     entry.priorities.clear();
@@ -341,7 +341,7 @@ NetPriorityTable::Entry* SlaveNetParty_util_826A00B8(NetPriorityTable* table, Ne
 
 // 0x82D00A68, the static's atexit destructor
 // 0x8235BB38. The Xbox rewrites unk10 from two vector registers nothing sets on each call; the port keeps it zero.
-NetPriorityOrigin* Class8214221C_vf1()
+NetPriorityOrigin* NetworkSettings_GetWorldPriorityOrigin()
 {
     static NetPriorityOrigin origin;
     return &origin;
@@ -349,33 +349,33 @@ NetPriorityOrigin* Class8214221C_vf1()
 
 NetPrioritySource::NetPrioritySource(MultiplayerObject* object) : object(object)
 {
-    SlaveNetParty_shared(SlaveNetParty_util_821CF4F8(), this);
+    NetPriorityTable_AddSource(NetPriorityTable_GetInstance(), this);
 }
 
 // 0x8269F058
 NetPrioritySource::~NetPrioritySource()
 {
-    Group8269F4E8(SlaveNetParty_util_821CF4F8(), this);
+    NetPriorityTable_RemoveSource(NetPriorityTable_GetInstance(), this);
 }
 
 // 0x8269F2A8. The Xbox first searches every list for the source and ignores what it finds.
-void SlaveNetParty_shared(NetPriorityTable* table, NetPrioritySource* source)
+void NetPriorityTable_AddSource(NetPriorityTable* table, NetPrioritySource* source)
 {
     NetFieldBlock* const block = source->object->fields;
-    if (block && block->owner && block->owner->vf4())
+    if (block && block->owner && block->owner->IsLocalMachine())
     {
         table->localSources.push_back(source);
         return;
     }
-    NetMachine* const link = source->object->fields->owner->vf2();
+    NetMachine* const link = source->object->fields->owner->AsRemote();
     const auto owner = table->links.find(link);
     NetPriorityTable::Entry* const entry =
-        owner != table->links.end() ? &owner->second : SlaveNetParty_util_826A00B8(table, link);
+        owner != table->links.end() ? &owner->second : NetPriorityTable_ResetLink(table, link);
     entry->sources.push_back(source);
 }
 
 // 0x8269F4E8
-void Group8269F4E8(NetPriorityTable* table, NetPrioritySource* source)
+void NetPriorityTable_RemoveSource(NetPriorityTable* table, NetPrioritySource* source)
 {
     const auto local = std::find(table->localSources.begin(), table->localSources.end(), source);
     if (local != table->localSources.end())
@@ -389,18 +389,18 @@ void Group8269F4E8(NetPriorityTable* table, NetPrioritySource* source)
 }
 
 // 0x821CFCA0. The Xbox sorts the sums by their low 32 bits.
-void SharedVf0_util_helper_821CFCA0(NetPriorityTable* table, MultiplayerSession* party)
+void NetPriorityTable_ChooseObjectsToSend(NetPriorityTable* table, MultiplayerSession* party)
 {
     PartyNetObjects* const objects = party->netObjects;
-    NetLinkStatsTable* const links = WorldHook4_util();
+    NetLinkStatsTable* const links = NetLinkStatsTable_Get();
     for (const auto& [key, link] : party->activeLinks)
     {
-        const auto stats = links->links.find(static_cast<uint32_t>(Common_util_8268C608(link)));
+        const auto stats = links->links.find(static_cast<uint32_t>(NetMachine_GetPeer(link)));
         if (stats == links->links.end() || !stats->second.sendsAllowed)
             continue;
         const auto found = table->links.find(link);
         NetPriorityTable::Entry& entry =
-            found != table->links.end() ? found->second : *SlaveNetParty_util_826A00B8(table, link);
+            found != table->links.end() ? found->second : *NetPriorityTable_ResetLink(table, link);
 
         const auto count = static_cast<uint32_t>(objects->stateSenders.size());
         std::vector<uint64_t> sums(count);
@@ -410,9 +410,9 @@ void SharedVf0_util_helper_821CFCA0(NetPriorityTable* table, MultiplayerSession*
             uint32_t best = 0;
             for (NetPrioritySource* const source : entry.sources)
             {
-                NetPriorityOrigin* const origin = Class8214221C_vf1();
-                object->vf10(origin);
-                best = std::max(best, source->vf1(origin).priority);
+                NetPriorityOrigin* const origin = NetworkSettings_GetWorldPriorityOrigin();
+                object->FillPriorityOrigin(origin);
+                best = std::max(best, source->GetPriority(origin).priority);
             }
             uint64_t& sum = entry.priorities[object];
             sum += best;
@@ -438,10 +438,10 @@ void SharedVf0_util_helper_821CFCA0(NetPriorityTable* table, MultiplayerSession*
 }
 
 // 0x8269F9C8
-void NetObjNewOwner_util_helper(NetPriorityTable* table, MultiplayerObject* object, NetMachine* oldOwner)
+void NetPriorityTable_MoveObjectToNewOwner(NetPriorityTable* table, MultiplayerObject* object, NetMachine* oldOwner)
 {
-    const bool remoteToRemote = oldOwner->vf5() && !NetObj_IsLocal(object);
-    const bool localToRemote = oldOwner->vf4() && !NetObj_IsLocal(object);
+    const bool remoteToRemote = oldOwner->IsRemoteMachine() && !NetObj_IsLocal(object);
+    const bool localToRemote = oldOwner->IsLocalMachine() && !NetObj_IsLocal(object);
     std::list<NetPrioritySource*>& local = table->localSources;
     const auto listed = FindSource(local, object);
     const bool inLocal = listed != local.end();
@@ -455,10 +455,10 @@ void NetObjNewOwner_util_helper(NetPriorityTable* table, MultiplayerObject* obje
         {
             if (found == entry.sources.end())
                 continue;
-            NetMachine* const link = object->fields->owner->vf3();
+            NetMachine* const link = object->fields->owner->GetLink();
             auto owner = table->links.find(link);
             NetPriorityTable::Entry* const target =
-                owner != table->links.end() ? &owner->second : SlaveNetParty_util_826A00B8(table, link);
+                owner != table->links.end() ? &owner->second : NetPriorityTable_ResetLink(table, link);
             target->sources.splice(target->sources.end(), entry.sources, found);
             break;
         }
@@ -468,7 +468,7 @@ void NetObjNewOwner_util_helper(NetPriorityTable* table, MultiplayerObject* obje
                 local.splice(local.end(), entry.sources, found);
             continue;
         }
-        if (inLocal && object->fields->owner->vf3() == it->first)
+        if (inLocal && object->fields->owner->GetLink() == it->first)
         {
             entry.sources.splice(entry.sources.end(), local, listed);
             unplaced = false;
@@ -478,7 +478,7 @@ void NetObjNewOwner_util_helper(NetPriorityTable* table, MultiplayerObject* obje
     }
     if (unplaced)
     {
-        NetPriorityTable::Entry* const entry = SlaveNetParty_util_826A00B8(table, object->fields->owner->vf3());
+        NetPriorityTable::Entry* const entry = NetPriorityTable_ResetLink(table, object->fields->owner->GetLink());
         entry->sources.splice(entry->sources.end(), local, listed);
     }
 }

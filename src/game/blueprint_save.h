@@ -25,11 +25,11 @@ struct BlueprintSaveState
 };
 
 BlueprintSaveState* entityStateSaveBlueprint_GetState();               // 0x825EFC00
-void entityStateSaveBlueprint_util_callback();                         // 0x82D01378, registered with atexit
-void Common_util_825EF778(BlueprintSaveState* state, Profile* player); // 0x825EF778, frees the player's block
+void BlueprintSaveState_CleanUpAtExit();                         // 0x82D01378, registered with atexit
+void BlueprintSaveState_FreePlayerBlueprint(BlueprintSaveState* state, Profile* player); // 0x825EF778, frees the player's block
 void entityStateSaveBlueprint_UpdateSaveResult(BlueprintSaveState* state); // 0x825EFE80
 
-// What UsesStr_garage_loctext_callback_helper_825F94B8 hands its save's fetch: the blueprint and its name.
+// What VehicleBlueprint_SaveNamedCopy hands its save's fetch: the blueprint and its name.
 struct BlueprintSaveSource
 {
     const void* blueprint; // 0x00, the blueprint data
@@ -37,20 +37,20 @@ struct BlueprintSaveSource
     const char16_t* name;  // 0x08, the name, 0x20 characters, or null
 };
 
-bool UsesStr_garage_loctext_callback_callback(uintptr_t source, void** data, uint32_t* size); // 0x825F8FE0
-bool UsesStr_garage_loctext_callback_helper_825F94B8(const void* data, uint32_t size, const AssetId* id,
+bool VehicleBlueprint_CopyForSaveWithName(uintptr_t source, void** data, uint32_t* size); // 0x825F8FE0
+bool VehicleBlueprint_SaveNamedCopy(const void* data, uint32_t size, const AssetId* id,
                                                      const char16_t* name, Profile* player); // 0x825F94B8
 struct IoResult;
 struct VehicleBlueprint;
-bool UsesStr_player_callback(uintptr_t blueprint, void** data, uint32_t* size); // 0x825F9060, a copy of it
+bool VehicleBlueprint_CopyForSave(uintptr_t blueprint, void** data, uint32_t* size); // 0x825F9060, a copy of it
 // Names the blueprint (the gamertag in dashes without a name) and saves it under the id: sync goes to database 0x83
 // and waits, else to the player's save database with the callback.
-bool UsesStr_player_825F9330(VehicleBlueprint* blueprint, const AssetId* id, const char16_t* name, Profile* player,
+bool VehicleBlueprint_SaveToStorage(VehicleBlueprint* blueprint, const AssetId* id, const char16_t* name, Profile* player,
                              int32_t sync, void (*callback)(IoResult*, void*), void* userData); // 0x825F9330
-bool Group8221A350_825F8F80(uintptr_t vehicle, void** data, uint32_t* size); // 0x825F8F80, its blueprint
+bool Vehicle_MakeBlueprintForSave(uintptr_t vehicle, void** data, uint32_t* size); // 0x825F8F80, its blueprint
 // Names the vehicle (the player's name for a blank one) and saves its blueprint under the id: sync goes to database
 // 0x83 and waits, else to the player's save database with the callback, counting towards achievement 42.
 bool Vehicle_SaveToStorage(Entity* vehicle, const AssetId* id, const char16_t* name, Profile* player, int32_t sync,
                            void (*callback)(IoResult*, void*), void* userData); // 0x825F9150
-bool UsesStr_garage_loctext_82559FF8(int32_t kind, char16_t* text, const char** confirm, const char** cancel,
+bool Garage_GetConfirmTexts(int32_t kind, char16_t* text, const char** confirm, const char** cancel,
                                      char16_t* guestText, int32_t capacity, Profile* player); // 0x82559FF8

@@ -108,7 +108,7 @@ void VisitShopBribeItem(Codec& c, uint32_t at)
 void VisitShopTimeItem(Codec& c, uint32_t at)
 {
     c.Text("textKey", at + 8, 44);
-    c.I32("unk34", at + 0x34);
+    c.I32("buysTime", at + 0x34);
     c.Text("unk38", at + 0x38, 44);
     c.U32("addedSeconds", at + 0x64);
 }
@@ -146,7 +146,7 @@ void VisitShopRecord(Codec& c, uint32_t type, uint32_t at)
     else if (type == kShopItemLevel || type == kShopItemScript)
     {
         c.Text("textKey", at + 8, 44);
-        c.Aid("unk34", at + 0x34);
+        c.Aid("asset", at + 0x34);
     }
     else if (type != kShopRecordMenuEnd && type != kShopRecordEnd)
         c.Fail("a shop record of no known type");

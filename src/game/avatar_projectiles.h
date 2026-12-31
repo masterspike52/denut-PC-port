@@ -147,9 +147,9 @@ struct ProjectileRustbin : AvatarProjectile
     int32_t isStuck;                        // 0xD40, set once it's stuck
     Entity* stuckTo;                        // 0xD44, to what
     GruntbotConstraint constraint;          // 0xD50, what holds it there
-    float breakThreshold;                   // 0xDB0, with unkDB4 and unkDB8 what constraint is made with
-    float unkDB4;                           // 0xDB4
-    float unkDB8;                           // 0xDB8
+    float breakThreshold;                   // 0xDB0, constraint is made with it, endBreakThreshold and thresholdTime
+    float endBreakThreshold;                           // 0xDB4
+    float thresholdTime;                           // 0xDB8
     float rustDamageInterval;               // 0xDC0, with rustDamageRow and rustCue what it tells the vehicle
     int32_t rustDamageRow;                  // 0xDC4, a row of the world's 0xEA0 table
     GravityModifierAction* gravityModifier; // 0xDC8, its gravity modifier, active until it sticks
@@ -163,8 +163,8 @@ struct ProjectileRustbinParams : AvatarProjectileParams
 {
     uint8_t unk260[4];
     float breakThreshold;         // 0x264
-    float unk268;                 // 0x268, unkDB4
-    float unk26C;                 // 0x26C, unkDB8
+    float endBreakThreshold;                 // 0x268
+    float thresholdTime;                 // 0x26C
     float rustDamageInterval;     // 0x270
     char rustDamageRowName[0x40]; // 0x274, its name in the world's 0xEA0 table
     float unk2B4;                 // 0x2B4
@@ -178,14 +178,14 @@ static_assert(sizeof(ProjectileRustbinParams) == 0x2C4);
 struct ProjectileTorpedile : AvatarProjectile
 {
     float turnRate;  // 0xD40, how fast it turns, 0 for it to tumble instead
-    float seekAngle; // 0xD44, how wide it looks for a target
+    float seekRange; // 0xD44, twice how far it looks for a target
     float seekDelay; // 0xD48, the time until it looks
 };
 struct ProjectileTorpedileParams : AvatarProjectileParams
 {
     uint8_t unk260[4];
     float turnRate;  // 0x264, in degrees
-    float seekAngle; // 0x268
+    float seekRange; // 0x268
 };
 static_assert(sizeof(ProjectileTorpedileParams) == 0x26C);
 

@@ -281,7 +281,7 @@ bool FindInviteSession(XnKid* id)
 using namespace net;
 
 // 0x82C51750. XSessionCreate. The host gets a new session's id, address and key; who joins one passes those in.
-uint32_t LiveSession_util_82C51750(uint32_t flags, int32_t user, uint32_t publicSlots, uint32_t privateSlots,
+uint32_t XSessionCreate(uint32_t flags, int32_t user, uint32_t publicSlots, uint32_t privateSlots,
                                      uint64_t* nonce, XSessionInfo* info, XOverlapped* overlapped, void** session)
 {
     if (user < 0 || user >= 4 || !nonce || !info || !session)
@@ -326,7 +326,7 @@ uint32_t LiveSession_util_82C51750(uint32_t flags, int32_t user, uint32_t public
 }
 
 // 0x82C51900. XSessionModify. Slots that are taken stay, so fewer than those leaves none open.
-uint32_t LiveSession_shared_helper(void* session, uint32_t flags, uint32_t publicSlots, uint32_t privateSlots,
+uint32_t XSessionModify(void* session, uint32_t flags, uint32_t publicSlots, uint32_t privateSlots,
                                      XOverlapped* overlapped)
 {
     if ((flags & kViaPresenceDisabled) && (flags & kFriendsOnly))
@@ -342,7 +342,7 @@ uint32_t LiveSession_shared_helper(void* session, uint32_t flags, uint32_t publi
 }
 
 // 0x82C519C0. XSessionDelete
-uint32_t LiveSession_shared_helper_82C519C0(void* session, XOverlapped* overlapped)
+uint32_t XSessionDelete(void* session, XOverlapped* overlapped)
 {
     auto* const it = xam::FromHandle<LanSession>(session);
     if (!it)
@@ -359,7 +359,7 @@ uint32_t LiveSession_shared_helper_82C519C0(void* session, XOverlapped* overlapp
 }
 
 // 0x82C51A70. XSessionJoinLocal
-uint32_t SharedVf0_util_helper_82C51A70(void* session, uint32_t count, const uint32_t* users,
+uint32_t XSessionJoinLocal(void* session, uint32_t count, const uint32_t* users,
                                         const uint32_t* privateSlots, XOverlapped* overlapped)
 {
     if (!count || !users)
@@ -380,7 +380,7 @@ uint32_t SharedVf0_util_helper_82C51A70(void* session, uint32_t count, const uin
 }
 
 // 0x82C51B20. XSessionJoinRemote
-uint32_t SharedVf0_util_helper_82C51B20(void* session, uint32_t count, const uint64_t* xuids,
+uint32_t XSessionJoinRemote(void* session, uint32_t count, const uint64_t* xuids,
                                         const uint32_t* privateSlots, XOverlapped* overlapped)
 {
     if (!count || !xuids)
@@ -392,7 +392,7 @@ uint32_t SharedVf0_util_helper_82C51B20(void* session, uint32_t count, const uin
 }
 
 // 0x82C51BD0. XSessionLeaveLocal. A user who signed out left with an XUID that can't be asked for any more.
-uint32_t SharedVf0_util_helper_82C51BD0(void* session, uint32_t count, const uint32_t* users, XOverlapped* overlapped)
+uint32_t XSessionLeaveLocal(void* session, uint32_t count, const uint32_t* users, XOverlapped* overlapped)
 {
     if (!count || !users)
         return xam::kErrorInvalidParameter;
@@ -408,7 +408,7 @@ uint32_t SharedVf0_util_helper_82C51BD0(void* session, uint32_t count, const uin
 }
 
 // 0x82C51C78. XSessionLeaveRemote
-uint32_t SharedVf0_util_helper_82C51C78(void* session, uint32_t count, const uint64_t* xuids, XOverlapped* overlapped)
+uint32_t XSessionLeaveRemote(void* session, uint32_t count, const uint64_t* xuids, XOverlapped* overlapped)
 {
     if (!count || !xuids)
         return xam::kErrorInvalidParameter;
@@ -421,7 +421,7 @@ uint32_t SharedVf0_util_helper_82C51C78(void* session, uint32_t count, const uin
 
 // 0x82C51D20. XSessionArbitrationRegister. Live gathers each machine's registration; without it everyone who joined
 // counts as registered, each remote user as a machine of their own.
-uint32_t LiveSession_vf1_helper(void* session, uint32_t, uint64_t, uint32_t* size, void* results,
+uint32_t XSessionArbitrationRegister(void* session, uint32_t, uint64_t, uint32_t* size, void* results,
                                   XOverlapped* overlapped)
 {
     if (!size)
@@ -465,7 +465,7 @@ uint32_t LiveSession_vf1_helper(void* session, uint32_t, uint64_t, uint32_t* siz
 }
 
 // 0x82C51E00. XSessionStart
-uint32_t LiveSession_vf1_helper_82C51E00(void* session, uint32_t, XOverlapped* overlapped)
+uint32_t XSessionStart(void* session, uint32_t, XOverlapped* overlapped)
 {
     return OnSession(session, overlapped, [](LanSession& it) {
         if (it.phase != Phase::Lobby || ((it.flags & kArbitration) && !it.registered))
@@ -476,7 +476,7 @@ uint32_t LiveSession_vf1_helper_82C51E00(void* session, uint32_t, XOverlapped* o
 }
 
 // 0x82C51EA0. XSessionEnd
-uint32_t LiveSession_vf1_helper_82C51EA0(void* session, XOverlapped* overlapped)
+uint32_t XSessionEnd(void* session, XOverlapped* overlapped)
 {
     return OnSession(session, overlapped, [](LanSession& it) {
         if (it.phase != Phase::InGame)
@@ -488,7 +488,7 @@ uint32_t LiveSession_vf1_helper_82C51EA0(void* session, XOverlapped* overlapped)
 }
 
 // 0x82C522C0. XSessionMigrateHost. The new host gets a new id, address and key, which the others then pass in.
-uint32_t SharedVf0_shared_82C522C0(void* session, int32_t user, XSessionInfo* info, XOverlapped* overlapped)
+uint32_t XSessionMigrateHost(void* session, int32_t user, XSessionInfo* info, XOverlapped* overlapped)
 {
     if (!info)
         return xam::kErrorInvalidParameter;

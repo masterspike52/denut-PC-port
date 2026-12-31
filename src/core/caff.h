@@ -159,7 +159,7 @@ static_assert(sizeof(CaffDeltaHeader) == 59);
 // CaffDeltaRecord::type.
 constexpr uint8_t kCaffDeltaKeep = 0;
 constexpr uint8_t kCaffDeltaNew = 1;    // the patch data is the new contents
-constexpr uint8_t kCaffDeltaPatch = 2;  // Group82BC7E58 builds the new contents from the old
+constexpr uint8_t kCaffDeltaPatch = 2;  // CaffPatch_Apply builds the new contents from the old
 constexpr uint8_t kCaffDeltaRemove = 3;
 
 // 28 bytes, in a delta's info. Record 0 is the header, 1 and 2 the streams, then one per new section.
@@ -297,7 +297,7 @@ void CaffStream_GetCaff(const CaffStream* stream, Caff** caff);                 
 uint32_t CaffStream_GetStatus(const CaffStream* stream);                            // 0x82C4F6B8
 uint32_t CaffStream_NextStream(CaffStream* stream);                                 // 0x82C4F6C0
 uint32_t CaffStream_NextSection(CaffStream* stream);                                // 0x82C4F730
-void CaffStream_Feed_helper(CaffStream* stream, const uint8_t** data, uint32_t* size); // 0x82C4F7A0
+void CaffStream_CopyToTarget(CaffStream* stream, const uint8_t** data, uint32_t* size); // 0x82C4F7A0
 uint32_t CaffStream_Feed(CaffStream* stream, const void* data, uint32_t size);      // 0x82C4F850
 
 void Caff_Swap(void* value, uint32_t size);              // 0x82A027D8
@@ -338,7 +338,7 @@ struct CaffSymbolInfo
 uint32_t Caff_SymbolCount(const Caff* caff);                              // 0x829FF0B0
 void Caff_SymbolInfo(const Caff* caff, uint32_t id, CaffSymbolInfo* out); // 0x829FF1F8
 bool Caff_HasCaffMagic(const void* data);                                 // 0x82A00EB0
-void Caff_util_829FF4D8(void* context, void* block);     // 0x829FF4D8
+void Caff_FreeDataBlock(void* context, void* block);     // 0x829FF4D8
 void Caff_ReleaseDelta(Caff* caff);                      // 0x82A010C0
 void Caff_Free(Caff* caff);                              // 0x829FFCA8
 
@@ -348,15 +348,15 @@ uint32_t Caff_Load(const char* name, CaffCallback callback, void* allocContext, 
                    uint32_t alignment); // 0x82A00E50
 uint32_t Caff_LoadBegin(const char* name, CaffCallback callback, void* allocContext, Caff** out, uint32_t flags,
                         uint32_t alignment, bool reuse); // 0x82A00CF0
-uint32_t Group829FFF50(Caff* caff, CaffCallback callback); // 0x829FFF50, frees a failed load
+uint32_t Caff_EndFailedLoad(Caff* caff, CaffCallback callback); // 0x829FFF50, frees a failed load
 uint32_t Caff_LoadReadHeader(Caff* caff, uint32_t status);     // 0x82A00C18
 uint32_t Caff_LoadOnHeaderRead(Caff* caff, uint32_t status);   // 0x82A00B30
 uint32_t Caff_LoadReadStreams(Caff* caff);                     // 0x82A008D8
 uint32_t Caff_LoadOnStreamsRead(Caff* caff, uint32_t status);  // 0x82A006C8
-void UsesStr_CAFF_helper_829FF758(Caff* caff);                 // 0x829FF758
+void Caff_MoveStreamStarts(Caff* caff);                 // 0x829FF758
 uint32_t Caff_LoadReadSections(Caff* caff, uint32_t status);   // 0x82A00420
 uint32_t Caff_LoadOnSectionsRead(Caff* caff, uint32_t status); // 0x82A001D8
-void UsesStr_CAFF_helper_829FF888(Caff* caff);                 // 0x829FF888
+void Caff_MoveSectionStarts(Caff* caff);                 // 0x829FF888
 uint32_t Caff_LoadFinish(Caff* caff, uint32_t status);         // 0x82A00048
 
 // Delta ("CAFD") files: the delta's info loads into a delta Caff, then the Caff it patches loads and is patched.
@@ -366,13 +366,13 @@ uint32_t Caff_CreateForDelta(Caff* caff, uint32_t size, Caff* base, Caff** out);
 uint32_t Caff_LoadOnDeltaInfoRead(Caff* delta, uint32_t status);                   // 0x82A01990
 uint32_t Caff_LoadDeltaBase(Caff* delta, uint32_t status);                         // 0x82A01850
 void CaffDelta_ParseInfo(Caff* delta);                                             // 0x82A01740
-void Caff_shared(const Caff* delta, uint32_t index, uint32_t* out);                // 0x82A01118
-void Caff_util_82A01180(const Caff* delta, uint32_t index, uint32_t* out);         // 0x82A01180
+void CaffDelta_GetBlockSize(const Caff* delta, uint32_t index, uint32_t* out);                // 0x82A01118
+void CaffDelta_GetBlockOffset(const Caff* delta, uint32_t index, uint32_t* out);         // 0x82A01180
 uint32_t CaffDelta_Apply(Caff* caff);                                              // 0x82A014C0
 uint32_t CaffDelta_ApplyToStreams(Caff* caff);                                     // 0x82A011B8
 uint32_t CaffDelta_ApplyToSections(Caff* caff);                                    // 0x82A01340
-int32_t Group82BC7E58_82BC7F40(const uint8_t* bytes);                              // 0x82BC7F40
-void Group82BC7E58(const uint8_t* source, uint32_t sourceSize, uint8_t* dest, uint32_t destSize, uint8_t* patch,
+int32_t CaffPatch_ReadInt(const uint8_t* bytes);                              // 0x82BC7F40
+void CaffPatch_Apply(const uint8_t* source, uint32_t sourceSize, uint8_t* dest, uint32_t destSize, uint8_t* patch,
                    uint32_t patchSize); // 0x82BC7E58
 
 // 0x82DA8BCC. What the whole-file loads (Caff_Load) read through; the streamed loads don't use it.

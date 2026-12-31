@@ -28,14 +28,14 @@ constexpr int32_t kCalloutTurnOff = 247; // avatarCalloutId_TurnOff
 constexpr int32_t kCalloutTurnOn = 248;  // avatarCalloutId_TurnOn
 constexpr float kDegrees = 0.017453292f;
 
-Entity_AC0BanjolandSecurityCamera& SecurityCamera(Entity* entity)
+EntityAvatarBanjolandSecurityCameraState& SecurityCamera(Entity* entity)
 {
     return entity->banjolandSecurityCamera;
 }
 
 void Play(Entity* entity, const char* name)
 {
-    Common_util_821C5848(entity, Common_util_8229BE40(entity, name, nullptr));
+    Entity_PlayAnimEntry(entity, Entity_PickAnim(entity, name, nullptr));
 }
 
 // Whether the animation in its first slot is over, also when it has none.
@@ -51,21 +51,21 @@ void SetBoltHeadActive(Entity* entity, int32_t active)
 {
     if (SecurityCamera(entity).isBoltHeadActive == active)
         return;
-    Common_util_82542FC8(entity, active);
+    Entity_SetBoltHeadActive(entity, active);
     SecurityCamera(entity).isBoltHeadActive = active;
 }
 
 // Puts what its params name where it is, and gives it to the level's place with its usedPlaceId.
 void PutAvatar(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(entity);
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(entity);
     if (!own.placedAsset)
         return;
     const Vec4 position = entity->position;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     own.placedAvatar =
-        AsEntity(Common_util_82384028(world, &own.placedAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
+        AsEntity(World_CreateObjectAt(world, &own.placedAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
     const InlineArray& entries = entity->world->level->places;
     auto* const end = InlineArray_End<LevelPlace>(entries);
     for (auto* entry = InlineArray_Begin<LevelPlace>(entries); entry < end; ++entry)
@@ -96,8 +96,8 @@ const ObjectClass* EntityPropsBanjolandSecurityCamera_GetClass()
         table.init = EntityPropsBanjolandSecurityCamera_Init;
         table.destroy = EntityPropsBanjolandSecurityCamera_Destroy;
         table.handleMessage = EntityPropsBanjolandSecurityCamera_HandleMessage;
-        table.step = EntityPropsBanjolandSecurityCamera_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityPropsBanjolandSecurityCamera_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -110,7 +110,7 @@ int32_t EntityPropsBanjolandSecurityCamera_Init(Object* object, const ObjCreateP
         return 0;
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityPropsBanjolandSecurityCameraParams*>(createParams);
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(entity);
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(entity);
     own.unk164 = 0;
     own.unk10C = params->unk2AC * kDegrees;
     own.unk110 = params->unk2B0;
@@ -124,8 +124,8 @@ int32_t EntityPropsBanjolandSecurityCamera_Init(Object* object, const ObjCreateP
     own.lastIndicatorStatus = -1;
     own.boltHeadWaitTime = params->boltHeadWaitTime;
     own.placedAsset = params->placedAsset;
-    avatar_util(entity, 1);
-    own.unk150 = params->unk2D8;
+    Entity_GetOrCreateAnimSlots(entity, 1);
+    own.unk150 = params->buttonTexture;
     own.unk158 = params->unk2DC;
     own.unk154 = Asset_Get(&own.unk150, 0);
     return 1;
@@ -134,7 +134,7 @@ int32_t EntityPropsBanjolandSecurityCamera_Init(Object* object, const ObjCreateP
 // 0x8243FA80
 void EntityPropsBanjolandSecurityCamera_Destroy(Object* object)
 {
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(AsEntity(object));
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(AsEntity(object));
     if (!own.unk154)
         return;
     Asset_Release(own.unk154);
@@ -142,16 +142,16 @@ void EntityPropsBanjolandSecurityCamera_Destroy(Object* object)
 }
 
 // 0x8243FAC0
-void EntityPropsBanjolandSecurityCamera_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsBanjolandSecurityCamera_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(entity);
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(entity);
     const float step = entity->frameTime;
     if (own.state == kStateStand || own.state == kStateTurnOn)
     {
         if (own.timeSinceBlink > (own.state == kStateStand ? own.onBlinkTime : own.turnOnBlinkTime))
         {
             own.timeSinceBlink = 0.0f;
-            Common_util_822B0CC0(entity, 1, Common_util_822B0D58(entity, 1) == 0, false);
+            Entity_SetModelValue(entity, 1, Entity_GetModelValue(entity, 1) == 0, false);
         }
     }
     own.timeSinceBlink += step;
@@ -188,14 +188,14 @@ void EntityPropsBanjolandSecurityCamera_Slot5(Entity* entity, GameWorld* world)
         }
         SetBoltHeadActive(entity, 1);
     }
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x8243FCF0
 void EntityPropsBanjolandSecurityCamera_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(entity);
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
@@ -208,7 +208,7 @@ void EntityPropsBanjolandSecurityCamera_HandleMessage(Object* object, void* mess
         if (own.lastIndicatorStatus != active)
         {
             own.lastIndicatorStatus = active;
-            if (Entity* const boltHead = Group82542E90(entity))
+            if (Entity* const boltHead = Entity_FindBoltHead(entity))
                 Entity_Class(boltHead)->handleMessage(reinterpret_cast<Object*>(boltHead), message);
         }
         break;
@@ -218,7 +218,7 @@ void EntityPropsBanjolandSecurityCamera_HandleMessage(Object* object, void* mess
             own.placedAvatar = nullptr;
         break;
     case kObjMsgSceneBegin:
-        Common_util_82542F10(entity, 1, 1, 0, 0.0f, own.boltHeadWaitTime, 0);
+        Entity_RegisterBoltHead(entity, 1, 1, 0, 0.0f, own.boltHeadWaitTime, 0);
         Play(entity, "offimmediately");
         own.hasBegun = entity->rigidBody != nullptr;
         break;
@@ -245,7 +245,7 @@ void EntityPropsBanjolandSecurityCamera_HandleMessage(Object* object, void* mess
 // 0x8243FF18
 int32_t EntityPropsBanjolandSecurityCamera_SetState(Entity* entity, int32_t state)
 {
-    Entity_AC0BanjolandSecurityCamera& own = SecurityCamera(entity);
+    EntityAvatarBanjolandSecurityCameraState& own = SecurityCamera(entity);
     if (state == own.state)
         return 0;
     switch (state)
@@ -254,17 +254,17 @@ int32_t EntityPropsBanjolandSecurityCamera_SetState(Entity* entity, int32_t stat
         Play(entity, "onstand");
         break;
     case kStateTurnOff:
-        Common_util_82223698(entity, kCalloutTurnOff, nullptr);
-        Common_util_822B0CC0(entity, 1, 0, false);
-        Common_util_822B0CC0(entity, 2, 0, false);
+        Entity_RunCallouts(entity, kCalloutTurnOff, nullptr);
+        Entity_SetModelValue(entity, 1, 0, false);
+        Entity_SetModelValue(entity, 2, 0, false);
         Play(entity, "off");
         break;
     case kStateTurnOn:
-        Common_util_822B0CC0(entity, 1, 1, false);
-        Common_util_822B0CC0(entity, 2, 1, false);
+        Entity_SetModelValue(entity, 1, 1, false);
+        Entity_SetModelValue(entity, 2, 1, false);
         own.timeSinceBlink = 0.0f;
         if (own.state == kStateOff || own.state == kStateTurnOff)
-            Common_util_82223698(entity, kCalloutTurnOn, nullptr);
+            Entity_RunCallouts(entity, kCalloutTurnOn, nullptr);
         Play(entity, "on");
         break;
     default:

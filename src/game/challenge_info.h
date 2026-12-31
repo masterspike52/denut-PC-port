@@ -7,7 +7,7 @@
 
 struct Entity;
 
-// What ChallengeInfo_c_vf4 and ChallengeInfoDLC_c_vf4 take.
+// What ChallengeInfo::OnInit and ChallengeInfoDLC::OnInit take.
 struct ChallengeInfoParams // 0x825AB388
 {
     const AssetId* gameRecords; // 0x00, the challenge's game records
@@ -21,9 +21,9 @@ struct ChallengeInfoParams // 0x825AB388
 struct ChallengeInfo : UIScene
 {
     explicit ChallengeInfo(int32_t sceneIndex); // 55, or 56 for ChallengeInfoDLC
-    int32_t OnInit(const void* data) override; // 0x825AB388, ChallengeInfo_c_vf4
-    void vf6(float frameTime) override;         // 0x825AB958, SharedVf6_825AB958
-    void* vf21() override;                      // Mem_Alloc_wrapper_825C9488
+    int32_t OnInit(const void* data) override; // 0x825AB388
+    void Update(float frameTime) override;         // 0x825AB958
+    void* SaveState() override;                      // UIScene_SaveSceneIndex
 
     uint8_t unkB1[0xF];
     void* infoBox = nullptr;              // 0xC0, "ChallengeInfoBox"
@@ -53,7 +53,7 @@ struct ChallengeInfo : UIScene
 struct ChallengeInfoDLC : ChallengeInfo
 {
     ChallengeInfoDLC();
-    int32_t OnInit(const void* data) override; // 0x825ABC08, ChallengeInfoDLC_c_vf4
+    int32_t OnInit(const void* data) override; // 0x825ABC08
 
     void* dlcGameStyleText = nullptr;        // 0x2F0, "GameStyle1"
     void* dlcBestTimeText = nullptr;         // 0x2F4, "BestTimeText1"

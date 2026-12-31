@@ -53,7 +53,7 @@ using nutty_acres::Vec4_Sub;
 namespace
 {
 constexpr int32_t kBuggyType = 54;
-constexpr int32_t kObjMsg139 = 139;
+constexpr int32_t kMsgPropDestroyed = 139;
 constexpr int32_t kCalloutLeaves = 77;
 constexpr int32_t kCalloutFires = 96;
 constexpr int32_t kCalloutHit = 156;
@@ -110,7 +110,7 @@ void RemoveAction(GameWorld* world, Action*& action)
 {
     if (!action)
         return;
-    Common_util_8238EAB0(&world->physics, action);
+    WorldPhysics_RemoveAction(&world->physics, action);
     hkReferencedObject_removeReference(action);
     action = nullptr;
 }
@@ -119,7 +119,7 @@ void EndGroundEffect(AvatarBuggy* self, GameWorld* world)
 {
     if (!self->groundEffect)
         return;
-    Common_util_821ED860(world->effectManager, self->groundEffect);
+    EffectManager_RemoveEffect(world->effectManager, self->groundEffect);
     self->groundEffect = nullptr;
 }
 
@@ -162,9 +162,9 @@ void entityAvatarBuggy_InitClass(AvatarClass* objectClass)
     objectClass->init = entityAvatarBuggy_Init;
     objectClass->destroy = entityAvatarBuggy_Destroy;
     objectClass->handleMessage = entityAvatarBuggy_HandleMessage;
-    objectClass->createNetObject = entityAvatarBuggy_Slot4;
-    objectClass->step = entityAvatarBuggy_Slot5;
-    objectClass->stepAfterPhysics = EntityAvatarBuggyBoat_util_8222BD18;
+    objectClass->createNetObject = entityAvatarBuggy_CreateNetObject;
+    objectClass->step = entityAvatarBuggy_Step;
+    objectClass->stepAfterPhysics = entityAvatarBuggy_StepAfterPhysics;
 }
 
 // 0x823FAA00
@@ -177,7 +177,7 @@ void entityAvatarBuggy_GetSize(ObjectSizes* sizes)
 // 0x823FAAE0
 int32_t entityAvatarBuggy_Init(Object* object, const ObjCreateParams* createParams)
 {
-    constexpr uint32_t kGridFlag100 = 0x100;
+    constexpr uint32_t kGridTypeBuggy = 0x100;
     constexpr size_t kActionParams = 0x28; // in the asset flightParams names
     AvatarBuggy* const self = AsBuggy(object);
     const auto* const params = static_cast<const AvatarBuggyParams*>(createParams);
@@ -186,7 +186,7 @@ int32_t entityAvatarBuggy_Init(Object* object, const ObjCreateParams* createPara
     self->ramStrength = 0.0f;
     auto* const flight = static_cast<float*>(Asset_Get(&params->flightParams, 0));
     for (int32_t i = 0; i < 4; ++i)
-        self->throttleCosines[i] = Math_Cos_8221C298(flight[i]);
+        self->throttleCosines[i] = Math_PolynomialCos(flight[i]);
     self->minSpeed = flight[4];
     self->topSpeed = flight[5];
     self->maxPitch = flight[6];
@@ -214,7 +214,7 @@ int32_t entityAvatarBuggy_Init(Object* object, const ObjCreateParams* createPara
     self->shotTimeLeft = 0.0f;
     self->fireRangeSquared = params->fireRange * params->fireRange;
     if (self->canFire)
-        Common_util_822E8258(&Model(self)->objectValues, 0, 1);
+        ModelObjectValues_Set(&Model(self)->objectValues, 0, 1);
     self->projectileParams = params->projectileParams;
     self->killsThrownGruntbot = params->killsThrownGruntbot;
     self->deathRoutineTime = params->deathRoutineTime;
@@ -227,24 +227,24 @@ int32_t entityAvatarBuggy_Init(Object* object, const ObjCreateParams* createPara
     self->knockTime = params->knockTime;
     self->engineSoundState = kBuggySoundOff;
     self->outOfControlTime = 0.0f;
-    entityAvatarBuggy_Init_helper_823FEDA0(self);
+    entityAvatarBuggy_CreateSounds(self);
     if (params->groundEffectAssets)
         self->groundEffectAssets = static_cast<const AssetId*>(Asset_Get(&params->groundEffectAssets, 0));
     self->groundEffectMaterial = kBuggyNoSurface;
     entityAvatarBuggy_SetActiveState(self, 0);
     if (params->driverParams)
-        entityAvatarBuggy_Init_helper(self, params);
-    self->gridEntry.typeBits |= kGridFlag100;
+        entityAvatarBuggy_SpawnDriver(self, params);
+    self->gridEntry.typeBits |= kGridTypeBuggy;
     return 1;
 }
 
 // 0x823FEDA0. The Xbox goes on without the memory.
-void entityAvatarBuggy_Init_helper_823FEDA0(AvatarBuggy* self)
+void entityAvatarBuggy_CreateSounds(AvatarBuggy* self)
 {
     constexpr int32_t kGroups = 4;
     constexpr int32_t kQueued = 8;
     constexpr int32_t kTails = 4;
-    if (auto* const sounds = static_cast<Entity_1390*>(Mem_Alloc(sizeof(Entity_1390))))
+    if (auto* const sounds = static_cast<BlockSounds*>(Mem_Alloc(sizeof(BlockSounds))))
     {
         sounds->world = nullptr;
         sounds->maxGroups = kGroups;
@@ -253,10 +253,10 @@ void entityAvatarBuggy_Init_helper_823FEDA0(AvatarBuggy* self)
         sounds->groups.next = nullptr;
         sounds->queuedCount = 0;
         sounds->maxQueued = kQueued;
-        sounds->queued = static_cast<Entity_1390_Queued*>(Mem_Alloc(kQueued * sizeof(Entity_1390_Queued)));
+        sounds->queued = static_cast<QueuedBlockSoundCall*>(Mem_Alloc(kQueued * sizeof(QueuedBlockSoundCall)));
         sounds->maxTails = kTails;
         sounds->tailCount = 0;
-        sounds->tails = static_cast<Entity_1390_Tail*>(Mem_Alloc(kTails * sizeof(Entity_1390_Tail)));
+        sounds->tails = static_cast<BlockSoundTail*>(Mem_Alloc(kTails * sizeof(BlockSoundTail)));
         for (int32_t i = 0; i < kTails; ++i)
         {
             sounds->tails[i].handle = nullptr;
@@ -279,22 +279,22 @@ void entityAvatarBuggy_Init_helper_823FEDA0(AvatarBuggy* self)
 }
 
 // 0x823FB328
-void entityAvatarBuggy_Init_helper(AvatarBuggy* self, const AvatarBuggyParams* params)
+void entityAvatarBuggy_SpawnDriver(AvatarBuggy* self, const AvatarBuggyParams* params)
 {
-    constexpr uint32_t kFlag10 = 0x10;
+    constexpr uint32_t kCountsAsDestroyed = 0x10;
     if (!params->driverParams)
         return;
     // Without a model the Xbox adds whatever was on its stack.
     Vec4 position{};
-    Common_util_823FB140(self, &position, nullptr);
+    entityAvatarBuggy_GetDriverSeat(self, &position, nullptr);
     position = Vec4_Add(position, self->position);
     float angles[3];
-    Common_util_82217FD0(self, angles);
+    Entity_GetWorldAngles(self, angles);
     Object* const driver = World_SpawnObjectFromAssetUnscaled(
         reinterpret_cast<GameWorld*>(Caff_Pointer(params->worldAddress)), &position, angles, &params->driverParams, nullptr,
         params->driverStrategy ? &params->driverStrategy : nullptr, self->gameRef, !self->leavingGameRef && self->gameRef ? 1 : 0, self->typeBits);
     self->driver = reinterpret_cast<Entity*>(driver);
-    self->typeBits &= ~kFlag10;
+    self->typeBits &= ~kCountsAsDestroyed;
 }
 
 // 0x823FAD18
@@ -303,11 +303,11 @@ void entityAvatarBuggy_Destroy(Object* object)
     AvatarBuggy* const self = AsBuggy(object);
     auto** const end = InlineArray_End<AvatarProjectile*>(self->projectiles);
     for (auto** projectile = InlineArray_Begin<AvatarProjectile*>(self->projectiles); projectile < end; ++projectile)
-        Common_util_82411220(*projectile);
+        entityAvatarProjectile_Orphan(*projectile);
     InlineArray_Free(&self->projectiles);
     if (self->sounds)
     {
-        entityAvatarBuggy_util_823A1778(self->sounds);
+        BlockSounds_Destroy(self->sounds);
         Mem_Free(self->sounds);
         self->sounds = nullptr;
     }
@@ -318,7 +318,7 @@ void entityAvatarBuggy_Destroy(Object* object)
 // 0x823FAD90
 void entityAvatarBuggy_HandleMessage(Object* object, void* message)
 {
-    constexpr uint32_t kBodyProperty = 0x2018;
+    constexpr uint32_t kPropertyBuggy = 0x2018;
     constexpr float kGravity = -1.0f;
     constexpr int32_t kBoxKind = 4;
     AvatarBuggy* const self = AsBuggy(object);
@@ -329,14 +329,14 @@ void entityAvatarBuggy_HandleMessage(Object* object, void* message)
         GameWorld* const world = static_cast<const WorldMessageWorld*>(message)->world;
         entityAvatarBuggy_CreateObjectsFromTemplate(self, world);
         if (self->sounds)
-            entityAvatarBuggy_util_823A1C40(self->sounds, world);
+            BlockSounds_SetWorld(self->sounds, world);
         break;
     }
     case kObjMsgAvatarSceneInsertHavok:
     {
         GameWorld* const world = self->world;
         void* const body = self->rigidBody;
-        hkpWorldObject_AddProperty(body, kBodyProperty, 1);
+        hkpWorldObject_AddProperty(body, kPropertyBuggy, 1);
         if (self->buggyKind == kBuggyCar || self->buggyKind == kBuggyPolice)
             entityAvatarBuggy_CreatePhantom(self, world);
         self->flightAction = AddNewAction<SpecospyAction>(world, body, world);
@@ -368,7 +368,7 @@ void entityAvatarBuggy_HandleMessage(Object* object, void* message)
         for (auto** projectile = InlineArray_Begin<AvatarProjectile*>(self->projectiles); projectile < end; ++projectile)
         {
             if (static_cast<Entity*>(*projectile) == removed->object)
-                InlineArray_Remove_822ED9F0(&self->projectiles, projectile);
+                InlineArray_RemoveUnordered(&self->projectiles, projectile);
         }
         break;
     }
@@ -378,13 +378,13 @@ void entityAvatarBuggy_HandleMessage(Object* object, void* message)
         self->shiftsCenterOfMass = 1;
         self->takesCenterOfMass = 1;
         TargetShape shape;
-        Common_util_821E37E8(self, &shape);
-        Common_util_823A0968(&self->world->targets, self, kBoxKind, 0, 1, &shape, 1, 1);
+        Entity_GetTargetShape(self, &shape);
+        TargetBox_Create(&self->world->targets, self, kBoxKind, 0, 1, &shape, 1, 1);
         break;
     }
-    case kObjMsg139:
+    case kMsgPropDestroyed:
         if (static_cast<const WorldMessageObject*>(message)->object == static_cast<Entity*>(self) && self->driver)
-            entityAvatarBuggy_util_823FB408(self);
+            entityAvatarBuggy_ThrowDriver(self);
         break;
     case kObjMsgEffectGenerateDone:
         if (self->driver)
@@ -397,24 +397,24 @@ void entityAvatarBuggy_HandleMessage(Object* object, void* message)
 }
 
 // 0x823FD100
-MultiplayerObject* entityAvatarBuggy_Slot4(MultiplayerSession* party)
+MultiplayerObject* entityAvatarBuggy_CreateNetObject(MultiplayerSession* party)
 {
     void* const block = Mem_Alloc(sizeof(EntityAvatarBuggyNetObj));
     return block ? new (block) EntityAvatarBuggyNetObj(party) : nullptr;
 }
 
 // 0x821F4410
-void entityAvatarBuggy_Slot5(Entity* entity, GameWorld* world)
+void entityAvatarBuggy_Step(Entity* entity, GameWorld* world)
 {
     AvatarBuggy* const self = AsBuggy(entity);
     if (TargetBox* const box = self->targetBox)
     {
         TargetShape shape = box->shape;
         shape.base = self->position;
-        Common_util_8222BC70(box, &shape, &self->velocity);
+        TargetBox_SetShape(box, &shape, &self->velocity);
     }
 
-    self->isDriverDoneTurning = 0;
+    self->hasTouchedTarget = 0;
     if (const TargetBox* const target = TargetOf(self->driver))
     {
         Entity* const wanted = target->entity;
@@ -424,38 +424,38 @@ void entityAvatarBuggy_Slot5(Entity* entity, GameWorld* world)
         {
             if (record->otherEntity == wanted || (parent && record->otherEntity == parent))
             {
-                self->isDriverDoneTurning = 1;
+                self->hasTouchedTarget = 1;
                 break;
             }
         }
     }
 
-    entityAvatarBuggy_Slot5_helper(self);
-    entityAvatarBuggy_Slot5_helper_823FCB38(self);
+    entityAvatarBuggy_CheckContacts(self);
+    entityAvatarBuggy_UpdateStuck(self);
     if (self->outOfControlTime != 0.0f)
         self->outOfControlTime = CountDown(self->outOfControlTime, self->frameTime);
     if (self->sounds)
-        entityAvatarBuggy_util_82234E38(self->sounds, self->frameTime);
+        BlockSounds_Update(self->sounds, self->frameTime);
     if (self->groundEffectAssets)
-        entityAvatarBuggy_Slot5_helper_823FCC40(self);
-    props_Slot5(self, world);
+        entityAvatarBuggy_UpdateGroundEffect(self);
+    props_Step(self, world);
 
-    const Entity_AC0Props& props = self->props;
+    const EntityAvatarPropsState& props = self->props;
     self->hitStrength = props.lastDamage;
     if (self->hitStrength != 0.0f && props.strength > 0.0f)
     {
         const float share = self->hitStrength / props.strength;
-        Common_util_82223698(self, kCalloutHit, nullptr);
+        Entity_RunCallouts(self, kCalloutHit, nullptr);
         if (share > self->throwDamageShare)
             self->throwsDriver = 1;
     }
 }
 
 // 0x8222BD18
-void EntityAvatarBuggyBoat_util_8222BD18(Entity* entity, GameWorld* world)
+void entityAvatarBuggy_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     AvatarBuggy* const self = AsBuggy(entity);
-    if (self->driver && !Common_util_822012A8(self->driver))
+    if (self->driver && !Entity_IsGroupReleased(self->driver))
     {
         if (!self->isHeldInPlace && world->levelNumber != 1)
         {
@@ -465,7 +465,7 @@ void EntityAvatarBuggyBoat_util_8222BD18(Entity* entity, GameWorld* world)
             self->movesToTarget = 1;
             self->turnsToTarget = 1;
             self->targetLinearDamping = 1.0f;
-            self->unk5E4 = 0.69999999f;
+            self->targetLinearSmoothing = 0.69999999f;
             self->targetLinearPeriod = 0.0f;
             self->targetAngularDamping = 1.0f;
             self->targetTorqueSmoothing = 0.69999999f;
@@ -485,8 +485,8 @@ void EntityAvatarBuggyBoat_util_8222BD18(Entity* entity, GameWorld* world)
             self->isHeldInPlace = 0;
         }
         hkpEntity_Activate(self->rigidBody);
-        Group8222BD18_823FC410(self);
-        Group8222BD18(self);
+        entityAvatarBuggy_FindGround(self);
+        entityAvatarBuggy_UpdateFiring(self);
         const bool flying = self->activeState > 0 && self->activeState <= 2;
         if (SpecospyAction* const action = self->flightAction)
         {
@@ -503,34 +503,34 @@ void EntityAvatarBuggyBoat_util_8222BD18(Entity* entity, GameWorld* world)
             gravity->isActive = on;
             gravity->name = on ? "Gravity Modifier (ACTIVE)\n" : kGravityOff;
         }
-        Group8222BD18_823FC090(self);
+        entityAvatarBuggy_TurnUpright(self);
     }
 
     if (self->driver && self->throwsDriver)
-        entityAvatarBuggy_util_823FB408(self);
+        entityAvatarBuggy_ThrowDriver(self);
     if (self->leavesWithDriver)
     {
-        Common_util_82223698(self, kCalloutLeaves, nullptr);
-        Common_util_82384340(self, 0);
+        Entity_RunCallouts(self, kCalloutLeaves, nullptr);
+        Entity_RemoveWithChildren(self, 0);
         if (self->driver)
-            Common_util_82384340(self->driver, 0);
+            Entity_RemoveWithChildren(self->driver, 0);
         return;
     }
-    avatar_Slot6(self, world);
-    Common_util_823703C0(self);
-    Common_util_821DD6A0(self);
+    avatar_StepAfterPhysics(self, world);
+    props_ApplyDrag(self);
+    props_UpdateBody(self);
 }
 
 // 0x823FB140
-void Common_util_823FB140(const Entity* buggy, Vec4* position, float* angles)
+void entityAvatarBuggy_GetDriverSeat(const Entity* buggy, Vec4* position, float* angles)
 {
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(buggy, kNodeDriver);
+    const ModelNode* const node = avatar_FindModelNodeById(buggy, kNodeDriver);
     if (!node)
         return;
     if (position)
-        Common_util_821EE470(node, Matrix4_GetIdentity(), Bones(buggy), position);
+        ModelNode_GetPosition(node, Matrix4_GetIdentity(), Bones(buggy), position);
     if (angles)
-        actorBody_util(node, Matrix4_GetIdentity(), Bones(buggy), angles);
+        ModelNode_GetAngles(node, Matrix4_GetIdentity(), Bones(buggy), angles);
 }
 
 // 0x823FB228
@@ -545,13 +545,13 @@ void entityAvatarBuggy_SetActiveState(Entity* buggy, int32_t state)
         self->stopsActuator = 1;
         self->holdsTarget = 0;
         if (self->world && model)
-            Common_util_823A8E90(self->world, model, "active");
+            ModelEffects_StopByName(self->world, model, "active");
         self->props.takesDamage = 1;
         break;
     case 1:
     case 2:
         if (self->world && model)
-            Common_util_823A8DB8(self->world, model, "active", 0.0f);
+            ModelEffects_StartByName(self->world, model, "active", 0.0f);
         self->props.takesDamage = 1;
         if (self->engineSoundState == kBuggySoundStop)
             self->engineSoundState = kBuggySoundRuns;
@@ -575,11 +575,11 @@ void entityAvatarBuggy_SetActiveState(Entity* buggy, int32_t state)
 }
 
 // 0x823FB408
-void entityAvatarBuggy_util_823FB408(AvatarBuggy* self)
+void entityAvatarBuggy_ThrowDriver(AvatarBuggy* self)
 {
     Entity* const driver = self->driver;
     self->thrownDriver = driver;
-    Common_util_82223698(driver, kCalloutThrownOff, nullptr);
+    Entity_RunCallouts(driver, kCalloutThrownOff, nullptr);
     WorldMessage detach;
     WorldMessage_Init(&detach, kMsgBanjoActorDetachFromBuggy);
     Object* const state = driver->body->stateObject;
@@ -589,7 +589,7 @@ void entityAvatarBuggy_util_823FB408(AvatarBuggy* self)
 }
 
 // 0x823FB4B8
-void entityAvatarBuggy_util_823FB4B8(AvatarBuggy* self)
+void entityAvatarBuggy_PushThrownDriver(AvatarBuggy* self)
 {
     const Entity* const thrown = self->thrownDriver->body->entity;
     void* const body = thrown->rigidBody;
@@ -599,7 +599,7 @@ void entityAvatarBuggy_util_823FB4B8(AvatarBuggy* self)
     {
         VehicleMessageFloat death{};
         WorldMessage_Init(&death, kMsgBanjoActorGruntbotActivateDeathRoutine);
-        death.unk04 = self->deathRoutineTime;
+        death.seconds = self->deathRoutineTime;
         projectile::Send(self->thrownDriver, &death);
     }
     Vec4 away = Vec4_Sub(thrown->position, self->throwOrigin);
@@ -636,48 +636,48 @@ void entityAvatarBuggy_CreateObjectsFromTemplate(AvatarBuggy* self, GameWorld* w
 }
 
 // 0x823FB758
-int32_t EntityAvatarBuggyNetObj_util(AvatarBuggy* self)
+int32_t entityAvatarBuggy_Fire(AvatarBuggy* self)
 {
     auto** const end = InlineArray_End<AvatarProjectile*>(self->projectiles);
     auto** const ready = std::find_if(InlineArray_Begin<AvatarProjectile*>(self->projectiles), end,
-                                      [](const AvatarProjectile* it) { return it->state == kProjectileState0; });
+                                      [](const AvatarProjectile* it) { return it->state == kProjectileStateIdle; });
     if (ready == end || !*ready)
         return 0;
     Vec4 position;
     Vec4 rotation;
     Vec4 direction;
-    if (!EntityAvatarBuggyNetObj_util_823FB8E8(self, &position, &rotation, &direction))
+    if (!entityAvatarBuggy_GetMuzzle(self, &position, &rotation, &direction))
         return 0;
 
     Entity* const driver = self->driver;
-    const Entity_AC0* const strategy = driver->strategy;
+    const ActorStrategy* const strategy = driver->strategy;
     const uint32_t kinds = strategy ? strategy->targetKinds : 0;
     const uint32_t flags = strategy ? strategy->searchFlags : 0;
-    Common_util_82410E60(*ready, &position, &rotation, &direction, &kZero, kinds, flags, driver, TargetOf(driver),
+    entityAvatarProjectile_Launch(*ready, &position, &rotation, &direction, &kZero, kinds, flags, driver, TargetOf(driver),
                          false);
     if (projectile::IsLocal(self) && self->netObject)
-        Common_util_826171E8(&EntityAvatarBuggyNetObj_Fields(self->netObject)->activation);
-    Common_util_82223698(self, kCalloutFires, nullptr);
+        NetField_IncrementWrapping(&EntityAvatarBuggyNetObj_Fields(self->netObject)->activation);
+    Entity_RunCallouts(self, kCalloutFires, nullptr);
     return 1;
 }
 
 // 0x823FB8E8
-bool EntityAvatarBuggyNetObj_util_823FB8E8(const Entity* buggy, Vec4* position, Vec4* rotation, Vec4* direction)
+bool entityAvatarBuggy_GetMuzzle(const Entity* buggy, Vec4* position, Vec4* rotation, Vec4* direction)
 {
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(buggy, kNodeMuzzle);
+    const ModelNode* const node = avatar_FindModelNodeById(buggy, kNodeMuzzle);
     if (!node)
         return false;
     const EntityBones* const bones = Bones(buggy);
-    Common_util_821EE470(node, &buggy->transform, bones, position);
-    vehicleBlockBlower_util_82253BB8(node, &buggy->transform, bones, rotation);
-    vehicleBlockBlower_util_822540A8(node, &buggy->transform, bones, direction, nullptr);
+    ModelNode_GetPosition(node, &buggy->transform, bones, position);
+    ModelNode_GetRotation(node, &buggy->transform, bones, rotation);
+    ModelNode_GetDirection(node, &buggy->transform, bones, direction, nullptr);
     *direction = Vec3_Normalize(*direction);
     return true;
 }
 
 // 0x823FBA28. A burst starts once its driver has faced the target for 0.2, and one shot follows another by
 // shotInterval.
-void Group8222BD18(AvatarBuggy* self)
+void entityAvatarBuggy_UpdateFiring(AvatarBuggy* self)
 {
     constexpr float kFarSq = 900.0f;
     constexpr float kAimTime = 0.2f;
@@ -715,11 +715,11 @@ void Group8222BD18(AvatarBuggy* self)
         const Vec4 toBase = Vec4_Sub(driver->position, base);
         const float ahead = Math_Remap(Vec4_Dot3(toBase, toBase), 0.0f, kFarSq, 0.25f, 0.5f);
         float angles[3];
-        Common_util_82217FD0(driver, angles);
-        const Vec4 facing = Vec3_Normalize(Common_util_82208AE8(kZero, angles[1], 1.0f));
+        Entity_GetWorldAngles(driver, angles);
+        const Vec4 facing = Vec3_Normalize(Vector3_MoveAlongYaw(kZero, angles[1], 1.0f));
         Vec4 wanted = Vec4_Sub(Vec4_AddScaled(MiddleOf(target), target->velocity, ahead), driver->position);
         wanted.y = 0.0f;
-        const bool aimed = Vec4_Dot3(facing, Vec3_Normalize(wanted)) > Math_Cos_8221C298(self->aimAngle);
+        const bool aimed = Vec4_Dot3(facing, Vec3_Normalize(wanted)) > Math_PolynomialCos(self->aimAngle);
         self->aimedTime = aimed ? self->aimedTime + self->frameTime : 0.0f;
         if (!(self->aimedTime > kAimTime))
             return;
@@ -727,16 +727,16 @@ void Group8222BD18(AvatarBuggy* self)
         self->isInBurst = 1;
     }
 
-    if (Group8222BD18_823FBD28(self))
+    if (entityAvatarBuggy_HasClearShot(self))
     {
         ++self->burstShotsFired;
         self->shotTimeLeft = self->shotInterval;
-        EntityAvatarBuggyNetObj_util(self);
+        entityAvatarBuggy_Fire(self);
     }
 }
 
 // 0x823FBD28. Only bodies that can move are in the way.
-int32_t Group8222BD18_823FBD28(AvatarBuggy* self)
+int32_t entityAvatarBuggy_HasClearShot(AvatarBuggy* self)
 {
     constexpr int32_t kPassedTag = 327; // what a police buggy shoots through
     constexpr uint8_t kMotionKeyframed = 6;
@@ -751,7 +751,7 @@ int32_t Group8222BD18_823FBD28(AvatarBuggy* self)
     Vec4 from;
     Vec4 rotation;
     Vec4 direction;
-    if (!EntityAvatarBuggyNetObj_util_823FB8E8(self, &from, &rotation, &direction))
+    if (!entityAvatarBuggy_GetMuzzle(self, &from, &rotation, &direction))
         return 0;
 
     projectile::Query query(driver->world);
@@ -779,10 +779,10 @@ int32_t Group8222BD18_823FBD28(AvatarBuggy* self)
 }
 
 // 0x823FBF58
-void entityAvatarBuggy_Slot5_helper(AvatarBuggy* self)
+void entityAvatarBuggy_CheckContacts(AvatarBuggy* self)
 {
-    constexpr uint32_t kContactFlag1 = 1;
-    constexpr uint32_t kContactFlag4 = 4;
+    constexpr uint32_t kContactUnmovable = 1;
+    constexpr uint32_t kContactSliding = 4;
     constexpr float kLeast = 10.0f;
     Entity* const driver = self->driver;
     const CollisionContact* hardest = nullptr;
@@ -791,12 +791,12 @@ void entityAvatarBuggy_Slot5_helper(AvatarBuggy* self)
     for (const auto* contact = InlineArray_Begin<CollisionContact>(self->collisionInfo.contacts); contact < end; ++contact)
     {
         if (static_cast<const Entity*>(contact->otherEntity)->type != kBuggyType &&
-            (self->countsAnyContact || (self->unkBDC && (contact->flags & kContactFlag1))))
+            (self->countsAnyContact || (self->countsUnmovableContacts && (contact->flags & kContactUnmovable))))
         {
             self->hasHitSomething = 1;
             return;
         }
-        if (!(contact->flags & kContactFlag4) && contact->impulse >= kLeast && contact->impulse > most)
+        if (!(contact->flags & kContactSliding) && contact->impulse >= kLeast && contact->impulse > most)
         {
             hardest = contact;
             most = contact->impulse;
@@ -810,12 +810,12 @@ void entityAvatarBuggy_Slot5_helper(AvatarBuggy* self)
     VehicleMessageImpact impact{};
     WorldMessage_Init(&impact, kVehicleMsgVehicleImpact);
     impact.impact = Vec4_Scaled(hardest->normal, hardest->impulse);
-    impact.side = Vehicle_util_82216C78(self, &impact.impact);
+    impact.side = Vehicle_GetHitSide(self, &impact.impact);
     projectile::Send(driver, &impact);
 }
 
 // 0x823FC090
-void Group8222BD18_823FC090(AvatarBuggy* self)
+void entityAvatarBuggy_TurnUpright(AvatarBuggy* self)
 {
     constexpr float kLeastTurn = 0.0099999998f;
     if (!(self->outOfControlTime <= 0.0f) && self->buggyKind != kBuggyPolice)
@@ -827,15 +827,15 @@ void Group8222BD18_823FC090(AvatarBuggy* self)
     if (!(Vec4_Length3(axis) > kLeastTurn))
         return;
     Matrix44 inertia;
-    HavokMotion_Vf6(HavokEntity_Motion(body), &inertia);
+    HavokMotion_GetInertiaWorld(HavokEntity_Motion(body), &inertia);
     Vec4 torque;
-    hkVector4_setRotatedDir_8291BCF0(&torque, &inertia, &axis);
+    hkVector4_setMulMatrix3(&torque, &inertia, &axis);
     torque = Vec4_Scaled(torque, strength);
-    Common_util_82257300(body, self->frameTime, &torque);
+    HavokRigidBody_ApplyTorque(body, self->frameTime, &torque);
 }
 
 // 0x8229E630
-void entityAvatarBuggy_HandleMessage_helper_8229E630(const Entity* entity, float* z, float* x, float* y)
+void Entity_GetScaledBoxSize(const Entity* entity, float* z, float* x, float* y)
 {
     const float scale = entity->modelScale * entity->scaleZ;
     if (z)
@@ -852,19 +852,19 @@ void entityAvatarBuggy_CreatePhantom(AvatarBuggy* self, GameWorld* world)
     float x;
     float y;
     float z;
-    entityAvatarBuggy_HandleMessage_helper_8229E630(self, &z, &x, &y);
+    Entity_GetScaledBoxSize(self, &z, &x, &y);
     self->groundRayStarts[0] = {x * 0.5f, 0.0f, z * 0.5f, 0.0f};
     self->groundRayStarts[1] = {x * -0.5f, 0.0f, z * 0.5f, 0.0f};
     self->groundRayStarts[2] = {0.0f, 0.0f, z * -0.5f, 0.0f};
     self->halfExtents = {x * 0.5f, y * 0.5f, z * 0.5f, 0.0f};
     self->unkC80 = y * -0.40000001f;
-    entityAvatarBuggy_util_823FCE48(self->groundBox, self);
+    entityAvatarBuggy_GetGroundBox(self->groundBox, self);
     self->groundPhantom = static_cast<HavokAabbPhantom*>(avatars_misc::NewPhantom(self->groundBox[0], self->groundBox[1]));
     hkpWorld_AddPhantom(world->physics.havokWorld, self->groundPhantom);
 }
 
 // 0x823FC410
-void Group8222BD18_823FC410(AvatarBuggy* self)
+void entityAvatarBuggy_FindGround(AvatarBuggy* self)
 {
     constexpr int32_t kRays = 3;
     constexpr float kBelow = 0.5f; // how much further down groundPoint is than what the rays met
@@ -879,7 +879,7 @@ void Group8222BD18_823FC410(AvatarBuggy* self)
         const Vec4 base = Vec4_AddScaled(position, down, self->capsuleBase.y * (self->modelScale * self->scaleZ));
         const float plane = -Vec4_Dot3(base, down);
 
-        entityAvatarBuggy_util_823FCE48(self->groundBox, self);
+        entityAvatarBuggy_GetGroundBox(self->groundBox, self);
         Vec4 from[kRays];
         Vec4 to[kRays];
         for (int32_t i = 0; i < kRays; ++i)
@@ -943,7 +943,7 @@ void Group8222BD18_823FC410(AvatarBuggy* self)
 
     float height;
     LevelWater* const water = self->world->water;
-    if (water && Common_util_8221D328(water, &self->position.x, &height, nullptr, 0))
+    if (water && LevelWater_GetHeight(water, &self->position.x, &height, nullptr, 0))
     {
         const float distance = position.y - self->capsuleBase.y * (self->modelScale * self->scaleZ) - height;
         if (distance < self->groundDistance || !self->hasGround)
@@ -957,13 +957,13 @@ void Group8222BD18_823FC410(AvatarBuggy* self)
     }
     if (self->thrownDriver)
     {
-        entityAvatarBuggy_util_823FB4B8(self);
+        entityAvatarBuggy_PushThrownDriver(self);
         self->thrownDriver = nullptr;
     }
 }
 
 // 0x823FCB38. It breaks into squares each step until it's gone.
-void entityAvatarBuggy_Slot5_helper_823FCB38(AvatarBuggy* self)
+void entityAvatarBuggy_UpdateStuck(AvatarBuggy* self)
 {
     if (!self->checksStuck || !self->breaksUpWhenStuck)
     {
@@ -990,7 +990,7 @@ void entityAvatarBuggy_Slot5_helper_823FCB38(AvatarBuggy* self)
 }
 
 // 0x823FCC40
-void entityAvatarBuggy_Slot5_helper_823FCC40(AvatarBuggy* self)
+void entityAvatarBuggy_UpdateGroundEffect(AvatarBuggy* self)
 {
     constexpr float kAbove = 0.5f;
     constexpr float kLeastTime = 0.1f; // between two materials
@@ -1018,8 +1018,8 @@ void entityAvatarBuggy_Slot5_helper_823FCC40(AvatarBuggy* self)
     }
     if (self->groundEffectMaterial == kBuggyWaterSurface)
     {
-        if (self->collisionInfo.effects.mayPlay && !entityAvatarBuggy_util_822A2A98(self))
-            entityAvatarBuggy_util(self, self->modelScale * self->capsuleRadius * self->scaleZ, self->groundPoint, self->velocity);
+        if (self->collisionInfo.effects.mayPlay && !Entity_AreCollisionEffectsHeld(self))
+            Entity_SplashAtPoint(self, self->modelScale * self->capsuleRadius * self->scaleZ, self->groundPoint, self->velocity);
     }
     else if (self->groundEffect)
     {
@@ -1032,7 +1032,7 @@ void entityAvatarBuggy_Slot5_helper_823FCC40(AvatarBuggy* self)
 }
 
 // 0x823FCE48
-void entityAvatarBuggy_util_823FCE48(Vec4* out, const Entity* buggy)
+void entityAvatarBuggy_GetGroundBox(Vec4* out, const Entity* buggy)
 {
     Vec4 min;
     Vec4 max;
@@ -1056,32 +1056,32 @@ void entityAvatarBuggy_ReleaseWorldObjects(AvatarBuggy* self, GameWorld* world)
         self->groundPhantom = nullptr;
     }
     if (self->driver)
-        entityAvatarBuggy_util_823FB408(self);
+        entityAvatarBuggy_ThrowDriver(self);
     if (self->thrownDriver)
     {
-        entityAvatarBuggy_util_823FB4B8(self);
+        entityAvatarBuggy_PushThrownDriver(self);
         self->thrownDriver = nullptr;
     }
     if (self->sounds)
-        entityAvatarBuggy_util_823A1C40(self->sounds, nullptr);
+        BlockSounds_SetWorld(self->sounds, nullptr);
     EndGroundEffect(self, world);
 }
 
 // 0x822392D0
-void Common_util_822392D0(AvatarBuggy* self)
+void entityAvatarBuggy_SteerByDriverPad(AvatarBuggy* self)
 {
     constexpr float kMostLift = 0.2f;
     SpecospyAction* const action = self->flightAction;
     const int32_t level =
         self->buggyKind == kBuggyCar || self->buggyKind == kBuggyPolice || self->buggyKind == kBuggyBoat;
-    const EntityAC8_704* const body = self->driver->body->mover;
+    const ActorRigidMover* const body = self->driver->body->mover;
     const Vec4 direction = body->avoidsObstacles ? body->avoidPush : kZero;
     float throttle = 0.0f;
     float roll = 0.0f;
     float lift = 0.0f;
     float yaw = 0.0f;
     float pitch = 0.0f;
-    entityMoveSpecOSpy_util(self, self->driverPad, &direction, self->throttleCosines[1], self->throttleCosines[0], self->throttleCosines[3],
+    entityMoveSpecOSpy_GetControls(self, self->driverPad, &direction, self->throttleCosines[1], self->throttleCosines[0], self->throttleCosines[3],
                             self->throttleCosines[2], self->minSpeed, self->topSpeed, self->maxPitch, kMostLift,
                             self->buggyParts.isReversing, level, &throttle, &roll, &lift, &yaw, &pitch);
     action->hasInput = 1;
@@ -1094,14 +1094,14 @@ void Common_util_822392D0(AvatarBuggy* self)
 }
 
 // 0x82209AD8
-int32_t EntityAvatarBuggyCar_util(AvatarBuggy* self, float a, float b, float c, float d)
+int32_t entityAvatarBuggy_SetHoverGravity(AvatarBuggy* self, float a, float b, float c, float d)
 {
     self->gravityModifier->gravityFactor = self->hasGround ? Math_Remap(self->groundDistance, a, b, c, d) : d;
     return !(self->groundDistance < a && self->hasGround);
 }
 
 // 0x8229B938. Places the bone turned about its own position.
-int32_t EntityAvatarBuggyBoat_util(Entity* entity, uint16_t bone, const Vec4& axis, float angle)
+int32_t Entity_TurnBone(Entity* entity, uint16_t bone, const Vec4& axis, float angle)
 {
     if (!entity)
         return 0;
@@ -1111,29 +1111,29 @@ int32_t EntityAvatarBuggyBoat_util(Entity* entity, uint16_t bone, const Vec4& ax
     auto* const bones = static_cast<EntityBones*>(model->boneSlots[entity->world->frameIndex]);
     if (!bones)
         return 0;
-    Group82211B58(model, bones, bone, axis, angle);
+    ModelInstance_TurnBone(model, bones, bone, axis, angle);
     return 1;
 }
 
 // 0x823FEEB8
-void Common_util_823FEEB8(AvatarBuggy* self, Entity_1390_Handle* handle)
+void entityAvatarBuggy_ReleaseSound(AvatarBuggy* self, BlockSoundHandle* handle)
 {
     if (!self->sounds)
         return;
-    Common_util_823A21F8(self->sounds, handle, reinterpret_cast<VehicleBlock*>(self));
+    BlockSounds_Stop(self->sounds, handle, reinterpret_cast<VehicleBlock*>(self));
     if (handle && handle->blockCount > 0)
         --handle->blockCount;
 }
 
 // 0x823FEF10. The sounds' blocks are buggies here.
-void MultiRef_callback_823FEF10(Entity_1390_Handle*, int32_t, VehicleBlock* block, Vec4* position)
+void entityAvatarBuggy_GetSoundPosition(BlockSoundHandle*, int32_t, VehicleBlock* block, Vec4* position)
 {
     if (block)
         *position = reinterpret_cast<const AvatarBuggy*>(block)->position;
 }
 
 // 0x823FEF28
-void entityAvatarBuggy_UpdateEngineThrottleVar(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void entityAvatarBuggy_UpdateEngineThrottleVar(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                                Vec4* position)
 {
     constexpr float kLeastChange = 0.0099999998f;
@@ -1148,7 +1148,7 @@ void entityAvatarBuggy_UpdateEngineThrottleVar(Entity_1390_Handle* handle, int32
     if (self->sentThrottle < value - kLeastChange || self->sentThrottle > value + kLeastChange)
     {
         if (handle && self->sounds)
-            Common_util_82204868(handle, block, "engine_throttle", value);
+            BlockSoundHandle_SetSlider(handle, block, "engine_throttle", value);
         self->sentThrottle = value;
     }
     *position = self->position;

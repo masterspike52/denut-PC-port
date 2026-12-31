@@ -68,7 +68,7 @@ Vec4 Flat(const Vec4& v)
 
 PathEngineShape* AgentShape(const NavigationHolder* holder)
 {
-    return static_cast<PathEngineShape*>(PathEngineAgent_vf2(holder->agent));
+    return static_cast<PathEngineShape*>(PathEngineAgent_GetShape(holder->agent));
 }
 
 const PadSample& Sample(const Entity* entity)
@@ -80,8 +80,8 @@ const PadSample& Sample(const Entity* entity)
 void FacingToMesh(Entity* entity, int32_t* z, int32_t* x)
 {
     float angles[3];
-    Common_util_82217FD0(entity, angles);
-    const Vec4 facing = MeshPoint(Common_util_82208AE8(Vec4{}, angles[1], 1.0f));
+    Entity_GetWorldAngles(entity, angles);
+    const Vec4 facing = MeshPoint(Vector3_MoveAlongYaw(Vec4{}, angles[1], 1.0f));
     *z = ToInt(facing.x);
     *x = ToInt(facing.y);
 }
@@ -96,7 +96,7 @@ void FillItem(PathQueryBase* item, int32_t kind, int32_t* index, NavigationSetup
     item->context = context;
     item->obstacleSets = setup->obstacleSets;
     item->ignoredSets = mask;
-    item->ignoredNavigations = entityMindHuman_util_82271590(entities, count);
+    item->ignoredNavigations = MindNavigation_ListEntityNavigations(entities, count);
     item->ignoredCount = count;
     item->agent = holder->agent;
 }
@@ -112,8 +112,8 @@ void SetTarget(PathFindQuery* item, const PathEnginePosition& position)
 bool CanGoTo(const NavigationHolder* holder, NavigationSetup* setup, const PathEnginePosition* goal,
              PathEngineContext* context, uint32_t mask, Entity* const* entities, int32_t count, int32_t listCount)
 {
-    Entity_9B0** const list = entityMindHuman_util_82271590(entities, count);
-    const bool free = entityMindHuman_util_823AC480(holder, setup, goal, context, mask, list, list ? count : listCount);
+    Navigation** const list = MindNavigation_ListEntityNavigations(entities, count);
+    const bool free = NavigationHolder_CanGoToPosition(holder, setup, goal, context, mask, list, list ? count : listCount);
     if (list)
         Mem_Free(list);
     return free;
@@ -127,12 +127,12 @@ int32_t TakePosition(Entity* entity, PathEnginePosition position, PathEngineCont
     if (position.cell <= -1)
         return 0;
     if (holder->walk->reservedAgent)
-        entityMindHuman_util_8236EC98(holder);
-    position = entityMindHuman_shared_8236E730(setup, context, &position, AgentShape(holder), kRoom, &entity, 1, mask);
+        NavigationHolder_ReleaseReservation(holder);
+    position = NavigationSetup_FindRoomNear(setup, context, &position, AgentShape(holder), kRoom, &entity, 1, mask);
     if (position.cell <= -1)
         return 0;
-    entityMindHuman_shared_8236EBD8(holder, &position);
-    *out = entityMindHuman_util_8236E348(setup, &position);
+    NavigationHolder_ReservePlace(holder, &position);
+    *out = NavigationSetup_ToWorldPosition(setup, &position);
     return 1;
 }
 } // namespace
@@ -151,31 +151,31 @@ PathEngineContext* MindNavigation_Context(const NavigationSetup* setup, const En
 }
 
 // 0x8224A3D0
-int32_t entityMindHuman_util_8224A3D0(Entity_AC4* mind, WorldPad* pad, const Vec4* point, float arrive, float slow,
+int32_t entityMindHuman_WalkToPoint(ActorMind* mind, WorldPad* pad, const Vec4* point, float arrive, float slow,
                                       float speed, Entity* const* entities, int32_t count, uint32_t mask,
                                       int32_t boundNear, float step, float stepOffMesh, float stepReach, float near,
                                       float far, int32_t curve, int32_t noDirection, float curveLength, float curve1,
                                       float curve2)
 {
     Entity* const entity = mind->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     if (body->noInputThisStep || body->noInputCount || body->noInputTime > 0.0f ||
         actor_state::Flag(body, kActorBodyFlagIgnorePathFinding))
         return kActorGoalRunning;
-    const Entity_9B0* const navigation = entity->navigation;
+    const Navigation* const navigation = entity->navigation;
     if (!navigation || !navigation->holder || !navigation->holder->agent)
         return kActorGoalFailed;
     PathEngineContext* const context = MindNavigation_Context(entity->world->navigation.setup, entity);
-    const int32_t result = entityMindHuman_util_helper_82232A08(
+    const int32_t result = MindNavigation_StepWalk(
         entity, context, entity->targetShape, entities, count, pad, point, arrive, slow, speed, mask, boundNear, step,
         stepOffMesh, stepReach, near, far, curve, noDirection, curveLength, curve1, curve2);
     if (result != kActorGoalRunning)
     {
         NavigationHolder* const holder = entity->navigation->holder;
-        entityMindHuman_util_8236EC98(holder);
+        NavigationHolder_ReleaseReservation(holder);
         if (holder->walk->secondAgent)
         {
-            PathEngineAgent_vf0(holder->walk->secondAgent);
+            PathEngineAgent_Destroy(holder->walk->secondAgent);
             holder->walk->secondAgent = nullptr;
         }
     }
@@ -183,14 +183,14 @@ int32_t entityMindHuman_util_8224A3D0(Entity_AC4* mind, WorldPad* pad, const Vec
 }
 
 // 0x82232A08
-int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* context, const LevelShape* shape,
+int32_t MindNavigation_StepWalk(Entity* entity, PathEngineContext* context, const LevelShape* shape,
                                              Entity* const* entities, int32_t count, WorldPad* pad, const Vec4* point,
                                              float arrive, float slow, float speed, uint32_t mask, int32_t boundNear,
                                              float step, float stepOffMesh, float stepReach, float near, float far,
                                              int32_t curve, int32_t noDirection, float curveLength, float curve1,
                                              float curve2)
 {
-    Entity_9B0* const navigation = entity->navigation;
+    Navigation* const navigation = entity->navigation;
     NavigationHolder* const holder = navigation->holder;
     NavigationSetup* const setup = holder->setup;
     WorldNavigation* const job = &entity->world->navigation;
@@ -201,8 +201,8 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
         PathStepQuery* const item = InlineArray_Begin<PathStepQuery>(job->stepQueries) + navigation->stepQueryIndex;
         if (item->isDone)
         {
-            stepFailed = entityMindHuman_util_82274BA8(holder, item) == 0;
-            entityMindHuman_util_82271870(job, item, 1);
+            stepFailed = NavigationHolder_TakeQueryResult(holder, item) == 0;
+            WorldNavigation_RemoveQuery(job, item, 1);
         }
     }
     int32_t ready = 1;
@@ -212,59 +212,59 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
         ready = item->isDone;
         if (ready)
         {
-            ready = entityMindHuman_util_82274BA8(holder, item);
-            entityMindHuman_util_82271870(job, item, 1);
+            ready = NavigationHolder_TakeQueryResult(holder, item);
+            WorldNavigation_RemoveQuery(job, item, 1);
             if (!ready)
             {
-                entityMindHuman_util_helper_823A7328(entity);
+                MindNavigation_DropPath(entity);
                 return kActorGoalFailed;
             }
         }
     }
 
-    const PathEnginePosition at = PathEngineAgent_vf5(holder->agent);
-    const PathEnginePosition goal = Common_util_82204F20(setup, MeshPoint(*point));
+    const PathEnginePosition at = PathEngineAgent_GetPosition(holder->agent);
+    const PathEnginePosition goal = NavigationSetup_FindPositionBelow(setup, MeshPoint(*point));
     const Vec4 herePoint = MeshPoint(entity->position);
-    PathEnginePosition here = Common_util_82204F20(setup, herePoint);
+    PathEnginePosition here = NavigationSetup_FindPositionBelow(setup, herePoint);
     holder->walk->stepReachSquared = Square(ToInt(stepReach * kUnits));
     if (here.cell <= -1)
     {
         here.x = ToInt(herePoint.x);
         here.y = ToInt(herePoint.y);
-        if (banjoactorStrategy_util_8224A328(holder, &here))
+        if (NavigationHolder_IsAgentBeyondReach(holder, &here))
         {
-            entityMindHuman_util_helper_823A7328(entity);
+            MindNavigation_DropPath(entity);
             return kActorGoalFailed;
         }
         holder->walk->followsPath = 1;
     }
-    if (!entityMindHuman_util_821E7E60(holder, setup, &at, 1.5f, context))
+    if (!NavigationHolder_IsPositionUsable(holder, setup, &at, 1.5f, context))
     {
-        entityMindHuman_util_helper_823A7328(entity);
+        MindNavigation_DropPath(entity);
         return kActorGoalFailed;
     }
     const float distance = actor_state::LengthXZ(Sub(entity->position, *point));
     if (distance <= arrive)
     {
-        entityMindHuman_util_helper_823A7328(entity);
+        MindNavigation_DropPath(entity);
         return kActorGoalDone;
     }
 
     if (ready)
     {
         if (!stepFailed &&
-            entityMindHuman_util_helper_823A6C80(holder, &at, &goal, distance * kUnits, near, far))
+            NavigationHolder_IsPathStillGood(holder, &at, &goal, distance * kUnits, near, far))
         {
             float move;
-            if (entityMindHuman_util_helper_823A70D0(holder, &at, &here, step, stepOffMesh, stepReach, &move))
+            if (NavigationHolder_GetStepDistance(holder, &at, &here, step, stepOffMesh, stepReach, &move))
             {
-                entityMindHuman_util_helper_823A7010(job, navigation, holder, context, entities, count, mask, move);
+                WorldNavigation_RequestStep(job, navigation, holder, context, entities, count, mask, move);
                 holder->walk->timeSinceStep = 0.0f;
             }
             else if (!holder->walk->followsPath && here.cell > -1)
             {
-                entityMindHuman_util_helper_823A7328(entity);
-                entityMindHuman_util_8236ED08(holder, &here);
+                MindNavigation_DropPath(entity);
+                NavigationHolder_MoveAgent(holder, &here);
             }
         }
         else
@@ -272,28 +272,28 @@ int32_t entityMindHuman_util_helper_82232A08(Entity* entity, PathEngineContext* 
             if (!CanGoTo(holder, setup, &goal, context, mask, entities, count, count) ||
                 (holder->walk->path && !holder->walk->followsPath))
             {
-                entityMindHuman_util_helper_823A7328(entity);
+                MindNavigation_DropPath(entity);
                 return kActorGoalFailed;
             }
             if (holder->walk->path)
-                entityMindHuman_util_helper_823A7328(entity);
-            entityMindHuman_util_helper_823A6DF8(job, entity, context, entities, count, &goal, shape, kPathSeconds,
+                MindNavigation_DropPath(entity);
+            WorldNavigation_RequestPath(job, entity, context, entities, count, &goal, shape, kPathSeconds,
                                                  mask, boundNear, 0, curve, noDirection, curveLength, curve1, curve2);
         }
     }
     if (holder->walk->timeSinceStep > 0.0f || holder->walk->followsPath)
-        entityMindHuman_util_helper_823A7200(here.x, here.y, at.x, at.y, distance, slow, speed, pad);
+        MindNavigation_PushStickTowards(here.x, here.y, at.x, at.y, distance, slow, speed, pad);
     return kActorGoalRunning;
 }
 
 // 0x8224B558
-int32_t entityMindHuman_util_8224B558(Entity_AC4* mind, const Vec4* point)
+int32_t entityMindHuman_IsStuckByPoint(ActorMind* mind, const Vec4* point)
 {
     const Entity* const entity = mind->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     float along;
     if (!actor_state::Flag(body, kActorBodyFlagIsContactingWall) ||
-        !entityMindHuman_util_helper_823A4728(body, &along) || !entityMindHuman_util_helper_823A47D0(body, &along))
+        !actorBody_IsMovingIntoWall(body, &along) || !actorBody_IsMovingAlongStick(body, &along))
     {
         if (body->unk3C0.x == 0.0f && body->unk3C0.y == 0.0f && body->unk3C0.z == 0.0f)
             return 0;
@@ -303,7 +303,7 @@ int32_t entityMindHuman_util_8224B558(Entity_AC4* mind, const Vec4* point)
 }
 
 // 0x823A4728
-bool entityMindHuman_util_helper_823A4728(const EntityAC8* body, float* out)
+bool actorBody_IsMovingIntoWall(const ActorBody* body, float* out)
 {
     constexpr float kInto = -0.7f;
     const Vec4 velocity = Flat(body->entity->velocity);
@@ -314,7 +314,7 @@ bool entityMindHuman_util_helper_823A4728(const EntityAC8* body, float* out)
 }
 
 // 0x823A47D0
-bool entityMindHuman_util_helper_823A47D0(const EntityAC8* body, float* out)
+bool actorBody_IsMovingAlongStick(const ActorBody* body, float* out)
 {
     const Vec4& velocity = body->entity->velocity;
     if (velocity.x == 0.0f && velocity.y == 0.0f && velocity.z == 0.0f)
@@ -328,7 +328,7 @@ bool entityMindHuman_util_helper_823A47D0(const EntityAC8* body, float* out)
 }
 
 // 0x823A6678
-int32_t entityMindHuman_util_823A6678(Entity* entity, Entity_9B0* navigation, const Vec4* point,
+int32_t MindNavigation_FindFreePlace(Entity* entity, Navigation* navigation, const Vec4* point,
                                       PathEngineContext* context, float horizontal, float distance, float vertical,
                                       Entity* const* entities, int32_t count, uint32_t mask, int32_t keep, Vec4* out)
 {
@@ -344,58 +344,58 @@ int32_t entityMindHuman_util_823A6678(Entity* entity, Entity_9B0* navigation, co
     const float room = distance > 0.0f ? distance : kLeast;
 
     const Vec4 around = MeshPoint(point ? *point : entity->position);
-    PathEnginePosition position = Common_util_82204F20(setup, around);
+    PathEnginePosition position = NavigationSetup_FindPositionBelow(setup, around);
     if (position.cell == -1)
         position =
-            entityMindHuman_util_8236E400(setup, ToInt(horizontal * kUnits), ToInt(vertical * kUnits), around);
+            NavigationSetup_FindPositionNear(setup, ToInt(horizontal * kUnits), ToInt(vertical * kUnits), around);
     if (position.cell <= -1)
         return 0;
     if (holder->walk->reservedAgent)
-        entityMindHuman_util_8236EC98(holder);
+        NavigationHolder_ReleaseReservation(holder);
     if (!entities)
     {
         count = 1;
         entities = &entity;
     }
-    position = entityMindHuman_shared_8236E730(setup, context, &position, AgentShape(holder), ToInt(room * kUnits),
+    position = NavigationSetup_FindRoomNear(setup, context, &position, AgentShape(holder), ToInt(room * kUnits),
                                                entities, count, mask);
     if (position.cell <= -1)
         return 0;
     if (keep)
-        entityMindHuman_shared_8236EBD8(holder, &position);
-    *out = entityMindHuman_util_8236E348(setup, &position);
+        NavigationHolder_ReservePlace(holder, &position);
+    *out = NavigationSetup_ToWorldPosition(setup, &position);
     return 1;
 }
 
 // 0x823A6080
-int32_t entityMindHuman_util_823A6080(Entity* entity, const Vec4* point, PathEngineContext* context, Vec4* out,
+int32_t MindNavigation_PickRandomPlaceNear(Entity* entity, const Vec4* point, PathEngineContext* context, Vec4* out,
                                       float distance, uint32_t mask)
 {
     NavigationSetup* const setup = entity->navigation->holder->setup;
-    const PathEnginePosition position = Common_util_82204F20(setup, MeshPoint(point ? *point : entity->position));
+    const PathEnginePosition position = NavigationSetup_FindPositionBelow(setup, MeshPoint(point ? *point : entity->position));
     if (position.cell <= -1)
         return 0;
     return TakePosition(
-        entity, PathEngineMesh_vf27(setup->mesh, context, &position, ToInt(distance * kUnits), 0), context, mask,
+        entity, PathEngineMesh_GetRandomPositionInSquare(setup->mesh, context, &position, ToInt(distance * kUnits), 0), context, mask,
         out);
 }
 
 // 0x823A6218
-int32_t entityMindHuman_util_823A6218(Entity* entity, const Vec4* point, const Vec4* a, const Vec4* b,
+int32_t MindNavigation_PickRandomPlaceInBox(Entity* entity, const Vec4* point, const Vec4* a, const Vec4* b,
                                       PathEngineContext* context, Vec4* out, uint32_t mask)
 {
     NavigationSetup* const setup = entity->navigation->holder->setup;
-    const PathEnginePosition position = Common_util_82204F20(setup, MeshPoint(point ? *point : entity->position));
+    const PathEnginePosition position = NavigationSetup_FindPositionBelow(setup, MeshPoint(point ? *point : entity->position));
     if (position.cell <= -1)
         return 0;
     int32_t corners[8];
-    entityMindHuman_util_8236E830(a, b, corners);
-    return TakePosition(entity, PathEngineMesh_vf28(setup->mesh, context, &position, corners, 0), context, mask,
+    Navigation_GetBoxCorners(a, b, corners);
+    return TakePosition(entity, PathEngineMesh_GetRandomPositionInQuad(setup->mesh, context, &position, corners, 0), context, mask,
                         out);
 }
 
 // 0x823A63A8. The Xbox leaves the centre unset for a shape past the polygon.
-int32_t entityMindHuman_Slot7_helper_823A63A8(Entity* entity, const LevelShape* shape, PathEngineContext* context,
+int32_t MindNavigation_PickRandomPlaceInShape(Entity* entity, const LevelShape* shape, PathEngineContext* context,
                                               Vec4* out, uint32_t mask)
 {
     Vec4 centre{};
@@ -403,22 +403,22 @@ int32_t entityMindHuman_Slot7_helper_823A63A8(Entity* entity, const LevelShape* 
         centre = shape->center;
     Vec4 min;
     Vec4 max;
-    entityMindHuman_shared_82398DF8(shape, &min, &max);
+    LevelShape_GetFlatBounds(shape, &min, &max);
     const Vec4 a{0.0f, 0.0f, (max.z - min.z) * 0.5f, 0.0f};
     const Vec4 b{(max.x - min.x) * 0.5f, 0.0f, 0.0f, 0.0f};
     centre.x = b.x + min.x;
     centre.z = a.z + min.z;
-    return entityMindHuman_util_823A6218(entity, &centre, &a, &b, context, out, mask);
+    return MindNavigation_PickRandomPlaceInBox(entity, &centre, &a, &b, context, out, mask);
 }
 
 // 0x823A64C0
-int32_t entityMindHuman_Slot7_helper_823A64C0(Entity* entity, const Vec4* point, const LevelShape* shape,
+int32_t MindNavigation_PickRandomPlaceInShapeNear(Entity* entity, const Vec4* point, const LevelShape* shape,
                                               PathEngineContext* context, Vec4* out, float radius, uint32_t mask)
 {
     Vec4 centre = point ? *point : entity->position;
     Vec4 min;
     Vec4 max;
-    entityMindHuman_shared_82398DF8(shape, &min, &max);
+    LevelShape_GetFlatBounds(shape, &min, &max);
     const float lowX = std::max(min.x, centre.x - radius);
     const float lowZ = std::max(min.z, centre.z - radius);
     const float highX = std::min(max.x, centre.x + radius);
@@ -429,11 +429,11 @@ int32_t entityMindHuman_Slot7_helper_823A64C0(Entity* entity, const Vec4* point,
     const Vec4 b{(highX - lowX) * 0.5f, 0.0f, 0.0f, 0.0f};
     centre.x = b.x + lowX;
     centre.z = a.z + lowZ;
-    return entityMindHuman_util_823A6218(entity, &centre, &a, &b, context, out, mask);
+    return MindNavigation_PickRandomPlaceInBox(entity, &centre, &a, &b, context, out, mask);
 }
 
 // 0x82398DF8
-int32_t entityMindHuman_shared_82398DF8(const LevelShape* shape, Vec4* min, Vec4* max)
+int32_t LevelShape_GetFlatBounds(const LevelShape* shape, Vec4* min, Vec4* max)
 {
     *min = Vec4{};
     *max = Vec4{};
@@ -461,7 +461,7 @@ int32_t entityMindHuman_shared_82398DF8(const LevelShape* shape, Vec4* min, Vec4
 }
 
 // 0x823A6890
-int32_t entityMindHuman_Slot7_helper_823A6890(Entity* entity, Entity_9B0* navigation, const Vec4* from, const Vec4* to,
+int32_t MindNavigation_FindPathBetween(Entity* entity, Navigation* navigation, const Vec4* from, const Vec4* to,
                                               PathEngineContext* context, Entity* const* entities, int32_t count,
                                               uint32_t mask)
 {
@@ -473,17 +473,17 @@ int32_t entityMindHuman_Slot7_helper_823A6890(Entity* entity, Entity_9B0* naviga
         PathFindQuery* const item = InlineArray_Begin<PathFindQuery>(job->findQueries) + navigation->findQueryIndex;
         if (!item->isDone)
             return kActorGoalRunning;
-        const int32_t found = entityMindHuman_util_82274BA8(holder, item);
-        entityMindHuman_util_82271870(job, item, 1);
+        const int32_t found = NavigationHolder_TakeQueryResult(holder, item);
+        WorldNavigation_RemoveQuery(job, item, 1);
         return found ? kActorGoalDone : kActorGoalFailed;
     }
 
-    const PathEnginePosition start = Common_util_82204F20(setup, MeshPoint(*from));
-    const PathEnginePosition goal = Common_util_82204F20(setup, MeshPoint(*to));
-    if (!entityMindHuman_util_821E7E60(holder, setup, &start, -1.0f, context) ||
+    const PathEnginePosition start = NavigationSetup_FindPositionBelow(setup, MeshPoint(*from));
+    const PathEnginePosition goal = NavigationSetup_FindPositionBelow(setup, MeshPoint(*to));
+    if (!NavigationHolder_IsPositionUsable(holder, setup, &start, -1.0f, context) ||
         !CanGoTo(holder, setup, &goal, context, mask, entities, count, 0))
         return kActorGoalFailed;
-    entityMindHuman_util_8236ED08(holder, &start);
+    NavigationHolder_MoveAgent(holder, &start);
 
     PathFindQuery item{};
     FillItem(&item, 0, &navigation->findQueryIndex, setup, holder, context, entities, count, mask);
@@ -496,25 +496,25 @@ int32_t entityMindHuman_Slot7_helper_823A6890(Entity* entity, Entity_9B0* naviga
     item.secondTurnRatio = 0.2f;
     holder->walk->boundsKind = 0;
     holder->walk->boundsMargin = 0;
-    entityMindHuman_util_8236ED70(holder, &goal, nullptr, item.bounds);
-    entityMindHuman_util_82263F30(job, &item);
+    NavigationHolder_GetQueryBounds(holder, &goal, nullptr, item.bounds);
+    WorldNavigation_QueueQuery(job, &item);
     return kActorGoalRunning;
 }
 
 // 0x823A3638
-int32_t entityMindHuman_shared_823A3638(Entity* entity, const Entity* other, float distance, float ahead, uint32_t mask,
+int32_t MindNavigation_RequestFleePath(Entity* entity, const Entity* other, float distance, float ahead, uint32_t mask,
                                         Vec4* out)
 {
-    Entity_9B0* const navigation = entity->navigation;
+    Navigation* const navigation = entity->navigation;
     if (!navigation || !navigation->holder || !navigation->holder->agent)
         return kActorGoalFailed;
     NavigationHolder* const holder = navigation->holder;
     NavigationSetup* const setup = holder->setup;
     WorldNavigation* const job = &entity->world->navigation;
-    PathEnginePosition position = entityMindHuman_util_8236E580(setup, Add(Scale(other->velocity, ahead), other->position));
+    PathEnginePosition position = NavigationSetup_FindWorldPosition(setup, Add(Scale(other->velocity, ahead), other->position));
     if (position.cell <= -1)
     {
-        position = entityMindHuman_util_8236E580(setup, other->position);
+        position = NavigationSetup_FindWorldPosition(setup, other->position);
         if (position.cell <= -1)
             return kActorGoalFailed;
     }
@@ -525,30 +525,30 @@ int32_t entityMindHuman_shared_823A3638(Entity* entity, const Entity* other, flo
         {
             if (!item->isDone)
                 return kActorGoalRunning;
-            const int32_t found = entityMindHuman_util_82274BA8(holder, item);
-            entityMindHuman_util_82271870(job, item, 1);
+            const int32_t found = NavigationHolder_TakeQueryResult(holder, item);
+            WorldNavigation_RemoveQuery(job, item, 1);
             if (!found)
                 return kActorGoalFailed;
-            const PathEnginePosition end = entityMindHuman_util_821E7BC8(holder->walk->path);
-            *out = entityMindHuman_util_8236E348(setup, &end);
+            const PathEnginePosition end = PathEnginePath_GetLastPoint(holder->walk->path);
+            *out = NavigationSetup_ToWorldPosition(setup, &end);
             return kActorGoalDone;
         }
-        entityMindHuman_util_82271870(job, item, 1);
+        WorldNavigation_RemoveQuery(job, item, 1);
     }
     PathFindQuery item{};
     FillItem(&item, 1, &navigation->findQueryIndex, setup, holder, MindNavigation_Context(setup, entity), nullptr, 0, mask);
     SetTarget(&item, position);
     item.fleeDistance = distance * kUnits;
     item.timeLimit = kPathSeconds;
-    entityMindHuman_util_8236ED70(holder, &position, nullptr, item.bounds);
-    entityMindHuman_util_82263F30(job, &item);
+    NavigationHolder_GetQueryBounds(holder, &position, nullptr, item.bounds);
+    WorldNavigation_QueueQuery(job, &item);
     return kActorGoalRunning;
 }
 
 // 0x823A3890
-int32_t entityMindHuman_shared_823A3890(Entity* entity, const Entity* other, float distance, float ahead, Vec4* out)
+int32_t MindNavigation_FindFleePathNow(Entity* entity, const Entity* other, float distance, float ahead, Vec4* out)
 {
-    const Entity_9B0* const navigation = entity->navigation;
+    const Navigation* const navigation = entity->navigation;
     if (!navigation || !navigation->holder || !navigation->holder->agent)
         return 0;
     NavigationHolder* const holder = navigation->holder;
@@ -560,34 +560,34 @@ int32_t entityMindHuman_shared_823A3890(Entity* entity, const Entity* other, flo
     if (between > distance)
         distance = between * 1.2f;
     const PathEnginePosition position =
-        entityMindHuman_util_8236E580(setup, Add(Scale(other->velocity, ahead), other->position));
+        NavigationSetup_FindWorldPosition(setup, Add(Scale(other->velocity, ahead), other->position));
     if (position.cell <= -1)
         return 0;
     PathEngineContext* const context = MindNavigation_Context(setup, entity);
     if (context)
     {
         int32_t bounds[4]{};
-        entityMindHuman_util_8236ED70(holder, &position, nullptr, bounds);
+        NavigationHolder_GetQueryBounds(holder, &position, nullptr, bounds);
         if (bounds[0] == bounds[2] || bounds[1] == bounds[3])
-            PathEngineContext_vf15(context);
+            PathEngineContext_ClearBounds(context);
         else
-            PathEngineContext_vf14(context, bounds);
+            PathEngineContext_SetBounds(context, bounds);
     }
     holder->walk->followsPath = 0;
     if (holder->walk->path)
-        entityMindHuman_util_8236EB78(holder);
+        NavigationHolder_DestroyPath(holder);
     const int32_t awayFrom[3] = {position.x, position.y, position.cell};
     holder->walk->path =
-        PathEngineAgent_vf19(holder->agent, context, awayFrom, ToInt(distance * kUnits), &limit);
+        PathEngineAgent_FindPathAwayWithAbort(holder->agent, context, awayFrom, ToInt(distance * kUnits), &limit);
     if (!holder->walk->path)
         return 0;
-    const PathEnginePosition end = entityMindHuman_util_821E7BC8(holder->walk->path);
-    *out = entityMindHuman_util_8236E348(setup, &end);
+    const PathEnginePosition end = PathEnginePath_GetLastPoint(holder->walk->path);
+    *out = NavigationSetup_ToWorldPosition(setup, &end);
     return 1;
 }
 
 // 0x823A6B70
-int32_t entityMindHuman_Slot7_helper_823A6B70(const Entity* entity, const Entity_9B0* navigation, InlineArray* list)
+int32_t MindNavigation_CopyPathPoints(const Entity* entity, const Navigation* navigation, InlineArray* list)
 {
     if (!navigation)
         navigation = entity->navigation;
@@ -595,13 +595,13 @@ int32_t entityMindHuman_Slot7_helper_823A6B70(const Entity* entity, const Entity
         return 0;
     const NavigationSetup* const setup = navigation->holder->setup;
     void* const path = navigation->holder->walk->path;
-    const int32_t count = PathEnginePath_vf1(path);
+    const int32_t count = PathEnginePath_GetPointCount(path);
     for (int32_t i = 0; i < count; ++i)
     {
-        const PathEnginePosition position = PathEnginePath_vf2(path, i);
+        const PathEnginePosition position = PathEnginePath_GetPoint(path, i);
         MindPathPoint point{};
-        point.position = entityMindHuman_util_8236E348(setup, &position);
-        point.link = i < count - 1 ? PathEnginePath_vf3(path, i) : -1;
+        point.position = NavigationSetup_ToWorldPosition(setup, &position);
+        point.link = i < count - 1 ? PathEnginePath_GetConnectionFrom(path, i) : -1;
         std::memcpy(InlineArray_Push(list), &point, list->elementSize);
     }
     return 1;
@@ -609,7 +609,7 @@ int32_t entityMindHuman_Slot7_helper_823A6B70(const Entity* entity, const Entity
 
 // 0x825460D8. The points lie flat, 10 wide; one reached by a link is of type 2. The Xbox also takes a missing link,
 // and writes before the points when the first leaves by one.
-void entityMindHuman_Slot7_helper_825460D8(WorldPath* path, const GameWorld* world,
+void WorldPath_AddFoundPathPoints(WorldPath* path, const GameWorld* world,
                                            const InlineArray* list)
 {
     constexpr Vec4 kSide{-1.0f, 0.0f, 0.0f, 0.0f};
@@ -653,7 +653,7 @@ void entityMindHuman_Slot7_helper_825460D8(WorldPath* path, const GameWorld* wor
         point->position = current->position;
         float angles[3]{};
         Vector3_ToPitchYaw(&angles[0], &angles[1], Vec3_Normalize(Sub(next->position, last->position)));
-        const Vec4 side = Scale(Common_util_82234CA8(angles, kSide), kPathHalfWidth);
+        const Vec4 side = Scale(Vector3_RotateByEulerXYZ(angles, kSide), kPathHalfWidth);
         point->backEdge = Sub(current->position, side);
         point->frontEdge = Add(current->position, side);
         point->innerPoint = current->position;
@@ -668,48 +668,48 @@ void entityMindHuman_Slot7_helper_825460D8(WorldPath* path, const GameWorld* wor
 }
 
 // 0x82271590
-Entity_9B0** entityMindHuman_util_82271590(Entity* const* entities, int32_t count)
+Navigation** MindNavigation_ListEntityNavigations(Entity* const* entities, int32_t count)
 {
     if (!entities || !count)
         return nullptr;
-    auto** const list = static_cast<Entity_9B0**>(Mem_Alloc(static_cast<uint32_t>(count * sizeof(Entity_9B0*))));
+    auto** const list = static_cast<Navigation**>(Mem_Alloc(static_cast<uint32_t>(count * sizeof(Navigation*))));
     for (int32_t i = 0; i < count; ++i)
         list[i] = entities[i]->navigation;
     return list;
 }
 
 // 0x821E7BC8
-PathEnginePosition entityMindHuman_util_821E7BC8(void* path)
+PathEnginePosition PathEnginePath_GetLastPoint(void* path)
 {
-    return PathEnginePath_vf2(path, PathEnginePath_vf1(path) - 1);
+    return PathEnginePath_GetPoint(path, PathEnginePath_GetPointCount(path) - 1);
 }
 
 // 0x821E7E60
-bool entityMindHuman_util_821E7E60(const NavigationHolder* holder, const NavigationSetup* setup,
+bool NavigationHolder_IsPositionUsable(const NavigationHolder* holder, const NavigationSetup* setup,
                                    const PathEnginePosition* position, float most, PathEngineContext* context)
 {
     return position && position->cell >= 0 && (most <= 0.0f || holder->walk->timeSinceStep < most) &&
-           !PathEngineMesh_vf89(setup->mesh, context, position);
+           !PathEngineMesh_IsImpassableAt(setup->mesh, context, position);
 }
 
 // 0x823AC480
-bool entityMindHuman_util_823AC480(const NavigationHolder* holder, NavigationSetup* setup,
+bool NavigationHolder_CanGoToPosition(const NavigationHolder* holder, NavigationSetup* setup,
                                    const PathEnginePosition* position, PathEngineContext* context, uint32_t mask,
-                                   Entity_9B0* const* navigations, int32_t count)
+                                   Navigation* const* navigations, int32_t count)
 {
     if (!position || position->cell < 0)
         return false;
     Array* removed = nullptr;
     if (context && (mask || count))
-        removed = Job_util(context, setup->obstacleSets, mask, navigations, count);
-    const bool blocked = PathEngineAgent_vf9(holder->agent, context, position) != 0;
+        removed = PathEngineContext_TakeOutIgnored(context, setup->obstacleSets, mask, navigations, count);
+    const bool blocked = PathEngineAgent_IsBlockedAt(holder->agent, context, position) != 0;
     if (removed)
-        Job_util_8236E2C8(context, &removed);
-    return !blocked && !PathEngineMesh_vf89(setup->mesh, context, position);
+        PathEngineContext_PutBackIgnored(context, &removed);
+    return !blocked && !PathEngineMesh_IsImpassableAt(setup->mesh, context, position);
 }
 
 // 0x82263F30
-void entityMindHuman_util_82263F30(WorldNavigation* job, PathQueryBase* item)
+void WorldNavigation_QueueQuery(WorldNavigation* job, PathQueryBase* item)
 {
     item->links = reinterpret_cast<NavigationLinkList*>(job);
     InlineArray* list;
@@ -724,7 +724,7 @@ void entityMindHuman_util_82263F30(WorldNavigation* job, PathQueryBase* item)
 }
 
 // 0x82274BA8
-int32_t entityMindHuman_util_82274BA8(NavigationHolder* holder, const PathQueryBase* item)
+int32_t NavigationHolder_TakeQueryResult(NavigationHolder* holder, const PathQueryBase* item)
 {
     NavigationWalk* const walk = holder->walk;
     if (static_cast<uint32_t>(item->kind) < 2)
@@ -733,7 +733,7 @@ int32_t entityMindHuman_util_82274BA8(NavigationHolder* holder, const PathQueryB
         walk->path = found->path;
         if (!walk->path)
             return 0;
-        const PathEnginePosition end = entityMindHuman_util_821E7BC8(walk->path);
+        const PathEnginePosition end = PathEnginePath_GetLastPoint(walk->path);
         const PathEnginePosition goal{found->target[0], found->target[1], found->target[2]};
         walk->pathFallsShort = PathEnginePosition_Equals(&end, &goal) ? 0 : 1;
         return 1;
@@ -747,43 +747,43 @@ int32_t entityMindHuman_util_82274BA8(NavigationHolder* holder, const PathQueryB
 }
 
 // 0x8236E730
-PathEnginePosition entityMindHuman_shared_8236E730(NavigationSetup* setup, PathEngineContext* context,
+PathEnginePosition NavigationSetup_FindRoomNear(NavigationSetup* setup, PathEngineContext* context,
                                                const PathEnginePosition* position, PathEngineShape* shape,
                                                int32_t distance, Entity* const* entities, int32_t count, uint32_t mask)
 {
     Array* removed = nullptr;
     if (context && (mask || count))
     {
-        Entity_9B0** const list = entityMindHuman_util_82271590(entities, count);
-        removed = Job_util(context, setup->obstacleSets, mask, list, list ? count : 0);
+        Navigation** const list = MindNavigation_ListEntityNavigations(entities, count);
+        removed = PathEngineContext_TakeOutIgnored(context, setup->obstacleSets, mask, list, list ? count : 0);
         if (list)
             Mem_Free(list);
     }
-    const PathEnginePosition found = PathEngineMesh_vf63(setup->mesh, shape, context, position, distance);
+    const PathEnginePosition found = PathEngineMesh_FindClosestFreePosition(setup->mesh, shape, context, position, distance);
     if (removed)
-        Job_util_8236E2C8(context, &removed);
+        PathEngineContext_PutBackIgnored(context, &removed);
     return found;
 }
 
 // 0x8236EBD8
-int32_t entityMindHuman_shared_8236EBD8(NavigationHolder* holder, const PathEnginePosition* position)
+int32_t NavigationHolder_ReservePlace(NavigationHolder* holder, const PathEnginePosition* position)
 {
     if (holder->walk->reservedAgent)
-        entityMindHuman_util_8236EC98(holder);
-    PathEngineAgent* const agent = PathEngineMesh_vf56(holder->setup->mesh, AgentShape(holder), position);
+        NavigationHolder_ReleaseReservation(holder);
+    PathEngineAgent* const agent = PathEngineMesh_NewAgent(holder->setup->mesh, AgentShape(holder), position);
     holder->walk->reservedAgent = agent;
     if (!agent)
         return 0;
-    PathEngineObstacleSet_vf1(holder->setup->obstacleSets[0], agent);
+    PathEngineObstacleSet_AddAgent(holder->setup->obstacleSets[0], agent);
     holder->walk->reservationTime = kHoldSeconds;
     return 1;
 }
 
 // 0x8236ED70. The Xbox takes the centre of a shape past the polygon from what's on its stack.
-void entityMindHuman_util_8236ED70(const NavigationHolder* holder, const PathEnginePosition* position,
+void NavigationHolder_GetQueryBounds(const NavigationHolder* holder, const PathEnginePosition* position,
                                    const LevelShape* shape, int32_t* bounds)
 {
-    const PathEnginePosition at = PathEngineAgent_vf5(holder->agent);
+    const PathEnginePosition at = PathEngineAgent_GetPosition(holder->agent);
     const int32_t margin = holder->walk->boundsMargin * 100;
     switch (holder->walk->boundsKind)
     {
@@ -803,7 +803,7 @@ void entityMindHuman_util_8236ED70(const NavigationHolder* holder, const PathEng
         if (shape)
         {
             Vec4 half{};
-            Common_util_82398EA8(shape, &half);
+            LevelShape_GetHalfSizes(shape, &half);
             half = MeshPoint(half);
             const Vec4 centre = shape->type <= kLevelShapePolygon ? MeshPoint(shape->center) : Vec4{};
             bounds[0] = ToInt(centre.x - half.x);
@@ -822,13 +822,13 @@ void entityMindHuman_util_8236ED70(const NavigationHolder* holder, const PathEng
 }
 
 // 0x823A6C80
-int32_t entityMindHuman_util_helper_823A6C80(const NavigationHolder* holder, const PathEnginePosition* at,
+int32_t NavigationHolder_IsPathStillGood(const NavigationHolder* holder, const PathEnginePosition* at,
                                              const PathEnginePosition* goal, float distance, float near, float far)
 {
     void* const path = holder->walk->path;
     if (!path)
         return 0;
-    const PathEnginePosition end = entityMindHuman_util_821E7BC8(path);
+    const PathEnginePosition end = PathEnginePath_GetLastPoint(path);
     const bool isShort = holder->walk->pathFallsShort != 0;
     const int32_t close = Square(ToInt((isShort ? 8.0f : 5.0f) * kUnits));
     const int32_t goalMoved = DistanceSq(*goal, end);
@@ -840,13 +840,13 @@ int32_t entityMindHuman_util_helper_823A6C80(const NavigationHolder* holder, con
 }
 
 // 0x823A6DF8
-void entityMindHuman_util_helper_823A6DF8(WorldNavigation* job, Entity* entity, PathEngineContext* context,
+void WorldNavigation_RequestPath(WorldNavigation* job, Entity* entity, PathEngineContext* context,
                                           Entity* const* entities, int32_t count, const PathEnginePosition* goal,
                                           const LevelShape* shape, float seconds, uint32_t mask, int32_t boundNear,
                                           int32_t noBounds, int32_t curve, int32_t noDirection, float curveLength,
                                           float curve1, float curve2)
 {
-    Entity_9B0* const navigation = entity->navigation;
+    Navigation* const navigation = entity->navigation;
     NavigationHolder* const holder = navigation->holder;
     PathFindQuery item{};
     FillItem(&item, 0, &navigation->findQueryIndex, job->setup, holder, context, entities, count, mask);
@@ -870,19 +870,19 @@ void entityMindHuman_util_helper_823A6DF8(WorldNavigation* job, Entity* entity, 
             walk->boundsKind = 3;
             walk->boundsMargin = 20;
         }
-        entityMindHuman_util_8236ED70(holder, goal, shape, item.bounds);
+        NavigationHolder_GetQueryBounds(holder, goal, shape, item.bounds);
         if (boundNear)
         {
             walk->boundsKind = kind;
             walk->boundsMargin = margin;
         }
     }
-    entityMindHuman_util_82263F30(job, &item);
+    WorldNavigation_QueueQuery(job, &item);
     holder->walk->followsPath = 0;
 }
 
 // 0x823A7010
-void entityMindHuman_util_helper_823A7010(WorldNavigation* job, Entity_9B0* navigation, const NavigationHolder* holder,
+void WorldNavigation_RequestStep(WorldNavigation* job, Navigation* navigation, const NavigationHolder* holder,
                                           PathEngineContext* context, Entity* const* entities, int32_t count,
                                           uint32_t mask, float distance)
 {
@@ -890,16 +890,16 @@ void entityMindHuman_util_helper_823A7010(WorldNavigation* job, Entity_9B0* navi
     FillItem(&item, 2, &navigation->stepQueryIndex, job->setup, holder, context, entities, count, mask);
     item.path = holder->walk->path;
     item.distance = distance * kUnits;
-    entityMindHuman_util_82263F30(job, &item);
+    WorldNavigation_QueueQuery(job, &item);
 }
 
 // 0x823A70D0
-int32_t entityMindHuman_util_helper_823A70D0(const NavigationHolder* holder, const PathEnginePosition* at,
+int32_t NavigationHolder_GetStepDistance(const NavigationHolder* holder, const PathEnginePosition* at,
                                              const PathEnginePosition* here, float step, float offMesh, float reach,
                                              float* out)
 {
     *out = 0.0f;
-    if (PathEnginePath_vf1(holder->walk->path) <= 1)
+    if (PathEnginePath_GetPointCount(holder->walk->path) <= 1)
         return 0;
     const int32_t distanceSq = DistanceSq(*here, *at);
     const bool near = holder->walk->followsPath
@@ -911,7 +911,7 @@ int32_t entityMindHuman_util_helper_823A70D0(const NavigationHolder* holder, con
 }
 
 // 0x823A7200
-void entityMindHuman_util_helper_823A7200(int32_t hereZ, int32_t hereX, int32_t thereZ, int32_t thereX, float distance,
+void MindNavigation_PushStickTowards(int32_t hereZ, int32_t hereX, int32_t thereZ, int32_t thereX, float distance,
                                           float slow, float speed, WorldPad* pad)
 {
     const Vec4 way{static_cast<float>(thereX - hereX) * kMetres, 0.0f, static_cast<float>(thereZ - hereZ) * kMetres,
@@ -926,15 +926,15 @@ void entityMindHuman_util_helper_823A7200(int32_t hereZ, int32_t hereX, int32_t 
 }
 
 // 0x823A7328
-void entityMindHuman_util_helper_823A7328(Entity* entity)
+void MindNavigation_DropPath(Entity* entity)
 {
-    Entity_9B0* const navigation = entity->navigation;
+    Navigation* const navigation = entity->navigation;
     NavigationHolder* const holder = navigation->holder;
     if (holder)
     {
-        actorMind_util_82397620(navigation);
+        Navigation_CancelQueries(navigation);
         if (holder->walk->path)
-            entityMindHuman_util_8236EB78(holder);
+            NavigationHolder_DestroyPath(holder);
     }
     navigation->releasesWhenFree = 0;
     holder->walk->agentPosition = Add(entity->position, Vec4{1.0f, 1.0f, 1.0f, 0.0f});

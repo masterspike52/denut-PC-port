@@ -113,9 +113,9 @@ public:
     static void operator delete(void* p) { Free(p); }
     static void operator delete(void*, void*) {}
 
-    void vf5(int32_t unk, int32_t* out) override; // the bytes of runtime it has, and how many results they start with
-    void vf9(bool* out) override { *out = true; }
-    void vf11(void*) override {}
+    void GetRuntimeInfo(int32_t unk, int32_t* out) override; // the bytes of runtime it has, and how many results they start with
+    void IsBuildJacobianCallbackRequired(bool* out) override { *out = true; }
+    void GetConstraintInfo(void*) override {}
 
     virtual ConstraintData* Clone() const { return nullptr; } // what hkpConstraintData_Clone gives
 

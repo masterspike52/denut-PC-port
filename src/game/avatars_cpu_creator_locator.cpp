@@ -40,7 +40,7 @@ constexpr uint32_t kHologramFlag = 0x100;   // of a vehicle's vehicleFlags
 constexpr const char* kEffectLocator = "effectLocator1";
 constexpr const char* kEnergyLocator = "energyLocator1";
 
-Entity_AC0CPUGamePlayCreatorLocator& Fields(Entity* entity)
+EntityAvatarCPUGamePlayCreatorLocatorState& Fields(Entity* entity)
 {
     return entity->cpuGamePlayCreatorLocator;
 }
@@ -65,15 +65,15 @@ Vec4 RotationFor(Entity* vehicle)
 // Makes the see-through vehicle in the middle of its shape.
 void SpawnWanted(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     own.shapeCentre = ShapeCentre(entity, world);
     BlueprintAssetSpawner spawn(world, &own.blueprint, &own.shapeCentre, &kIdentityRotation);
-    Entity* const vehicle = spawn.vf1();
+    Entity* const vehicle = spawn.SpawnIntoWorld();
     own.wantedVehicle = vehicle;
     if (!vehicle)
         return;
-    Common_util_823A5D68(vehicle, true);
-    Common_util_823A5D18(vehicle);
+    Entity_RemoveFromPhysicalList(vehicle, true);
+    Entity_RemoveFromVisibleList(vehicle);
     vehicle->colour.w = 0.4f;
     vehicle->colourWeight = 1.0f;
     vehicle->drawFlags |= kSeeThrough;
@@ -81,7 +81,7 @@ void SpawnWanted(Entity* entity, GameWorld* world)
 }
 
 // Ends the rocking of the body, if there's any.
-void StopRocking(Entity_AC0CPUGamePlayCreatorLocator& own, void* body)
+void StopRocking(EntityAvatarCPUGamePlayCreatorLocatorState& own, void* body)
 {
     HavokActionFloaty* const action = own.rockAction;
     if (!action)
@@ -93,7 +93,7 @@ void StopRocking(Entity_AC0CPUGamePlayCreatorLocator& own, void* body)
     own.rockAction = nullptr;
 }
 
-void LetGo(Entity_AC0CPUGamePlayCreatorLocator& own)
+void LetGo(EntityAvatarCPUGamePlayCreatorLocatorState& own)
 {
     if (own.heldVehicle)
         StopPulling(own.heldVehicle);
@@ -103,7 +103,7 @@ void LetGo(Entity_AC0CPUGamePlayCreatorLocator& own)
 // Takes hold of the vehicle, which has the shape it wants.
 void Take(Entity* entity, Entity* vehicle, GameWorld* world)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     own.holdPosition = ShapeCentre(entity, world);
     own.holdRotation = RotationFor(vehicle);
     own.heldVehicle = vehicle;
@@ -112,15 +112,15 @@ void Take(Entity* entity, Entity* vehicle, GameWorld* world)
     AddAction(&world->physics, own.rockAction);
     ++vehicle->noCarryCount;
     EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 0);
-    UsesStr_effectLocator1_824030D8(entity, 1);
-    Common_util_82223698(entity, kCalloutRightVehicle, nullptr);
+    EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 1);
+    Entity_RunCallouts(entity, kCalloutRightVehicle, nullptr);
     own.state = kStateHolding;
 }
 
 // Looks for the vehicle it wants among what's in its shape.
 void Look(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     Entity* last = nullptr;
     for (int32_t i = 0; i < HavokPhantom_OverlapCount(own.shapePhantom); ++i)
     {
@@ -128,7 +128,7 @@ void Look(Entity* entity, GameWorld* world)
         if (!inside)
             continue;
         last = inside;
-        if (inside->tag == kVehicleType && EntityAvatarCPUGamePlayCreatorLocator_util(inside, own.wantedVehicle))
+        if (inside->tag == kVehicleType && Vehicle_HasSameBlocks(inside, own.wantedVehicle))
             Take(entity, inside, world);
     }
     if (HavokPhantom_OverlapCount(own.shapePhantom) == 0)
@@ -137,7 +137,7 @@ void Look(Entity* entity, GameWorld* world)
         return;
     }
     if (own.lastVisitor != last && last && own.state != kStateHolding)
-        Common_util_82223698(entity, kCalloutWrongVehicle, nullptr);
+        Entity_RunCallouts(entity, kCalloutWrongVehicle, nullptr);
     own.lastVisitor = last;
 }
 } // namespace
@@ -152,8 +152,8 @@ const ObjectClass* EntityAvatarCPUGamePlayCreatorLocator_GetClass()
         table.init = EntityAvatarCPUGamePlayCreatorLocator_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarCPUGamePlayCreatorLocator_HandleMessage;
-        table.step = EntityAvatarCPUGamePlayCreatorLocator_Slot5;
-        table.stepAfterPhysics = EntityAvatarCPUGamePlayCreatorLocator_Slot6;
+        table.step = EntityAvatarCPUGamePlayCreatorLocator_Step;
+        table.stepAfterPhysics = EntityAvatarCPUGamePlayCreatorLocator_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -169,11 +169,11 @@ void EntityAvatarCPUGamePlayCreatorLocator_GetSize(ObjectSizes* sizes)
 // 0x82402258
 int32_t EntityAvatarCPUGamePlayCreatorLocator_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(AsEntity(object));
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(AsEntity(object));
     const auto& locator = *static_cast<const EntityAvatarCPUGamePlayCreatorLocatorParams*>(params);
     own.isHologramShown = 0;
     own.challengeBits = locator.challengeBits;
-    own.unk08 = locator.unk1C4;
+    own.unk08 = locator.iconTexture;
     own.blueprint = locator.blueprint;
     own.holdTimeLeft = locator.holdTime;
     own.holdTime = locator.holdTime;
@@ -185,9 +185,9 @@ int32_t EntityAvatarCPUGamePlayCreatorLocator_Init(Object* object, const ObjCrea
 }
 
 // 0x824022C0
-void EntityAvatarCPUGamePlayCreatorLocator_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarCPUGamePlayCreatorLocator_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     if (own.state == kStateHolding && own.holdTimeLeft != 0.0f)
     {
         own.holdTimeLeft = std::max(own.holdTimeLeft - entity->frameTime, 0.0f);
@@ -212,19 +212,19 @@ void EntityAvatarCPUGamePlayCreatorLocator_Slot5(Entity* entity, GameWorld* worl
         }
         else
         {
-            Common_util_823A5D18(wanted);
+            Entity_RemoveFromVisibleList(wanted);
             wanted->colour.w = 1.0f;
             wanted->colourWeight = 1.0f;
             wanted->drawFlags &= ~kSeeThrough;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82402448
-void EntityAvatarCPUGamePlayCreatorLocator_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarCPUGamePlayCreatorLocator_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     switch (own.state)
     {
     case kStateOff:
@@ -247,15 +247,15 @@ void EntityAvatarCPUGamePlayCreatorLocator_Slot6(Entity* entity, GameWorld* worl
     }
     if (own.wantedVehicle)
         PullTo(own.wantedVehicle, own.holdPosition, own.holdRotation);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
-// 0x82402910. When it goes itself the Xbox hands Common_util_82384340 its wantedVehicle's address rather than the
+// 0x82402910. When it goes itself the Xbox hands Entity_RemoveWithChildren its wantedVehicle's address rather than the
 // vehicle.
 void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     GameWorld* const world = entity->world;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
@@ -280,7 +280,7 @@ void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* m
         else if (removed.object == object)
         {
             if (own.wantedVehicle && !own.wantedVehicle->removalLink.prev)
-                Common_util_82384340(own.wantedVehicle, 0);
+                Entity_RemoveWithChildren(own.wantedVehicle, 0);
             if (own.shapePhantom)
             {
                 FreePhantom(removed.world, own.shapePhantom);
@@ -300,7 +300,7 @@ void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* m
         break;
     }
     case kObjMsgSceneBegin:
-        Common_util_82542F10(entity, 1, 1, 0, 0.0f, 0.0f, 0);
+        Entity_RegisterBoltHead(entity, 1, 1, 0, 0.0f, 0.0f, 0);
         if (own.levelShape)
         {
             if (const LevelShape* const shape = ShapeById(world->levelShapes, static_cast<uint16_t>(own.levelShape)))
@@ -309,16 +309,16 @@ void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* m
                 Vec4 max;
                 LevelShape_GetAabb(shape, &min, &max);
                 own.shapePhantom = NewPhantom(min, max);
-                Common_util_8238EB08(&world->physics, own.shapePhantom, 0);
+                WorldPhysics_AddPhantom(&world->physics, own.shapePhantom, 0);
             }
         }
         SpawnWanted(entity, world);
         if (own.wantedVehicle)
         {
             own.wantedRotation = RotationFor(own.wantedVehicle);
-            Common_util_823A5D18(own.wantedVehicle);
+            Entity_RemoveFromVisibleList(own.wantedVehicle);
         }
-        UsesStr_effectLocator1_824030D8(entity, 0);
+        EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 0);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = own.isHoldDone == 0;
@@ -330,13 +330,13 @@ void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* m
         if (world->level->gameRef & own.challengeBits)
         {
             EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 0);
-            UsesStr_effectLocator1_824030D8(entity, 0);
+            EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 0);
             own.state = kStateChallengeOff;
         }
         break;
     case kMsgNotifyFinish:
         EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 0);
-        UsesStr_effectLocator1_824030D8(entity, 0);
+        EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 0);
         own.holdTimeLeft = own.holdTime;
         own.isHoldDone = 0;
         own.state = kStateOff;
@@ -355,29 +355,29 @@ void EntityAvatarCPUGamePlayCreatorLocator_HandleMessage(Object* object, void* m
 // 0x82402F68
 void EntityAvatarCPUGamePlayCreatorLocator_ToggleState(Entity* entity)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     switch (own.state)
     {
     case kStateOff:
     case kStateChallengeOff:
         EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 1);
-        UsesStr_effectLocator1_824030D8(entity, 1);
+        EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 1);
         own.state = own.state == kStateOff ? kStateOn : kStateLooking;
-        Common_util_82223698(entity, kCalloutTurnedOn, nullptr);
+        Entity_RunCallouts(entity, kCalloutTurnedOn, nullptr);
         break;
     case kStateOn:
         EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 0);
-        UsesStr_effectLocator1_824030D8(entity, 0);
+        EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 0);
         own.holdTimeLeft = own.holdTime;
         own.isHoldDone = 0;
         own.state = kStateOff;
-        Common_util_82223698(entity, kCalloutTurnedOff, nullptr);
+        Entity_RunCallouts(entity, kCalloutTurnedOff, nullptr);
         break;
     case kStateLooking:
         EntityAvatarCPUGamePlayCreatorLocator_SetActive(entity, 0);
-        UsesStr_effectLocator1_824030D8(entity, 0);
+        EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(entity, 0);
         own.state = kStateChallengeOff;
-        Common_util_82223698(entity, kCalloutTurnedOff, nullptr);
+        Entity_RunCallouts(entity, kCalloutTurnedOff, nullptr);
         break;
     default:
         break;
@@ -387,29 +387,29 @@ void EntityAvatarCPUGamePlayCreatorLocator_ToggleState(Entity* entity)
 // 0x82403050
 void EntityAvatarCPUGamePlayCreatorLocator_SetActive(Entity* entity, int32_t active)
 {
-    Entity_AC0CPUGamePlayCreatorLocator& own = Fields(entity);
+    EntityAvatarCPUGamePlayCreatorLocatorState& own = Fields(entity);
     if (own.isHologramShown == active)
         return;
     if (own.wantedVehicle)
     {
         if (active)
-            Common_util_823A5E00(own.wantedVehicle);
+            Entity_ReturnToVisibleList(own.wantedVehicle);
         else
-            Common_util_823A5D18(own.wantedVehicle);
+            Entity_RemoveFromVisibleList(own.wantedVehicle);
     }
-    if (own.unk60)
+    if (own.hologram)
     {
         own.isHologramShown = active;
-        if (own.unk60->wantsShown != active)
+        if (own.hologram->wantsShown != active)
         {
-            own.unk60->wantsShown = active;
-            Common_util_82529638(own.unk60);
+            own.hologram->wantsShown = active;
+            LevelScript_RecordHologramShown(own.hologram);
         }
     }
 }
 
 // 0x824030D8
-void UsesStr_effectLocator1_824030D8(Entity* entity, int32_t value)
+void EntityAvatarCPUGamePlayCreatorLocator_ShowEffects(Entity* entity, int32_t value)
 {
     if (!HasEffects(entity))
         return;

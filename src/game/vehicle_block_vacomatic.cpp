@@ -46,7 +46,7 @@ HavokReferencedObject* MakeBox(const Vec4& half)
 {
     constexpr int32_t kBoxSize = 0x30;
     constexpr int32_t kShapeMemoryClass = 39;
-    return hkpBoxShape_ctor_2(AllocHavokObject(kBoxSize, kShapeMemoryClass), &half, 0.0f);
+    return hkpBoxShape_ctor(AllocHavokObject(kBoxSize, kShapeMemoryClass), &half, 0.0f);
 }
 
 HavokReferencedObject* MakePhantom(HavokReferencedObject* shape)
@@ -78,14 +78,14 @@ void MovePhantom(HavokReferencedObject* phantom, const Vec4& rotation, const Vec
     Matrix44 transform;
     hkRotation_setFromQuaternion(&transform, &rotation);
     transform.r[3] = Add(Quat_Rotate(rotation, Direction(offset)), point);
-    Common_util_829784F8(phantom, &transform);
+    hkpShapePhantom_setTransform(phantom, &transform);
 }
 
 // The objects of what overlaps the phantom, null for a body without one.
 class Overlaps final : public HavokCdBodyPairCollector
 {
 public:
-    void vf1(const HavokCdBody*, const HavokCdBody* other) override
+    void AddCdBodyPair(const HavokCdBody*, const HavokCdBody* other) override
     {
         while (const HavokCdBody* const parent = HavokCdBody_Parent(other))
             other = parent;
@@ -122,7 +122,7 @@ void EndEffects(VehicleBlockVacomatic* self)
     {
         if (!effects.isRunning)
             continue;
-        Common_util_821B6020(self->vehicle, &effects.effects);
+        CalloutEffects_Stop(self->vehicle, &effects.effects);
         effects.isRunning = 0;
     }
 }
@@ -142,8 +142,8 @@ void AskToSuckUp(const VehicleBlockVacomatic* self, Entity* entity, int32_t take
     WorldMessage_Init(message, kObjMsgAvatarSuckUpQuery);
     message->takesIt = take;
     message->suckPosition = self->suckPosition;
-    message->unk30 = self->blowPosition;
-    message->unk40 = self->blowDirection;
+    message->blowPosition = self->blowPosition;
+    message->blowDirection = self->blowDirection;
     entity->objectClass->handleMessage(reinterpret_cast<Object*>(entity), message);
 }
 
@@ -160,7 +160,7 @@ void TakeIn(VehicleBlockVacomatic* self, Entity* vehicle, Entity* entity)
                 continue;
             ParticleSpawnParams params = ParamsAt(self->blowPosition);
             if (vehicle->world)
-                Common_util_8229C850(entity->callouts, message.callout, Group822755D0_823A8098, &params, vehicle,
+                AvatarCallout_RunWithId(entity->callouts, message.callout, AvatarCallout_RunKeepingEffects, &params, vehicle,
                                      &effects.effects);
             effects.isRunning = 1;
             break;
@@ -169,7 +169,7 @@ void TakeIn(VehicleBlockVacomatic* self, Entity* vehicle, Entity* entity)
     if (message.isAccepted)
     {
         ParticleSpawnParams params = ParamsAt(self->suckPosition);
-        Common_util_82223698(vehicle, self->takeInCallout, &params);
+        Entity_RunCallouts(vehicle, self->takeInCallout, &params);
         auto* const held = static_cast<VacomaticHeld*>(Array_Push(&self->heldEntities));
         held->entity = entity;
         held->timeLeft = self->holdTime;
@@ -188,7 +188,7 @@ void BlowOut(VehicleBlockVacomatic* self, Entity* vehicle, const Vec4& velocity,
             continue;
         }
         ParticleSpawnParams params = ParamsAt(self->blowPosition);
-        Common_util_82223698(vehicle, self->blowOutCallout, &params);
+        Entity_RunCallouts(vehicle, self->blowOutCallout, &params);
         ActorMoveToMessage message{};
         WorldMessage_Init(&message, kObjMsgAvatarMoveToPosition);
         message.position = self->blowPosition;
@@ -220,14 +220,14 @@ void vehicleBlockVacomatic_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockVacomatic_Init;
     table->destroy = vehicleBlockVacomatic_Destroy;
     table->handleMessage = vehicleBlockVacomatic_HandleMessage;
-    table->attachToVehicle = vehicleBlockVacomatic_Slot5;
-    table->detachFromVehicle = vehicleBlockVacomatic_Slot6;
-    table->update = vehicleBlockVacomatic_Slot7;
-    table->secondUpdate = vehicleBlockVacomatic_Slot8;
-    table->enterWorld = vehicleBlockVacomatic_Slot9;
-    table->leaveWorld = vehicleBlockVacomatic_Slot10;
-    table->onMerged = vehicleBlockVacomatic_Slot13;
-    table->onSplit = vehicleBlockVacomatic_Slot14;
+    table->attachToVehicle = vehicleBlockVacomatic_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockVacomatic_DetachFromVehicle;
+    table->update = vehicleBlockVacomatic_Update;
+    table->secondUpdate = vehicleBlockVacomatic_SecondUpdate;
+    table->enterWorld = vehicleBlockVacomatic_EnterWorld;
+    table->leaveWorld = vehicleBlockVacomatic_LeaveWorld;
+    table->onDriverEntered = vehicleBlockVacomatic_OnDriverEntered;
+    table->onDriverLeft = vehicleBlockVacomatic_OnDriverLeft;
 }
 
 // 0x82623298
@@ -236,8 +236,8 @@ int32_t vehicleBlockVacomatic_Init(Object* object, const ObjCreateParams* create
     constexpr uint32_t kHeldRoom = 5;
     auto* const self = static_cast<VehicleBlockVacomatic*>(object);
     const auto* const params = static_cast<const VehicleBlockVacomaticParams*>(created);
-    self->takeInCallout = Common_util_82223760(params->takeInCallout);
-    self->blowOutCallout = Common_util_82223760(params->blowOutCallout);
+    self->takeInCallout = AvatarCallout_FindId(params->takeInCallout);
+    self->blowOutCallout = AvatarCallout_FindId(params->blowOutCallout);
     self->holdTime = params->holdTime;
     self->onSoundHandle = nullptr;
     self->onSound = params->onSound;
@@ -267,7 +267,7 @@ int32_t vehicleBlockVacomatic_Init(Object* object, const ObjCreateParams* create
     self->onRequests = 0;
     self->unk664 = params->unk544;
     self->heldEntities = Array_Create(sizeof(VacomaticHeld), kHeldRoom);
-    Common_util_8260FDC8(self, kEditedValue, 0);
+    vehicleBlock_SetModelValue(self, kEditedValue, 0);
     self->ownsAnimPlayer = 0;
     return 1;
 }
@@ -309,11 +309,11 @@ void vehicleBlockVacomatic_HandleMessage(Object* object, void* message)
         EndEffects(self);
         break;
     case kVehicleMsgVehicleRemoved:
-        vehicleBlockVacomatic_InitClass_callback_helper(self);
+        vehicleBlockVacomatic_StopSounds(self);
         EndEffects(self);
         break;
     case kObjMsgBanjoVehicleBlockBeingEditedChange:
-        Common_util_8260FDC8(self, kEditedValue, static_cast<const VehicleMessageInt*>(message)->unk04 != 0);
+        vehicleBlock_SetModelValue(self, kEditedValue, static_cast<const VehicleMessageInt*>(message)->value != 0);
         break;
     case kObjMsgBanjoVehicleBlockGetEditHelperSwitch:
     {
@@ -329,33 +329,33 @@ void vehicleBlockVacomatic_HandleMessage(Object* object, void* message)
 }
 
 // 0x82623970
-int32_t vehicleBlockVacomatic_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockVacomatic_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x260003;
     auto* const self = Vacomatic(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, MultiRef_callback_825F9878);
-    self->secondOnSoundHandle = Block_MakeSound(vehicle, self->secondOnSound, MultiRef_callback_825F9878);
-    self->blockedSoundHandle = Block_MakeSound(vehicle, self->blockedSound, MultiRef_callback_825F9878);
-    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, MultiRef_callback_825F9878);
+    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->secondOnSoundHandle = Block_MakeSound(vehicle, self->secondOnSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->blockedSoundHandle = Block_MakeSound(vehicle, self->blockedSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x82623A60
-void vehicleBlockVacomatic_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockVacomatic_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Vacomatic(block);
     Block_DropSound(vehicle, self, self->onSoundHandle);
     Block_DropSound(vehicle, self, self->secondOnSoundHandle);
     Block_DropSound(vehicle, self, self->blockedSoundHandle);
     Block_DropSound(vehicle, self, self->offSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82623B08
-void vehicleBlockVacomatic_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockVacomatic_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kFull = 100.0f;
     constexpr float kFadeRate = 200.0f;
@@ -402,9 +402,9 @@ void vehicleBlockVacomatic_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         {
             if (!effects.isRunning)
                 continue;
-            if (Common_util_82271610(vehicle, &effects.effects))
+            if (CalloutEffects_HasRunning(vehicle, &effects.effects))
             {
-                Common_util_8223C9B0(vehicle, &effects.effects, &self->blowPosition);
+                CalloutEffects_MoveTo(vehicle, &effects.effects, &self->blowPosition);
             }
             else
             {
@@ -414,18 +414,18 @@ void vehicleBlockVacomatic_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
             }
         }
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82623D78. Pulls and takes in what's in front of it, and blows out what it held long enough.
-void vehicleBlockVacomatic_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockVacomatic_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Vacomatic(block);
     if (g_isOnline)
         return;
-    Common_util_8225BCE8(vehicle, self, static_cast<uint16_t>(self->suckPointKind), &self->suckPosition, nullptr, &self->suckDirection,
+    vehicleBlock_GetPointWorldPlacement(vehicle, self, static_cast<uint16_t>(self->suckPointKind), &self->suckPosition, nullptr, &self->suckDirection,
                          nullptr);
-    Common_util_8225BCE8(vehicle, self, static_cast<uint16_t>(self->blowPointKind), &self->blowPosition, nullptr, &self->blowDirection,
+    vehicleBlock_GetPointWorldPlacement(vehicle, self, static_cast<uint16_t>(self->blowPointKind), &self->blowPosition, nullptr, &self->blowDirection,
                          nullptr);
 
     // What it blows out leaves at its speed from the vehicle's at the point.
@@ -470,11 +470,11 @@ void vehicleBlockVacomatic_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
     }
     if (!blocked)
         BlowOut(self, vehicle, velocity, dt);
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82624820
-void vehicleBlockVacomatic_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockVacomatic_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Vacomatic(block);
     if (self->pullPhantom && self->takeInPhantom)
@@ -490,11 +490,11 @@ void vehicleBlockVacomatic_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld
             hkpWorld_AddPhantom(physics, self->freePhantom);
         }
     }
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x82624D28
-void vehicleBlockVacomatic_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockVacomatic_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Vacomatic(block);
     void* const physics = world->physics.havokWorld;
@@ -504,35 +504,35 @@ void vehicleBlockVacomatic_Slot10(VehicleBlock* block, Entity* vehicle, GameWorl
         hkpWorld_RemovePhantom(physics, self->takeInPhantom);
         hkpWorld_RemovePhantom(physics, self->freePhantom);
     }
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x82624DA8
-void vehicleBlockVacomatic_Slot13(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockVacomatic_OnDriverEntered(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Vacomatic(block);
     Block_StopSound(vehicle, self, self->offSoundHandle);
     Block_StopSound(vehicle, self, self->blockedSoundHandle);
     Block_PlayAtVehicle(vehicle, self, self->onSoundHandle);
     Block_PlayAtVehicle(vehicle, self, self->secondOnSoundHandle);
-    vehicleBlock_Slot13(self, vehicle);
+    vehicleBlock_OnDriverEntered(self, vehicle);
     ++self->onRequests;
 }
 
 // 0x82624E60
-void vehicleBlockVacomatic_Slot14(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockVacomatic_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Vacomatic(block);
     Block_StopSound(vehicle, self, self->onSoundHandle);
     Block_StopSound(vehicle, self, self->secondOnSoundHandle);
     Block_StopSound(vehicle, self, self->blockedSoundHandle);
     Block_PlayAtVehicle(vehicle, self, self->offSoundHandle);
-    vehicleBlock_Slot14(self, vehicle);
+    vehicleBlock_OnDriverLeft(self, vehicle);
     --self->onRequests;
 }
 
 // 0x82624F48
-void vehicleBlockVacomatic_InitClass_callback_helper(VehicleBlockVacomatic* vacomatic)
+void vehicleBlockVacomatic_StopSounds(VehicleBlockVacomatic* vacomatic)
 {
     Entity* const vehicle = vacomatic->vehicle;
     Block_StopSound(vehicle, vacomatic, vacomatic->onSoundHandle);

@@ -44,6 +44,7 @@ struct Window
     std::atomic<bool> isFullScreen{false}; // as asked for; the window follows with kFitDisplay
     std::atomic<bool> isDragged{false};
     void (*fullScreenKeyHandler)(bool isFullScreen) = nullptr;
+    void (*frameRateKeyHandler)(bool shows) = nullptr;
     float shape = 1.0f;            // width over height, as last asked for
     WINDOWPLACEMENT placement{};   // of the window before it filled the display
 };
@@ -175,6 +176,14 @@ void ToggleFullScreen(HWND window)
     FitDisplay(window);
     if (state.fullScreenKeyHandler)
         state.fullScreenKeyHandler(state.isFullScreen);
+}
+
+void ToggleFrameRate()
+{
+    Window& state = TheWindow();
+    state.showsFrameRate = !state.showsFrameRate;
+    if (state.frameRateKeyHandler)
+        state.frameRateKeyHandler(state.showsFrameRate);
 }
 
 size_t KeyOf(WPARAM code)
@@ -318,7 +327,7 @@ LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wide, LPARAM 
         if (wide == VK_F11)
             ToggleFullScreen(window);
         else if (wide == VK_F3)
-            TheWindow().showsFrameRate = !TheWindow().showsFrameRate;
+            ToggleFrameRate();
         return 0;
     case WM_SYSKEYDOWN:
         if (!(narrow & kRepeatedKey))
@@ -469,6 +478,16 @@ bool WindowSize(void* window, uint32_t* width, uint32_t* height)
 bool ShowsFrameRate()
 {
     return TheWindow().showsFrameRate;
+}
+
+void SetShowsFrameRate(bool shows)
+{
+    TheWindow().showsFrameRate = shows;
+}
+
+void SetFrameRateKeyHandler(void (*handler)(bool shows))
+{
+    TheWindow().frameRateKeyHandler = handler;
 }
 
 float MonitorAspect()

@@ -66,7 +66,7 @@ void cameraModeString_GetSize(ObjectSizes* sizes)
 }
 
 // 0x822CB9C0
-int32_t cameraModeString_Slot5(PlayerCamera*, Object* object, const CameraObjParams* params)
+int32_t cameraModeString_ApplyParams(PlayerCamera*, Object* object, const CameraObjParams* params)
 {
     auto* const self = static_cast<CameraModeString*>(object);
     const auto* const own = static_cast<const CameraModeStringParams*>(params);
@@ -82,7 +82,7 @@ int32_t cameraModeString_Slot5(PlayerCamera*, Object* object, const CameraObjPar
 int32_t cameraModeString_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<CameraModeString*>(object);
-    cameraModeString_Slot5(self->camera, self, static_cast<const CameraObjParams*>(params));
+    cameraModeString_ApplyParams(self->camera, self, static_cast<const CameraObjParams*>(params));
     self->stickTilt = 0.0f;
     self->lookHeightShare = self->distances[0].lookHeightShare;
     if (!self->unkA4)
@@ -91,7 +91,7 @@ int32_t cameraModeString_Init(Object* object, const ObjCreateParams* params)
 }
 
 // 0x822CBC28. How far to turn: by the right stick, or without it behind a target moving faster than 2.4.
-float cameraModeString_Slot6_helper_822CBC28(const PlayerCamera* camera, WorldPad* pad, const Entity* entity,
+float cameraModeString_GetYawTurn(const PlayerCamera* camera, WorldPad* pad, const Entity* entity,
                                              float amount)
 {
     const float stick = pad ? Pad_GetCameraStickX(pad) : 0.0f;
@@ -129,14 +129,14 @@ float StickDown(WorldPad* pad)
 }
 
 // 0x822CBD98. The Xbox ends with a call through dword_82E0B5BC, which nothing sets.
-void cameraModeString_Slot6_helper(CameraModeString* self, PlayerCamera* camera, WorldPad* pad, float dt,
+void cameraModeString_PlaceCamera(CameraModeString* self, PlayerCamera* camera, WorldPad* pad, float dt,
                                    const Vec4* previous, Vec4* position, Vec4* look, const Entity* entity,
                                    float* distance, float* yaw)
 {
     float oldYaw = 0.0f;
     cameraModeSpecialised_GetYawPitchFromQuat(&camera->appliedView, &oldYaw, nullptr);
     *yaw = oldYaw;
-    int32_t index = Common_util_82273EC0(camera, 1);
+    int32_t index = PlayerCamera_GetDistanceIndex(camera, 1);
     if (index > 2)
         index = 2;
     const CameraModeStringSettings& settings = self->distances[index];
@@ -167,11 +167,11 @@ void cameraModeString_Slot6_helper(CameraModeString* self, PlayerCamera* camera,
     }
     if (camera->previousDistance == kNearDistance && camera->distanceChanged)
         *yaw = oldYaw;
-    const float turned = cameraModeString_Slot6_helper_822CBC28(camera, pad, entity, self->movingTurnShare) + *yaw;
+    const float turned = cameraModeString_GetYawTurn(camera, pad, entity, self->movingTurnShare) + *yaw;
     *yaw = turned;
     if (self->isTurning)
     {
-        self->turnedYaw = Common_util_823665E0(turned, self->turnTargetYaw, self->turnSpeed * kDegreesToRadians, dt);
+        self->turnedYaw = Angle_StepToward(turned, self->turnTargetYaw, self->turnSpeed * kDegreesToRadians, dt);
         bool done = std::fabs(WrapPi(self->turnTargetYaw - turned)) < kCloseEnough;
         if (!done && self->turnTimeLeft != 0.0f)
         {
@@ -197,20 +197,20 @@ void cameraModeString_Slot6_helper(CameraModeString* self, PlayerCamera* camera,
     }
     self->stickTilt = WrapTwoPi(WrapPi(tilt - self->stickTilt) * 0.2f + self->stickTilt);
     pitch = Angle_ClampBetween(WrapPi(pitch + self->stickTilt), -kHighestPitch, kHighestPitch);
-    *position = cameraModeGame_util_8221EEB8(*look, pitch, *yaw, *distance);
+    *position = Vector3_MoveAlongAngles(*look, pitch, *yaw, *distance);
     const float top = look->y + height;
     if (length < 0.1f && position->y - top < 0.5f)
         position->y = top + 0.5f;
 }
 
 // 0x822CBA28
-void cameraModeString_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, float dt,
+void cameraModeString_Step(Object* object, PlayerCamera* camera, WorldPad* pad, float dt,
                             GameWorld* world, Entity* target)
 {
     auto* const self = static_cast<CameraModeString*>(object);
     PlayerCameraView& view = camera->modeView;
-    Common_util_82273838(camera, &kStickDistanceControls, pad);
-    Common_util_82237268(target, &camera->targetShape);
+    PlayerCamera_StepDistance(camera, &kStickDistanceControls, pad);
+    Entity_GetBoundingCylinder(target, &camera->targetShape);
     if (pad && Pad_GetCameraStickX(pad) != 0.0f && self->isTurning)
     {
         self->isTurning = 0;
@@ -218,24 +218,24 @@ void cameraModeString_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad,
     }
     float distance = 0.0f;
     float yaw = 0.0f;
-    cameraModeString_Slot6_helper(self, camera, pad, dt, &camera->appliedView.position, &view.position, &view.lookAt, target,
+    cameraModeString_PlaceCamera(self, camera, pad, dt, &camera->appliedView.position, &view.position, &view.lookAt, target,
                                   &distance, &yaw);
     if (camera->viewJumped || (HoldsView(camera) && camera->distanceChanged))
     {
         view.velocity = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
         view.lookAtVelocity = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
-        cameraModeString_util(&view.position, &view.lookAt, &view.rotation);
+        PlayerCamera_GetLookRotation(&view.position, &view.lookAt, &view.rotation);
     }
     else
     {
         Vec4 offset{0.0f, 0.0f, 0.0f, 0.0f};
-        cameraModeString_Slot6_helper_822CEAB8(&camera->appliedView, &view, &offset, world, target, dt, 0, 1);
+        PlayerCameraView_Follow(&camera->appliedView, &view, &offset, world, target, dt, 0, 1);
     }
     if (HoldsView(camera) && camera->hasHeldView && !(camera->frameFlags & kFlagKeepNear))
     {
         const int32_t ease = static_cast<int32_t>(camera->frameFlags & kFlagEaseView);
         view.position = camera->heldPosition;
-        Common_util_822BE2D0(camera, &view.extraAngles[1], &view.extraAngles[0], ease, pad, dt, ease ? 75.0f : 0.0f, 60.0f,
+        PlayerCamera_TurnHeldView(camera, &view.extraAngles[1], &view.extraAngles[0], ease, pad, dt, ease ? 75.0f : 0.0f, 60.0f,
                              160.0f);
         view.rotation = camera->heldRotation;
     }
@@ -247,8 +247,8 @@ const ObjectClass* CameraModeString_GetClass()
 {
     static const CameraObjClass objectClass = {
         {cameraModeString_GetSize, cameraModeString_Init, ObjectClass_DoNothing, ObjectClass_DoNothing, nullptr},
-        cameraModeString_Slot5,
-        cameraModeString_Slot6,
+        cameraModeString_ApplyParams,
+        cameraModeString_Step,
         ObjectClass_DoNothing};
     return &objectClass;
 }

@@ -145,14 +145,14 @@ SystemClock* SystemClock_GetInstance()
 }
 
 // 0x823D5520
-PausableTimer* Common_util_823D5520()
+PausableTimer* Multiplayer_GetPlayTimer()
 {
     static PausableTimer s_instance; // 0x82E2B680
     return &s_instance;
 }
 
 // 0x823D5610. The running time less the time spent held, or while held up to when it was held.
-uint64_t WorldHook4_util_823D5610(const PausableTimer* timer)
+uint64_t PausableTimer_GetElapsed(const PausableTimer* timer)
 {
     const uint64_t now = SystemClock_GetInstance()->GetMilliseconds();
     const uint64_t end = timer->state == 1 ? now : timer->holdTime;
@@ -160,7 +160,7 @@ uint64_t WorldHook4_util_823D5610(const PausableTimer* timer)
 }
 
 // 0x823D5590. State 0 starts the count, state 2 carries on from where it was held.
-void Common_util_823D5590(PausableTimer* timer)
+void PausableTimer_Run(PausableTimer* timer)
 {
     const uint64_t now = SystemClock_GetInstance()->GetMilliseconds();
     if (timer->state == 0)

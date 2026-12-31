@@ -24,7 +24,7 @@ static_assert(sizeof(EntityAvatarContactDetectorParams) == 0x220);
 const ObjectClass* EntityAvatarContactDetector_GetClass();                               // 0x823FF668
 void EntityAvatarContactDetector_GetSize(ObjectSizes* sizes);                            // 0x823FF650
 int32_t EntityAvatarContactDetector_Init(Object* object, const ObjCreateParams* params); // 0x823FF708
-void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world);                // 0x823FF7B0
-void EntityAvatarContactDetector_Slot6(Entity* entity, GameWorld* world);                // 0x823FFB08
+void EntityAvatarContactDetector_Step(Entity* entity, GameWorld* world);                // 0x823FF7B0
+void EntityAvatarContactDetector_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FFB08
 void EntityAvatarContactDetector_HandleMessage(Object* object, void* message);           // 0x823FFB58
 int32_t EntityAvatarContactDetector_CheckContacts(Entity* entity); // 0x823FFC90, whether one of its contacts counts

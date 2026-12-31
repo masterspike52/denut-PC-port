@@ -56,7 +56,7 @@ struct FrictionDescription
 };
 static_assert(sizeof(FrictionDescription) == sizeof(HavokVehicleData::frictionDescription));
 
-// The solver's input: VehicleInstance82115AAC from its axles on, member for member.
+// The solver's input: VehicleInstance from its axles on, member for member.
 struct FrictionInput
 {
     VehicleAxleFriction axles[2]; // 0x00
@@ -193,7 +193,7 @@ float SlipScale(float slip, float most)
 
 // 0x8295B458. Brings an axle's impulses back onto its friction curve when they're past it, blending between the two
 // points of the curve the limit falls between.
-void Class82115AAC_util_helper(AxleSolver& axle, const AxleDescription& description, AxleStatus& status)
+void LimitToFrictionCurve(AxleSolver& axle, const AxleDescription& description, AxleStatus& status)
 {
     const float side = axle.inverseMaxSideImpulse * axle.sideImpulse;
     const float forward = axle.inverseMaxForwardImpulse * axle.forwardImpulse;
@@ -247,7 +247,7 @@ void Class82115AAC_util_helper(AxleSolver& axle, const AxleDescription& descript
 } // namespace
 
 // 0x8295B1D0
-void hkpVehicleData_util_8295B1D0(const void* cinfo, void* description)
+void hkpVehicleFriction_InitDescription(const void* cinfo, void* description)
 {
     const FrictionCinfo& in = *static_cast<const FrictionCinfo*>(cinfo);
     FrictionDescription& out = *static_cast<FrictionDescription*>(description);
@@ -293,7 +293,7 @@ void hkpVehicleData_util_8295B1D0(const void* cinfo, void* description)
 }
 
 // 0x8295B630. The forward impulses it finds are applied by the next step, the sideways ones at once.
-void Class82115AAC_util(const float* step, const void* description, void* axles, void* status)
+void hkpVehicleFriction_Solve(const float* step, const void* description, void* axles, void* status)
 {
     const float deltaTime = step[0];
     const FrictionDescription& data = *static_cast<const FrictionDescription*>(description);
@@ -457,7 +457,7 @@ void Class82115AAC_util(const float* step, const void* description, void* axles,
         {
             AxleSolver& axle = solver[i];
             axle.sideImpulse = -(axle.sideMass * axle.sideVelocity);
-            Class82115AAC_util_helper(axle, data.axles[i], kept[i]);
+            LimitToFrictionCurve(axle, data.axles[i], kept[i]);
             solver[second].sideVelocity += axle.sideImpulse * coupling01;
         }
         for (int32_t i = 0; i < 2; ++i)

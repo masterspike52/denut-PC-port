@@ -16,7 +16,7 @@ constexpr int32_t kCoopResultsScene = 88;
 constexpr uint8_t kSharedSlot = 255;
 constexpr int32_t kRows = 2;
 constexpr int32_t kTextSize = 256;
-constexpr int32_t kBarA = 2; // the bar Common_util_825553C8 opens with only A
+constexpr int32_t kBarA = 2; // the bar ButtonBar_Open opens with only A
 
 // The frontend or active world's level script, else the current one.
 const LevelScript* Script()
@@ -72,7 +72,7 @@ int32_t MultiPlayerCoopResults_List_CreateInstance(void* object, void** instance
 MultiPlayerCoopResults::~MultiPlayerCoopResults() = default;
 
 // 0x82567120
-void MultiPlayerCoopResults::vf5()
+void MultiPlayerCoopResults::OnDestroy()
 {
     if (g_coopResultsButtonBar != kNoScene)
     {
@@ -102,24 +102,24 @@ int32_t MultiPlayerCoopResults::OnInit(const void*)
     XuiCpp_InstanceFromHandle(resultsListElement, &instance);
     resultsList = static_cast<MultiPlayerCoopResults_List*>(instance);
     resultsList->itemCount = kRows;
-    Common_util_823B2130(resultsList, kRows);
+    XuiClassList_InsertItemsAtTop(resultsList, kRows);
 
     char16_t text[kTextSize];
     LocTextReader_Get(&g_multiplayerText, "coopresults_tablecaption", text, kTextSize, 1);
-    Common_util_82A25780(titleText, text);
+    XuiTextElement_SetText(titleText, text);
     XuiElementSetShow(trophyTeam1, 1);
 
     if (g_coopResultsButtonBar == kNoScene && !ScriptPaused())
     {
-        g_coopResultsButtonBar = Common_util_825553C8(owner, kBarA, 1);
-        Common_util_82555650(g_coopResultsButtonBar, "", "", "", "", "", "", "");
+        g_coopResultsButtonBar = ButtonBar_Open(owner, kBarA, 1);
+        ButtonBar_SetAllLabels(g_coopResultsButtonBar, "", "", "", "", "", "", "");
     }
-    Common_util_82555650(g_coopResultsButtonBar, "continue", "", "", "", "", "", "");
+    ButtonBar_SetAllLabels(g_coopResultsButtonBar, "continue", "", "", "", "", "", "");
     return 1;
 }
 
 // 0x825673A0. A closes it and its child while the script isn't paused.
-int32_t MultiPlayerCoopResults::vf13(void* source, int32_t, uint8_t)
+int32_t MultiPlayerCoopResults::OnPressing(void* source, int32_t, uint8_t)
 {
     if (!ScriptPaused() && source == aButton)
     {
@@ -132,14 +132,14 @@ int32_t MultiPlayerCoopResults::vf13(void* source, int32_t, uint8_t)
 // 0x82567458 is the deleting form: the base's destructor and Mem_Free.
 MultiPlayerCoopResults_List::~MultiPlayerCoopResults_List() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t MultiPlayerCoopResults_List::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825674B0. Placeholder rows: "1", "Team 1", "100" and "2", "Team 2", "50".
-int32_t MultiPlayerCoopResults_List::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerCoopResults_List::FillItem(int32_t index, GameListItem* item)
 {
     const int32_t team = index ? 1 : 0;
     const int32_t score = index ? 50 : 100;
@@ -152,8 +152,8 @@ int32_t MultiPlayerCoopResults_List::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t MultiPlayerCoopResults_List::vf12()
+// 0x82CC58A8, shared
+int32_t MultiPlayerCoopResults_List::GetItemCount()
 {
     return itemCount;
 }

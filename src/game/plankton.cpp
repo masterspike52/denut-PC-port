@@ -38,12 +38,12 @@ Plankton::~Plankton()
     {
         if (firstEffects[viewport])
         {
-            Common_util_821ED860(manager, firstEffects[viewport]);
+            EffectManager_RemoveEffect(manager, firstEffects[viewport]);
             firstEffects[viewport] = nullptr;
         }
         if (secondEffects[viewport])
         {
-            Common_util_821ED860(manager, secondEffects[viewport]);
+            EffectManager_RemoveEffect(manager, secondEffects[viewport]);
             secondEffects[viewport] = nullptr;
         }
     }
@@ -51,7 +51,7 @@ Plankton::~Plankton()
 
 // 0x821CA2F0. Each shown viewport's pair goes to its camera's eye, no higher than 15 under the water there; with no
 // water below, or past the shown viewports, they're turned off.
-void Plankton::vf3(GameWorld* world, float)
+void Plankton::Update(GameWorld* world, float)
 {
     constexpr float kDepth = 15.0f;
     uint32_t shown = 0;
@@ -82,7 +82,7 @@ void Plankton::vf3(GameWorld* world, float)
                             -(r[1].x * r[3].x + r[1].y * r[3].y + r[1].z * r[3].z),
                             -(r[2].x * r[3].x + r[2].y * r[3].y + r[2].z * r[3].z), 0.0f};
         float height = 0.0f;
-        if (!world->water || !Common_util_8221D328(world->water, &first->placedPosition.x, &height, nullptr, 0))
+        if (!world->water || !LevelWater_GetHeight(world->water, &first->placedPosition.x, &height, nullptr, 0))
         {
             first->isActive = 0;
             second->isActive = 0;

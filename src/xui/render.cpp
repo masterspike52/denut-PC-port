@@ -109,9 +109,9 @@ void UpdateBlend(DeviceContext& dc)
     if (dc.blendMode < 1 || dc.blendMode > static_cast<int32_t>(std::size(kBlends)))
         return;
     const Blend& blend = kBlends[dc.blendMode - 1];
-    D3DDevice_SetStateBits5(dc.device, blend.operation);
-    D3DDevice_SetStateBits0(dc.device, blend.source);
-    D3DDevice_SetStateBits8(dc.device, blend.destination);
+    D3DDevice_SetBlendOp(dc.device, blend.operation);
+    D3DDevice_SetSrcBlend(dc.device, blend.source);
+    D3DDevice_SetDestBlend(dc.device, blend.destination);
 }
 
 // vf42
@@ -127,9 +127,9 @@ void UpdateWriteFlags(DeviceContext& dc)
 void SetRenderStates(D3DDevice* device)
 {
     device->rasterMode &= 0xFFFFF800u; // filled, and both sides
-    D3DDevice_SetStateBit31(device, 1);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
     device->depthStencil = (device->depthStencil & 0xFFFFFF8Fu) | 0x30u;
-    Game_util_821D53E8(device, 1);
+    D3DDevice_SetViewportEnabled(device, 1);
 }
 
 // vf38, once other drawing may have changed the device's states
@@ -207,7 +207,7 @@ void BeginWide(DeviceContext& dc)
         const bool isSide = std::fabs(planes[i][0]) > std::fabs(planes[i][1]) * 1000.0f;
         if (isSide && std::fabs(planes[i][3]) * stretch >= std::fabs(planes[i][0]) * (1.0f - kSlack))
             planes[i][0] /= stretch;
-        XuiDevice_util_826370E8(dc.device, i, planes[i]);
+        D3DDevice_SetClipPlane(dc.device, i, planes[i]);
     }
     SetClipConstants(dc.device);
 }
@@ -215,7 +215,7 @@ void BeginWide(DeviceContext& dc)
 void EndWide(DeviceContext& dc)
 {
     for (uint32_t i = 0; dc.clipMask && i < 4; ++i)
-        XuiDevice_util_826370E8(dc.device, i, dc.clipPlanes[i]);
+        D3DDevice_SetClipPlane(dc.device, i, dc.clipPlanes[i]);
     UpdateTransform(dc);
 }
 } // namespace
@@ -448,19 +448,19 @@ int32_t XuiRenderGetBackBufferSize(void* dc, uint32_t* width, uint32_t* height)
 }
 
 // 0x821CB380
-int32_t Game_util_821CB380(void* object, uint32_t)
+int32_t XuiRender_Begin(void* object, uint32_t)
 {
     return object ? Begin(*ContextOf(object), 0) : kXuiErrorArgument;
 }
 
 // 0x82A52DA8
-int32_t CXuiModule_RenderWithoutPresent_helper_82A52DA8(void* dc, uint32_t)
+int32_t XuiRender_BeginWithoutPresent(void* dc, uint32_t)
 {
     return dc ? Begin(*ContextOf(dc), 1) : kXuiErrorArgument;
 }
 
 // 0x82A52DD0
-int32_t CXuiModule_util(void* object)
+int32_t XuiRender_End(void* object)
 {
     if (!object)
         return kXuiErrorArgument;
@@ -483,13 +483,13 @@ int32_t CXuiModule_util(void* object)
 }
 
 // 0x82A52E38
-int32_t CXuiModule_Render_helper_82A52E38(void* dc)
+int32_t XuiRender_Present(void* dc)
 {
     return dc ? 0 : kXuiErrorArgument;
 }
 
 // 0x82A52FA0
-int32_t XuiElement_util_82A52FA0(void* dc)
+int32_t XuiRender_RestoreStates(void* dc)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -498,7 +498,7 @@ int32_t XuiElement_util_82A52FA0(void* dc)
 }
 
 // 0x82A53540
-int32_t XuiElement_util_helper_82A53540(void* dc, D3DViewport* viewport)
+int32_t XuiRender_GetViewport(void* dc, D3DViewport* viewport)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -518,7 +518,7 @@ int32_t ComObject_CallVf21(void* dc, const Matrix44* matrix)
 }
 
 // 0x82A52CC0
-int32_t XuiElement_util_82A52CC0(void* dc, Matrix44* matrix)
+int32_t XuiRender_GetWorldTransform(void* dc, Matrix44* matrix)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -578,7 +578,7 @@ int32_t ComObject_CallVf33(void* dc, uint32_t writeFlags)
 }
 
 // 0x82A53550
-void XuiElement_util_82A53550(void* dc, int32_t* blendMode, uint32_t* colour, uint32_t* writeFlags)
+void XuiRender_GetBlendAndColour(void* dc, int32_t* blendMode, uint32_t* colour, uint32_t* writeFlags)
 {
     if (!dc)
         return;
@@ -589,7 +589,7 @@ void XuiElement_util_82A53550(void* dc, int32_t* blendMode, uint32_t* colour, ui
 }
 
 // 0x82A535E8
-int32_t XuiElement_shared_82A535E8(void* dc, const float* planes)
+int32_t XuiRender_SetClipPlanes(void* dc, const float* planes)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -599,15 +599,15 @@ int32_t XuiElement_shared_82A535E8(void* dc, const float* planes)
     {
         std::copy_n(planes, 4 * kClipPlanes, context.clipPlanes[0]);
         for (uint32_t i = 0; i < kClipPlanes; ++i)
-            XuiDevice_util_826370E8(context.device, i, context.clipPlanes[i]);
+            D3DDevice_SetClipPlane(context.device, i, context.clipPlanes[i]);
     }
-    Common_util_8225D188(context.device, context.clipMask);
+    D3DDevice_SetClipPlaneEnable(context.device, context.clipMask);
     SetClipConstants(context.device);
     return 0;
 }
 
 // 0x82A53610
-int32_t XuiElement_util_helper_82A53610(void* dc, float* planes, uint32_t* mask)
+int32_t XuiRender_GetClipPlanes(void* dc, float* planes, uint32_t* mask)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -618,7 +618,7 @@ int32_t XuiElement_util_helper_82A53610(void* dc, float* planes, uint32_t* mask)
 }
 
 // 0x82A53168
-int32_t XuiHtmlElement_util_82A53168(void* dc, uint32_t colour)
+int32_t XuiRender_SetShadowColour(void* dc, uint32_t colour)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -627,7 +627,7 @@ int32_t XuiHtmlElement_util_82A53168(void* dc, uint32_t colour)
 }
 
 // 0x82A530F8
-int32_t XuiHtmlElement_util_82A530F8(void* dc, void* font)
+int32_t XuiRender_SetFont(void* dc, void* font)
 {
     if (!dc || !font)
         return kXuiErrorArgument;
@@ -637,7 +637,7 @@ int32_t XuiHtmlElement_util_82A530F8(void* dc, void* font)
 }
 
 // 0x82A53530
-float Common_util_82A53530(void*)
+float XuiRender_GetPixelCentre(void*)
 {
     return 0.5f;
 }
@@ -655,7 +655,7 @@ int32_t ComObject_CallVf10(void* dc, const float* rect)
 }
 
 // 0x82A534C8
-int32_t Common_util_82A534C8(void* dc, uint32_t type, uint32_t primitives, const XuiTexturedVertex* vertices, uint32_t)
+int32_t XuiRender_DrawTexturedVertices(void* dc, uint32_t type, uint32_t primitives, const XuiTexturedVertex* vertices, uint32_t)
 {
     if (!dc || !vertices)
         return kXuiErrorArgument;

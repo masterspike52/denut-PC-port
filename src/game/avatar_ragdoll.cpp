@@ -53,7 +53,7 @@ Matrix44 BoneMatrix(const SkeletonBone& bone)
 Matrix44 BoneFrame(Entity* entity, uint32_t bone)
 {
     Matrix44 m;
-    PhysicsPoseNode_util(&m, entity, static_cast<uint16_t>(bone));
+    Entity_GetBoneFrame(&m, entity, static_cast<uint16_t>(bone));
     return m;
 }
 
@@ -66,15 +66,15 @@ Matrix44 BodyMatrix(const void* body)
 }
 
 // The bone the body is named after, past the name's first eight letters.
-uint32_t BodyBone(const ModelAsset_10_54* graph, const SkeletonBone* bones, const void* body)
+uint32_t BodyBone(const RenderGraph* graph, const SkeletonBone* bones, const void* body)
 {
     constexpr int kPrefixLength = 8;
     const auto* const skeleton = CaffAt<const Skeleton>(graph->skeleton);
     uint32_t bone = 0xFFFFFFFF;
     const RenderGraphProperty* property;
-    if (RenderGraphProperties_Find_thunk(CaffAt<const RenderGraphProperties>(skeleton->boneProperties),
+    if (RenderGraphProperties_FindByName(CaffAt<const RenderGraphProperties>(skeleton->boneProperties),
                                          HavokEntity_Name(body) + kPrefixLength, 0, &property))
-        AnimPlayer_util_82A03910(property, &bone);
+        RenderGraphProperty_GetValue(property, &bone);
     return bones && bone == kNoBone ? 0 : bone;
 }
 
@@ -93,7 +93,7 @@ uint32_t BodyConstraint(HavokReferencedObject* system, const void* body)
 }
 
 // Lists each bone once that is between one without children and the bone its entry goes with.
-void ListFadedBones(Entity_7B4* holder, const SkeletonBone* bones, uint32_t boneCount)
+void ListFadedBones(RagdollDefinition* holder, const SkeletonBone* bones, uint32_t boneCount)
 {
     uint32_t listed = 0;
     for (uint32_t i = 0; i < boneCount; ++i)
@@ -120,10 +120,10 @@ void ListFadedBones(Entity_7B4* holder, const SkeletonBone* bones, uint32_t bone
 } // namespace
 
 // 0x823715E0
-Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
+RagdollDefinition* Ragdoll_LoadFromAsset(const ModelInstance* model, const AssetId* asset)
 {
-    constexpr uint32_t kChunk5 = 5;
-    auto* const holder = static_cast<Entity_7B4*>(Mem_AllocZeroed(sizeof(Entity_7B4)));
+    constexpr uint32_t kChunkRagdoll = 5;
+    auto* const holder = static_cast<RagdollDefinition*>(Mem_AllocZeroed(sizeof(RagdollDefinition)));
     std::memset(holder->entryOfBone, kNoEntry, sizeof(holder->entryOfBone));
     holder->unk34C = holder;
     auto* const havok = static_cast<HavokAsset*>(Asset_Get(asset, 0));
@@ -133,7 +133,7 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
     const auto* const chunks = CaffAt<const HavokAssetChunk>(havok->chunkTable);
     for (uint32_t i = 0; i < havok->chunkCount; ++i)
     {
-        if (chunks[i].type == kChunk5)
+        if (chunks[i].type == kChunkRagdoll)
         {
             holder->ragdollChunk = Caff_Pointer(chunks[i].data);
             break;
@@ -145,14 +145,14 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
     void* const container = HavokAsset_LoadChunk5Packfile(havok);
     int32_t systemCount = 0;
     holder->physicsSystem = HavokPhysicsData_Systems(
-        UsesStr_PART_s_helper_829F5020(container, Get32_0(&g_physicsDataClass), nullptr), &systemCount)[0];
-    holder->chainMapper = UsesStr_PART_s_helper_829F5020(container, Get32_0(&g_poweredChainMapperClass), nullptr);
+        hkRootLevelContainer_FindObjectByType(container, hkClass_getName(&g_physicsDataClass), nullptr), &systemCount)[0];
+    holder->chainMapper = hkRootLevelContainer_FindObjectByType(container, hkClass_getName(&g_poweredChainMapperClass), nullptr);
 
-    const ModelAsset_10_54* const graph = model->renderGraph->graph;
+    const RenderGraph* const graph = model->renderGraph->graph;
     SkeletonBone* bones = nullptr;
     const RenderGraphObjects* objects = nullptr;
     ModelInstance_GetBoneArray(graph, &bones);
-    World_util_82BC3660(graph, &objects);
+    RenderGraph_GetObjects(graph, &objects);
 
     int32_t bodyCount = 0;
     void** const bodies = HavokPhysicsSystem_Bodies(holder->physicsSystem, &bodyCount);
@@ -170,7 +170,7 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
     }
 
     // Each bone goes with its nearest ancestor's entry, or its own.
-    const auto boneCount = static_cast<uint32_t>(ModelInstance_SkeletonBoneCount_8222B7B8(graph));
+    const auto boneCount = static_cast<uint32_t>(RenderGraph_GetBoneCount(graph));
     for (uint32_t i = boneCount; i-- > 0;)
     {
         if (bones[i].parent != kNoBone)
@@ -190,12 +190,12 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
         }
     }
 
-    const auto entriesSize = static_cast<uint32_t>(holder->entryCount * sizeof(Entity_7B0_00_Entry));
-    holder->entries = static_cast<Entity_7B0_00_Entry*>(Mem_AllocAligned(entriesSize, 16));
+    const auto entriesSize = static_cast<uint32_t>(holder->entryCount * sizeof(RagdollBone));
+    holder->entries = static_cast<RagdollBone*>(Mem_AllocAligned(entriesSize, 16));
     std::memset(static_cast<void*>(holder->entries), 0, entriesSize);
     for (uint32_t i = holder->entryCount; i-- > 0;)
     {
-        Entity_7B0_00_Entry* const entry = &holder->entries[i];
+        RagdollBone* const entry = &holder->entries[i];
         const uint32_t bone = boneOf[i];
         entry->bone = bone;
         entry->parentBone = kNoBone;
@@ -212,11 +212,11 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
             {
                 const RenderGraphProperty* property = nullptr;
                 uint32_t name = 0;
-                UsesStr_PART_s_helper_82BC33F8(graph, static_cast<int32_t>(bone), &property);
-                Ptr_Copy_wrapper(property, &name);
+                RenderGraph_GetProperty(graph, static_cast<int32_t>(bone), &property);
+                RenderGraphProperty_GetName(property, &name);
                 char part[0x200];
                 std::snprintf(part, sizeof(part), "_PART_%s", name ? CaffAt<const char>(name) : "(null)");
-                UsesStr_PART_s_helper_82BC3B78(objects, part, &entry->partObject);
+                RenderGraphObjects_FindIndex(objects, part, &entry->partObject);
                 holder->hasPartObjects |= entry->partObject != 0xFFFFFFFF;
             }
         }
@@ -230,7 +230,7 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
 
     for (uint32_t i = holder->entryCount; i-- > 0;)
     {
-        Entity_7B0_00_Entry* const entry = &holder->entries[i];
+        RagdollBone* const entry = &holder->entries[i];
         const Matrix44 bone =
             bones && entry->bone < boneCount ? BoneMatrix(bones[entry->bone]) : *Matrix4_GetIdentity();
         entry->bodyInBone = Matrix44_Multiply(BodyMatrix(entry->assetBody), Matrix_Inverse(bone));
@@ -238,7 +238,7 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
     }
     for (uint32_t i = holder->entryCount; i-- > 0;)
     {
-        Entity_7B0_00_Entry* const entry = &holder->entries[i];
+        RagdollBone* const entry = &holder->entries[i];
         if (entry->parentEntry)
             entry->boneToJointTarget =
                 Matrix44_Multiply(BodyMatrix(entry->assetBody), Matrix_Inverse(BodyMatrix(entry->parentEntry->assetBody)));
@@ -248,13 +248,13 @@ Entity_7B4* UsesStr_PART_s(const ModelInstance* model, const AssetId* asset)
 }
 
 // 0x82370620
-Entity_7B0* avatar_HandleMessage_helper_82370620(Entity* entity, Entity_7B4* holder, const uint8_t* flags)
+EntityRagdoll* Ragdoll_CreateBodies(Entity* entity, RagdollDefinition* holder, const uint8_t* flags)
 {
     constexpr uint32_t kPropertyRagdollEntry = 0x200F; // of a body: its entry's entryNumber
     constexpr uint32_t kFilterLayer = 15;
     constexpr int32_t kMotionKeyframed = 6;
-    auto* const ragdoll = static_cast<Entity_7B0*>(Mem_AllocAligned(sizeof(Entity_7B0), 16));
-    std::memset(static_cast<void*>(ragdoll), 0, sizeof(Entity_7B0));
+    auto* const ragdoll = static_cast<EntityRagdoll*>(Mem_AllocAligned(sizeof(EntityRagdoll), 16));
+    std::memset(static_cast<void*>(ragdoll), 0, sizeof(EntityRagdoll));
     ragdoll->ragdoll = holder;
     ragdoll->innerChains.capacityAndFlags = kHavokArrayDontDeallocate;
     ragdoll->parentInRootBone = *Matrix4_GetIdentity();
@@ -262,28 +262,28 @@ Entity_7B0* avatar_HandleMessage_helper_82370620(Entity* entity, Entity_7B4* hol
     ragdoll->keyframesRoot[0] = flags[0];
     ragdoll->keyframesRoot[1] = flags[1];
 
-    const ModelAsset_10_54* const graph = reinterpret_cast<const ModelInstance*>(entity->model)->renderGraph->graph;
+    const RenderGraph* const graph = reinterpret_cast<const ModelInstance*>(entity->model)->renderGraph->graph;
     SkeletonBone* bones = nullptr;
     ModelInstance_GetBoneArray(graph, &bones);
-    const int32_t boneCount = ModelInstance_SkeletonBoneCount_8222B7B8(graph);
+    const int32_t boneCount = RenderGraph_GetBoneCount(graph);
     const uint32_t keptCount = boneCount ? static_cast<uint32_t>(boneCount) - holder->entryCount : 0;
     if (!(holder->entryCount + keptCount))
         return ragdoll;
     ragdoll->filterNumber = s_nextRagdollNumber++;
 
-    const size_t bodiesSize = holder->entryCount * sizeof(Entity_7B0_04_Entry);
-    const size_t blockSize = bodiesSize + keptCount * sizeof(Entity_7B0_08_Entry);
+    const size_t bodiesSize = holder->entryCount * sizeof(RagdollBody);
+    const size_t blockSize = bodiesSize + keptCount * sizeof(RagdollKeptBone);
     auto* const block = static_cast<uint8_t*>(Mem_AllocAligned(static_cast<uint32_t>(blockSize), 16));
     std::memset(block, 0, blockSize);
-    ragdoll->bodies = reinterpret_cast<Entity_7B0_04_Entry*>(block);
-    auto* const kept = reinterpret_cast<Entity_7B0_08_Entry*>(block + bodiesSize);
+    ragdoll->bodies = reinterpret_cast<RagdollBody*>(block);
+    auto* const kept = reinterpret_cast<RagdollKeptBone*>(block + bodiesSize);
     ragdoll->keptBones = kept;
 
     for (uint32_t i = holder->entryCount; i-- > 0;)
     {
-        Entity_7B0_04_Entry* const body = &ragdoll->bodies[i];
-        const Entity_7B0_00_Entry* const entry = &holder->entries[i];
-        const Entity_7B0_00_Entry* const parent = entry->parentEntry;
+        RagdollBody* const body = &ragdoll->bodies[i];
+        const RagdollBone* const entry = &holder->entries[i];
+        const RagdollBone* const parent = entry->parentEntry;
         body->source = entry;
         body->parent = parent ? &ragdoll->bodies[parent->bodyIndex] : nullptr;
         if (!parent)
@@ -301,21 +301,21 @@ Entity_7B0* avatar_HandleMessage_helper_82370620(Entity* entity, Entity_7B4* hol
         const uint32_t filterInfo =
             (((ragdoll->filterNumber << 6 | parentNumber) << 6 | entry->entryNumber) << 6) | kFilterLayer;
         body->pose = entry->bone == kNoBone ? entity->transform : BoneFrame(entity, entry->bone);
-        body->rigidBody = avatar_HandleMessage_helper_82373438(entry, body->pose, filterInfo);
+        body->rigidBody = Ragdoll_PlaceAssetBody(entry, body->pose, filterInfo);
         HavokWorldObject_SetUserData(body->rigidBody, entity);
         hkpWorldObject_AddProperty(body->rigidBody, kPropertyRagdollEntry, entry->entryNumber);
     }
-    avatar_HandleMessage_helper_82372370(holder, &ragdoll->poweredChain, &ragdoll->innerChains);
+    Ragdoll_CopyPoweredChain(holder, &ragdoll->poweredChain, &ragdoll->innerChains);
 
     for (int32_t i = boneCount - 1; i >= 0; --i)
     {
         const auto bone = static_cast<uint32_t>(i);
         if (TestBone(holder->bonesWithBody, bone))
             continue;
-        Entity_7B0_08_Entry* const out = &kept[ragdoll->keptBoneCount++];
+        RagdollKeptBone* const out = &kept[ragdoll->keptBoneCount++];
         const uint32_t parent = bones[bone].parent;
         out->bone = bone;
-        avatar_util_82370F68(bones, bone, BoneFrame(entity, bone),
+        SkeletonBone_GetLocalPose(bones, bone, BoneFrame(entity, bone),
                              parent == kNoBone ? entity->transform : BoneFrame(entity, parent), &out->pose);
     }
 
@@ -330,13 +330,13 @@ Entity_7B0* avatar_HandleMessage_helper_82370620(Entity* entity, Entity_7B4* hol
         }
     }
     if (flags[0])
-        hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(ragdoll->bodies[holder->rootEntry->bodyIndex].rigidBody),
+        hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(ragdoll->bodies[holder->rootEntry->bodyIndex].rigidBody),
                                    kMotionKeyframed, 1, 0);
     return ragdoll;
 }
 
 // 0x82372370
-void avatar_HandleMessage_helper_82372370(const Entity_7B4* holder, void** chain, HavokArray* chains)
+void Ragdoll_CopyPoweredChain(const RagdollDefinition* holder, void** chain, HavokArray* chains)
 {
     constexpr int32_t kElementSize = sizeof(void*); // 4 on the Xbox
     constexpr int32_t kArrayMemoryClass = 23;
@@ -358,7 +358,7 @@ void avatar_HandleMessage_helper_82372370(const Entity_7B4* holder, void** chain
 }
 
 // 0x82373438
-void* avatar_HandleMessage_helper_82373438(const Entity_7B0_00_Entry* entry, const Matrix44& world,
+void* Ragdoll_PlaceAssetBody(const RagdollBone* entry, const Matrix44& world,
                                            uint32_t filterInfo)
 {
     void* const body = entry->assetBody;
@@ -368,8 +368,8 @@ void* avatar_HandleMessage_helper_82373438(const Entity_7B0_00_Entry* entry, con
     const Vec4 offset = Quat_Rotate(worldRotation, own.r[3]);
     Matrix44 placed = Matrix44_RotationQuaternion(Quat_Multiply(worldRotation, ownRotation));
     placed.r[3] = Vec4{world.r[3].x + offset.x, world.r[3].y + offset.y, world.r[3].z + offset.z, 1.0f};
-    Class82115548_util(body, &placed);
+    hkpRigidBody_setTransform(body, &placed);
     HavokEntity_SetFilterInfo(body, filterInfo);
-    hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(body), 1, 1, 0);
+    hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(body), 1, 1, 0);
     return body;
 }

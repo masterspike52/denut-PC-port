@@ -48,5 +48,5 @@ struct ArenaCursor
     ArenaChunk* chunk; // 0x00
     uint8_t* element;  // 0x04
 };
-uint8_t* Common_util_822EDC18(const FixedPool* pool, ArenaCursor* cursor); // 0x822EDC18
-void Common_util_822732D8(ChunkedArena* arena);                            // 0x822732D8
+uint8_t* FixedPool_NextUsedBlock(const FixedPool* pool, ArenaCursor* cursor); // 0x822EDC18
+void ChunkedArena_Free(ChunkedArena* arena);                            // 0x822732D8

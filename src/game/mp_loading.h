@@ -25,9 +25,9 @@ struct MultiPlayerLoading_c : UIScene
     MultiPlayerLoading_c();                 // 0x82568370's construction
     ~MultiPlayerLoading_c() override;       // 0x82568480, its deleting form 0x82568430
     int32_t OnInit(const void* data) override; // 0x825684D0
-    void vf5() override;                       // 0x82568810
-    void vf6(float frameTime) override;        // 0x82568880
-    int32_t vf13(void* source, int32_t key, uint8_t user) override; // 0x82568D68
+    void OnDestroy() override;                       // 0x82568810
+    void Update(float frameTime) override;        // 0x82568880
+    int32_t OnPressing(void* source, int32_t key, uint8_t user) override; // 0x82568D68
 
     uint8_t unkB1[0xF];
     void* startLobby = nullptr;            // 0xC0, "startLobby"
@@ -57,4 +57,4 @@ int32_t MultiPlayerLoading_c_CreateInstance(void* object, void** instance); // 0
 // Whether the tip has been up long enough: half a second for the pause, else half a second a word and 5 at least.
 bool MultiPlayerLoading_IsMinTimeElapsed(const MultiPlayerLoading_Tip* tip); // 0x82568E80
 // The next tip for the page, which is chosen on the first call from whether any component option is set.
-std::u16string UsesStr_mpmenus_ComponentOptionsSummary(MultiPlayerLoading_c* scene); // 0x82568F78
+std::u16string MultiPlayerLoading_GetTipText(MultiPlayerLoading_c* scene); // 0x82568F78

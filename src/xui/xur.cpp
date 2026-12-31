@@ -595,7 +595,7 @@ int32_t XuiXur_Load(const char16_t* path, std::shared_ptr<XuiXurFile>* file)
 }
 
 // 0x82A29780
-int32_t XuiLoad_XuiCreateFromNode_82A29780(XuiXurObject* node, void** object, int32_t init, int32_t play, int32_t)
+int32_t XuiXur_CreateFromNode(XuiXurObject* node, void** object, int32_t init, int32_t play, int32_t)
 {
     if (!node || !object)
         return kXuiErrorArgument;
@@ -630,7 +630,7 @@ int32_t XuiLoadFromXur(const char16_t* path, void** object, int32_t init, uint32
     if (result < 0)
         return result;
     void* root = nullptr;
-    result = XuiLoad_XuiCreateFromNode_82A29780(&file->root, &root, 0, (flags & 1) == 0, 0);
+    result = XuiXur_CreateFromNode(&file->root, &root, 0, (flags & 1) == 0, 0);
     if (result < 0)
         return result;
     result = XuiElement_SendSetBasePath(root, path);

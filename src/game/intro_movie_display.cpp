@@ -46,18 +46,18 @@ const char16_t* const kGroups[kIntroMovieGroupCount] = {
 const char16_t* const kTexts[kGroupTexts] = {u"text1", u"text2", u"text3", u"text4", u"text5"};
 
 // 0x825BF130. Replaces each text element's loctext key with its text.
-void SharedVf4_helper_825BF130(IntroMovieDisplay* scene)
+void IntroMovieDisplay_LocaliseTexts(IntroMovieDisplay* scene)
 {
     char16_t text[kTextSize] = {};
     for (void* const element : scene->texts)
     {
         text[0] = 0;
         char key[64];
-        const char16_t* const name = Common_util_82A257D0(element); // null for a text the scene doesn't have
+        const char16_t* const name = XuiTextElement_GetText(element); // null for a text the scene doesn't have
         WString_ToAscii(key, name ? name : u"(null)", sizeof(key));
         key[sizeof(key) - 1] = '\0';
         LocTextReader_Get(&scene->locText, key, text, kTextSize, 1);
-        Common_util_82A25780(element, text);
+        XuiTextElement_SetText(element, text);
     }
 }
 
@@ -106,7 +106,7 @@ int32_t IntroMovieDisplay::OnInit(const void*)
         for (int i = 0; i < kGroupTexts; ++i)
             XuiElementGetChildById(groups[group], kTexts[i], &texts[2 + (group - 1) * kGroupTexts + i]);
     }
-    SharedVf4_helper_825BF130(this);
+    IntroMovieDisplay_LocaliseTexts(this);
     usesSceneStacks = 0;
     movieTime = 0.0f;
     movieLength = 0.0f;
@@ -114,20 +114,20 @@ int32_t IntroMovieDisplay::OnInit(const void*)
 }
 
 // 0x825BF010. Holds the timeline at the frame the movie's share of its length reaches.
-void IntroMovieDisplay::vf6(float)
+void IntroMovieDisplay::Update(float)
 {
     if (movieLength == 0.0f)
         return;
     const float share = std::max(movieTime / movieLength, 0.0f);
     XuiTimeline* timeline = nullptr;
-    if (Common_util_821CC990(object, &timeline) < 0)
+    if (XuiElementGetTimeline(object, &timeline) < 0)
         return;
     const int32_t frame = static_cast<int32_t>(static_cast<float>(timeline->length) * std::min(share, 1.0f));
     XuiTimeline_Play(timeline, frame, frame, frame + 1, 0, 0);
 }
 
 // 0x825BF0C8
-void* IntroMovieDisplay::vf21()
+void* IntroMovieDisplay::SaveState()
 {
     auto* const state = static_cast<IntroMovieDisplayState*>(Mem_Alloc(sizeof(IntroMovieDisplayState)));
     state->sceneIndex = sceneIndex;
@@ -137,7 +137,7 @@ void* IntroMovieDisplay::vf21()
 }
 
 // 0x825BF118
-void IntroMovieDisplay::vf22(const void* state)
+void IntroMovieDisplay::RestoreState(const void* state)
 {
     const auto* const saved = static_cast<const IntroMovieDisplayState*>(state);
     movieTime = saved->movieTime;

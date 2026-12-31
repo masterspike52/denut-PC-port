@@ -46,14 +46,14 @@ namespace
 {
 constexpr size_t kRecentPicks = 3;
 constexpr int32_t kLiveCategory = 6;
-constexpr int32_t kSpecificCategory = 3;
+constexpr int32_t kRaceCategory = 3;
 constexpr int32_t kSecondCategory = 2;
 constexpr uint32_t kCategories = 6;
 constexpr int32_t kUnusedCategory = 1;      // the game type list's records the loader passes over
 constexpr int32_t kDlcSpecificCategory = 4; // a DLC record of category 3
 constexpr int32_t kDlcSecondCategory = 5;   // a DLC record of category 2
 constexpr int32_t kTextCapacity = 1024;
-constexpr uint32_t kPaintColourWord = 0x20; // the words of a "paint_colours" entry the colours take
+constexpr uint32_t kPaintColourAsset = 0x20; // where a "paint_colours" entry has its asset id, then its colour
 constexpr uint32_t kPaintColour = 0x24;
 
 // Kinds a challenge is filed under, with the first of its two skillGroups values for each.
@@ -89,9 +89,9 @@ void File(int32_t value, uint32_t kind, const LiveChallenge* challenge)
 }
 
 // One of the menu's list entries for a random pick: its id, its category and the challenge.
-void FillEntry(MultiPlayerMenu_SpecificChallengeMenu_c_24& entry, const LiveChallenge* pick)
+void FillEntry(ChallengeMenuEntry& entry, const LiveChallenge* pick)
 {
-    LiveChallenge* const challenge = MultiPlayerMenu_util(pick->id);
+    LiveChallenge* const challenge = LiveChallenges_GetById(pick->id);
     entry.challengeId = pick->id;
     entry.category = static_cast<uint32_t>(challenge->category);
     entry.isRandom = 1;
@@ -100,14 +100,14 @@ void FillEntry(MultiPlayerMenu_SpecificChallengeMenu_c_24& entry, const LiveChal
 } // namespace
 
 // 0x824AD070. The music comes off the stack when it's on top, else it's paused where it is.
-void Class82150178_shared(GameWorld* world)
+void MultiPlayerMenu_StopMusic(GameWorld* world)
 {
     if (g_multiplayerMenuMusic == -1)
         return;
     WorldMusic* const block = world->music;
     if (block->musicDepth > 0 && g_multiplayerMenuMusic == block->musicStack[block->musicDepth - 1])
     {
-        Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+        WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
         g_multiplayerMenuMusic = -1;
         return;
     }
@@ -117,13 +117,13 @@ void Class82150178_shared(GameWorld* world)
 }
 
 // 0x824AD1A0
-LiveChallenge* MultiPlayerMenu_util(uint32_t id)
+LiveChallenge* LiveChallenges_GetById(uint32_t id)
 {
     return g_liveChallengesById.at(id);
 }
 
 // 0x824ACFC0. The Xbox traps on an empty list.
-const char16_t* UsesStr_mpmenus_ComponentOptionsSummary_helper()
+const char16_t* LiveChallenges_PickLoadingText()
 {
     std::srand(static_cast<unsigned>(SystemClock_GetInstance()->GetMicroseconds()));
     const auto count = static_cast<uint32_t>(g_liveLoadingTexts.size());
@@ -180,7 +180,7 @@ std::u16string MultiPlayerMenu_FormatVehicleAdvise(const LiveChallenge* challeng
 }
 
 // 0x824AD130
-LiveChallenge* Group824AD130(int32_t category, bool first)
+LiveChallenge* LiveChallenges_GetFirst(int32_t category, bool first)
 {
     const LiveChallengeCategory& entry = g_liveChallengeCategories[category];
     if (!entry.hasChallenges)
@@ -190,10 +190,10 @@ LiveChallenge* Group824AD130(int32_t category, bool first)
 }
 
 // 0x824AD210
-LiveChallenge* MultiplayerPrompts_util_824AD210(int32_t category, uint32_t index, bool first)
+LiveChallenge* LiveChallenges_GetByIndex(int32_t category, uint32_t index, bool first)
 {
     if (category == kLiveCategory)
-        return first ? MultiPlayerMenu_util(index) : (g_liveChallengesWithoutDlc.empty() ? nullptr : g_liveChallengesWithoutDlc.at(index));
+        return first ? LiveChallenges_GetById(index) : (g_liveChallengesWithoutDlc.empty() ? nullptr : g_liveChallengesWithoutDlc.at(index));
     const LiveChallengeCategory& entry = g_liveChallengeCategories[category];
     if (!entry.hasChallenges)
         return nullptr;
@@ -202,10 +202,10 @@ LiveChallenge* MultiplayerPrompts_util_824AD210(int32_t category, uint32_t index
 }
 
 // 0x824AE4E0. Seeded from the clock's microseconds; the walk always follows the category's challenges and falls back
-// to Group824AD130 at its end. The Xbox loops on with a null pick there.
-LiveChallenge* Group824AD130_824AE4E0(uint32_t category, bool flagged, bool first)
+// to LiveChallenges_GetFirst at its end. The Xbox loops on with a null pick there.
+LiveChallenge* LiveChallenges_PickRandom(uint32_t category, bool flagged, bool first)
 {
-    const int32_t index = category <= 1 ? kSpecificCategory : static_cast<int32_t>(category);
+    const int32_t index = category <= 1 ? kRaceCategory : static_cast<int32_t>(category);
     const std::vector<LiveChallenge*>& list = first ? g_liveChallengeCategories[index].challenges : g_liveChallengeCategories[index].challengesWithoutDlc;
     std::srand(static_cast<unsigned>(SystemClock_GetInstance()->GetMicroseconds()));
     const size_t count = list.size();
@@ -216,14 +216,14 @@ LiveChallenge* Group824AD130_824AE4E0(uint32_t category, bool flagged, bool firs
         const uint32_t next = pick->categoryIndex + 1;
         pick = next < walk.size() ? walk[next] : nullptr;
         if (!pick)
-            pick = Group824AD130(index, first);
+            pick = LiveChallenges_GetFirst(index, first);
     }
     return pick;
 }
 
 // 0x824AE630. Counts a random number of challenges on from the first, wrapping round; on the first lap the recent
 // picks don't count.
-LiveChallenge* Group824AD130_824AE630(int32_t value, bool* teamGame, bool* vehicleType, bool all)
+LiveChallenge* LiveChallenges_PickForSkillGroup(int32_t value, bool* teamGame, bool* vehicleType, bool all)
 {
     std::srand(static_cast<unsigned>(SystemClock_GetInstance()->GetMicroseconds()));
     LiveChallengeSkillGroup& entry = g_liveChallengeSkillGroups[value];
@@ -248,7 +248,7 @@ LiveChallenge* Group824AD130_824AE630(int32_t value, bool* teamGame, bool* vehic
         --skip;
     }
     const uint32_t id = it->first;
-    LiveChallenge* const challenge = MultiPlayerMenu_util(id);
+    LiveChallenge* const challenge = LiveChallenges_GetById(id);
     const std::vector<uint32_t>& kinds = it->second;
     const uint32_t kind = kinds.at(static_cast<uint32_t>(std::rand() >> 2) % kinds.size());
     *teamGame = !(kind & 1);
@@ -260,13 +260,13 @@ LiveChallenge* Group824AD130_824AE630(int32_t value, bool* teamGame, bool* vehic
 }
 
 // 0x8257FD90. Picks from each category's challenges while g_loadedDlcCount is above 0, else its challengesWithoutDlc.
-void Common_util_8257FD90(MultiPlayerMenu_SpecificChallengeMenu_c* menu)
+void SpecificChallengeMenu_FillRandomEntries(MultiPlayerMenu_SpecificChallengeMenu_c* menu)
 {
     const bool first = g_loadedDlcCount > 0;
-    FillEntry(menu->raceChallenges.at(0), Group824AD130_824AE4E0(kSpecificCategory, false, first));
-    FillEntry(menu->coopRaceChallenges.at(0), Group824AD130_824AE4E0(kSpecificCategory, true, first));
-    FillEntry(menu->sportChallenges.at(0), Group824AD130_824AE4E0(kSecondCategory, false, first));
-    FillEntry(menu->coopSportChallenges.at(0), Group824AD130_824AE4E0(kSecondCategory, true, first));
+    FillEntry(menu->raceChallenges.at(0), LiveChallenges_PickRandom(kRaceCategory, false, first));
+    FillEntry(menu->coopRaceChallenges.at(0), LiveChallenges_PickRandom(kRaceCategory, true, first));
+    FillEntry(menu->sportChallenges.at(0), LiveChallenges_PickRandom(kSecondCategory, false, first));
+    FillEntry(menu->coopSportChallenges.at(0), LiveChallenges_PickRandom(kSecondCategory, true, first));
 }
 
 // 0x824AEA60
@@ -280,7 +280,7 @@ std::u16string LocText_LookupUIString(const std::string& key)
 
 // 0x824ACBC0. The game type list's records follow its header; a DLC record files its challenges in the category it
 // stands for, rewriting the record. A missing paint colour or loadingTextKeys list traps on the Xbox.
-void UsesStr_livechallenges_loctext()
+void LiveChallenges_Load()
 {
     AssetId id;
     NamedAssets_Find("livechallenges_loctext", &id);
@@ -303,7 +303,7 @@ void UsesStr_livechallenges_loctext()
             bool dlc = false;
             if (record->index == kDlcSpecificCategory)
             {
-                record->index = kSpecificCategory;
+                record->index = kRaceCategory;
                 dlc = true;
             }
             else if (record->index == kDlcSecondCategory)
@@ -313,11 +313,11 @@ void UsesStr_livechallenges_loctext()
             }
             if (!g_liveChallengeCategories[record->index].hasChallenges)
                 ++g_unfilledLiveCategoryCount;
-            UsesStr_livechallenges_loctext_helper(record, dlc);
+            LiveChallenges_LoadCategory(record, dlc);
         }
         Asset_Release(list);
     }
-    UsesStr_livechallenges_loctext_helper_824ADC68();
+    LiveChallenges_AssignIds();
 
     if (g_liveGameTypes.loadingTextKeys)
     {
@@ -334,16 +334,16 @@ void UsesStr_livechallenges_loctext()
     for (uint32_t side = 0; side < 2; ++side)
     {
         g_sideColours[side] = g_liveGameTypes.teams[side].colourPlayerValue;
-        g_sideColourFlags[side] = WorldChallenges_FindSortedName_wrapper(g_liveGameTypes.teams[side].gameFlagName);
+        g_sideColourIndicators[side] = HudIndicators_FindTypeByName(g_liveGameTypes.teams[side].indicatorName);
     }
     for (uint32_t i = 0; i < 8; ++i)
     {
         const LiveGameTypeColour& colour = g_liveGameTypes.colours[i];
         const auto* const paint =
-            static_cast<const uint8_t*>(AssetTable_FindEntry40ByName(g_paintColours, colour.paintName));
+            static_cast<const uint8_t*>(PaintColours_FindByName(g_paintColours, colour.paintName));
         std::memcpy(&g_playerColours[i], paint + kPaintColour, sizeof(uint32_t));
-        std::memcpy(&dword_82E282E0[i], paint + kPaintColourWord, sizeof(uint32_t));
-        g_playerColourFlags[i] = WorldChallenges_FindSortedName_wrapper(colour.gameFlagName);
+        std::memcpy(&g_playerColourPaintAssets[i], paint + kPaintColourAsset, sizeof(uint32_t));
+        g_playerColourIndicators[i] = HudIndicators_FindTypeByName(colour.indicatorName);
         g_playerColourNames[i] = Key(colour.fontTagName);
     }
     NamedAssets_Find("mplobbyteamzeroicon", &g_lobbyTeamZeroIcon);
@@ -366,7 +366,7 @@ void UsesStr_livechallenges_loctext()
 
 // 0x824AD750. The challenges go into g_loadedLiveChallenges in load order, which the Xbox doesn't bound; their AI
 // player lists stay loaded.
-void UsesStr_livechallenges_loctext_helper(const LiveChallengeCategoryRecord* record, bool dlc)
+void LiveChallenges_LoadCategory(const LiveChallengeCategoryRecord* record, bool dlc)
 {
     LiveChallengeCategory& category = g_liveChallengeCategories[record->index];
     if (!category.hasChallenges)
@@ -422,7 +422,7 @@ void UsesStr_livechallenges_loctext_helper(const LiveChallengeCategoryRecord* re
 
 // 0x824ADC68. The fullest categories go first in each round; the Xbox's std::sort is an insertion sort for so few,
 // which keeps equal ones in order.
-void UsesStr_livechallenges_loctext_helper_824ADC68()
+void LiveChallenges_AssignIds()
 {
     std::vector<std::pair<uint32_t, size_t>> order; // a category and its challenges
     for (uint32_t index = 0; index < kCategories; ++index)
@@ -447,7 +447,7 @@ void UsesStr_livechallenges_loctext_helper_824ADC68()
             challenge->id = id++;
             if (!challenge->isDlc)
                 g_liveChallengesWithoutDlc.push_back(challenge);
-            UsesStr_livechallenges_loctext_helper_824AE1C8(challenge);
+            LiveChallenges_FileBySkillGroup(challenge);
             g_liveChallengesById[challenge->id] = challenge;
             more = true;
         }
@@ -455,7 +455,7 @@ void UsesStr_livechallenges_loctext_helper_824ADC68()
 }
 
 // 0x824AE1C8. Each kind's second value only counts while it's set.
-void UsesStr_livechallenges_loctext_helper_824AE1C8(LiveChallenge* challenge)
+void LiveChallenges_FileBySkillGroup(LiveChallenge* challenge)
 {
     for (const Filing& filing : kFilings)
     {

@@ -22,13 +22,13 @@ struct ModelInstanceAttachment
     const Matrix44* firstLocalFrame; // 0x0C, the same in its localFrames
     const Matrix44* lastLocalFrame;  // 0x10
     const Vec4* startCentre;         // 0x14, one of the instance's centres
-    ModelInstanceAttachment** firstChild; // 0x18, in the instance's children, or null; Banjobg_util skips it while set
+    ModelInstanceAttachment** firstChild; // 0x18, in the instance's children, or null; ModelInstance_RemoveLights skips it while set
     ModelInstanceAttachment** lastChild;  // 0x1C, another, or null
-    uint32_t flags; // 0x20, flags: 0x40000000 passes WorldHook4_util_822E70A8 on to instance
-                    // 0x80000000 has World_Update_helper_822DA7F0 place it at centre alone
+    uint32_t flags; // 0x20, flags: 0x40000000 passes ModelAttachments_SetFullDetail on to instance
+                    // 0x80000000 has StreamedTexture_GetWantedLevels place it at centre alone
     int32_t gridCell;  // 0x24, -1
     uint8_t unk28[8];
-    Vec4 centre; // 0x30, the centre of the bufferLows and bufferHighs box Common_util_82217040 last set
+    Vec4 centre; // 0x30, the centre of the bufferLows and bufferHighs box ModelAttachment_GrowBounds last set
                 // ModelAttachments_Update places instance there while firstChild is set.
     float childDistance; // 0x40
     int32_t unk44;       // 0x44, 1
@@ -43,7 +43,7 @@ struct ModelInstanceAttachment
     Vec4 baseHigh;       // 0xD0
     Vec4 addedLows[2];   // 0xE0, per frame buffer: the low corner of the boxes added
     Vec4 addedHighs[2]; // 0x100, and the high corner
-    Vec4 initialLow;    // 0x120, bufferLows[0] as Common_util_822E7910 left it
+    Vec4 initialLow;    // 0x120, bufferLows[0] as ModelAttachments_ComputeBounds left it
     Vec4 initialHigh;   // 0x130, and bufferHighs[0]
     AnimPlayer* animPlayer;     // 0x140, owned and deleted with it
     EntityAnimSlots* animSlots; // 0x144, its animation slots, owned
@@ -77,7 +77,7 @@ struct StreamedTextureUser
 };
 
 // One of StreamedTexture::attachmentUsers's entries, 8 bytes on the Xbox: an attachment using the texture.
-struct StreamedTexture_34
+struct StreamedTextureAttachmentUser
 {
     ModelInstanceAttachment* attachment; // 0x00
     uint16_t textureIndex;               // 0x04, the model texture index
@@ -89,7 +89,7 @@ constexpr uint8_t kStreamedTextureNoTop = 0x04;      // the top levels aren't wa
 constexpr uint8_t kStreamedTextureTopLoading = 0x08; // the top asset is loading
 constexpr uint8_t kStreamedTextureWanted = 0x10;     // the top levels are wanted
 constexpr uint8_t kStreamedTextureTopQueued = 0x20;  // on g_textureReleaseQueue, to have its top released
-constexpr uint8_t kStreamedTextureNear = 0x40;       // World_Update_helper_822D9E38 found a camera near enough
+constexpr uint8_t kStreamedTextureNear = 0x40;       // StreamedTextures_UpdateByDistance found a camera near enough
 constexpr uint8_t kStreamedTextureInCell = 0x80;     // in the world grid cell a viewport's camera is in
 
 // A texture loaded as a "mip" asset with an optional "top" asset of its biggest levels, 76 bytes on the Xbox.
@@ -105,7 +105,7 @@ struct StreamedTexture
     uint32_t topId;              // 0x18, the "top" asset's id
     uint32_t mipId;              // 0x1C, the "mip" asset's id
     InlineArray entityUsers;     // 0x20, StreamedTextureUser entries
-    InlineArray attachmentUsers; // 0x34, StreamedTexture_34 entries
+    InlineArray attachmentUsers; // 0x34, StreamedTextureAttachmentUser entries
     uint8_t lastWanted[2];       // 0x48, per viewport: g_gridCellToggles when that viewport's grid cell last wanted it
     uint8_t flags;               // 0x4A, kStreamedTexture bits
     uint8_t unk4B;
@@ -114,7 +114,7 @@ struct StreamedTexture
 struct ModelAsset;
 
 // What the render graph chunk's first word points at. Its pointers are the asset's 32-bit addresses.
-struct ModelAsset_10_54
+struct RenderGraph
 {
     uint8_t unk00[0xC];
     char version[0x10];   // 0x0C, the version, "26.09.07.0039"
@@ -142,30 +142,30 @@ struct ModelAsset_10_54
     uint32_t resources;         // 0xFC, the resources RenderGraph_Init builds
     uint32_t instanceResourcesOffset; // 0x100, where an instance's own RenderResources sit in its .data
     uint32_t skeleton;                // 0x104, the Skeleton
-    uint32_t flags;                   // 0x108, flags: 8 has Class82159308_util pick the draw settings' passes
+    uint32_t flags;                   // 0x108, flags: 8 has ModelObjectState_SelectLods pick the draw settings' passes
     uint8_t unk10C[4];
     uint32_t animProperties; // 0x110, the RenderGraphProperties of the parameters an anim player binds by name
     uint8_t unk114[0x2C];
-    uint32_t lodListCount;  // 0x140, the ModelAsset_10_54_144 count
-    uint32_t lodLists;      // 0x144, the ModelAsset_10_54_144 array
-    uint32_t textureBounds; // 0x148, the ModelAsset_10_54_148 array, one per model texture
+    uint32_t lodListCount;  // 0x140, the ModelLodList count
+    uint32_t lodLists;      // 0x144, the ModelLodList array
+    uint32_t textureBounds; // 0x148, the ModelTextureBounds array, one per model texture
 };
-// 20 bytes each: a sphere a model texture covers, and the texel scale World_Update_helper_822112A0 takes.
-struct ModelAsset_10_54_148
+// 20 bytes each: a sphere a model texture covers, and the texel scale StreamedTexture_LevelsAtDistance takes.
+struct ModelTextureBounds
 {
     float centre[3];  // 0x00, the centre, in the model's space
     float radius;     // 0x0C, the radius
     float texelScale; // 0x10
 };
-// 20 bytes each: a list of ModelAsset_10_54_144_04, the levels picked by how far centre is from the camera.
-struct ModelAsset_10_54_144
+// 20 bytes each: a list of ModelLodLevel, the levels picked by how far centre is from the camera.
+struct ModelLodList
 {
     uint32_t levelCount; // 0x00, the count
     uint32_t levels;     // 0x04, the array
     float centre[3];     // 0x08, the point measured, in the model's space
 };
 // 16 bytes each: a list of objects whose word at 0x08 is a bit index.
-struct ModelAsset_10_54_144_04
+struct ModelLodLevel
 {
     float startDistance;  // 0x00, the distance it starts at
     uint32_t objectBlend; // 0x04, the value its objects' bytes are blended from, 0 for none
@@ -188,11 +188,11 @@ struct RenderGraphInstanceData
     uint32_t words;            // 0x2C, the graph's instanceWords
     uint8_t unk30[0xC];
     uint32_t unk3C;             // 0x3C, cleared
-    uint32_t lodLevels[2];      // 0x40, per slot: a word per ModelAsset_10_54_144, the level it's at
-    uint32_t vertexBufferBlock; // 0x48, a block whose word at 0x38 Group82BC3470 sets to a vertex buffer for the draws
+    uint32_t lodLevels[2];      // 0x40, per slot: a word per ModelLodList, the level it's at
+    uint32_t vertexBufferBlock; // 0x48, a block whose word at 0x38 RenderGraphInstanceData_SetMatrixBuffer sets to a vertex buffer for the draws
 };
 // One entry of ModelChunks::renderGraph per graph texture, 12 bytes on the Xbox.
-struct ModelAsset_10_60
+struct ModelTextureBinding
 {
     int32_t isMissing;                // 0x00, set when "missingTexture" stands in for it
     int32_t isTop;                    // 0x04, set for a "top" texture
@@ -229,9 +229,9 @@ struct ModelMembrane
     float restDown;        // 0x40
     float stretchedAcross; // 0x44
     float stretchedDown;   // 0x48
-    float unk4C;           // 0x4C
+    float springStrength;           // 0x4C
     float damping;         // 0x50
-    float unk54;           // 0x54
+    float maxPull;           // 0x54
     float shortestRest;    // 0x58
     uint8_t unk5C[4];
 };
@@ -243,7 +243,7 @@ struct ModelMembranes
     D3DVertexBuffer* matrixBuffer;         // 0x00, the matrices ModelMembranes_ReconstructMatrices exports
     void* matrices;                        // 0x04, matrixBuffer's data
     uint32_t vertexCount;                  // 0x08, the vertex count
-    uint32_t membraneCount;                // 0x0C, the membrane count; ModelChunk35_Update runs while set
+    uint32_t membraneCount;                // 0x0C, the membrane count; ModelMembranes_Update runs while set
     D3DVertexBuffer* restBuffer;           // 0x10, what the reconstruction reads as stream 0
     D3DVertexBuffer* simulationBuffers[3]; // 0x14, the two simulation buffers it swaps between, then a third
     void* simulationPoints[3];             // 0x20, what locking each of simulationBuffers returned
@@ -252,18 +252,18 @@ struct ModelMembranes
     uint8_t hasStepped;                    // 0x34, set once stepped; then it's skipped when far from the camera
 };
 
-// What ModelChunk35_Update reads; script command 155 sets all three.
+// What ModelMembranes_Update reads; script command 155 sets all three.
 extern float g_membraneWindStrength;
 extern float g_membraneWindJitter;
 extern float g_membraneGravity;
 
-// One player's source of wind for the membranes, which banjoactor_Slot5 writes.
+// One player's source of wind for the membranes, which banjoactor_Step writes.
 struct MembraneWindSource
 {
     Vec4 position;  // 0x00, its position, w its strength
     Vec4 direction; // 0x10, its direction
 };
-// What ModelChunk35_Update and ModelMembranes_Simulate read beside g_membraneWindStrength to g_membraneGravity.
+// What ModelMembranes_Update and ModelMembranes_Simulate read beside g_membraneWindStrength to g_membraneGravity.
 struct MembraneWind // 0x82D9BB90
 {
     Vec4 direction;      // 0x00, the wind's direction: driftDirection swung a little to the side swingsOtherWay picks
@@ -294,7 +294,9 @@ struct SkeletonBone
     float position[3];     // 0x0C, its position
     float rotation[4];     // 0x18, its rotation, a quaternion
     uint16_t parent;       // 0x28, its parent, 0xFFFF for none
-    uint8_t unk2A[6];
+    uint16_t firstChild;   // 0x2A, its first child, 0xFFFF for none
+    uint16_t nextSibling;  // 0x2C, its parent's next child, likewise
+    uint8_t unk2E[2];
     uint16_t mirrorBone; // 0x30, the bone it mirrors to: 0xFFFF for none, 0xEEEE for itself
     uint8_t depth;       // 0x32, its depth
     uint8_t unk33;
@@ -311,8 +313,8 @@ struct Skeleton
     uint32_t bones;                  // 0x2C, the bones, in the asset's 32-bit pointer form
 };
 
-// 0x8C in a model instance: 4-bit values, low nibble first, kept twice; Common_util_822E8258 sets them.
-struct ModelInstance_8C
+// 0x8C in a model instance: 4-bit values, low nibble first, kept twice; ModelObjectValues_Set sets them.
+struct ModelObjectValues
 {
     uint8_t firstSlotValues[0x20];  // 0x00
     uint8_t secondSlotValues[0x20]; // 0x20, the copy
@@ -419,22 +421,22 @@ void RenderGraphEmitter_Update(const RenderGraphEmitterDesc* desc, RenderGraphEf
 void RenderGraphEffects_BuildMatrixScaled(float u, float v, float w, float scaleU, float scaleV, float angle,
                                           int32_t halfU, int32_t halfV, Matrix44* out); // 0x82C4F430
 // The emitters named so, up to max of them into out; returns how many there are.
-int32_t Group82BC49D8(RenderGraphEffects* effects, const char* name, int32_t max,
+int32_t RenderGraphEffects_FindEmitters(RenderGraphEffects* effects, const char* name, int32_t max,
                       RenderGraphEmitter** out);                       // 0x82BC49D8
-void EntityAvatarBanjolandCactus_util(RenderGraphEmitter* emitter, RenderGraphEmitterUpdate update,
+void RenderGraphEmitter_SetUpdate(RenderGraphEmitter* emitter, RenderGraphEmitterUpdate update,
                                       void* context);                 // 0x82BC4A80, sets its step
-void UsesStr_ramp1_helper(RenderGraphEmitter* emitter, float frame); // 0x82BC4A90, centres the frame position on it
-void SetF32_8C(RenderGraphEmitter* emitter, float speed); // 0x82BC4B58
-void SetF32_90(RenderGraphEmitter* emitter, float speed); // 0x82BC4B60
-void SetF32_94(RenderGraphEmitter* emitter, float speed); // 0x82BC4B68
-float GetF32_8C(const RenderGraphEmitter* emitter);       // 0x82BC4B70
-float GetF32_90(const RenderGraphEmitter* emitter);       // 0x82BC4B78
-float GetF32_94(const RenderGraphEmitter* emitter);       // 0x82BC4B80
+void RenderGraphEmitter_SetFrame(RenderGraphEmitter* emitter, float frame); // 0x82BC4A90, centres the frame position on it
+void RenderGraphEmitter_SetUSpeed(RenderGraphEmitter* emitter, float speed); // 0x82BC4B58
+void RenderGraphEmitter_SetVSpeed(RenderGraphEmitter* emitter, float speed); // 0x82BC4B60
+void RenderGraphEmitter_SetTurnSpeed(RenderGraphEmitter* emitter, float speed); // 0x82BC4B68
+float RenderGraphEmitter_GetUSpeed(const RenderGraphEmitter* emitter);       // 0x82BC4B70
+float RenderGraphEmitter_GetVSpeed(const RenderGraphEmitter* emitter);       // 0x82BC4B78
+float RenderGraphEmitter_GetTurnSpeed(const RenderGraphEmitter* emitter);       // 0x82BC4B80
 
 // What RenderGraphInstance_Create makes; offsets in comments are the Xbox's.
 struct RenderGraphInstance
 {
-    const ModelAsset_10_54* graph;   // 0x00, the graph
+    const RenderGraph* graph;   // 0x00, the graph
     RenderGraphInstanceData* graphData; // 0x04
     uint32_t effectsAsset;              // 0x08
     RenderGraphEffects* effects; // 0x0C, the effects RenderGraphEffects_Update steps
@@ -454,7 +456,7 @@ struct RenderGraphInstance
     float tintPulse;     // 0x1B0, set by ModelInstance_Update from the model instance's pulseStrength
     float overlayAmount; // 0x1B4, pixel constant 69 is built from it
     uint8_t unk1B8[4];
-    int32_t passCount;                // 0x1BC, the draw settings' pass count; Class82159308_util_82377DC0 sets it
+    int32_t passCount;                // 0x1BC, the draw settings' pass count; RenderGraphInstance_PickFurLayerCount sets it
     int32_t usesExtraTexture;         // 0x1C0, bool constant 4; while set extraTexture is bound to sampler 9
     D3DTexture* attachmentTexture;    // 0x1C4, that of the attachment that made the instance; bound to sampler 11
     D3DTexture* overlayTexture;       // 0x1C8, bound to sampler 11 after it
@@ -471,7 +473,22 @@ struct RenderGraphPass
 struct RenderGraphPasses
 {
     RenderGraphPass passes[8]; // 0x00
-    uint32_t unk40[0x10];
+    uint32_t vertexStreams;   // 0x40, what the draw items bind: eight arrays, then their counts
+    uint32_t extraStreams;    // 0x44
+    uint32_t vertexShaders;   // 0x48
+    uint32_t pixelShaders;    // 0x4C
+    uint32_t blendColours;    // 0x50
+    uint32_t shaderConstants; // 0x54
+    uint32_t textures;        // 0x58
+    uint32_t indexBuffers;    // 0x5C
+    uint32_t vertexStreamCount;   // 0x60
+    uint32_t extraStreamCount;    // 0x64
+    uint32_t vertexShaderCount;   // 0x68
+    uint32_t pixelShaderCount;    // 0x6C
+    uint32_t blendColourCount;    // 0x70
+    uint32_t shaderConstantCount; // 0x74
+    uint32_t textureCount;        // 0x78
+    uint32_t indexBufferCount;    // 0x7C
     uint32_t drawableMarker;  // 0x80, 7 for a graph that can be drawn
     uint32_t matricesPerDraw; // 0x84, the matrices one draw takes
 };
@@ -503,7 +520,7 @@ struct RenderGraphObjectFilter
     uint8_t wantedValues[64]; // 0x04
 };
 
-// The graph's object table, at ModelAsset_10_54::objects; objects are 80 bytes.
+// The graph's object table, at RenderGraph::objects; objects are 80 bytes.
 struct RenderGraphObjects
 {
     uint32_t objectCount; // 0x00, the count
@@ -511,7 +528,7 @@ struct RenderGraphObjects
 };
 struct RenderGraphObject
 {
-    uint8_t unk00[4];
+    uint32_t path;     // 0x00, its name with its parents' before it
     uint32_t name;     // 0x04, its name
     uint32_t bitIndex; // 0x08
     uint8_t unk0C[0x40];
@@ -547,11 +564,11 @@ struct ModelLights
     int32_t lightCount; // 0x04
 };
 
-// 0x13C in a model instance: a render graph instance and two 32-byte slots with a used word each.
-struct ModelInstance_13C_08
+// 0x13C in a model instance: a render graph instance and two 32-byte slots with a changed word each.
+struct ModelObjectValueSlots
 {
     uint8_t slotValues[2][0x20]; // 0x00
-    uint32_t slotChanged[2];     // 0x40, set while the slot is in use
+    uint32_t slotChanged[2];     // 0x40, set until ModelObjectState_UpdateShownObjects takes the slot's new values
 };
 // A model's chunk 0: grids of cells, each cell with an id holding a box.
 struct ModelBoxCell
@@ -569,7 +586,7 @@ struct ModelBoxGrid
     uint8_t unk0C[0xC];
     uint32_t cells; // 0x18, the ModelBoxCell array
 };
-struct ModelChunk0
+struct ModelBoxGrids
 {
     uint8_t unk00[0x18];
     int32_t gridCount; // 0x18, the grid count
@@ -610,9 +627,9 @@ struct ModelAttachmentDesc
     char name[0x108]; // 0x3C, its name
 };
 // A model's chunk 12: what its instances attach. Addresses are Caff ones.
-struct ModelChunk12
+struct ModelAttachmentsChunk
 {
-    uint32_t unk00;
+    uint32_t assetIdCount;    // 0x00, the asset ids
     int32_t attachmentCount;  // 0x04, the attachments
     int32_t frameCount;       // 0x08, the frames
     int32_t centreCount;      // 0x0C, the vectors
@@ -626,7 +643,7 @@ struct ModelChunk12
     uint32_t steppedIndices;  // 0x2C, the attachment indices ModelAttachments_Update steps
 };
 // One effect of a model's chunk 32, 328 bytes.
-struct ModelChunk32Entry
+struct ModelEffectDesc
 {
     char name[0x80];       // 0x00, its name; the effect takes what follows the last '|' and any "EFFECT_"
     AssetId effectId;      // 0x80, the effect's asset
@@ -634,7 +651,7 @@ struct ModelChunk32Entry
     float axis[3];         // 0x104, the axis it's turned about
     float angle;           // 0x110, the angle
     float position[3];     // 0x114, its position
-    float unk120[3];       // 0x120
+    float extents[3];       // 0x120
     uint32_t bone;         // 0x12C
     uint8_t arcsInBursts;  // 0x130, an electric bolt arcs in bursts when set
     uint8_t startsShown;   // 0x131, what the effect's isActive gets
@@ -646,17 +663,17 @@ struct ModelChunk32Entry
     uint32_t fuelRingCount; // 0x140
     float fuelBulge;        // 0x144
 };
-static_assert(sizeof(ModelChunk32Entry) == 0x148);
-struct ModelChunk32
+static_assert(sizeof(ModelEffectDesc) == 0x148);
+struct ModelEffectsChunk
 {
     uint32_t entryCount;          // 0x00, the count
-    ModelChunk32Entry entries[1]; // 0x04
+    ModelEffectDesc entries[1]; // 0x04
 };
-struct ModelInstance_13C
+struct ModelObjectState
 {
-    const ModelChunk0* boxGrids;        // 0x00
+    const ModelBoxGrids* boxGrids;        // 0x00
     RenderGraphInstance* renderGraph;   // 0x04
-    ModelInstance_13C_08* objectValues; // 0x08
+    ModelObjectValueSlots* objectValues; // 0x08
     ModelBoxes* boxes;                  // 0x0C, what ModelBones_Init builds from boxGrids
 };
 
@@ -684,12 +701,12 @@ struct ModelInstance
     void* attachmentHeapBlock;   // 0x80, a heap block
     void* attachmentCachedBlock; // 0x84, a physical block
     void* attachmentGpuBlock;    // 0x88, a physical block
-    ModelInstance_8C objectValues; // 0x8C
+    ModelObjectValues objectValues; // 0x8C
     ModelInstanceEffects effects;  // 0xD4
     uint8_t sphereMasks[0x18];     // 0xEC
     uint8_t unk104[4];
     uint8_t unk108[0x34];
-    ModelInstance_13C objectState; // 0x13C
+    ModelObjectState objectState; // 0x13C
     int32_t lightCount;    // 0x14C, how many handles lightHandles holds
     int32_t* lightHandles; // 0x150, handles of the world environment's entries
     float pulseStrength;      // 0x154, the pulse's strength; 0 for a steady tint
@@ -710,28 +727,28 @@ void RenderGraphInstance_SetTint(RenderGraphInstance* instance, int32_t slot, fl
 void ColorRGB_ScaleHSVValue(float* rgb, float scale); // 0x82377848
 void DelayedRelease_Free(ModelInstance* instance); // 0x822E23A0
 void DelayedRelease_Schedule(ModelInstance* instance); // 0x822E2588
-void World_util_822E8338(ModelInstance_13C* block, int32_t slot); // 0x822E8338, frees a used slot
+void ModelObjectState_UpdateShownObjects(ModelObjectState* block, int32_t slot); // 0x822E8338, once the slot's values changed
 // Picks the graph's levels and draw settings' passes for the slot by the depth of its points through the matrices.
-void Class82159308_util(ModelInstance_13C* block, int32_t slot, const Matrix44* matrix, const Matrix44* matrix2,
+void ModelObjectState_SelectLods(ModelObjectState* block, int32_t slot, const Matrix44* matrix, const Matrix44* matrix2,
                         float scale, uint32_t lowest, uint32_t highest); // 0x822E82C0
-void DataRef_helper_82377D48(RenderGraphInstance* instance, int32_t slot, const Matrix44* matrix,
+void RenderGraphInstance_SelectLods(RenderGraphInstance* instance, int32_t slot, const Matrix44* matrix,
                              const Matrix44* matrix2, float scale, uint32_t lowest, uint32_t highest); // 0x82377D48
-bool Class82159308_util_82BC3F98(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, const Matrix44* matrix,
+bool RenderGraphInstanceData_SelectLods(const RenderGraph* graph, RenderGraphInstanceData* data, const Matrix44* matrix,
                                  const Matrix44* matrix2, uint32_t lowest, uint32_t highest, int32_t slot, float scale,
                                  float bias); // 0x82BC3F98, true when a level changed
-void Class82159308_util_helper_82BC3D40(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, uint32_t index,
+void RenderGraphInstanceData_SetLodLevel(const RenderGraph* graph, RenderGraphInstanceData* data, uint32_t index,
                                         uint32_t level, int32_t slot); // 0x82BC3D40
-void Class82159308_util_helper_82BC3E50(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, uint32_t index,
+void RenderGraphInstanceData_SetLodBlend(const RenderGraph* graph, RenderGraphInstanceData* data, uint32_t index,
                                         uint32_t level, float blend, int32_t slot); // 0x82BC3E50
-void Class82159308_util_82377DC0(RenderGraphInstance* instance, const Matrix44* matrix, const Matrix44* matrix2,
+void RenderGraphInstance_PickFurLayerCount(RenderGraphInstance* instance, const Matrix44* matrix, const Matrix44* matrix2,
                                  float scale); // 0x82377DC0
-uint32_t Class82004138_vf18(const ModelAsset_10_54* graph); // 0x82263410, its unk108
-void Class82159308_util_helper_829FB598(const Matrix44* matrix, const float* point, float* out); // 0x829FB598
-float Math_Sqrt_wrapper_829FBB18(const float* v); // 0x829FBB18, the length of v's first three
-void RenderGraphInstance_util_82BC3C08(const ModelAsset_10_54* graph, RenderGraphInstanceData* data,
+uint32_t RenderGraph_GetFlags(const RenderGraph* graph); // 0x82263410
+void Matrix_TransformPoint(const Matrix44* matrix, const float* point, float* out); // 0x829FB598
+float Vector3_Length(const float* v); // 0x829FBB18, the length of v's first three
+void RenderGraphInstanceData_ResetLods(const RenderGraph* graph, RenderGraphInstanceData* data,
                                        int32_t slot); // 0x82BC3C08
-void World_util_helper_823770C8(RenderGraphInstance* instance, const uint8_t* values, int32_t slot); // 0x823770C8
-void RenderGraphInstance_util(const RenderGraphObject* object, bool set, RenderGraphInstanceData* data,
+void RenderGraphInstance_FilterObjects(RenderGraphInstance* instance, const uint8_t* values, int32_t slot); // 0x823770C8
+void RenderGraphInstanceData_SetObjectShown(const RenderGraphObject* object, bool set, RenderGraphInstanceData* data,
                               int32_t slot); // 0x82BC3BE8
 void ModelMembranes_FreeBuffers(ModelMembranes* membranes); // 0x822E5E08
 void ModelMembranes_InitResources();                          // 0x822E5F88
@@ -739,21 +756,21 @@ void ModelMembranes_ReleaseResources();                       // 0x822E60E0
 void ModelMembranes_Simulate(ModelMembranes* membranes, const Vec4* winds, uint32_t from, uint32_t to,
                              Vec4 force); // 0x822E6290
 void ModelMembranes_ReconstructMatrices(ModelMembranes* membranes, uint32_t index); // 0x822E6618
-void ModelChunk35_Update(ModelMembranes* membranes, const Matrix44* transform);    // 0x82243370
+void ModelMembranes_Update(ModelMembranes* membranes, const Matrix44* transform);    // 0x82243370
 void InstanceMemory_Allocate(ModelInstanceMemory* memory); // 0x82332FA8
 struct EntityBones;
 void DynamicBuffer_Reset(EntityBones* bones); // 0x82282E18
 void ModelInstance_InitDynamicBuffers(void** buffers, uint32_t boneCount,
                                       ModelInstanceMemory* memory); // 0x822E6820, the instance's boneSlots
-uint32_t ModelBones_Size(const ModelChunk0* chunk);                // 0x822E83A8
-void ModelBones_Init(ModelInstance_13C* block, ModelBoxes* boxes); // 0x822E8468
+uint32_t ModelBones_Size(const ModelBoxGrids* chunk);                // 0x822E83A8
+void ModelBones_Init(ModelObjectState* block, ModelBoxes* boxes); // 0x822E8468
 extern AssetId g_trophyHouseModel; // aid_model_..._showdowntown_..._trophyhouse
 extern AssetId g_goldTtHouseModel; // aid_model_banjoxdlc_..._goldtthouse, which stands in for it
 struct GameWorld;
-const ModelChunk32Entry* ModelInstance_FindNamedPoint(const ModelInstance* instance, const GameWorld* world,
+const ModelEffectDesc* ModelInstance_FindNamedPoint(const ModelInstance* instance, const GameWorld* world,
                                                       const char* name, const Matrix44* transform, Vec4* position,
                                                       Vec4* direction,
-                                                      const ModelChunk32Entry* after); // 0x822E2B80
+                                                      const ModelEffectDesc* after); // 0x822E2B80
 void ModelAttachments_Measure(ModelAsset* asset, ModelInstanceMemory* memory, uint8_t freeWhenUnused); // 0x822E6950
 void ModelAttachments_InitAttachment(ModelInstance* instance, ModelInstanceAttachment* attachment,
                                      const AssetId* ids, const ModelAttachmentDesc* desc,
@@ -761,58 +778,58 @@ void ModelAttachments_InitAttachment(ModelInstance* instance, ModelInstanceAttac
                                      GameWorld* world); // 0x822E7EA8, the Xbox takes the instance's 0x54
 void ModelAttachments_Init(ModelInstance* instance, ModelInstanceMemory* memory, uint8_t freeWhenUnused,
                            GameWorld* world); // 0x822E6AF8, takes the instance's 0x54 on the Xbox
-void Common_util_822E7848(ModelInstance* instance, const Matrix44* matrix); // 0x822E7848, takes its 0x54 on the Xbox
-void Common_util_822E7910(ModelInstance* instance);                         // 0x822E7910, takes its 0x54 on the Xbox
+void ModelAttachments_TransformCentres(ModelInstance* instance, const Matrix44* matrix); // 0x822E7848, takes its 0x54 on the Xbox
+void ModelAttachments_ComputeBounds(ModelInstance* instance);                         // 0x822E7910, takes its 0x54 on the Xbox
 struct GameWorld;
 // The world gives the effect manager the instance's effects come from; null for the current world's.
 ModelInstance* ModelInstance_Create(const AssetId* id, uint8_t freeWhenUnused, ModelInstanceMemory* memory,
                                     GameWorld* world); // 0x822E2240
 void ModelInstance_Measure(const AssetId* id, uint8_t freeWhenUnused, ModelInstanceMemory* memory); // 0x822E20B0
 // The distances the levels of the graph's first list start at, up to max of them; returns how many.
-uint32_t Banjobg_util_82BC3F38(const ModelAsset_10_54* graph, float* out, uint32_t max); // 0x82BC3F38
+uint32_t RenderGraph_GetLodDistances(const RenderGraph* graph, float* out, uint32_t max); // 0x82BC3F38
 ModelInstance* ModelInstance_Construct(void* asset, const AssetId* id, ModelInstanceMemory* memory,
                                        int32_t ownsMemory, uint8_t freeWhenUnused,
                                        GameWorld* world); // 0x822E2F90
 ModelInstance* ModelInstance_CreateFromAsset(void* asset, const AssetId* id); // 0x822E22F0
 struct EffectManager;
-Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelChunk32* chunk, uint32_t* count,
+Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelEffectsChunk* chunk, uint32_t* count,
                                      void** bones, ModelInstance* instance, float time); // 0x82317CD0
 void ModelMembranes_CreateBuffers(ModelMembranes* membranes, const ModelInstance* instance); // 0x822E56C0
 AnimPlayer* AnimPlayer_Create(ModelInstance* instance);          // 0x822E2EF8
-void StreamedTextures_LoadTopLevels(ModelAsset* model);          // 0x822D9798
+void ModelAsset_DisableTopMips(ModelAsset* model);          // 0x822D9798
 extern std::set<ModelAsset*> g_modelsWithoutMips; // the models whose streamed textures' mips were released
 void ModelInstance_CollectModels(const ModelInstance* instance, std::set<ModelAsset*>* models); // 0x822E35B0
 void ModelInstance_ReleaseStreamedTextures(const ModelInstance* instance);   // 0x822E36B8
 void ModelInstance_ReacquireStreamedTextures(const ModelInstance* instance); // 0x822E38F0
-void StreamedTexture_LoadTop(StreamedTexture* texture);          // 0x822DADE0
+void StreamedTexture_QueueTopRelease(StreamedTexture* texture);          // 0x822DADE0
 void Skeleton_GetBone(Skeleton* skeleton, int32_t index, SkeletonBone** out); // 0x82211F58
 uint16_t Skeleton_GetBoneCount(const Skeleton* skeleton);                     // 0x82211FD8
-void ModelInstance_GetBoneArray(const ModelAsset_10_54* graph, SkeletonBone** out); // 0x82211F70
-bool ModelInstance_SkeletonBoneCount(const ModelAsset_10_54* graph);                // 0x82211FE0
+void ModelInstance_GetBoneArray(const RenderGraph* graph, SkeletonBone** out); // 0x82211F70
+bool RenderGraph_HasSkeleton(const RenderGraph* graph);                // 0x82211FE0
 void ModelLights_SetTransform(ModelInstanceEffects* effects, const Matrix44* transform); // 0x822E5620
 void ModelInstance_SetTintColor(ModelInstance* instance, const float* color); // 0x822E2630, four floats
 ModelInstanceAttachment* ModelAttachments_FindByName(ModelInstance* instance,
                                                      const char* name); // 0x822E6FE0, takes its 0x54 on the Xbox
-void WorldHook4_util_822E70A8(ModelInstance* instance, int32_t on); // 0x822E70A8, takes its 0x54 on the Xbox
-void Game_util_82244020(const Matrix44& m, const Vec4& min, const Vec4& max, Vec4* outMin,
+void ModelAttachments_SetFullDetail(ModelInstance* instance, int32_t on); // 0x822E70A8, takes its 0x54 on the Xbox
+void Matrix44_TransformAabb(const Matrix44& m, const Vec4& min, const Vec4& max, Vec4* outMin,
                         Vec4* outMax); // 0x82244020
-void Common_util_82217040(ModelInstanceAttachment* attachment, int32_t buffer, const Vec4& min,
+void ModelAttachment_GrowBounds(ModelInstanceAttachment* attachment, int32_t buffer, const Vec4& min,
                           const Vec4& max); // 0x82217040
 void ModelAttachments_Reset(ModelInstance* instance, const Matrix44* parent, bool bounds,
                             int32_t buffer); // 0x822E73E8, takes its 0x54 on the Xbox
-void WorldHook4_helper_822E7640(ModelInstance* instance, const Matrix44* matrix, int32_t index, const Matrix44* extra,
+void ModelAttachments_PlaceFrame(ModelInstance* instance, const Matrix44* matrix, int32_t index, const Matrix44* extra,
                                 int32_t buffer); // 0x822E7640, takes its 0x54 on the Xbox
 void ModelInstance_Update(ModelInstance* instance, const Matrix44* transform, int32_t buffer, float dt); // 0x82219790
 void ModelAttachments_Update(ModelInstance* instance, const Matrix44* transform, int32_t buffer,
                              float dt); // 0x822198D0, takes its 0x54 on the Xbox
 struct GameWorld;
-void Banjobg_util(ModelInstance* instance, GameWorld* world); // 0x822E2780
-void Group8221A350_822E32A0(ModelInstance* instance, GameWorld* world); // 0x822E32A0
+void ModelInstance_RemoveLights(ModelInstance* instance, GameWorld* world); // 0x822E2780
+void ModelInstance_AddLights(ModelInstance* instance, GameWorld* world); // 0x822E32A0
 struct WorldEnvironment;
-void Group8221A350_822E2888(ModelInstance* instance, WorldEnvironment* environment, const Matrix44& transform,
+void ModelInstance_PlaceLights(ModelInstance* instance, WorldEnvironment* environment, const Matrix44& transform,
                             int32_t attachments); // 0x822E2888
 Effect* LocatorList_FindByName(const ModelInstanceEffects* effects, const char* name); // 0x822129C0
 Effect* LocatorList_FindNextByName(const ModelInstanceEffects* effects, const char* name,
                                    const Effect* after); // 0x82227640
 class EffectInstance;
-EffectInstance* Common_util_82235610(const ModelInstanceEffects* effects, const char* name); // 0x82235610, the first's
+EffectInstance* LocatorList_FindInstanceByName(const ModelInstanceEffects* effects, const char* name); // 0x82235610, the first's

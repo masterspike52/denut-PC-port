@@ -70,7 +70,7 @@ float LowPassLevel(const AudioCueInfo_c* info)
 // AudioCueInfo_c::specialEffect, the special effect the main submix voice is made with.
 AudioSpecialEffectDesc CueEffect(const AudioCueInfo_c* info)
 {
-    const uint32_t* effect = GetPtr_240(info);
+    const uint32_t* effect = AudioCueInfo_GetSpecialEffect(info);
     return {static_cast<int32_t>(effect[0]), static_cast<int32_t>(effect[1]), static_cast<int32_t>(effect[2]),
             std::bit_cast<float>(effect[3]), static_cast<int32_t>(effect[4])};
 }
@@ -102,7 +102,7 @@ int32_t AddSubmixVoice(AudioSubmixVoiceManager_c* manager, const int32_t* ids, c
     Voice* voice = memory ? new (memory) Voice(manager->workspace) : nullptr;
     if (!voice)
     {
-        R1_Audio_OutOfMemory(R1_Audio_util_82222610(), nullptr);
+        R1_Audio_OutOfMemory(AudioSystem_GetInstance(), nullptr);
         return -1;
     }
     std::vector<AudioSubmixVoice_c*> outputs;
@@ -127,11 +127,11 @@ AudioCueMarker_c::AudioCueMarker_c(uint32_t tick, uint32_t frame, uint32_t marke
 }
 
 // 0x82B69F80. Moves the countdown on by the frames since the marker came, stopping at 0.
-void R1_Audio_AudioCueInstance_c_Tick_helper_82B69F80(AudioCueMarker_c* marker)
+void AudioCueMarker_CountDown(AudioCueMarker_c* marker)
 {
     if (marker->framesLeft <= 0)
         return;
-    const int32_t frame = static_cast<int32_t>(R1_Audio_shared_82B490C0(R1_Audio_util_82222610()));
+    const int32_t frame = static_cast<int32_t>(AudioSystem_GetFrame(AudioSystem_GetInstance()));
     marker->framesLeft += static_cast<int32_t>(marker->frame) - frame;
     if (marker->framesLeft < 0)
         marker->framesLeft = 0;
@@ -144,7 +144,7 @@ void* R1_Audio_AudioSystem_c_GetNextSoundHandle(AudioSystem_c* system)
 }
 
 // 0x82B490C0
-uint32_t R1_Audio_shared_82B490C0(AudioSystem_c* system)
+uint32_t AudioSystem_GetFrame(AudioSystem_c* system)
 {
     if (!system->getFrame)
         return 0;
@@ -154,19 +154,19 @@ uint32_t R1_Audio_shared_82B490C0(AudioSystem_c* system)
 }
 
 // 0x82B4C4C0
-void R1_Audio_AudioCueInstance_c_AudioCueInstance_c_helper(AudioSystem_c* system, void* handle, uint32_t workspace)
+void AudioSystem_SetSoundWorkspace(AudioSystem_c* system, void* handle, uint32_t workspace)
 {
     (*system->cueWorkspaces)[handle] = workspace;
 }
 
 // 0x82B4C500
-void R1_Audio_AudioCueInstance_c_Prepare_helper(AudioSystem_c* system, IXACTCue* xactCue, AudioCueInstance_c* cue)
+void AudioSystem_RegisterXactCue(AudioSystem_c* system, IXACTCue* xactCue, AudioCueInstance_c* cue)
 {
     (*system->cueInstances)[xactCue] = cue;
 }
 
 // 0x82B4A300. Only while the XACT cue still maps to this cue.
-void R1_Audio_shared_82B4A300(AudioSystem_c* system, IXACTCue* xactCue, AudioCueInstance_c* cue)
+void AudioSystem_UnregisterXactCue(AudioSystem_c* system, IXACTCue* xactCue, AudioCueInstance_c* cue)
 {
     const auto it = system->cueInstances->find(xactCue);
     if (it != system->cueInstances->end() && it->second == cue)
@@ -174,32 +174,32 @@ void R1_Audio_shared_82B4A300(AudioSystem_c* system, IXACTCue* xactCue, AudioCue
 }
 
 // 0x8225DB68
-void R1_Audio_AudioCueInstance_c_DeleteAudioCueInstance_c_helper_8225DB68(AudioSystem_c* system, void* handle)
+void AudioSystem_ForgetSoundWorkspace(AudioSystem_c* system, void* handle)
 {
     system->cueWorkspaces->erase(handle);
 }
 
 // 0x82234398
-bool R1_Audio_shared_82234398(const AudioCueInfo_c* info)
+bool AudioCueInfo_AreWavebanksReady(const AudioCueInfo_c* info)
 {
     for (const AudioWavebank_c* wavebank : info->wavebanks)
-        if (!wavebank || wavebank->state != 6) // Object_IsState6
+        if (!wavebank || wavebank->state != 6) // AudioWavebank_IsReady
             return false;
     return true;
 }
 
 // 0x82B50918
-void R1_Audio_shared_82B50918(AudioCueInfo_c* info)
+void AudioCueInfo_RequestWavebanks(AudioCueInfo_c* info)
 {
     for (AudioWavebank_c* wavebank : info->wavebanks)
-        R1_Audio_util_82B610B0(wavebank, true, false);
+        AudioWavebank_SetLoadRequest(wavebank, true, false);
 }
 
 // 0x82221D98
-void R1_Audio_shared_82221D98(AudioCueInfo_c* info)
+void AudioCueInfo_MarkWavebanksUsed(AudioCueInfo_c* info)
 {
     for (AudioWavebank_c* wavebank : info->wavebanks)
-        wavebank->idleTime = 0.0f; // Object_ClearFloat34
+        wavebank->idleTime = 0.0f; // AudioWavebank_ResetIdleTime
 }
 
 // 0x8223A448. Straight lines between the curve's points; 0 past maxDistance or the last point.
@@ -228,7 +228,7 @@ float R1_Audio_EvaluateDistanceCurve(const AudioCueInfo_c* info, float distance)
 }
 
 // 0x821B43A0. Sets the duck's target; false when the category has no such duck.
-bool R1_Audio_AudioCueInstance_c_Tick_helper_821B43A0(AudioCategoryEntry_c* entry, uint32_t duck, float target)
+bool AudioCategoryEntry_SetDuckTarget(AudioCategoryEntry_c* entry, uint32_t duck, float target)
 {
     for (AudioCategoryDuck& record : entry->ducks)
     {
@@ -242,23 +242,23 @@ bool R1_Audio_AudioCueInstance_c_Tick_helper_821B43A0(AudioCategoryEntry_c* entr
 }
 
 // 0x821B4478
-void R1_Audio_AudioCueInstance_c_Tick_helper(AudioCategoryManager_c* manager, uint32_t duck, float target)
+void AudioCategoryManager_SetDuckTarget(AudioCategoryManager_c* manager, uint32_t duck, float target)
 {
     for (auto& [name, entry] : manager->categories)
-        if (R1_Audio_AudioCueInstance_c_Tick_helper_821B43A0(&entry, duck, target))
+        if (AudioCategoryEntry_SetDuckTarget(&entry, duck, target))
             break;
 }
 
 // 0x82B5C1B0. Every slider the cue has starts unset (FLT_MAX). The Xbox traces the cue dword_82DC144C names.
 AudioCueInstance_c::AudioCueInstance_c(AudioCueInfo_c* info, AudioWorkspace_c* workspace)
     : workspace(workspace), listenerManager(workspace->listenerManager), voiceManager(workspace->voiceManager), sourceManager(workspace->sourceManager),
-      handle(R1_Audio_AudioSystem_c_GetNextSoundHandle(R1_Audio_util_82222610())), createdTick(platform::TickCount()),
-      createdFrame(R1_Audio_shared_82B490C0(R1_Audio_util_82222610())), info(info), cueId(info->id)
+      handle(R1_Audio_AudioSystem_c_GetNextSoundHandle(AudioSystem_GetInstance())), createdTick(platform::TickCount()),
+      createdFrame(AudioSystem_GetFrame(AudioSystem_GetInstance())), info(info), cueId(info->id)
 {
-    R1_Audio_AudioCueInstance_c_AudioCueInstance_c_helper(R1_Audio_util_82222610(), handle, workspace->id);
-    for (const std::string& name : *GetPtr_140(info))
+    AudioSystem_SetSoundWorkspace(AudioSystem_GetInstance(), handle, workspace->id);
+    for (const std::string& name : *AudioCueInfo_GetSliders(info))
         sliders[name] = FLT_MAX;
-    if (AudioCueInstance_GetState(info))
+    if (AudioCueInfo_IsInteractive(info))
         sliders[info->interactiveSlider] = FLT_MAX;
 }
 
@@ -267,13 +267,13 @@ AudioCueInstance_c::~AudioCueInstance_c()
 {
     state = kStateDestroying;
     R1_Audio_AudioCueInstance_c_ClearConnections(this);
-    R1_Audio_AudioCueInstance_c_DeleteAudioCueInstance_c_helper(this);
+    AudioCueInstance_DeleteMarkers(this);
     R1_Audio_AudioCueInstance_c_DestroyXactCue(this);
-    R1_Audio_AudioCueInstance_c_DeleteAudioCueInstance_c_helper_8225DB68(R1_Audio_util_82222610(), handle);
+    AudioSystem_ForgetSoundWorkspace(AudioSystem_GetInstance(), handle);
 }
 
 // 0x821B47C0. Deletes the markers.
-void R1_Audio_AudioCueInstance_c_DeleteAudioCueInstance_c_helper(AudioCueInstance_c* cue)
+void AudioCueInstance_DeleteMarkers(AudioCueInstance_c* cue)
 {
     for (auto it = cue->markers.begin(); it != cue->markers.end();)
     {
@@ -300,13 +300,13 @@ bool R1_Audio_AudioCueInstance_c_IsInactive(const AudioCueInstance_c* cue)
 // 0x82B5A2D8
 bool R1_Audio_AudioCueInstance_c_HasLoudnessFactor(const AudioCueInstance_c* cue)
 {
-    return Get32_204(cue->info) != 0;
+    return AudioCueInfo_GetLoudness(cue->info) != 0;
 }
 
 // 0x82B5A240. Whether Prepare waits: too many cues prepared this frame and the cue hasn't waited long enough.
-bool R1_Audio_AudioCueInstance_c_Prepare_helper_82B5A240(const AudioCueInstance_c* cue)
+bool AudioCueInstance_HasToDeferPrepare(const AudioCueInstance_c* cue)
 {
-    const AudioSystem_c* system = R1_Audio_util_82222610();
+    const AudioSystem_c* system = AudioSystem_GetInstance();
     if ((cue->info->flags & 0x10) || !system->maxPreparesPerFrame || cue->waitedTime >= system->maxPrepareWait)
         return false;
     return system->preparesThisFrame >= system->maxPreparesPerFrame;
@@ -315,7 +315,7 @@ bool R1_Audio_AudioCueInstance_c_Prepare_helper_82B5A240(const AudioCueInstance_
 // 0x82235B38. An interactive cue playing its stop variation. The Xbox warns when XACT gives no properties.
 bool R1_Audio_AudioCueInstance_c_InteractiveStateIsStop(const AudioCueInstance_c* cue)
 {
-    if (!AudioCueInstance_GetState(cue->info) || !cue->xactCue)
+    if (!AudioCueInfo_IsInteractive(cue->info) || !cue->xactCue)
         return false;
     XactCueInstanceProperties* properties = nullptr;
     bool stop = false;
@@ -331,10 +331,10 @@ void R1_Audio_AudioCueInstance_c_QuarantineCue(AudioCueInstance_c* cue)
 {
     if (!cue->xactCue)
         return;
-    AudioSystem_c* system = R1_Audio_util_82222610();
+    AudioSystem_c* system = AudioSystem_GetInstance();
     const XactNotificationDesc desc = CueDestroyedDesc(cue->xactCue, cue);
     system->xactEngine->UnRegisterNotification(&desc);
-    R1_Audio_shared_82B4A300(system, cue->xactCue, cue);
+    AudioSystem_UnregisterXactCue(system, cue->xactCue, cue);
     cue->xactCue = nullptr;
     cue->isXactCueGone = 1;
     cue->state = kStateDestroying;
@@ -347,10 +347,10 @@ void R1_Audio_AudioCueInstance_c_Pause(AudioCueInstance_c* cue, bool pause)
     {
         if (!cue->pauseCount && cue->xactCue)
         {
-            if (AudioCueInstance_GetState(cue->info))
+            if (AudioCueInfo_IsInteractive(cue->info))
             {
                 R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceVolume(cue->voiceManager, cue->volumeVoice, 0.0f);
-                R1_Audio_shared_82263B80(cue->voiceManager, cue->volumeVoice);
+                AudioSubmixVoiceManager_UpdateSubmixVoice(cue->voiceManager, cue->volumeVoice);
             }
             else
             {
@@ -362,10 +362,10 @@ void R1_Audio_AudioCueInstance_c_Pause(AudioCueInstance_c* cue, bool pause)
     }
     if (!cue->pauseCount || --cue->pauseCount || !cue->xactCue)
         return;
-    if (AudioCueInstance_GetState(cue->info))
+    if (AudioCueInfo_IsInteractive(cue->info))
     {
         R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceVolume(cue->voiceManager, cue->volumeVoice, cue->distanceVolume * cue->volume);
-        R1_Audio_shared_82263B80(cue->voiceManager, cue->volumeVoice);
+        AudioSubmixVoiceManager_UpdateSubmixVoice(cue->voiceManager, cue->volumeVoice);
     }
     else
     {
@@ -463,14 +463,14 @@ void R1_Audio_AudioCueInstance_c_PrintStatus(const AudioCueInstance_c* cue)
 
     char line[1024];
     std::snprintf(line, sizeof(line), "%s (0x%08x):    %s%s%s, handle %d, scene %x, vol %.2f, dist vol %.2f",
-                  GetPtr_C(cue->info)->c_str(), cue->cueId, state.text,
+                  AudioCueInfo_GetName(cue->info)->c_str(), cue->cueId, state.text,
                   R1_Audio_AudioCueInstance_c_IsPaused(cue) ? " (paused)" : "",
                   (cue->playFlags & kCueRangeStopped) ? " (range stopped)" : "",
                   static_cast<int>(reinterpret_cast<intptr_t>(cue->handle)), cue->workspace->id, cue->volume, cue->distanceVolume);
     AudioDebugText text = {};
     std::copy(std::begin(state.colour), std::end(state.colour), text.colour);
     text.text = line;
-    R1_Audio_AudioSystem_c_InvokeDebugTextCallback(R1_Audio_util_82222610(), &text);
+    R1_Audio_AudioSystem_c_InvokeDebugTextCallback(AudioSystem_GetInstance(), &text);
 }
 
 // 0x82B5B298. From XACT while the cue has an XACT cue, otherwise from sliders; 0 when missing.
@@ -507,20 +507,20 @@ float R1_Audio_AudioCueInstance_c_GetSliderValueFloat(AudioCueInstance_c* cue, c
 // 0x82B5B400. An interactive cue moves to another cue's info and its slider value.
 void R1_Audio_AudioCueInstance_c_Change(AudioCueInstance_c* cue, AudioCueInfo_c* info)
 {
-    if (!AudioCueInstance_GetState(cue->info))
+    if (!AudioCueInfo_IsInteractive(cue->info))
         return;
     cue->info = info;
-    R1_Audio_AudioCueInstance_c_SetSliderValue(cue, info->interactiveSlider.c_str(), GetF32_1E4(info));
+    R1_Audio_AudioCueInstance_c_SetSliderValue(cue, info->interactiveSlider.c_str(), AudioCueInfo_GetInteractiveValue(info));
 }
 
 // 0x82B5B4A0. Two lines: the cue, its distance and volumes.
 std::string* R1_Audio_AudioCueInstance_c_GetDebugString(std::string* out, const AudioCueInstance_c* cue)
 {
-    const float filter = std::max(cue->filterLevel, R1_Audio_util_82202E30(cue));
+    const float filter = std::max(cue->filterLevel, AudioCueInstance_GetDistanceFilterLevel(cue));
     const float decibels = cue->distanceVolume > 0.0f ? Audio_LinearToDecibels(cue->distanceVolume) : -96.0f; // flt_82066B6C
     char text[1024];
     std::snprintf(text, sizeof(text), "Cue : %s (%d):%.2fm\n[%.2f / %.2fdB] %s LPF : %.2f occVol : %f",
-                  GetPtr_C(cue->info)->c_str(), static_cast<int>(reinterpret_cast<intptr_t>(cue->handle)), cue->distance,
+                  AudioCueInfo_GetName(cue->info)->c_str(), static_cast<int>(reinterpret_cast<intptr_t>(cue->handle)), cue->distance,
                   cue->distanceVolume, decibels, (cue->playFlags & kCueRangeStopped) ? "(Range Stopped)" : "", filter, cue->occlusionVolume);
     *out = text;
     return out;
@@ -530,20 +530,20 @@ std::string* R1_Audio_AudioCueInstance_c_GetDebugString(std::string* out, const 
 // The Xbox warns when XACT refuses.
 bool R1_Audio_AudioCueInstance_c_Prepare(AudioCueInstance_c* cue)
 {
-    if (R1_Audio_AudioCueInstance_c_Prepare_helper_82B5A240(cue))
+    if (AudioCueInstance_HasToDeferPrepare(cue))
     {
         cue->state = kStateDeferred;
         return true;
     }
-    AudioSystem_c* system = R1_Audio_util_82222610();
+    AudioSystem_c* system = AudioSystem_GetInstance();
     AudioCueInfo_c* info = cue->info;
-    const int32_t result = AudioCueInstance_GetField44(info)->xactSoundbank->Prepare(GetU16_68(info), 0, 0, &cue->xactCue);
+    const int32_t result = AudioCueInfo_GetSoundbank(info)->xactSoundbank->Prepare(AudioCueInfo_GetCueIndex(info), 0, 0, &cue->xactCue);
     if (result >= 0)
     {
         ++system->preparesThisFrame;
         cue->state = kStatePreparing;
-        R1_Audio_shared_82221D98(info);
-        R1_Audio_AudioCueInstance_c_Prepare_helper(system, cue->xactCue, cue);
+        AudioCueInfo_MarkWavebanksUsed(info);
+        AudioSystem_RegisterXactCue(system, cue->xactCue, cue);
         const XactNotificationDesc desc = CueDestroyedDesc(cue->xactCue, cue);
         system->xactEngine->RegisterNotification(&desc);
         if (cue->volumeVoice != -1)
@@ -551,8 +551,8 @@ bool R1_Audio_AudioCueInstance_c_Prepare(AudioCueInstance_c* cue)
         for (const auto& [name, value] : cue->sliders)
             if (value != FLT_MAX)
                 R1_Audio_AudioCueInstance_c_SetSliderValue(cue, name.c_str(), value);
-        if (AudioCueInstance_GetState(info))
-            R1_Audio_AudioCueInstance_c_SetSliderValue(cue, info->interactiveSlider.c_str(), GetF32_1E4(info));
+        if (AudioCueInfo_IsInteractive(info))
+            R1_Audio_AudioCueInstance_c_SetSliderValue(cue, info->interactiveSlider.c_str(), AudioCueInfo_GetInteractiveValue(info));
         return true;
     }
     if (result == kXactInstanceLimit && (info->flags & 1))
@@ -570,16 +570,16 @@ bool R1_Audio_AudioCueInstance_c_Prepare(AudioCueInstance_c* cue)
 bool R1_Audio_AudioCueInstance_c_Initialise(AudioCueInstance_c* cue, uint16_t flags, int32_t angle, bool distance,
                                             float delay)
 {
-    if (R1_Audio_shared_82234398(cue->info))
+    if (AudioCueInfo_AreWavebanksReady(cue->info))
     {
         if (!R1_Audio_AudioCueInstance_c_Prepare(cue))
             return false;
     }
     else
     {
-        if (!R1_Audio_util_82222610()->loadsWavebanksOnDemand)
+        if (!AudioSystem_GetInstance()->loadsWavebanksOnDemand)
             return false;
-        R1_Audio_shared_82B50918(cue->info);
+        AudioCueInfo_RequestWavebanks(cue->info);
         cue->state = kStateWaiting;
     }
     cue->skipsSecondaryEffects = flags & 1;
@@ -604,7 +604,7 @@ bool R1_Audio_AudioCueInstance_c_Initialise(AudioCueInstance_c* cue, uint16_t fl
 void R1_Audio_AudioCueInstance_c_CreateMainSubmixVoice(AudioCueInstance_c* cue, int32_t listener, int32_t chain,
                                                        int32_t chain2)
 {
-    if (!R1_Audio_AudioCueInstance_c_CreateMainSubmixVoice_helper(cue->workspace->voiceManager, cue->mainVoice))
+    if (!AudioSubmixVoiceManager_HasVoice(cue->workspace->voiceManager, cue->mainVoice))
         cue->mainVoice = -1;
     if (cue->mainVoice != -1)
         return;
@@ -613,22 +613,22 @@ void R1_Audio_AudioCueInstance_c_CreateMainSubmixVoice(AudioCueInstance_c* cue, 
     int32_t owner = -1;
     uint32_t reverb = 0;
     float level = 0.0f;
-    if (listener != -1 && AudioSoundSource_GetByte170(R1_Audio_util_82222610()) && info->channelCount <= 2 &&
+    if (listener != -1 && AudioSystem_UsesReverb(AudioSystem_GetInstance()) && info->channelCount <= 2 &&
         !(info->flags & 2))
     {
-        owner = R1_Audio_util_82264840(cue->listenerManager, listener);
-        reverb = static_cast<uint32_t>(SharedVf5_util_82B50388(cue->listenerManager, listener));
-        level = SharedVf5_util_82B502D0(cue->listenerManager, listener);
+        owner = AudioListenerManager_GetReverbOwner(cue->listenerManager, listener);
+        reverb = static_cast<uint32_t>(AudioListenerManager_GetReverb(cue->listenerManager, listener));
+        level = AudioListenerManager_GetReverbLevel(cue->listenerManager, listener);
     }
     const int32_t ids[] = {kMasterVoice};
     AudioSpecialEffectDesc effect = CueEffect(info);
     if (effect.type == 1)
         effect.startAngle = static_cast<int32_t>(cue->effectAngle);
-    const int32_t voice = R1_Audio_AudioSubmixVoiceManager_c_CreateSubmixVoice_2(
+    const int32_t voice = R1_Audio_AudioSubmixVoiceManager_c_CreateMultiVoice(
         cue->voiceManager, ids, ids + 1, -1, 0, static_cast<int32_t>(info->channelCount), 1, chain,
-        reinterpret_cast<const int32_t*>(GetPtr_20C(info)), reinterpret_cast<const int32_t*>(GetPtr_22C(info)),
+        reinterpret_cast<const int32_t*>(AudioCueInfo_GetSends(info)), reinterpret_cast<const int32_t*>(AudioCueInfo_GetSendLevels(info)),
         &effect);
-    AudioSubmixVoice_Find(cue->voiceManager, voice, listener);
+    AudioSubmixVoice_SetListener(cue->voiceManager, voice, listener);
     R1_Audio_AudioCueInstance_c_InitConnectionModel(cue, 1, voice, chain2, owner, reverb);
     cue->mainVoice = voice;
     if (cue->volumeVoice != -1)
@@ -639,14 +639,14 @@ void R1_Audio_AudioCueInstance_c_CreateMainSubmixVoice(AudioCueInstance_c* cue, 
 // 0x821CC198. The Xbox warns on notifications it doesn't expect and on a cue XACT destroyed unasked.
 void R1_Audio_AudioCueInstance_c_ProcessNotification(AudioCueInstance_c* cue, const XactNotification* notification)
 {
-    AudioSystem_c* system = R1_Audio_util_82222610();
+    AudioSystem_c* system = AudioSystem_GetInstance();
     AudioCueInfo_c* info = cue->info;
     switch (notification->type)
     {
     case kNotifyCuePrepared:
         if (cue->state == kStatePreparing)
             cue->state = kStatePrepared;
-        R1_Audio_shared_82221D98(info);
+        AudioCueInfo_MarkWavebanksUsed(info);
         if (cue->onPrepared)
             cue->onPrepared(info->id, cue->handle, cue->onPreparedContext);
         cue->wasPrepared = 1;
@@ -659,11 +659,11 @@ void R1_Audio_AudioCueInstance_c_ProcessNotification(AudioCueInstance_c* cue, co
         }
         else
         {
-            cue->duckIds = static_cast<uint32_t*>(Mem_Alloc(static_cast<uint32_t>(info->ducks.size() * 4))); // Mem_Alloc_thunk
+            cue->duckIds = static_cast<uint32_t*>(Mem_Alloc(static_cast<uint32_t>(info->ducks.size() * 4))); // Mem_DefaultAlloc
             for (size_t i = 0; i < info->ducks.size(); ++i)
             {
                 const AudioCueParam& param = info->ducks[i];
-                cue->duckIds[i] = R1_Audio_util_82B48CD0(param.category.c_str(), param.targetVolume, param.fadeInTime);
+                cue->duckIds[i] = Audio_DuckCategory(param.category.c_str(), param.targetVolume, param.fadeInTime);
             }
         }
         cue->wasPlayed = 1;
@@ -678,9 +678,9 @@ void R1_Audio_AudioCueInstance_c_ProcessNotification(AudioCueInstance_c* cue, co
         if (cue->onMarker)
             cue->onMarker(info->id, cue->handle, cue->onMarkerContext, notification->marker);
         void* memory = R1_Audio_Alloc(sizeof(AudioCueMarker_c)); // 48 bytes on the Xbox
-        const uint32_t frame = R1_Audio_shared_82B490C0(system);
+        const uint32_t frame = AudioSystem_GetFrame(system);
         cue->markers.push_back(memory ? new (memory) AudioCueMarker_c(platform::TickCount(), frame, notification->marker,
-                                                                    *GetPtr_28(info))
+                                                                    *AudioCueInfo_GetSoundbankCueName(info))
                                     : nullptr);
         return;
     }
@@ -693,14 +693,14 @@ void R1_Audio_AudioCueInstance_c_ProcessNotification(AudioCueInstance_c* cue, co
     if (cue->duckIds)
     {
         for (size_t i = 0; i < info->ducks.size(); ++i)
-            R1_Audio_util_82B48CF0(cue->duckIds[i], info->ducks[i].fadeOutTime);
+            Audio_ReleaseDuck(cue->duckIds[i], info->ducks[i].fadeOutTime);
         Mem_Free(cue->duckIds); // Mem_FreeIfNotNull
         cue->duckIds = nullptr;
     }
-    if (cue->onStopped && system->Get32_54() == kSystemXactRunning)
+    if (cue->onStopped && system->GetEngineStatus() == kSystemXactRunning)
         cue->onStopped(info->id, cue->handle, cue->onStoppedContext);
 
-    const bool finished = (cue->playFlags & kCueStopped) || system->Get32_54() == kSystemShuttingDown ||
+    const bool finished = (cue->playFlags & kCueStopped) || system->GetEngineStatus() == kSystemShuttingDown ||
                           notification->type == kNotifyCueDestroyed;
     if (!finished)
     {
@@ -723,7 +723,7 @@ void R1_Audio_AudioCueInstance_c_ProcessNotification(AudioCueInstance_c* cue, co
         {
             // A looping cue starts again; a line pass from speaker 7 gets a new main voice.
             R1_Audio_AudioCueInstance_c_DestroyXactCue(cue);
-            if (GetPtr_240(info)[4] == 7 && GetPtr_240(info)[0] == 3)
+            if (AudioCueInfo_GetSpecialEffect(info)[4] == 7 && AudioCueInfo_GetSpecialEffect(info)[0] == 3)
             {
                 R1_Audio_AudioCueInstance_c_ClearConnections(cue);
                 AudioSoundSource_c* source = R1_Audio_AudioSoundSourceManager_c_FindSoundSource(
@@ -767,7 +767,7 @@ void R1_Audio_AudioCueInstance_c_SetFilterLevel(AudioCueInstance_c* cue, float l
 }
 
 // 0x82202E30. A quarter of how far the distance volume is below 1.
-float R1_Audio_util_82202E30(const AudioCueInstance_c* cue)
+float AudioCueInstance_GetDistanceFilterLevel(const AudioCueInstance_c* cue)
 {
     const float volume = std::clamp(cue->distanceVolume, 0.0f, 1.0f);
     return (1.0f - volume) * 0.25f;
@@ -777,8 +777,8 @@ float R1_Audio_util_82202E30(const AudioCueInstance_c* cue)
 void R1_Audio_AudioCueInstance_c_ApplyFilter(AudioCueInstance_c* cue)
 {
     float level = cue->filterLevel;
-    if (level <= R1_Audio_util_82202E30(cue))
-        level = R1_Audio_util_82202E30(cue);
+    if (level <= AudioCueInstance_GetDistanceFilterLevel(cue))
+        level = AudioCueInstance_GetDistanceFilterLevel(cue);
     if (cue->volumeVoice == -1)
         return;
     if (cue->usesLowPass && !(level > LowPassLevel(cue->info)))
@@ -787,7 +787,7 @@ void R1_Audio_AudioCueInstance_c_ApplyFilter(AudioCueInstance_c* cue)
 }
 
 // 0x82235260
-void R1_Audio_AudioCueInstance_c_UpdateSecondaryDSPEffect_helper(AudioSystem_c* system,
+void AudioSystem_GetCueEffects(AudioSystem_c* system,
                                                                  std::vector<AudioCueInstance_c_Effect*>* out)
 {
     if (system->getCueEffects)
@@ -799,8 +799,8 @@ void R1_Audio_AudioCueInstance_c_UpdateSecondaryDSPEffect_helper(AudioSystem_c* 
 void R1_Audio_AudioCueInstance_c_UpdateSecondaryDSPEffect(AudioCueInstance_c* cue)
 {
     std::vector<AudioCueInstance_c_Effect*> effects;
-    AudioSystem_c* system = R1_Audio_util_82222610();
-    R1_Audio_AudioCueInstance_c_UpdateSecondaryDSPEffect_helper(system, &effects);
+    AudioSystem_c* system = AudioSystem_GetInstance();
+    AudioSystem_GetCueEffects(system, &effects);
     for (auto it = effects.begin(); it != effects.end();)
     {
         if (AudioCueInstance_c_Effect* effect = *it)
@@ -847,7 +847,7 @@ bool R1_Audio_AudioCueInstance_c_SetSliderValue(AudioCueInstance_c* cue, const c
 bool R1_Audio_AudioCueInstance_c_Tick(AudioCueInstance_c* cue, float frameTime)
 {
     AudioCueInfo_c* info = cue->info;
-    R1_Audio_shared_82221D98(info);
+    AudioCueInfo_MarkWavebanksUsed(info);
     if (!(cue->playFlags & kCueRangeStopped) && cue->volumeVoice != -1)
     {
         if (cue->usesDistanceVolume)
@@ -864,7 +864,7 @@ bool R1_Audio_AudioCueInstance_c_Tick(AudioCueInstance_c* cue, float frameTime)
     }
     cue->tag = -1;
     for (AudioCueMarker_c* marker : cue->markers)
-        R1_Audio_AudioCueInstance_c_Tick_helper_82B69F80(marker);
+        AudioCueMarker_CountDown(marker);
 
     switch (cue->state)
     {
@@ -874,11 +874,11 @@ bool R1_Audio_AudioCueInstance_c_Tick(AudioCueInstance_c* cue, float frameTime)
     case kStateDeferred:
     {
         cue->waitedTime += frameTime;
-        if (!R1_Audio_shared_82234398(info))
+        if (!AudioCueInfo_AreWavebanksReady(info))
         {
-            if (!R1_Audio_util_82222610()->loadsWavebanksOnDemand)
+            if (!AudioSystem_GetInstance()->loadsWavebanksOnDemand)
                 return false;
-            R1_Audio_shared_82B50918(info);
+            AudioCueInfo_RequestWavebanks(info);
             return true;
         }
         if (cue->playFlags & kCueRangeStopped)
@@ -912,8 +912,8 @@ bool R1_Audio_AudioCueInstance_c_Tick(AudioCueInstance_c* cue, float frameTime)
         if (cue->duckIds && (info->flags & 0x80))
         {
             for (size_t i = 0; i < info->ducks.size(); ++i)
-                R1_Audio_AudioCueInstance_c_Tick_helper(
-                    R1_Audio_util_82272818(), cue->duckIds[i],
+                AudioCategoryManager_SetDuckTarget(
+                    AudioCategoryManager_GetInstance(), cue->duckIds[i],
                     -((1.0f - info->ducks[i].targetVolume) * cue->distanceVolume * cue->volume - 1.0f));
         }
         if (cue->hasLeftStopVariation)
@@ -1017,10 +1017,10 @@ void R1_Audio_AudioCueInstance_c_DestroyXactCue(AudioCueInstance_c* cue)
 {
     if (cue->xactCue)
     {
-        AudioSystem_c* system = R1_Audio_util_82222610();
+        AudioSystem_c* system = AudioSystem_GetInstance();
         const XactNotificationDesc desc = CueDestroyedDesc(cue->xactCue, cue);
         system->xactEngine->UnRegisterNotification(&desc);
-        R1_Audio_shared_82B4A300(system, cue->xactCue, cue);
+        AudioSystem_UnregisterXactCue(system, cue->xactCue, cue);
         if (cue->xactCue)
             cue->xactCue->Destroy();
     }
@@ -1079,7 +1079,7 @@ void R1_Audio_AudioCueInstance_c_ConnectToSubmixVoice(AudioCueInstance_c* cue)
     if (cue->volumeVoice == -1)
         return;
     R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceVolume(cue->voiceManager, cue->volumeVoice, cue->distanceVolume * cue->volume);
-    R1_Audio_shared_82263B80(cue->voiceManager, cue->volumeVoice);
+    AudioSubmixVoiceManager_UpdateSubmixVoice(cue->voiceManager, cue->volumeVoice);
     const int32_t ids[] = {cue->volumeVoice};
     if (cue->xactCue)
         R1_Audio_AudioSubmixVoiceManager_c_ConnectCue(cue->voiceManager, cue->xactCue, ids, ids + 1, -1, 0,
@@ -1099,7 +1099,7 @@ void R1_Audio_AudioCueInstance_c_ClearConnections(AudioCueInstance_c* cue)
 }
 
 // 0x82B5A140. Silent while the cue's reverb send is off.
-void R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceReverbVolume_flt_820B2650(AudioCueInstance_c* cue,
+void AudioCueInstance_SetReverbVolume(AudioCueInstance_c* cue,
                                                                                 float volume)
 {
     if (cue->volumeVoice != -1)
@@ -1119,7 +1119,7 @@ int32_t R1_Audio_AudioSubmixVoiceManager_c_CreateSubmixVoice(AudioSubmixVoiceMan
 }
 
 // 0x82B5BE00. The same with a multi voice (0x68C bytes on the Xbox).
-int32_t R1_Audio_AudioSubmixVoiceManager_c_CreateSubmixVoice_2(AudioSubmixVoiceManager_c* manager, const int32_t* ids,
+int32_t R1_Audio_AudioSubmixVoiceManager_c_CreateMultiVoice(AudioSubmixVoiceManager_c* manager, const int32_t* ids,
                                                                const int32_t* idsEnd, int32_t listener,
                                                                uint32_t reverb, int32_t channels, uint8_t stage,
                                                                int32_t chain, const int32_t* sends,
@@ -1155,11 +1155,11 @@ void R1_Audio_AudioSubmixVoiceManager_c_FindConnectVoices(AudioSubmixVoiceManage
     }
 
     AudioSubmixVoice_c* reverbVoice = nullptr;
-    if (AudioSoundSource_GetByte171(manager->system))
+    if (AudioSystem_UsesListenerReverbOnly(manager->system))
     {
         if (listener == -1)
             return;
-        reverbVoice = j_R1_Audio_AudioDSPManager_c_GetOwnedReverbVoice(manager->workspace->dspManager, listener);
+        reverbVoice = AudioDSPManager_GetListenerReverbVoice(manager->workspace->dspManager, listener);
     }
     else
     {
@@ -1196,7 +1196,7 @@ bool R1_Audio_AudioSubmixVoiceManager_c_ConnectCue(AudioSubmixVoiceManager_c* ma
     map.entries = entries;
     XAudioVoiceOutputEntry outputs[3];
     for (size_t i = 0; i < voices.size(); ++i)
-        outputs[i] = {voices[i]->xaudioVoice, &map}; // AudioSubmixVoice_GetField14
+        outputs[i] = {voices[i]->xaudioVoice, &map}; // AudioSubmixVoice_GetXAudioVoice
     XAudioVoiceOutput output;
     output.count = static_cast<uint8_t>(voices.size());
     output.entries = outputs;
@@ -1229,7 +1229,7 @@ AudioCluster_c* R1_Audio_AudioSubmixVoiceManager_c_FindCluster(AudioSubmixVoiceM
 }
 
 // 0x82B60B90
-bool R1_Audio_AudioCueInstance_c_CreateMainSubmixVoice_helper(AudioSubmixVoiceManager_c* manager, int32_t voice)
+bool AudioSubmixVoiceManager_HasVoice(AudioSubmixVoiceManager_c* manager, int32_t voice)
 {
     return FindVoiceOrCluster(manager, voice) != nullptr;
 }
@@ -1253,7 +1253,7 @@ void R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceVolume(AudioSubmixVoiceMan
                                                              float volume)
 {
     if (AudioSubmixVoice_c* found = FindVoiceOrCluster(manager, voice))
-        found->vf18(volume);
+        found->SetVolume(volume);
 }
 
 // 0x82263D98. The Xbox warns on an unknown id.
@@ -1261,14 +1261,14 @@ void R1_Audio_AudioSubmixVoiceManager_c_SetSubmixVoiceReverbVolume(AudioSubmixVo
                                                                    float volume)
 {
     if (AudioSubmixVoice_c* found = FindVoiceOrCluster(manager, voice))
-        found->vf19(volume);
+        found->SetReverbVolume(volume);
 }
 
 // 0x82263B80
-void R1_Audio_shared_82263B80(AudioSubmixVoiceManager_c* manager, int32_t voice)
+void AudioSubmixVoiceManager_UpdateSubmixVoice(AudioSubmixVoiceManager_c* manager, int32_t voice)
 {
     if (AudioSubmixVoice_c* found = R1_Audio_AudioSubmixVoiceManager_c_FindSubmixVoice(manager, voice))
-        found->vf2(0.0f);
+        found->Update(0.0f);
 }
 
 // 0x82263768. The Xbox warns on an unknown id.
@@ -1289,17 +1289,17 @@ void R1_Audio_AudioSubmixVoiceManager_c_SetVariableFilter(AudioSubmixVoiceManage
 
 // 0x82202DC0. The Xbox warns on an unknown id.
 void R1_Audio_AudioSubmixVoiceManager_c_GetVariableFilterProperties(AudioSubmixVoiceManager_c* manager,
-                                                                    int32_t voice, AudioCueInstance_c_1E4* out)
+                                                                    int32_t voice, AudioFilterState* out)
 {
     if (AudioSubmixVoice_c* found = FindClusterOrVoice(manager, voice))
-        found->vf22(out);
+        found->GetFilterState(out);
 }
 
 // 0x82202378. Points the voice at the listener.
-void AudioSubmixVoice_Find(AudioSubmixVoiceManager_c* manager, int32_t voice, int32_t listener)
+void AudioSubmixVoice_SetListener(AudioSubmixVoiceManager_c* manager, int32_t voice, int32_t listener)
 {
     if (AudioSubmixVoice_c* found = R1_Audio_AudioSubmixVoiceManager_c_FindSubmixVoice(manager, voice))
-        found->vf17(listener);
+        found->SetListener(listener);
 }
 
 // 0x82B60AF8. The Xbox warns on an unknown id.
@@ -1308,7 +1308,7 @@ void R1_Audio_AudioSubmixVoiceManager_c_UpdateSubmixVoiceEffect(AudioSubmixVoice
 {
     if (AudioSubmixVoice_c* found = FindVoiceOrCluster(manager, voice))
         R1_Audio_AudioDSPManager_c_UpdateEffect(manager->workspace->dspManager, effect, param, value,
-                                                AudioSubmixVoice_GetField14(found), false);
+                                                AudioSubmixVoice_GetXAudioVoice(found), false);
 }
 
 // 0x82B60BE8. The Xbox warns on an unknown id.
@@ -1316,7 +1316,7 @@ void R1_Audio_AudioSubmixVoiceManager_c_SetSubmixLoudness(AudioSubmixVoiceManage
                                                           float radius)
 {
     if (AudioSubmixVoice_c* found = FindClusterOrVoice(manager, voice))
-        SetF32_66C(found, radius);
+        AudioSubmixVoice_SetFadeInDistance(found, radius);
 }
 
 // 0x82B5FB28. The reverb voice on the preset, or a free one moved to it. The Xbox warns on null entries
@@ -1328,33 +1328,33 @@ AudioSubmixVoiceReverb_c* R1_Audio_AudioDSPManager_c_GetReverbVoicePtrEx(AudioDS
     {
         if (!voice)
             continue;
-        if (voice->vf9() == reverb)
+        if (voice->GetReverb() == reverb)
             return voice;
-        if (!free && !Get32_674(voice))
+        if (!free && !AudioSubmixVoice_GetRefCount(voice))
             free = voice;
     }
     if (free)
-        free->vf13(reverb);
+        free->SetReverb(reverb);
     return free;
 }
 
 // 0x82264840
-int32_t R1_Audio_util_82264840(AudioListenerManager_c* manager, int32_t listener)
+int32_t AudioListenerManager_GetReverbOwner(AudioListenerManager_c* manager, int32_t listener)
 {
-    const AudioListener* found = Class8200383C_MapFind(manager, listener);
-    return found ? found->reverbOwner : -1; // Object_GetField94
+    const AudioListener* found = AudioListenerManager_FindListener(manager, listener);
+    return found ? found->reverbOwner : -1; // Objective_GetPoints
 }
 
 // 0x82B50388
-int32_t SharedVf5_util_82B50388(AudioListenerManager_c* manager, int32_t listener)
+int32_t AudioListenerManager_GetReverb(AudioListenerManager_c* manager, int32_t listener)
 {
-    const AudioListener* found = Class8200383C_MapFind(manager, listener);
-    return found ? Get32_98(found) : 0;
+    const AudioListener* found = AudioListenerManager_FindListener(manager, listener);
+    return found ? AudioListener_GetReverb(found) : 0;
 }
 
 // 0x82B502D0
-float SharedVf5_util_82B502D0(AudioListenerManager_c* manager, int32_t listener)
+float AudioListenerManager_GetReverbLevel(AudioListenerManager_c* manager, int32_t listener)
 {
-    const AudioListener* found = Class8200383C_MapFind(manager, listener);
-    return found ? GetF32_9C(found) : 0.0f;
+    const AudioListener* found = AudioListenerManager_FindListener(manager, listener);
+    return found ? AudioListener_GetReverbLevel(found) : 0.0f;
 }

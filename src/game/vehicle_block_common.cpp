@@ -57,16 +57,16 @@ class ReplayBoneHook final : public AnimBoneHook
 {
 public:
     // 0x825242E8
-    void vf0(const ModelAsset_10_54*, uint32_t bone, void* context, const Matrix44*, const Matrix44*,
+    void PlaceBone(const RenderGraph*, uint32_t bone, void* context, const Matrix44*, const Matrix44*,
              Matrix44* out) const override
     {
         const auto* const block = static_cast<const VehicleBlock*>(context);
         const EntityBones* const bones = Block_Bones(block);
-        const SkeletonBone* const node = Common_util_82212020(reinterpret_cast<void**>(block->model), bone);
+        const SkeletonBone* const node = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(block->model), bone);
         if (!bones || !node)
             return;
         Matrix44 frame;
-        Class82004438_util_82211A40(&frame, bones, static_cast<int32_t>(bone));
+        EntityBones_GetMatrix(&frame, bones, static_cast<int32_t>(bone));
         *out = MoveFirst(node->position, 1.0f, frame);
     }
 };
@@ -78,13 +78,13 @@ const uint8_t* Block_BoneRoles(const VehicleBlock* block)
     return static_cast<const uint8_t*>(ModelChunk(block, kBoneRoles));
 }
 
-const EntityAudioPoint10* Block_FindPoint(const VehicleBlock* block, uint16_t kind)
+const ModelNode* Block_FindPoint(const VehicleBlock* block, uint16_t kind)
 {
     const void* const list = ModelChunk(block, kPoints);
     if (!list)
         return nullptr;
     const auto* const points =
-        reinterpret_cast<const EntityAudioPoint10*>(static_cast<const uint8_t*>(list) + sizeof(uint32_t));
+        reinterpret_cast<const ModelNode*>(static_cast<const uint8_t*>(list) + sizeof(uint32_t));
     const int32_t count = *static_cast<const int32_t*>(list);
     for (int32_t i = 0; i < count; ++i)
     {
@@ -94,11 +94,11 @@ const EntityAudioPoint10* Block_FindPoint(const VehicleBlock* block, uint16_t ki
     return nullptr;
 }
 
-const EntityAudioPoint10* Block_FindNextPoint(const VehicleBlock* block, const EntityAudioPoint10* point)
+const ModelNode* Block_FindNextPoint(const VehicleBlock* block, const ModelNode* point)
 {
     const void* const list = ModelChunk(block, kPoints);
-    const EntityAudioPoint10* const end =
-        reinterpret_cast<const EntityAudioPoint10*>(static_cast<const uint8_t*>(list) + sizeof(uint32_t)) +
+    const ModelNode* const end =
+        reinterpret_cast<const ModelNode*>(static_cast<const uint8_t*>(list) + sizeof(uint32_t)) +
         *static_cast<const int32_t*>(list);
     const uint16_t kind = *reinterpret_cast<const uint16_t*>(point->kind);
     while (++point < end)
@@ -110,7 +110,7 @@ const EntityAudioPoint10* Block_FindNextPoint(const VehicleBlock* block, const E
 }
 
 // 0x82253AB0
-void vehicleBlockBlower_shared_82253AB0(const EntityAudioPoint10* point, Vec4* out)
+void ModelNode_GetTurn(const ModelNode* point, Vec4* out)
 {
     const Vec4 axis = Vec3_Normalize(Vec4{point->turnAxis[0], point->turnAxis[1], point->turnAxis[2], 0.0f});
     const float sine = std::sin(point->turnAngle * 0.5f);
@@ -118,43 +118,43 @@ void vehicleBlockBlower_shared_82253AB0(const EntityAudioPoint10* point, Vec4* o
 }
 
 // 0x82253BB8
-void vehicleBlockBlower_util_82253BB8(const EntityAudioPoint10* point, const Matrix44* matrix, const EntityBones* bones,
+void ModelNode_GetRotation(const ModelNode* point, const Matrix44* matrix, const EntityBones* bones,
                                       Vec4* rotation)
 {
     Matrix44 frame;
-    avatar_util_82253E18(point, matrix, bones, &frame, 1);
+    ModelNode_GetFrame(point, matrix, bones, &frame, 1);
     Vec4 turn;
-    vehicleBlockBlower_shared_82253AB0(point, &turn);
+    ModelNode_GetTurn(point, &turn);
     *rotation = Quat_Multiply(turn, Quat_Normalize(Quat_FromMatrix(frame)));
 }
 
 // 0x822540A8
-void vehicleBlockBlower_util_822540A8(const EntityAudioPoint10* point, const Matrix44* matrix, const EntityBones* bones,
+void ModelNode_GetDirection(const ModelNode* point, const Matrix44* matrix, const EntityBones* bones,
                                       Vec4* direction, const Vec4* axis)
 {
     Matrix44 frame;
-    avatar_util_82253E18(point, matrix, bones, &frame, 0);
+    ModelNode_GetFrame(point, matrix, bones, &frame, 0);
     Vec4 turn;
-    vehicleBlockBlower_shared_82253AB0(point, &turn);
+    ModelNode_GetTurn(point, &turn);
     const Vec4 rotation = Quat_Multiply(turn, Quat_Normalize(Quat_FromMatrix(frame)));
     *direction = Quat_Rotate(rotation, axis ? *axis : kAxisZ);
 }
 
 // 0x822543C8
-int32_t vehicleBlockBlower_util(const VehicleBlock* block, uint16_t kind, Vec4* position, Vec4* rotation,
+int32_t vehicleBlock_GetPointPlacement(const VehicleBlock* block, uint16_t kind, Vec4* position, Vec4* rotation,
                                 Vec4* direction, const Vec4* axis)
 {
-    if (const EntityAudioPoint10* const point = Block_FindPoint(block, kind))
+    if (const ModelNode* const point = Block_FindPoint(block, kind))
     {
         const Matrix44 transform = block->localTransform;
         const EntityBones* const bones = Block_Bones(block);
         if (position)
-            Common_util_821EE470(point, &transform, bones, position);
+            ModelNode_GetPosition(point, &transform, bones, position);
         if (rotation)
-            vehicleBlockBlower_util_82253BB8(point, &transform, bones, rotation);
+            ModelNode_GetRotation(point, &transform, bones, rotation);
         if (direction)
         {
-            vehicleBlockBlower_util_822540A8(point, &transform, bones, direction, axis);
+            ModelNode_GetDirection(point, &transform, bones, direction, axis);
             *direction = Vec3_Normalize(*direction);
         }
         return 1;
@@ -170,11 +170,11 @@ int32_t vehicleBlockBlower_util(const VehicleBlock* block, uint16_t kind, Vec4* 
 }
 
 // 0x8225BCE8
-int32_t Common_util_8225BCE8(const Entity* vehicle, const VehicleBlock* block, uint16_t kind, Vec4* position,
+int32_t vehicleBlock_GetPointWorldPlacement(const Entity* vehicle, const VehicleBlock* block, uint16_t kind, Vec4* position,
                              Vec4* rotation, Vec4* direction, const Vec4* axis)
 {
     Vec4 at, turn, way;
-    if (!vehicleBlockBlower_util(block, kind, &at, &turn, &way, axis))
+    if (!vehicleBlock_GetPointPlacement(block, kind, &at, &turn, &way, axis))
         return 0;
     if (position)
         *position = Point(Add(vehicle->position, Quat_Rotate(vehicle->rotation, at)));
@@ -186,74 +186,74 @@ int32_t Common_util_8225BCE8(const Entity* vehicle, const VehicleBlock* block, u
 }
 
 // 0x82211B58
-void Group82211B58(ModelInstance* model, EntityBones* bones, uint32_t bone, const Vec4& axis, float angle)
+void ModelInstance_TurnBone(ModelInstance* model, EntityBones* bones, uint32_t bone, const Vec4& axis, float angle)
 {
     Matrix44 frame = g_identityMatrix;
-    const SkeletonBone* const node = Common_util_82212020(reinterpret_cast<void**>(model), bone);
+    const SkeletonBone* const node = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(model), bone);
     if (node)
     {
         if (node->parent != kNoParent)
-            Class82004438_util_82211A40(&frame, bones, node->parent);
+            EntityBones_GetMatrix(&frame, bones, node->parent);
         frame = MoveFirst(node->position, 1.0f, frame);
     }
     if (angle != 0.0f)
     {
         Matrix44 turn;
-        FallingSquaresEffect_util(&turn, axis, angle);
+        Matrix44_RotationAxis(&turn, axis, angle);
         frame = Matrix44_Multiply(turn, frame);
     }
     if (node)
         frame = MoveFirst(node->position, -1.0f, frame);
-    Common_util_82217308(bones, static_cast<int32_t>(bone), frame);
+    EntityBones_SetMatrix(bones, static_cast<int32_t>(bone), frame);
 }
 
 // 0x82211AD0
-void Common_util_82211AD0(VehicleBlock* block, uint32_t bone, const Vec4& axis, float angle)
+void vehicleBlock_TurnBone(VehicleBlock* block, uint32_t bone, const Vec4& axis, float angle)
 {
     if (Block_IsReplaying())
         return;
-    Group82211B58(block->model, Block_Bones(block), bone, axis, angle);
-    vehicleBlockWeapon_util(block, bone, 0);
+    ModelInstance_TurnBone(block->model, Block_Bones(block), bone, axis, angle);
+    vehicleBlock_RecordBone(block, bone, 0);
 }
 
 // 0x8222BFA8
-void Group8222BFA8(ModelInstance* model, EntityBones* bones, uint32_t bone, const Vec4& offset)
+void ModelInstance_MoveBone(ModelInstance* model, EntityBones* bones, uint32_t bone, const Vec4& offset)
 {
     Matrix44 frame = g_identityMatrix;
-    const SkeletonBone* const node = Common_util_82212020(reinterpret_cast<void**>(model), bone);
+    const SkeletonBone* const node = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(model), bone);
     if (node)
     {
         if (node->parent != kNoParent)
-            Class82004438_util_82211A40(&frame, bones, node->parent);
+            EntityBones_GetMatrix(&frame, bones, node->parent);
         frame = MoveFirst(node->position, 1.0f, frame);
     }
     frame.r[3] = TransformPoint(offset, frame);
     if (node)
         frame = MoveFirst(node->position, -1.0f, frame);
-    Common_util_82217308(bones, static_cast<int32_t>(bone), frame);
+    EntityBones_SetMatrix(bones, static_cast<int32_t>(bone), frame);
 }
 
 // 0x8222C388
-void Common_util_8222C388(VehicleBlock* block, uint32_t bone, const Vec4& offset)
+void vehicleBlock_MoveBone(VehicleBlock* block, uint32_t bone, const Vec4& offset)
 {
     if (Block_IsReplaying())
         return;
-    Group8222BFA8(block->model, Block_Bones(block), bone, offset);
-    vehicleBlockWeapon_util(block, bone, 0);
+    ModelInstance_MoveBone(block->model, Block_Bones(block), bone, offset);
+    vehicleBlock_RecordBone(block, bone, 0);
 }
 
 // 0x825FFE38
-void vehicleBlockAccessory_util(VehicleBlock* block, uint32_t bone, const Vec4& scale, const Vec4& rotation)
+void vehicleBlock_ScaleAndTurnBone(VehicleBlock* block, uint32_t bone, const Vec4& scale, const Vec4& rotation)
 {
     if (Block_IsReplaying())
         return;
     EntityBones* const bones = Block_Bones(block);
     Matrix44 frame = g_identityMatrix;
-    const SkeletonBone* const node = Common_util_82212020(reinterpret_cast<void**>(block->model), bone);
+    const SkeletonBone* const node = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(block->model), bone);
     if (node)
     {
         if (node->parent != kNoParent)
-            Class82004438_util_82211A40(&frame, bones, node->parent);
+            EntityBones_GetMatrix(&frame, bones, node->parent);
         frame = MoveFirst(node->position, 1.0f, frame);
     }
     Matrix44 turn = Matrix44_RotationQuaternion(rotation);
@@ -263,12 +263,12 @@ void vehicleBlockAccessory_util(VehicleBlock* block, uint32_t bone, const Vec4& 
     frame = Matrix44_Multiply(turn, frame);
     if (node)
         frame = MoveFirst(node->position, -1.0f, frame);
-    Common_util_82217308(bones, static_cast<int32_t>(bone), frame);
-    vehicleBlockWeapon_util(block, bone, 1);
+    EntityBones_SetMatrix(bones, static_cast<int32_t>(bone), frame);
+    vehicleBlock_RecordBone(block, bone, 1);
 }
 
 // 0x8221BEA8
-void vehicleBlockWeapon_util(VehicleBlock* block, uint32_t bone, uint8_t scaled)
+void vehicleBlock_RecordBone(VehicleBlock* block, uint32_t bone, uint8_t scaled)
 {
     constexpr int32_t kBoneAddedEvent = 73;
     constexpr int32_t kBonePool = 8;
@@ -290,13 +290,13 @@ void vehicleBlockWeapon_util(VehicleBlock* block, uint32_t bone, uint8_t scaled)
     if (!entry)
     {
         entry = ScriptHandles_Add(&script->handles, key, 1, kBonePool);
-        entry->kind8.bone = bone;
-        entry->kind8.block = block;
-        entry->kind8.givesScale = scaled;
+        entry->blockBone.bone = bone;
+        entry->blockBone.block = block;
+        entry->blockBone.givesScale = scaled;
         const BoneAddedEvent event{entry->id, owner->id, bone, scaled};
-        script->recorder->vf4(script, kBoneAddedEvent, &event);
+        script->recorder->RecordEvent(script, kBoneAddedEvent, &event);
     }
-    Object_SetByte65(entry->kindId, entry); // the kind's vf16
+    ScriptHandle_SetSendsOnce(entry->kindId, entry);
 }
 
 const AnimBoneHook& kAnimBoneHook = kReplayHook; // 0x82D9F0D0
@@ -304,7 +304,7 @@ const AnimBoneHook& kAnimBoneHook = kReplayHook; // 0x82D9F0D0
 void Block_HookBone(VehicleBlock* block, uint32_t bone, const AnimBoneHook& hook, void* context)
 {
     if (bone != kNoBone)
-        Common_util_826CA058(block->animPlayer, static_cast<uint16_t>(bone), &hook, context);
+        AnimPlayer_HookBone(block->animPlayer, static_cast<uint16_t>(bone), &hook, context);
 }
 
 bool Block_KeepAnimPlayer(VehicleBlock* block)
@@ -318,20 +318,20 @@ bool Block_KeepAnimPlayer(VehicleBlock* block)
 void Block_UnhookBone(VehicleBlock* block, uint32_t bone)
 {
     if (bone != kNoBone && block->animPlayer->hookCount)
-        Common_util_826CA230(block->animPlayer, static_cast<uint16_t>(bone));
+        AnimPlayer_UnhookBone(block->animPlayer, static_cast<uint16_t>(bone));
 }
 
 // 0x825E93B8
-bool Common_util_825E93B8(Entity* vehicle, const AssetId* asset)
+bool Vehicle_RumbleDriverPad(Entity* vehicle, const AssetId* asset)
 {
     if (!asset || !*asset || vehicle->rumbleCooldown != 0.0f)
         return false;
-    const Entity* const driver = Common_util_82200AA0(vehicle);
-    if (!driver || !Common_util_82206CB0(driver) || !Common_util_822012A8(driver))
+    const Entity* const driver = Vehicle_GetDriver(vehicle);
+    if (!driver || !Entity_IsLocalHumanPlayer(driver) || !Entity_IsGroupReleased(driver))
         return false;
     if (auto* const rumble = static_cast<RumbleAsset*>(Asset_Get(asset, 0)))
     {
-        avatar_util_821CB3B0(asset, &vehicle->position, 1.0f, static_cast<uint32_t>(driver->player->padIndex));
+        RumbleEffects_Play(asset, &vehicle->position, 1.0f, static_cast<uint32_t>(driver->player->padIndex));
         vehicle->rumbleTime += rumble->duration;
         Asset_Release(rumble);
     }
@@ -339,7 +339,7 @@ bool Common_util_825E93B8(Entity* vehicle, const AssetId* asset)
 }
 
 // 0x82367EF0
-int32_t vehicleBlockWeapon_util_82367EF0(const Vec4& axis)
+int32_t Axis_GetSignedIndex(const Vec4& axis)
 {
     const auto is = [&](float x, float y, float z) { return axis.x == x && axis.y == y && axis.z == z; };
     if (is(1.0f, 0.0f, 0.0f))
@@ -368,12 +368,12 @@ int32_t Avatar_SendMessageIfAabbOverlaps(void* entry, void* context)
 }
 
 // 0x8220CEB0
-void Common_util_helper_8220CEB0(GameWorld* world, void* message, const Vec4* min, const Vec4* max)
+void World_SendMessageInBox(GameWorld* world, void* message, const Vec4* min, const Vec4* max)
 {
     constexpr uint32_t kEntityType = 2;
     BoxMessage context{message, *min, *max};
     ObjectGrid* const grid = &world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
     int32_t minCode, maxCode;
     ObjectGrid_AabbToCellRange(&grid->range, min, max, &minCode, &maxCode);
     ObjectGrid_QueryAabb(grid, min, max, &minCode, &maxCode, kEntityType, Avatar_SendMessageIfAabbOverlaps, slot,
@@ -382,7 +382,7 @@ void Common_util_helper_8220CEB0(GameWorld* world, void* message, const Vec4* mi
 }
 
 // 0x821DAC60
-void Common_util_helper_821DAC60(VehicleBlock* block, const EntityAudioPoint10* point, int32_t kind,
+void vehicleBlock_OfferPlace(VehicleBlock* block, const ModelNode* point, int32_t kind,
                                  int32_t index, int32_t several, Entity* vehicle, Object* who, int32_t isDriverSeat,
                                  int32_t preferredKinds, int32_t ignoresSight, int32_t anyTurn)
 {
@@ -391,7 +391,7 @@ void Common_util_helper_821DAC60(VehicleBlock* block, const EntityAudioPoint10* 
     message.type = kBlockMsgVehicleAvailable;
     const Vec4& turn = kBlockTurns[block->turn];
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
     message.localPlacePosition = Point(block->localTransform.r[3]);
     QuaternionToAngles(turn, message.blockAngles);
     message.blockPosition = Add(vehicle->position, Vector3_RotateByEuler(angles, message.localPlacePosition));
@@ -416,17 +416,17 @@ void Common_util_helper_821DAC60(VehicleBlock* block, const EntityAudioPoint10* 
     const Vec4 reach{kReach, kReach, kReach, kReach};
     min = Sub(min, reach);
     max = Add(max, reach);
-    Common_util_helper_8220CEB0(vehicle->world, &message, &min, &max);
+    World_SendMessageInBox(vehicle->world, &message, &min, &max);
 }
 
 // 0x8260F288. The Xbox gathers every overlap first and looks through them after.
-bool vehicleBlockWing_util_8260F288(const VehicleBlock* block)
+bool vehicleBlock_IsUnfoldingBlocked(const VehicleBlock* block)
 {
     class Collector final : public HavokCdBodyPairCollector
     {
     public:
         explicit Collector(const Entity* own) : vehicle(own) {}
-        void vf1(const HavokCdBody*, const HavokCdBody* other) override
+        void AddCdBodyPair(const HavokCdBody*, const HavokCdBody* other) override
         {
             while (const HavokCdBody* const parent = HavokCdBody_Parent(other))
                 other = parent;
@@ -446,7 +446,7 @@ bool vehicleBlockWing_util_8260F288(const VehicleBlock* block)
 }
 
 // 0x8260F5C8, also at 0x82274230 as a jump. Only for a block whose shapes go by its model's values.
-void Common_util_8260F5C8(VehicleBlock* block, Entity* vehicle, float)
+void vehicleBlock_UpdateShapeCollision(VehicleBlock* block, Entity* vehicle, float)
 {
     constexpr int32_t kShapesByValue = 2;
     constexpr uint32_t kReplayFilter = 29;
@@ -459,12 +459,12 @@ void Common_util_8260F5C8(VehicleBlock* block, Entity* vehicle, float)
     {
         bool added = false;
         auto* const shapes = static_cast<HavokListShape*>(vehicle->listShape);
-        const HavokShapesChunk* const chunk = Common_util_82257208(block->shapeAsset);
+        const HavokShapesChunk* const chunk = HavokAsset_FindShapesChunk(block->shapeAsset);
         const auto* const records = reinterpret_cast<const BlockShapeRecord*>(Caff_Pointer(chunk->blockShapes));
         for (int32_t i = 0; i < chunk->shapeCount; ++i)
         {
             const BlockShapeRecord& record = records[i];
-            if (record.unk00 <= 0)
+            if (record.modelValueCount <= 0)
                 continue;
             const uint32_t value = record.modelValueIndex & 0xFF;
             const uint32_t shift = (value & 1) * 4;
@@ -477,7 +477,7 @@ void Common_util_8260F5C8(VehicleBlock* block, Entity* vehicle, float)
                 filter = kReplayFilter;
                 if (!Block_IsReplaying())
                 {
-                    if (vehicleBlockWing_util_8260F288(block))
+                    if (vehicleBlock_IsUnfoldingBlocked(block))
                     {
                         block->shapesAreHeld = 1;
                         continue;
@@ -499,20 +499,20 @@ void Common_util_8260F5C8(VehicleBlock* block, Entity* vehicle, float)
 }
 
 // 0x8260E3C0
-void Vehicle_util_8260E3C0(const Entity* vehicle, VehicleBlock* block)
+void vehicleBlock_UpdateWorldTransform(const Entity* vehicle, VehicleBlock* block)
 {
     block->transform = Matrix44_Multiply(block->localTransform, vehicle->transform);
 }
 
 // 0x82246D18
-float vehicleBlockBalloon_util(Entity* vehicle, int32_t id, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d,
+float Vehicle_RequestBlockForce(Entity* vehicle, int32_t id, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d,
                                int32_t e, int32_t f, float strength, int32_t enabled, Vec4* out, Vec4* out2,
                                Vec4* out3, Vec4* out4)
 {
     constexpr float kLeastAsked = 0.89999998f;
     constexpr float kSpeedScale = 30.0f;
     constexpr float kMostSpeed = 27000.0f;
-    const int32_t part = Common_util_821DF078(vehicle);
+    const int32_t part = Vehicle_GetTravelKind(vehicle);
     Vec4 asked = *b;
     bool runs = enabled && !vehicle->areControllersOff;
     if (runs && strength != 0.0f)
@@ -522,16 +522,16 @@ float vehicleBlockBalloon_util(Entity* vehicle, int32_t id, const Vec4* a, const
         runs = false;
         if (length >= kLeastAsked && vehicle->engineCount && drive.thrustShareSum > 0.0f)
         {
-            const float force = std::fmin(drive.torque * kSpeedScale, kMostSpeed) * drive.wingForceShare *
+            const float force = std::fmin(drive.torque * kSpeedScale, kMostSpeed) * drive.thrusterForceShare *
                                 (strength / drive.thrustShareSum);
             runs = force > 0.0f;
             asked = Scale(*b, force / length);
         }
     }
     if (runs && part != -1)
-        return vehicle->controllers[part]->vf9(id, a, &asked, c, d, e, strength == 0.0f, f, 0.0f, out, out2, out3, out4);
+        return vehicle->controllers[part]->GetBlockForce(id, a, &asked, c, d, e, strength == 0.0f, f, 0.0f, out, out2, out3, out4);
     if (!runs && part > -1)
-        vehicle->controllers[part]->vf10(id);
+        vehicle->controllers[part]->ClearBlockForce(id);
     *out2 = kNowhere;
     *out3 = kNowhere;
     *out4 = kNowhere;
@@ -539,16 +539,16 @@ float vehicleBlockBalloon_util(Entity* vehicle, int32_t id, const Vec4* a, const
 }
 
 // 0x8224C930
-int32_t Common_util_8224C930(VehicleBlock* block, Entity* vehicle, Object* who, int32_t preferredKinds, int32_t ignoresSight,
+int32_t vehicleBlock_OfferFreePlaces(VehicleBlock* block, Entity* vehicle, Object* who, int32_t preferredKinds, int32_t ignoresSight,
                              int32_t anyTurn)
 {
     if (!block->firstPoint)
         return 0;
     const int32_t several = block->secondPoint != nullptr;
-    const auto offer = [&](const EntityAudioPoint10* point, int32_t kind, const Entity* rider, int32_t claimed,
+    const auto offer = [&](const ModelNode* point, int32_t kind, const Entity* rider, int32_t claimed,
                            int32_t index) {
         if (point && !rider && !claimed)
-            Common_util_helper_821DAC60(block, point, kind, index, several, vehicle, who, block->isDriverSeat, preferredKinds, ignoresSight,
+            vehicleBlock_OfferPlace(block, point, kind, index, several, vehicle, who, block->isDriverSeat, preferredKinds, ignoresSight,
                                         anyTurn);
     };
     offer(block->firstPoint, block->firstKind, block->firstRider, block->firstClaims, 0);

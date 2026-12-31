@@ -17,10 +17,10 @@ public:
     static void* operator new(size_t size) noexcept { return Mem_Alloc(static_cast<uint32_t>(size)); }
     static void operator delete(void* block) { Mem_Free(block); }
 
-    void vf0(HavokContactPointAddedEvent* event) override; // 0x8254ADA0, turns down what's past the wing's own space
-    void vf1(void* event) override;                        // 0x8254AF00
-    void vf2(void*) override {}                            // DoNothing on the Xbox
-    void vf3(void* event) override;                        // 0x8222A140
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override; // 0x8254ADA0, turns down what's past the wing's own space
+    void contactPointConfirmedCallback(void* event) override;                        // 0x8254AF00
+    void contactPointRemovedCallback(void*) override {}                            // DoNothing on the Xbox
+    void contactProcessCallback(void* event) override;                        // 0x8222A140
 
     void* Touched() const { return isTouching ? touchedBody : nullptr; }
     void Forget();
@@ -72,13 +72,13 @@ struct WingHinges
     float unkF0;                       // 0xF0
 };
 
-void UsesStr_vapourTrailLocator_helper(WingHinges* hinges); // 0x8254A088, makes the bodies from params
+void WingHinges_CreateBodies(WingHinges* hinges); // 0x8254A088, makes the bodies from params
 void WingHinges_Destroy(WingHinges* hinges);                // port-only: inlined in vehicleBlockWing_Destroy
 // Puts them in the world, folded where the point is on the vehicle's body.
-void vehicleBlockWing_InitClass_callback_helper_8254A2E8(WingHinges* hinges, Entity* vehicle, void* body,
+void WingHinges_AddToWorld(WingHinges* hinges, Entity* vehicle, void* body,
                                                          const Vec4* position, const Vec4* rotation); // 0x8254A2E8
 void vehicleBlockWing_DestroyHinges(WingHinges* hinges); // 0x8254A8D8, takes them out again
 // Steps them; 0 when they aren't in the world or something has held them back too long.
-int32_t vehicleBlockWing_InitClass_callback_helper(WingHinges* hinges, float dt); // 0x8254A9B8
-void vehicleBlockWing_InitClass_callback_helper_8254AC90(WingHinges* hinges);     // 0x8254AC90, folds them
+int32_t WingHinges_Step(WingHinges* hinges, float dt); // 0x8254A9B8
+void WingHinges_Fold(WingHinges* hinges);     // 0x8254AC90, folds them
 void WingHinges_Unfold(WingHinges* hinges); // port-only: inlined in 0x8262C248, starts with the root

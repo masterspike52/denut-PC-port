@@ -75,12 +75,12 @@ void EntitySceneControlBanjoXCredits_GetSize(ObjectSizes* sizes);               
 int32_t EntitySceneControlBanjoXCredits_Init(Object* object, const ObjCreateParams* params);          // 0x82444778
 void EntitySceneControlBanjoXCredits_Destroy(Object* object);                                         // 0x82444DF0
 void EntitySceneControlBanjoXCredits_HandleMessage(Object* object, void* message);                    // 0x82444EC0
-void EntitySceneControlBanjoXCredits_Slot5(Object* object, GameWorld* world, float frameTime); // 0x82444FA8
+void EntitySceneControlBanjoXCredits_Step(Object* object, GameWorld* world, float frameTime); // 0x82444FA8
 void EntitySceneControlBanjoXCredits_UpdateTribute(EntitySceneControlBanjoXCredits* self, float frameTime); // 0x82445010
 // Scrolls the lines, using the dialogs and speeds that come into full view; it's over once all are past.
 void EntitySceneControlBanjoXCredits_UpdateScroll(EntitySceneControlBanjoXCredits* self, GameWorld* world,
                                                   float frameTime);                                  // 0x82445138
-void EntitySceneControlBanjoXCredits_Slot7(Object* object, const RenderFrameMessage* message);        // 0x82445408
+void EntitySceneControlBanjoXCredits_RenderFrame(Object* object, const RenderFrameMessage* message);        // 0x82445408
 void EntitySceneControlBanjoXCredits_DrawTribute(EntitySceneControlBanjoXCredits* self);              // 0x82445438
 void EntitySceneControlBanjoXCredits_DrawLines(EntitySceneControlBanjoXCredits* self);                // 0x82445728
 void EntitySceneControlBanjoXCredits_DrawCenteredText(EntitySceneControlBanjoXCredits* self, const char16_t* text,

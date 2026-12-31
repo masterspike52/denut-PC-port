@@ -7,7 +7,7 @@
 
 struct AnimMixParams;
 struct Entity;
-struct Entity_7B0;
+struct EntityRagdoll;
 struct ModelInstance;
 
 // An entry of an animation event list: a type from kAnimEventTypes and when it runs. 0 ends the list.
@@ -51,7 +51,7 @@ public:
     explicit AnimNodeGraph(const AnimNode* poseSource); // inlined into EntityAnimSlots_Create
     ~AnimNodeGraph() override;                          // deleting 0x826CA818
     void Update(float dt) override;                     // 0x82216120
-    void Advance(float dt) override;                    // 0x82215830, AnimNodeGraph_vf2
+    void Advance(float dt) override;                    // 0x82215830
     void Evaluate() override;                           // 0x822109B0
     const uint8_t* Motion() override;                   // 0x82205950
     uint32_t ScratchSize() override;                    // 0x8221BD88
@@ -77,10 +77,10 @@ public:
     Pose graphPose;           // 0xF0
 };
 
-void EntityAnimSlots_util_826CAF18(AnimNodeGraph* graph); // 0x826CAF18, deletes its nodes
-void SharedVf1_helper_826CA8C0(AnimNodeGraph* graph);     // 0x826CA8C0, picks the root
-void SharedVf1_helper_826CA9A0(AnimNodeGraph* graph);     // 0x826CA9A0, rebuilds the order and children
-void SharedVf1_helper_826CAFC0(const AnimNodeGraph* graph, uint32_t start, uint16_t* available,
+void AnimNodeGraph_DeleteNodes(AnimNodeGraph* graph); // 0x826CAF18, deletes its nodes
+void AnimNodeGraph_PickRoot(AnimNodeGraph* graph);     // 0x826CA8C0, picks the root
+void AnimNodeGraph_RebuildOrder(AnimNodeGraph* graph);     // 0x826CA9A0, rebuilds the order and children
+void AnimNodeGraph_OrderTree(const AnimNodeGraph* graph, uint32_t start, uint16_t* available,
                                AnimNodeGraph::Order* out, uint16_t* count, uint16_t* width); // 0x826CAFC0
 
 // One of an entity's animation slots, vtable 0x82002CC8; 0x180 bytes on the Xbox.
@@ -88,11 +88,11 @@ class AnimSlot : public AnimQueue
 {
 public:
     AnimSlot(const AnimNode* poseSource, int32_t index); // 0x822830E8, AnimSlot_Ctor
-    ~AnimSlot() override;                                // deleting 0x82283248, AnimPlayer_vf0
-    void Advance(float dt) override;                     // 0x82215748, AnimPlayer_vf2
-    virtual void vf6(AnimNode* node);                    // 0x822832E8, AnimPlayer_vf6: plays it, owned
-    virtual void vf7(AnimNode* node);                    // 0x822833F8, AnimPlayer_vf7: neither owned nor copied
-    virtual void vf8(AnimNode* node);                    // 0x82283508, AnimPlayer_vf8: plays it unowned
+    ~AnimSlot() override;                                // deleting 0x82283248
+    void Advance(float dt) override;                     // 0x82215748
+    virtual void Play(AnimNode* node);                    // 0x822832E8, plays it, owned
+    virtual void PlayBorrowed(AnimNode* node);                    // 0x822833F8, neither owned nor copied
+    virtual void PlayUnowned(AnimNode* node);                    // 0x82283508, plays it unowned
 
     Animation* eventAnimation;  // 0x100, the animation its events and speed calls go to
     Animation* animation;       // 0x104, what it plays
@@ -116,7 +116,7 @@ struct EntityAnimSlots : public AnimNodeGraph
 {
     EntityAnimSlots(AnimNodeGraph* inner, const AnimNode* player, uint32_t count); // 0x82282478, EntityAnimSlots_Ctor
     ~EntityAnimSlots() override;     // 0x82282A70, EntityAnimSlots_Dtor; deleting 0x822829E0
-    void Advance(float dt) override; // 0x822153D0, EntityAnimSlots_vf2
+    void Advance(float dt) override; // 0x822153D0
 
     uint32_t slotCount;        // 0x180, how many slots
     AnimSlot** slots;          // 0x184
@@ -131,15 +131,15 @@ struct EntityAnimSlots : public AnimNodeGraph
 class PhysicsPoseNode : public AnimNode
 {
 public:
-    PhysicsPoseNode(Entity* entity, Entity_7B0* bodies, AnimNode* source); // 0x82372450, PhysicsPoseNode_ctor
+    PhysicsPoseNode(Entity* entity, EntityRagdoll* bodies, AnimNode* source); // 0x82372450, PhysicsPoseNode_ctor
     ~PhysicsPoseNode() override;     // deleting 0x82372738, PhysicsPoseNode_DeletingDtor
-    void Advance(float dt) override; // 0x823727E0, PhysicsPoseNode_vf2
-    void Evaluate() override;        // 0x823729B8, PhysicsPoseNode_vf3
+    void Advance(float dt) override; // 0x823727E0
+    void Evaluate() override;        // 0x823729B8
 
     Pose ownPose;              // 0x1C
     Entity* entity;            // 0xAC
     ModelInstance* model;      // 0xB0, the entity's model
-    Entity_7B0* bodies;        // 0xB4
+    EntityRagdoll* bodies;        // 0xB4
     Vec4 entityPosition;       // 0xC0, the entity's position, kept on the root body
     Vec4 rootBoneOffset;       // 0xD0, the root bone's offset from it
     Vec4 rootBonePosition;     // 0xE0, the root bone's position, moved by the root motion
@@ -149,40 +149,40 @@ public:
 };
 
 // A bone's local part of a pose, from its frame and its parent's frame in the world.
-void avatar_util_82370F68(const SkeletonBone* bones, uint32_t index, Matrix44 world, Matrix44 parent,
+void SkeletonBone_GetLocalPose(const SkeletonBone* bones, uint32_t index, Matrix44 world, Matrix44 parent,
                           PoseBone* out); // 0x82370F68
 
 EntityAnimSlots* EntityAnimSlots_Create(const AnimNode* player, uint32_t count); // 0x822823B8
 void EntityAnimSlots_ClearLayer(EntityAnimSlots* slots, int32_t layer);                                   // 0x82282B90
 void EntityAnimSlots_FadeOutLayer(EntityAnimSlots* slots, int32_t layer, float fade, int32_t clearsSlot); // 0x82282C58
 bool EntityAnimSlots_LayerCrossedTime(const EntityAnimSlots* slots, int32_t layer, float time);  // 0x82282D20
-void EntityAnimSlots_shared(AnimQueue* queue, float fade); // 0x826CB6E8, goes to its idle node
-void Common_util_826CB8B8(AnimQueue* queue, AnimNode* node, float fade, int32_t flags); // 0x826CB8B8
-float AnimPlayer_util_82265B60(const AnimSlot* slot); // 0x82265B60, the fade a play takes
-void Asset_Release_wrapper(AnimSlot* slot);           // 0x821CD3E0, lets its events go
+void AnimQueue_GoToIdle(AnimQueue* queue, float fade); // 0x826CB6E8, goes to its idle node
+void AnimPlayer_PlayBorrowed(AnimQueue* queue, AnimNode* node, float fade, int32_t flags); // 0x826CB8B8
+float AnimSlot_GetPlayFade(const AnimSlot* slot); // 0x82265B60, the fade a play takes
+void AnimSlot_ReleaseEvents(AnimSlot* slot);           // 0x821CD3E0, lets its events go
 
-void AnimPlayer_util(AnimClipNode* node, int32_t index, const AnimMixEvent* events, AnimMixEventCallback callback,
+void AnimEvents_FireOnLeave(AnimClipNode* node, int32_t index, const AnimMixEvent* events, AnimMixEventCallback callback,
                      AnimMixEventLeave leave, void* context); // 0x821EF338, the events left as a slot clears
-void AnimPlayer_vf2_helper(AnimClipNode* node, int32_t index, const AnimMixEvent* events,
+void AnimEvents_FireSkipped(AnimClipNode* node, int32_t index, const AnimMixEvent* events,
                            AnimMixEventCallback callback, void* context); // 0x822085D0, those a first step skips
 void AnimEvents_Fire(AnimClipNode* node, int32_t index, const AnimMixEvent* events, AnimMixEventCallback callback,
                      void* context); // 0x82208530
 bool AnimEvents_FireOne(AnimClipNode* node, int32_t index, const AnimMixEvent* event, AnimMixEventCallback callback,
                         void* context); // 0x82282238
 bool Animation_Passed(const AnimClipNode* node, float time); // 0x822086C8, the last move crossed it
-float GetF32_4_wrapper(const AnimClip* clip);                // 0x822087A8, the time before the last move
+float AnimClip_GetPreviousTime(const AnimClip* clip);                // 0x822087A8, the time before the last move
 
 void SwitchIdList_Parse(SwitchIdList* list, const AnimClipNode* node); // 0x821CD260
-bool avatar_util_829FB1E0(const AnimClip* clip, int32_t group, uint32_t index, uint32_t* name,
+bool AnimClip_GetProperty(const AnimClip* clip, int32_t group, uint32_t index, uint32_t* name,
                           uint32_t* value); // 0x829FB1E0, a named property of the clip's asset
 
-EntityAnimSlots* avatar_util(Entity* entity, int32_t slots); // 0x821C0840, makes the entity's AnimPlayer and slots
-void avatar_util_callback(const AnimMixEvent* event, int32_t index, float time, void* context,
+EntityAnimSlots* Entity_GetOrCreateAnimSlots(Entity* entity, int32_t slots); // 0x821C0840, makes the entity's AnimPlayer and slots
+void Entity_SendAnimEvent(const AnimMixEvent* event, int32_t index, float time, void* context,
                           int32_t phase); // 0x8229B6F8
-void avatar_util_callback_8229B760(const AnimMixEvent* event, int32_t index, float time, void* context); // 0x8229B760
-AnimNode* avatar_util_822A96A8(Entity* entity, EntityAnimSlots* slots, AnimNode* root); // 0x822A96A8, the body node
-void avatar_util_82249C80(EntityAnimSlots* slots, int32_t slot, Animation* animation,
+void Entity_SendAnimEventKilled(const AnimMixEvent* event, int32_t index, float time, void* context); // 0x8229B760
+AnimNode* Entity_CreateRagdollNode(Entity* entity, EntityAnimSlots* slots, AnimNode* root); // 0x822A96A8, the body node
+void EntityAnimSlots_PlayAnimation(EntityAnimSlots* slots, int32_t slot, Animation* animation,
                           const AnimMixParams* params); // 0x82249C80
-void avatar_util_helper_8224A568(AnimSlot* slot, Animation* animation, const AnimMixEvent* events,
+void AnimSlot_PlayAnimation(AnimSlot* slot, Animation* animation, const AnimMixEvent* events,
                                  int32_t animEntry); // 0x8224A568
-void avatar_util_helper(EntityAnimSlots* slots, ModelInstance* model); // 0x82204A88, the switches to the model
+void EntityAnimSlots_ApplySwitches(EntityAnimSlots* slots, ModelInstance* model); // 0x82204A88, the switches to the model

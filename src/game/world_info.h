@@ -21,8 +21,8 @@ extern const uint32_t kProgressSetSizes[6];
 struct Profile;
 // 0x824ABED0. Whether the profile has the world's kind 1 collectable with the 1-based index; each world's bits
 // follow those of the worlds before it, by g_worldInfo's collectableCount.
-bool Collectable_util_824ABED0(const Profile* profile, int32_t kind, int32_t index, int32_t world);
+bool Player_HasCollectable(const Profile* profile, int32_t kind, int32_t index, int32_t world);
 // Gives the profile the world's kind 1 collectable and its notes unless it has it; the first world's last gives
 // achievement 37 too.
-void PhysicsObject_HandleImpact_helper_824ABF48(Profile* profile, int32_t kind, int32_t index, int32_t world,
+void Player_GiveCollectable(Profile* profile, int32_t kind, int32_t index, int32_t world,
                                                 int32_t notes); // 0x824ABF48

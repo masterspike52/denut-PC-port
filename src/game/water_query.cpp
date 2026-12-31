@@ -216,7 +216,7 @@ constexpr ProbeShape Pyramid()
     return shape;
 }
 
-// The directions vf5 sums faces for, 0x82DA28A4.
+// The directions LinkFaces sums faces for, 0x82DA28A4.
 constexpr int32_t kDirections[6] = {1, 2, 4, 8, 16, 32};
 } // namespace
 
@@ -259,21 +259,21 @@ const ProbeShape kProbeShapes[11] = { // 0x82D9F9A0
 };
 
 // 0x8234E620
-const ProbeShape* Common_util_8234E620(uint32_t kind)
+const ProbeShape* ProbeShape_Get(uint32_t kind)
 {
     return kind >= 1 && kind <= 10 ? &kProbeShapes[kind] : &kProbeShapes[0];
 }
 
 // 0x8234E6D0
-int32_t avatar_util_8234E6D0(uint32_t kind)
+int32_t ProbeShape_GetFaceCount(uint32_t kind)
 {
-    return Common_util_8234E620(kind)->faceCount;
+    return ProbeShape_Get(kind)->faceCount;
 }
 
 // 0x8234E788
-float avatar_Init_helper_8234E788(uint32_t kind)
+float ProbeShape_GetVolume(uint32_t kind)
 {
-    return Common_util_8234E620(kind)->volume;
+    return ProbeShape_Get(kind)->volume;
 }
 
 // 0x8234AE60
@@ -287,7 +287,7 @@ RigidBodyProbe::RigidBodyProbe()
     unk4C = 0;
     ignoresWaterPush = 0;
     isEnabled = 1;
-    airCallback = avatar_callback;
+    airCallback = RigidBodyProbe_DefaultGetAir;
     waterCallback = RigidBodyProbe_DefaultGetWaterHeight;
     airDensity = g_airDensity;
     waterDensity = g_waterDensity;
@@ -312,14 +312,14 @@ RigidBodyProbe::~RigidBodyProbe()
 }
 
 // 0x826B9BC8
-int32_t RigidBodyProbe::vf3(uint8_t, int16_t, uint32_t, int32_t, const Vec4*, const Matrix44*, float, float, float,
+int32_t RigidBodyProbe::AddShape(uint8_t, int16_t, uint32_t, int32_t, const Vec4*, const Matrix44*, float, float, float,
                            const ProbeFaceParams*, int32_t)
 {
     return 0;
 }
 
 // 0x826B9BC8
-int32_t RigidBodyProbe::vf4(int16_t, int32_t, const Matrix44*, float, float, float, uint32_t,
+int32_t RigidBodyProbe::AddSizedShape(int16_t, int32_t, const Matrix44*, float, float, float, uint32_t,
                            const ProbeFaceParams*, const Vec4&, const Vec4&)
 {
     return 0;
@@ -333,7 +333,7 @@ void RigidBodyProbe::Reset()
     unk4C = 0;
     isEnabled = 1;
     waterCallback = RigidBodyProbe_DefaultGetWaterHeight;
-    airCallback = avatar_callback;
+    airCallback = RigidBodyProbe_DefaultGetAir;
     airDensity = g_airDensity;
     waterDensity = g_waterDensity;
     totalVolume = 0.0f;
@@ -386,13 +386,13 @@ VehicleBodyProbe::~VehicleBodyProbe()
 
 // 0x8234D870. Clears the five lists, fills them by the flags 1, 2 and 4 the settings allow, tells the listeners
 // with flag 8, then hands the lists out.
-void VehicleBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+void VehicleBodyProbe::GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
                         ProbeForceLists* out)
 {
     const bool any = isEnabled != 0;
-    const bool flag2 = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
-    const bool flag4 = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
-    const bool flag1 = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
+    const bool addsDrag = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
+    const bool addsLift = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
+    const bool addsBuoyancy = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
     std::memset(waterFlagsById, 0, sizeof(waterFlagsById));
     RigidBodyProbeEntry* const begin = InlineArray_Begin<RigidBodyProbeEntry>(shapeEntries);
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(shapeEntries);
@@ -408,17 +408,17 @@ void VehicleBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gr
     ClearList(&otherImpulses);
     spinScale = Vec4{1.0f, 1.0f, 1.0f, 0.0f};
     dampsSpin = 0;
-    if (flag1)
+    if (addsBuoyancy)
     {
         underwaterVolume = 0.0f;
         weightedUnderwaterVolume = 0.0f;
-        BoxBodyProbe_util_8234B730(this, transform, &shapeEntries, body, 1);
-        Common_util_8234BA90(&shapeEntries, &buoyancyImpulses, gravity);
+        RigidBodyProbe_MeasureUnderwater(this, transform, &shapeEntries, body, 1);
+        RigidBodyProbe_AddBuoyancyImpulses(&shapeEntries, &buoyancyImpulses, gravity);
     }
-    if (flag2 || flag4)
+    if (addsDrag || addsLift)
     {
-        BoxBodyProbe_util(this, body, transform, &shapeEntries, &contacts);
-        BoxBodyProbe_util_8234BB28(this, &contacts, &dragImpulses, &liftImpulses);
+        RigidBodyProbe_CollectDragContacts(this, body, transform, &shapeEntries, &contacts);
+        RigidBodyProbe_AddDragAndLiftImpulses(this, &contacts, &dragImpulses, &liftImpulses);
     }
 
     unk104 = 0.0f;
@@ -434,7 +434,7 @@ void VehicleBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gr
     if (g_probeListenersEnabled && (flags & 8))
     {
         for (int32_t i = 0; i < listenerCount; ++i)
-            listeners[i]->vf0(body, transform, this, deltaTime);
+            listeners[i]->AdjustForces(body, transform, this, deltaTime);
     }
 
     const InlineArray* const lists[5] = {&contacts, &buoyancyImpulses, &dragImpulses, &liftImpulses, &otherImpulses};
@@ -448,20 +448,20 @@ void VehicleBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gr
 }
 
 // 0x8234DBC8
-void VehicleBodyProbe::vf2(void* body, float deltaTime)
+void VehicleBodyProbe::OnForcesApplied(void* body, float deltaTime)
 {
     if (!g_probeListenersEnabled)
         return;
     for (int32_t i = 0; i < listenerCount; ++i)
-        listeners[i]->vf1(body, this, deltaTime);
+        listeners[i]->OnForcesApplied(body, this, deltaTime);
 }
 
 // 0x8234DC48. Adds an entry of the kind's shape, turned by rotation and placed at position; 0 when it can't.
-int32_t VehicleBodyProbe::vf3(uint8_t unk, int16_t id, uint32_t kind, int32_t shift, const Vec4* position,
+int32_t VehicleBodyProbe::AddShape(uint8_t unk, int16_t id, uint32_t kind, int32_t shift, const Vec4* position,
                            const Matrix44* rotation, float density, float underwaterWeight, float unk5,
                            const ProbeFaceParams* faces, int32_t queriesEveryStep)
 {
-    const ProbeShape* const shape = kind > 11 ? &kProbeShapes[0] : Common_util_8234E620(kind);
+    const ProbeShape* const shape = kind > 11 ? &kProbeShapes[0] : ProbeShape_Get(kind);
     if (!shape)
         return 0;
     auto* const entry = static_cast<RigidBodyProbeEntry*>(InlineArray_Push(&shapeEntries));
@@ -546,7 +546,7 @@ int32_t VehicleBodyProbe::vf3(uint8_t unk, int16_t id, uint32_t kind, int32_t sh
 
 // 0x8234DFE0. Grids the entries by position, links each face to the opposite face of the entry next to it, then sums
 // the unlinked faces' area per direction.
-int32_t VehicleBodyProbe::vf5()
+int32_t VehicleBodyProbe::LinkFaces()
 {
     RigidBodyProbeEntry* const begin = InlineArray_Begin<RigidBodyProbeEntry>(shapeEntries);
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(shapeEntries);
@@ -686,7 +686,7 @@ int32_t VehicleBodyProbe::vf5()
 }
 
 // 0x8234E5E0
-InlineArray* VehicleBodyProbe::vf7(uint32_t which)
+InlineArray* VehicleBodyProbe::GetImpulseList(uint32_t which)
 {
     switch (which)
     {
@@ -706,14 +706,14 @@ InlineArray* VehicleBodyProbe::vf7(uint32_t which)
 namespace
 {
 // 0x8234D410. Damps the body's vertical speed by the share of it under water, and scales spinScale down with it.
-void BoxBodyProbe_vf1_helper(BoxBodyProbe* probe, void* body)
+void BoxBodyProbe_DampInWater(BoxBodyProbe* probe, void* body)
 {
     const Vec4 up{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // g_axisY
     const float share = probe->underwaterVolume / probe->totalVolume;
     const float speed = Dot3(HavokRigidBody_LinearVelocity(body), up);
     const float mass = hkpRigidBody_getMass(HavokEntity_Motion(body));
     const Vec4 impulse = Scale(up, -(mass * share * probe->verticalDamping * speed));
-    VehicleFlightListener_util(probe, 3, -5, &impulse);
+    RigidBodyProbe_AddLinearImpulse(probe, 3, -5, &impulse);
     if (probe->totalVolume > 0.0f)
     {
         const float scale = 1.0f - (1.0f - probe->underwaterSpinScale) * share;
@@ -723,14 +723,14 @@ void BoxBodyProbe_vf1_helper(BoxBodyProbe* probe, void* body)
 }
 
 // 0x8234D548. Scales list 0's lift down so this step it can't speed the body up against gravity past 6 a second.
-void BoxBodyProbe_vf1_helper_8234D548(BoxBodyProbe* probe, void* body, float deltaTime)
+void BoxBodyProbe_CapBuoyancy(BoxBodyProbe* probe, void* body, float deltaTime)
 {
     const Vec4 gravity = HavokWorld_Gravity(HavokEntity_World(body));
     const float strength = Length3(gravity);
     if (strength <= 0.0f)
         return;
     Vec4 lift;
-    const float total = BoxBodyProbe_util_8234C5C0(probe, &lift);
+    const float total = RigidBodyProbe_GetBuoyancy(probe, &lift);
     if (total <= 0.0f)
         return;
     const Vec4 velocity = HavokRigidBody_LinearVelocity(body);
@@ -744,7 +744,7 @@ void BoxBodyProbe_vf1_helper_8234D548(BoxBodyProbe* probe, void* body, float del
         if (scale >= 1.0f)
             return;
     }
-    InlineArray* const list = probe->vf7(0);
+    InlineArray* const list = probe->GetImpulseList(0);
     if (!list)
         return;
     ProbeImpulse* const end = InlineArray_End<ProbeImpulse>(*list);
@@ -757,14 +757,14 @@ void BoxBodyProbe_vf1_helper_8234D548(BoxBodyProbe* probe, void* body, float del
     }
 }
 
-// 0x8234ECB8. As BoxBodyProbe_util_8234B730 for a sphere entry: the cap of it under water and that cap's centre.
-void SphereBodyProbe_vf1_helper(SphereBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body)
+// 0x8234ECB8. As RigidBodyProbe_MeasureUnderwater for a sphere entry: the cap of it under water and that cap's centre.
+void SphereBodyProbe_MeasureUnderwater(SphereBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body)
 {
     constexpr float kThirdPi = 1.0471976f;
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(*entries);
     for (RigidBodyProbeEntry* entry = InlineArray_Begin<RigidBodyProbeEntry>(*entries); entry < end; ++entry)
     {
-        SphereBodyProbe_util_8234C258(probe, entry, transform, body);
+        RigidBodyProbe_QueryEntryWater(probe, entry, transform, body);
         ProbeSphere& first = entry->spheres[0];
         first.underwaterCentre = first.worldCentre;
         if (first.worldCentre.y - first.radius < first.waterHeight && (entry->groupBit & probe->groupMask))
@@ -801,12 +801,12 @@ void SphereBodyProbe_vf1_helper(SphereBodyProbe* probe, const Matrix44* transfor
 
 // 0x8234EE60. Drag on each sphere entry: the part under water against the water's push, the rest against airCallback's;
 // dragImpulses gets the drag, liftImpulses the pull along the first face's waterLift or airLift.
-void SphereBodyProbe_vf1_helper_8234EE60(SphereBodyProbe* probe, void* body, const Matrix44* transform)
+void SphereBodyProbe_AddDragAndLift(SphereBodyProbe* probe, void* body, const Matrix44* transform)
 {
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(probe->shapeEntries);
     for (RigidBodyProbeEntry* entry = InlineArray_Begin<RigidBodyProbeEntry>(probe->shapeEntries); entry < end; ++entry)
     {
-        SphereBodyProbe_util_8234C258(probe, entry, transform, body);
+        RigidBodyProbe_QueryEntryWater(probe, entry, transform, body);
         ProbeSphere& first = entry->spheres[0];
         float value;
         Vec4 push;
@@ -843,25 +843,25 @@ void SphereBodyProbe_vf1_helper_8234EE60(SphereBodyProbe* probe, void* body, con
             const float k = area * drag * density * -0.5f;
             const Vec4 impulse{std::fabs(relative.x) * relative.x * k, std::fabs(relative.y) * relative.y * k,
                                std::fabs(relative.z) * relative.z * k, 0.0f};
-            SphereBodyProbe_util(&probe->dragImpulses, entry->id, &point, &impulse, flags);
+            ProbeImpulse_AddToList(&probe->dragImpulses, entry->id, &point, &impulse, flags);
             if (direction.w != 0.0f && speed * speed * area * density * 0.5f > 0.1f)
             {
                 const Vec4 pull = Scale(direction, 1.0f / direction.w);
-                SphereBodyProbe_util(&probe->liftImpulses, entry->id, &point, &pull, flags);
+                ProbeImpulse_AddToList(&probe->liftImpulses, entry->id, &point, &pull, flags);
             }
         }
     }
 }
 
-// 0x8234F108. BoxBodyProbe_vf1_helper with SphereBodyProbe's verticalDamping and underwaterSpinScale.
-void SphereBodyProbe_vf1_helper_8234F108(SphereBodyProbe* probe, void* body)
+// 0x8234F108. BoxBodyProbe_DampInWater with SphereBodyProbe's verticalDamping and underwaterSpinScale.
+void SphereBodyProbe_DampInWater(SphereBodyProbe* probe, void* body)
 {
     const Vec4 up{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // g_axisY
     const float share = probe->underwaterVolume / probe->totalVolume;
     const float speed = Dot3(HavokRigidBody_LinearVelocity(body), up);
     const float mass = hkpRigidBody_getMass(HavokEntity_Motion(body));
     const Vec4 impulse = Scale(up, -(mass * share * probe->verticalDamping * speed));
-    VehicleFlightListener_util(probe, 3, -5, &impulse);
+    RigidBodyProbe_AddLinearImpulse(probe, 3, -5, &impulse);
     if (probe->totalVolume > 0.0f)
     {
         const float scale = 1.0f - (1.0f - probe->underwaterSpinScale) * share;
@@ -882,10 +882,10 @@ float LiftDensity(const RigidBodyProbeEntry* entry, uint32_t flags)
 } // namespace
 
 // 0x8234C5C0
-float BoxBodyProbe_util_8234C5C0(RigidBodyProbe* probe, Vec4* out)
+float RigidBodyProbe_GetBuoyancy(RigidBodyProbe* probe, Vec4* out)
 {
     Vec4 sum = kZero; // v77
-    if (InlineArray* const list = probe->vf7(0))
+    if (InlineArray* const list = probe->GetImpulseList(0))
     {
         ProbeImpulse* const end = InlineArray_End<ProbeImpulse>(*list);
         for (ProbeImpulse* impulse = InlineArray_Begin<ProbeImpulse>(*list); impulse < end;
@@ -900,7 +900,7 @@ float BoxBodyProbe_util_8234C5C0(RigidBodyProbe* probe, Vec4* out)
 }
 
 // 0x8234C6A0
-void Group8234C6A0(InlineArray* list, float scale)
+void ProbeImpulse_ScaleList(InlineArray* list, float scale)
 {
     ProbeImpulse* const end = InlineArray_End<ProbeImpulse>(*list);
     for (ProbeImpulse* impulse = InlineArray_Begin<ProbeImpulse>(*list); impulse < end; ++impulse)
@@ -935,15 +935,15 @@ BoxBodyProbe::~BoxBodyProbe()
     InlineArray_Free(&otherImpulses);
 }
 
-// 0x8234CB10. As VehicleBodyProbe's vf1 for the one entry, then the damping and the lift cap; the listeners are told
+// 0x8234CB10. As VehicleBodyProbe's for the one entry, then the damping and the lift cap; the listeners are told
 // whatever the flags.
-void BoxBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+void BoxBodyProbe::GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
                         ProbeForceLists* out)
 {
     const bool any = isEnabled != 0;
-    const bool flag2 = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
-    const bool flag4 = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
-    const bool flag1 = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
+    const bool addsDrag = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
+    const bool addsLift = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
+    const bool addsBuoyancy = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
     InlineArray* const lists[5] = {&contacts, &buoyancyImpulses, &dragImpulses, &liftImpulses, &otherImpulses};
     RigidBodyProbeEntry* const entry = InlineArray_Begin<RigidBodyProbeEntry>(shapeEntries);
     if (entry && shapeEntries.count)
@@ -954,17 +954,17 @@ void BoxBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravit
             ClearList(list);
         spinScale = Vec4{1.0f, 1.0f, 1.0f, 0.0f}; // unk_82160BA0
         dampsSpin = 0;
-        if (flag1)
+        if (addsBuoyancy)
         {
             underwaterVolume = 0.0f;
             weightedUnderwaterVolume = 0.0f;
-            BoxBodyProbe_util_8234B730(this, transform, &shapeEntries, body, 0);
-            Common_util_8234BA90(&shapeEntries, &buoyancyImpulses, gravity);
+            RigidBodyProbe_MeasureUnderwater(this, transform, &shapeEntries, body, 0);
+            RigidBodyProbe_AddBuoyancyImpulses(&shapeEntries, &buoyancyImpulses, gravity);
         }
-        if (flag2 || flag4)
+        if (addsDrag || addsLift)
         {
-            BoxBodyProbe_util(this, body, transform, &shapeEntries, &contacts);
-            BoxBodyProbe_util_8234BB28(this, &contacts, &dragImpulses, &liftImpulses);
+            RigidBodyProbe_CollectDragContacts(this, body, transform, &shapeEntries, &contacts);
+            RigidBodyProbe_AddDragAndLiftImpulses(this, &contacts, &dragImpulses, &liftImpulses);
         }
 
         unk104 = 0.0f;
@@ -972,13 +972,13 @@ void BoxBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravit
         entry->flags = static_cast<uint8_t>(entry->flags & ~1u);
         entry->lastWaterFlags = entry->waterFlags;
         if (waterFlags & 1)
-            BoxBodyProbe_vf1_helper(this, body);
+            BoxBodyProbe_DampInWater(this, body);
         if (g_probeListenersEnabled)
         {
             for (int32_t i = 0; i < listenerCount; ++i)
-                listeners[i]->vf0(body, transform, this, deltaTime);
+                listeners[i]->AdjustForces(body, transform, this, deltaTime);
         }
-        BoxBodyProbe_vf1_helper_8234D548(this, body, deltaTime);
+        BoxBodyProbe_CapBuoyancy(this, body, deltaTime);
         for (int32_t i = 0; i < 5; ++i)
             out->lists[i].count = lists[i]->count;
     }
@@ -994,18 +994,18 @@ void BoxBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravit
 }
 
 // 0x824E3AD0
-void BoxBodyProbe::vf2(void*, float)
+void BoxBodyProbe::OnForcesApplied(void*, float)
 {
 }
 
 // 0x8234CE38. Makes the one entry a box of size: its points, its faces, a sphere around it and four inside it across
 // its two longest sides, lifting with the volume the flags' density gives.
-int32_t BoxBodyProbe::vf4(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float,
+int32_t BoxBodyProbe::AddSizedShape(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float,
                            uint32_t flags, const ProbeFaceParams* faces, const Vec4& size, const Vec4& centre)
 {
     auto* const entry = shapeEntries.count ? InlineArray_Begin<RigidBodyProbeEntry>(shapeEntries)
                                     : static_cast<RigidBodyProbeEntry*>(InlineArray_Push(&shapeEntries));
-    const ProbeShape* const shape = Common_util_8234E620(11);
+    const ProbeShape* const shape = ProbeShape_Get(11);
     entry->underwaterWeight = underwaterWeight;
     entry->pointsCentre = kZero; // v77
     entry->unk00 = 0;
@@ -1118,13 +1118,13 @@ int32_t BoxBodyProbe::vf4(int16_t id, int32_t shift, const Matrix44* rotation, f
 }
 
 // 0x826B9BD0
-int32_t BoxBodyProbe::vf5()
+int32_t BoxBodyProbe::LinkFaces()
 {
     return 1;
 }
 
 // 0x8234E5E0
-InlineArray* BoxBodyProbe::vf7(uint32_t which)
+InlineArray* BoxBodyProbe::GetImpulseList(uint32_t which)
 {
     switch (which)
     {
@@ -1162,14 +1162,14 @@ SphereBodyProbe::~SphereBodyProbe()
     InlineArray_Free(&otherImpulses);
 }
 
-// 0x8234E980. As BoxBodyProbe's vf1 with the sphere steps and no lift cap; out's first list stays empty.
-void SphereBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+// 0x8234E980. As BoxBodyProbe's with the sphere steps and no lift cap; out's first list stays empty.
+void SphereBodyProbe::GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
                         ProbeForceLists* out)
 {
     const bool any = isEnabled != 0;
-    const bool flag2 = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
-    const bool flag4 = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
-    const bool flag1 = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
+    const bool addsDrag = g_probeDragEnabled && (any || g_probeDragForced) && (flags & 2);
+    const bool addsLift = g_probeLiftEnabled && (any || g_probeLiftForced) && (flags & 4);
+    const bool addsBuoyancy = g_probeBuoyancyEnabled && (any || g_probeBuoyancyForced) && (flags & 1);
     InlineArray* const lists[4] = {&buoyancyImpulses, &dragImpulses, &liftImpulses, &otherImpulses};
     if (shapeEntries.count)
     {
@@ -1184,15 +1184,15 @@ void SphereBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gra
             ClearList(list);
         spinScale = Vec4{1.0f, 1.0f, 1.0f, 0.0f}; // unk_82160BA0
         dampsSpin = 0;
-        if (flag1)
+        if (addsBuoyancy)
         {
             underwaterVolume = 0.0f;
             weightedUnderwaterVolume = 0.0f;
-            SphereBodyProbe_vf1_helper(this, transform, &shapeEntries, body);
-            Common_util_8234BA90(&shapeEntries, &buoyancyImpulses, gravity);
+            SphereBodyProbe_MeasureUnderwater(this, transform, &shapeEntries, body);
+            RigidBodyProbe_AddBuoyancyImpulses(&shapeEntries, &buoyancyImpulses, gravity);
         }
-        if (flag2 || flag4)
-            SphereBodyProbe_vf1_helper_8234EE60(this, body, transform);
+        if (addsDrag || addsLift)
+            SphereBodyProbe_AddDragAndLift(this, body, transform);
 
         unk104 = 0.0f;
         waterFlags = 0;
@@ -1203,11 +1203,11 @@ void SphereBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gra
             waterFlags |= static_cast<int16_t>(entry->waterFlags);
         }
         if (waterFlags & 1)
-            SphereBodyProbe_vf1_helper_8234F108(this, body);
+            SphereBodyProbe_DampInWater(this, body);
         if (g_probeListenersEnabled)
         {
             for (int32_t i = 0; i < listenerCount; ++i)
-                listeners[i]->vf0(body, transform, this, deltaTime);
+                listeners[i]->AdjustForces(body, transform, this, deltaTime);
         }
         for (int32_t i = 0; i < 4; ++i)
             out->lists[i + 1].count = lists[i]->count;
@@ -1226,18 +1226,18 @@ void SphereBodyProbe::vf1(void* body, const Matrix44* transform, const Vec4* gra
 }
 
 // 0x824E3AD0
-void SphereBodyProbe::vf2(void*, float)
+void SphereBodyProbe::OnForcesApplied(void*, float)
 {
 }
 
 // 0x8234F240. Makes the one entry a sphere of radii size, its first point a sphere of the volume the flags' density
 // gives.
-int32_t SphereBodyProbe::vf4(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float,
+int32_t SphereBodyProbe::AddSizedShape(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float,
                            uint32_t flags, const ProbeFaceParams* faces, const Vec4& size, const Vec4& centre)
 {
     auto* const entry = shapeEntries.count ? InlineArray_Begin<RigidBodyProbeEntry>(shapeEntries)
                                     : static_cast<RigidBodyProbeEntry*>(InlineArray_Push(&shapeEntries));
-    const ProbeShape* const shape = Common_util_8234E620(0);
+    const ProbeShape* const shape = ProbeShape_Get(0);
     entry->underwaterWeight = underwaterWeight;
     entry->id = id;
     entry->unk00 = 0;
@@ -1301,13 +1301,13 @@ int32_t SphereBodyProbe::vf4(int16_t id, int32_t shift, const Matrix44* rotation
 }
 
 // 0x826B9BD0
-int32_t SphereBodyProbe::vf5()
+int32_t SphereBodyProbe::LinkFaces()
 {
     return 1;
 }
 
 // 0x8234F580
-InlineArray* SphereBodyProbe::vf7(uint32_t which)
+InlineArray* SphereBodyProbe::GetImpulseList(uint32_t which)
 {
     switch (which)
     {
@@ -1325,9 +1325,9 @@ InlineArray* SphereBodyProbe::vf7(uint32_t which)
 }
 
 // 0x8234C4F8
-int32_t VehicleFlightListener_util_8234C4F8(RigidBodyProbe* probe, int32_t id, const Vec4* impulse)
+int32_t RigidBodyProbe_AddAngularImpulse(RigidBodyProbe* probe, int32_t id, const Vec4* impulse)
 {
-    InlineArray* const list = probe->vf7(3);
+    InlineArray* const list = probe->GetImpulseList(3);
     if (!list)
         return 0;
     auto* const entry = static_cast<ProbeImpulse*>(InlineArray_Push(list));
@@ -1342,9 +1342,9 @@ int32_t VehicleFlightListener_util_8234C4F8(RigidBodyProbe* probe, int32_t id, c
 }
 
 // 0x8234C430
-int32_t VehicleFlightListener_util(RigidBodyProbe* probe, uint32_t which, int32_t id, const Vec4* impulse)
+int32_t RigidBodyProbe_AddLinearImpulse(RigidBodyProbe* probe, uint32_t which, int32_t id, const Vec4* impulse)
 {
-    InlineArray* const list = probe->vf7(which);
+    InlineArray* const list = probe->GetImpulseList(which);
     if (!list)
         return 0;
     auto* const entry = static_cast<ProbeImpulse*>(InlineArray_Push(list));
@@ -1359,7 +1359,7 @@ int32_t VehicleFlightListener_util(RigidBodyProbe* probe, uint32_t which, int32_
 }
 
 // 0x8234BE68
-int32_t SphereBodyProbe_util(InlineArray* list, int32_t id, const Vec4* point, const Vec4* impulse, uint32_t flags)
+int32_t ProbeImpulse_AddToList(InlineArray* list, int32_t id, const Vec4* point, const Vec4* impulse, uint32_t flags)
 {
     auto* const entry = static_cast<ProbeImpulse*>(InlineArray_Push(list));
     if (!entry)
@@ -1374,7 +1374,7 @@ int32_t SphereBodyProbe_util(InlineArray* list, int32_t id, const Vec4* point, c
 
 // 0x8234C258. Moves the entry's centre and first point by the body and asks its waterCallback for the water there,
 // each once a step.
-void SphereBodyProbe_util_8234C258(RigidBodyProbe* probe, RigidBodyProbeEntry* entry, const Matrix44* transform,
+void RigidBodyProbe_QueryEntryWater(RigidBodyProbe* probe, RigidBodyProbeEntry* entry, const Matrix44* transform,
                                  void* body)
 {
     if (!(entry->doneFlags & 4))
@@ -1395,7 +1395,7 @@ void SphereBodyProbe_util_8234C258(RigidBodyProbe* probe, RigidBodyProbeEntry* e
 
 // 0x8234B730. How much of each entry's spheres is under water and the centre of that, adding up the lift in the
 // probe's underwaterVolume and weightedUnderwaterVolume; with useEntryCentre, that centre is the entry's.
-void BoxBodyProbe_util_8234B730(RigidBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body,
+void RigidBodyProbe_MeasureUnderwater(RigidBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body,
                                  int32_t useEntryCentre)
 {
     constexpr float kThirdPi = 1.0471976f;
@@ -1403,7 +1403,7 @@ void BoxBodyProbe_util_8234B730(RigidBodyProbe* probe, const Matrix44* transform
     for (RigidBodyProbeEntry* entry = InlineArray_Begin<RigidBodyProbeEntry>(*entries); entry < end; ++entry)
     {
         ProbeSphere& first = entry->spheres[0];
-        SphereBodyProbe_util_8234C258(probe, entry, transform, body);
+        RigidBodyProbe_QueryEntryWater(probe, entry, transform, body);
         first.underwaterCentre = first.worldCentre;
         if (first.worldCentre.y - first.radius < first.waterHeight && (entry->groupBit & probe->groupMask))
         {
@@ -1484,7 +1484,7 @@ void BoxBodyProbe_util_8234B730(RigidBodyProbe* probe, const Matrix44* transform
 }
 
 // 0x8234BA90. Each entry partly under water gets an impulse against gravity at the centre of that part.
-void Common_util_8234BA90(InlineArray* entries, InlineArray* out, const Vec4* gravity)
+void RigidBodyProbe_AddBuoyancyImpulses(InlineArray* entries, InlineArray* out, const Vec4* gravity)
 {
     constexpr uint32_t kFlags = 4;
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(*entries);
@@ -1494,14 +1494,14 @@ void Common_util_8234BA90(InlineArray* entries, InlineArray* out, const Vec4* gr
         if (first.underwaterVolume > 0.0f)
         {
             const Vec4 impulse = Scale(*gravity, -(first.waterDensity * first.underwaterVolume));
-            SphereBodyProbe_util(out, entry->id, &first.underwaterCentre, &impulse, kFlags);
+            ProbeImpulse_AddToList(out, entry->id, &first.underwaterCentre, &impulse, kFlags);
         }
     }
 }
 
 // 0x8234B000. Moves each taken entry with an open face by the body, and asks for the water at its first point; each
 // once a step.
-void BoxBodyProbe_util_helper(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries)
+void RigidBodyProbe_PlaceDraggedEntries(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries)
 {
     RigidBodyProbeEntry* const end = InlineArray_End<RigidBodyProbeEntry>(*entries);
     for (RigidBodyProbeEntry* entry = InlineArray_Begin<RigidBodyProbeEntry>(*entries); entry < end; ++entry)
@@ -1548,7 +1548,7 @@ void BoxBodyProbe_util_helper(RigidBodyProbe* probe, void* body, const Matrix44*
 namespace
 {
 // 0x8234BF00. Where the plane crosses from a to b, kept on the segment.
-void BoxBodyProbe_util_helper_8234BF00(const Vec4* plane, const Vec4* a, const Vec4* b, Vec4* out)
+void Plane_GetSegmentCrossing(const Vec4* plane, const Vec4* a, const Vec4* b, Vec4* out)
 {
     const float distanceA = Dot3(*plane, *a) + plane->w;
     const float distanceB = Dot3(*plane, *b) + plane->w;
@@ -1561,7 +1561,7 @@ void BoxBodyProbe_util_helper_8234BF00(const Vec4* plane, const Vec4* a, const V
 }
 
 // 0x8234BF90. The share of the triangle a, b, c on the plane's negative side.
-float BoxBodyProbe_util_helper_8234BF90(const Vec4* plane, const Vec4* a, const Vec4* b, const Vec4* c)
+float Triangle_GetShareBelowPlane(const Vec4* plane, const Vec4* a, const Vec4* b, const Vec4* c)
 {
     const Vec4 points[3] = {*a, *b, *c};
     int32_t below = 0;
@@ -1591,8 +1591,8 @@ float BoxBodyProbe_util_helper_8234BF90(const Vec4* plane, const Vec4* a, const 
     const int32_t next = lone == 2 ? 0 : lone + 1;
     Vec4 edge1;
     Vec4 edge2;
-    BoxBodyProbe_util_helper_8234BF00(plane, &points[lone], &points[prev], &edge1);
-    BoxBodyProbe_util_helper_8234BF00(plane, &points[lone], &points[next], &edge2);
+    Plane_GetSegmentCrossing(plane, &points[lone], &points[prev], &edge1);
+    Plane_GetSegmentCrossing(plane, &points[lone], &points[next], &edge2);
     const float part = Length3(Cross(Sub(edge1, points[lone]), Sub(edge2, points[lone])));
     if (below == 1)
         return part / area * 0.5f;
@@ -1602,15 +1602,15 @@ float BoxBodyProbe_util_helper_8234BF90(const Vec4* plane, const Vec4* a, const 
 
 // 0x8234B198. Each open face of a taken entry moving faster than 0.3 along its normal, against the water's push under
 // water or a pusher's above it, becomes a contact with its area above and under the water.
-void BoxBodyProbe_util(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries,
+void RigidBodyProbe_CollectDragContacts(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries,
                         InlineArray* out)
 {
     constexpr float kMinSpeed = 0.3f;     // flt_821003F8
     constexpr float kThird = 0.33333334f; // dbl_821097E0 + 0xE4
     constexpr float kQuarter = 0.25f;     // unk_82108A9C + 0x10
-    BoxBodyProbe_util_helper(probe, body, transform, entries);
+    RigidBodyProbe_PlaceDraggedEntries(probe, body, transform, entries);
     GameWorld* const world = probe->ownerWorld;
-    const bool pushed = Vehicle_util_82536230(world->level, body) != 0;
+    const bool pushed = LevelPushers_HasBodyInside(world->level, body) != 0;
     Vec4 push = kZero; // v77
     float value = 0.0f;
     const Vec4 centreOfMass = HavokEntity_CenterOfMass(body);
@@ -1700,12 +1700,12 @@ void BoxBodyProbe_util(RigidBodyProbe* probe, void* body, const Matrix44* transf
                 const float area = face.area;
                 if (face.pointCount == 3)
                 {
-                    under = BoxBodyProbe_util_helper_8234BF90(&first.waterPlane, &p0, &p1, &p2) * area;
+                    under = Triangle_GetShareBelowPlane(&first.waterPlane, &p0, &p1, &p2) * area;
                 }
                 else
                 {
-                    const float a = BoxBodyProbe_util_helper_8234BF90(&first.waterPlane, &p2, &p3, &p0);
-                    const float b = BoxBodyProbe_util_helper_8234BF90(&first.waterPlane, &p0, &p1, &p2);
+                    const float a = Triangle_GetShareBelowPlane(&first.waterPlane, &p2, &p3, &p0);
+                    const float b = Triangle_GetShareBelowPlane(&first.waterPlane, &p0, &p1, &p2);
                     under = (a + b) * (area * 0.5f);
                 }
                 contact->dryArea = area - under;
@@ -1738,7 +1738,7 @@ void BoxBodyProbe_util(RigidBodyProbe* probe, void* body, const Matrix44* transf
 
 // 0x8234BB28. The drag: out gets each contact's push along its normal, out2 its pull along the face's airLift
 // and normal, both by its speed squared.
-void BoxBodyProbe_util_8234BB28(RigidBodyProbe* probe, InlineArray* in, InlineArray* out, InlineArray* out2)
+void RigidBodyProbe_AddDragAndLiftImpulses(RigidBodyProbe* probe, InlineArray* in, InlineArray* out, InlineArray* out2)
 {
     constexpr float kMinPull = 0.1f; // flt_820FF3BC
     ProbeContact* const begin = InlineArray_Begin<ProbeContact>(*in);
@@ -1812,15 +1812,15 @@ void BoxBodyProbe_util_8234BB28(RigidBodyProbe* probe, InlineArray* in, InlineAr
 }
 
 // 0x8234C800. value falls off exponentially with the point's height.
-void avatar_callback(GameWorld* world, void* body, const Vec4* point, float unk2, float* value, Vec4* out)
+void RigidBodyProbe_DefaultGetAir(GameWorld* world, void* body, const Vec4* point, float radius, float* value, Vec4* out)
 {
     if (value)
         *value = g_airDensity * static_cast<float>(std::exp(static_cast<double>(-(point->y * g_airDensityFalloff))));
     if (out)
-        EntityBodyHuman_util_82232750(world->level, body, point, out, unk2);
+        LevelPushers_GetPushAtPoint(world->level, body, point, out, radius);
 }
 
-// 0x8234C890. The water height at a point, -1000000 with none; plane gets Common_util_821F4EF8's unk vector, its w
+// 0x8234C890. The water height at a point, -1000000 with none; plane gets World_GetWaterAt's unk vector, its w
 // the vector's dot with the point negated.
 void RigidBodyProbe_DefaultGetWaterHeight(GameWorld* world, void*, const Vec4* point, float* height,
                                          float* density, Vec4* plane, Vec4* push)
@@ -1830,13 +1830,13 @@ void RigidBodyProbe_DefaultGetWaterHeight(GameWorld* world, void*, const Vec4* p
     Vec4 normal{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // v72
     if (push)
     {
-        if (!Common_util_821F4EF8(world, point, height, &normal, push, nullptr))
+        if (!World_GetWaterAt(world, point, height, &normal, push, nullptr))
         {
             *push = kZero;
             *height = kNoWater;
         }
     }
-    else if (!world->water || !Common_util_8221D328(world->water, &point->x, height, nullptr, 0))
+    else if (!world->water || !LevelWater_GetHeight(world->water, &point->x, height, nullptr, 0))
     {
         *height = kNoWater;
     }

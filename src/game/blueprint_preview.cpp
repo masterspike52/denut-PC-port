@@ -51,7 +51,7 @@ constexpr uint32_t kOffsetSetup = 0x98;  // the kBlockModelSetups entry
 constexpr uint32_t kOffsetModel = 0x124; // the model's id
 constexpr uint32_t kOffsetCells = 0x12C; // the id of the asset with the cells and parts
 constexpr uint32_t kOffsetParts = 0x3D8; // eight values for parts 0 to 7
-constexpr uint32_t kOffsetPart1 = 0x3DC;
+constexpr uint32_t kOffsetHasSwitch = 0x3DC;
 constexpr uint32_t kOffsetDrop = 0x400;  // a float
 
 constexpr uint32_t kColourFormat = 0x18280186;
@@ -122,7 +122,7 @@ uint64_t SamplerBit(uint32_t sampler)
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     uint32_t& fetch = device->fetchConstants[sampler][0];
     fetch = (fetch & ~0x1C00u) | ((first & 7) << 10);
@@ -131,13 +131,13 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
     device->dirtyFetchConstants |= SamplerBit(sampler);
 }
 
-void SetLow2948(D3DDevice* device, uint32_t value)
+void SetCullMode(D3DDevice* device, uint32_t value)
 {
     device->rasterMode = (device->rasterMode & ~7u) | (value & 7);
     device->dirtyStates |= 0x40;
 }
 
-void Clear2E6C(D3DDevice* device)
+void DisableDepthTest(D3DDevice* device)
 {
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
@@ -151,7 +151,7 @@ void SetDeclaration(D3DDevice* device, D3DVertexDeclaration* declaration)
 }
 
 // The Xbox writes one byte of stencilMasks, counted from the high end, then dirties it.
-void Set2900Byte(D3DDevice* device, uint32_t index, uint8_t value)
+void SetStencilByte(D3DDevice* device, uint32_t index, uint8_t value)
 {
     const uint32_t shift = (3 - index) * 8;
     device->stencilMasks = (device->stencilMasks & ~(0xFFu << shift)) | (static_cast<uint32_t>(value) << shift);
@@ -171,11 +171,11 @@ using BlockModelSetup = void (*)(const ObjCreateParams* params, ModelInstance* i
                                  Vec4* centre);
 
 // 0x8261B920. Parts 0 to 7 from the params; with parts 2 to 7 all clear the bounds shrink to 0.75 about the origin.
-void Unreferenced_8261B920(const ObjCreateParams* params, ModelInstance* instance, int32_t, float* radius,
+void BlockModel_SetUpSeat(const ObjCreateParams* params, ModelInstance* instance, int32_t, float* radius,
                            Vec4* centre)
 {
     for (uint32_t part = 0; part < 8; ++part)
-        Common_util_822E8258(&instance->objectValues, static_cast<uint8_t>(part),
+        ModelObjectValues_Set(&instance->objectValues, static_cast<uint8_t>(part),
                              static_cast<uint8_t>(ParamWord(params, kOffsetParts + part * 4)));
     for (uint32_t part = 2; part < 8; ++part)
     {
@@ -187,36 +187,36 @@ void Unreferenced_8261B920(const ObjCreateParams* params, ModelInstance* instanc
 }
 
 // 0x82629C20. Sets the bone's matrix to its rest frame moved by the offset.
-void Unreferenced_helper_82629C20(ModelInstance* instance, EntityBones* bones, uint32_t index, Vec4 offset)
+void BlockModel_OffsetBone(ModelInstance* instance, EntityBones* bones, uint32_t index, Vec4 offset)
 {
-    const SkeletonBone* const bone = Common_util_82212020(reinterpret_cast<void**>(instance), index);
+    const SkeletonBone* const bone = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(instance), index);
     Matrix44 frame = g_identityMatrix;
     if (bone)
     {
         Matrix44 parent = g_identityMatrix;
         if (bone->parent != 0xFFFF)
-            Class82004438_util_82211A40(&parent, bones, bone->parent);
+            EntityBones_GetMatrix(&parent, bones, bone->parent);
         frame = Matrix44_Multiply(TranslationMatrix(bone->position[0], bone->position[1], bone->position[2]), parent);
     }
     Matrix44 m = Matrix44_Multiply(TranslationMatrix(offset.x, offset.y, offset.z), frame);
     if (bone)
         m = Matrix44_Multiply(TranslationMatrix(-bone->position[0], -bone->position[1], -bone->position[2]), m);
-    Common_util_82217308(bones, static_cast<int32_t>(index), m);
+    EntityBones_SetMatrix(bones, static_cast<int32_t>(index), m);
 }
 
 // 0x826298C8. Hides parts 7 to 10, lowers the bone chunk 6 names at 0x41 by the drop and settles the one at 0x42,
 // then copies slot 0's bones to the other three.
-void Unreferenced_826298C8(const ObjCreateParams* params, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpWheel(const ObjCreateParams* params, ModelInstance* instance, int32_t, float*, Vec4*)
 {
     for (uint8_t part = 7; part <= 10; ++part)
-        Common_util_822E8258(&instance->objectValues, part, 0);
+        ModelObjectValues_Set(&instance->objectValues, part, 0);
     const auto* const parts = static_cast<const uint8_t*>(Chunks(instance)->chunks[kModelPartsSlot]);
     const uint8_t first = parts ? parts[0x41] : 0xFF;
     const uint8_t second = parts ? parts[0x42] : 0xFF;
     const float drop = ParamFloat(params, kOffsetDrop) * 0.75f;
     auto* const bones = static_cast<EntityBones*>(instance->boneSlots[0]);
-    Unreferenced_helper_82629C20(instance, bones, first, Vec4{0.0f, -drop, 0.0f, 0.0f});
-    Unreferenced_helper_82629C20(instance, bones, second, Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    BlockModel_OffsetBone(instance, bones, first, Vec4{0.0f, -drop, 0.0f, 0.0f});
+    BlockModel_OffsetBone(instance, bones, second, Vec4{0.0f, 0.0f, 0.0f, 0.0f});
     for (int slot = 1; slot < 4; ++slot)
     {
         auto* const to = static_cast<EntityBones*>(instance->boneSlots[slot]);
@@ -229,50 +229,50 @@ void Unreferenced_826298C8(const ObjCreateParams* params, ModelInstance* instanc
 }
 
 // 0x8222DA48
-void Unreferenced_8222DA48(const ObjCreateParams* params, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpJetEngine(const ObjCreateParams* params, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    if (ParamWord(params, kOffsetPart1))
-        Common_util_822E8258(&instance->objectValues, 1, 1);
+    if (ParamWord(params, kOffsetHasSwitch))
+        ModelObjectValues_Set(&instance->objectValues, 1, 1);
 }
 
 // 0x826217A8
-void Unreferenced_826217A8(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpStickyBallSpringOrWeight(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    Common_util_822E8258(&instance->objectValues, 1, 1);
+    ModelObjectValues_Set(&instance->objectValues, 1, 1);
 }
 
 // 0x8260DEC8
-void Unreferenced_8260DEC8(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpLiquidSquirterOrAmmo(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    Common_util_822E8258(&instance->objectValues, 10, 1);
+    ModelObjectValues_Set(&instance->objectValues, 10, 1);
 }
 
 // 0x82624F30
-void Unreferenced_82624F30(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpVacomatic(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    Common_util_822E8258(&instance->objectValues, 1, 0);
+    ModelObjectValues_Set(&instance->objectValues, 1, 0);
 }
 
 // 0x8261EC70
-void Unreferenced_8261EC70(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpSpotlight(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    Common_util_822E8258(&instance->objectValues, 0, 0);
+    ModelObjectValues_Set(&instance->objectValues, 0, 0);
 }
 
 // 0x8261E858
-void Unreferenced_8261E858(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
+void BlockModel_SetUpSpoiler(const ObjCreateParams*, ModelInstance* instance, int32_t, float*, Vec4*)
 {
-    Common_util_822E8258(&instance->objectValues, 2, 0);
+    ModelObjectValues_Set(&instance->objectValues, 2, 0);
 }
 
 // 0x821000C0: per block setup kind.
 constexpr BlockModelSetup kBlockModelSetups[] = {
-    nullptr, nullptr, nullptr, Unreferenced_8261B920, Unreferenced_826298C8, nullptr, nullptr, nullptr,
-    Unreferenced_8222DA48, nullptr, Unreferenced_826217A8, nullptr, nullptr, nullptr, Unreferenced_8260DEC8, nullptr,
+    nullptr, nullptr, nullptr, BlockModel_SetUpSeat, BlockModel_SetUpWheel, nullptr, nullptr, nullptr,
+    BlockModel_SetUpJetEngine, nullptr, BlockModel_SetUpStickyBallSpringOrWeight, nullptr, nullptr, nullptr, BlockModel_SetUpLiquidSquirterOrAmmo, nullptr,
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-    Unreferenced_82624F30, nullptr, Unreferenced_826217A8, nullptr, nullptr, nullptr, nullptr, nullptr,
-    Unreferenced_826217A8, nullptr, Unreferenced_8261EC70, nullptr, nullptr, nullptr, Unreferenced_8261E858, nullptr,
-    nullptr, nullptr, nullptr, nullptr, Unreferenced_8260DEC8, nullptr,
+    BlockModel_SetUpVacomatic, nullptr, BlockModel_SetUpStickyBallSpringOrWeight, nullptr, nullptr, nullptr, nullptr, nullptr,
+    BlockModel_SetUpStickyBallSpringOrWeight, nullptr, BlockModel_SetUpSpotlight, nullptr, nullptr, nullptr, BlockModel_SetUpSpoiler, nullptr,
+    nullptr, nullptr, nullptr, nullptr, BlockModel_SetUpLiquidSquirterOrAmmo, nullptr,
 };
 
 // A pending part to hide: the block, the neighbour cell, the face it would join through and the part.
@@ -338,7 +338,7 @@ BlueprintPreview::BlueprintPreview(GameWorld* world, const AssetId* blueprint, P
     std::memset(paramsAssets, 0, sizeof(paramsAssets));
     std::memset(modelAssets, 0, sizeof(modelAssets));
     std::memset(cellsAssets, 0, sizeof(cellsAssets));
-    buildFailed = UsesStr_blueprintPaperTexture_helper(this) == 0;
+    buildFailed = BlueprintPreview_BuildBlocks(this) == 0;
 }
 
 // 0x82497438. Hands its textures to the world to release, and stops any display drawing it.
@@ -346,29 +346,29 @@ BlueprintPreview::~BlueprintPreview()
 {
     WorldObjectHolder* const objects = world->objectHolder;
     if (paperTexture)
-        Common_util_8238B0E8(objects, paperTexture);
+        WorldObjectHolder_HoldAsset(objects, paperTexture);
     if (pencilTexture)
-        Common_util_8238B0E8(objects, pencilTexture);
+        WorldObjectHolder_HoldAsset(objects, pencilTexture);
     if (colourMapTexture)
-        Common_util_8238B0E8(objects, colourMapTexture);
+        WorldObjectHolder_HoldAsset(objects, colourMapTexture);
     if (challengeStartDisplay && challengeStartDisplay->preview == this)
     {
         challengeStartDisplay->preview = nullptr;
-        if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(challengeStartDisplay->previewTexture))
+        if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(challengeStartDisplay->previewTexture))
         {
             texture->draw = nullptr;
             texture->drawData = nullptr;
-            Common_util_823B1100(texture);
+            XuiClassDynamicTexture_Clear(texture);
         }
     }
     if (loadVehicleDisplay && loadVehicleDisplay->preview == this)
     {
         loadVehicleDisplay->preview = nullptr;
-        if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(loadVehicleDisplay->previewTexture))
+        if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(loadVehicleDisplay->previewTexture))
         {
             texture->draw = nullptr;
             texture->drawData = nullptr;
-            Common_util_823B1100(texture);
+            XuiClassDynamicTexture_Clear(texture);
         }
     }
     if (blocks)
@@ -381,14 +381,14 @@ BlueprintPreview::~BlueprintPreview()
 }
 
 // 0x82497570
-int32_t BlueprintPreview::vf1(float frameTime, int32_t)
+int32_t BlueprintPreview::Update(float frameTime, int32_t)
 {
     upTime += frameTime;
     return isRetired;
 }
 
 // 0x82367448
-void vehicleBlock_util_82367448(int32_t face, Vec4* out)
+void VehicleBlockFace_GetDirection(int32_t face, Vec4* out)
 {
     switch (face)
     {
@@ -417,7 +417,7 @@ void vehicleBlock_util_82367448(int32_t face, Vec4* out)
 }
 
 // 0x82367510
-int32_t UsesStr_blueprintPaperTexture_helper_82367510(int32_t face)
+int32_t VehicleBlockFace_GetOpposite(int32_t face)
 {
     switch (face)
     {
@@ -439,7 +439,7 @@ int32_t UsesStr_blueprintPaperTexture_helper_82367510(int32_t face)
 }
 
 // 0x8254FBA0
-ModelInstance* ComponentSelection_util(const ObjCreateParams* params, int32_t unk, Vec4* centre, float* radius,
+ModelInstance* vehicleBlock_CreateDisplayModel(const ObjCreateParams* params, int32_t unk, Vec4* centre, float* radius,
                                        uint8_t freeWhenUnused)
 {
     ModelInstance* const instance =
@@ -448,14 +448,14 @@ ModelInstance* ComponentSelection_util(const ObjCreateParams* params, int32_t un
         return nullptr;
     if (void* const cells = Asset_Get(ParamAsset(params, kOffsetCells), 1))
     {
-        if (const uint32_t* const items = vehicleBlock_util_822D6250(static_cast<const uint32_t*>(cells), kItemsSection))
+        if (const uint32_t* const items = CellsAsset_GetSection(static_cast<const uint32_t*>(cells), kItemsSection))
         {
             const auto count = static_cast<int32_t>(items[0]);
             for (int32_t i = 0; i < count; ++i)
             {
                 const uint32_t* const item = items + 2 + i * kItemWords;
                 if (item[7] && static_cast<int32_t>(item[8]) != -1)
-                    Common_util_822E8258(&instance->objectValues, static_cast<uint8_t>(item[8]), 1);
+                    ModelObjectValues_Set(&instance->objectValues, static_cast<uint8_t>(item[8]), 1);
             }
         }
         Asset_Release(cells);
@@ -471,7 +471,7 @@ ModelInstance* ComponentSelection_util(const ObjCreateParams* params, int32_t un
 }
 
 // 0x824984D0. Each placed block gets its model, turned and in its cell; parts facing a filled neighbour are hidden.
-int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
+int32_t BlueprintPreview_BuildBlocks(BlueprintPreview* preview)
 {
     if (preview->blocks)
     {
@@ -524,7 +524,7 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
                 block.asset = record->asset;
                 Vec4 centre;
                 float radius;
-                block.model = ComponentSelection_util(params, 0, &centre, &radius, 1);
+                block.model = vehicleBlock_CreateDisplayModel(params, 0, &centre, &radius, 1);
                 const auto x = static_cast<int8_t>(record->cell[0]);
                 const auto y = static_cast<int8_t>(record->cell[1]);
                 const auto z = static_cast<int8_t>(record->cell[2]);
@@ -539,7 +539,7 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
                 {
                     void* const cells = Asset_Get(ParamAsset(params, kOffsetCells), 1);
                     const auto* const bounds = reinterpret_cast<const int32_t*>(
-                        vehicleBlock_util_822D6250(static_cast<const uint32_t*>(cells), kBoundsSection));
+                        CellsAsset_GetSection(static_cast<const uint32_t*>(cells), kBoundsSection));
                     block.lowCorner = PackedGridPos_Make(bounds[1], bounds[2], bounds[3]);
                     block.highCorner = PackedGridPos_Make(bounds[4], bounds[5], bounds[6]);
                     Asset_Release(cells);
@@ -553,7 +553,7 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
                 void* const cells = Asset_Get(ParamAsset(params, kOffsetCells), 1);
                 const Vec4 turn = Quat_Normalize(Quat_FromEuler(record->angles));
                 const uint32_t* const items =
-                    vehicleBlock_util_822D6250(static_cast<const uint32_t*>(cells), kItemsSection);
+                    CellsAsset_GetSection(static_cast<const uint32_t*>(cells), kItemsSection);
                 const int32_t count = items ? static_cast<int32_t>(items[0]) : 0;
                 for (int32_t i = 0; i < count; ++i)
                 {
@@ -562,13 +562,13 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
                         continue;
                     uint32_t cell = PackedGridPos_Make(static_cast<int32_t>(item[0]), static_cast<int32_t>(item[1]),
                                                        static_cast<int32_t>(item[2]));
-                    vehicleBlock_util_82367368(&cell, &turn, &cell);
+                    PackedGridPos_Rotate(&cell, &turn, &cell);
                     cell = PackedGridPos_Add(cell, position);
                     const uint32_t index = GridIndex(cell);
                     if (index >= kGridCells)
                         continue;
                     Vec4 face;
-                    vehicleBlock_util_82367448(static_cast<int32_t>(item[3]), &face);
+                    VehicleBlockFace_GetDirection(static_cast<int32_t>(item[3]), &face);
                     const Vec4 turned = Quat_Rotate(turn, face);
                     const uint32_t direction = PackedGridPos_Make(
                         Math_RoundToInt(turned.x), Math_RoundToInt(turned.y), Math_RoundToInt(turned.z));
@@ -581,7 +581,7 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
                     const auto nz = static_cast<uint32_t>(PackedGridPos_Z(neighbour));
                     if (part > -1 && nx >= 0 && nx < kGridSide - 1 && ny <= kGridSide - 2 && nz <= kGridSide - 2)
                         connections.push_back(Connection{placed, (nz * kGridSide + ny) * kGridSide + nx,
-                                                         UsesStr_blueprintPaperTexture_helper_82367510(side), part});
+                                                         VehicleBlockFace_GetOpposite(side), part});
                 }
                 Asset_Release(cells);
                 ++placed;
@@ -617,17 +617,17 @@ int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview)
     for (const Connection& connection : connections)
     {
         if (grid[connection.cell] & (1 << connection.face))
-            Common_util_822E8258(&preview->blocks[connection.block].model->objectValues,
+            ModelObjectValues_Set(&preview->blocks[connection.block].model->objectValues,
                                  static_cast<uint8_t>(connection.part), 0);
     }
     for (int32_t i = 0; i < preview->blockCount; ++i)
-        World_util_822E8338(&preview->blocks[i].model->objectState, 0);
+        ModelObjectState_UpdateShownObjects(&preview->blocks[i].model->objectState, 0);
     Asset_Release(data);
     return 1;
 }
 
 // 0x82498210. The Xbox reads the first block even with none, and leaves the centre's w as the stack had it.
-float entityMindPlayer_util_82498210(const BlueprintPreview* preview, Vec4* centre)
+float BlueprintPreview_GetBoundingSphere(const BlueprintPreview* preview, Vec4* centre)
 {
     const BlueprintPreview::Block* const blocks = preview->blocks;
     int32_t low[3] = {PackedGridPos_X(blocks[0].lowCorner), PackedGridPos_Y(blocks[0].lowCorner),
@@ -656,7 +656,7 @@ float entityMindPlayer_util_82498210(const BlueprintPreview* preview, Vec4* cent
 }
 
 // 0x82498010. Copies the source into the dest through global pixel shader 27.
-void entityMindPlayer_util_82498010(D3DDevice* device, D3DTexture* source, D3DTexture* dest)
+void BlueprintPreview_DetectEdges(D3DDevice* device, D3DTexture* source, D3DTexture* dest)
 {
     struct Vertex
     {
@@ -667,8 +667,8 @@ void entityMindPlayer_util_82498010(D3DDevice* device, D3DTexture* source, D3DTe
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_pixelShaders[27]);
     D3DDevice_SetTexture(device, 0, source, SamplerBit(0));
-    Clear2E6C(device);
-    D3DDevice_SetStateBit31(device, 0);
+    DisableDepthTest(device);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     D3DDevice_SetVertexShaderConstantF(device, 0, &g_identityMatrix.r[0].x, 4, kVertexConstants0To3);
@@ -684,7 +684,7 @@ void entityMindPlayer_util_82498010(D3DDevice* device, D3DTexture* source, D3DTe
 }
 
 // 0x824993A8. Each block's model, turned by its angles and the preview's spin, about the centre.
-void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, const Vec4* centre, DrawContext* context)
+void BlueprintPreview_DrawBlocks(BlueprintPreview* preview, int32_t mode, const Vec4* centre, DrawContext* context)
 {
     D3DDevice* const device = context->device;
     RenderFrameMessage message{};
@@ -694,7 +694,7 @@ void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, con
     message.viewport = 0;
     message.color = Vec4{kVecOne.x, kVecOne.y, kVecOne.z, kVecOne.w};
     message.skipsAttachments = 0;
-    message.unk24 = 0.0f;
+    message.tintPulse = 0.0f;
     message.drawFlags = 3;
     device->stencilEnabled = 1;
     device->depthStencil = (device->depthStencil & ~1u) | (device->depthStencilSurface ? 1u : 0u);
@@ -703,10 +703,10 @@ void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, con
     device->dirtyStates |= 0x800;
     device->depthStencil |= 0x700;
     device->dirtyStates |= 0x800;
-    Set2900Byte(device, 2, 1);
-    Set2900Byte(device, 1, 1);
-    Set2900Byte(device, 3, 0);
-    Common_util_82373EB8(nullptr, context, mode);
+    SetStencilByte(device, 2, 1);
+    SetStencilByte(device, 1, 1);
+    SetStencilByte(device, 3, 0);
+    DrawContext_PrepareForMode(nullptr, context, mode);
     for (int32_t i = 0; i < preview->blockCount; ++i)
     {
         BlueprintPreview::Block& block = preview->blocks[i];
@@ -720,21 +720,21 @@ void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, con
                                  {block.cell.x - centre->x, block.cell.y - centre->y,
                                   block.cell.z - centre->z, 1.0f}}};
         Matrix44 spin;
-        WarpPadEffect_util(&spin, preview->upTime);
+        Matrix44_SetRotationY(&spin, preview->upTime);
         const Matrix44 placement = Matrix44_Multiply(rotation, spin);
         const Matrix44 view = context->view;
-        Class82159308_util(&block.model->objectState, 0, &view, &placement, 10.0f, 0, 0xFFFFFFFF);
+        ModelObjectState_SelectLods(&block.model->objectState, 0, &view, &placement, 10.0f, 0, 0xFFFFFFFF);
         if (block.isHighlighted)
         {
-            Set2900Byte(device, 3, 1);
+            SetStencilByte(device, 3, 1);
             float colour[4];
             Color_UnpackArgb(block.colour, colour);
             RenderGraphInstance_SetTint(block.model->renderGraph, 0, colour[0], colour[1], colour[2]);
         }
-        Common_util_822E4EE0(block.model, &message, &placement, 1, 0, -1);
+        ModelInstance_Draw(block.model, &message, &placement, 1, 0, -1);
         if (block.isHighlighted)
         {
-            Set2900Byte(device, 3, 0);
+            SetStencilByte(device, 3, 0);
             RenderGraphInstance_SetTint(block.model->renderGraph, 0, kVecOne.x, kVecOne.y, kVecOne.z);
         }
     }
@@ -742,7 +742,7 @@ void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, con
 
 // 0x82497588. Draws the blocks from above and to the side into a colour and depth texture, then the paper with
 // them pencilled on through global pixel shader 28; without blocks, the paper alone.
-void entityMindPlayer_callback_helper(BlueprintPreview* preview)
+void BlueprintPreview_Render(BlueprintPreview* preview)
 {
     struct PaperVertex
     {
@@ -754,7 +754,7 @@ void entityMindPlayer_callback_helper(BlueprintPreview* preview)
     DrawContext* const context = g_drawContexts[2];
     for (uint32_t sampler = 0; sampler < 4; ++sampler)
     {
-        SetFetchBits10And13(device, sampler, 0, 0);
+        SetSamplerAddressModes(device, sampler, 0, 0);
         D3DDevice_SetSamplerMagFilter(device, sampler, 1);
         D3DDevice_SetSamplerMinFilter(device, sampler, 1);
     }
@@ -792,13 +792,13 @@ void entityMindPlayer_callback_helper(BlueprintPreview* preview)
         // Back along a fixed direction four radii, then an off-centre projection about the bounds' corners.
         constexpr float kNear = 0.1f; // flt_820FF3BC
         Vec4 centre;
-        const float radius = entityMindPlayer_util_82498210(preview, &centre);
+        const float radius = BlueprintPreview_GetBoundingSphere(preview, &centre);
         const Vec4 up{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w};
         const Vec4 direction = Vec3_Normalize(Vec4{0.4f, -0.21f, -0.89f, 0.0f}); // unk_821689A0
         const Vec4 eye = Scale(direction, radius * -4.0f);
-        const Matrix44 view = Common_util_821DF0D0(eye, eye, up);
+        const Matrix44 view = Matrix44_LookTo(eye, eye, up);
         const Matrix44 savedView = context->view;
-        Common_util_82200498(context, &view);
+        DrawContext_SetView(context, &view);
         const Vec4 right = Vec3_Normalize(Cross3(direction, up));
         const Vec4 upward = Cross3(right, direction);
         const Vec4 reach = Add(Scale(upward, radius), Scale(right, radius));
@@ -814,21 +814,21 @@ void entityMindPlayer_callback_helper(BlueprintPreview* preview)
                                    {(a.y + b.y) * invY, (a.x + b.x) * invX, -1.0001f, -1.0f},
                                    {0.0f, 0.0f, -0.10001f, 0.0f}}};
         const Matrix44 savedProjection = context->projection;
-        Common_util_82239C18(context, &projection);
-        Class82159308_util_824A0F50(context, nullptr);
+        DrawContext_SetProjection(context, &projection);
+        DrawContext_SetFixedLights(context, nullptr);
         device->colourWriteMask = 15;
         device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | (device->renderTarget ? 15u : 0u);
         device->dirtyStates |= kColourWriteDirty;
         device->depthStencil = (device->depthStencil & ~0x70u) | 0x30u;
         device->dirtyStates |= 0x20800;
-        entityMindPlayer_util_824993A8(preview, 4, &centre, context);
-        entityMindPlayer_util_824993A8(preview, 8, &centre, context);
-        Common_util_82200498(context, &savedView);
-        Common_util_82239C18(context, &savedProjection);
+        BlueprintPreview_DrawBlocks(preview, 4, &centre, context);
+        BlueprintPreview_DrawBlocks(preview, 8, &centre, context);
+        DrawContext_SetView(context, &savedView);
+        DrawContext_SetProjection(context, &savedProjection);
 
         D3DDevice_Resolve(device, 0, nullptr, &picture, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
         D3DDevice_Resolve(device, 4, nullptr, &depth, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
-        entityMindPlayer_util_82498010(device, &picture, &copy);
+        BlueprintPreview_DetectEdges(device, &picture, &copy);
         D3DDevice_SetRenderTarget(device, 0, target);
         D3DDevice_SetDepthStencilSurface(device, savedDepth);
         if (target)
@@ -837,15 +837,15 @@ void entityMindPlayer_callback_helper(BlueprintPreview* preview)
             D3DResource_Release(savedDepth);
         D3DResource_Release(colourSurface);
         D3DResource_Release(depthSurface);
-        Class82159308_util_823743A0(context, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        DrawContext_SetOwnLights(context, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                     nullptr, nullptr);
     }
 
-    SetLow2948(device, 0);
-    D3DDevice_SetStateBit31(device, 0);
+    SetCullMode(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
-    Clear2E6C(device);
+    DisableDepthTest(device);
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
     SetDeclaration(device, g_position2TextureX2Decl);
@@ -899,7 +899,7 @@ void entityMindPlayer_callback_helper(BlueprintPreview* preview)
 }
 
 // 0x82499940
-void entityMindPlayer_callback(void*, void* data)
+void BlueprintPreview_DrawTexture(void*, void* data)
 {
-    entityMindPlayer_callback_helper(static_cast<BlueprintPreview*>(data));
+    BlueprintPreview_Render(static_cast<BlueprintPreview*>(data));
 }

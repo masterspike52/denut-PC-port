@@ -76,19 +76,19 @@ struct Button
 
 int32_t XuiClass_Button_c_CreateInstance(void* object, void** instance); // 0x823AEB90
 const struct XuiPropDef* XuiClass_Button_c_GetPropDefs(uint32_t* count); // 0x823AEC78
-int32_t UsesStr_AcceptAllInput(Button* button);                          // 0x823AFA40, reads its properties
+int32_t Button_ReadProperties(Button* button);                          // 0x823AFA40, reads its properties
 int32_t Button_GetImagePath(uint32_t index, void* object, XUIElementPropVal* value);       // 0x823AFBD0
 int32_t Button_SetImagePath(uint32_t index, void* object, const XUIElementPropVal* value); // 0x823AFC48
 // Starts a press; whether the scene, or whatever took it before, took it.
-bool XuiClass_Button_c_vf1_helper_823AFCC0(Button* button, uint32_t key, uint8_t user, int32_t taken); // 0x823AFCC0
-void UsesStr_buttonA(Button* button);                                                      // 0x823AFE00
-int32_t XuiClass_Button_c_vf1_helper_823AFEA8(Button* button, XuiMessage* message, int32_t* handled); // 0x823AFEA8
-int32_t XuiClass_Button_c_vf1_helper_823AFFE0(Button* button, XuiMessage* message, int32_t* handled); // 0x823AFFE0
-int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* message, int32_t* handled); // 0x823B0110
-void XuiClass_Button_c_vf1_helper_823B0498(Button* button, ButtonKey* key, int32_t index, int32_t force); // 0x823B0498
-int32_t XuiClass_Button_c_vf1_helper_823B0590(Button* button, XuiMessage* message);        // 0x823B0590
+bool Button_StartPress(Button* button, uint32_t key, uint8_t user, int32_t taken); // 0x823AFCC0
+void Button_CheckFaceButtonScene(Button* button);                                                      // 0x823AFE00
+int32_t Button_OnKeyPress(Button* button, XuiMessage* message, int32_t* handled); // 0x823AFEA8
+int32_t Button_OnKeyRelease(Button* button, XuiMessage* message, int32_t* handled); // 0x823AFFE0
+int32_t Button_OnUpdate(Button* button, XuiMessage* message, int32_t* handled); // 0x823B0110
+void Button_EndHold(Button* button, ButtonKey* key, int32_t index, int32_t force); // 0x823B0498
+int32_t Button_OnWorldMessage(Button* button, XuiMessage* message);        // 0x823B0590
 UIScene* XuiElement_GetOwnerScene(const Button* button);                                   // 0x823B0090
-bool XuiClass_shared_823B0898(Button* button, int32_t start, int32_t end, int32_t loop);   // 0x823B0898
+bool Button_PlayFrames(Button* button, int32_t start, int32_t end, int32_t loop);   // 0x823B0898
 // The key's place in a button's keys, or -1: the 0x5800, 0x5810, 0x5820 and 0x5830 keys, eight of each.
 int32_t VkPad_ToButtonIndex(uint32_t key);     // 0x823B0640
 uint32_t VkPad_FromButtonIndex(int32_t index); // 0x823B0770
@@ -135,7 +135,7 @@ struct XuiClassMessageBox : UIScene
 {
     XuiClassMessageBox() : UIScene(105) {}
     int32_t OnInit(const void* data) override; // 0x823B3B80
-    void vf5() override;                       // 0x823B3BB0
+    void OnDestroy() override;                       // 0x823B3BB0
 };
 int32_t XuiClass_MessageBox_CreateInstance(void* object, void** instance); // 0x823AEF48
 int32_t XuiClass_Scene_CreateInstance(void* object, void** instance);      // 0x823AEED0

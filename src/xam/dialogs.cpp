@@ -24,7 +24,7 @@ std::string TextOf(const char16_t* text)
 } // namespace
 
 // 0x826F0650. XShowKeyboardUI: the guide's keyboard; backing out of it ends the call as cancelled.
-uint32_t j_XamShowKeyboardUI(int32_t, uint32_t, const char16_t* defaultText, const char16_t* title,
+uint32_t XamShowKeyboardUI(int32_t, uint32_t, const char16_t* defaultText, const char16_t* title,
                              const char16_t* description, char16_t* result, int32_t length, XOverlapped* overlapped)
 {
     if (!result || length < 2 || !overlapped)
@@ -51,7 +51,7 @@ uint32_t j_XamShowKeyboardUI(int32_t, uint32_t, const char16_t* defaultText, con
 }
 
 // 0x826F0680. XShowDeviceSelectorUI: with a single device the Xbox chooses it without asking, too.
-uint32_t j_XamShowDeviceSelectorUI(int32_t, int32_t, uint32_t, uint64_t, void* deviceId, XOverlapped* overlapped)
+uint32_t XamShowDeviceSelectorUI(int32_t, int32_t, uint32_t, uint64_t, void* deviceId, XOverlapped* overlapped)
 {
     if (!deviceId || !overlapped)
         return xam::kErrorInvalidParameter;
@@ -69,7 +69,7 @@ uint32_t XamShowSigninUI(uint32_t, uint32_t)
 }
 
 // 0x826F0658. XShowGamerCardUI
-uint32_t XamShowGamerCardUIForXUID_thunk(uint32_t, uint64_t xuid)
+uint32_t XamShowGamerCardUIForXUID(uint32_t, uint64_t xuid)
 {
     if (!xam::BeginSystemUI())
         return xam::kErrorAccessDenied;
@@ -81,19 +81,19 @@ uint32_t XamShowGamerCardUIForXUID_thunk(uint32_t, uint64_t xuid)
 }
 
 // 0x826F0668. XShowPlayerReviewUI: reviews were Xbox Live's.
-uint32_t j_XamShowPlayerReviewUI(uint32_t, uint64_t)
+uint32_t XamShowPlayerReviewUI(uint32_t, uint64_t)
 {
     return xam::PassSystemUI();
 }
 
 // 0x826F0670. XShowMarketplaceUI: there's nothing to buy, and the game goes on once the UI is gone.
-uint32_t XamShowMarketplaceUI_thunk(int32_t, int32_t, uint64_t, int32_t)
+uint32_t XamShowMarketplaceUI(int32_t, int32_t, uint64_t, int32_t)
 {
     return xam::PassSystemUI();
 }
 
 // 0x826F06A8. Message 0x21012 to app 0xFE sets whether the sign-in UI offers a guest, which a PC hasn't got.
-void XMsgInProcessCall_wrapper(int32_t)
+void XamSetGuestSigninOffered(int32_t)
 {
 }
 

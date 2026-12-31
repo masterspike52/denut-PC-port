@@ -440,7 +440,7 @@ private:
         }
         const int32_t result = CopyPlanes(frame, planes, pitches);
         for (D3DTexture* const texture : m_textures)
-            Common_util_8263E888(texture, 0);
+            D3DTexture_UnlockRect(texture, 0);
         if (result >= 0)
             m_uploaded = &frame;
         return result;
@@ -471,7 +471,7 @@ private:
         m_device->dirtyStates |= 0x20800;
         m_device->rasterMode &= ~7u; // 0x8225D168, no culling
         m_device->dirtyStates |= 0x40;
-        Game_util_821D53E8(m_device, 0);
+        D3DDevice_SetViewportEnabled(m_device, 0);
 
         // As small as covers the screen, in the middle of it. The Xbox's (0x82A691D0) is as large as fits in it.
         const auto width = static_cast<float>(g_displaySettings.width);
@@ -653,7 +653,7 @@ int32_t MakePlayer(D3DDevice* device, const video::MovieSource& source, void** p
 } // namespace
 
 // 0x82A68950
-int32_t UsesStr_debug_helper(D3DDevice* device, const char* path, void** player)
+int32_t XMedia2CreateXmvPlayerFromFile(D3DDevice* device, const char* path, void** player)
 {
     video::MovieSource source;
     source.path = platform::HostPath(path);
@@ -670,7 +670,7 @@ int32_t XMedia2CreateXmvPlayerFromMemory(D3DDevice* device, void* data, uint32_t
 }
 
 // 0x82A67AD0
-int32_t CommonSharedVideo_vf4_helper_82A67AD0(void* player)
+int32_t XMedia2Player_AddRef(void* player)
 {
     PlayerOf(player).AddRef();
     return 0;
@@ -693,20 +693,20 @@ void XMedia2Player_SetDevice(void* player, D3DDevice* device)
 }
 
 // 0x82A67AF0
-int32_t XuiVideo_shared_helper(void* player, XMediaVideoFrame* destination)
+int32_t XMedia2Player_CopyNextFrame(void* player, XMediaVideoFrame* destination)
 {
     return PlayerOf(player).CopyNextFrame(destination);
 }
 
 // 0x82A67B00
-int32_t Game_util_82A67B00(void* player, void* flags, void* timeUntilDue)
+int32_t XMedia2Player_RenderNextFrame(void* player, void* flags, void* timeUntilDue)
 {
     return PlayerOf(player).RenderNextFrame(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(flags)),
                                             static_cast<int32_t*>(timeUntilDue));
 }
 
 // 0x82A67BF8
-int32_t XMedia2Player_Release_82A67BF8(void* player, XMediaVideoDescriptor* descriptor)
+int32_t XMedia2Player_GetVideoDescriptor(void* player, XMediaVideoDescriptor* descriptor)
 {
     const video::MovieInfo& info = PlayerOf(player).Info();
     *descriptor = {info.width, info.height, info.frameRate, info.duration};
@@ -714,14 +714,14 @@ int32_t XMedia2Player_Release_82A67BF8(void* player, XMediaVideoDescriptor* desc
 }
 
 // 0x82A67D48
-int32_t Common_util_helper_82A67D48(void* player, int32_t)
+int32_t XMedia2Player_Stop(void* player, int32_t)
 {
     PlayerOf(player).Stop();
     return 0;
 }
 
 // 0x82A67D58
-int32_t World_util_82A67D58(void* player, XMediaPlayerStatus* status)
+int32_t XMedia2Player_GetStatus(void* player, XMediaPlayerStatus* status)
 {
     status->state = PlayerOf(player).Status();
     status->time = PlayerOf(player).Time();
@@ -729,25 +729,25 @@ int32_t World_util_82A67D58(void* player, XMediaPlayerStatus* status)
 }
 
 // 0x82A67DC0
-void Common_util_82A67DC0(void* player, int32_t slot, void (*callback)(void* context), void* context)
+void XMedia2Player_SetCallback(void* player, int32_t slot, void (*callback)(void* context), void* context)
 {
     PlayerOf(player).SetCallback(slot, callback, context);
 }
 
 // 0x8269BD28
-int32_t XuiVideo_util(void* player)
+int32_t XMedia2Player_Pause(void* player)
 {
     return PlayerOf(player).Pause();
 }
 
 // 0x8269BD38
-int32_t XuiVideo_util_8269BD38(void* player)
+int32_t XMedia2Player_Resume(void* player)
 {
     return PlayerOf(player).Resume();
 }
 
 // 0x82A6D190. Null for a movie without sound.
-int32_t Class8206C208_vf26(void* player, void** voice)
+int32_t XMedia2Player_GetAudioVoice(void* player, void** voice)
 {
     *voice = PlayerOf(player).Voice();
     return 0;

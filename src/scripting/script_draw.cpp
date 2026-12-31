@@ -100,9 +100,9 @@ void RunText(const DrawCommand& command)
         letter.x += command.x / scale - x * share;
     Matrix44 matrix;
     const float toPixels = scale * Layout_PixelsPerUnit();
-    Common_util_826FE018(&matrix, toPixels, toPixels, 1.0f);
+    D3DXMatrixScaling(&matrix, toPixels, toPixels, 1.0f);
     const D3DRect whole{0, 0, static_cast<int32_t>(Layout_Width()) + 1, static_cast<int32_t>(kLayoutHeight)};
-    GameFontRenderer_Unknown8(renderer, font, letters.data(), static_cast<uint32_t>(letters.size()), &whole,
+    GameFontRenderer_DrawCharacters(renderer, font, letters.data(), static_cast<uint32_t>(letters.size()), &whole,
                               g_app->deviceContext, &matrix);
 }
 
@@ -118,7 +118,7 @@ void RunQuad(const DrawCommand& command)
     g_device->dirtyStates |= 0x80000;
     D3DDevice_SetVertexShader(g_device, g_vertexShaders[0]); // "modulatetexturediffuse"
     D3DDevice_SetPixelShader(g_device, g_textureDiffusePixelShader);
-    GameFontRenderer_Unknown8_helper_822E94D8(nullptr, min, max, kTo, kFrom, command.colour, 0.0f, 1.0f);
+    GameFontRenderer_DrawTexturedQuad(nullptr, min, max, kTo, kFrom, command.colour, 0.0f, 1.0f);
 }
 
 DrawList& ListOf(lua_State* state)
@@ -245,12 +245,12 @@ void Draw_Begin()
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
     device->dirtyStates |= 0x20800;
-    D3DDevice_SetStateBit31(device, 1);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBits5(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
+    D3DDevice_SetBlendOp(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
     D3DDevice_GetViewport(device, &s_viewport);
     const D3DViewport whole{0, 0, g_displaySettings.width, g_displaySettings.height, 0.0f, 1.0f};
     D3DDevice_SetViewport(device, &whole);

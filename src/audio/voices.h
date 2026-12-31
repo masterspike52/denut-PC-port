@@ -235,7 +235,7 @@ private:
 int32_t CreateSourceVoice(const SourceVoiceInit& init, SourceVoice** voice); // fails before XAudio's initialised
 
 // A voice of the mixer that plays 16-bit interleaved PCM queued by a movie, straight to the mastering voice.
-// It starts paused, and is what Object_util takes; it also works before XAudio's initialised.
+// It starts paused, and is what XAudioSourceVoice_SetVolume takes; it also works before XAudio's initialised.
 void* CreatePcmVoice(uint32_t channels, uint32_t sampleRate);        // null when the mixer can't
 void DestroyPcmVoice(void* voice);                                   // null is fine; its data goes unused after it
 void QueuePcm(void* voice, const int16_t* samples, uint32_t frames); // copies them

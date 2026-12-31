@@ -51,7 +51,7 @@ float CreateChannelCommand::Cost(const IoTransfer*)
     return 0.0f;
 }
 
-uint32_t CreateChannelCommand::vf6()
+uint32_t CreateChannelCommand::GetLoopStatus()
 {
     return 0;
 }
@@ -86,7 +86,7 @@ float MountDeviceCommand::Cost(const IoTransfer*)
     return 0.0f;
 }
 
-uint32_t MountDeviceCommand::vf6()
+uint32_t MountDeviceCommand::GetLoopStatus()
 {
     return 0;
 }
@@ -107,7 +107,7 @@ uint32_t OpenFileCommand::Execute()
         {
             IoCommand* front = queue.commands.front();
             if (front)
-                file->vf2(front->file);
+                file->OnOpenQueued(front->file);
         }
     }
     return kIoIncomplete;
@@ -153,7 +153,7 @@ float OpenFileCommand::Cost(const IoTransfer*)
     return FixedCost(this);
 }
 
-uint32_t OpenFileCommand::vf6()
+uint32_t OpenFileCommand::GetLoopStatus()
 {
     return 0;
 }
@@ -295,7 +295,7 @@ uint32_t ReadFileCommand::PollTransfer(IoTransfer* transfer)
     if (!bytesDone)
     {
         state = reader->Begin(userData, data, length);
-        Owner()->vf1(state, file, size, userData, result);
+        Owner()->OnReadStarted(state, file, size, userData, result);
         data += head;
         length -= head;
     }
@@ -361,7 +361,7 @@ float ReadFileCommand::Cost(const IoTransfer*)
     return static_cast<float>(static_cast<int32_t>(size)) * MountedChannel()->byteCost;
 }
 
-uint32_t ReadFileCommand::vf6()
+uint32_t ReadFileCommand::GetLoopStatus()
 {
     return 0;
 }
@@ -402,7 +402,7 @@ uint32_t CloseFileCommand::StartTransfer(IoTransfer** transfer)
 // 0x826D5540
 uint32_t CloseFileCommand::PollTransfer(IoTransfer* transfer)
 {
-    return core->devices[deviceIndex].device->vf7(transfer);
+    return core->devices[deviceIndex].device->PollClose(transfer);
 }
 
 // 0x826D5568
@@ -420,7 +420,7 @@ float CloseFileCommand::Cost(const IoTransfer*)
     return FixedCost(this);
 }
 
-uint32_t CloseFileCommand::vf6()
+uint32_t CloseFileCommand::GetLoopStatus()
 {
     return 0;
 }

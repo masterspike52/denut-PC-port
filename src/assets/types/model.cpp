@@ -136,9 +136,9 @@ void VisitChunkEntries(ModelCodec& c, uint32_t at, uint32_t count)
 }
 
 // Chunk 0, boxes in grids.
-void VisitChunk0(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelBoxGridsChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.F32s("unk00", at, 6);
+    c.F32s("bounds", at, 6);
     const uint32_t grids = c.U32("gridCount", at + 0x18);
     c.Object("grids", at + 0x1C, "ModelBoxGrid", grids);
 }
@@ -171,10 +171,10 @@ void VisitBoxCells(ModelCodec& c, uint32_t at, uint32_t count)
 }
 
 // Chunk 1, the occluders.
-void VisitChunk1(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelOccludersChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
-    c.Object("unk04", at + 0x04, "ModelOccluder", count);
+    const uint32_t count = c.U32("occluderCount", at);
+    c.Object("occluders", at + 0x04, "ModelOccluder", count);
 }
 
 void VisitOccluder(ModelCodec& c, uint32_t at)
@@ -189,40 +189,40 @@ void VisitOccluders(ModelCodec& c, uint32_t at, uint32_t count)
     c.List("items", at, count, 0x24, VisitOccluder);
 }
 
-// Chunk 2, nodes found by id.
 void VisitNode(ModelCodec& c, uint32_t at)
 {
-    c.U16("unk00", at);
+    c.U16("id", at);
     c.I16("bone", at + 0x02);
-    c.F32s("unk04", at + 0x04, 16);
+    c.F32s("frame", at + 0x04, 16);
 }
 
-void VisitChunk2(ModelCodec& c, uint32_t at, uint32_t)
+// Chunk 2, nodes found by id.
+void VisitModelNodesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
+    const uint32_t count = c.U32("nodeCount", at);
     c.List("items", at + 0x04, count, kNodeBytes, VisitNode);
 }
 
 // Chunk 4, spheres and boxes; each gives its own size but the last, whose size is 0.
-void VisitChunk4(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelSpheresAndBoxesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
+    const uint32_t count = c.U32("entryCount", at);
     c.U32("unk04", at + 0x04);
     uint32_t next = at + 0x08;
     c.BeginList("items");
     for (uint32_t i = 0; i < count; ++i)
     {
         c.BeginItem();
-        const uint32_t kind = c.U8("unk00", next);
-        const uint32_t bytes = c.U8("unk01", next + 0x01);
-        c.I16("unk02", next + 0x02);
-        c.U32("unk04", next + 0x04);
-        c.I16("unk08", next + 0x08);
+        const uint32_t kind = c.U8("kind", next);
+        const uint32_t bytes = c.U8("size", next + 0x01);
+        c.I16("id", next + 0x02);
+        c.U32("flags", next + 0x04);
+        c.I16("bone", next + 0x08);
         c.U16("unk0A", next + 0x0A);
         if (kind == kSphereEntryKind)
-            c.F32s("unk0C", next + 0x0C, 4);
+            c.F32s("sphere", next + 0x0C, 4);
         else if (kind == kBoxEntryKind)
-            c.F32s("unk0C", next + 0x0C, 10);
+            c.F32s("box", next + 0x0C, 10);
         else
             c.Fail("a kind of chunk 4 entry that no model had");
         c.EndItem();
@@ -232,21 +232,21 @@ void VisitChunk4(ModelCodec& c, uint32_t at, uint32_t)
 }
 
 // Chunk 5, the model's bounds.
-void VisitChunk5(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelBoundsChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.F32s("unk00", at, 22);
+    c.F32s("bounds", at, 22);
 }
 
 // Chunk 8, the bone each role has, 0xFF for none.
-void VisitChunk8(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelBoneRolesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.U8s("unk00", at, kSkeletonRoles);
+    c.U8s("roleBones", at, kSkeletonRoles);
 }
 
 // Chunk 12, what the model's instances attach.
-void VisitChunk12(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelAttachmentsChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t ids = c.U32("unk00", at);
+    const uint32_t ids = c.U32("assetIdCount", at);
     const uint32_t attachments = c.U32("attachmentCount", at + 0x04);
     const uint32_t frames = c.U32("frameCount", at + 0x08);
     const uint32_t vectors = c.U32("centreCount", at + 0x0C);
@@ -297,7 +297,6 @@ void VisitMatrices(ModelCodec& c, uint32_t at, uint32_t count)
     c.List("items", at, count, 0x40, VisitMatrix);
 }
 
-// Chunk 17, a level's patches of grass and the like.
 void VisitPatch(ModelCodec& c, uint32_t at)
 {
     c.Aid("itemModel", at);
@@ -306,9 +305,9 @@ void VisitPatch(ModelCodec& c, uint32_t at)
     c.F32s("high", at + 0x14, 3);
     c.F32("itemSpacing", at + 0x20);
     c.F32("unk24", at + 0x24);
-    c.F32("unk28", at + 0x28);
+    c.F32("swayAmount", at + 0x28);
     c.F32("animationSpeed", at + 0x2C);
-    c.F32("unk30", at + 0x30);
+    c.F32("waveLength", at + 0x30);
     c.F32("jitter", at + 0x34);
     c.Aid("heightTexture", at + 0x38);
     c.F32("minHeightScale", at + 0x3C);
@@ -316,17 +315,17 @@ void VisitPatch(ModelCodec& c, uint32_t at)
     c.Text("placementTextureName", at + 0x44, 0x80);
 }
 
-void VisitChunk17(ModelCodec& c, uint32_t at, uint32_t)
+// Chunk 17, a level's patches of grass and the like.
+void VisitModelScatterPatchesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
+    const uint32_t count = c.U32("patchCount", at);
     c.List("items", at + 0x04, count, kPatchBytes, VisitPatch);
 }
 
-// Chunk 22, reverb zones.
 void VisitZone(ModelCodec& c, uint32_t at)
 {
     c.I32("isDisabled", at);
-    if (c.U8("unk04", at + 0x04) != kZoneBytes)
+    if (c.U8("size", at + 0x04) != kZoneBytes)
         c.Fail("a reverb zone of another size");
     c.U8s("unk05", at + 0x05, 3);
     c.U32("reverb", at + 0x08);
@@ -336,24 +335,25 @@ void VisitZone(ModelCodec& c, uint32_t at)
     c.F32("height", at + 0x28);
 }
 
-void VisitChunk22(ModelCodec& c, uint32_t at, uint32_t)
+// Chunk 22, reverb zones.
+void VisitModelReverbZonesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
+    const uint32_t count = c.U32("zoneCount", at);
     c.List("items", at + 0x04, count, kZoneBytes, VisitZone);
 }
 
 // Chunk 23, outlines for path finding: a count of corners, where they are, then the corners.
-void VisitChunk23(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelPathObstaclesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
+    const uint32_t count = c.U32("obstacleCount", at);
     uint32_t next = at + 0x04;
     c.BeginList("items");
     for (uint32_t i = 0; i < count; ++i)
     {
         c.BeginItem();
-        const uint32_t corners = c.U32("unk00", next);
-        c.Link("unk04", next + 0x04);
-        c.F32s("unk08", next + 0x08, corners * 2);
+        const uint32_t corners = c.U32("cornerCount", next);
+        c.Link("cornersAddress", next + 0x04);
+        c.F32s("corners", next + 0x08, corners * 2);
         next += 0x08 + corners * 0x08;
         c.EndItem();
     }
@@ -385,11 +385,11 @@ void VisitShadowBalls(ModelCodec& c, uint32_t at, uint32_t)
 }
 
 // Chunk 27, a bit for each of the model's values.
-void VisitChunk27(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelValueBitsChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U8("unk00", at);
+    const uint32_t count = c.U8("valueCount", at);
     c.U8s("unk01", at + 0x01, 3);
-    c.U8s("unk04", at + 0x04, (count + 7) / 8);
+    c.U8s("valueBits", at + 0x04, (count + 7) / 8);
 }
 
 void VisitChunk31(ModelCodec& c, uint32_t at, uint32_t)
@@ -398,8 +398,7 @@ void VisitChunk31(ModelCodec& c, uint32_t at, uint32_t)
     c.F32s("unk04", at + 0x04, 7);
 }
 
-// Chunk 32, the model's effects.
-void VisitChunk32Entry(ModelCodec& c, uint32_t at)
+void VisitModelEffectDesc(ModelCodec& c, uint32_t at)
 {
     c.Text("name", at, kEffectNameBytes);
     c.Aid("effectId", at + 0x80);
@@ -407,7 +406,7 @@ void VisitChunk32Entry(ModelCodec& c, uint32_t at)
     c.F32s("axis", at + 0x104, 3);
     c.F32("angle", at + 0x110);
     c.F32s("position", at + 0x114, 3);
-    c.F32s("unk120", at + 0x120, 3);
+    c.F32s("extents", at + 0x120, 3);
     c.U32("bone", at + 0x12C);
     c.U8("arcsInBursts", at + 0x130);
     c.U8("startsShown", at + 0x131);
@@ -420,14 +419,15 @@ void VisitChunk32Entry(ModelCodec& c, uint32_t at)
     c.F32("fuelBulge", at + 0x144);
 }
 
-void VisitChunk32(ModelCodec& c, uint32_t at, uint32_t)
+// Chunk 32, the model's effects.
+void VisitModelEffectsChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
     const uint32_t count = c.U32("entryCount", at);
-    c.List("entries", at + 0x04, count, kEffectBytes, VisitChunk32Entry);
+    c.List("entries", at + 0x04, count, kEffectBytes, VisitModelEffectDesc);
 }
 
 // Chunk 35, membranes: each has its columns and rows, then a point and a byte per vertex.
-void VisitChunk35(ModelCodec& c, uint32_t at, uint32_t)
+void VisitModelMembranesChunk(ModelCodec& c, uint32_t at, uint32_t)
 {
     const uint32_t count = c.U32("membraneCount", at);
     c.U32("vertexCount", at + 0x04);
@@ -494,7 +494,7 @@ void VisitWaterGrid(ModelCodec& c, uint32_t at)
     c.U32s("unk14", at + 0x14, 3);
     c.F32s("corners", at + 0x20, 16);
     c.F32s("origin", at + 0x60, 4);
-    c.F32s("unk70", at + 0x70, 4);
+    c.F32s("farCorner", at + 0x70, 4);
     c.F32s("cellSize", at + 0x80, 4);
     const uint32_t columns = c.U32("columnCount", at + 0x90);
     const uint32_t rows = c.U32("rowCount", at + 0x94);
@@ -512,7 +512,7 @@ void VisitWaterRange(ModelCodec& c, uint32_t at)
     c.U32("unk00", at);
     c.U32("indexCount", at + 0x04);
     c.U32("firstIndex", at + 0x08);
-    c.F32s("unk0C", at + 0x0C, 6);
+    c.F32s("bounds", at + 0x0C, 6);
 }
 
 void VisitWaterRanges(ModelCodec& c, uint32_t at, uint32_t count)
@@ -572,28 +572,28 @@ void VisitSigned(ModelCodec& c, uint32_t at, uint32_t count)
 constexpr ModelCodec::Kind kKinds[] = {
     {"ModelAsset", VisitModelAsset, 0},
     {"ModelChunkEntry", VisitChunkEntries, 0},
-    {"ModelChunk0", VisitChunk0, 0},
+    {"ModelChunk0", VisitModelBoxGridsChunk, 0},
     {"ModelBoxGrid", VisitBoxGrids, 0},
     {"ModelBoxCell", VisitBoxCells, 0},
-    {"ModelChunk1", VisitChunk1, 0},
+    {"ModelChunk1", VisitModelOccludersChunk, 0},
     {"ModelOccluder", VisitOccluders, 0},
-    {"ModelChunk2", VisitChunk2, 0},
-    {"ModelChunk4", VisitChunk4, 0},
-    {"ModelChunk5", VisitChunk5, 0},
-    {"ModelChunk8", VisitChunk8, 0},
-    {"ModelChunk12", VisitChunk12, 0},
+    {"ModelChunk2", VisitModelNodesChunk, 0},
+    {"ModelChunk4", VisitModelSpheresAndBoxesChunk, 0},
+    {"ModelChunk5", VisitModelBoundsChunk, 0},
+    {"ModelChunk8", VisitModelBoneRolesChunk, 0},
+    {"ModelChunk12", VisitModelAttachmentsChunk, 0},
     {"AssetId", VisitAssetIds, 0},
     {"ModelAttachmentDesc", VisitAttachments, 0},
     {"Matrix44", VisitMatrices, 0},
-    {"ModelChunk17", VisitChunk17, 0},
-    {"ModelChunk22", VisitChunk22, 0},
-    {"ModelChunk23", VisitChunk23, 0},
+    {"ModelChunk17", VisitModelScatterPatchesChunk, 0},
+    {"ModelChunk22", VisitModelReverbZonesChunk, 0},
+    {"ModelChunk23", VisitModelPathObstaclesChunk, 0},
     {"LevelWaterSheetChunk", VisitWaterSheet, 0},
     {"ModelShadowBalls", VisitShadowBalls, 0},
-    {"ModelChunk27", VisitChunk27, 0},
+    {"ModelChunk27", VisitModelValueBitsChunk, 0},
     {"ModelChunk31", VisitChunk31, 0},
-    {"ModelChunk32", VisitChunk32, 0},
-    {"ModelChunk35", VisitChunk35, 0},
+    {"ModelChunk32", VisitModelEffectsChunk, 0},
+    {"ModelChunk35", VisitModelMembranesChunk, 0},
     {"ModelLights", VisitLights, 0},
     {"ModelLight", VisitLightList, 0},
     {"LevelWaterGridChunk", VisitWaterGrids, 0},

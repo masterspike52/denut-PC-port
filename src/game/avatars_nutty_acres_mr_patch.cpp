@@ -109,7 +109,7 @@ void* RootBody(const Entity* entity)
 void Play(Entity* entity, const EntityAnimEntry* animation)
 {
     if (animation)
-        Common_util_821C5848(entity, animation);
+        Entity_PlayAnimEntry(entity, animation);
 }
 
 bool AnimDone(const Entity* entity)
@@ -169,7 +169,7 @@ bool StepIdle(EntityAvatarNuttyAcresMrPatch* self)
     if (const Entity* const hitter = FindHitter(self))
     {
         self->hitterPosition = hitter->position;
-        EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C8E8(self);
+        EntityAvatarNuttyAcresMrPatch_TakeHit(self);
         return true;
     }
     if (!MaySend(self))
@@ -186,19 +186,19 @@ void StepState(EntityAvatarNuttyAcresMrPatch* self)
         LookAround(self);
         break;
     case kStateStand:
-        if (!StepIdle(self) && !EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C510(self) &&
+        if (!StepIdle(self) && !EntityAvatarNuttyAcresMrPatch_IsPlayerInFront(self) &&
             self->stateTime > 2.0f)
             LookAround(self);
         break;
     case kStateLookAround:
-        if (!StepIdle(self) && EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C510(self) &&
+        if (!StepIdle(self) && EntityAvatarNuttyAcresMrPatch_IsPlayerInFront(self) &&
             self->stateTime > 2.0f)
             Stand(self);
         break;
     case kStateSending:
         if (self->stateTime > 1.0f)
         {
-            EntityAvatarNuttyAcresMrPatch_shared(self);
+            EntityAvatarNuttyAcresMrPatch_SpawnFromMouth(self);
             Enter(self, kStateSent);
         }
         break;
@@ -210,7 +210,7 @@ void StepState(EntityAvatarNuttyAcresMrPatch* self)
         if (AnimDone(self))
         {
             Play(self, self->animations[kAnimScared]);
-            Common_util_82223698(self, kCalloutHurt, nullptr);
+            Entity_RunCallouts(self, kCalloutHurt, nullptr);
             Enter(self, kStateScared);
         }
         break;
@@ -231,7 +231,7 @@ void StepIdleCallout(EntityAvatarNuttyAcresMrPatch* self, float dt)
     self->idleCalloutDelay = std::max(self->idleCalloutDelay - dt, 0.0f);
     if (self->idleCalloutDelay > 0.0f)
         return;
-    Common_util_82223698(self, kCalloutIdle, nullptr);
+    Entity_RunCallouts(self, kCalloutIdle, nullptr);
     self->idleCalloutDelay = scene_control::Random() * 10.0f + 10.0f;
 }
 
@@ -271,20 +271,20 @@ void StepPatch(EntityAvatarNuttyAcresMrPatch* self, MrPatchPatch* patch)
     if (!self->cannotBeHurt && damage > 0.0f && patch->health >= 0.0f)
     {
         patch->health -= damage / self->patchStrength;
-        Common_util_82223698(self, kCalloutHurt, nullptr);
+        Entity_RunCallouts(self, kCalloutHurt, nullptr);
         if (patch->health <= 0.0f)
-            EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C3E0(self, patch);
+            EntityAvatarNuttyAcresMrPatch_LosePatch(self, patch);
         self->unhurtTimeLeft = 0.5f;
     }
-    if (patch->health <= 0.0f && Common_util_82271610(self, &patch->effects))
+    if (patch->health <= 0.0f && CalloutEffects_HasRunning(self, &patch->effects))
     {
         const Vec4 position = patch->locator->placedPosition;
         const Vec4 direction = patch->locator->placedAxis;
         float angles[3] = {};
         Vector3_ToPitchYaw(&angles[0], &angles[1], direction);
-        EntityAvatarNuttyAcresMrPatch_util(self, &patch->effects, &position, angles);
-        Common_util_82204B98(&patch->goneSound, &position);
-        Common_util_8224ADE8(patch->goneSound.emitter, &direction.x);
+        CalloutEffects_PlaceByAngles(self, &patch->effects, &position, angles);
+        AudioEmitter_SetPosition(&patch->goneSound, &position);
+        Audio_SetSoundDirection(patch->goneSound.emitter, &direction.x);
     }
 }
 
@@ -303,9 +303,9 @@ void StepSpawned(EntityAvatarNuttyAcresMrPatch* self, float dt)
         }
         if (spawned->isHeld && spawned->time > kSpawnHeldTime)
         {
-            Common_util_823A5E70(entity, entity->savedQueryMask);
+            Entity_ReturnToPhysicalList(entity, entity->savedQueryMask);
             if (Entity* const rider = entity->driver)
-                Common_util_823A5E70(rider, rider->savedQueryMask);
+                Entity_ReturnToPhysicalList(rider, rider->savedQueryMask);
             spawned->isHeld = 0;
         }
     }
@@ -323,7 +323,7 @@ void StepBanjolandRagdoll(EntityAvatarNuttyAcresMrPatch* self)
     if (!self->hasListeners)
     {
         self->hasListeners = 1;
-        EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240BFE0(self);
+        EntityAvatarNuttyAcresMrPatch_ListenToBodies(self);
     }
     else if (self->pushTimeLeft > 0.0f || self->timeSinceHit < 2.0f)
     {
@@ -358,7 +358,7 @@ void StepBanjoland(EntityAvatarNuttyAcresMrPatch* self, float dt)
         self->uprightActuator->angularDamping = 0.01f;
         self->uprightActuator->torqueSmoothing = 0.0f;
         self->uprightActuator->angularPeriod = 0.8f;
-        Common_util_82334800(self->uprightActuator, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+        Actuator_SetTurnTarget(self->uprightActuator, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
     }
 }
 
@@ -373,7 +373,7 @@ void LiftRagdoll(EntityAvatarNuttyAcresMrPatch* self, float dt)
     const Vec4 lift = Vec4_Scaled(kUnitY, kLift);
     for (uint32_t i = 0; i < BodyCount(self); ++i)
     {
-        Common_util_82256130(Body(self, i), dt, &lift);
+        HavokRigidBody_ApplyForce(Body(self, i), dt, &lift);
         if (i == 0 && kLiftsFirstBodyOnly)
             break;
     }
@@ -391,7 +391,7 @@ void MovePatchBoxes(EntityAvatarNuttyAcresMrPatch* self, float dt)
         const Vec4 moved = Vec4_Scaled(Vec4_Sub(position, patch->lastPosition), dt);
         patch->lastPosition = position;
         patch->boxShape.base = Vec4_AddScaled(position, kDown, kPatchReach);
-        Common_util_8222BC70(patch->box, &patch->boxShape, &moved);
+        TargetBox_SetShape(patch->box, &patch->boxShape, &moved);
     }
 }
 
@@ -417,12 +417,12 @@ void OnSpawnedInserted(EntityAvatarNuttyAcresMrPatch* self, const void* inserted
         if (entity != inserted)
             continue;
         Entity* const rider = entity->driver;
-        Common_util_823A5D68(entity, false);
+        Entity_RemoveFromPhysicalList(entity, false);
         if (rider)
-            Common_util_823A5D68(rider, false);
+            Entity_RemoveFromPhysicalList(rider, false);
         WorldPath* const path = FindPath(self);
         if (path && rider)
-            Common_util_8227E2C0(rider->mind, path);
+            actorMind_SetPath(rider->mind, path);
     }
 }
 
@@ -434,17 +434,17 @@ void OnSelfRemoved(EntityAvatarNuttyAcresMrPatch* self)
     auto* const end = InlineArray_End<MrPatchPatch>(self->patches);
     for (auto* patch = InlineArray_Begin<MrPatchPatch>(self->patches); patch < end; ++patch)
     {
-        Common_util_821B6020(self, &patch->effects);
+        CalloutEffects_Stop(self, &patch->effects);
         StopHandle(&patch->goneSound);
         if (patch->box)
         {
-            Common_util_823A0A78(&world->targets, patch->box);
+            TargetBox_Destroy(&world->targets, patch->box);
             patch->box = nullptr;
         }
     }
     if (self->tie)
     {
-        Common_util_82384340(self->tie, 0);
+        Entity_RemoveWithChildren(self->tie, 0);
         self->tie = nullptr;
     }
     EntityAvatarNuttyAcresMrPatch_ReleasePhysicsAction(self, world);
@@ -476,10 +476,10 @@ void OnRemoved(EntityAvatarNuttyAcresMrPatch* self, const void* removed)
 void OnSceneBegin(EntityAvatarNuttyAcresMrPatch* self)
 {
     GameWorld* const world = self->world;
-    self->damageTableColumn = Common_util_82384F08(&world->collisionEffects, self->isBanjolands ? "mrpatchbanjoland" : "mrpatch");
+    self->damageTableColumn = CollisionDamageTable_FindColumn(&world->collisionEffects, self->isBanjolands ? "mrpatchbanjoland" : "mrpatch");
     Vec4 node;
-    EntityAvatarNuttyAcresMrPatch_util_8240BE98(self, &node);
-    const float scale = Group8240C2E8(self);
+    EntityAvatarNuttyAcresMrPatch_GetTiePoint(self, &node);
+    const float scale = EntityAvatarNuttyAcresMrPatch_UpdateLocatorScale(self);
     self->mouthLocator = LocatorList_FindByName(&Model(self)->effects, "mouthLocator");
     if (self->mouthLocator)
         self->mouthLocator->position = Vec4_Scaled(self->mouthLocator->position, scale);
@@ -495,7 +495,7 @@ void OnSceneEnd(EntityAvatarNuttyAcresMrPatch* self)
     {
         if (*it == self)
         {
-            InlineArray_Remove_822ED9F0(entities, it);
+            InlineArray_RemoveUnordered(entities, it);
             return;
         }
     }
@@ -538,7 +538,7 @@ void MrPatchAction::ApplyAction(const HavokStepInfo* step)
         {
             const float mass = hkpRigidBody_getMass(HavokEntity_Motion(entities[i]));
             const Vec4 force = Vec4_Add(Vec4_AddScaled(pushForce, gravity, -mass), hitForce);
-            Common_util_82256130(entities[i], dt, &force);
+            HavokRigidBody_ApplyForce(entities[i], dt, &force);
         }
         return;
     }
@@ -548,9 +548,9 @@ void MrPatchAction::ApplyAction(const HavokStepInfo* step)
     const Vec4 sway = {std::cos(angle) * 200.0f, 0.0f, 0.0f, 0.0f};
     for (int32_t i = 0; i < entityCount; ++i)
     {
-        Common_util_82256130(entities[i], dt, &lift);
-        Common_util_82256130(entities[i], dt, &bob);
-        Common_util_82256130(entities[i], dt, &sway);
+        HavokRigidBody_ApplyForce(entities[i], dt, &lift);
+        HavokRigidBody_ApplyForce(entities[i], dt, &bob);
+        HavokRigidBody_ApplyForce(entities[i], dt, &sway);
     }
 }
 
@@ -571,8 +571,8 @@ const ObjectClass* EntityAvatarNuttyAcresMrPatch_GetClass()
         table.init = EntityAvatarNuttyAcresMrPatch_Init;
         table.destroy = EntityAvatarNuttyAcresMrPatch_Destroy;
         table.handleMessage = EntityAvatarNuttyAcresMrPatch_HandleMessage;
-        table.step = EntityAvatarNuttyAcresMrPatch_Slot5;
-        table.stepAfterPhysics = EntityAvatarNuttyAcresMrPatch_Slot6;
+        table.step = EntityAvatarNuttyAcresMrPatch_Step;
+        table.stepAfterPhysics = EntityAvatarNuttyAcresMrPatch_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -606,7 +606,7 @@ int32_t EntityAvatarNuttyAcresMrPatch_Init(Object* object, const ObjCreateParams
     self->isUntied = 0;
     self->idleCalloutDelay = 10.0f;
     self->timeSinceHit = 2.0f;
-    self->unk7BC = 1;
+    self->hasFreeRagdollRoot = 1;
     self->tieAsset = params->tieAsset;
     self->spawnedAsset = params->spawnedAsset;
     self->companionAsset = params->companionAsset;
@@ -616,7 +616,7 @@ int32_t EntityAvatarNuttyAcresMrPatch_Init(Object* object, const ObjCreateParams
     InlineArray_Init(&self->spawned, sizeof(MrPatchSpawned), self->maxSpawned ? self->maxSpawned : kDefaultSpawned, 0);
     self->patchGoneCue = params->patchGoneCue;
     for (int32_t i = 0; i < 14; ++i)
-        self->animations[i] = Common_util_8229BE40(self, kAnimNames[i], nullptr);
+        self->animations[i] = Entity_PickAnim(self, kAnimNames[i], nullptr);
     return 1;
 }
 
@@ -629,15 +629,15 @@ void EntityAvatarNuttyAcresMrPatch_Destroy(Object* object)
 }
 
 // 0x8240A980
-void EntityAvatarNuttyAcresMrPatch_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresMrPatch_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsMrPatch(entity);
-    const float dt = Common_util_822BAB60(entity);
+    const float dt = Entity_GetUnpausedFrameTime(entity);
     auto* const patches = InlineArray_Begin<MrPatchPatch>(self->patches);
     auto* const patchesEnd = InlineArray_End<MrPatchPatch>(self->patches);
-    Common_util_822BA900(entity, 1.0f, 0);
+    Entity_SetScale(entity, 1.0f, 0);
     if (self->isBanjolands)
-        EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C9C0(entity);
+        EntityAvatarNuttyAcresMrPatch_CheckHurtingContacts(entity);
     StepState(self);
     self->hurtCalloutDelay = std::max(self->hurtCalloutDelay - dt, 0.0f);
     StepIdleCallout(self, dt);
@@ -650,28 +650,28 @@ void EntityAvatarNuttyAcresMrPatch_Slot5(Entity* entity, GameWorld* world)
     self->timeSincePatchGone += dt;
     self->stateTime += dt;
     self->cannotBeHurt = !self->patchesLeft || self->unhurtTimeLeft > 0.0f;
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8240B060
-void EntityAvatarNuttyAcresMrPatch_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresMrPatch_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsMrPatch(entity);
     const float dt = self->frameTime;
     StepSpawned(self, dt);
     if (!self->isTieMade && !self->isBanjolands && !self->isUntied)
-        EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper(entity, world);
+        EntityAvatarNuttyAcresMrPatch_CreateTie(entity, world);
     if (!self->patchCount && !self->isBanjolands)
     {
         EntityAvatarNuttyAcresMrPatch_BuildPatchesFromLocators(entity, world);
-        EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240BFE0(entity);
+        EntityAvatarNuttyAcresMrPatch_ListenToBodies(entity);
     }
     if (self->isBanjolands)
         StepBanjoland(self, dt);
     else
         LiftRagdoll(self, dt);
     MovePatchBoxes(self, dt);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8240B530
@@ -687,7 +687,7 @@ void EntityAvatarNuttyAcresMrPatch_HandleMessage(Object* object, void* message)
             const Vec4 position{};
             const float angles[3] = {};
             self->companion =
-                AsEntity(Common_util_82384028(self->world, &self->companionAsset, &position, angles, 1.0f, 0, 0, 0));
+                AsEntity(World_CreateObjectAt(self->world, &self->companionAsset, &position, angles, 1.0f, 0, 0, 0));
         }
         return;
     case kObjMsgSceneAvatarInserted:
@@ -734,23 +734,23 @@ void EntityAvatarNuttyAcresMrPatch_HandleMessage(Object* object, void* message)
     case scene_control::kObjMsgBanjoChallengeNotifyFinish:
         self->isInChallenge = 0;
         if (self->companion)
-            Common_util_82384340(self->companion, 0);
+            Entity_RemoveWithChildren(self->companion, 0);
         break;
     }
     avatar_HandleMessage(object, message);
 }
 
 // 0x8240B9F8
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresMrPatch_CreateTie(Entity* entity, GameWorld* world)
 {
     auto* const self = AsMrPatch(entity);
     GameWorld* const place = world ? world : self->world;
     Vec4 start{};
     Vec4 own;
-    EntityAvatarNuttyAcresMrPatch_util_8240BE98(entity, &own);
+    EntityAvatarNuttyAcresMrPatch_GetTiePoint(entity, &own);
     if (self->linkedElementId)
     {
-        Common_util_823936E0(place->elementLists, self->linkedElementId, &start);
+        LevelElements_GetPosition(place->elementLists, self->linkedElementId, &start);
     }
     else
     {
@@ -761,11 +761,11 @@ void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper(Entity* entity, Game
     RopeAttachPoint endPoint{};
     auto* const scenery = static_cast<Entity*>(place->background);
     if (scenery)
-        Common_util_8253D7B8(&startPoint, scenery, &start, &kUnitY, &kUnitY, kTiePoint);
+        RopeAttachPoint_Init(&startPoint, scenery, &start, &kUnitY, &kUnitY, kTiePoint);
     startPoint.copiesLayer = 0;
-    Common_util_8253D7B8(&endPoint, entity, &own, &kDown, &kUnitY, kTiePoint);
+    RopeAttachPoint_Init(&endPoint, entity, &own, &kDown, &kUnitY, kTiePoint);
     endPoint.body = RootBody(entity);
-    self->tie = AsEntity(Common_util_8253D138(place, &self->tieAsset, &start, &start, 0.0f, false,
+    self->tie = AsEntity(World_CreateRope(place, &self->tieAsset, &start, &start, 0.0f, false,
                                                  scenery ? &startPoint : nullptr, false, &endPoint, 1, 0));
     self->isTieMade = 1;
 }
@@ -808,14 +808,14 @@ void EntityAvatarNuttyAcresMrPatch_ReleasePhysicsAction(Entity* entity, GameWorl
     }
     if (self->uprightActuator)
     {
-        Common_util_8238EAB0(&world->physics, self->uprightActuator);
+        WorldPhysics_RemoveAction(&world->physics, self->uprightActuator);
         HavokReferencedObject_RemoveReference(self->uprightActuator);
         self->uprightActuator = nullptr;
     }
 }
 
 // 0x8240BE98
-void EntityAvatarNuttyAcresMrPatch_util_8240BE98(Entity* entity, Vec4* out)
+void EntityAvatarNuttyAcresMrPatch_GetTiePoint(Entity* entity, Vec4* out)
 {
     auto* const self = AsMrPatch(entity);
     if (!self->keepsTiePoint)
@@ -829,7 +829,7 @@ void EntityAvatarNuttyAcresMrPatch_util_8240BE98(Entity* entity, Vec4* out)
 }
 
 // 0x8240BFE0. Banjoland's bodies are listened to as if they were held by the wrench.
-int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240BFE0(Entity* entity)
+int32_t EntityAvatarNuttyAcresMrPatch_ListenToBodies(Entity* entity)
 {
     const auto listen = [](CollisionInfoListener* listener) {
         listener->scalesMass = 1;
@@ -840,18 +840,18 @@ int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240BFE0(Entity* 
     {
         void* const body = Body(entity, i);
         avatar_AddBodyContactListener(entity, body, nullptr);
-        Common_util_8296A518(body, 1);
+        hkpRigidBody_SetDeactivatorType(body, 1);
         hkpEntity_Activate(body);
     }
     if (AsMrPatch(entity)->isBanjolands)
     {
         if (entity->collisionInfo.listener)
             listen(entity->collisionInfo.listener);
-        const auto* const end = InlineArray_End<Entity_4A4>(entity->bodyListeners);
-        for (const auto* pair = InlineArray_Begin<Entity_4A4>(entity->bodyListeners); pair < end; ++pair)
+        const auto* const end = InlineArray_End<EntityBodyListener>(entity->bodyListeners);
+        for (const auto* pair = InlineArray_Begin<EntityBodyListener>(entity->bodyListeners); pair < end; ++pair)
             listen(pair->listener);
     }
-    avatar_util_822A66B0(&entity->collisionInfo.sounds, entity->world, 3, entity->position);
+    CollisionSounds_StartConstantSound(&entity->collisionInfo.sounds, entity->world, 3, entity->position);
     return 0;
 }
 
@@ -867,7 +867,7 @@ int32_t EntityAvatarNuttyAcresMrPatch_BuildPatchesFromLocators(Entity* entity, G
     self->patchCount = 0;
     if (!entity->ragdoll)
         return 1;
-    const float scale = Group8240C2E8(entity);
+    const float scale = EntityAvatarNuttyAcresMrPatch_UpdateLocatorScale(entity);
     for (int32_t number = 1; number <= kPatches; ++number)
     {
         char name[16];
@@ -890,14 +890,14 @@ int32_t EntityAvatarNuttyAcresMrPatch_BuildPatchesFromLocators(Entity* entity, G
         patch->boxShape.axis = Vec4_Scaled(kUnitY, kPatchHeight);
         patch->boxShape.radius = kPatchReach;
         patch->box =
-            Common_util_823A0968(&world->targets, entity, kBoxKind, 0, 0, &patch->boxShape, 0, entity->targetKind);
+            TargetBox_Create(&world->targets, entity, kBoxKind, 0, 0, &patch->boxShape, 0, entity->targetKind);
     }
     self->patchesLeft = self->patchCount;
     return 1;
 }
 
 // 0x8240C2E8. It takes two seconds to get to the next scale after a patch goes.
-float Group8240C2E8(Entity* entity)
+float EntityAvatarNuttyAcresMrPatch_UpdateLocatorScale(Entity* entity)
 {
     auto* const self = AsMrPatch(entity);
     if (!self->patchCount)
@@ -920,7 +920,7 @@ float Group8240C2E8(Entity* entity)
 }
 
 // 0x8240C3E0
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C3E0(Entity* entity, MrPatchPatch* patch)
+void EntityAvatarNuttyAcresMrPatch_LosePatch(Entity* entity, MrPatchPatch* patch)
 {
     if (patch->isGone)
         return;
@@ -933,18 +933,18 @@ void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C3E0(Entity* ent
     StartEffects(entity, kCalloutPatchGone, &patch->effects);
     const Vec4 position = patch->locator->placedPosition;
     const Vec4 direction = patch->locator->placedAxis;
-    Common_util_82261608(&world->audioWorkspace, &patch->goneSound, &self->patchGoneCue, nullptr, 4, &position, &direction, 1.0f);
-    Common_util_823A0A78(&world->targets, patch->box);
+    AudioEmitter_PlayCue(&world->audioWorkspace, &patch->goneSound, &self->patchGoneCue, nullptr, 4, &position, &direction, 1.0f);
+    TargetBox_Destroy(&world->targets, patch->box);
     patch->box = nullptr;
-    Common_util_822B0CC0(entity, static_cast<uint8_t>(patch->number), 1, false);
+    Entity_SetModelValue(entity, static_cast<uint8_t>(patch->number), 1, false);
     Play(entity, self->animations[patch->goneAnimation]);
     Enter(self, kStateHit);
 }
 
 // 0x8240C510
-int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C510(Entity* entity)
+int32_t EntityAvatarNuttyAcresMrPatch_IsPlayerInFront(Entity* entity)
 {
-    const Entity* const player = Common_util_821F4D38(entity->world);
+    const Entity* const player = World_GetLocalPlayerActor(entity->world);
     if (!player)
         return 1;
     float pitch = 0.0f;
@@ -954,7 +954,7 @@ int32_t EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C510(Entity* 
 }
 
 // 0x8240C688
-void EntityAvatarNuttyAcresMrPatch_shared(Entity* entity)
+void EntityAvatarNuttyAcresMrPatch_SpawnFromMouth(Entity* entity)
 {
     auto* const self = AsMrPatch(entity);
     const Vec4 direction = self->mouthLocator->placedAxis;
@@ -962,7 +962,7 @@ void EntityAvatarNuttyAcresMrPatch_shared(Entity* entity)
     float angles[3] = {};
     Vector3_ToPitchYaw(&angles[0], &angles[1], direction);
     Entity* const sent = AsEntity(
-        Common_util_82384028(entity->world, &self->spawnedAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
+        World_CreateObjectAt(entity->world, &self->spawnedAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
     auto* const spawned = static_cast<MrPatchSpawned*>(InlineArray_Push(&self->spawned));
     spawned->entity = sent;
     spawned->isHeld = 1;
@@ -987,14 +987,14 @@ int32_t EntityAvatarNuttyAcresMrPatch_SetState(Entity* entity, int32_t state)
     case kStateSending:
         Play(entity, self->animations[kAnimShootOutBaddy]);
         self->timeSinceSpawn = 0.0f;
-        Common_util_82223698(entity, kCalloutSends, nullptr);
+        Entity_RunCallouts(entity, kCalloutSends, nullptr);
         break;
     case kStateSent:
-        EntityAvatarNuttyAcresMrPatch_shared(entity);
+        EntityAvatarNuttyAcresMrPatch_SpawnFromMouth(entity);
         break;
     case kStateScared:
         Play(entity, self->animations[kAnimScared]);
-        Common_util_82223698(entity, kCalloutHurt, nullptr);
+        Entity_RunCallouts(entity, kCalloutHurt, nullptr);
         break;
     }
     Enter(self, state);
@@ -1002,7 +1002,7 @@ int32_t EntityAvatarNuttyAcresMrPatch_SetState(Entity* entity, int32_t state)
 }
 
 // 0x8240C8E8. Nothing happens until his animation is over.
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C8E8(Entity* entity)
+void EntityAvatarNuttyAcresMrPatch_TakeHit(Entity* entity)
 {
     if (!AnimDone(entity))
         return;
@@ -1013,11 +1013,11 @@ void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C8E8(Entity* ent
     if (self->isBanjolands && self->hitCount <= 1)
         self->maxSpawned = self->hitCount ? 6 : 3;
     ++self->hitCount;
-    Common_util_82223698(entity, kCalloutTakesHit, nullptr);
+    Entity_RunCallouts(entity, kCalloutTakesHit, nullptr);
 }
 
 // 0x8240C9C0
-void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C9C0(Entity* entity)
+void EntityAvatarNuttyAcresMrPatch_CheckHurtingContacts(Entity* entity)
 {
     auto* const self = AsMrPatch(entity);
     const CollisionInfo& info = entity->collisionInfo;
@@ -1029,14 +1029,14 @@ void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C9C0(Entity* ent
     {
         if (record->otherEntity == entity || contact->damageRow == kNoCollisionRow)
             continue;
-        const float damage = Vehicle_util_82385140(&entity->world->collisionEffects, contact->damageRow, self->damageTableColumn,
+        const float damage = CollisionDamageTable_GetDamage(&entity->world->collisionEffects, contact->damageRow, self->damageTableColumn,
                                                    contact->impulse, contact->damageScale);
         if (damage <= 1.0f)
             continue;
         if (self->hurtCalloutDelay == 0.0f)
         {
             self->hurtCalloutDelay = 2.0f;
-            Common_util_82223698(entity, kCalloutHurt, nullptr);
+            Entity_RunCallouts(entity, kCalloutHurt, nullptr);
             Play(entity, self->animations[kAnimScared]);
         }
         self->hitPoint = contact->point;
@@ -1047,12 +1047,12 @@ void EntityAvatarNuttyAcresMrPatch_GetClass_callback_helper_8240C9C0(Entity* ent
 }
 
 // 0x823A7EC8
-void EntityAvatarNuttyAcresMrPatch_util(Entity* entity, CalloutEffects* effects, const Vec4* position,
+void CalloutEffects_PlaceByAngles(Entity* entity, CalloutEffects* effects, const Vec4* position,
                                         const float* angles)
 {
     if (effects->effectCount)
     {
-        const Vec4 direction = cameraModeGame_util_8221EEB8(Vec4{}, angles[0], angles[1], 1.0f);
+        const Vec4 direction = Vector3_MoveAlongAngles(Vec4{}, angles[0], angles[1], 1.0f);
         for (int32_t i = 0; i < effects->effectCount; ++i)
         {
             effects->effects[i].effect->placedPosition = *position;

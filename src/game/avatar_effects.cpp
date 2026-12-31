@@ -33,12 +33,12 @@ namespace
 {
 constexpr uint8_t kKeyframedMotion = 6;
 constexpr uint8_t kFixedMotion = 7;
-constexpr uint32_t kPropertyPushedHard = 0x201E; // of a body
+constexpr uint32_t kPropertyMovingPart = 0x201E; // of a body
 constexpr uint32_t kLayerNotPushed = 5;          // of its filter info
 constexpr uint32_t kFilterLayer = 0x3F;
 constexpr uint32_t kTakesEachHit = 2; // of an entity's collisionFlags
 constexpr int32_t kContactExplosion = -2;
-constexpr uint32_t kChallengeScriptKind = 16;
+constexpr uint32_t kConditionPlayerTalkedToNpc = 16;
 constexpr uint16_t kElementWithEntity = 33;
 constexpr float kHitTime = 0.5f;
 
@@ -54,14 +54,14 @@ bool LiquidHit(HeatState* state, const Entity* entity)
 {
     if (state->wasHitByLiquid)
         state->liquidHitTimeLeft = kHitTime;
-    return CountDown(state->liquidHitTimeLeft, Common_util_822BAB60(entity));
+    return CountDown(state->liquidHitTimeLeft, Entity_GetUnpausedFrameTime(entity));
 }
 
 bool FlameHit(HeatState* state, const Entity* entity)
 {
     if (HasContactOfKind(entity, state->breathDamageRow))
         state->breathHitTimeLeft = kHitTime;
-    return CountDown(state->breathHitTimeLeft, Common_util_822BAB60(entity));
+    return CountDown(state->breathHitTimeLeft, Entity_GetUnpausedFrameTime(entity));
 }
 
 // Tells the entity of the explosion's hit; whether it goes on the explosion's list.
@@ -86,29 +86,29 @@ bool ReachEntity(Explosion* explosion, Entity* entity, const CastHit* hit, const
     SendTo(entity, &message);
     if (message.didHit)
         return false;
-    actor_util_823A8A30(entity, hit->body, hit->part, owner, nullptr, &hit->position, &hit->normal, hit->shapeKey, &impulse,
+    Entity_RecordContact(entity, hit->body, hit->part, owner, nullptr, &hit->position, &hit->normal, hit->shapeKey, &impulse,
                         explosion->damageRow, explosion->contactFlags, nullptr, explosion->strengthShare);
     return true;
 }
 } // namespace
 
 // 0x822ADC78
-Entity_758* avatar_FindPhysicsPartsByName(Entity* entity, const char* name, InlineArray* out)
+MovingPart* avatar_FindPhysicsPartsByName(Entity* entity, const char* name, InlineArray* out)
 {
-    for (Entity_758* part = InlineArray_Begin<Entity_758>(entity->movingPartList);
-         part < InlineArray_End<Entity_758>(entity->movingPartList); ++part)
+    for (MovingPart* part = InlineArray_Begin<MovingPart>(entity->movingPartList);
+         part < InlineArray_End<MovingPart>(entity->movingPartList); ++part)
     {
         if (std::strcmp(HavokEntity_Name(part->body), name) != 0)
             continue;
         if (!out)
             return part;
-        *static_cast<Entity_758**>(InlineArray_Push(out)) = part;
+        *static_cast<MovingPart**>(InlineArray_Push(out)) = part;
     }
     return nullptr;
 }
 
 // 0x82243EF0
-int32_t entityStrategyNPC_util_82243EF0(Entity* entity)
+int32_t Entity_IsAwaitedByScript(Entity* entity)
 {
     const WorldScripts& stack = entity->world->scripts;
     const Array* const conditions = stack.stacks[stack.stackIndex].conditions;
@@ -117,12 +117,12 @@ int32_t entityStrategyNPC_util_82243EF0(Entity* entity)
     const auto* const end = reinterpret_cast<const ScriptCondition*>(conditions->end);
     return std::any_of(reinterpret_cast<const ScriptCondition*>(conditions->begin), end,
                        [entity](const ScriptCondition& condition) {
-                           return condition.type == kChallengeScriptKind && condition.firstArg.i == entity->tag;
+                           return condition.type == kConditionPlayerTalkedToNpc && condition.firstArg.i == entity->tag;
                        });
 }
 
 // 0x822BAB60
-float Common_util_822BAB60(const Entity* entity)
+float Entity_GetUnpausedFrameTime(const Entity* entity)
 {
     const EntityGroupPauses& clock = entity->world->holds;
     const bool held = clock.holdCounts[1] || clock.releaseTimers[1] > 0.0f || clock.holdCounts[0] || clock.releaseTimers[0] > 0.0f;
@@ -130,7 +130,7 @@ float Common_util_822BAB60(const Entity* entity)
 }
 
 // 0x82542E90
-Entity* Group82542E90(Entity* entity)
+Entity* Entity_FindBoltHead(Entity* entity)
 {
     const GameWorld* const world = entity->world;
     if (!entity->linkedElementId)
@@ -149,10 +149,10 @@ Entity* Group82542E90(Entity* entity)
 }
 
 // 0x82542F10. The bolt head hears the message first, and the entity may still change its answer.
-int32_t Common_util_82542F10(Entity* entity, int32_t canBeTurned, int32_t releasesAfterTurn, int32_t combination, float proximityRange, float waitTime,
+int32_t Entity_RegisterBoltHead(Entity* entity, int32_t canBeTurned, int32_t releasesAfterTurn, int32_t combination, float proximityRange, float waitTime,
                              int32_t isSilent)
 {
-    Entity* const boltHead = Group82542E90(entity);
+    Entity* const boltHead = Entity_FindBoltHead(entity);
     if (!boltHead)
         return 0;
     WorldMessageBoltHeadRegister message{};
@@ -172,9 +172,9 @@ int32_t Common_util_82542F10(Entity* entity, int32_t canBeTurned, int32_t releas
 }
 
 // 0x82542FC8
-int32_t Common_util_82542FC8(Entity* entity, int32_t active)
+int32_t Entity_SetBoltHeadActive(Entity* entity, int32_t active)
 {
-    Entity* const boltHead = Group82542E90(entity);
+    Entity* const boltHead = Entity_FindBoltHead(entity);
     if (!boltHead)
         return 0;
     WorldMessageBoltHeadActiveStatus message{};
@@ -185,7 +185,7 @@ int32_t Common_util_82542FC8(Entity* entity, int32_t active)
 }
 
 // 0x824A2270
-int32_t Common_util_824A2270(const AssetId* level, int32_t* index, uint8_t* kind)
+int32_t WorldChallenges_FindActOfLevel(const AssetId* level, int32_t* index, uint8_t* kind)
 {
     for (int32_t i = 0; i < 9; ++i)
     {
@@ -207,7 +207,7 @@ int32_t Common_util_824A2270(const AssetId* level, int32_t* index, uint8_t* kind
 }
 
 // 0x82271610
-int32_t Common_util_82271610(Entity* entity, const CalloutEffects* effects)
+int32_t CalloutEffects_HasRunning(Entity* entity, const CalloutEffects* effects)
 {
     for (int32_t i = 0; i < effects->effectCount; ++i)
     {
@@ -227,7 +227,7 @@ int32_t Common_util_82271610(Entity* entity, const CalloutEffects* effects)
 }
 
 // 0x823A7FB0
-void Common_util_823A7FB0(Entity* entity, CalloutEffects* effects, const Vec4* position, const Vec4* direction)
+void CalloutEffects_PlaceAlong(Entity* entity, CalloutEffects* effects, const Vec4* position, const Vec4* direction)
 {
     for (int32_t i = 0; i < effects->effectCount; ++i)
     {
@@ -252,7 +252,7 @@ void Common_util_823A7FB0(Entity* entity, CalloutEffects* effects, const Vec4* p
 }
 
 // 0x8223C9B0
-void Common_util_8223C9B0(Entity* entity, CalloutEffects* effects, const Vec4* position)
+void CalloutEffects_MoveTo(Entity* entity, CalloutEffects* effects, const Vec4* position)
 {
     for (int32_t i = 0; i < effects->effectCount; ++i)
     {
@@ -270,7 +270,7 @@ void Common_util_8223C9B0(Entity* entity, CalloutEffects* effects, const Vec4* p
 }
 
 // 0x823A7DB0
-void Common_util_823A7DB0(Entity* entity, CalloutEffects* effects)
+void CalloutEffects_MoveToEntity(Entity* entity, CalloutEffects* effects)
 {
     for (int32_t i = 0; i < effects->effectCount; ++i)
     {
@@ -278,8 +278,8 @@ void Common_util_823A7DB0(Entity* entity, CalloutEffects* effects)
         if (!effect)
             continue;
         Vec4 position = entity->position;
-        if (const EntityAudioPoint10* const point = effects->effects[i].point)
-            Common_util_821EE470(point, &entity->transform, nutty_acres::Bones(entity), &position);
+        if (const ModelNode* const point = effects->effects[i].point)
+            ModelNode_GetPosition(point, &entity->transform, nutty_acres::Bones(entity), &position);
         effect->placedPosition = position;
         effect->position = position;
     }
@@ -291,13 +291,13 @@ void Common_util_823A7DB0(Entity* entity, CalloutEffects* effects)
 }
 
 // 0x822BA6C0
-void Common_util_822BA6C0(const Entity* entity, Vec4* out)
+void Entity_GetSideAxis(const Entity* entity, Vec4* out)
 {
     *out = Vec4_Scaled(entity->transform.r[0], 1.0f / (entity->modelScale * entity->scaleX));
 }
 
 // 0x82542750
-bool Common_util_82542750(Explosion* explosion)
+bool Explosion_Step(Explosion* explosion)
 {
     const float left = explosion->timeLeft;
     if (left == 0.0f)
@@ -308,8 +308,8 @@ bool Common_util_82542750(Explosion* explosion)
     explosion->strengthShare = Math_Remap(strength, explosion->endStrength, explosion->startStrength, 0.0f, 1.0f);
     if (radius > 0.0f)
     {
-        Common_util_helper_82542A10(explosion, &explosion->position, radius, strength);
-        Common_util_helper_82542DE8(explosion);
+        Explosion_HitWithinRadius(explosion, &explosion->position, radius, strength);
+        Explosion_SplashWater(explosion);
     }
     bool over = false;
     if (explosion->timeLeft != 0.0f)
@@ -319,14 +319,14 @@ bool Common_util_82542750(Explosion* explosion)
 }
 
 // 0x82542A10. Each entity is told once, but one with collisionFlags's bit 1 has every later hit of its parts added too.
-void Common_util_helper_82542A10(Explosion* explosion, const Vec4* centre, float radius, float strength)
+void Explosion_HitWithinRadius(Explosion* explosion, const Vec4* centre, float radius, float strength)
 {
     Entity* const owner = explosion->owner;
-    WorldQuery* const query = Common_util_8223A330(owner->world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(owner->world->queries);
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = owner;
     if (explosion->queryFlags)
         query->collisionLayers = explosion->queryFlags;
-    const int32_t count = WorldHook7_util_82241D38(query, centre, radius, 4, 0, 0);
+    const int32_t count = WorldQuery_SphereOverlap(query, centre, radius, 4, 0, 0);
     for (int32_t i = 0; i < count; ++i)
     {
         const WorldQueryResult& result = query->results[i];
@@ -345,7 +345,7 @@ void Common_util_helper_82542A10(Explosion* explosion, const Vec4* centre, float
             void* part = nullptr;
             if (known && eachHit)
             {
-                actor_util_823A8A30(entity, hit->body, hit->part, owner, nullptr, &hit->position, &hit->normal,
+                Entity_RecordContact(entity, hit->body, hit->part, owner, nullptr, &hit->position, &hit->normal,
                                     hit->shapeKey, &impulse, kContactExplosion, explosion->contactFlags, &part,
                                     explosion->strengthShare);
             }
@@ -353,11 +353,11 @@ void Common_util_helper_82542A10(Explosion* explosion, const Vec4* centre, float
             {
                 void* const body = part ? part : hit->body;
                 if (body && (HavokEntity_FilterInfo(body) & kFilterLayer) != kLayerNotPushed)
-                    Common_util_82542860(body, &hit->position, &direction, strength, owner->frameTime);
+                    RigidBody_PushAtPoint(body, &hit->position, &direction, strength, owner->frameTime);
                 pushed = true;
             }
             if (!known && ReachEntity(explosion, entity, hit, impulse))
-                Common_util_823AA040(&explosion->reachedEntities, owner->world, entity, 1);
+                IgnoredEntities_Add(&explosion->reachedEntities, owner->world, entity, 1);
         }
     }
     query->ignored.count = 0;
@@ -366,23 +366,23 @@ void Common_util_helper_82542A10(Explosion* explosion, const Vec4* centre, float
 }
 
 // 0x82542DE8
-void Common_util_helper_82542DE8(const Explosion* explosion)
+void Explosion_SplashWater(const Explosion* explosion)
 {
     LevelWater* const water = explosion->owner->world->water;
     Vec4 bottom = explosion->position;
     bottom.y -= explosion->currentRadius;
     float height;
-    if (water && Common_util_8221D328(water, &bottom.x, &height, nullptr, 0) && bottom.y < height)
+    if (water && LevelWater_GetHeight(water, &bottom.x, &height, nullptr, 0) && bottom.y < height)
         PhysicsObject_PlayWaterSplashAudio(explosion->owner, 1.0f, bottom);
 }
 
 // 0x82542860
-bool Common_util_82542860(void* body, const Vec4* point, const Vec4* direction, float scale, float time)
+bool RigidBody_PushAtPoint(void* body, const Vec4* point, const Vec4* direction, float scale, float time)
 {
     const uint8_t motion = HavokEntity_MotionType(body);
     if (motion == kKeyframedMotion || motion == kFixedMotion)
         return false;
-    const bool hard = HavokEntity_HasProperty(body, kPropertyPushedHard);
+    const bool hard = HavokEntity_HasProperty(body, kPropertyMovingPart);
     Vec4 push = *direction;
     push.y *= hard ? 1.0f : 0.5f;
     const float force = Math_Remap(hkpRigidBody_getMass(HavokEntity_Motion(body)), 0.0f, 1000.0f, 350.0f,
@@ -394,14 +394,14 @@ bool Common_util_82542860(void* body, const Vec4* point, const Vec4* direction, 
 }
 
 // 0x82548C60. The Xbox looks both names up again every step unless the first one's row is 0.
-void UsesStr_weldarsbreath_82548C60(HeatState* state, GameWorld* world, const Vec4* position,
+void HeatState_Step(HeatState* state, GameWorld* world, const Vec4* position,
                                     Entity* entity)
 {
-    const float step = Common_util_822BAB60(entity);
+    const float step = Entity_GetUnpausedFrameTime(entity);
     if (state->liquidDamageRow == -1 || state->breathDamageRow)
     {
-        state->breathDamageRow = Common_util_82384E78(&world->collisionEffects, "weldarsbreath");
-        state->liquidDamageRow = Common_util_82384E78(&world->collisionEffects, "liquidsquirter");
+        state->breathDamageRow = CollisionDamageTable_FindRow(&world->collisionEffects, "weldarsbreath");
+        state->liquidDamageRow = CollisionDamageTable_FindRow(&world->collisionEffects, "liquidsquirter");
     }
     state->isChanging = 0;
     state->hasChangedOver = 0;
@@ -418,12 +418,12 @@ void UsesStr_weldarsbreath_82548C60(HeatState* state, GameWorld* world, const Ve
         state->isChanging = 1;
         state->changeProgress += step / state->freezeChangeTime;
     }
-    else if (UsesStr_weldarsbreath_helper(state, world, position, entity) && state->waterChangeTime > 0.0f)
+    else if (HeatState_IsInWater(state, world, position, entity) && state->waterChangeTime > 0.0f)
     {
         state->isChanging = 1;
         state->changeProgress += wet / state->waterChangeTime;
     }
-    else if (state->touchesLiquid && state->waterChangeTime != 0.0f)
+    else if (state->touchesSwamp && state->waterChangeTime != 0.0f)
     {
         if (!state->isHot)
             state->isChanging = 1;
@@ -469,7 +469,7 @@ void UsesStr_weldarsbreath_82548C60(HeatState* state, GameWorld* world, const Ve
 }
 
 // 0x82549030
-int32_t UsesStr_weldarsbreath_helper(const HeatState* state, GameWorld* world, const Vec4* position,
+int32_t HeatState_IsInWater(const HeatState* state, GameWorld* world, const Vec4* position,
                                      const Entity* entity)
 {
     const float bottom = position->y - state->probeRadius;
@@ -477,7 +477,7 @@ int32_t UsesStr_weldarsbreath_helper(const HeatState* state, GameWorld* world, c
     Vec4 down;
     Vec4 current;
     LevelWaterHit hit;
-    if (Common_util_821F4EF8(world, position, &height, &down, &current, &hit) && !hit.waterKind &&
+    if (World_GetWaterAt(world, position, &height, &down, &current, &hit) && !hit.waterKind &&
         height > state->depthShare * state->probeRadius * 2.0f + bottom)
     {
         return 1;

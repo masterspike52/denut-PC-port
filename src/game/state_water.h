@@ -11,4 +11,4 @@ const ObjectClass* EntityStateSwimSurface_GetClass(); // 0x824751C0
 const ObjectClass* EntityStateTreadWater_GetClass();  // 0x82477650
 
 // Adds a ripple decal round an entity near the player now and then: a large slow one while it's still. always, at once.
-void entityStateTreadWater_util(Entity* entity, bool still, bool always); // 0x82541660
+void Entity_LeaveWaterRipple(Entity* entity, bool still, bool always); // 0x82541660

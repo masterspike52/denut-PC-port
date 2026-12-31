@@ -1,5 +1,4 @@
-/* miniaudio's implementation (reNut's stereo music, src/renut_engine/game/stereo.cpp),
- * with stb_vorbis for Ogg Vorbis files, as miniaudio's documentation sets it up. */
+/* miniaudio's implementation, with stb_vorbis for Ogg Vorbis files, as its documentation sets it up. */
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
 

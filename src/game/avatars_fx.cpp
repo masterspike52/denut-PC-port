@@ -54,7 +54,7 @@ void SetOpacity(Entity* entity, float opacity)
 } // namespace
 
 // 0x822EF6B8
-void avatar_HandleMessage_wrapper(Object* object, void* message)
+void EntityAvatarFx_HandleMessage(Object* object, void* message)
 {
     avatar_HandleMessage(object, message);
     if (static_cast<const WorldMessage*>(message)->type == kObjMsgAvatarSceneInsert)
@@ -62,14 +62,14 @@ void avatar_HandleMessage_wrapper(Object* object, void* message)
 }
 
 // 0x823A5760
-void EntityAvatarFxExplodeParts_util_823A5760(Entity* entity, Entity* source)
+void avatar_CopyPlaceAndModel(Entity* entity, Entity* source)
 {
     projectile::SetPosition(entity, source->position);
     float angles[3];
-    Common_util_82217FD0(source, angles);
-    Common_util_82224670(entity, angles, 0);
+    Entity_GetWorldAngles(source, angles);
+    Entity_SetAngles(entity, angles, 0);
     const Vec4 scale = {source->scaleX, source->scaleY, source->scaleZ, source->scaleW};
-    Common_util_821B8AD0(entity, &scale, 0);
+    Entity_SetScaleVector(entity, &scale, 0);
     if (entity->modelScale != source->modelScale)
     {
         entity->modelScale = source->modelScale;
@@ -89,10 +89,10 @@ void EntityAvatarFxExplodeParts_util_823A5760(Entity* entity, Entity* source)
     entity->capsuleRadius = source->capsuleRadius;
     std::memcpy(entity->unk274, source->unk274, sizeof(entity->unk274));
     entity->unk27C = source->unk27C;
-    std::memcpy(entity->unk280, kSphereShape, sizeof(kSphereShape));
+    std::memcpy(entity->sphereShapeBase, kSphereShape, sizeof(kSphereShape));
     entity->sphereCentre = source->sphereCentre;
     entity->sphereRadius = source->sphereRadius;
-    std::memcpy(entity->unk2A4 + 0xC, kBoxShape, sizeof(kBoxShape));
+    std::memcpy(entity->boxShapeBase, kBoxShape, sizeof(kBoxShape));
     entity->localBoxMin = source->localBoxMin;
     entity->localBoxMax = source->localBoxMax;
 
@@ -118,8 +118,8 @@ const ObjectClass* EntityAvatarFxAnimEmitter_GetClass()
         table.getSize = EntityAvatarFxAnimEmitter_GetSize;
         table.init = EntityAvatarFxAnimEmitter_Init;
         table.destroy = ObjectClass_DoNothing;
-        table.handleMessage = avatar_HandleMessage_wrapper;
-        table.step = EntityAvatarFxAnimEmitter_Slot5;
+        table.handleMessage = EntityAvatarFx_HandleMessage;
+        table.step = EntityAvatarFxAnimEmitter_Step;
         return table;
     }();
     return &objectClass;
@@ -136,34 +136,34 @@ void EntityAvatarFxAnimEmitter_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarFxAnimEmitter_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    const auto& own1C0 = *static_cast<const EntityAvatarFxAnimEmitterParams*>(params);
-    if (!avatar_SetModel(entity, &own1C0.emitterModelId, nullptr))
+    const auto& ownParams = *static_cast<const EntityAvatarFxAnimEmitterParams*>(params);
+    if (!avatar_SetModel(entity, &ownParams.emitterModelId, nullptr))
         return 0;
-    if (!Common_util_8229AFD0(entity, &own1C0.emitterAnimationId, nullptr))
+    if (!avatar_PlayLoopedAnim(entity, &ownParams.emitterAnimationId, nullptr))
         return 0;
-    for (Entity_AC0FxAnimEmitter::Emitter& emitter : entity->fxAnimEmitter.emitters)
+    for (EntityAvatarFxAnimEmitterState::Emitter& emitter : entity->fxAnimEmitter.emitters)
         emitter.emitterHandle = -1;
     return 1;
 }
 
 // 0x822EF140
-void EntityAvatarFxAnimEmitter_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarFxAnimEmitter_Step(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0FxAnimEmitter& own = entity->fxAnimEmitter;
+    const EntityAvatarFxAnimEmitterState& own = entity->fxAnimEmitter;
     for (int32_t i = 0; i < own.emitterCount; ++i)
     {
-        const Entity_AC0FxAnimEmitter::Emitter& entry = own.emitters[i];
+        const EntityAvatarFxAnimEmitterState::Emitter& entry = own.emitters[i];
         const uint16_t bone = static_cast<uint16_t>(entry.bone);
         Vec4 position;
         float angles[3];
-        Common_util_82220750(entity, bone, &position);
-        Common_util_822366E8(entity, bone, angles);
+        Entity_GetBonePosition(entity, bone, &position);
+        Entity_GetBoneAngles(entity, bone, angles);
         ParticleEmitter* const emitter =
             entity->world->particles.tables[(entry.emitterHandle >> 8) & 0xFF]->entries[entry.emitterHandle & 0xFF];
         emitter->position = position;
         std::copy_n(angles, 3, emitter->angles);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x822EF220
@@ -176,7 +176,7 @@ const ObjectClass* EntityAvatarFxExplodeParts_GetClass()
         table.init = EntityAvatarFxExplodeParts_Init;
         table.destroy = EntityAvatarFxExplodeParts_Destroy;
         table.handleMessage = EntityAvatarFxExplodeParts_HandleMessage;
-        table.step = EntityAvatarFxExplodeParts_Slot5;
+        table.step = EntityAvatarFxExplodeParts_Step;
         return table;
     }();
     return &objectClass;
@@ -193,28 +193,28 @@ void EntityAvatarFxExplodeParts_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarFxExplodeParts_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0FxExplodeParts& own = entity->fxExplodeParts;
-    const auto& own1C0 = *static_cast<const EntityAvatarFxExplodePartsParams*>(params);
-    Entity* const source = reinterpret_cast<Entity*>(Caff_Pointer(own1C0.sourceEntityAddress));
+    EntityAvatarFxExplodePartsState& own = entity->fxExplodeParts;
+    const auto& ownParams = *static_cast<const EntityAvatarFxExplodePartsParams*>(params);
+    Entity* const source = reinterpret_cast<Entity*>(Caff_Pointer(ownParams.sourceEntityAddress));
     if (source)
-        EntityAvatarFxExplodeParts_util_823A5760(entity, source);
+        avatar_CopyPlaceAndModel(entity, source);
     own.entity = entity;
     own.state = 0;
-    own.unk10 = own1C0.unk1DC;
-    own.fadeDelay = own1C0.fadeDelay;
-    own.fadeTimeLeft = own1C0.fadeDuration;
-    own.fadeTime = own1C0.fadeDuration;
-    own.neverFades = own1C0.neverFades;
-    own.startCallout = own1C0.startCallout;
+    own.unk10 = ownParams.unk1DC;
+    own.fadeDelay = ownParams.fadeDelay;
+    own.fadeTimeLeft = ownParams.fadeDuration;
+    own.fadeTime = ownParams.fadeDuration;
+    own.neverFades = ownParams.neverFades;
+    own.startCallout = ownParams.startCallout;
     if (source)
-        EntityAvatarFxExplodeParts_GetClass_callback_helper(entity, source);
+        EntityAvatarFxExplodeParts_TakeOverSounds(entity, source);
     return 1;
 }
 
 // 0x822EF338
 void EntityAvatarFxExplodeParts_Destroy(Object* object)
 {
-    Entity_AC0FxExplodeParts& own = AsEntity(object)->fxExplodeParts;
+    EntityAvatarFxExplodePartsState& own = AsEntity(object)->fxExplodeParts;
     if (own.ownedBlock)
     {
         Mem_Free(own.ownedBlock);
@@ -223,18 +223,18 @@ void EntityAvatarFxExplodeParts_Destroy(Object* object)
 }
 
 // 0x822EF378
-void EntityAvatarFxExplodeParts_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarFxExplodeParts_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0FxExplodeParts& own = entity->fxExplodeParts;
-    avatar_Slot5(entity, world);
+    EntityAvatarFxExplodePartsState& own = entity->fxExplodeParts;
+    avatar_Step(entity, world);
     if (own.state == kPartStarted)
     {
         own.state = kPartGoing;
     }
     else if (own.state == kPartGoing)
     {
-        EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5A60(&own);
-        EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5980(&own);
+        EntityAvatarFxExplodeParts_StepFade(&own);
+        EntityAvatarFxExplodeParts_UpdateOpacity(&own);
     }
 }
 
@@ -250,15 +250,15 @@ void EntityAvatarFxExplodeParts_HandleMessage(Object* object, void* message)
     }
     else if (type == kObjMsgSceneBegin)
     {
-        Common_util_82223698(entity, kCalloutEveryPart, nullptr);
+        Entity_RunCallouts(entity, kCalloutEveryPart, nullptr);
         const int32_t callout = entity->fxExplodeParts.startCallout;
         if (callout > 0 && callout < kCalloutEnd)
-            Common_util_82223698(entity, callout, nullptr);
+            Entity_RunCallouts(entity, callout, nullptr);
     }
 }
 
 // 0x822BAA88
-void EntityAvatarFxExplodeParts_GetClass_callback_helper(Entity* entity, Entity* source)
+void EntityAvatarFxExplodeParts_TakeOverSounds(Entity* entity, Entity* source)
 {
     const GameWorld* const world = source->world;
     for (int32_t i = 0; i < 9; ++i)
@@ -270,20 +270,20 @@ void EntityAvatarFxExplodeParts_GetClass_callback_helper(Entity* entity, Entity*
         if (!AudioEmitter_IsPlaying(from))
             continue;
         if (AudioEmitter_IsPlaying(to))
-            Common_util_8239F790(to, true, 0);
+            AudioEmitter_Release(to, true, 0);
         if (entity->removalLink.prev)
             continue;
         int32_t index = 0;
-        EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48908(from->emitter, nullptr, &index);
+        Audio_GetSoundEntity(from->emitter, nullptr, &index);
         to->emitter = from->emitter;
-        EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48BA0(from->emitter, entity, index, world->audioWorkspace);
-        Common_util_8239F790(from, false, 0);
+        Audio_AttachSoundToEntity(from->emitter, entity, index, world->audioWorkspace);
+        AudioEmitter_Release(from, false, 0);
     }
     entity->soundVolume = source->soundVolume;
 }
 
 // 0x823A5980
-void EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5980(Entity_AC0FxExplodeParts* own)
+void EntityAvatarFxExplodeParts_UpdateOpacity(EntityAvatarFxExplodePartsState* own)
 {
     const float gone = own->fadeDelay > 0.0f ? 0.0f : Math_Remap(own->fadeTimeLeft, own->fadeTime, 0.0f, 0.0f, 1.0f);
     if (gone > 0.0f)
@@ -291,7 +291,7 @@ void EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5980(Entity_AC0FxEx
 }
 
 // 0x823A5A60
-int32_t EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5A60(Entity_AC0FxExplodeParts* own)
+int32_t EntityAvatarFxExplodeParts_StepFade(EntityAvatarFxExplodePartsState* own)
 {
     Entity* const entity = own->entity;
     if (own->fadeDelay > 0.0f || own->neverFades)
@@ -304,7 +304,7 @@ int32_t EntityAvatarFxExplodeParts_GetClass_callback_helper_823A5A60(Entity_AC0F
         own->fadeTimeLeft = std::max(own->fadeTimeLeft - entity->frameTime, 0.0f);
         if (own->fadeTimeLeft == 0.0f)
         {
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
             return 1;
         }
     }
@@ -320,8 +320,8 @@ const ObjectClass* EntityAvatarFxMotionBlur_GetClass()
         table.getSize = EntityAvatarFxMotionBlur_GetSize;
         table.init = EntityAvatarFxMotionBlur_Init;
         table.destroy = EntityAvatarFxMotionBlur_Destroy;
-        table.handleMessage = avatar_HandleMessage_wrapper;
-        table.step = EntityAvatarFxMotionBlur_Slot5;
+        table.handleMessage = EntityAvatarFx_HandleMessage;
+        table.step = EntityAvatarFxMotionBlur_Step;
         return table;
     }();
     return &objectClass;
@@ -338,16 +338,16 @@ void EntityAvatarFxMotionBlur_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarFxMotionBlur_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0FxMotionBlur& own = entity->fxMotionBlur;
-    const auto& own1C0 = *static_cast<const EntityAvatarFxMotionBlurParams*>(params);
-    own.duration = own1C0.duration;
-    own.timeLeft = own1C0.duration;
-    own.startOpacity = own1C0.startOpacity;
-    own.opacity = own1C0.startOpacity;
-    own.unk34 = own1C0.unk1DC;
-    EntityAvatarFxExplodeParts_util_823A5760(entity, reinterpret_cast<Entity*>(Caff_Pointer(own1C0.sourceEntityAddress)));
+    EntityAvatarFxMotionBlurState& own = entity->fxMotionBlur;
+    const auto& ownParams = *static_cast<const EntityAvatarFxMotionBlurParams*>(params);
+    own.duration = ownParams.duration;
+    own.timeLeft = ownParams.duration;
+    own.startOpacity = ownParams.startOpacity;
+    own.opacity = ownParams.startOpacity;
+    own.unk34 = ownParams.unk1DC;
+    avatar_CopyPlaceAndModel(entity, reinterpret_cast<Entity*>(Caff_Pointer(ownParams.sourceEntityAddress)));
     own.scale = {entity->scaleX, entity->scaleY, entity->scaleZ, entity->scaleW};
-    own.targetScale = own1C0.targetScale;
+    own.targetScale = ownParams.targetScale;
     entity->keepsGridBox = 1;
     return 1;
 }
@@ -360,22 +360,22 @@ void EntityAvatarFxMotionBlur_Destroy(Object* object)
 }
 
 // 0x822EF5B0
-void EntityAvatarFxMotionBlur_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarFxMotionBlur_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0FxMotionBlur& own = entity->fxMotionBlur;
+    EntityAvatarFxMotionBlurState& own = entity->fxMotionBlur;
     if (own.timeLeft != 0.0f)
     {
         own.timeLeft = std::max(own.timeLeft - entity->frameTime, 0.0f);
         if (own.timeLeft == 0.0f)
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
     }
     const float left = own.timeLeft / own.duration;
     const float ease = Math_EaseInOutSine(left);
     own.scale = Vec4_AddScaled(own.scale, Vec4_Sub(own.targetScale, own.scale), 1.0f - left);
     own.opacity = static_cast<int32_t>(ease * static_cast<float>(own.startOpacity));
     const Vec4 scale = own.scale;
-    Common_util_821B8AD0(entity, &scale, 0);
-    avatar_Slot5(entity, world);
+    Entity_SetScaleVector(entity, &scale, 0);
+    avatar_Step(entity, world);
 }
 
 // 0x822EF7B8
@@ -384,11 +384,11 @@ const ObjectClass* EntityAvatarMiscAnimDelete_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = EntityAvatarMiscAnimDelete_callback;
+        table.getSize = EntityAvatarWorldOfSportSumoBlock_GetSize;
         table.init = EntityAvatarMiscAnimDelete_Init;
         table.destroy = ObjectClass_DoNothing;
-        table.handleMessage = avatar_HandleMessage_wrapper;
-        table.step = EntityAvatarMiscAnimDelete_Slot5;
+        table.handleMessage = EntityAvatarFx_HandleMessage;
+        table.step = EntityAvatarMiscAnimDelete_Step;
         return table;
     }();
     return &objectClass;
@@ -398,19 +398,19 @@ const ObjectClass* EntityAvatarMiscAnimDelete_GetClass()
 int32_t EntityAvatarMiscAnimDelete_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    const auto& own1C0 = *static_cast<const EntityAvatarMiscAnimDeleteParams*>(params);
-    Common_util_8229B1C8(entity, 0, 1);
-    Common_util_822084C8(entity, 0, own1C0.animStart);
-    Actor_SetAnimSlotSpeed(entity, 0, std::fabs(own1C0.animSpeed));
-    Avatar_SetAnimLayerDirection(entity, 0, own1C0.animSpeed < 0.0f);
-    entity->miscAnimDelete.blurDuration = own1C0.blurDuration;
+    const auto& ownParams = *static_cast<const EntityAvatarMiscAnimDeleteParams*>(params);
+    Avatar_SetAnimLayerWrapMode(entity, 0, 1);
+    Avatar_SetAnimLayerTime(entity, 0, ownParams.animStart);
+    Actor_SetAnimSlotDuration(entity, 0, std::fabs(ownParams.animSpeed));
+    Avatar_SetAnimLayerDirection(entity, 0, ownParams.animSpeed < 0.0f);
+    entity->miscAnimDelete.blurDuration = ownParams.blurDuration;
     return 1;
 }
 
 // 0x822EF8D8
-void EntityAvatarMiscAnimDelete_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarMiscAnimDelete_Step(Entity* entity, GameWorld* world)
 {
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
     const Animation* const animation = entity->animSlots ? entity->animSlots->slots[0]->animation : nullptr;
     if (animation && !Animation_IsFinished(animation))
         return;
@@ -419,12 +419,12 @@ void EntityAvatarMiscAnimDelete_Slot5(Entity* entity, GameWorld* world)
     if (blur > 0.0f)
     {
         EntityAvatarFxMotionBlurParams params;
-        EntityAvatarMiscAnimDelete_util(&params, entity, blur);
+        EntityAvatarFxMotionBlurParams_Init(&params, entity, blur);
         params.startOpacity = static_cast<uint8_t>(static_cast<int64_t>(entity->colour.w));
         params.unk1DC = 0;
         Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(&params)), &params, nullptr);
     }
-    Common_util_82384340(entity, 0);
+    Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x822EF9A8

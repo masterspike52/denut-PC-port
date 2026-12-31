@@ -48,7 +48,7 @@ void LoadVectors(Vec4* out, const void* source)
 } // namespace
 
 // 0x8238F7B8. Unpacks a probe's normalised shorts.
-void Vehicle_util_helper_8238F7B8(Vec4* out, const int16_t* packed)
+void LightProbe_Unpack(Vec4* out, const int16_t* packed)
 {
     constexpr float kScale = 2.0f / 32767.0f;
     float values[kProbeShorts];
@@ -58,14 +58,14 @@ void Vehicle_util_helper_8238F7B8(Vec4* out, const int16_t* packed)
 }
 
 // 0x82218E98
-void Vehicle_util_82218E98(LightProbes* probes, const Matrix44* transform, float* red, float* green,
+void LightProbes_GetLighting(LightProbes* probes, const Matrix44* transform, float* red, float* green,
                            float* blue, int32_t lights, int32_t scaleIndex)
 {
     const Vec4 position = transform->r[3];
-    Vehicle_util_82218F80(probes, &position, red, green, blue, scaleIndex);
+    LightProbes_BlendAtPosition(probes, &position, red, green, blue, scaleIndex);
     if (!lights)
         return;
-    const WorldEnvironment_3B4* const entries = g_environmentConstants.lightBoxes;
+    const WorldEnvironmentLightBoxes* const entries = g_environmentConstants.lightBoxes;
     if (!entries)
         return;
     WorldEnvironment* const environment = entries->environment;
@@ -74,14 +74,14 @@ void Vehicle_util_82218E98(LightProbes* probes, const Matrix44* transform, float
     {
         // Pairs, whose second is a slot of the boxes.
         const auto* const pair = reinterpret_cast<const int32_t*>(Caff_Pointer(entries->pairs)) + 2 * i;
-        Vehicle_util_helper_82377A48(environment, entries->boxes->boxes[pair[1]].userValues[3], transform, red, green,
+        WorldEnvironment_AddLightAtTransform(environment, entries->boxes->boxes[pair[1]].userValues[3], transform, red, green,
                                      blue);
     }
 }
 
 // 0x82218F80. Blends the four probes round the position, or takes the one nearest in height where they're too far
 // apart; the light fades to another record's above the ground and below water.
-void Vehicle_util_82218F80(LightProbes* probes, const Vec4* position, float* red, float* green, float* blue,
+void LightProbes_BlendAtPosition(LightProbes* probes, const Vec4* position, float* red, float* green, float* blue,
                            int32_t scaleIndex)
 {
     constexpr float kMostStep = 20.0f;
@@ -116,7 +116,7 @@ void Vehicle_util_82218F80(LightProbes* probes, const Vec4* position, float* red
     const auto* const heights = reinterpret_cast<const float*>(probes->heights);
     const float height[4] = {heights[corners[0]], heights[corners[1]], heights[corners[2]], heights[corners[3]]};
     const auto unpack = [&](int32_t corner, Vec4* out) {
-        Vehicle_util_helper_8238F7B8(
+        LightProbe_Unpack(
             out, reinterpret_cast<const int16_t*>(entries) + kProbeShorts * probes->probeIndices[corners[corner]]);
     };
 
@@ -163,7 +163,7 @@ void Vehicle_util_82218F80(LightProbes* probes, const Vec4* position, float* red
     float weight = 1.0f - std::clamp((position->y - ground - kFadeStart) * kFadeScale, 0.0f, 1.0f);
     LevelWater* const water = probes->world->water;
     float surface = 0.0f;
-    if (water && Common_util_8221D328(water, &position->x, &surface, nullptr, 1))
+    if (water && LevelWater_GetHeight(water, &position->x, &surface, nullptr, 1))
         weight *= 1.0f - std::clamp(surface - ground, 0.0f, 1.0f);
     if (weight < 1.0f)
     {
@@ -179,7 +179,7 @@ void Vehicle_util_82218F80(LightProbes* probes, const Vec4* position, float* red
 }
 
 // 0x82377A48. Adds the light the handle names as a directional one, from a metre above the transform.
-void Vehicle_util_helper_82377A48(WorldEnvironment* environment, uint32_t handle, const Matrix44* transform, float* red,
+void WorldEnvironment_AddLightAtTransform(WorldEnvironment* environment, uint32_t handle, const Matrix44* transform, float* red,
                                   float* green, float* blue)
 {
     constexpr float kShortest = 0.0000099999997f;
@@ -203,7 +203,7 @@ void Vehicle_util_helper_82377A48(WorldEnvironment* environment, uint32_t handle
     if (strength <= 0.0f)
         return;
     float added[3][kColourWords] = {};
-    Vehicle_util_helper_82701F28(kOrder, &direction, light.color.x * strength, light.color.y * strength,
+    D3DXSHEvalDirectionalLight(kOrder, &direction, light.color.x * strength, light.color.y * strength,
                                  light.color.z * strength, added[0], added[1], added[2]);
     for (size_t i = 0; i < kColourWords; ++i)
     {

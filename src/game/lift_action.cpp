@@ -40,7 +40,7 @@ HavokActionLift::HavokActionLift(void* constraintData, float top, float bottom, 
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kMotorSize, kConstraintMemoryClass);
     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kMotorSize;
     HavokReferencedObject* const motor = hkpSpringDamperConstraintMotor_ctor(memory, motorStrength, motorDamping, FLT_MAX);
-    vehicleBlockStickyBall_util_8296DA10(this->constraintData, motor);
+    hkpPrismaticConstraintData_SetMotor(this->constraintData, motor);
     HavokPrismatic_SetLimits(this->constraintData, -FLT_MAX, FLT_MAX);
     HavokMotor_SetForceLimits(motor, -kMotorForce, kMotorForce);
     HavokReferencedObject_RemoveReference(motor);

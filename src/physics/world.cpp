@@ -453,7 +453,7 @@ void World::SetBorder(HavokBroadPhaseBorder* value)
         hkReferencedObject_addReference(value);
     if (border)
     {
-        border->vf4();
+        border->OnBeforeRelease();
         hkReferencedObject_removeReference(border);
     }
     border = value;
@@ -594,22 +594,22 @@ void hkpWorldCinfo_ctor(HavokWorldCinfo* info)
     SetAt(info, 0x8C, 0.698f);
     info->castTolerance = 0.01f;
     info->castMaxIterations = 20;
-    info->unkA7 = 1;
+    info->activateOnTransformChange = 1;
     SetAt(info, 0xA8, 0.02f);
-    info->unkAC = 0.2f;
+    info->toiResponseRotateNormal = 0.2f;
     SetAt(info, 0xB0, 4);
     SetAt(info, 0xB4, uint8_t{1});
     SetAt(info, 0xB8, 1);
     info->enableDeactivation = 1;
     info->simulationType = 2;
     info->enableSimulationIslands = 1;
-    info->unkC0 = 64;
-    info->unkC4 = 1;
+    info->minDesiredIslandSize = 64;
+    info->processActionsInSingleThread = 1;
     SetAt(info, 0xC8, 1e-4f);
 }
 
 // 0x82977598
-void UsesStr_havokParams_helper(HavokWorldCinfo* info, int32_t type)
+void hkpWorldCinfo_SetupSolverType(HavokWorldCinfo* info, int32_t type)
 {
     constexpr int32_t kIterations[] = {2, 4, 8};
     constexpr float kTau[] = {0.3f, 0.6f, 0.9f};
@@ -661,37 +661,37 @@ void HavokWorld_TidyBroadPhase(void*) {}
 void hkpWorld_SplitAllMarkedIslands(void*) {}
 
 // 0x8295F148
-void World_Update_helper_8295F148(void* world, const Vec4* gravity)
+void hkpWorld_SetGravity(void* world, const Vec4* gravity)
 {
     AsWorld(world)->SetGravity(*gravity);
 }
 
 // 0x8295F158
-float Common_util_8295F158(void* world)
+float hkpWorld_GetCurrentTime(void* world)
 {
     return world ? static_cast<float>(AsWorld(world)->Time()) : 0.0f;
 }
 
 // 0x8295F1A8
-void Physics_StepMultithreaded_helper(void* world, float frameTime)
+void hkpWorld_SetFrameTimeMarker(void* world, float frameTime)
 {
     AsWorld(world)->BeginFrame(frameTime);
 }
 
 // 0x8295FFA8
-void UsesStr_TtWatchDog_FreeMem_8295FFA8(void* world)
+void hkpWorld_AdvanceTime(void* world)
 {
     AsWorld(world)->AdvanceTime();
 }
 
 // 0x8295F1B0
-bool Physics_StepMultithreaded_helper_8295F1B0(void* world)
+bool hkpWorld_IsSimulationAtMarker(void* world)
 {
     return AsWorld(world)->IsFrameDone();
 }
 
 // 0x8295F1C0
-void Physics_StepMultithreaded_helper_8295F1C0(void* world, float step)
+void hkpWorld_SetStepLength(void* world, float step)
 {
     AsWorld(world)->stepLength = step;
 }
@@ -704,24 +704,24 @@ void hkpWorld_StepProcessMt(void* world, const int32_t* threadIndex)
 }
 
 // 0x829600A0
-void UsesStr_TtWatchDog_FreeMem_829600A0(void* world)
+void hkpWorld_FinishMtStep(void* world)
 {
     AsWorld(world)->AdvanceTime();
 }
 
-void World_StepState_helper_8295F340(void* world, HavokBroadPhaseBorder* border)
+void hkpWorld_SetBroadPhaseBorder(void* world, HavokBroadPhaseBorder* border)
 {
     AsWorld(world)->SetBorder(border);
 }
 
 // 0x82961430
-void World_StepState_helper_82961430(void* world, HavokCollisionListener* listener)
+void hkpWorld_AddCollisionListener(void* world, HavokCollisionListener* listener)
 {
     AsWorld(world)->AddListener(listener);
 }
 
 // 0x8295FDD8
-void Level_Destroy_helper_8295FDD8(void* world, HavokCollisionListener* listener)
+void hkpWorld_RemoveCollisionListener(void* world, HavokCollisionListener* listener)
 {
     AsWorld(world)->RemoveListener(listener);
 }

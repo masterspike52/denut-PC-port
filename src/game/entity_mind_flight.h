@@ -17,14 +17,14 @@ struct MindFlock
 {
     int32_t groupKind; // 0x00, the group's kind
     float lookAngle;   // 0x04, in degrees, how far off its way it looks for others
-    float unk08;
+    float viewAngle;
     float avoidDistance;        // 0x0C, the gap to those it only avoids, and how hard it keeps it
     float avoidStrength;        // 0x10
-    float unk14;                // 0x14
+    float cohesionWeight;                // 0x14
     float leaderCentreStrength; // 0x18, how hard a leader keeps to the middle
-    float unk1C;
+    float alignmentWeight;
     float followStrength;   // 0x20, how hard the others follow the leader
-    float unk24;
+    float containmentWeight;
     float speedWhenFaster; // 0x28, its speed while it's faster than those close by
     float speedWhenSlower; // 0x2C, and while it isn't
 };
@@ -50,49 +50,49 @@ struct MindFlyState
 };
 
 // Pushes the pad's sticks and throttle straight at the point at the speed.
-void entityMindHuman_shared_823A40B0(Entity_AC4* mind, const Vec4* point, float speed); // 0x823A40B0
-int32_t entityMindHuman_Slot7_helper_823A4178(Entity_AC4* mind, const Vec4* point, float arrive, float slow,
+void entityMindHuman_FlyStraightAt(ActorMind* mind, const Vec4* point, float speed); // 0x823A40B0
+int32_t entityMindHuman_FlyToPoint(ActorMind* mind, const Vec4* point, float arrive, float slow,
                                               float top); // 0x823A4178, flies there: an ActorGoalResult
 // The same as one of a group; sameCylinder has a leader done once its target is in another cylinder than the point.
-int32_t entityMindHuman_Slot7_helper_823A42B8(Entity_AC4* mind, const Vec4* point, float arrive, float slow, float top,
+int32_t entityMindHuman_FlyToPointInFlock(ActorMind* mind, const Vec4* point, float arrive, float slow, float top,
                                               const MindFlock* flock, int32_t sameCylinder); // 0x823A42B8
-void entityMindHuman_Slot8_helper(Entity_AC4* mind, MindFlyState* state, const MindFlyParams* params); // 0x8243BE50
+void entityMindHuman_StartFlyGoal(ActorMind* mind, MindFlyState* state, const MindFlyParams* params); // 0x8243BE50
 
 // The goals' steps: 34, 44, 9, 31, 16 and 45.
-int32_t entityMindHuman_Slot7_helper_82438F90(Entity_AC4* mind, ActorGoal* goal); // 0x82438F90, FlyToTarget
-int32_t entityMindHuman_Slot7_helper_82438CC0(Entity_AC4* mind, ActorGoal* goal); // 0x82438CC0, GruntbotFlyEvadeTarget
-int32_t entityMindHuman_Slot7_helper_82437328(Entity_AC4* mind, ActorGoal* goal); // 0x82437328, CircleTarget
-int32_t entityMindHuman_Slot7_helper_82439200(Entity_AC4* mind, ActorGoal* goal); // 0x82439200, FlyAroundCourse
-void entityMindHuman_Slot7_helper_824393B0(Entity_AC4* mind, ActorGoal* goal, WorldPathFollower* block); // 0x824393B0
-int32_t entityMindHuman_Slot7_helper_82439518(Entity_AC4* mind, ActorGoal* goal); // 0x82439518, DiveBombAtTarget
-int32_t entityMindHuman_Slot7_helper_82439B08(Entity_AC4* mind, ActorGoal* goal); // 0x82439B08, HoverAtDestination
-void entityMindHuman_Slot7_helper_82439C08(Entity_AC4* mind);                     // 0x82439C08, holds it over the point
-void entityMindHuman_Slot7_helper_82439DB0(Entity_AC4* mind, ActorGoal* goal);    // 0x82439DB0, bobs it up and down
+int32_t entityMindHuman_StepFlyToTarget(ActorMind* mind, ActorGoal* goal); // 0x82438F90, FlyToTarget
+int32_t entityMindHuman_StepGruntbotFlyEvadeTarget(ActorMind* mind, ActorGoal* goal); // 0x82438CC0, GruntbotFlyEvadeTarget
+int32_t entityMindHuman_StepCircleTarget(ActorMind* mind, ActorGoal* goal); // 0x82437328, CircleTarget
+int32_t entityMindHuman_StepFlyAroundCourse(ActorMind* mind, ActorGoal* goal); // 0x82439200, FlyAroundCourse
+void entityMindHuman_SwayFlightOnCourse(ActorMind* mind, ActorGoal* goal, WorldPathFollower* block); // 0x824393B0
+int32_t entityMindHuman_StepDiveBombAtTarget(ActorMind* mind, ActorGoal* goal); // 0x82439518, DiveBombAtTarget
+int32_t entityMindHuman_StepHoverAtDestination(ActorMind* mind, ActorGoal* goal); // 0x82439B08, HoverAtDestination
+void entityMindHuman_HoldHoverOverDestination(ActorMind* mind);                     // 0x82439C08, holds it over the point
+void entityMindHuman_UpdateHoverLift(ActorMind* mind, ActorGoal* goal);    // 0x82439DB0, holds it at the point's height
 
 // Picks a destination in the cylinders of the kind: around the entity or where it was placed, or that place itself.
-int32_t entityMindHuman_shared_82438E20(Entity_AC4* mind, int32_t atSetup, int32_t aroundSetup, int32_t nearest,
+int32_t entityMindHuman_PickRandomFlyDestination(ActorMind* mind, int32_t atSetup, int32_t aroundSetup, int32_t nearest,
                                         float radius, uint32_t kind); // 0x82438E20
-int32_t entityMindHuman_Slot7_helper_82438BE8(Entity_AC4* mind, ActorGoal* goal); // 0x82438BE8, and by its target
-const Element41Entry* CylinderVolume_FindNearest(const WorldCylinders* cylinders, uint32_t kind, uint32_t id,
+int32_t entityMindHuman_PickFlyDestinationByTarget(ActorMind* mind, ActorGoal* goal); // 0x82438BE8, and by its target
+const LevelElementCylinderVolumeEntry* CylinderVolume_FindNearest(const WorldCylinders* cylinders, uint32_t kind, uint32_t id,
                                                  const Vec4& point); // 0x82511BD0
-int32_t CylinderVolume_RandomPoint(const Element41Entry* cylinder, Vec4* out); // 0x82511C98
-int32_t entityMindHuman_shared_helper(const WorldCylinders* cylinders, uint32_t kind, const Vec4* point,
+int32_t CylinderVolume_RandomPoint(const LevelElementCylinderVolumeEntry* cylinder, Vec4* out); // 0x82511C98
+int32_t WorldCylinders_RandomPointNear(const WorldCylinders* cylinders, uint32_t kind, const Vec4* point,
                                       float radius, uint32_t id, Vec4* out); // 0x82511D78, a point in any of them
 // A random point in the part of the cylinder within the radius of the point; whether there's one.
-int32_t entityMindHuman_shared_82511ED0(const Element41Entry* cylinder, const Vec4* point, float radius,
+int32_t CylinderVolume_RandomPointNear(const LevelElementCylinderVolumeEntry* cylinder, const Vec4* point, float radius,
                                         Vec4* out); // 0x82511ED0
 
 // The groups: a new one with the entity in it, one it joins, and the next flier of the kind within 35 metres.
-WorldActorGroup* entityMindHuman_shared_82511360(WorldActorGroups* groups, Entity* entity,
+WorldActorGroup* WorldActorGroups_StartGroup(WorldActorGroups* groups, Entity* entity,
                                                              int32_t kind, const MindFlock* flock); // 0x82511360
-int entityMindHuman_shared_callback(const void* a, const void* b); // 0x825116C0, orders groups by index
-void entityMindHuman_Slot7_helper_825114B0(WorldActorGroups* groups, Entity* entity, int32_t index,
+int WorldActorGroup_CompareIndex(const void* a, const void* b); // 0x825116C0, orders groups by index
+void WorldActorGroups_JoinGroup(WorldActorGroups* groups, Entity* entity, int32_t index,
                                            const MindFlock* flock); // 0x825114B0
-const WorldFlier* entityMindHuman_Slot7_helper_824FA260(const WorldLevel* level,
+const WorldFlier* WorldLevel_NextFlierNear(const WorldLevel* level,
                                                                     const Entity* entity, int32_t kind,
                                                                     const WorldFlier* after); // 0x824FA260
 // Joins the group of a flier it sees within the angle, or starts its own when it sees no flier at all.
-void entityMindHuman_Slot7_helper_82537F10(Entity* entity, int32_t kind, float angle,
+void entityMindHuman_UpdateFlockGroup(Entity* entity, int32_t kind, float angle,
                                            const MindFlock* flock); // 0x82537F10
 // The push that keeps it the gap away from the entities its world's groups avoid.
-Vec4 entityMindHuman_Slot7_helper_82538190(const Entity* entity, float gap, float weight); // 0x82538190
+Vec4 entityMindHuman_GetAvoidancePush(const Entity* entity, float gap, float weight); // 0x82538190

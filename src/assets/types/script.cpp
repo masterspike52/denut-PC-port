@@ -22,162 +22,200 @@ bool HasOneAid(uint32_t type)
     return type == 2 || type == 17 || type == 82 || type == 134 || type == 147;
 }
 
-bool HasOneWord(uint32_t type)
-{
-    return type == 4 || type == 5 || type == 15 || type == 35 || type == 60 || type == 99 || type == 100 ||
-           type == 101 || type == 102 || type == 118 || type == 120 || type == 138 || type == 140 || type == 148 ||
-           type == 158 || type == 164;
-}
-
 bool HasNameAndWord(uint32_t type)
 {
     return type == 34 || type == 72 || type == 93 || type == 103 || type == 109 || type == 137 || type == 139 ||
            type == 144 || type == 163;
 }
 
-void VisitCommand1(Codec& c, uint32_t at)
+// Command 1.
+void VisitBackgroundCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.Aid("unk0C", at + 0x0C);
-    c.Aid("unk10", at + 0x10);
-    c.Aid("unk14", at + 0x14);
-    c.Aid("unk18", at + 0x18);
-    c.F32s("unk1C", at + 0x1C, 8);
+    c.Aid("modelId", at + 0x08);
+    c.Aid("mapTexture", at + 0x0C);
+    c.Aid("navigationMeshAsset", at + 0x10);
+    c.Aid("preprocessedMeshAsset", at + 0x14);
+    c.Aid("shapesAsset", at + 0x18);
+    c.F32s("unk1C", at + 0x1C, 2);
+    c.F32("wantedCellSizeX", at + 0x24);
+    c.F32("wantedCellSizeY", at + 0x28);
+    c.F32("wantedCellSizeZ", at + 0x2C);
+    c.F32s("unk30", at + 0x30, 3);
 }
 
-void VisitCommand16(Codec& c, uint32_t at)
+// Command 16.
+void VisitCutsceneCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.U8("unk0C", at + 0x0C);
-    c.U8("unk0F", at + 0x0F);
-    c.U32("unk10", at + 0x10);
-    c.I32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
+    c.Aid("cutscene", at + 0x08);
+    c.U8("endsInTransition", at + 0x0C);
+    c.U8("waitsUntilDone", at + 0x0F);
+    c.U32("holdsOnlyGroup1", at + 0x10);
+    c.I32("canSkip", at + 0x14);
+    c.F32("continueBeforeEnd", at + 0x18);
 }
 
-void VisitCommand18(Codec& c, uint32_t at)
+// Command 18.
+void VisitMovieCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
+    c.Aid("movie", at + 0x08);
+    c.F32("decibels", at + 0x0C);
     c.I32("unk10", at + 0x10);
-    c.I32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-    c.F32("unk1C", at + 0x1C);
+    c.I32("introKind", at + 0x14);
+    c.F32("fadeInTime", at + 0x18);
+    c.F32("fadeOutTime", at + 0x1C);
 }
 
-void VisitCommand25(Codec& c, uint32_t at)
+// Command 25.
+void VisitMusicCommand(Codec& c, uint32_t at)
+{
+    c.U32("cue", at + 0x08);
+    c.F32("volume", at + 0x0C);
+    c.U8("playsDirectly", at + 0x12);
+    c.U8("ducksBackground", at + 0x13);
+}
+
+// Command 39.
+void VisitLightingCommand(Codec& c, uint32_t at)
+{
+    c.U32("ambientColor", at + 0x08);
+    c.U32("lightColor", at + 0x0C);
+    c.F32("lightPitch", at + 0x10);
+    c.F32("lightYaw", at + 0x14);
+    c.F32("lightIntensity", at + 0x1C);
+    c.U32("alternateAmbientColor", at + 0x20);
+}
+
+// Command 44.
+void VisitSkyModelCommand(Codec& c, uint32_t at)
+{
+    c.Aid("model", at + 0x08);
+    c.U32("staysAtOrigin", at + 0x0C);
+    c.F32s("spinRates", at + 0x10, 3);
+    c.U32("marksStencil", at + 0x1C);
+}
+
+// Command 83.
+void VisitFogCommand(Codec& c, uint32_t at)
 {
     c.U32("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
-    c.U8("unk12", at + 0x12);
-    c.U8("unk13", at + 0x13);
+    c.F32("fogStart", at + 0x0C);
+    c.F32("fogEnd", at + 0x10);
+    c.F32("fogAmount", at + 0x14);
+    c.F32("desaturation", at + 0x18);
+    c.F32("desaturateStart", at + 0x1C);
+    c.F32("desaturateEnd", at + 0x20);
+    c.U32("fogColor", at + 0x24);
+    c.F32("fogBlendTime", at + 0x28);
+    c.F32("fogBlendBackTime", at + 0x2C);
+    c.F32s("waterFogValues", at + 0x30, 4);
+    c.U32("waterFogColor", at + 0x40);
+    c.U32("waterEffectColor", at + 0x44);
+    c.F32("waterEffectColorScale", at + 0x48);
 }
 
-void VisitCommand39(Codec& c, uint32_t at)
+// Command 105.
+void VisitCloudsCommand(Codec& c, uint32_t at)
 {
-    c.U32("unk08", at + 0x08);
-    c.U32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk1C", at + 0x1C);
-    c.U32("unk20", at + 0x20);
+    c.I32("cloudCount", at + 0x08);
+    c.U8s("color", at + 0x0C, 4);
+    c.Aid("texture", at + 0x10);
+    c.Aid("secondTexture", at + 0x14);
+    c.U32("hasShadow", at + 0x18);
+    c.Aid("shadowTexture", at + 0x1C);
+    c.F32s("cloudValues", at + 0x20, 18);
+    c.U32("hasFlatClouds", at + 0x68);
+    c.U32("flatCloudCount", at + 0x6C);
+    c.Aid("flatCloudShadowTexture", at + 0x70);
+    c.F32s("flatCloudValues", at + 0x74, 11);
 }
 
-void VisitCommand44(Codec& c, uint32_t at)
+// Command 111.
+void VisitNpcChallengeCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.U32("unk0C", at + 0x0C);
-    c.F32s("unk10", at + 0x10, 3);
-    c.U32("unk1C", at + 0x1C);
+    c.Text("npcTypeName", at + 0x08, kNameBytes);
+    c.Text("challengeFlagName", at + 0x48, kNameBytes);
+    c.Aid("challengeId", at + 0x88);
+    c.Aid("goalsId", at + 0x8C);
+    c.Aid("runningGoalsId", at + 0x90);
+    c.Aid("doneGoalsId", at + 0x94);
 }
 
-void VisitCommand83(Codec& c, uint32_t at)
+// Command 114.
+void VisitPollenCommand(Codec& c, uint32_t at)
 {
-    c.U32("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-    c.F32("unk1C", at + 0x1C);
-    c.F32("unk20", at + 0x20);
-    c.U32("unk24", at + 0x24);
-    c.F32("unk28", at + 0x28);
-    c.F32("unk2C", at + 0x2C);
-    c.F32s("unk30", at + 0x30, 4);
-    c.U32("unk40", at + 0x40);
-    c.U32("unk44", at + 0x44);
-    c.F32("unk48", at + 0x48);
+    c.Aid("texture", at + 0x08);
+    c.I32("particleCount", at + 0x0C);
+    c.F32("boxHalfSize", at + 0x10);
+    c.F32("pointSize", at + 0x14);
+    c.F32("opacity", at + 0x18);
+    c.F32("driftSpeed", at + 0x1C);
+    c.I32("blendMode", at + 0x20);
 }
 
-void VisitCommand105(Codec& c, uint32_t at)
+// Command 115.
+void VisitButterfliesCommand(Codec& c, uint32_t at)
 {
-    c.I32("unk08", at + 0x08);
-    c.U8s("unk0C", at + 0x0C, 4);
-    c.Aid("unk10", at + 0x10);
-    c.Aid("unk14", at + 0x14);
-    c.U32("unk18", at + 0x18);
-    c.Aid("unk1C", at + 0x1C);
-    c.F32s("unk20", at + 0x20, 18);
-    c.U32("unk68", at + 0x68);
-    c.U32("unk6C", at + 0x6C);
-    c.Aid("unk70", at + 0x70);
-    c.F32s("unk74", at + 0x74, 11);
+    c.Aid("texture", at + 0x08);
+    c.I32("count", at + 0x0C);
+    c.F32("butterflySize", at + 0x10);
+    c.F32("minWait", at + 0x14);
+    c.F32("maxWait", at + 0x18);
 }
 
-void VisitCommand111(Codec& c, uint32_t at)
+// Command 122.
+void VisitWindSpritesCommand(Codec& c, uint32_t at)
 {
-    c.Text("unk08", at + 0x08, kNameBytes);
-    c.Text("unk48", at + 0x48, kNameBytes);
-    c.Aid("unk88", at + 0x88);
-    c.Aid("unk8C", at + 0x8C);
-    c.Aid("unk90", at + 0x90);
-    c.Aid("unk94", at + 0x94);
+    c.Aid("texture", at + 0x08);
+    c.Aid("secondTexture", at + 0x0C);
+    c.U32("count", at + 0x10);
+    c.F32("minSize", at + 0x14);
+    c.F32("maxSize", at + 0x18);
 }
 
-void VisitCommand114(Codec& c, uint32_t at)
+// Command 125, copied as it is over LevelWaterSheet's swellScale to waterKind, in game/entity_math.h.
+void VisitWaterSheetCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.I32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-    c.F32("unk1C", at + 0x1C);
-    c.I32("unk20", at + 0x20);
-}
-
-void VisitCommand115(Codec& c, uint32_t at)
-{
-    c.Aid("unk08", at + 0x08);
-    c.I32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-}
-
-void VisitCommand122(Codec& c, uint32_t at)
-{
-    c.Aid("unk08", at + 0x08);
-    c.Aid("unk0C", at + 0x0C);
-    c.U32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-}
-
-// Copied as it is over LevelWaterBody54's swellScale to waterKind, in game/entity_math.h.
-void VisitCommand125(Codec& c, uint32_t at)
-{
-    c.F32s("unk08", at + 0x08, 13);
-    c.U8s("unk3C", at + 0x3C, 4);
-    c.F32("unk40", at + 0x40);
-    c.U8s("unk44", at + 0x44, 4);
-    c.F32s("unk48", at + 0x48, 12);
-    c.U8s("unk78", at + 0x78, 4);
-    c.F32("unk7C", at + 0x7C);
-    c.F32("unk80", at + 0x80);
+    c.F32("swellScale", at + 0x08);
+    c.F32("farWaveScale", at + 0x0C);
+    c.F32("swellHeight", at + 0x10);
+    c.F32("rippleHeight", at + 0x14);
+    c.F32("rippleSpeed", at + 0x18);
+    c.F32("sheetShorePerDepth", at + 0x1C);
+    c.F32("gridShorePerDepth", at + 0x20);
+    c.F32("swellSpeed", at + 0x24);
+    c.F32("farWaveSpeed", at + 0x28);
+    c.F32("swellOffset", at + 0x2C);
+    c.F32("farWaveOffset", at + 0x30);
+    c.F32("piecesPerLength", at + 0x34);
+    c.F32("highlightSharpness", at + 0x38);
+    c.U8s("highlightColour", at + 0x3C, 4);
+    c.F32("secondHighlightSharpness", at + 0x40);
+    c.U8s("secondHighlightColour", at + 0x44, 4);
+    c.F32("murk", at + 0x48);
+    c.F32("distortion", at + 0x4C);
+    c.F32("leastReflection", at + 0x50);
+    c.F32("mostReflection", at + 0x54);
+    c.F32("reflectionStrength", at + 0x58);
+    c.F32("highlightOpacity", at + 0x5C);
+    c.F32("foamStrength", at + 0x60);
+    c.F32("sunShare", at + 0x64);
+    c.F32("swellPhaseSpread", at + 0x68);
+    c.F32("foamScale", at + 0x6C);
+    c.F32("foamSpeed", at + 0x70);
+    c.F32("blurByDistance", at + 0x74);
+    c.U8s("shoreColour", at + 0x78, 4);
+    c.F32("shoreHeightOffset", at + 0x7C);
+    c.F32("skyStrength", at + 0x80);
     c.F32("unk84", at + 0x84);
-    c.F32s("unk88", at + 0x88, 7);
-    c.U8s("unkA4", at + 0xA4, 4);
-    c.U8s("unkA8", at + 0xA8, 4);
+    c.F32("leastBehind", at + 0x88);
+    c.F32("pullStrength", at + 0x8C);
+    c.F32("greatestPullDistance", at + 0x90);
+    c.F32("pullExponent", at + 0x94);
+    c.F32("eyeSnapX", at + 0x98);
+    c.F32("eyeSnapZ", at + 0x9C);
+    c.F32("screenMargin", at + 0xA0);
+    c.U8s("swellColour", at + 0xA4, 4);
+    c.U8s("waterColour", at + 0xA8, 4);
     c.F32("unkAC", at + 0xAC);
     c.F32("unkB0", at + 0xB0);
     c.F32("unkB4", at + 0xB4);
@@ -188,80 +226,86 @@ void VisitCommand125(Codec& c, uint32_t at)
     c.I32("turnCount", at + 0xD4);
     c.F32s("turns", at + 0xD8, 9);
     c.Aids("textureAssets", at + 0xFC, 8);
-    c.I32("unk11C", at + 0x11C);
+    c.I32("hasNoHoles", at + 0x11C);
     c.U32("waterKind", at + 0x120);
 }
 
-void VisitCommand126(Codec& c, uint32_t at)
+// Command 126.
+void VisitSecondLightCommand(Codec& c, uint32_t at)
 {
     c.I32("unk08", at + 0x08);
-    c.U32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk1C", at + 0x1C);
+    c.U32("secondLightColor", at + 0x0C);
+    c.F32("lightPitch", at + 0x10);
+    c.F32("lightYaw", at + 0x14);
+    c.F32("secondLightIntensity", at + 0x1C);
 }
 
-void VisitCommand127(Codec& c, uint32_t at)
+// Command 127.
+void VisitTurningPartCommand(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
-    c.U32("unk10", at + 0x10);
-    c.U32("unk14", at + 0x14);
+    c.Aid("model", at + 0x08);
+    c.F32("turnRate", at + 0x0C);
+    c.U32("bone", at + 0x10);
+    c.U32("axis", at + 0x14);
 }
 
 void VisitZonePair(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at);
-    c.U32("unk04", at + 0x04);
+    c.U32("zoneId", at);
+    c.U32("cue", at + 0x04);
 }
 
-void VisitCommand133(Codec& c, uint32_t at)
+// Command 133.
+void VisitZoneCuesCommand(Codec& c, uint32_t at)
 {
-    c.U32("unk08", at + 0x08);
-    c.List("unk0C", at + 0x0C, kZonePairs, 8, VisitZonePair);
+    c.U32("zoneSource", at + 0x08);
+    c.List("zoneCues", at + 0x0C, kZonePairs, 8, VisitZonePair);
 }
 
-void VisitCommand135(Codec& c, uint32_t at)
+// Command 135.
+void VisitShadowRangesCommand(Codec& c, uint32_t at)
 {
-    c.U32("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
-    c.F32("unk10", at + 0x10);
-    c.F32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
+    c.U32("drawsFarShadowTile", at + 0x08);
+    c.F32("shadowDistance", at + 0x0C);
+    c.F32("secondShadowDistance", at + 0x10);
+    c.F32("shadowScale", at + 0x14);
+    c.F32("secondShadowScale", at + 0x18);
     c.F32("unk1C", at + 0x1C);
     c.F32("unk20", at + 0x20);
     c.F32("unk24", at + 0x24);
 }
 
-void VisitCommand150(Codec& c, uint32_t at)
+// Command 150.
+void VisitWaterLevelCommand(Codec& c, uint32_t at)
 {
-    c.U32("unk08", at + 0x08);
-    c.U32("unk0C", at + 0x0C);
-    c.U32("unk10", at + 0x10);
-    c.U32("unk14", at + 0x14);
-    c.F32("unk18", at + 0x18);
-    c.F32("unk1C", at + 0x1C);
-    c.U32("unk20", at + 0x20);
+    c.U32("setsSheet", at + 0x08);
+    c.U32("body", at + 0x0C);
+    c.U32("movesLayer", at + 0x10);
+    c.U32("disablesLayer", at + 0x14);
+    c.F32("targetHeight", at + 0x18);
+    c.F32("speed", at + 0x1C);
+    c.U32("setsHeightAtOnce", at + 0x20);
 }
 
-// Five colours, a byte a channel.
-void VisitCommand160(Codec& c, uint32_t at)
+// Command 160: five colours, a byte a channel.
+void VisitWaterColoursCommand(Codec& c, uint32_t at)
 {
-    c.U8s("unk08", at + 0x08, 4);
-    c.U8s("unk0C", at + 0x0C, 4);
-    c.U8s("unk10", at + 0x10, 4);
-    c.U8s("unk14", at + 0x14, 4);
-    c.U8s("unk18", at + 0x18, 4);
+    c.U8s("highlightColour", at + 0x08, 4);
+    c.U8s("secondHighlightColour", at + 0x0C, 4);
+    c.U8s("shoreColour", at + 0x10, 4);
+    c.U8s("swellColour", at + 0x14, 4);
+    c.U8s("waterColour", at + 0x18, 4);
 }
 
-void VisitCommand167(Codec& c, uint32_t at)
+// Command 167.
+void VisitRandomMovieCommand(Codec& c, uint32_t at)
 {
-    c.Aids("unk08", at + 0x08, 6);
-    c.F32("unk20", at + 0x20);
+    c.Aids("movies", at + 0x08, 6);
+    c.F32("decibels", at + 0x20);
     c.I32("unk24", at + 0x24);
-    c.I32("unk28", at + 0x28);
-    c.F32("unk2C", at + 0x2C);
-    c.F32("unk30", at + 0x30);
+    c.I32("introKind", at + 0x28);
+    c.F32("fadeInTime", at + 0x2C);
+    c.F32("fadeOutTime", at + 0x30);
 }
 
 // The commands whose args start with a char array.
@@ -269,55 +313,112 @@ bool VisitNamed(Codec& c, uint32_t at, uint32_t type)
 {
     if (HasNameAndWord(type))
     {
-        c.Text("unk08", at + 0x08, kNameBytes);
-        c.U32("unk48", at + 0x48);
+        c.Text("name", at + 0x08, kNameBytes);
+        if (type == 34)
+            c.U32("shapeElementId", at + 0x48);
+        else if (type == 109 || type == 139)
+            c.U32("elementId", at + 0x48);
+        else if (type == 144)
+            c.U32("leastCount", at + 0x48);
+        else if (type == 163)
+            c.U32("shows", at + 0x48);
+        else
+            c.U32("flagValue", at + 0x48);
     }
     else if (type == 50 || type == 156)
-        c.Text("unk08", at + 0x08, kNameBytes);
+        c.Text("name", at + 0x08, kNameBytes);
     else if (type == 80)
         c.Text("unk08", at + 0x08, kLongNameBytes);
     else if (type == 87)
     {
-        c.Text("unk08", at + 0x08, kNameBytes);
-        c.Aid("unk48", at + 0x48);
-        c.U32("unk4C", at + 0x4C);
+        c.Text("objectTypeName", at + 0x08, kNameBytes);
+        c.Aid("goalsId", at + 0x48);
+        c.U32("repeatsGoals", at + 0x4C);
     }
     else if (type == 88)
     {
-        c.Text("unk08", at + 0x08, kNameBytes);
-        c.U32("unk4C", at + 0x4C);
-        c.U32("unk50", at + 0x50);
+        c.Text("objectTypeName", at + 0x08, kNameBytes);
+        c.U32("isRemovedOnceMet", at + 0x4C);
+        c.F32("delay", at + 0x50);
     }
     else if (type == 96)
     {
         c.Text("unk08", at + 0x08, kNameBytes);
-        c.Aid("unk48", at + 0x48);
-        c.I32("unk4C", at + 0x4C);
+        c.Aid("gameId", at + 0x48);
+        c.I32("showsStartDisplay", at + 0x4C);
     }
     else if (type == 111)
-        VisitCommand111(c, at);
+        VisitNpcChallengeCommand(c, at);
     else if (type == 136)
     {
-        c.Text("unk08", at + 0x08, kLongNameBytes);
-        c.U32("unk108", at + 0x108);
+        c.Text("attachmentName", at + 0x08, kLongNameBytes);
+        c.U32("isHidden", at + 0x108);
     }
     else if (type == 152)
     {
-        c.Text("unk08", at + 0x08, kNameBytes);
-        c.F32("unk48", at + 0x48);
-        c.F32("unk4C", at + 0x4C);
+        c.Text("constraintName", at + 0x08, kNameBytes);
+        c.F32("speed", at + 0x48);
+        c.F32("motorForce", at + 0x4C);
     }
     else if (type == 159)
     {
-        c.Text("unk08", at + 0x08, kLongNameBytes);
-        c.U32("unk108", at + 0x108);
-        c.U32("unk10C", at + 0x10C);
+        c.Text("attachmentName", at + 0x08, kLongNameBytes);
+        c.U32("modelValueIndex", at + 0x108);
+        c.U32("modelValue", at + 0x10C);
     }
     else if (type == 161)
     {
-        c.Text("unk08", at + 0x08, 0x20);
-        c.F32("unk28", at + 0x28);
+        c.Text("variableName", at + 0x08, 0x20);
+        c.F32("value", at + 0x28);
     }
+    else
+        return false;
+    return true;
+}
+
+// The commands of one word. The game does nothing for command 5.
+bool VisitOneWord(Codec& c, uint32_t at, uint32_t type)
+{
+    if (type == 4)
+        c.U32("flags", at + 0x08);
+    else if (type == 5)
+        c.U32("unk08", at + 0x08);
+    else if (type == 15)
+        c.U32("releases", at + 0x08);
+    else if (type == 35)
+        c.U32("shapeId", at + 0x08);
+    else if (type == 60)
+        c.U32("elementId", at + 0x08);
+    else if (type == 89)
+        c.F32("delay", at + 0x08);
+    else if (type == 99)
+        c.U32("gameResult", at + 0x08);
+    else if (type == 100)
+        c.U32("dialogAnswer", at + 0x08);
+    else if (type == 101 || type == 102)
+        c.U32("elementGroups", at + 0x08);
+    else if (type == 118)
+        c.U32("count", at + 0x08);
+    else if (type == 120)
+        c.U32("viewportIndex", at + 0x08);
+    else if (type == 129)
+        c.I32("infoPointId", at + 0x08);
+    else if (type == 130)
+        c.I32("levelNumber", at + 0x08);
+    else if (type == 138)
+        c.U32("display", at + 0x08);
+    else if (type == 140)
+        c.U32("vehicleElementId", at + 0x08);
+    else if (type == 148)
+        c.U32("scatterVariant", at + 0x08);
+    else if (type == 149)
+        c.F32("chance", at + 0x08);
+    else if (type == 151)
+        c.I32("notes", at + 0x08);
+    else if (type == 158)
+        c.U32("blobColour", at + 0x08);
+    else if (type == 164)
+        c.U32("shows", at + 0x08);
     else
         return false;
     return true;
@@ -327,74 +428,78 @@ bool VisitNamed(Codec& c, uint32_t at, uint32_t type)
 bool VisitShort(Codec& c, uint32_t at, uint32_t type)
 {
     if (HasOneAid(type))
-        c.Aid("unk08", at + 0x08);
-    else if (HasOneWord(type))
-        c.U32("unk08", at + 0x08);
-    else if (type == 129 || type == 130 || type == 151)
-        c.I32("unk08", at + 0x08);
-    else if (type == 89 || type == 149)
-        c.F32("unk08", at + 0x08);
+        c.Aid("asset", at + 0x08);
     else if (type == 3)
     {
-        c.Aid("unk0C", at + 0x0C);
-        c.Aid("unk10", at + 0x10);
+        c.Aid("bundle", at + 0x0C);
+        c.Aid("streamBundle", at + 0x10);
     }
     else if (type == 28)
     {
-        c.I32("unk08", at + 0x08);
-        c.U32("unk0C", at + 0x0C);
+        c.I32("time", at + 0x08);
+        c.U32("ignoresHolds", at + 0x0C);
     }
     else if (type == 45)
     {
-        c.U32("unk08", at + 0x08);
-        c.F32("unk0C", at + 0x0C);
+        c.U32("cue", at + 0x08);
+        c.F32("volume", at + 0x0C);
     }
     else if (type == 52)
-        c.U32("unk0C", at + 0x0C);
+        c.U32("userDistance", at + 0x0C);
     else if (type == 78)
     {
-        c.Aid("unk08", at + 0x08);
-        c.Aid("unk0C", at + 0x0C);
+        c.Aid("elementsId", at + 0x08);
+        c.Aid("highElementsId", at + 0x0C);
     }
     else if (type == 84)
-        c.F32s("unk08", at + 0x08, 7);
-    else if (type == 90 || type == 123)
+        c.F32s("rangesAndFade", at + 0x08, 7);
+    else if (type == 90)
     {
-        c.Aid("unk08", at + 0x08);
-        c.I32("unk0C", at + 0x0C);
+        c.Aid("asset", at + 0x08);
+        c.I32("popsWhenDone", at + 0x0C);
+    }
+    else if (type == 123)
+    {
+        c.Aid("asset", at + 0x08);
+        c.I32("sceneId", at + 0x0C);
     }
     else if (type == 108)
-        c.F32s("unk08", at + 0x08, 5);
+        c.F32s("bloomValues", at + 0x08, 5);
     else if (type == 117)
     {
-        c.U32("unk08", at + 0x08);
-        c.Text("unk0C", at + 0x0C, kNameBytes);
+        c.U32("shapeId", at + 0x08);
+        c.Text("objectTypeName", at + 0x0C, kNameBytes);
     }
     else if (type == 121)
     {
-        c.Aid("unk08", at + 0x08);
-        c.F32s("unk0C", at + 0x0C, 9);
+        c.Aid("windTexture", at + 0x08);
+        c.F32s("cornersAndGusts", at + 0x0C, 9);
     }
     else if (type == 128)
-        c.Aids("unk08", at + 0x08, 6);
-    else if (type == 132 || type == 141)
+        c.Aids("sharedEnvMapFaceIds", at + 0x08, 6);
+    else if (type == 132)
     {
-        c.U32("unk08", at + 0x08);
-        c.U32("unk0C", at + 0x0C);
+        c.U32("megabytes", at + 0x08);
+        c.U32("blockCount", at + 0x0C);
+    }
+    else if (type == 141)
+    {
+        c.U32("elementId", at + 0x08);
+        c.U32("seatsPlayer", at + 0x0C);
     }
     else if (type == 146)
     {
-        c.Aid("unk08", at + 0x08);
-        c.U32("unk0C", at + 0x0C);
+        c.Aid("reverbLevelsId", at + 0x08);
+        c.U32("defaultReverb", at + 0x0C);
     }
     else if (type == 153)
     {
         c.I32("simSizeShift", at + 0x08);
         c.I32("diffusionPasses", at + 0x0C);
-        c.F32s("unk10", at + 0x10, 11);
+        c.F32s("simSettings", at + 0x10, 11);
     }
     else if (type == 154)
-        c.Aids("unk08", at + 0x08, 10);
+        c.Aids("digitModels", at + 0x08, 10);
     else
         return false;
     return true;
@@ -403,43 +508,43 @@ bool VisitShort(Codec& c, uint32_t at, uint32_t type)
 bool VisitLong(Codec& c, uint32_t at, uint32_t type)
 {
     if (type == 1)
-        VisitCommand1(c, at);
+        VisitBackgroundCommand(c, at);
     else if (type == 16)
-        VisitCommand16(c, at);
+        VisitCutsceneCommand(c, at);
     else if (type == 18)
-        VisitCommand18(c, at);
+        VisitMovieCommand(c, at);
     else if (type == 25)
-        VisitCommand25(c, at);
+        VisitMusicCommand(c, at);
     else if (type == 39)
-        VisitCommand39(c, at);
+        VisitLightingCommand(c, at);
     else if (type == 44)
-        VisitCommand44(c, at);
+        VisitSkyModelCommand(c, at);
     else if (type == 83)
-        VisitCommand83(c, at);
+        VisitFogCommand(c, at);
     else if (type == 105)
-        VisitCommand105(c, at);
+        VisitCloudsCommand(c, at);
     else if (type == 114)
-        VisitCommand114(c, at);
+        VisitPollenCommand(c, at);
     else if (type == 115)
-        VisitCommand115(c, at);
+        VisitButterfliesCommand(c, at);
     else if (type == 122)
-        VisitCommand122(c, at);
+        VisitWindSpritesCommand(c, at);
     else if (type == 125)
-        VisitCommand125(c, at);
+        VisitWaterSheetCommand(c, at);
     else if (type == 126)
-        VisitCommand126(c, at);
+        VisitSecondLightCommand(c, at);
     else if (type == 127)
-        VisitCommand127(c, at);
+        VisitTurningPartCommand(c, at);
     else if (type == 133)
-        VisitCommand133(c, at);
+        VisitZoneCuesCommand(c, at);
     else if (type == 135)
-        VisitCommand135(c, at);
+        VisitShadowRangesCommand(c, at);
     else if (type == 150)
-        VisitCommand150(c, at);
+        VisitWaterLevelCommand(c, at);
     else if (type == 160)
-        VisitCommand160(c, at);
+        VisitWaterColoursCommand(c, at);
     else if (type == 167)
-        VisitCommand167(c, at);
+        VisitRandomMovieCommand(c, at);
     else
         return false;
     return true;
@@ -454,7 +559,8 @@ void VisitScript(Codec& c, uint32_t at)
         c.BeginItem();
         const uint32_t size = c.U32("size", at);
         const uint32_t type = static_cast<uint32_t>(c.I32("type", at + 0x04));
-        if (!IsBare(type) && !VisitShort(c, at, type) && !VisitNamed(c, at, type) && !VisitLong(c, at, type))
+        if (!IsBare(type) && !VisitOneWord(c, at, type) && !VisitShort(c, at, type) && !VisitNamed(c, at, type) &&
+            !VisitLong(c, at, type))
             c.Fail("a script command of an unknown type");
         c.EndItem();
         if (size < kHeaderBytes)

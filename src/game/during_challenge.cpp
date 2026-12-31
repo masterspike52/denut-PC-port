@@ -33,7 +33,7 @@ constexpr int32_t kBackSound = 1;   // frontend sound 1
 constexpr int32_t kConnected = 5;
 constexpr int32_t kModeLive = 2;
 constexpr int32_t kPlayerClass = 1;
-constexpr int32_t kLeaveReason = 36; // what Common_util_82353820 is told once a leave box was answered yes
+constexpr int32_t kLeaveReason = 36; // what SlaveParty_Leave is told once a leave box was answered yes
 constexpr uint8_t kNavigateUser = 253;
 
 Profile* Owner(const UIScene* scene)
@@ -60,7 +60,7 @@ std::string Key(const char16_t* text)
 }
 
 // The challenge's first type 1 record, which names it; the records end at a type 0 one.
-const ChallengeGameRecord* FindType1(const ChallengeGameRecord* record)
+const ChallengeGameRecord* FindChallengeRecord(const ChallengeGameRecord* record)
 {
     for (; record; record = reinterpret_cast<const ChallengeGameRecord*>(
                        reinterpret_cast<const uint8_t*>(record) + record->size))
@@ -94,20 +94,20 @@ MultiPlayerDuringChallenge::MultiPlayerDuringChallenge() : UIScene(kDuringChalle
     LocTextReader_Open(&locText, &id, "frontend");
 }
 
-// The vtable holds SharedVf1_825660F8 itself here.
+// The vtable holds UIScene_ProcessMessageWithMoveSound itself here.
 int32_t MultiPlayerDuringChallenge::ProcessMessage(XuiMessage* message)
 {
-    return SharedVf1_825660F8(this, message);
+    return UIScene_ProcessMessageWithMoveSound(this, message);
 }
 
 // 0x825677D8. Pops its music, lets the records and loctext go, and forgets the pause menu.
-void MultiPlayerDuringChallenge::vf5()
+void MultiPlayerDuringChallenge::OnDestroy()
 {
     if (g_uiWorld)
     {
         WorldMusic* const block = g_uiWorld->music;
         if (block && musicCueId != -1 && block->musicDepth)
-            Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+            WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
     }
     musicCueId = -1;
     if (gameRecords)
@@ -146,27 +146,27 @@ int32_t MultiPlayerDuringChallenge::OnInit(const void* data)
     {
         const auto pad = static_cast<uint32_t>(owner->padIndex);
         if (Entity* const avatar = pad < 4 ? g_uiWorld->players[pad].entity : nullptr)
-            components = MultiPlayerDuringChallenge_util(avatar);
+            components = Entity_CanAssignComponents(avatar);
     }
     XuiSend_XM_CONTROL_SET_ENABLE(componentSelectionButton, components);
 
     gameRecords = Asset_Get(&challenge, 1);
     // The Xbox reads the name from a null record when the challenge has no type 1 one.
-    const ChallengeGameRecord* const record = FindType1(static_cast<const ChallengeGameRecord*>(gameRecords));
+    const ChallengeGameRecord* const record = FindChallengeRecord(static_cast<const ChallengeGameRecord*>(gameRecords));
     GameText_GetChallenge(record ? record->nameKey : "", text.get(), kTextSize, 1);
-    Common_util_82A25780(currentChallengeText, text.get());
-    Common_util_82A25780(currentVehicleText, u"Vehicle in Level!");
+    XuiTextElement_SetText(currentChallengeText, text.get());
+    XuiTextElement_SetText(currentVehicleText, u"Vehicle in Level!");
     return 1;
 }
 
 // 0x82567A70. After a leave box's yes: closes the pause menu and leaves.
-void MultiPlayerDuringChallenge::vf6(float)
+void MultiPlayerDuringChallenge::Update(float)
 {
     if (!isLeaving)
         return;
     if (g_pauseScene != kNoScene && g_pauseMenuClosing == 0)
         PauseMenu_Close(Owner(this), 1);
-    Common_util_82353820(kLeaveReason);
+    SlaveParty_Leave(kLeaveReason);
     isLeaving = 0;
 }
 
@@ -174,15 +174,15 @@ void MultiPlayerDuringChallenge::vf6(float)
 void MultiPlayerDuringChallenge::OnTransitionIn()
 {
     if (musicCueId == -1)
-        musicCueId = Common_util_8255BF18(g_frontendSounds, g_uiWorld);
+        musicCueId = Audio_PushMusicFromTable(g_frontendSounds, g_uiWorld);
     PartyNetObjects* const objects = g_slaveParty->netObjects;
-    if (Common_util_82266F78(objects->objectsByClass, kPlayerClass).size() ==
-        Common_util_82266F78(objects->localObjectsByClass, kPlayerClass).size())
+    if (MultiplayerObjectMaps_Get(objects->objectsByClass, kPlayerClass).size() ==
+        MultiplayerObjectMaps_Get(objects->localObjectsByClass, kPlayerClass).size())
     {
-        if (Common_util_823D5520()->state == 1)
+        if (Multiplayer_GetPlayTimer()->state == 1)
         {
-            Common_util_823AE8A0();
-            PausableTimer* const timer = Common_util_823D5520();
+            UI_AddPauseHold();
+            PausableTimer* const timer = Multiplayer_GetPlayTimer();
             timer->holdTime = SystemClock_GetInstance()->GetMilliseconds();
             timer->state = 2;
             holdsTimer = 1;
@@ -192,19 +192,19 @@ void MultiPlayerDuringChallenge::OnTransitionIn()
 }
 
 // 0x82567C00. Lets the multiplayer timer go again.
-void MultiPlayerDuringChallenge::vf9()
+void MultiPlayerDuringChallenge::OnTransitionedOut()
 {
     if (!holdsTimer)
         return;
     if (g_uiPauseHolds > 0 && --g_uiPauseHolds == 0)
-        Common_util_8228A1A0();
-    Common_util_823D5590(Common_util_823D5520());
+        Worlds_Resume();
+    PausableTimer_Run(Multiplayer_GetPlayTimer());
     holdsTimer = 0;
 }
 
 // 0x82567C68. While connected: back closes the pause menu, the component button opens ComponentSelection and quit
 // asks whether to leave the game, or the series.
-int32_t MultiPlayerDuringChallenge::vf12(void* source, int32_t, uint8_t)
+int32_t MultiPlayerDuringChallenge::OnPress(void* source, int32_t, uint8_t)
 {
     if (g_slaveParty->state != kConnected)
         return 1;
@@ -231,13 +231,13 @@ int32_t MultiPlayerDuringChallenge::vf12(void* source, int32_t, uint8_t)
             GameText_GetIngame(host ? "duringmpchallenge_hostleaveseries" : "duringmpchallenge_nonhostleaveseries",
                                text, kBoxTextSize, 1);
             MessageBox_ShowYesNo(Owner(this), world, text, "leaveseries",
-                                 MultiPlayerDuringChallenge_vf12_callback_82567EE0, this, "dontleaveseries", nullptr,
+                                 MultiPlayerDuringChallenge_OnLeaveSeries, this, "dontleaveseries", nullptr,
                                  nullptr, nullptr, nullptr, 0);
         }
         else
         {
             GameText_GetIngame("duringmpchallenge_leavenormal", text, kBoxTextSize, 1);
-            MessageBox_ShowYesNo(Owner(this), world, text, "leavempgame", MultiPlayerDuringChallenge_vf12_callback,
+            MessageBox_ShowYesNo(Owner(this), world, text, "leavempgame", MultiPlayerDuringChallenge_OnLeaveGame,
                                  this, "dontleavempgame", nullptr, nullptr, nullptr, nullptr, 0);
         }
     }
@@ -245,18 +245,18 @@ int32_t MultiPlayerDuringChallenge::vf12(void* source, int32_t, uint8_t)
 }
 
 // 0x82567EC8
-bool MultiPlayerDuringChallenge_vf12_callback(void* data, Profile*)
+bool MultiPlayerDuringChallenge_OnLeaveGame(void* data, Profile*)
 {
     static_cast<MultiPlayerDuringChallenge*>(data)->isLeaving = 1;
     return true;
 }
 
 // 0x82567EE0. Leaves the series first; on Live the UI manager is told too.
-bool MultiPlayerDuringChallenge_vf12_callback_82567EE0(void* data, Profile*)
+bool MultiPlayerDuringChallenge_OnLeaveSeries(void* data, Profile*)
 {
-    Common_util_824E4558(Multiplayer_GetInfo());
+    MultiplayerSeries_End(Multiplayer_GetInfo());
     if (g_partyParty->mode == kModeLive)
-        Class8214E268_util(UIManager_Get());
+        UIManager_RejoinParty(UIManager_Get());
     static_cast<MultiPlayerDuringChallenge*>(data)->isLeaving = 1;
     return true;
 }
@@ -277,8 +277,8 @@ void MultiPlayerDuringChallenge_LocalizeTexts(MultiPlayerDuringChallenge* scene)
     for (void* const element : {scene->currentChallengeTitleText, scene->currentVehicleTitleText, scene->titleText})
     {
         text[0] = 0;
-        LocTextReader_Get(&scene->locText, Key(Common_util_82A257D0(element)).c_str(), text.get(), kTextSize, 1);
-        Common_util_82A25780(element, text.get());
+        LocTextReader_Get(&scene->locText, Key(XuiTextElement_GetText(element)).c_str(), text.get(), kTextSize, 1);
+        XuiTextElement_SetText(element, text.get());
     }
 }
 
@@ -301,15 +301,15 @@ void MultiPlayerDuringChallenge_OpenComponentSelection(MultiPlayerDuringChalleng
 }
 
 // 0x8253C4D0
-bool MultiPlayerDuringChallenge_util(Entity* avatar)
+bool Entity_CanAssignComponents(Entity* avatar)
 {
-    const Entity_C40* const seat = avatar->seat;
+    const VehicleSeat* const seat = avatar->seat;
     if (!seat || (seat->firstPoint && (seat->flags & 1)))
         return false;
     const Entity* const ride = avatar->ride;
     if (!ride)
         return false;
-    for (const Entity_1498* entry = ride->blocks; entry < ride->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = ride->blocks; entry < ride->blocksEnd; ++entry)
     {
         if (entry->flags & 4)
             return true;

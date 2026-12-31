@@ -43,7 +43,7 @@ extern uint8_t g_storageBoxState;
 extern int32_t g_loadedDlcCount;
 
 // Streamed textures: an stdext::hash_map at 0x82E1B700, plus a cursor that walks it a few per frame.
-extern RecursiveLock g_streamedTextureLock; // StreamedTextures_LoadTopLevels holds it
+extern RecursiveLock g_streamedTextureLock; // ModelAsset_DisableTopMips holds it
 extern RecursiveLock g_texturePaintLock;    // the texture paint threads hold it
 extern std::unordered_map<uint32_t, StreamedTexture*> g_streamedTextures;
 extern std::unordered_map<uint32_t, StreamedTexture*>::iterator g_streamedTextureCursor;
@@ -52,7 +52,7 @@ extern BlockPool* g_streamedTexturePool; // 1024 blocks of 76 bytes
 struct WorldGridNode;
 extern WorldGridNode** g_viewportGridCells[2]; // per viewport, the world grid cell its camera was last in
 extern WorldGridNode** g_leftGridCell;         // the cell a viewport just left, to release next update
-// One entry of g_textureReleaseQueue, 8 bytes on the Xbox: a texture StreamedTexture_LoadTop queued.
+// One entry of g_textureReleaseQueue, 8 bytes on the Xbox: a texture StreamedTexture_QueueTopRelease queued.
 struct StreamedTextureRequest
 {
     StreamedTexture* texture; // 0x00

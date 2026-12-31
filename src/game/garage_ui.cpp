@@ -111,7 +111,7 @@ GarageModeDisplay::~GarageModeDisplay()
     {
         if (iconAssets[i])
         {
-            Common_util_82A53258(iconTextures[i], 1);
+            XuiTextureCache_Release(iconTextures[i], 1);
             Asset_Release(iconAssets[i]);
             iconAssets[i] = nullptr;
         }
@@ -130,7 +130,7 @@ int32_t GarageModeDisplay::OnInit(const void*)
     XuiElementGetChildById(object, u"rightArrow", &rightArrow);
     XuiElementGetChildById(object, u"disconnectedWarningIcon", &disconnectedWarningIcon);
     usesSceneStacks = 0;
-    Common_util_82A25780(modeText, u"");
+    XuiTextElement_SetText(modeText, u"");
     for (int i = 0; i < kGarageModeNameCount; ++i)
     {
         iconAssets[i] = nullptr;
@@ -146,14 +146,14 @@ int32_t GarageModeDisplay::OnInit(const void*)
             continue;
         char16_t text[kTextSize] = {};
         WString_Printf(text, kTextSize, u"tex://%hs", icon);
-        Common_util_8254B058(static_cast<const TextureRecord*>(iconAssets[i]), text, &iconTextures[i], 0);
+        XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(iconAssets[i]), text, &iconTextures[i], 0);
     }
     XuiElementSetShow(disconnectedWarningIcon, 0);
     return 1;
 }
 
 // 0x825B9A18
-void* GarageModeDisplay::vf21()
+void* GarageModeDisplay::SaveState()
 {
     auto* const state = static_cast<GarageModeDisplayState*>(Mem_Alloc(sizeof(GarageModeDisplayState)));
     state->sceneIndex = sceneIndex;
@@ -163,7 +163,7 @@ void* GarageModeDisplay::vf21()
 }
 
 // 0x825B9A68. Shows the saved mode again, lit with its icons, when there was a garage.
-void GarageModeDisplay::vf22(const void* data)
+void GarageModeDisplay::RestoreState(const void* data)
 {
     const auto* const state = static_cast<const GarageModeDisplayState*>(data);
     if (state->garage)
@@ -171,7 +171,7 @@ void GarageModeDisplay::vf22(const void* data)
 }
 
 // 0x825B9A90. Unlit modes are greyed; with icons set the mode's two icons show.
-void GarageModeDisplay_c_SetMode(GarageModeDisplay* scene, Challenges* garage, int32_t mode, int32_t lit,
+void GarageModeDisplay_c_SetMode(GarageModeDisplay* scene, PitStopGarage* garage, int32_t mode, int32_t lit,
                                  int32_t icons)
 {
     char16_t text[kTextSize] = {};
@@ -179,14 +179,14 @@ void GarageModeDisplay_c_SetMode(GarageModeDisplay* scene, Challenges* garage, i
     scene->garage = garage;
     const GarageModeName& name = kModeNames[mode];
     LocTextReader_Get(&garage->locText, name.textKey, text, kTextSize, 1);
-    Common_util_82A25780(scene->modeText, text);
+    XuiTextElement_SetText(scene->modeText, text);
     XuiElement_SetTextColor(&scene->modeText, lit ? kLitColour : kUnlitColour);
     if (icons)
     {
         WString_Printf(text, kTextSize, u"tex://%hs", name.leftIcon);
-        Common_util_82A25808(scene->leftIcon, text);
+        XuiImageElement_SetImagePath(scene->leftIcon, text);
         WString_Printf(text, kTextSize, u"tex://%hs", name.rightIcon);
-        Common_util_82A25808(scene->rightIcon, text);
+        XuiImageElement_SetImagePath(scene->rightIcon, text);
     }
     XuiElementSetShow(scene->leftIcon, icons);
     XuiElementSetShow(scene->leftArrow, icons);
@@ -232,7 +232,7 @@ int32_t GaragePreviewer::OnInit(const void*)
     modelAngles[1] = 0.0f;
     modelAngles[2] = 0.0f;
     modelCentre = Vec4{};
-    modelView = Common_util_823B5160(XuiClass_DynamicTexture_c_FromHandle(preview), nullptr, nullptr, 0.0f, nullptr,
+    modelView = DialogSceneView_Create(XuiClass_DynamicTexture_c_FromHandle(preview), nullptr, nullptr, 0.0f, nullptr,
                                   nullptr);
     XuiElementSetShow(assignIcon, 0);
     block = AssetId{};
@@ -241,7 +241,7 @@ int32_t GaragePreviewer::OnInit(const void*)
 }
 
 // 0x825BDA10. Spins the model, two radians a second.
-void GaragePreviewer::vf6(float frameTime)
+void GaragePreviewer::Update(float frameTime)
 {
     DialogSceneView* const view = modelView;
     if (!view)
@@ -261,15 +261,15 @@ void GaragePreviewer_c_SetBlock(GaragePreviewer* scene, const AssetId* block, bo
     scene->blockIndex = GarageBlockSets_FindBlockIndex(block);
     if (scene->blockIndex == -1)
     {
-        Common_util_82A25780(scene->numLeftText, u"");
+        XuiTextElement_SetText(scene->numLeftText, u"");
         XuiElementSetShow(scene->noneRemainingIcon, 0);
-        Common_util_82A25780(scene->partNameText, u"");
-        Common_util_82A25780(scene->partSizeText, u"");
-        Common_util_82A25780(scene->partSettingText, u"");
+        XuiTextElement_SetText(scene->partNameText, u"");
+        XuiTextElement_SetText(scene->partSizeText, u"");
+        XuiTextElement_SetText(scene->partSettingText, u"");
         XuiElementSetShow(scene->assignIcon, 0);
         DialogSceneView* const view = scene->modelView;
         view->model = nullptr;
-        Common_util_823B1100(view->target);
+        XuiClassDynamicTexture_Clear(view->target);
         return;
     }
 
@@ -279,15 +279,15 @@ void GaragePreviewer_c_SetBlock(GaragePreviewer* scene, const AssetId* block, bo
     const GarageBlockAsset* const asset = entry.asset;
     const int32_t count = entry.counts[slot].remaining;
     WString_Printf(text, kTextSize, u"%d", count);
-    Common_util_82A25780(scene->numLeftText, text);
+    XuiTextElement_SetText(scene->numLeftText, text);
     XuiElementSetShow(scene->noneRemainingIcon, count == 0 && show);
     LocTextReader_Get(&g_blockText, asset->textKey, text, kTextSize, 1);
-    Common_util_82A25780(scene->partNameText, text);
+    XuiTextElement_SetText(scene->partNameText, text);
     XuiElementSetShow(scene->assignIcon, asset->firstButton || asset->secondButton);
 
     const Vec4 center = entry.modelCentre;
     scene->modelCentre = center;
-    WorldHook4_util_823B5200(scene->modelView, entry.model, scene->modelAngles, nullptr, &center, entry.modelRadius);
+    DialogSceneView_SetModel(scene->modelView, entry.model, scene->modelAngles, nullptr, &center, entry.modelRadius);
     scene->modelView->tint = entry.colour;
     scene->modelView->hasTint = 1;
 
@@ -296,7 +296,7 @@ void GaragePreviewer_c_SetBlock(GaragePreviewer* scene, const AssetId* block, bo
     if (asset->cellsAsset)
     {
         const auto* const data = static_cast<const uint32_t*>(Asset_Get(&asset->cellsAsset, 1));
-        const uint32_t* const bounds = vehicleBlock_util_822D6250(data, 1);
+        const uint32_t* const bounds = CellsAsset_GetSection(data, 1);
         packed = ((bounds[5] - bounds[2] + 1) << 11 & 0x1FF800) | ((bounds[4] - bounds[1] + 1) << 21) |
                  ((bounds[6] - bounds[3] + 1) & 0x7FF);
         Asset_Release(const_cast<uint32_t*>(data));
@@ -305,11 +305,11 @@ void GaragePreviewer_c_SetBlock(GaragePreviewer* scene, const AssetId* block, bo
     WString_Printf(size, 256, u"%d x %d x %d", value >> 21, (value << 11) >> 22, (value << 21) >> 21);
     GameText_GetIngame("previewer_blocksize", text, kTextSize, 1);
     WString_AppendS(text, kTextSize, size);
-    Common_util_82A25780(scene->partSizeText, text);
+    XuiTextElement_SetText(scene->partSizeText, text);
 }
 
 // 0x825BDD78
-void entityMindPlayer_util_825BDD78(GaragePreviewer* scene, int32_t show)
+void GaragePreviewer_c_ShowCount(GaragePreviewer* scene, int32_t show)
 {
     bool shown = false;
     bool none = false;
@@ -320,7 +320,7 @@ void entityMindPlayer_util_825BDD78(GaragePreviewer* scene, int32_t show)
         const uint32_t slot = Player_SlotFromController(ScenePlayer(scene));
         const int32_t count = Block(scene->blockIndex).counts[slot].remaining;
         WString_Printf(text, kTextSize, u"%d", count);
-        Common_util_82A25780(scene->numLeftText, text);
+        XuiTextElement_SetText(scene->numLeftText, text);
         none = count == 0;
     }
     XuiElementSetShow(scene->noneRemainingIcon, none);
@@ -340,7 +340,7 @@ XuiClassList* GaragePartsDisplay_ListClasses_c_FromHandle(void* object)
 }
 
 // 0x825BD0D8. Without g_garageSub2Groups entries the first g_garageSub1Blocks entry stands for every index.
-int32_t GaragePartsDisplay_util_825BD0D8(int32_t index, Profile* player, AssetId* block)
+int32_t GaragePartsDisplay_GetEntryBlockAndCount(int32_t index, Profile* player, AssetId* block)
 {
     const uint32_t slot = Player_SlotFromController(player);
     const uint8_t* const data =
@@ -353,9 +353,9 @@ int32_t GaragePartsDisplay_util_825BD0D8(int32_t index, Profile* player, AssetId
 }
 
 // 0x825BBF80. Picks the next timeline for the page and points the previewer at the current entry.
-void GaragePartsDisplay_util_helper_825BBF80(GaragePartsDisplay* scene)
+void GaragePartsDisplay_c_ShowPage(GaragePartsDisplay* scene)
 {
-    if (scene->pageState != 1 && scene->pageState != 2)
+    if (scene->pageHideState != 1 && scene->pageHideState != 2)
         return;
     void* list = nullptr;
     switch (scene->page)
@@ -392,24 +392,24 @@ void GaragePartsDisplay_util_helper_825BBF80(GaragePartsDisplay* scene)
     }
     if (list && GaragePartsDisplay_ListEntries_c_FromHandle(list))
     {
-        int32_t index = XuiSend_XM_2007(list);
+        int32_t index = XuiList_GetCurrentItem(list);
         if (index == -1)
         {
-            Common_util_82570DF8(list, 0);
+            XuiList_SetCurrentItemInView(list, 0);
             index = 0;
         }
         AssetId block = 0;
         Profile* const player = scene->player;
-        GaragePartsDisplay_util_825BD0D8(index, player, &block);
+        GaragePartsDisplay_GetEntryBlockAndCount(index, player, &block);
         IngameView_PreviewerSetBlockSize(player, &block, 1);
-        GaragePartsDisplay_util_825562A8(scene->player, 1);
+        IngameView_PreviewerShowPartSize(scene->player, 1);
     }
-    scene->pageGoesOut = 1;
-    GaragePartsDisplay_util_helper_823B20A8(GaragePartsDisplay_ListClasses_c_FromHandle(scene->classList));
+    scene->pageComesBack = 1;
+    XuiClassList_ResetItems(GaragePartsDisplay_ListClasses_c_FromHandle(scene->classList));
     if (scene->page == 2)
-        GaragePartsDisplay_util_helper_823B20A8(GaragePartsDisplay_ListEntries_c_FromHandle(scene->sub2List));
+        XuiClassList_ResetItems(GaragePartsDisplay_ListEntries_c_FromHandle(scene->sub2List));
     if (scene->page == 1 || scene->page == 2)
-        GaragePartsDisplay_util_helper_823B20A8(GaragePartsDisplay_ListEntries_c_FromHandle(scene->sub1List));
+        XuiClassList_ResetItems(GaragePartsDisplay_ListEntries_c_FromHandle(scene->sub1List));
 }
 
 // 0x825B3C78
@@ -444,15 +444,15 @@ int32_t EditorDisplay::OnInit(const void*)
     XuiElementGetChildById(object, u"vehicleNameText", &vehicleNameText);
     usesSceneStacks = 0;
     EditorDisplay_c_SetStatusDials(this, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f);
-    Common_util_82A25780(vehicleNameText, u"");
+    XuiTextElement_SetText(vehicleNameText, u"");
     EditorDisplay_c_LocalizeTexts(this);
     return 1;
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* EditorDisplay::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* EditorDisplay::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825B3F10. The Xbox prints the key with "%s_%ls" into 64 bytes; the texts are ASCII, narrowed one by one here.
@@ -462,7 +462,7 @@ void EditorDisplay_c_LocalizeTexts(EditorDisplay* scene)
     constexpr size_t kKeySize = 64;
     for (void* const title : scene->dialTitles)
     {
-        const char16_t* current = Common_util_82A257D0(title);
+        const char16_t* current = XuiTextElement_GetText(title);
         if (!current)
             current = u"(null)";
         std::string key = std::string(kSection) + "_";
@@ -472,7 +472,7 @@ void EditorDisplay_c_LocalizeTexts(EditorDisplay* scene)
             key.resize(kKeySize - 1);
         char16_t text[kTextSize] = {};
         GameText_GetIngame(key.c_str(), text, kTextSize, 1);
-        Common_util_82A25780(title, text);
+        XuiTextElement_SetText(title, text);
     }
 }
 
@@ -482,7 +482,7 @@ void EditorDisplay_c_SetVehicleName(EditorDisplay* scene, const AssetId* bluepri
     char16_t text[kTextSize] = {};
     if (blueprint && *blueprint)
         VehicleBlueprint_GetNameOrCreateNew(blueprint, text, kTextSize, ScenePlayer(scene));
-    Common_util_82A25780(scene->vehicleNameText, text);
+    XuiTextElement_SetText(scene->vehicleNameText, text);
 }
 
 // 0x825B4198. The fifth dial takes the count.
@@ -493,8 +493,8 @@ void EditorDisplay_c_SetStatusDials(EditorDisplay* scene, float power, float fue
     for (int32_t i = 0; i < 6; ++i)
     {
         StatusDial* const dial = StatusDial_FromHandle(scene->dials[i]);
-        Common_util_82256190(dial, values[i], &dial->targetNeedle);
-        Common_util_8225F050(dial, values[i], false);
+        StatusDial_ValueToNeedle(dial, values[i], &dial->targetNeedle);
+        StatusDial_SetBandForValue(dial, values[i], false);
     }
 }
 
@@ -527,38 +527,38 @@ int32_t GarageGuidesDisplay::OnInit(const void* data)
     player = params->player;
     GarageGuidesDisplay_c_LocalizeTexts(this);
     buttonDelay = 0.5f;
-    Common_util_82552510(player, "select");
-    vf16(guideButtons[0], nullptr);
+    FullButtonMenu_SetALabel(player, "select");
+    OnNavigate(guideButtons[0], nullptr);
     return 1;
 }
 
 // 0x825B93E0
-void GarageGuidesDisplay::vf6(float frameTime)
+void GarageGuidesDisplay::Update(float frameTime)
 {
     if (buttonDelay > 0.0f)
         buttonDelay -= frameTime;
 }
 
 // 0x825B9400. Back, once the timer ran out, tells the editor and queues the garage's mode 7.
-int32_t GarageGuidesDisplay::vf13(void* source, int32_t, uint8_t)
+int32_t GarageGuidesDisplay::OnPressing(void* source, int32_t, uint8_t)
 {
     if (buttonDelay <= 0.0f && source == backButton)
     {
-        GaragePartsDisplay_util_82633D78(garage->slots[Player_SlotFromController(player)].editor, 28, nullptr);
-        Common_util_82552510(player, "");
+        VehicleEditor_PlayCue(garage->slots[Player_SlotFromController(player)].editor, 28, nullptr);
+        FullButtonMenu_SetALabel(player, "");
         garage->slots[Player_SlotFromController(player)].queuedMode = 7;
     }
     return 1;
 }
 
 // 0x825B94A0. Moving onto a guide button shows its garage hint, 0x12 on.
-void* GarageGuidesDisplay::vf16(void* target, void* from)
+void* GarageGuidesDisplay::OnNavigate(void* target, void* from)
 {
     for (int32_t i = 0; i < 5; ++i)
     {
         if (target == guideButtons[i])
         {
-            Class8215BD30_util_824F0208(garage, player, 0x12 + i);
+            Garage_ShowHint(garage, player, 0x12 + i);
             break;
         }
     }
@@ -587,8 +587,8 @@ void GarageGuidesDisplay_c_LocalizeTexts(GarageGuidesDisplay* scene)
         localize(XuiSend_XM_CONTROL_GET_TEXT(button), text);
         XuiControlSetText_Inline(button, text);
     }
-    localize(Common_util_82A257D0(scene->optionsTitle), text);
-    Common_util_82A25780(scene->optionsTitle, text);
+    localize(XuiTextElement_GetText(scene->optionsTitle), text);
+    XuiTextElement_SetText(scene->optionsTitle, text);
 }
 
 GarageBlueprintsDisplay* g_openBlueprintsDisplay; // 0x82E1A900
@@ -624,9 +624,9 @@ void GarageBlueprintsDisplay_c_SetSendState(GarageBlueprintsDisplay* scene, int3
 void GarageBlueprintsDisplay_c_CheckSaveFinished(GarageBlueprintsDisplay* scene);
 void GarageBlueprintsDisplay_c_OpenInbox(GarageBlueprintsDisplay* scene);
 void GarageBlueprintsDisplay_c_LocalizeTexts(GarageBlueprintsDisplay* scene);
-void Group825B78F0(GarageBlueprintsDisplay* scene);
-int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene);
-int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene);
+void GarageBlueprintsDisplay_c_ConfirmPick(GarageBlueprintsDisplay* scene);
+int32_t GarageBlueprintsDisplay_c_ContinueWithPick(GarageBlueprintsDisplay* scene);
+int32_t GarageBlueprintsDisplay_c_CarryOutPick(GarageBlueprintsDisplay* scene);
 void GarageBlueprintsDisplay_c_ShowServerUnavailable(GarageBlueprintsDisplay* scene);
 int32_t GarageBlueprintsDisplay_c_OnVehicleChosen(void* data, const uint32_t* blueprint, uint32_t price,
                                                   int32_t closed);
@@ -637,7 +637,7 @@ int32_t GarageBlueprintsDisplay_c_InboxListCallback(void* context, int32_t butto
 int32_t FormatInboxEntryThunk(void* context, int32_t index, Profile* player, char16_t* out, int32_t capacity);
 bool GarageBlueprintsDisplay_c_ReceiveInboxBlueprint(void* data, Profile* player);
 bool GarageBlueprintsDisplay_c_OnReceiveCancelled(void* data, Profile* player);
-void Class8215BD30_vf13_callback_825B8C28(bool ok, void* data, int32_t result);
+void GarageBlueprintsDisplay_c_OnOutboxCounted(bool ok, void* data, int32_t result);
 int32_t GarageBlueprintsDisplay_c_ChooseFriendCallback(void* context, int32_t button, int32_t index, Profile* player);
 int32_t GarageBlueprintsDisplay_c_GetFriendListItemText(void* context, int32_t index, Profile* player, char16_t* out,
                                                         int32_t capacity);
@@ -653,10 +653,10 @@ void GarageBlueprintsDisplay_c_OutboxSlotClearedCallback(bool ok, void* data, in
 bool GarageBlueprintsDisplay_c_OnCountingOutboxCancel(void* data, Profile* player);
 bool GarageBlueprintsDisplay_c_DeleteInboxConfirmCallback(void* data, Profile* player);
 void GarageBlueprintsDisplay_c_OnInboxDeleteDone(bool ok, void* data, int32_t result);
-void UsesStr_blueprints_choosefriendtitle_callback(bool success, void* data);
-bool Group825B78F0_825B88E0(void* data, Profile* player);
+void GarageBlueprintsDisplay_c_OnSaveNameTyped(bool success, void* data);
+bool GarageBlueprintsDisplay_c_OnPickConfirmed(void* data, Profile* player);
 bool GarageBlueprintsDisplay_c_CloseSponsorWaitScene(void* data, Profile* player);
-bool UsesStr_skip_to_workshop_callback(void* data, Profile* player);
+bool GarageBlueprintsDisplay_c_OnSaveMessageClosed(void* data, Profile* player);
 void OnBlueprintSaved(IoResult* result, void* userData);
 
 // 0x826B9BD0, shared: keeps the message box's owner as it is.
@@ -665,14 +665,14 @@ bool ReturnOne(void*, Profile*)
     return true;
 }
 
-ChallengesSlot& BlueprintsSlot(const GarageBlueprintsDisplay* scene)
+GaragePlayerSlot& BlueprintsSlot(const GarageBlueprintsDisplay* scene)
 {
     return scene->garage->slots[Player_SlotFromController(scene->player)];
 }
 
 void PlayCue(const GarageBlueprintsDisplay* scene, int32_t cue)
 {
-    GaragePartsDisplay_util_82633D78(BlueprintsSlot(scene).editor, cue, nullptr);
+    VehicleEditor_PlayCue(BlueprintsSlot(scene).editor, cue, nullptr);
 }
 
 bool IsOnline(const Profile* player)
@@ -709,7 +709,7 @@ void ShowOkMessage(GarageBlueprintsDisplay* scene, const char* key, bool frontEn
     else
         GameText_GetIngame(key, text, kShortTextSize, 1);
     Profile* const owner = ScenePlayer(scene);
-    Common_util_8255A9D8(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
+    IngameView_ShowMsgBoxOneButton(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
     Garage_SetMenuFaceButtons(owner, scene->canSkipToWorkshop);
 }
 
@@ -736,7 +736,7 @@ bool CanShare(GarageBlueprintsDisplay* scene, Profile* owner)
     if (owner != g_session.players[0])
     {
         GameText_GetIngame("notmainprofile", text, kMessageTextSize, 1);
-        Common_util_8255A9D8(g_session.players[0], text, "continue", nullptr, nullptr, 0, nullptr, nullptr);
+        IngameView_ShowMsgBoxOneButton(g_session.players[0], text, "continue", nullptr, nullptr, 0, nullptr, nullptr);
         return false;
     }
     if (!owner || owner->isSignedOut)
@@ -747,7 +747,7 @@ bool CanShare(GarageBlueprintsDisplay* scene, Profile* owner)
     if (!IsOnline(owner))
     {
         PlayCue(scene, 27);
-        Class8215BD30_util_824F0208(scene->garage, scene->player, 13);
+        Garage_ShowHint(scene->garage, scene->player, 13);
         return false;
     }
     const char* key = nullptr;
@@ -776,7 +776,7 @@ bool StartUpload(GarageBlueprintsDisplay* scene, Profile* owner)
     for (size_t i = 0; i + 1 < sizeof(params.recipientName) && name[i]; ++i)
         params.recipientName[i] = name[i];
     Player_AwardAchievement(owner, 42);
-    return Class82156DB0_util_824A7C50(BlueprintOutbox_Get(), owner, &params, GarageBlueprintsDisplay_c_SendDoneCallback,
+    return ContentUpload_StartUpload(BlueprintOutbox_Get(), owner, &params, GarageBlueprintsDisplay_c_SendDoneCallback,
                                        scene, false);
 }
 
@@ -788,7 +788,7 @@ void GarageBlueprintsDisplay_c_ShowInbox(GarageBlueprintsDisplay* scene, bool ok
     XuiControlSetText_Inline(scene->inboxButton, u"inbox");
     BlueprintsText(scene, XuiSend_XM_CONTROL_GET_TEXT(scene->inboxButton), text);
     XuiControlSetText_Inline(scene->inboxButton, text);
-    Class8215E940_util(owner, 1);
+    IngameView_HideMsgBox(owner, 1);
     scene->isSearchingInbox = 0;
     const ContentListing* const listing = BlueprintInbox_Get();
     const int32_t count = listing->isListing ? 0 : static_cast<int32_t>(listing->totalEntries);
@@ -802,7 +802,7 @@ void GarageBlueprintsDisplay_c_ShowInbox(GarageBlueprintsDisplay* scene, bool ok
     if (ok)
     {
         PlayCue(scene, 27);
-        Class8215BD30_util_824F0208(scene->garage, scene->player, 14);
+        Garage_ShowHint(scene->garage, scene->player, 14);
     }
     else
     {
@@ -815,7 +815,7 @@ void GarageBlueprintsDisplay_c_ShowInbox(GarageBlueprintsDisplay* scene, bool ok
 void GarageBlueprintsDisplay_c_OnSendDone(GarageBlueprintsDisplay* scene, bool ok)
 {
     Profile* const owner = ScenePlayer(scene);
-    Class8215E940_util(owner, 1);
+    IngameView_HideMsgBox(owner, 1);
     if (!ok)
     {
         GarageBlueprintsDisplay_c_ShowServerUnavailable(scene);
@@ -823,7 +823,7 @@ void GarageBlueprintsDisplay_c_OnSendDone(GarageBlueprintsDisplay* scene, bool o
     }
     char16_t text[kShortTextSize] = {};
     GameText_GetIngame("blueprints_senddone", text, kShortTextSize, 1);
-    Common_util_8255A9D8(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
+    IngameView_ShowMsgBoxOneButton(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
     Garage_SetMenuFaceButtons(owner, scene->canSkipToWorkshop);
 }
 
@@ -847,7 +847,7 @@ void GarageBlueprintsDisplay_c_ShowNetworkProblem(GarageBlueprintsDisplay* scene
     char16_t text[kMessageTextSize];
     GameText_GetIngame("networkproblem", text, kMessageTextSize, 1);
     Profile* const owner = ScenePlayer(scene);
-    Common_util_8255A9D8(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
+    IngameView_ShowMsgBoxOneButton(owner, text, "ok", nullptr, nullptr, 0, nullptr, nullptr);
     Garage_SetMenuFaceButtons(owner, scene->canSkipToWorkshop);
 }
 
@@ -885,7 +885,7 @@ int32_t GarageBlueprintsDisplay_c_SendToOutbox(GarageBlueprintsDisplay* scene)
         if (StartUpload(scene, owner))
         {
             GameText_GetIngame("blueprints_sendingtitle", text, kTextSize, 1);
-            Common_util_8255A9D8(owner, text, "cancel", GarageBlueprintsDisplay_CancelSend, scene, 1, nullptr, nullptr);
+            IngameView_ShowMsgBoxOneButton(owner, text, "cancel", GarageBlueprintsDisplay_CancelSend, scene, 1, nullptr, nullptr);
         }
         else
         {
@@ -908,7 +908,7 @@ int32_t GarageBlueprintsDisplay_c_OnChooseFriendResult(GarageBlueprintsDisplay* 
     if (button == 3)
     {
         if (player && !g_isSignOutPending && !player->profileViewingPrivilege)
-            XamShowGamerCardUIForXUID_thunk(player->padIndex, scene->friendXuids[index]);
+            XamShowGamerCardUIForXUID(player->padIndex, scene->friendXuids[index]);
         return 0;
     }
     if (button == 1)
@@ -963,7 +963,7 @@ int32_t GarageBlueprintsDisplay_c_OnInboxListAction(GarageBlueprintsDisplay* sce
     if (button == 3)
     {
         if (!listing->isListing && player && !g_isSignOutPending && !player->profileViewingPrivilege)
-            XamShowGamerCardUIForXUID_thunk(player->padIndex, inbox->entries[index].senderXuid);
+            XamShowGamerCardUIForXUID(player->padIndex, inbox->entries[index].senderXuid);
         return 0;
     }
     if (button == 2)
@@ -1007,7 +1007,7 @@ int32_t GarageBlueprintsDisplay_c_FormatInboxEntry(GarageBlueprintsDisplay* scen
     if (!listing->isListing)
         size = inbox->entries[index].blueprintSize;
     void* const data = Mem_Alloc(size);
-    Group8221A350_824A6F78(inbox, static_cast<uint32_t>(index), sender, sizeof(sender), nullptr, data, &size);
+    BlueprintInbox_GetEntryInfo(inbox, static_cast<uint32_t>(index), sender, sizeof(sender), nullptr, data, &size);
     if (data)
     {
         VehicleBlueprint_GetDisplayName(static_cast<const VehicleBlueprint*>(data), name, 256);
@@ -1028,7 +1028,7 @@ int32_t GarageBlueprintsDisplay_c_OnOutboxSlotListAction(GarageBlueprintsDisplay
         BlueprintOutbox* const outbox = BlueprintOutbox_Get();
         const ContentListing* const listing = outbox;
         if (!listing->isListing && player && !g_isSignOutPending && !player->profileViewingPrivilege)
-            XamShowGamerCardUIForXUID_thunk(player->padIndex, outbox->entries[index].recipientXuid);
+            XamShowGamerCardUIForXUID(player->padIndex, outbox->entries[index].recipientXuid);
         return 0;
     }
     if (button == 1)
@@ -1052,16 +1052,16 @@ int32_t GarageBlueprintsDisplay_c_OnOutboxSlotListAction(GarageBlueprintsDisplay
 }
 
 // 0x825B74E0. Deletes the outbox entry picked; the upload follows once that's done.
-bool UsesStr_blueprints_sendingtitle_825B74E0(GarageBlueprintsDisplay* scene, Profile* player)
+bool GarageBlueprintsDisplay_c_DeleteOutboxEntry(GarageBlueprintsDisplay* scene, Profile* player)
 {
     BlueprintOutbox* const outbox = BlueprintOutbox_Get();
-    const uint32_t task = static_cast<ContentListing*>(outbox)->vf3(static_cast<uint32_t>(scene->replacedOutboxEntry));
-    if (Group824A79A0(static_cast<BlueprintDeleteRequest*>(outbox), player, task,
+    const uint32_t task = static_cast<ContentListing*>(outbox)->GetEntryTask(static_cast<uint32_t>(scene->replacedOutboxEntry));
+    if (ContentDeleteRequest_DeleteEntry(static_cast<BlueprintDeleteRequest*>(outbox), player, task,
                       GarageBlueprintsDisplay_c_OutboxSlotClearedCallback, scene))
     {
         char16_t text[kTextSize] = {};
         GameText_GetIngame("blueprints_sendingtitle", text, kTextSize, 1);
-        Common_util_8255A9D8(player, text, "cancel", GarageBlueprintsDisplay_CancelSend, scene, 1, nullptr, nullptr);
+        IngameView_ShowMsgBoxOneButton(player, text, "cancel", GarageBlueprintsDisplay_CancelSend, scene, 1, nullptr, nullptr);
     }
     else
     {
@@ -1075,21 +1075,21 @@ bool GarageBlueprintsDisplay_c_DeleteInboxEntry(GarageBlueprintsDisplay* scene, 
 {
     char16_t text[kTextSize] = {};
     IngameView_HideButtonMenu(player, 4094, 1);
-    Class82157E70_util(g_app->layoutStack, player, 0);
+    IngameView_HideListMsgBox(g_app->layoutStack, player, 0);
     BlueprintInbox* const inbox = BlueprintInbox_Get();
-    const uint32_t task = static_cast<ContentListing*>(inbox)->vf3(static_cast<uint32_t>(scene->pickedInboxEntry));
-    Group824A79A0(static_cast<BlueprintDeleteRequest*>(inbox), player, task, GarageBlueprintsDisplay_c_OnInboxDeleteDone, scene);
+    const uint32_t task = static_cast<ContentListing*>(inbox)->GetEntryTask(static_cast<uint32_t>(scene->pickedInboxEntry));
+    ContentDeleteRequest_DeleteEntry(static_cast<BlueprintDeleteRequest*>(inbox), player, task, GarageBlueprintsDisplay_c_OnInboxDeleteDone, scene);
     GameText_GetIngame("blueprints_deleteinboxtitle", text, kTextSize, 1);
     IngameView_ShowMsgBoxText(player, text, nullptr);
     return true;
 }
 
 // 0x825B78F0. Asks to confirm the load, save or delete; a guest's sponsor confirms for them.
-void Group825B78F0(GarageBlueprintsDisplay* scene)
+void GarageBlueprintsDisplay_c_ConfirmPick(GarageBlueprintsDisplay* scene)
 {
     if (scene->pickedBlueprint && scene->pickedBlueprint <= 1000 && !Storage_ContainsAsset(&scene->pickedBlueprint, scene->player, false, false))
     {
-        Group825B78F0_825B88E0(scene, scene->player);
+        GarageBlueprintsDisplay_c_OnPickConfirmed(scene, scene->player);
         return;
     }
     char16_t text[kShortTextSize] = {};
@@ -1097,20 +1097,20 @@ void Group825B78F0(GarageBlueprintsDisplay* scene)
     const char* yes = nullptr;
     const char* no = nullptr;
     const bool forGuest =
-        UsesStr_garage_loctext_82559FF8(scene->pickMode, text, &yes, &no, guestText, kShortTextSize, scene->player);
+        Garage_GetConfirmTexts(scene->pickMode, text, &yes, &no, guestText, kShortTextSize, scene->player);
     if (!scene->player->isGuest || !forGuest)
     {
-        IngameView_ShowMsgBoxTwoButtons(scene->player, text, yes, Group825B78F0_825B88E0, scene, no, nullptr, nullptr);
+        IngameView_ShowMsgBoxTwoButtons(scene->player, text, yes, GarageBlueprintsDisplay_c_OnPickConfirmed, scene, no, nullptr, nullptr);
         return;
     }
     char16_t wait[kTextSize] = {};
     GameText_GetFrontEnd("storage_waitforsponsor", wait, kTextSize, 1);
     void* const world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
-    scene->sponsorWaitSceneId = Common_util_8255AE48(scene->player, world, wait);
+    scene->sponsorWaitSceneId = MessageBox_ShowWithoutButtons(scene->player, world, wait);
     ++UIScene_FromObject(App_FindScene(g_app, scene->sponsorWaitSceneId))->hideCount;
     const int32_t sponsorPad = scene->player->sponsorPad;
     Profile* const sponsor = sponsorPad == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(sponsorPad);
-    scene->sponsorPromptSceneId = static_cast<uint32_t>(MessageBox_ShowYesNo(sponsor, world, guestText, yes, Group825B78F0_825B88E0,
+    scene->sponsorPromptSceneId = static_cast<uint32_t>(MessageBox_ShowYesNo(sponsor, world, guestText, yes, GarageBlueprintsDisplay_c_OnPickConfirmed,
                                                                scene, no, GarageBlueprintsDisplay_c_CloseSponsorWaitScene,
                                                                scene, nullptr, nullptr, 0));
 }
@@ -1126,7 +1126,7 @@ void GarageBlueprintsDisplay_c_ShowSaveNameKeyboard(GarageBlueprintsDisplay* sce
     LocTextReader_Get(texts, "blueprintsdisplay_savetitle", title, kShortTextSize, 0);
     LocTextReader_Get(texts, "blueprintsdisplay_savename", description, kShortTextSize, 0);
     SystemUI_ShowKeyboard(scene->player, defaultText, title, description, scene->saveName, 64,
-                          UsesStr_blueprints_choosefriendtitle_callback, scene);
+                          GarageBlueprintsDisplay_c_OnSaveNameTyped, scene);
 }
 
 // 0x825B7B90. Each title's and button's text is a key into the garage's texts.
@@ -1134,8 +1134,8 @@ void GarageBlueprintsDisplay_c_LocalizeTexts(GarageBlueprintsDisplay* scene)
 {
     char16_t text[kTextSize] = {};
     const auto title = [scene, &text](void* element) {
-        BlueprintsText(scene, Common_util_82A257D0(element), text);
-        Common_util_82A25780(element, text);
+        BlueprintsText(scene, XuiTextElement_GetText(element), text);
+        XuiTextElement_SetText(element, text);
     };
     const auto button = [scene, &text](void* element) {
         BlueprintsText(scene, XuiSend_XM_CONTROL_GET_TEXT(element), text);
@@ -1159,7 +1159,7 @@ void GarageBlueprintsDisplay_c_SetSendState(GarageBlueprintsDisplay* scene, int3
     if (state == scene->sendState)
         return;
     if ((scene->sendState == kSendVerifying || scene->sendState == kSendCounting) && g_session.hasFirstPlayer && !quiet)
-        Class8215E940_util(g_session.players[0], 1);
+        IngameView_HideMsgBox(g_session.players[0], 1);
     scene->sendState = state;
     switch (state)
     {
@@ -1174,7 +1174,7 @@ void GarageBlueprintsDisplay_c_SetSendState(GarageBlueprintsDisplay* scene, int3
         if (g_session.hasFirstPlayer)
         {
             GameText_GetIngame("blueprints_countingoutbox", text, kTextSize, 1);
-            Common_util_8255A9D8(g_session.players[0], text, "cancel", GarageBlueprintsDisplay_c_OnCountingOutboxCancel,
+            IngameView_ShowMsgBoxOneButton(g_session.players[0], text, "cancel", GarageBlueprintsDisplay_c_OnCountingOutboxCancel,
                                  scene, 1, nullptr, nullptr);
         }
         break;
@@ -1198,16 +1198,16 @@ void GarageBlueprintsDisplay_c_CheckSaveFinished(GarageBlueprintsDisplay* scene)
         scene->saveProgressSceneId = ~0u;
     }
     GameText_GetIngame(scene->saveSucceeded ? "blueprints_saved" : "saving_failed_title", text, kTextSize, 1);
-    Common_util_8255A9D8(scene->player, text, "ok", UsesStr_skip_to_workshop_callback, scene, 0,
-                         UsesStr_skip_to_workshop_callback, scene);
-    Common_util_825525F0(scene->player, "skip_to_workshop");
+    IngameView_ShowMsgBoxOneButton(scene->player, text, "ok", GarageBlueprintsDisplay_c_OnSaveMessageClosed, scene, 0,
+                         GarageBlueprintsDisplay_c_OnSaveMessageClosed, scene);
+    FullButtonMenu_SetXLabel(scene->player, "skip_to_workshop");
     scene->saveSucceeded = 0;
     scene->canSkipToWorkshop = 1;
     scene->saveFinished = 0;
 }
 
 // 0x825B82D8. What the load vehicle display's pick goes on to; sending checks the name and lists the friends.
-int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene)
+int32_t GarageBlueprintsDisplay_c_ContinueWithPick(GarageBlueprintsDisplay* scene)
 {
     if (Movie_SameAsset(&scene->pickedBlueprint, &kNoBlueprint))
         return 0;
@@ -1216,9 +1216,9 @@ int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene)
     case kBlueprintsLoad:
     case kBlueprintsTemplates:
         if (BlueprintsSlot(scene).hasUnsavedChanges)
-            Group825B78F0(scene);
+            GarageBlueprintsDisplay_c_ConfirmPick(scene);
         else
-            UsesStr_skip_to_workshop_825B85F0(scene);
+            GarageBlueprintsDisplay_c_CarryOutPick(scene);
         return 1;
 
     case kBlueprintsSave:
@@ -1235,7 +1235,7 @@ int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene)
     }
 
     case kBlueprintsDelete:
-        Group825B78F0(scene);
+        GarageBlueprintsDisplay_c_ConfirmPick(scene);
         return 0;
 
     case kBlueprintsSend:
@@ -1262,7 +1262,7 @@ int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene)
         scene->verifyResponse->results = &scene->verifyResponse->firstResult;
         std::memset(&scene->verifyOverlapped, 0, sizeof(scene->verifyOverlapped));
         const uint32_t language = platform::GetLanguage();
-        const uint32_t result = Group82A04C88(0, g_verifyLocales[language < 10 ? language : 0], 1, &scene->sendNameLength,
+        const uint32_t result = XStringVerify(0, g_verifyLocales[language < 10 ? language : 0], 1, &scene->sendNameLength,
                                               scene->verifyResponseSize, scene->verifyResponse, &scene->verifyOverlapped);
         if (result != kErrorIoPending && result != 0)
         {
@@ -1295,7 +1295,7 @@ int32_t UsesStr_blueprints_choosefriendtitle(GarageBlueprintsDisplay* scene)
 }
 
 // 0x825B85F0. Carries out the confirmed load, save or delete.
-int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene)
+int32_t GarageBlueprintsDisplay_c_CarryOutPick(GarageBlueprintsDisplay* scene)
 {
     switch (scene->pickMode)
     {
@@ -1304,9 +1304,9 @@ int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene)
     {
         IngameView_ShowButtonMenu(scene->player, 2);
         FullButtonMenu_ClearAllTexts(scene->player);
-        Common_util_82552580(scene->player, "garagemenu");
-        Class8215BD30_util_824EAE58(scene->garage, scene->player, 1);
-        Class8215BD30_util_824EAF38(scene->garage, scene->player);
+        FullButtonMenu_SetBLabel(scene->player, "garagemenu");
+        Garage_TakeBackVehicle(scene->garage, scene->player, 1);
+        Garage_TakeBackOtherVehicles(scene->garage, scene->player);
         if (g_isOnline)
         {
             const uint32_t slot = Player_SlotFromController(scene->player);
@@ -1316,8 +1316,8 @@ int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene)
                 entry->counts[slot].remaining = entry->counts[slot].total;
             }
         }
-        Group8221A350_824EB100(scene->garage, scene->player, &scene->pickedBlueprint);
-        Common_util_825525F0(scene->player, "skip_to_workshop");
+        Garage_LoadBlueprintOntoBench(scene->garage, scene->player, &scene->pickedBlueprint);
+        FullButtonMenu_SetXLabel(scene->player, "skip_to_workshop");
         scene->canSkipToWorkshop = 1;
         return 1;
     }
@@ -1326,15 +1326,15 @@ int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene)
     {
         IngameView_ShowButtonMenu(scene->player, 2);
         FullButtonMenu_ClearAllTexts(scene->player);
-        Common_util_82552580(scene->player, "garagemenu");
+        FullButtonMenu_SetBLabel(scene->player, "garagemenu");
         scene->saveCallbackDisplay = static_cast<GarageBlueprintsDisplay**>(Mem_Alloc(sizeof(GarageBlueprintsDisplay*)));
-        if (Group8221A350_824EB430(scene->garage, scene->player, &scene->pickedBlueprint, scene->saveName, OnBlueprintSaved,
+        if (Garage_SaveBenchVehicle(scene->garage, scene->player, &scene->pickedBlueprint, scene->saveName, OnBlueprintSaved,
                                    scene->saveCallbackDisplay))
         {
             char16_t text[kTextSize] = {};
             GameText_GetIngame("savegameinprogress", text, kTextSize, 1);
             *scene->saveCallbackDisplay = scene;
-            scene->saveProgressSceneId = Common_util_8255AE48(scene->player, nullptr, text);
+            scene->saveProgressSceneId = MessageBox_ShowWithoutButtons(scene->player, nullptr, text);
         }
         else
         {
@@ -1346,10 +1346,10 @@ int32_t UsesStr_skip_to_workshop_825B85F0(GarageBlueprintsDisplay* scene)
 
     case kBlueprintsDelete:
     {
-        UsesStr_skip_to_workshop_helper(scene->garage, scene->player, &scene->pickedBlueprint);
+        Garage_DeleteBlueprint(scene->garage, scene->player, &scene->pickedBlueprint);
         auto* const display = static_cast<IngameLoadVehicleDisplay*>(
             IngameView_GetLoadVehicleScene(g_app->layoutStack, scene->player));
-        if (!display || !UsesStr_skip_to_workshop_helper_825C4750(display))
+        if (!display || !LoadVehicleDisplay_RefillAfterDelete(display))
             IngameView_CloseLoadVehicle(scene->player);
         return 1;
     }
@@ -1366,21 +1366,21 @@ int32_t GarageBlueprintsDisplay_c_OnVehicleChosen(void* data, const uint32_t* bl
     if (Movie_SameAsset(blueprint, &kNoBlueprint))
         Garage_SetMenuFaceButtons(ScenePlayer(scene), scene->canSkipToWorkshop);
     scene->pickedBlueprint = *blueprint;
-    const int32_t result = UsesStr_blueprints_choosefriendtitle(scene);
+    const int32_t result = GarageBlueprintsDisplay_c_ContinueWithPick(scene);
     if (result && scene->pickMode != kBlueprintsSend)
         Garage_SetMenuFaceButtons(ScenePlayer(scene), scene->canSkipToWorkshop);
     return result;
 }
 
 // 0x825B88C8
-void UsesStr_blueprints_choosefriendtitle_callback(bool success, void* data)
+void GarageBlueprintsDisplay_c_OnSaveNameTyped(bool success, void* data)
 {
     if (success)
-        Group825B78F0(static_cast<GarageBlueprintsDisplay*>(data));
+        GarageBlueprintsDisplay_c_ConfirmPick(static_cast<GarageBlueprintsDisplay*>(data));
 }
 
 // 0x825B88E0
-bool Group825B78F0_825B88E0(void* data, Profile*)
+bool GarageBlueprintsDisplay_c_OnPickConfirmed(void* data, Profile*)
 {
     auto* const scene = static_cast<GarageBlueprintsDisplay*>(data);
     if (scene->sponsorWaitSceneId != ~0u)
@@ -1388,7 +1388,7 @@ bool Group825B78F0_825B88E0(void* data, Profile*)
         CloseScene(scene->sponsorWaitSceneId);
         scene->sponsorWaitSceneId = ~0u;
     }
-    UsesStr_skip_to_workshop_825B85F0(scene);
+    GarageBlueprintsDisplay_c_CarryOutPick(scene);
     return true;
 }
 
@@ -1411,9 +1411,9 @@ bool GarageBlueprintsDisplay_c_OnNewBlueprintConfirmed(void* data, Profile*)
         return true;
     auto* const scene = static_cast<GarageBlueprintsDisplay*>(data);
     Profile* const player = ScenePlayer(scene);
-    Class8215BD30_util_824EAE58(scene->garage, player, 1);
-    Class8215BD30_util_824EAF38(scene->garage, player);
-    Class8215BD30_util_824EB088(scene->garage, player);
+    Garage_TakeBackVehicle(scene->garage, player, 1);
+    Garage_TakeBackOtherVehicles(scene->garage, player);
+    Garage_PutEmptyVehicleOnBench(scene->garage, player);
     scene->garage->slots[Player_SlotFromController(player)].queuedMode = 5;
     return true;
 }
@@ -1465,12 +1465,12 @@ bool GarageBlueprintsDisplay_c_ReceiveInboxBlueprint(void* data, Profile* player
     if (!listing->isListing)
         size = inbox->entries[index].blueprintSize;
     void* const blueprint = Mem_Alloc(size);
-    Group8221A350_824A6F78(inbox, index, nullptr, 0, nullptr, blueprint, &size);
+    BlueprintInbox_GetEntryInfo(inbox, index, nullptr, 0, nullptr, blueprint, &size);
     if (blueprint)
     {
-        Class8215BD30_util_824EAE58(scene->garage, player, 1);
-        Class8215BD30_util_824EAF38(scene->garage, player);
-        UsesStr_blueprintsdisplay_receiveconfirm_helper_824EB2B8(scene->garage, player,
+        Garage_TakeBackVehicle(scene->garage, player, 1);
+        Garage_TakeBackOtherVehicles(scene->garage, player);
+        Garage_PutReceivedBlueprintOnBench(scene->garage, player,
                                                                  static_cast<const VehicleBlueprint*>(blueprint));
         Mem_Free(blueprint);
     }
@@ -1486,7 +1486,7 @@ bool GarageBlueprintsDisplay_c_OnReceiveCancelled(void* data, Profile* player)
 }
 
 // 0x825B8C28. The outbox count's answer.
-void Class8215BD30_vf13_callback_825B8C28(bool ok, void* data, int32_t)
+void GarageBlueprintsDisplay_c_OnOutboxCounted(bool ok, void* data, int32_t)
 {
     if (IsOpen(data) && g_session.hasFirstPlayer)
     {
@@ -1567,7 +1567,7 @@ bool GarageBlueprintsDisplay_c_OverwriteOutboxConfirmCallback(void* data, Profil
 {
     if (!IsOpen(data))
         return true;
-    return UsesStr_blueprints_sendingtitle_825B74E0(static_cast<GarageBlueprintsDisplay*>(data), player);
+    return GarageBlueprintsDisplay_c_DeleteOutboxEntry(static_cast<GarageBlueprintsDisplay*>(data), player);
 }
 
 // 0x825B8EF8
@@ -1613,7 +1613,7 @@ void GarageBlueprintsDisplay_c_OnInboxDeleteDone(bool ok, void* data, int32_t)
         return;
     char16_t text[kShortTextSize] = {};
     GameText_GetIngame(ok ? "blueprints_deleteinboxok" : "blueprints_deleteinboxproblem", text, kShortTextSize, 1);
-    Common_util_8255A9D8(ScenePlayer(static_cast<GarageBlueprintsDisplay*>(data)), text, "ok",
+    IngameView_ShowMsgBoxOneButton(ScenePlayer(static_cast<GarageBlueprintsDisplay*>(data)), text, "ok",
                          GarageBlueprintsDisplay_c_RestoreFaceButtons, data, 0, nullptr, nullptr);
 }
 
@@ -1632,7 +1632,7 @@ void OnBlueprintSaved(IoResult* result, void* userData)
 }
 
 // 0x825B9168. The saved message's button lets the garage close again.
-bool UsesStr_skip_to_workshop_callback(void* data, Profile*)
+bool GarageBlueprintsDisplay_c_OnSaveMessageClosed(void* data, Profile*)
 {
     auto* const scene = static_cast<GarageBlueprintsDisplay*>(data);
     scene->garage->slots[Player_SlotFromController(ScenePlayer(scene))].isSaving = 0;
@@ -1649,9 +1649,9 @@ void GarageBlueprintsDisplay_c_OpenInbox(GarageBlueprintsDisplay* scene)
     PlayCue(scene, 26);
     scene->isSearchingInbox = 1;
     GameText_GetIngame("blueprints_searchinginboxtitle", text, kTextSize, 1);
-    Common_util_8255A9D8(owner, text, "cancel", GarageBlueprintsDisplay_c_OnInboxSearchCancel, scene, 1, nullptr,
+    IngameView_ShowMsgBoxOneButton(owner, text, "cancel", GarageBlueprintsDisplay_c_OnInboxSearchCancel, scene, 1, nullptr,
                          nullptr);
-    Class8215BD30_util(BlueprintInbox_Get(), owner, nullptr, static_cast<uint32_t>(scene->firstInboxEntry), kListPage,
+    ContentListing_StartQuery(BlueprintInbox_Get(), owner, nullptr, static_cast<uint32_t>(scene->firstInboxEntry), kListPage,
                        GarageBlueprintsDisplay_c_OnInboxQueryDone, scene);
 }
 } // namespace
@@ -1661,7 +1661,7 @@ void GarageBlueprintsDisplay_ShowNoProfileMessage()
 {
     char16_t text[kMessageTextSize];
     GameText_GetIngame("noprofile", text, kMessageTextSize, 1);
-    Common_util_8255A9D8(g_session.players[0], text, "continue", nullptr, nullptr, 0, nullptr, nullptr);
+    IngameView_ShowMsgBoxOneButton(g_session.players[0], text, "continue", nullptr, nullptr, 0, nullptr, nullptr);
 }
 
 // 0x825B5490
@@ -1762,10 +1762,10 @@ int32_t GarageBlueprintsDisplay::OnInit(const void* data)
     player = params->player;
     isSearchingInbox = 0;
     canSkipToWorkshop = 0;
-    Common_util_82552510(player, "select");
+    FullButtonMenu_SetALabel(player, "select");
     if (canSkipToWorkshop)
-        Common_util_825525F0(player, "skip_to_workshop");
-    guidesEnabled = !g_isOnline && g_unknownWorldState.levelKind == 1;
+        FullButtonMenu_SetXLabel(player, "skip_to_workshop");
+    guidesEnabled = !g_isOnline && g_leftLevel.levelKind == 1;
     if (!guidesEnabled)
     {
         for (void* const button : guideButtons)
@@ -1777,12 +1777,12 @@ int32_t GarageBlueprintsDisplay::OnInit(const void* data)
         XuiSend_XM_CONTROL_SET_ENABLE(outboxButton, 0);
     }
     GarageBlueprintsDisplay_c_LocalizeTexts(this);
-    vf16(optionButtons[0], nullptr);
+    OnNavigate(optionButtons[0], nullptr);
     return 1;
 }
 
 // 0x825B5AC0. Collects the profanity check's answer and moves the send along.
-void GarageBlueprintsDisplay::vf6(float frameTime)
+void GarageBlueprintsDisplay::Update(float frameTime)
 {
     if (buttonDelay > 0.0f)
         buttonDelay -= frameTime;
@@ -1854,18 +1854,18 @@ void GarageBlueprintsDisplay::vf6(float frameTime)
 }
 
 // 0x825B5D00. Load, save, delete and templates open the load vehicle display; the guides start a tutorial.
-int32_t GarageBlueprintsDisplay::vf13(void* source, int32_t, uint8_t)
+int32_t GarageBlueprintsDisplay::OnPressing(void* source, int32_t, uint8_t)
 {
     if (buttonDelay > 0.0f || isSearchingInbox)
         return 0;
     Profile* const owner = ScenePlayer(this);
-    ChallengesSlot& slot = BlueprintsSlot(this);
+    GaragePlayerSlot& slot = BlueprintsSlot(this);
     int32_t mode = kBlueprintsNone;
     const AssetId* select = nullptr;
     if (source == backButton)
     {
         PlayCue(this, 28);
-        Common_util_82552510(player, "");
+        FullButtonMenu_SetALabel(player, "");
         slot.queuedMode = 1;
     }
     else if (source == workshopButton)
@@ -1895,7 +1895,7 @@ int32_t GarageBlueprintsDisplay::vf13(void* source, int32_t, uint8_t)
         if (!bench || !bench->blockGrid.blockCount)
         {
             PlayCue(this, 27);
-            Class8215BD30_util_824F0208(garage, player, 1);
+            Garage_ShowHint(garage, player, 1);
         }
         else
         {
@@ -1939,7 +1939,7 @@ int32_t GarageBlueprintsDisplay::vf13(void* source, int32_t, uint8_t)
             if (listing->isListing)
                 ContentListing_CancelQuery(listing);
             outboxCounted = 0;
-            Class8215BD30_util(listing, owner, nullptr, 0, kListPage, Class8215BD30_vf13_callback_825B8C28, this);
+            ContentListing_StartQuery(listing, owner, nullptr, 0, kListPage, GarageBlueprintsDisplay_c_OnOutboxCounted, this);
             mode = kBlueprintsSend;
         }
     }
@@ -1958,8 +1958,8 @@ int32_t GarageBlueprintsDisplay::vf13(void* source, int32_t, uint8_t)
         if (guidesEnabled)
         {
             PlayCue(this, 26);
-            EntityAvatarPitStop_StartGarageTutorial(garage, player, kGuideTutorials[guide], 1);
-            Class8215BD30_util_82555DE8(player, 0, 1);
+            Garage_StartTutorial(garage, player, kGuideTutorials[guide], 1);
+            IngameView_UnfocusGarage(player, 0, 1);
         }
         else
         {
@@ -1984,7 +1984,7 @@ int32_t GarageBlueprintsDisplay::vf13(void* source, int32_t, uint8_t)
 }
 
 // 0x825B7688. Clears the dialog queue's delays and shows the garage hint for the button moved onto.
-void* GarageBlueprintsDisplay::vf16(void* target, void* from)
+void* GarageBlueprintsDisplay::OnNavigate(void* target, void* from)
 {
     if (isSearchingInbox)
         return from;
@@ -2010,14 +2010,14 @@ void* GarageBlueprintsDisplay::vf16(void* target, void* from)
             continue;
         if (!guidesEnabled)
         {
-            Class8215BD30_util_824F0208(garage, player, 0xA);
+            Garage_ShowHint(garage, player, 0xA);
             PlayCue(this, 27);
             return from;
         }
         hint = kGuideHints[i];
     }
     if (hint >= 0)
-        Class8215BD30_util_824F0208(garage, player, hint);
+        Garage_ShowHint(garage, player, hint);
     if (!target)
         return from;
     PlayCue(this, 22);

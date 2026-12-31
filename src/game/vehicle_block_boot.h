@@ -22,12 +22,12 @@ struct VehicleBlockBootInABoxParams : VehicleBlockParams
     float inTime;                        // 0x3D8
     int32_t onCompression;               // 0x3DC, its action's pushesWhenShort
     int32_t onExtension;                 // 0x3E0, and pullsWhenLong
-    Entity_1390_Record outSound;         // 0x3E4, the sound as it goes out
-    Entity_1390_Record hitSound;         // 0x424, as it hits
-    Entity_1390_Record backSound;        // 0x464, once it's back in
-    Entity_1390_Record retractSound;     // 0x4A4, as it starts back
-    Entity_1390_Record worldSwingSound;  // 0x4E4, while it swings after a hit on the world
-    Entity_1390_Record objectSwingSound; // 0x524, and after one on an object
+    BlockSoundRecord outSound;         // 0x3E4, the sound as it goes out
+    BlockSoundRecord hitSound;         // 0x424, as it hits
+    BlockSoundRecord backSound;        // 0x464, once it's back in
+    BlockSoundRecord retractSound;     // 0x4A4, as it starts back
+    BlockSoundRecord worldSwingSound;  // 0x4E4, while it swings after a hit on the world
+    BlockSoundRecord objectSwingSound; // 0x524, and after one on an object
     int32_t hasDamageType;               // 0x564, set, its hits have the damage type hitDamageTypeName names
     char hitDamageTypeName[0x40];        // 0x568
     int32_t swings;                      // 0x5A8 to 0x5BC, the block's
@@ -72,18 +72,18 @@ struct VehicleBlockBootInABox : VehicleBlock
     float boneLead;        // 0x4DC, how far its bone is ahead of its length
     float strength;        // 0x4E0, its strength
     float unk4E4;          // 0x4E4
-    Entity_1390_Handle* outSoundHandle;         // 0x4E8
-    Entity_1390_Record outSound;                // 0x4EC
-    Entity_1390_Handle* hitSoundHandle;         // 0x52C
-    Entity_1390_Record hitSound;                // 0x530
-    Entity_1390_Handle* backSoundHandle;        // 0x570
-    Entity_1390_Record backSound;               // 0x574
-    Entity_1390_Handle* retractSoundHandle;     // 0x5B4
-    Entity_1390_Record retractSound;            // 0x5B8
-    Entity_1390_Handle* worldSwingSoundHandle;  // 0x5F8
-    Entity_1390_Record worldSwingSound;         // 0x5FC
-    Entity_1390_Handle* objectSwingSoundHandle; // 0x63C
-    Entity_1390_Record objectSwingSound;        // 0x640
+    BlockSoundHandle* outSoundHandle;         // 0x4E8
+    BlockSoundRecord outSound;                // 0x4EC
+    BlockSoundHandle* hitSoundHandle;         // 0x52C
+    BlockSoundRecord hitSound;                // 0x530
+    BlockSoundHandle* backSoundHandle;        // 0x570
+    BlockSoundRecord backSound;               // 0x574
+    BlockSoundHandle* retractSoundHandle;     // 0x5B4
+    BlockSoundRecord retractSound;            // 0x5B8
+    BlockSoundHandle* worldSwingSoundHandle;  // 0x5F8
+    BlockSoundRecord worldSwingSound;         // 0x5FC
+    BlockSoundHandle* objectSwingSoundHandle; // 0x63C
+    BlockSoundRecord objectSwingSound;        // 0x640
     int32_t hasDamageType;   // 0x680, its params'
     int32_t damageType;      // 0x684, the damage type its hits have, or 0
     int32_t unk688;          // 0x688
@@ -114,12 +114,12 @@ int32_t vehicleBlockBootInABox_AttachToVehicle(VehicleBlock* block, Entity* vehi
 void vehicleBlockBootInABox_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                               GameWorld* world);                    // 0x82604840
 void vehicleBlockBootInABox_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x82604920
-void vehicleBlockBootInABox_InitClass_callback_82604FB8(VehicleBlock* block, Entity* vehicle,
-                                                        GameWorld* world); // 0x82604FB8, slot 9
-void vehicleBlockBootInABox_InitClass_callback_82605310(VehicleBlock* block, Entity* vehicle,
-                                                        float dt); // 0x82605310, slot 8
-void vehicleBlockBootInABox_InitClass_callback_826056A0(VehicleBlock* block, Entity* vehicle,
-                                                        GameWorld* world); // 0x826056A0, slot 10
-void vehicleBlockBootInABox_InitClass_callback_82605740(VehicleBlock* block, Entity* vehicle,
-                                                        int32_t index); // 0x82605740, slot 18
-void vehicleBlockBootInABox_InitClass_callback_helper(VehicleBlock* block); // 0x826058B8, stops its sounds
+void vehicleBlockBootInABox_EnterWorld(VehicleBlock* block, Entity* vehicle,
+                                                        GameWorld* world); // 0x82604FB8
+void vehicleBlockBootInABox_SecondUpdate(VehicleBlock* block, Entity* vehicle,
+                                                        float dt); // 0x82605310
+void vehicleBlockBootInABox_LeaveWorld(VehicleBlock* block, Entity* vehicle,
+                                                        GameWorld* world); // 0x826056A0
+void vehicleBlockBootInABox_Fire(VehicleBlock* block, Entity* vehicle,
+                                                        int32_t index); // 0x82605740
+void vehicleBlockBootInABox_StopSounds(VehicleBlock* block); // 0x826058B8, stops its sounds

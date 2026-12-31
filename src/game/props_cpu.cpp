@@ -57,12 +57,12 @@ constexpr const char* kWindLocator = "windLocator1"; // off_82D8F788
 constexpr const char* kEffectLocators[] = {"effectLocator1", "effectLocator2", "effectLocator3", "effectLocator4",
                                            "effectLocator5", "effectLocator6", "effectLocator7"};
 
-Entity_AC0PropsCPUChip& Chip(Entity* entity)
+EntityAvatarPropsCPUChipState& Chip(Entity* entity)
 {
     return entity->propsCPUChip;
 }
 
-Entity_AC0PropsCPUFanUnit& Fan(Entity* entity)
+EntityAvatarPropsCPUFanUnitState& Fan(Entity* entity)
 {
     return entity->propsCPUFanUnit;
 }
@@ -70,9 +70,9 @@ Entity_AC0PropsCPUFanUnit& Fan(Entity* entity)
 // Plays the cue and starts the picture's effect of the kind, unless one was started lately.
 void Garble(Entity* entity, uint32_t cue, uint32_t kind, float wait)
 {
-    Entity_AC0PropsCPUChip& own = Chip(entity);
+    EntityAvatarPropsCPUChipState& own = Chip(entity);
     GameWorld* const world = entity->world;
-    Common_util_82261608(&world->audioWorkspace, &own.cueEmitter, &cue, nullptr, 0, nullptr, nullptr, 1.0f);
+    AudioEmitter_PlayCue(&world->audioWorkspace, &own.cueEmitter, &cue, nullptr, 0, nullptr, nullptr, 1.0f);
     if (own.nextEffectDelay <= 0.0f)
     {
         new ScreenCorruptionEffect(world, false, own.glitchTime, kind, -1);
@@ -106,7 +106,7 @@ void SetHeat(Entity* entity, int32_t hot, float heating, float cooling)
     heat.liquidDamageRow = -1;
 }
 
-void SetWinds(Entity_AC0PropsCPUFanUnit& own, int32_t on)
+void SetWinds(EntityAvatarPropsCPUFanUnitState& own, int32_t on)
 {
     own.firstWind->nextIsActive = on;
     own.secondWind->nextIsActive = on;
@@ -147,8 +147,8 @@ const ObjectClass* EntityPropsCPUChip_GetClass()
         table.init = EntityPropsCPUChip_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsCPUChip_HandleMessage;
-        table.step = EntityPropsCPUChip_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityPropsCPUChip_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -167,7 +167,7 @@ int32_t EntityPropsCPUChip_Init(Object* object, const ObjCreateParams* params)
     if (!props_Init(object, params))
         return 0;
     const auto& chip = *static_cast<const EntityPropsCPUChipParams*>(params);
-    Entity_AC0PropsCPUChip& own = Chip(AsEntity(object));
+    EntityAvatarPropsCPUChipState& own = Chip(AsEntity(object));
     own.glitchImpulse = chip.glitchImpulse;
     own.garblesSound = chip.garblesSound;
     own.playsFirstEffect = chip.playsFirstEffect;
@@ -177,22 +177,22 @@ int32_t EntityPropsCPUChip_Init(Object* object, const ObjCreateParams* params)
     own.secondEffectCue = chip.secondEffectCue;
     own.firstEffectCue = chip.firstEffectCue;
     own.cueEmitter = {nullptr, 0xFFFFFFFF, -1};
-    Common_util_821ED008(nullptr, 1.0f);
+    Audio_SetSoundVolume(nullptr, 1.0f);
     return 1;
 }
 
 // 0x824402E8. The Xbox doesn't check that the avatar has all eight legs.
-void EntityPropsCPUChip_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsCPUChip_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsCPUChip& own = Chip(entity);
+    EntityAvatarPropsCPUChipState& own = Chip(entity);
     EntityPropsCPUChip_UpdateBitQuantiseEffect(entity);
     if (own.glitchTimeLeft > 0.0f && own.garblesSound)
     {
         const bool leaving =
             world->state == 1 && world->queuedStateCount > 0 && world->queuedStateCount < 4 && world->queuedStates[world->queuedStateCount - 1] != 1;
-        R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(!leaving);
+        Audio_EnableBitQuantiser(!leaving);
     }
-    if (world->levelNumber == kLevelCPU && std::all_of(std::begin(own.legs), std::end(own.legs), [](Entity_758* leg) {
+    if (world->levelNumber == kLevelCPU && std::all_of(std::begin(own.legs), std::end(own.legs), [](MovingPart* leg) {
             return leg && HavokEntity_World(leg->body);
         }))
     {
@@ -201,14 +201,14 @@ void EntityPropsCPUChip_Slot5(Entity* entity, GameWorld* world)
     }
     if (own.nextEffectDelay != 0.0f)
         own.nextEffectDelay = std::max(own.nextEffectDelay - entity->frameTime, 0.0f);
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x82440440
 void EntityPropsCPUChip_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsCPUChip& own = Chip(entity);
+    EntityAvatarPropsCPUChipState& own = Chip(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgHitByActor:
@@ -225,24 +225,24 @@ void EntityPropsCPUChip_HandleMessage(Object* object, void* message)
             char name[256];
             std::snprintf(name, sizeof(name), "|REFERENCE_BrainChipLeg%d|", i + 1);
             const AssetId id = AssetId_FromName(name, 0);
-            Entity_758* const end = InlineArray_End<Entity_758>(parts);
-            Entity_758* const leg = std::find_if(InlineArray_Begin<Entity_758>(parts), end,
-                                                 [id](const Entity_758& part) { return part.attachmentNameId == id; });
+            MovingPart* const end = InlineArray_End<MovingPart>(parts);
+            MovingPart* const leg = std::find_if(InlineArray_Begin<MovingPart>(parts), end,
+                                                 [id](const MovingPart& part) { return part.attachmentNameId == id; });
             own.legs[i] = leg < end ? leg : nullptr;
         }
         break;
     }
     case kObjMsgSceneEnd:
-        R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(false);
-        Common_util_8239F790(&own.cueEmitter, true, 0);
+        Audio_EnableBitQuantiser(false);
+        AudioEmitter_Release(&own.cueEmitter, true, 0);
         break;
     case kObjMsgSceneStackDemotion:
         if (own.glitchTimeLeft > 0.0f && own.garblesSound)
-            R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(false);
+            Audio_EnableBitQuantiser(false);
         break;
     case kObjMsgSceneStackPromotion:
         if (own.glitchTimeLeft > 0.0f && own.garblesSound)
-            R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(true);
+            Audio_EnableBitQuantiser(true);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = 1;
@@ -256,9 +256,9 @@ void EntityPropsCPUChip_HandleMessage(Object* object, void* message)
 // 0x824405D8
 void EntityPropsCPUChip_UpdateBitQuantiseEffect(Entity* entity)
 {
-    Entity_AC0PropsCPUChip& own = Chip(entity);
+    EntityAvatarPropsCPUChipState& own = Chip(entity);
     float hardest = 0.0f;
-    EntityPropsCPUChip_util(entity, own.damageColumn, own.minDamage, &hardest);
+    Entity_SumContactDamage(entity, own.damageColumn, own.minDamage, &hardest);
     if (own.glitchTimeLeft > 0.0f)
     {
         own.glitchTimeLeft -= scene_control::Random() * (entity->frameTime * 2.0f);
@@ -266,22 +266,22 @@ void EntityPropsCPUChip_UpdateBitQuantiseEffect(Entity* entity)
         {
             const float left = own.glitchTimeLeft / own.glitchTime;
             const float wave = std::cos(left * kPi * 10.0f - kPiOver4);
-            R1_Audio_AudioDSPManager_c_SetBitQuantiseEffect_thunk(kQuantiseRate,
+            Audio_SetBitQuantiser(kQuantiseRate,
                                                                   (wave + 1.0f) * 0.5f * left * kQuantiseMost);
         }
         if (own.glitchTimeLeft <= 0.0f)
         {
-            Common_util_8239F790(&own.cueEmitter, true, 0);
+            AudioEmitter_Release(&own.cueEmitter, true, 0);
             if (own.garblesSound)
-                R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(false);
+                Audio_EnableBitQuantiser(false);
         }
     }
     if ((hardest > own.glitchImpulse || (own.wasHitByActor && own.startsAttached)) && own.glitchTimeLeft <= 0.0f)
     {
         if (own.garblesSound)
         {
-            R1_Audio_AudioDSPManager_c_SetBitQuantiseEffect_thunk(kQuantiseRate, 0.0f);
-            R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(true);
+            Audio_SetBitQuantiser(kQuantiseRate, 0.0f);
+            Audio_EnableBitQuantiser(true);
         }
         if (own.playsFirstEffect)
             Garble(entity, own.firstEffectCue, 0, kEffect0Wait);
@@ -302,7 +302,7 @@ const ObjectClass* EntityPropsCPUFanUnit_GetClass()
         table.init = EntityPropsCPUFanUnit_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsCPUFanUnit_HandleMessage;
-        table.step = EntityPropsCPUFanUnit_Slot5;
+        table.step = EntityPropsCPUFanUnit_Step;
         return table;
     }();
     return &objectClass;
@@ -320,7 +320,7 @@ int32_t EntityPropsCPUFanUnit_Init(Object* object, const ObjCreateParams* params
 {
     const auto& fan = *static_cast<const EntityPropsCPUFanUnitParams*>(params);
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsCPUFanUnit& own = Fan(entity);
+    EntityAvatarPropsCPUFanUnitState& own = Fan(entity);
     own.state = kFanBlows;
     own.glowColour = fan.glowColour;
     own.windRadius = fan.windRadius;
@@ -337,19 +337,19 @@ int32_t EntityPropsCPUFanUnit_Init(Object* object, const ObjCreateParams* params
     own.bladeRunUpTime = fan.bladeRunUpTime;
     own.bladeAnimation = fan.bladeAnimation;
     SetHeat(entity, 0, fan.heatTime, fan.coolTime);
-    own.indicatorType = WorldChallenges_FindSortedName_wrapper(fan.indicatorName);
+    own.indicatorType = HudIndicators_FindTypeByName(fan.indicatorName);
     return 1;
 }
 
 // 0x82440A80
-void EntityPropsCPUFanUnit_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsCPUFanUnit_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsCPUFanUnit& own = Fan(entity);
+    EntityAvatarPropsCPUFanUnitState& own = Fan(entity);
     Vec4 places[2]{};
     for (int32_t i = 0; i < 2; ++i)
     {
-        if (const EntityAudioPoint10* const node = avatar_FindModelNodeById(entity, kNodeWinds[i]))
-            Common_util_821EE470(node, &entity->transform, nutty_acres::Bones(entity), &places[i]);
+        if (const ModelNode* const node = avatar_FindModelNodeById(entity, kNodeWinds[i]))
+            ModelNode_GetPosition(node, &entity->transform, nutty_acres::Bones(entity), &places[i]);
     }
     if (own.state == kFanBlows)
     {
@@ -361,7 +361,7 @@ void EntityPropsCPUFanUnit_Slot5(Entity* entity, GameWorld* world)
             winds[i]->nextRotation = entity->rotation;
         }
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         own.turnedBlowDirection = Vector3_RotateByEuler(angles, own.blowDirection);
     }
     if (own.state == kFanHot)
@@ -371,34 +371,34 @@ void EntityPropsCPUFanUnit_Slot5(Entity* entity, GameWorld* world)
             if (!own.heat.isChanging)
                 StopSound(entity, kSoundCooling);
             else if (!AudioEmitter_IsPlaying(&entity->soundSlots[kSoundCooling].handle))
-                Common_util_82223698(entity, kCalloutCooling, nullptr);
+                Entity_RunCallouts(entity, kCalloutCooling, nullptr);
         }
         else
         {
             if (own.areBladesPlaying)
-                Common_util_8229B650(entity, 0);
+                Avatar_ReleaseAnimLayer(entity, 0);
             else if (own.bladeAnimation)
                 PlayBlades(entity);
-            Common_util_82223698(entity, kCalloutHum, nullptr);
-            Common_util_82223698(entity, kCalloutBlows, nullptr);
+            Entity_RunCallouts(entity, kCalloutHum, nullptr);
+            Entity_RunCallouts(entity, kCalloutBlows, nullptr);
             own.state = kFanBlows;
-            Common_util_825564F8(world->level->display->healthBadges, reinterpret_cast<Object*>(entity));
-            UsesStr_windLocator1(entity, kFanBlows);
+            ObjectHealthBadges_Remove(world->level->display->healthBadges, reinterpret_cast<Object*>(entity));
+            EntityPropsCPUFanUnit_ShowStateLocators(entity, kFanBlows);
             StopSound(entity, kSoundCooling);
             StopSound(entity, kSoundHot);
             SetWinds(own, 1);
         }
     }
-    UsesStr_weldarsbreath_82548C60(&own.heat, world, &places[0], entity);
-    EntityPropsCPUFanUnit_GetClass_callback_helper(entity);
-    avatar_Slot5(entity, world);
+    HeatState_Step(&own.heat, world, &places[0], entity);
+    EntityPropsCPUFanUnit_UpdateGlowAndBlades(entity);
+    avatar_Step(entity, world);
 }
 
 // 0x82440D90
 void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsCPUFanUnit& own = Fan(entity);
+    EntityAvatarPropsCPUFanUnitState& own = Fan(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarHitByLiquid:
@@ -412,18 +412,18 @@ void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message)
         }
         break;
     case kObjMsgSceneBegin:
-        own.firstWind = Common_util_82536018(entity->world->level, 0, own.windStrength, own.windLength, own.windRadius, own.windRadius,
+        own.firstWind = LevelPusher_Create(entity->world->level, 0, own.windStrength, own.windLength, own.windRadius, own.windRadius,
                                          nullptr, nullptr, entity->position, kIdentityRotation, 0, 0, 0);
-        own.secondWind = Common_util_82536018(entity->world->level, 0, own.windStrength, own.windLength, own.windRadius, own.windRadius,
+        own.secondWind = LevelPusher_Create(entity->world->level, 0, own.windStrength, own.windLength, own.windRadius, own.windRadius,
                                          nullptr, nullptr, entity->position, kIdentityRotation, 0, 0, 0);
         own.firstWind->nextStrength = own.windStrength;
         own.secondWind->nextStrength = own.windStrength;
         if (own.state == kFanBlows)
         {
-            Common_util_82223698(entity, kCalloutHum, nullptr);
-            Common_util_82223698(entity, kCalloutBlows, nullptr);
+            Entity_RunCallouts(entity, kCalloutHum, nullptr);
+            Entity_RunCallouts(entity, kCalloutBlows, nullptr);
             SetWinds(own, 1);
-            UsesStr_windLocator1(entity, kFanBlows);
+            EntityPropsCPUFanUnit_ShowStateLocators(entity, kFanBlows);
             if (own.bladeAnimation)
             {
                 PlayBlades(entity);
@@ -452,17 +452,17 @@ void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message)
         {
             own.state = kFanHot;
             SetWinds(own, 0);
-            Common_util_82223698(entity, kCalloutOverheat, nullptr);
+            Entity_RunCallouts(entity, kCalloutOverheat, nullptr);
             own.bladeRunTime = 0.0f;
-            UsesStr_windLocator1(entity, kFanHot);
+            EntityPropsCPUFanUnit_ShowStateLocators(entity, kFanHot);
             if (own.areBladesPlaying)
-                Common_util_8229B5A8(entity, 0);
+                Avatar_HoldAnimLayer(entity, 0);
             SetHeat(entity, 1, 0.0f, own.coolTime);
         }
         if (own.offChallengeBits & challenges)
         {
             own.state = kFanOff;
-            UsesStr_windLocator1(entity, kFanOff);
+            EntityPropsCPUFanUnit_ShowStateLocators(entity, kFanOff);
             if (own.areBladesPlaying)
                 Avatar_SetAnimLayerSpeed(entity, 0, 0.25f);
             SetWinds(own, 0);
@@ -473,10 +473,10 @@ void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message)
         if ((own.hotChallengeBits | own.offChallengeBits) & entity->world->level->gameRef)
         {
             own.state = kFanBlows;
-            UsesStr_windLocator1(entity, kFanBlows);
+            EntityPropsCPUFanUnit_ShowStateLocators(entity, kFanBlows);
             SetWinds(own, 1);
             if (own.areBladesPlaying)
-                Common_util_8229B650(entity, 0);
+                Avatar_ReleaseAnimLayer(entity, 0);
             SetHeat(entity, 0, own.heatTime, own.coolTime);
         }
         break;
@@ -487,9 +487,9 @@ void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message)
 }
 
 // 0x824412B8
-void EntityPropsCPUFanUnit_GetClass_callback_helper(Entity* entity)
+void EntityPropsCPUFanUnit_UpdateGlowAndBlades(Entity* entity)
 {
-    Entity_AC0PropsCPUFanUnit& own = Fan(entity);
+    EntityAvatarPropsCPUFanUnitState& own = Fan(entity);
     if (own.state == kFanHot)
     {
         if (own.heat.isHot)
@@ -502,8 +502,8 @@ void EntityPropsCPUFanUnit_GetClass_callback_helper(Entity* entity)
             ModelInstance_SetGlow(Model(entity), heat, 1.0f, 1, 1);
         }
         StopSound(entity, kSoundHum);
-        if (Common_util_82271610(entity, &own.effects))
-            Common_util_821B6020(entity, &own.effects);
+        if (CalloutEffects_HasRunning(entity, &own.effects))
+            CalloutEffects_Stop(entity, &own.effects);
     }
     else if (own.state == kFanBlows)
     {
@@ -518,7 +518,7 @@ void EntityPropsCPUFanUnit_GetClass_callback_helper(Entity* entity)
 }
 
 // 0x82441440
-void UsesStr_windLocator1(Entity* entity, int32_t state)
+void EntityPropsCPUFanUnit_ShowStateLocators(Entity* entity, int32_t state)
 {
     if (!HasEffects(entity))
         return;

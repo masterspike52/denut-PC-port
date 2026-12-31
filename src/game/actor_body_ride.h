@@ -1,10 +1,10 @@
 #pragma once
 
-struct EntityAC8;
+struct ActorBody;
 
 // Makes the vehicle the body rides, its rideAsset, as it goes into a world, and keeps up with where the two are.
-void banjoactorBody_util_823CE778(EntityAC8* body, void* message); // 0x823CE778
+void actorBody_HandleRideMessage(ActorBody* body, void* message); // 0x823CE778
 // The vehicle has gone into a world: hides it from others and has its body collide lightly.
-void banjoactorBody_util_helper(EntityAC8* body); // 0x823CEB98
+void actorBody_StartRiding(ActorBody* body); // 0x823CEB98
 // Undoes that and lets go of the vehicle.
-void banjoactorBody_util_helper_823CEC68(EntityAC8* body); // 0x823CEC68
+void actorBody_StopRiding(ActorBody* body); // 0x823CEC68

@@ -35,7 +35,7 @@ void ChangeState(VehicleBlockRam* self, int32_t state)
 {
     if (self->animMode != 3 && self->animMode != 1)
         Block_StartState(self, state, 1);
-    Common_util_821C95F8(self, 3);
+    vehicleBlock_SetAnimMode(self, 3);
 }
 
 Vec4 Rotation(const VehicleBlock* block)
@@ -60,10 +60,10 @@ const ObjectClass* VehicleBlockRam_GetClass()
         table->init = VehicleBlockRam_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = VehicleBlockRam_HandleMessage;
-        table->attachToVehicle = VehicleBlockRam_Slot5;
-        table->detachFromVehicle = VehicleBlockRam_Slot6;
-        table->update = VehicleBlockRam_Slot7;
-        table->secondUpdate = VehicleBlockRam_Slot8;
+        table->attachToVehicle = VehicleBlockRam_AttachToVehicle;
+        table->detachFromVehicle = VehicleBlockRam_DetachFromVehicle;
+        table->update = VehicleBlockRam_Update;
+        table->secondUpdate = VehicleBlockRam_SecondUpdate;
     }>();
 }
 
@@ -83,7 +83,7 @@ int32_t VehicleBlockRam_Init(Object* object, const ObjCreateParams* created)
     self->unk49C = params->unk40C;
     ChangeState(self, kOffState);
     const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
-    self->onDamageType = Common_util_82384E78(&world->collisionEffects, params->onDamageTypeName);
+    self->onDamageType = CollisionDamageTable_FindRow(&world->collisionEffects, params->onDamageTypeName);
     self->offSoundHandle = nullptr;
     self->offSound = params->offSound;
     self->onSoundHandle = nullptr;
@@ -127,7 +127,7 @@ void VehicleBlockRam_HandleMessage(Object* object, void* message)
         if (self->isOn || !self->usesSpeed)
         {
             const CollisionContact* const contact = static_cast<const VehicleMessageContact*>(message)->contact;
-            VehicleBlockRam_GetClass_callback_helper(self, self->vehicle, contact->otherSurface, contact->approachSpeed);
+            VehicleBlockRam_SpawnHitEffects(self, self->vehicle, contact->otherSurface, contact->approachSpeed);
             if (self->pushesAway)
             {
                 const Vec4 axis = Vec3_Normalize(Quat_Rotate(Rotation(self), kAxisX));
@@ -148,7 +148,7 @@ void VehicleBlockRam_HandleMessage(Object* object, void* message)
 }
 
 // 0x82617D20
-int32_t VehicleBlockRam_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t VehicleBlockRam_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                               uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x40001;
@@ -160,36 +160,36 @@ int32_t VehicleBlockRam_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t pos
         flags |= kStepsFlag;
     if (self->pushesAway)
         flags |= kPushesFlag;
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags))
         return 0;
-    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, MultiRef_callback_825F9878);
-    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, MultiRef_callback_825F9878);
+    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x82617DF0
-void VehicleBlockRam_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void VehicleBlockRam_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Ram(block);
     Block_DropSound(vehicle, self, self->offSoundHandle);
     Block_DropSound(vehicle, self, self->onSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82617E60
-void VehicleBlockRam_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockRam_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Ram(block);
     if (self->isOn && !self->wasOn)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         ChangeState(self, kOnState);
         Block_StopSound(vehicle, self, self->offSoundHandle);
         Block_PlayAtVehicle(vehicle, self, self->onSoundHandle);
     }
     else if (!self->isOn && self->wasOn)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         ChangeState(self, kOffState);
         Block_StopSound(vehicle, self, self->onSoundHandle);
         Block_PlayAtVehicle(vehicle, self, self->offSoundHandle);
@@ -199,18 +199,18 @@ void VehicleBlockRam_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         self->hitEffectDelay = std::fmax(self->hitEffectDelay - vehicle->frameTime, 0.0f);
     if (self->surfaceEffectDelay != 0.0f)
         self->surfaceEffectDelay = std::fmax(self->surfaceEffectDelay - vehicle->frameTime, 0.0f);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x826181C0
-void VehicleBlockRam_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockRam_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kOffShare = 0.9f; // of the speed that turns it on
     constexpr float kLeastTime = 0.0001f;
     auto* const self = Ram(block);
     if (self->usesSpeed)
     {
-        if (!Common_util_8223EBF0(vehicle, 1))
+        if (!Vehicle_CountRiders(vehicle, 1))
         {
             self->fastTime = 0.0f;
             self->isOn = 0;
@@ -235,15 +235,15 @@ void VehicleBlockRam_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
     self->pushDelay = std::fmax(self->pushDelay - dt, 0.0f);
     if (self->pushesAway && self->pushedBody)
     {
-        Common_util_82542860(self->pushedBody, &self->pushPoint, &self->pushDirection, self->pushStrength, kXboxFrameTime);
+        RigidBody_PushAtPoint(self->pushedBody, &self->pushPoint, &self->pushDirection, self->pushStrength, kXboxFrameTime);
         self->pushDelay = self->pushInterval;
     }
     self->pushedBody = nullptr;
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x826185E8
-void VehicleBlockRam_GetClass_callback_helper(VehicleBlock* block, const Entity* vehicle, int32_t surface,
+void VehicleBlockRam_SpawnHitEffects(VehicleBlock* block, const Entity* vehicle, int32_t surface,
                                               float strength)
 {
     constexpr uint16_t kHitPoint = 19;
@@ -279,7 +279,7 @@ void VehicleBlockRam_GetClass_callback_helper(VehicleBlock* block, const Entity*
     Vec4 position;
     Vec4 rotation;
     Vec4 direction;
-    if (!Common_util_8225BCE8(vehicle, self, kHitPoint, &position, &rotation, &direction, nullptr))
+    if (!vehicleBlock_GetPointWorldPlacement(vehicle, self, kHitPoint, &position, &rotation, &direction, nullptr))
     {
         position = vehicle->position;
         rotation = vehicle->rotation;

@@ -40,15 +40,15 @@ int32_t UserStatusCache_Query(UserStatusCache* cache, uint64_t key);      // 0x8
 void Player_AwardAchievement(Profile* profile, uint32_t achievement);    // 0x82278C80
 void Player_PollAchievements(Profile* profile);                          // 0x82287CC8
 void Achievements_Write(uint8_t pad);                                    // 0x82278E78
-void AudioVolumes_util_helper(Profile* profile);                         // 0x82278D78, queues the flagged ones
-void Game_UpdateUnknown78B80();                                         // 0x82278B80
+void Achievements_QueueFlagged(Profile* profile);                         // 0x82278D78, queues the flagged ones
+void Achievements_FinishWrites();                                         // 0x82278B80
 void Player_SetFlag(Profile* profile, int32_t set, uint32_t flag, bool notify); // 0x82332728
 void Player_ClearProgressBit(Profile* profile, int32_t set, uint32_t flag);     // 0x82332930
 void Player_NoteProgressTime(Profile* profile);                                 // 0x824E8FA0
 int32_t WorldChallenges_FindGameCounter(const char* name);                      // 0x824AC030
 void Player_AddNotes(Profile* profile, int32_t notes, int32_t world, int32_t quiet); // 0x824AC078
 void Player_SpendNotes(Profile* profile, int32_t notes);                             // 0x824AC140
-void ScriptCommand_util_824AC1C0(Profile* profile, int32_t counter, int32_t amount, int32_t quiet); // 0x824AC1C0
-int32_t UsesStr_first_tt_award_helper(Profile* player, uint32_t flag, int32_t count, int32_t quiet); // 0x82548320
+void Player_AddToGameCounter(Profile* profile, int32_t counter, int32_t amount, int32_t quiet); // 0x824AC1C0
+int32_t Player_AwardTimeTrophies(Profile* player, uint32_t flag, int32_t count, int32_t quiet); // 0x82548320
 bool Player_IsProgressFlagSet(const Profile* profile, int32_t set, uint32_t index);          // 0x824AC280
-void Common_util_824AC2D8(Profile* profile, int32_t set, uint32_t index, bool notify);       // 0x824AC2D8
+void Player_SetProgressFlag(Profile* profile, int32_t set, uint32_t index, bool notify);       // 0x824AC2D8

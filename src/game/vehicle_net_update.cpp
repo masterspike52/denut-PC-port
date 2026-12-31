@@ -53,7 +53,7 @@ bool Online()
 }
 
 // The vehicle's pad, unless it or a vehicle attached to it is held.
-const Entity_18E8_08* PadOf(const Entity* vehicle)
+const VehicleDriverPad* PadOf(const Entity* vehicle)
 {
     if (vehicle->disabledCount > 0)
         return nullptr;
@@ -62,7 +62,7 @@ const Entity_18E8_08* PadOf(const Entity* vehicle)
         if ((*it)->disabledCount > 0)
             return nullptr;
     }
-    return Common_util_82201350(vehicle, false);
+    return Vehicle_GetDriverPad(vehicle, false);
 }
 
 // The "Blue print is locked" value of the vehicle's local player in the "Party" party; true without one.
@@ -72,15 +72,15 @@ bool BlueprintLocked(const Entity* vehicle)
     if (!owner)
         return true;
     MultiplayerObjectCursor cursor;
-    for (Common_util_822B5100(&cursor); !Common_util_822B5180(&cursor); ++cursor.current)
+    for (LocalNetPlayers_Begin(&cursor); !LocalNetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         if (cursor.current->second->profile != owner)
             continue;
-        const uint64_t xuid = Common_util_826933A0(cursor.current->second);
+        const uint64_t xuid = NetPlayer_GetXuid(cursor.current->second);
         for (const auto& [key, player] : g_partyParty->netObjects->localObjectsByClass.at(1))
         {
-            if (Common_util_826933A0(player) == xuid)
-                return static_cast<uint8_t>(static_cast<PartyPlayerFieldBlock*>(player->fields)->isBlueprintLocked.vf14()) != 0;
+            if (NetPlayer_GetXuid(player) == xuid)
+                return static_cast<uint8_t>(static_cast<PartyPlayerFieldBlock*>(player->fields)->isBlueprintLocked.GetLocalValue()) != 0;
         }
         break;
     }
@@ -106,13 +106,13 @@ void SendVehicle(MultiplayerObject* net, Entity* vehicle)
         NetField_WriteVec3Mag7(&fields->linearVelocity, &velocity.x);
         const uint32_t packed = NetVec3Mag6_Pack(&turnRate.x);
         uint8_t bytes[kTurnRateBytes];
-        fields->angularVelocity.vf15(bytes);
+        fields->angularVelocity.CopyLocalBytes(bytes);
         BitStream stream{0, 0, bytes, kTurnRateBytes, bytes, kTurnRateBytes};
         BitStream_WriteBits(&stream, packed, kTurnRateBits);
         NetField_SetBytes3(&fields->angularVelocity, bytes);
     }
     if (!net->tellsLinks)
-        banjoactor_util_8236A890(vehicle);
+        avatar_SendNetChanges(vehicle);
 
     const float most[kResources] = {vehicle->fuelCapacity, vehicle->ammoCapacity, vehicle->thirdCapacity};
     for (int32_t i = 0; i < kResources; ++i)
@@ -121,10 +121,10 @@ void SendVehicle(MultiplayerObject* net, Entity* vehicle)
         NetField_SetByteInRange(&fields->resources[i], static_cast<uint8_t>(std::clamp(steps, 0.0f, kResourceSteps)));
     }
 
-    const Entity_18E8_08* const pad = PadOf(vehicle);
-    if (Common_util_8223EBF0(vehicle, 1) > 0 && pad)
+    const VehicleDriverPad* const pad = PadOf(vehicle);
+    if (Vehicle_CountRiders(vehicle, 1) > 0 && pad)
     {
-        const Entity_18E8_08_14& sample = pad->samples[pad->latestIndex];
+        const VehicleDriverPadSample& sample = pad->samples[pad->latestIndex];
         NetField_WriteQuantizedTriple(&fields->pad, sample.leftStick[0], sample.triggers[0], sample.triggers[1]);
     }
 
@@ -141,7 +141,7 @@ void SendVehicle(MultiplayerObject* net, Entity* vehicle)
 // The block's rider in the vehicle's driver part, or null.
 Entity* DriverOf(const Entity* vehicle)
 {
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         if (part->kind == kDriverPart)
             return part->block ? part->block->firstRider : nullptr;
@@ -158,9 +158,9 @@ void TakeVehicle(MultiplayerObject* net, Entity* vehicle)
 
     const float most[kResources] = {vehicle->fuelCapacity, vehicle->ammoCapacity, vehicle->thirdCapacity};
     for (int32_t i = 0; i < kResources; ++i)
-        vehicle->resourcesLeft[i] = most[i] * (static_cast<float>(static_cast<uint8_t>(fields->resources[i].vf14())) * kResourceStep);
+        vehicle->resourcesLeft[i] = most[i] * (static_cast<float>(static_cast<uint8_t>(fields->resources[i].GetLocalValue())) * kResourceStep);
 
-    const float health = static_cast<float>(static_cast<uint8_t>(fields->damageLevel.vf14())) * kHealthStep;
+    const float health = static_cast<float>(static_cast<uint8_t>(fields->damageLevel.GetLocalValue())) * kHealthStep;
     if (health > vehicle->healthShare)
         Vehicle_SetHealth(vehicle, vehicle->maxHealth * health);
     else
@@ -183,7 +183,7 @@ void TakeVehicle(MultiplayerObject* net, Entity* vehicle)
 } // namespace
 
 // 0x825F0818
-void UsesStr_mpVehicleSpawn_825F0818(MultiplayerObject* net)
+void VehicleNetObj_Step(MultiplayerObject* net)
 {
     constexpr int32_t kConnected = 5;
     Entity* const vehicle = VehicleOf(net);
@@ -193,10 +193,10 @@ void UsesStr_mpVehicleSpawn_825F0818(MultiplayerObject* net)
         VehicleBlockGrid_UpdateBounds(&vehicle->blockGrid);
     if (!vehicle->blockGrid.blockCount)
         return;
-    UsesStr_mpVehicleSpawn_helper(net);
-    UsesStr_mpVehicleSpawn_helper_825F1D18(net);
-    UsesStr_mpVehicleSpawn_helper_825F1E60(net);
-    UsesStr_mpVehicleSpawn_helper_825F1F60(net);
+    VehicleNetObj_ApplyPendingFreeze(net);
+    VehicleNetObj_DamageOutsideRegion(net);
+    VehicleNetObj_WreckWhenDestroyed(net);
+    VehicleNetObj_AddLivesBadge(net);
     vehicle->neverRecovers = net->isOutOrWrecked;
     if (NetObj_IsLocal(net))
         SendVehicle(net, vehicle);
@@ -222,7 +222,7 @@ void UsesStr_mpVehicleSpawn_825F0818(MultiplayerObject* net)
 }
 
 // 0x825F1C50
-void UsesStr_mpVehicleSpawn_helper(MultiplayerObject* net)
+void VehicleNetObj_ApplyPendingFreeze(MultiplayerObject* net)
 {
     MultiplayerObject_VehicleFreeze& freeze = net->freeze.vehicleFreeze;
     if (!freeze.isSet || !net->linkedObject)
@@ -240,7 +240,7 @@ void UsesStr_mpVehicleSpawn_helper(MultiplayerObject* net)
 }
 
 // 0x825F1D18
-void UsesStr_mpVehicleSpawn_helper_825F1D18(MultiplayerObject* net)
+void VehicleNetObj_DamageOutsideRegion(MultiplayerObject* net)
 {
     constexpr uint32_t kUnharmed = 0x10;
     constexpr float kPercent = 0.01f;
@@ -249,7 +249,7 @@ void UsesStr_mpVehicleSpawn_helper_825F1D18(MultiplayerObject* net)
     Entity* const vehicle = VehicleOf(net);
     const Vec4 position = vehicle->position;
     const bool inside = LevelShape_ContainsPoint(&position, net->region) != 0;
-    const uint64_t now = WorldHook4_util_823D5610(Common_util_823D5520());
+    const uint64_t now = PausableTimer_GetElapsed(Multiplayer_GetPlayTimer());
     if (!inside && net->wasInRegion)
         net->outsideTime = now;
     if (inside)
@@ -275,7 +275,7 @@ void UsesStr_mpVehicleSpawn_helper_825F1D18(MultiplayerObject* net)
 }
 
 // 0x825F1E60
-void UsesStr_mpVehicleSpawn_helper_825F1E60(MultiplayerObject* net)
+void VehicleNetObj_WreckWhenDestroyed(MultiplayerObject* net)
 {
     constexpr uint32_t kWrecked = 0x100;
     if (!net->wrecksDestroyed && !net->mustWreck)
@@ -288,7 +288,7 @@ void UsesStr_mpVehicleSpawn_helper_825F1E60(MultiplayerObject* net)
         NetField_SetBool(&fields->damagedEffect, true);
         net->isOutOrWrecked = 1;
     }
-    if (static_cast<uint8_t>(fields->damagedEffect.vf14()) != 1)
+    if (static_cast<uint8_t>(fields->damagedEffect.GetLocalValue()) != 1)
         return;
     // The Xbox starts the effect over every update, which at a PC's rates never gets to show anything.
     if (!(vehicle->vehicleFlags & kWrecked) || !vehicle->damageEffect)
@@ -302,7 +302,7 @@ void UsesStr_mpVehicleSpawn_helper_825F1E60(MultiplayerObject* net)
 }
 
 // 0x825F1F60
-void UsesStr_mpVehicleSpawn_helper_825F1F60(MultiplayerObject* net)
+void VehicleNetObj_AddLivesBadge(MultiplayerObject* net)
 {
     constexpr uint32_t kPlayerSlots = 2;
     if (!net->countsLives)
@@ -316,13 +316,13 @@ void UsesStr_mpVehicleSpawn_helper_825F1F60(MultiplayerObject* net)
     const auto* const assets = reinterpret_cast<const AssetId*>(globals);
     ObjectHealthBadges* const badges = level->display->healthBadges;
     Object* const object = net->linkedObject;
-    Common_util_825564F8(badges, object);
+    ObjectHealthBadges_Remove(badges, object);
     const bool here = owner->isLocal != 0;
     for (uint32_t slot = 0; slot < kPlayerSlots; ++slot)
     {
         const float fade = here && Player_SlotFromController(owner) == slot ? 0.0f : 1.0f;
         // The globals' 0x3C to 0x50.
-        Group825563A0(badges, static_cast<int32_t>(slot), object, 1, nullptr, &assets[15], &assets[16], &assets[17],
+        ObjectHealthBadges_Add(badges, static_cast<int32_t>(slot), object, 1, nullptr, &assets[15], &assets[16], &assets[17],
                       globals[20], fade, &assets[18], &assets[19]);
     }
     net->hasLivesBadge = 1;

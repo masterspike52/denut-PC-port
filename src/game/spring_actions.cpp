@@ -89,7 +89,7 @@ Vec4 PointVelocity(void* entity, const Vec4& point)
 
 void ApplyForceAt(void* motion, float deltaTime, const Vec4& force, const Vec4& point)
 {
-    HavokMotion_Vf21(motion, deltaTime, &force, &point);
+    HavokMotion_ApplyPointForce(motion, deltaTime, &force, &point);
 }
 
 Vec4 WithoutW(const Vec4& v)
@@ -99,14 +99,14 @@ Vec4 WithoutW(const Vec4& v)
 } // namespace
 
 // 0x82335E10
-void SpringCastCollector::vf1(const HavokCdPoint* point)
+void SpringCastCollector::AddCdPoint(const HavokCdPoint* point)
 {
     const HavokCdBody* const root = Root(point->hitBody);
     void* const entity = HavokCollidable_Entity(root);
     if (!entity || !HavokEntity_UserData(entity))
         return;
     hitKey = HitShapeKey(point->hitBody);
-    if (entity == castingBody && avatar_util_8221EF50(entity, static_cast<int32_t>(hitKey)) == skippedShape)
+    if (entity == castingBody && HavokEntity_GetPartForShapeKey(entity, static_cast<int32_t>(hitKey)) == skippedShape)
     {
         hitKey = 0xFFFFFFFFu;
         return;
@@ -182,7 +182,7 @@ void HavokActionSpring::ApplyAction(const HavokStepInfo* step)
     const Vec4 end = Vec4_AddScaled(start, along, restLength);
 
     HavokSphereShape sphere;
-    hkpSphereShape_ctor_8292ACF0(&sphere, radius);
+    hkpSphereShape_ctor(&sphere, radius);
     const Matrix44 from{
         {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {start.x, start.y, start.z, start.w}}};
     HavokCollidable collidable;
@@ -231,9 +231,9 @@ void HavokActionSpring::ApplyAction(const HavokStepInfo* step)
 }
 
 // 0x8233AAF0
-void SpringRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
+void SpringRayCollector::AddRayHit(const HavokCdBody* body, const HavokRayHit* hit)
 {
-    HavokClosestRayHitCollector::vf0(body, hit);
+    HavokClosestRayHitCollector::AddRayHit(body, hit);
     if (HavokCollidable_Entity(Root(body)))
         hitKey = HitShapeKey(body);
     else
@@ -343,7 +343,7 @@ void HavokActionVehicleSpring::ApplyAction(const HavokStepInfo* step)
         if (!skipsCentreForce)
         {
             const Vec4 centre = Vec4_Scaled(lastForce, centreShare);
-            Common_util_82256130(body, step->deltaTime, &centre);
+            HavokRigidBody_ApplyForce(body, step->deltaTime, &centre);
         }
         const Vec4 rest = Vec4_Scaled(lastForce, 1.0f - centreShare);
         hkpEntity_Activate(body);

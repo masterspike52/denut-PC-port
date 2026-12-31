@@ -96,12 +96,12 @@ HudIndicatorSet* Indicators(const Entity* entity)
 void MoveToLockup(JinjoStrategy* self)
 {
     const Vec4 position = self->lockup->position;
-    Common_util_821D23E0(self->entity, &position, nullptr, 0, 0);
+    Entity_MoveToPosition(self->entity, &position, nullptr, 0, 0);
 }
 
 void RemoveIndicator(JinjoStrategy* self)
 {
-    Common_util_823D4038(self);
+    banjoactorStrategy_RemoveIndicator(self);
     HudIndicators_Remove(Indicators(self->entity), g_session.players[0], nullptr, &self->indicatorPosition);
     self->indicatorPosition = Vec4{};
     self->showsGoalIndicator = 0;
@@ -111,7 +111,7 @@ void RemoveIndicator(JinjoStrategy* self)
 void UpdateIndicator(const JinjoStrategy* self, const Entity* entity)
 {
     Profile* const player = g_session.players[0];
-    HudIndicatorEntry* const entry = Vehicle_util_821DB010(Indicators(entity), player, nullptr, &self->indicatorPosition);
+    HudIndicatorEntry* const entry = HudIndicators_FindEntry(Indicators(entity), player, nullptr, &self->indicatorPosition);
     if (!entry)
         return;
     const int32_t shown = IsHeld(entity) ? 1 : 0;
@@ -119,15 +119,15 @@ void UpdateIndicator(const JinjoStrategy* self, const Entity* entity)
     if (entry->hologram && entry->hologram->wantsShown != shown)
     {
         entry->hologram->wantsShown = shown;
-        Common_util_82529638(entry->hologram);
+        LevelScript_RecordHologramShown(entry->hologram);
     }
     if (entry->icon)
-        Common_util_821DB0D8(player, entry->icon, shown);
+        HudIndicators_SetIconState(player, entry->icon, shown);
 }
 } // namespace
 
 // 0x82488750. Gives it the status, and unless quiet the dialogs and indicators that go with it.
-static void entityStrategyJinjo_shared(JinjoStrategy* self, int32_t status, int32_t quiet)
+static void entityStrategyJinjo_SetStatus(JinjoStrategy* self, int32_t status, int32_t quiet)
 {
     Entity* const entity = self->entity;
     if (!self->freeingObject || !self->lockup)
@@ -145,7 +145,7 @@ static void entityStrategyJinjo_shared(JinjoStrategy* self, int32_t status, int3
         }
         else if (status == kStatusFreed)
         {
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
         }
     }
     else if (status == kStatusLockedUp)
@@ -156,7 +156,7 @@ static void entityStrategyJinjo_shared(JinjoStrategy* self, int32_t status, int3
         Send(self->lockup, &lockup);
         actorStrategy_SetState(self, kActorStrategyFar);
         if (self->lockedUpDialog)
-            Common_util_82399958(&world->scriptRequests, &self->lockedUpDialog, 1);
+            WorldScriptRequests_RequestScript(&world->scriptRequests, &self->lockedUpDialog, 1);
         RemoveIndicator(self);
     }
     else if (status == kStatusFreed)
@@ -168,10 +168,10 @@ static void entityStrategyJinjo_shared(JinjoStrategy* self, int32_t status, int3
     {
         constexpr Vec4 kIndicatorOffset{-4.5f, 4.0f, -1.5f, 0.0f};
         if (self->looseDialog)
-            Common_util_82399958(&world->scriptRequests, &self->looseDialog, 1);
-        Common_util_823D3FB0(self, self->jinjoIndicator);
+            WorldScriptRequests_RequestScript(&world->scriptRequests, &self->looseDialog, 1);
+        banjoactorStrategy_SetIndicator(self, self->jinjoIndicator);
         float angles[3];
-        Common_util_82217FD0(self->freeingObject, angles);
+        Entity_GetWorldAngles(self->freeingObject, angles);
         const Vec4 position =
             AddScaled(self->freeingObject->position, Vector3_RotateByEuler(angles, kIndicatorOffset), 1.0f);
         self->indicatorPosition = position;
@@ -205,8 +205,8 @@ static int32_t entityStrategyJinjo_Init(Object* object, const ObjCreateParams* o
     self->lockupType = ObjType_FindByName(params->lockupTypeName);
     self->freeRange = params->freeRange;
     self->status = kStatusLoose;
-    self->jinjoIndicator = WorldChallenges_FindSortedName_wrapper(params->jinjoIndicatorName);
-    self->goalIndicator = WorldChallenges_FindSortedName_wrapper(params->goalIndicatorName);
+    self->jinjoIndicator = HudIndicators_FindTypeByName(params->jinjoIndicatorName);
+    self->goalIndicator = HudIndicators_FindTypeByName(params->goalIndicatorName);
     self->looseDialog = params->looseDialog;
     self->lockedUpDialog = params->lockedUpDialog;
     self->freedDialog = params->freedDialog;
@@ -221,11 +221,11 @@ static int32_t entityStrategyJinjo_Init(Object* object, const ObjCreateParams* o
 }
 
 // 0x82487EB8
-static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyJinjo_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                       GameWorld* world)
 {
     JinjoStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     if (self->status == kStatusLoose)
     {
         if (entity->noCarryCount)
@@ -233,7 +233,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
         if (self->freeingObject)
         {
             if (Distance(self->freeingObject->position, entity->position) < self->freeRange)
-                entityStrategyJinjo_shared(self, kStatusFreed, 0);
+                entityStrategyJinjo_SetStatus(self, kStatusFreed, 0);
             if (self->showsGoalIndicator)
                 UpdateIndicator(self, entity);
         }
@@ -246,7 +246,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
     {
         CountDown(&self->waitingDialogDelay, entity->frameTime);
         float distance = 0.0f;
-        if (self->waitingDialogDelay == 0.0f && Common_util_821ECDE8(world, entity, &distance) && distance < self->waitingDialogRange)
+        if (self->waitingDialogDelay == 0.0f && World_GetNearestPlayerActor(world, entity, &distance) && distance < self->waitingDialogRange)
         {
             scene_control::QueueDialog(world, &self->waitingDialog, reinterpret_cast<Object*>(entity));
             self->waitingDialogDelay = self->waitingDialogInterval;
@@ -264,7 +264,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
         break;
     case kActorStrategyRetreat:
         if (!HasGoals(mind))
-            entityStrategyJinjo_shared(self, kStatusLockedUp, 0);
+            entityStrategyJinjo_SetStatus(self, kStatusLockedUp, 0);
         break;
     case kActorStrategyScared:
         if (!HasGoals(mind))
@@ -273,7 +273,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
     case kActorStrategySleep:
         if (!self->hasFainted && self->status == kStatusLoose)
         {
-            Common_util_8227E078(mind, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
             PlayAction(mind, "faint");
             self->hasFainted = 1;
             body->health = body->maxHealth;
@@ -288,7 +288,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
         if (HasGoals(mind))
             break;
         if (self->freedDialog)
-            Common_util_82399958(&world->scriptRequests, &self->freedDialog, 1);
+            WorldScriptRequests_RequestScript(&world->scriptRequests, &self->freedDialog, 1);
         if (self->lockup)
         {
             WorldMessage message;
@@ -296,7 +296,7 @@ static void entityStrategyJinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
             WorldMessages_Post(entity->world, &message);
             Send(self->lockup, &message);
         }
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
         break;
     default:
         break;
@@ -317,7 +317,7 @@ static void entityStrategyJinjo_HandleMessage(Object* object, void* message)
     {
         const Vec4 position =
             AddScaled(SetupPosition(entity), Vector3_RotateByEuler(entity->placedAngles, kForward), kInFront);
-        Common_util_821D23E0(entity, &position, nullptr, 0, 0);
+        Entity_MoveToPosition(entity, &position, nullptr, 0, 0);
         break;
     }
     case kObjMsgAvatarSceneInsert:
@@ -342,7 +342,7 @@ static void entityStrategyJinjo_HandleMessage(Object* object, void* message)
         break;
     }
     case kObjMsgSceneBegin:
-        AddProperty201D(entity);
+        Entity_MarkForWarpPads(entity);
         break;
     case kObjMsgObjectGetHealth:
         static_cast<WorldMessageHealth*>(message)->health = entity->body->health / entity->body->maxHealth;
@@ -357,7 +357,7 @@ static void entityStrategyJinjo_HandleMessage(Object* object, void* message)
     case kMsgShowdownTownSetJinjoStatus:
     {
         const auto* const status = static_cast<const SetJinjoStatusMessage*>(message);
-        entityStrategyJinjo_shared(self, status->status, status->isQuiet);
+        entityStrategyJinjo_SetStatus(self, status->status, status->isQuiet);
         break;
     }
     default:
@@ -366,7 +366,7 @@ static void entityStrategyJinjo_HandleMessage(Object* object, void* message)
 }
 
 // 0x82488630
-static void entityStrategyJinjo_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyJinjo_OnEnter(Object* object, int32_t state, int32_t old)
 {
     JinjoStrategy* const self = Self(object);
     Entity* const entity = self->entity;
@@ -382,20 +382,20 @@ static void entityStrategyJinjo_Slot7(Object* object, int32_t state, int32_t old
         ++self->busyCount;
         ++entity->noCarryCount;
         entity->sphereRadius = 10.0f;
-        Common_util_8227B178(entity->body, 63);
+        actorBody_AddInvulnerability(entity->body, 63);
         PlayAction(entity->mind, "home");
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x82488710
-static void entityStrategyJinjo_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyJinjo_OnLeave(Object* object, int32_t old, int32_t)
 {
     JinjoStrategy* const self = Self(object);
     switch (old)
@@ -420,9 +420,9 @@ const ObjectClass* EntityStrategyJinjo_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyJinjo_GetSize, entityStrategyJinjo_Init, ObjectClass_DoNothing, entityStrategyJinjo_HandleMessage,
          nullptr},
-        entityStrategyJinjo_Slot5,
+        entityStrategyJinjo_Step,
         ObjectClass_DoNothing,
-        entityStrategyJinjo_Slot7,
-        entityStrategyJinjo_Slot8};
+        entityStrategyJinjo_OnEnter,
+        entityStrategyJinjo_OnLeave};
     return &objectClass;
 }

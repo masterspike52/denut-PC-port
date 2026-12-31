@@ -22,7 +22,7 @@ struct RenderIntVector
     int32_t count;        // 0x10, how many
 };
 // A new int at the end; the vector grows by its growth when full.
-int32_t* RenderVector_PushBack4(RenderIntVector* vector); // 0x82382C28
+int32_t* RenderIntVector_PushBack(RenderIntVector* vector); // 0x82382C28
 
 // A grid cell's state for each of the four frustums: 0 outside, 1 partly inside, 2 inside.
 struct SpatialGridCell
@@ -115,17 +115,17 @@ struct RenderOcclusionBuffer
 extern const Vec4 kUnitCubeCorners[8]; // a unit cube's corners
 
 // Draws the box's twelve triangles into the depth buffer.
-void DataRef_helper_82382CC0(RenderOcclusionBuffer* buffer, const Vec4* corners); // 0x82382CC0
+void RenderOcclusionBuffer_DrawBox(RenderOcclusionBuffer* buffer, const Vec4* corners); // 0x82382CC0
 // The box is seen past the depth buffer, or holds the eye.
-int32_t Group82379490_82382EA8(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max); // 0x82382EA8
+int32_t RenderOcclusionBuffer_IsBoxVisible(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max); // 0x82382EA8
 // Clips the polygon to w of 1 and up; how many points it gives.
-int32_t Group82379490_823832E8(const Vec4* points, int32_t count, Vec4* out); // 0x823832E8
+int32_t Polygon_ClipToNearPlane(const Vec4* points, int32_t count, Vec4* out); // 0x823832E8
 // Divides by w and scales to the buffer's pixels, with the depth kept between 0 and 256.
-void Group82379490_823831B0(const Vec4* points, int32_t count, Vec4* out); // 0x823831B0
+void RenderOcclusionBuffer_ProjectPoints(const Vec4* points, int32_t count, Vec4* out); // 0x823831B0
 // Draws the triangle at its furthest depth, keeping the nearer depth in each pixel it covers.
-void DataRef_helper_823833C8(RenderOcclusionBuffer* buffer, const Vec4* a, const Vec4* b, const Vec4* c); // 0x823833C8
+void RenderOcclusionBuffer_DrawTriangle(RenderOcclusionBuffer* buffer, const Vec4* a, const Vec4* b, const Vec4* c); // 0x823833C8
 // A pixel of the screen box holds a depth no nearer than the box's.
-int32_t Group82379490_823838F8(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max); // 0x823838F8
+int32_t RenderOcclusionBuffer_IsRectVisible(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max); // 0x823838F8
 
 struct RendererDrawItem;
 extern int32_t g_testsOcclusion; // 1: test what passes the view frustum against the depth buffer
@@ -133,40 +133,40 @@ extern int32_t g_dropsTinyItems; // 1: drop what looks too small
 extern float g_tiniestSeenSize;  // how small that is
 extern const int32_t kPartlyInEveryFrustum[4]; // a cell partly in every frustum, for an item with none
 // Sets the item's cell and which of the four frustums it is seen in.
-void Group82379490(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
+void RendererDrawItem_CullBySphere(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
                    const int32_t* states, const Vec4* centre, float radius); // 0x82379490
 // The same for a box: only frustum 2 tests the depth buffer, with the box, and nothing is too small.
-void DataRef_helper_823792D8(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
+void RendererDrawItem_CullByBox(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
                              const int32_t* states, const Vec4* centre, const Vec4* min, const Vec4* max,
                              float radius); // 0x823792D8
 
 struct ModelInstanceAttachment;
-struct ModelInstance_13C;
+struct ModelObjectState;
 struct RenderSpatial;
 struct RendererFrameBuffer;
 struct RendererDrawItems;
 struct RendererShadowBalls;
 // Sets which items the frustum sees: by their flags, else by their cell and sphere.
-void DataRef_helper_82378650(RendererDrawItems* items, int32_t viewport, const RenderSpatial* spatial,
+void RendererDrawItems_Cull(RendererDrawItems* items, int32_t viewport, const RenderSpatial* spatial,
                              int32_t frustum); // 0x82378650
 // Adds an item's model boxes as items of their own, then its attachments; the view is taken by value on the Xbox.
-void DataRef_helper_82378788(RendererDrawItems* items, const RenderSpatial* spatial, int32_t viewport,
+void RendererDrawItems_AddModelParts(RendererDrawItems* items, const RenderSpatial* spatial, int32_t viewport,
                              const Matrix44& view, int32_t index, int32_t buffer); // 0x82378788
 // Adds one model box as an item when a frustum may see its cell.
-void DataRef_helper_823788C0(RendererDrawItems* items, const RenderSpatial* spatial, ModelInstance* model,
-                             const ModelInstance_13C* block, int32_t box, int32_t viewport); // 0x823788C0
+void RendererDrawItems_AddModelBox(RendererDrawItems* items, const RenderSpatial* spatial, ModelInstance* model,
+                             const ModelObjectState* block, int32_t box, int32_t viewport); // 0x823788C0
 // Adds each of the model's stepped attachments; the Xbox takes its attachments, not the model.
-void DataRef_helper_82378B10(RendererDrawItems* items, const RenderSpatial* spatial, const ModelInstance* model,
+void RendererDrawItems_AddAttachments(RendererDrawItems* items, const RenderSpatial* spatial, const ModelInstance* model,
                              int32_t viewport, const Matrix44& view, int32_t buffer); // 0x82378B10
 // Adds the attachment as an item, or its boxes, or its children when it is near.
-void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spatial,
+void RendererDrawItems_AddAttachment(RendererDrawItems* items, const RenderSpatial* spatial,
                              ModelInstanceAttachment* attachment, int32_t viewport, const Matrix44& view,
                              int32_t buffer); // 0x82378BC0
 // A stable sort of the items by their sortKey, low byte first.
-void Array28_RadixSortU16Key(RendererDrawItem* items, RendererDrawItem* scratch,
+void RendererDrawItems_SortByKey(RendererDrawItem* items, RendererDrawItem* scratch,
                              int32_t count); // 0x82379748
 // Places the shadow balls of each item seen in a cascade and the view, from its model's chunk 26.
-void DataRef_helper_82378018(RendererShadowBalls* balls, const RendererDrawItems* items,
+void RendererShadowBalls_Collect(RendererShadowBalls* balls, const RendererDrawItems* items,
                              const RendererFrameBuffer* buffer, int32_t viewport); // 0x82378018
 
 // 0x30 in a renderer, one per viewport: the level's grids, frustums and occluders. 0x5CC0 bytes on the Xbox.
@@ -192,11 +192,11 @@ int32_t RenderSpatial_FindGridCell(const RenderSpatial* spatial, const Vec4* ext
 // Remakes the grids over the level model's box when it is not empty.
 void RenderSpatial_RecreateGrids(RenderSpatial* spatial, const ModelInstance* level); // 0x82381818
 // Places the level model's occluders.
-void DataRef_helper_82381958(RenderSpatial* spatial, const ModelInstance* level); // 0x82381958
+void RenderSpatial_LoadOccluders(RenderSpatial* spatial, const ModelInstance* level); // 0x82381958
 // Takes the frustum and marks each grid's cells against it.
-void DataRef_helper_823813D8(RenderSpatial* spatial, int32_t index, const Frustum* frustum); // 0x823813D8
+void RenderSpatial_SetFrustum(RenderSpatial* spatial, int32_t index, const Frustum* frustum); // 0x823813D8
 // Sets up the depth buffer for the view and draws the occluders inside the view frustum.
-void DataRef_helper_823814A8(RenderSpatial* spatial, const Matrix44* view, const Matrix44* projection,
+void RenderSpatial_DrawOccluders(RenderSpatial* spatial, const Matrix44* view, const Matrix44* projection,
                              const Vec4* eye); // 0x823814A8
 // 0 when the box is outside one of the six planes, 2 inside them all, else 1.
 int32_t Frustum_ClassifyAabb(const Vec4* planes, const Vec4& min, const Vec4& max); // 0x82381778
@@ -204,7 +204,7 @@ int32_t Frustum_ClassifyAabb(const Vec4* planes, const Vec4& min, const Vec4& ma
 SpatialGrid* SpatialGrid_Init(SpatialGrid* grid, const Vec4* min, const Vec4* max, const Vec4* spacing,
                               float overlap); // 0x82382130
 // Marks the cells of the range for the frustum, halving it in x and z until a part is all in or out.
-void DataRef_helper_82382290(SpatialGrid* grid, int32_t index, const Vec4* planes, int32_t x0, int32_t x1, int32_t y0,
+void SpatialGrid_MarkCellsInFrustum(SpatialGrid* grid, int32_t index, const Vec4* planes, int32_t x0, int32_t x1, int32_t y0,
                              int32_t y1, int32_t z0, int32_t z1); // 0x82382290
 bool SpatialGrid_CellContainsBox(const SpatialGrid* grid, const Vec4* extent, const Vec4* centre); // 0x82382780
 void SpatialGrid_PointToCell(const SpatialGrid* grid, const Vec4* point, int32_t* x, int32_t* y,
@@ -221,13 +221,13 @@ bool Aabb_OverlapsSphere(const Vec4* centre, float radius, const Vec4* min, cons
 int32_t SkipList_FindOrInsert(RendererLights* lights, const int32_t* handle,
                               RendererLight** light); // 0x8237AE68
 int32_t SkipList_Erase(RendererLights* lights, int32_t handle); // 0x8237B070
-void RenderCacheLists_Reset(RendererLights* lights); // 0x8237B770
-// Builds the light cache in place; RenderCache_Destroy tears it down.
-RendererLights* RenderCache_Init(RendererLights* lights); // 0x8237A2E0
-void RenderCache_Destroy(RendererLights* lights);         // 0x8237A410
+void RendererLights_Reset(RendererLights* lights); // 0x8237B770
+// Builds the light cache in place; RendererLights_Destroy tears it down.
+RendererLights* RendererLights_Init(RendererLights* lights); // 0x8237A2E0
+void RendererLights_Destroy(RendererLights* lights);         // 0x8237A410
 // Drops the removed lights from their cells and puts the changed ones in the cells they reach.
-void DataRef_helper_8237A6E0(const RendererLightChanges* lists, RendererLights* lights,
+void RendererLights_ApplyChanges(const RendererLightChanges* lists, RendererLights* lights,
                              const RenderSpatial* spatial); // 0x8237A6E0
 // Sets pixel constants 83 on to the cell's first lights, and bool constants 115 on to which are set and spot lights.
-void Group821DFFF0_8237ACC0(RendererLights* lights, DrawContext* context, uint32_t count,
+void RendererLights_SetCellConstants(RendererLights* lights, DrawContext* context, uint32_t count,
                             int32_t cell); // 0x8237ACC0

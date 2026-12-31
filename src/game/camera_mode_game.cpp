@@ -279,28 +279,28 @@ struct CameraModeGame : CameraObj
 
 void SetTarget(CameraModeValue& value, float target)
 {
-    cameraModeGame_SetAngle(&value, target);
+    CameraModeValue_SetTarget(&value, target);
 }
 
 void SetNow(CameraModeValue& value, float now, int32_t setTarget)
 {
-    cameraModeGame_shared_822BDDA8(&value, now, setTarget);
+    CameraModeValue_SetCurrent(&value, now, setTarget);
 }
 
 float Step(CameraModeValue& value, float dt)
 {
-    return cameraModeGame_shared_8223DD20(&value, dt);
+    return CameraModeValue_Step(&value, dt);
 }
 
 float EaseAngle(float from, float to, float rate, float time)
 {
-    return cameraModeGame_shared_821DF5B8(from, to, rate, time);
+    return Angle_EaseByRate(from, to, rate, time);
 }
 
 // Where the camera stands.
 Vec4 CameraPosition(const CameraModeGamePose& pose)
 {
-    return cameraModeGame_util_8221EEB8(pose.lookAt, pose.pitch, pose.yaw, pose.distance);
+    return Vector3_MoveAlongAngles(pose.lookAt, pose.pitch, pose.yaw, pose.distance);
 }
 
 // The Xbox's id not found reads address 0, so null here.
@@ -323,7 +323,7 @@ void cameraModeGame_GetSize(ObjectSizes* sizes)
 }
 
 // 0x822C37D8. Starts the mode over from the target.
-void cameraModeGame_shared_822C37D8(PlayerCamera* camera, CameraModeGame* self)
+void cameraModeGame_Reset(PlayerCamera* camera, CameraModeGame* self)
 {
     CameraModeValue* const values = self->values;
     CameraModeGameLimits& limits = self->limits;
@@ -335,7 +335,7 @@ void cameraModeGame_shared_822C37D8(PlayerCamera* camera, CameraModeGame* self)
     SetNow(values[0], 1.0f, 1);
     values[1] = kDefaultValue;
     SetNow(values[1], 1.0f, 1);
-    cameraModeGame_shared_helper(&values[1], 0.02f);
+    CameraModeValue_SetRates(&values[1], 0.02f);
     values[2] = kDefaultValue;
     SetNow(values[2], 1.0f, 1);
     values[3] = kDefaultValue;
@@ -361,19 +361,19 @@ void cameraModeGame_shared_822C37D8(PlayerCamera* camera, CameraModeGame* self)
     values[12].fallRate = 0.01f;
     values[12].riseRate = 1.0f;
     values[8] = kDefaultValue;
-    cameraModeGame_shared_helper(&values[8], 0.002f);
+    CameraModeValue_SetRates(&values[8], 0.002f);
     values[7] = kDefaultValue;
     values[7].fallRate = 1.0f;
     values[13] = kDefaultValue;
-    cameraModeGame_shared_helper(&values[13], 1.0f);
+    CameraModeValue_SetRates(&values[13], 1.0f);
     values[13].fallRate = 0.1f;
     values[15] = kDefaultValue;
-    cameraModeGame_shared_helper(&values[15], 0.015f);
+    CameraModeValue_SetRates(&values[15], 0.015f);
     values[14] = kDefaultValue;
     values[10] = kDefaultValue;
     values[10].minimum = 0.0f;
     values[10].maximum = 1.0f;
-    cameraModeGame_shared_helper(&values[10], 0.002f);
+    CameraModeValue_SetRates(&values[10], 0.002f);
     limits.maxPitch = kDefaultValue;
     limits.maxPitch.riseRate = 0.03f;
     SetNow(limits.maxPitch, kHalfPi, 1);
@@ -400,7 +400,7 @@ void cameraModeGame_shared_822C37D8(PlayerCamera* camera, CameraModeGame* self)
         pose.yaw = yaw;
         pose.viewYaw = yaw;
     }
-    self->distanceIndex = static_cast<uint8_t>(Common_util_82273EC0(camera, 0));
+    self->distanceIndex = static_cast<uint8_t>(PlayerCamera_GetDistanceIndex(camera, 0));
     int32_t id = (camera->viewJumped ? self->wantedSettings : self->settings).distanceIds[self->distanceIndex];
     if (camera->forcedDistance)
         id = camera->forcedDistance;
@@ -416,7 +416,7 @@ void cameraModeGame_shared_822C37D8(PlayerCamera* camera, CameraModeGame* self)
 }
 
 // 0x822C29C8. Takes the params' settings, to blend to from the ones in use.
-int32_t cameraModeGame_Slot5(PlayerCamera*, Object* object, const CameraObjParams* params)
+int32_t cameraModeGame_ApplyParams(PlayerCamera*, Object* object, const CameraObjParams* params)
 {
     auto* const self = static_cast<CameraModeGame*>(object);
     CameraModeGameSettings& asked = self->wantedSettings;
@@ -451,13 +451,13 @@ int32_t cameraModeGame_Init(Object* object, const ObjCreateParams* params)
     const auto* const own = static_cast<const CameraModeGameParams*>(params);
     self->settings = own->settings;
     self->wantedDistanceId = 21;
-    cameraModeGame_Slot5(self->camera, self, own);
-    cameraModeGame_shared_822C37D8(self->camera, self);
+    cameraModeGame_ApplyParams(self->camera, self, own);
+    cameraModeGame_Reset(self->camera, self);
     return 1;
 }
 
 // 0x822C3630. The button's two uses: to free the view with the stick, and to look from the front.
-void cameraModeGame_Slot6_helper(PlayerCamera* camera, CameraModeGame* self, float stickX, float stickY, float dt)
+void cameraModeGame_UpdateViewButton(PlayerCamera* camera, CameraModeGame* self, float stickX, float stickY, float dt)
 {
     CameraModeGameMisc& misc = self->state;
     if (camera->mode == kCameraModeReplay)
@@ -475,7 +475,7 @@ void cameraModeGame_Slot6_helper(PlayerCamera* camera, CameraModeGame* self, flo
         misc.isFreeView = freed;
         misc.pressIsHandled = 1;
         misc.timeSinceFreeChange = 0.0f;
-        cameraModeGame_util_822BE6D8(camera, reinterpret_cast<const uint32_t*>(&cue));
+        PlayerCamera_PlayCue(camera, reinterpret_cast<const uint32_t*>(&cue));
     };
     if (misc.isFreeView)
     {
@@ -505,7 +505,7 @@ void cameraModeGame_Slot6_helper(PlayerCamera* camera, CameraModeGame* self, flo
 }
 
 // 0x822C3FE0. The distance of an id, for the screen and the target's size.
-void cameraModeGame_Slot6_helper_822C3FE0(const PlayerCamera* camera, const CameraModeGame* self, int32_t id,
+void cameraModeGame_GetScaledDistance(const PlayerCamera* camera, const CameraModeGame* self, int32_t id,
                                           PlayerCameraDistance* out)
 {
     const auto* const asset = static_cast<const PlayerCameraSettings*>(camera->settings);
@@ -519,7 +519,7 @@ void cameraModeGame_Slot6_helper_822C3FE0(const PlayerCamera* camera, const Came
 }
 
 // 0x822C40A8. The settings blended, and the distances and what to blend from after a change.
-void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraModeGame* self, float dt)
+void cameraModeGame_UpdateSettingsAndDistances(const PlayerCamera* camera, CameraModeGame* self, float dt)
 {
     CameraModeGameSettings& blended = self->settings;
     CameraModeGameMisc& misc = self->state;
@@ -533,7 +533,7 @@ void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraMode
     const auto smaller = [](uint8_t index) -> uint8_t { return index < 2 ? index : 2; };
     if (self->lastCameraMode != self->cameraMode)
     {
-        cameraModeGame_Slot6_helper_822C3FE0(camera, self, self->previousSettings.distanceIds[self->lastDistanceIndex], &self->previousDistance);
+        cameraModeGame_GetScaledDistance(camera, self, self->previousSettings.distanceIds[self->lastDistanceIndex], &self->previousDistance);
         self->blendFromDistance = self->distance;
         self->blendFromPose = self->pose;
         self->blendFromTarget = self->target;
@@ -541,7 +541,7 @@ void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraMode
     else if (self->lastDistanceIndex != self->distanceIndex)
     {
         self->lastDistanceIndex = smaller(self->lastDistanceIndex);
-        cameraModeGame_Slot6_helper_822C3FE0(camera, self, self->wantedSettings.distanceIds[self->lastDistanceIndex], &self->previousDistance);
+        cameraModeGame_GetScaledDistance(camera, self, self->wantedSettings.distanceIds[self->lastDistanceIndex], &self->previousDistance);
         self->blendFromDistance = self->distance;
         self->blendFromPose = self->pose;
     }
@@ -553,7 +553,7 @@ void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraMode
     if (flags.wasReset)
     {
         self->distanceIndex = smaller(self->distanceIndex);
-        cameraModeGame_Slot6_helper_822C3FE0(camera, self, self->wantedSettings.distanceIds[self->distanceIndex], &self->previousDistance);
+        cameraModeGame_GetScaledDistance(camera, self, self->wantedSettings.distanceIds[self->distanceIndex], &self->previousDistance);
         self->blendFromDistance = self->distance;
         self->blendFromPose = self->pose;
         self->blendFromTarget = self->target;
@@ -563,11 +563,11 @@ void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraMode
     const int32_t id = camera->forcedDistance ? camera->forcedDistance : own;
     if (id != self->wantedDistanceId)
     {
-        cameraModeGame_Slot6_helper_822C3FE0(camera, self, id, &self->wantedDistance);
+        cameraModeGame_GetScaledDistance(camera, self, id, &self->wantedDistance);
         self->wantedDistanceId = id;
         if (camera->forcedDistance || misc.hadForcedDistance)
         {
-            cameraModeGame_Slot6_helper_822C3FE0(camera, self, own, &self->previousDistance);
+            cameraModeGame_GetScaledDistance(camera, self, own, &self->previousDistance);
             self->blendFromDistance = self->distance;
         }
         misc.hadForcedDistance = camera->forcedDistance != 0;
@@ -581,7 +581,7 @@ void cameraModeGame_Slot6_helper_822C40A8(const PlayerCamera* camera, CameraMode
 }
 
 // 0x822C4CC0
-void cameraModeGame_Slot6_helper_822C4CC0(PlayerCamera* camera, CameraModeGame* self)
+void cameraModeGame_FillContext(PlayerCamera* camera, CameraModeGame* self)
 {
     CameraModeGameContext& context = self->context;
     context.target = &self->target;
@@ -606,7 +606,7 @@ void cameraModeGame_Slot6_helper_822C4CC0(PlayerCamera* camera, CameraModeGame* 
 }
 
 // 0x822C6770. The least distance to the target: past its size and what of it is nearer than the point looked at.
-float cameraModeGame_Slot6_helper_822C6770(CameraModeGameContext* context)
+float cameraModeGame_GetLeastDistance(CameraModeGameContext* context)
 {
     const CameraModeGameTarget& target = *context->target;
     const CameraModeGamePose& pose = *context->pose;
@@ -621,7 +621,7 @@ float cameraModeGame_Slot6_helper_822C6770(CameraModeGameContext* context)
 }
 
 // 0x822C4390. Takes the target's state for the frame; moved is clear on a reset's.
-void cameraModeGame_Slot6_helper_822C4390(PlayerCamera* camera, const CameraModeGameSettings* settings,
+void cameraModeGame_ReadTarget(PlayerCamera* camera, const CameraModeGameSettings* settings,
                                           CameraModeGameContext* context, Entity* entity,
                                           CameraModeGameTarget* target, CameraModeGameTarget* previous, float dt,
                                           int32_t moved)
@@ -639,13 +639,13 @@ void cameraModeGame_Slot6_helper_822C4390(PlayerCamera* camera, const CameraMode
     }
     else
     {
-        Common_util_82217FD0(entity, target->angles);
+        Entity_GetWorldAngles(entity, target->angles);
     }
     target->angles[0] = -target->angles[0];
     target->angles[1] += kPi;
 
     TargetShape shape;
-    Common_util_82237268(entity, &shape);
+    Entity_GetBoundingCylinder(entity, &shape);
     const float height = Length3(shape.axis);
     target->radius = shape.radius;
     target->height = height;
@@ -693,7 +693,7 @@ void cameraModeGame_Slot6_helper_822C4390(PlayerCamera* camera, const CameraMode
     const float closed = 1.0f - Math_PowFast(0.995f, dt * kFrameRate);
     target->radius = (target->radius - previous->radius) * closed + previous->radius;
     target->height = (target->height - previous->height) * closed + previous->height;
-    target->minDistance = cameraModeGame_Slot6_helper_822C6770(context);
+    target->minDistance = cameraModeGame_GetLeastDistance(context);
 
     const PlayerCameraDistance& distance = *context->distance;
     const float rise = target->framedPoint.y - target->lookAt.y;
@@ -761,7 +761,7 @@ void cameraModeGame_Slot6_helper_822C4390(PlayerCamera* camera, const CameraMode
 }
 
 // 0x822C4D70. The view of the pose, and its velocity.
-void cameraModeGame_Slot6_helper_822C4D70(PlayerCamera* camera, CameraModeGame* self, const Vec4* position,
+void cameraModeGame_StoreView(PlayerCamera* camera, CameraModeGame* self, const Vec4* position,
                                           const Vec4* look, const Vec4* rotation, const CameraModeGamePose* pose,
                                           float dt)
 {
@@ -781,7 +781,7 @@ void cameraModeGame_Slot6_helper_822C4D70(PlayerCamera* camera, CameraModeGame* 
 }
 
 // 0x822C4EC8. How far the point looked at follows upwards.
-void cameraModeGame_shared_822C4EC8(CameraModeGameContext* context, float dt)
+void cameraModeGame_UpdateVerticalDamping(CameraModeGameContext* context, float dt)
 {
     CameraModeGameSettings& settings = *context->settings;
     const CameraModeGameTarget& target = *context->target;
@@ -802,7 +802,7 @@ void cameraModeGame_shared_822C4EC8(CameraModeGameContext* context, float dt)
 }
 
 // 0x822C5238. Moves the point looked at after the target.
-void cameraModeGame_Slot6_helper_822C5238(CameraModeGameContext* context, const GameWorld* world, float dt)
+void cameraModeGame_ChaseTarget(CameraModeGameContext* context, const GameWorld* world, float dt)
 {
     const CameraModeGameSettings& settings = *context->settings;
     const CameraModeGameTarget& target = *context->target;
@@ -810,26 +810,26 @@ void cameraModeGame_Slot6_helper_822C5238(CameraModeGameContext* context, const 
     const Vec4 gap = Sub(target.lookAt, pose.lookAt);
     const float top = Max(Length3(target.velocity) / settings.maxSpeed, 1.0f) * settings.maxSpeed;
     pose.wantedVelocity = Scale(Vec3_Normalize(gap), Math_Remap(Length3(gap), 0.0f, settings.fullSpeedDistance, 0.0f, top));
-    Common_util_82239818(&pose.velocity, &pose.wantedVelocity, settings.followRate, settings.maxAcceleration, world);
-    cameraModeGame_shared_822C4EC8(context, dt);
+    Vector3_AccelerateToward(&pose.velocity, &pose.wantedVelocity, settings.followRate, settings.maxAcceleration, world);
+    cameraModeGame_UpdateVerticalDamping(context, dt);
     pose.velocity.y *= context->values[17].current;
     pose.lookAt = Add(pose.lookAt, Scale(pose.velocity, dt));
 }
 
 // 0x822C6888. Whether something is in the way of the point looked at; one kept to the target is put before the hit.
-void cameraModeGame_Slot6_helper_822C6888(PlayerCamera* camera, CameraModeGameContext* context)
+void cameraModeGame_CheckLookAtBlocked(PlayerCamera* camera, CameraModeGameContext* context)
 {
     PlayerCameraProbe* const probe = &camera->probe;
     CameraModeGamePose& pose = *context->pose;
     CameraModeGameLimits& limits = *context->limits;
     CameraModeGameMisc& misc = *context->state;
-    limits.lookAtBlocked = cameraModeGame_util_822BEE50(probe, pose.lookAt);
+    limits.lookAtBlocked = PlayerCameraProbe_IsTouching(probe, pose.lookAt);
     if (context->values[17].current < kDone || misc.isObstructed || misc.followState == -1 || misc.blendsFromStandIn)
     {
-        const int32_t fromCamera = cameraModeGame_util_822BE988(probe, &pose.lookAt, 0, nullptr, nullptr, 0, 0.0f,
+        const int32_t fromCamera = PlayerCameraProbe_Cast(probe, &pose.lookAt, 0, nullptr, nullptr, 0, 0.0f,
                                                                 CameraPosition(pose));
         const int32_t fromPoint =
-            cameraModeGame_util_822BE988(probe, &pose.lookAt, 0, nullptr, nullptr, 0, -1.0f, camera->lookPoint);
+            PlayerCameraProbe_Cast(probe, &pose.lookAt, 0, nullptr, nullptr, 0, -1.0f, camera->lookPoint);
         misc.isObstructed = limits.lookAtBlocked || (fromCamera && (context->settings->verticalDamping != 0.0f || fromPoint));
         return;
     }
@@ -837,14 +837,14 @@ void cameraModeGame_Slot6_helper_822C6888(PlayerCamera* camera, CameraModeGameCo
         return;
     Vec4 hit{};
     int32_t frontHit = 0;
-    if (!cameraModeGame_util_822BE988(probe, &pose.lookAt, 0, &hit, &frontHit, 0, -1.0f, camera->lookPoint))
+    if (!PlayerCameraProbe_Cast(probe, &pose.lookAt, 0, &hit, &frontHit, 0, -1.0f, camera->lookPoint))
         return;
     pose.lookAt = Add(Scale(Vec3_Normalize(Sub(camera->lookPoint, pose.lookAt)), 0.0001f), hit); // flt_82100058
-    limits.lookAtBlocked = cameraModeGame_util_822BEE50(probe, pose.lookAt);
+    limits.lookAtBlocked = PlayerCameraProbe_IsTouching(probe, pose.lookAt);
 }
 
 // 0x822C5028. Moves the point looked at, by the settings' way of following.
-void cameraModeGame_Slot6_helper_822C5028(PlayerCamera* camera, CameraModeGameContext* context,
+void cameraModeGame_UpdateLookAt(PlayerCamera* camera, CameraModeGameContext* context,
                                           const GameWorld* world, float dt)
 {
     CameraModeGamePose& pose = *context->pose;
@@ -857,34 +857,34 @@ void cameraModeGame_Slot6_helper_822C5028(PlayerCamera* camera, CameraModeGameCo
         CameraModeGamePose& from = *context->blendFromPose;
         const float ease = Math_EaseInOutSine(values[2].current);
         from.lookAt = Add(from.lookAt, Scale(pose.velocity, dt));
-        cameraModeGame_shared_822C4EC8(context, dt);
+        cameraModeGame_UpdateVerticalDamping(context, dt);
         const float y = pose.lookAt.y;
         pose.lookAt = Add(Scale(Sub(target.lookAt, from.lookAt), ease), from.lookAt);
         pose.lookAt.y = (pose.lookAt.y - y) * values[17].current + y;
         misc.followState = -1;
-        cameraModeGame_Slot6_helper_822C6888(camera, context);
+        cameraModeGame_CheckLookAtBlocked(camera, context);
     }
     else if (mode == 0)
     {
-        cameraModeGame_Slot6_helper_822C5238(context, world, dt);
-        cameraModeGame_Slot6_helper_822C6888(camera, context);
+        cameraModeGame_ChaseTarget(context, world, dt);
+        cameraModeGame_CheckLookAtBlocked(camera, context);
         misc.followState = 0;
     }
     else if (mode == 1)
     {
-        cameraModeGame_shared_822C4EC8(context, dt);
+        cameraModeGame_UpdateVerticalDamping(context, dt);
         const Vec4 gap = Sub(target.lookAt, pose.lookAt);
         pose.velocity = Scale(gap, 1.0f / dt);
         const float up = values[17].current;
         pose.lookAt = Add(pose.lookAt, Vec4{gap.x, gap.y * up, gap.z, gap.w});
-        cameraModeGame_Slot6_helper_822C6888(camera, context);
+        cameraModeGame_CheckLookAtBlocked(camera, context);
         misc.followState = 1;
     }
     context->probe->skippedPoint = pose.lookAt;
 }
 
 // 0x822C53F8. Sets the yaw to follow; 1 when the stick turns the camera round that yaw instead of its own.
-int32_t cameraModeGame_Slot6_helper_822C53F8(CameraModeGameContext* context, float stickX, float dt)
+int32_t cameraModeGame_UpdateFollowYaw(CameraModeGameContext* context, float stickX, float dt)
 {
     CameraModeGameTarget& target = *context->target;
     CameraModeGameMisc& misc = *context->state;
@@ -912,7 +912,7 @@ int32_t cameraModeGame_Slot6_helper_822C53F8(CameraModeGameContext* context, flo
 }
 
 // 0x822C55F0. The yaw the stick adds this frame, 0 for the first half second the view is freed.
-float cameraModeGame_Slot6_helper_822C55F0(CameraModeGameContext* context, float turn, float yaw, float stickX)
+float cameraModeGame_GetStickYaw(CameraModeGameContext* context, float turn, float yaw, float stickX)
 {
     const CameraModeGameTarget& target = *context->target;
     const CameraModeGamePose& pose = *context->pose;
@@ -946,7 +946,7 @@ float cameraModeGame_Slot6_helper_822C55F0(CameraModeGameContext* context, float
 }
 
 // 0x822C57D8. The camera's yaw and its view's.
-void cameraModeGame_Slot6_helper_822C57D8(CameraModeGameContext* context, float stickX, float dt)
+void cameraModeGame_UpdateYaw(CameraModeGameContext* context, float stickX, float dt)
 {
     CameraModeGameTarget& target = *context->target;
     CameraModeGamePose& pose = *context->pose;
@@ -955,7 +955,7 @@ void cameraModeGame_Slot6_helper_822C57D8(CameraModeGameContext* context, float 
     const CameraModeGameSettings& settings = *context->settings;
     float yaw = target.moveAngles[1];
     const float speed = std::sqrt(target.velocity.x * target.velocity.x + target.velocity.z * target.velocity.z);
-    const int32_t follows = cameraModeGame_Slot6_helper_822C53F8(context, stickX, dt);
+    const int32_t follows = cameraModeGame_UpdateFollowYaw(context, stickX, dt);
     SetTarget(values[15], stickX);
     const float stick = Step(values[15], dt);
     if (follows)
@@ -999,7 +999,7 @@ void cameraModeGame_Slot6_helper_822C57D8(CameraModeGameContext* context, float 
         const float spin = Max(std::fabs(target.turnRate.y), std::fabs(target.turnRate.z));
         turn = Math_Remap(std::fabs(spin), 6.5f, 8.0f, 1.0f, 0.0f) * limited;
         misc.turnRate = turn / dt;
-        stickTurn = cameraModeGame_Slot6_helper_822C55F0(context, stickTurn, yaw, stick);
+        stickTurn = cameraModeGame_GetStickYaw(context, stickTurn, yaw, stick);
     }
     else
     {
@@ -1080,7 +1080,7 @@ void cameraModeGame_Slot6_helper_822C57D8(CameraModeGameContext* context, float 
 }
 
 // 0x822C6138. The camera's pitch and its view's; not taken while every pitch is blocked.
-void cameraModeGame_Slot6_helper_822C6138(CameraModeGameContext* context, float stickY, float dt)
+void cameraModeGame_UpdatePitch(CameraModeGameContext* context, float stickY, float dt)
 {
     const CameraModeGameTarget& target = *context->target;
     CameraModeGamePose& pose = *context->pose;
@@ -1143,7 +1143,7 @@ void cameraModeGame_Slot6_helper_822C6138(CameraModeGameContext* context, float 
 }
 
 // 0x822C6AA0. Where the next sample of the ground ahead is taken, further out the faster the target goes.
-void cameraModeGame_Slot6_helper_822C6AA0(CameraModeGameContext* context)
+void cameraModeGame_PlaceGroundSample(CameraModeGameContext* context)
 {
     CameraModeGameLimits& limits = *context->limits;
     if (context->settings->groundSlopeShare == 0.0f)
@@ -1156,8 +1156,8 @@ void cameraModeGame_Slot6_helper_822C6AA0(CameraModeGameContext* context)
     const float fast = Math_Remap(context->target->horizontalSpeed, 5.0f, 20.0f, 0.0f, 1.0f);
     const float apart = Math_Remap(fast, 0.0f, 1.0f, 2.0f, 8.0f);
     const float depth = Math_Remap(fast, 0.0f, 1.0f, 10.0f, 20.0f);
-    const Vec4 side = Scale(WorldHook7_util(kUnitX, pose.viewYaw), Math_Remap(fast, 0.0f, 1.0f, 1.0f, 3.0f));
-    const Vec4 ahead = Scale(WorldHook7_util(kNegUnitZ, pose.viewYaw), apart);
+    const Vec4 side = Scale(Vector3_RotateAboutY(kUnitX, pose.viewYaw), Math_Remap(fast, 0.0f, 1.0f, 1.0f, 3.0f));
+    const Vec4 ahead = Scale(Vector3_RotateAboutY(kNegUnitZ, pose.viewYaw), apart);
     Vec4 corner = Sub(pose.lookAt, side);
 
     const uint32_t row = limits.nextSample / 3;
@@ -1184,7 +1184,7 @@ void cameraModeGame_Slot6_helper_822C6AA0(CameraModeGameContext* context)
 }
 
 // 0x822C6D38. Takes that sample, from the ground or water, and once all are the slope's pitch.
-void cameraModeGame_Slot6_helper_822C6D38(CameraModeGameContext* context, PlayerCameraProbe* probe, float dt)
+void cameraModeGame_TakeGroundSample(CameraModeGameContext* context, PlayerCameraProbe* probe, float dt)
 {
     CameraModeGameLimits& limits = *context->limits;
     if (context->settings->groundSlopeShare == 0.0f)
@@ -1199,13 +1199,13 @@ void cameraModeGame_Slot6_helper_822C6D38(CameraModeGameContext* context, Player
     CameraModeGameSample& sample = limits.samples[index];
     float ground = look.y;
     const float fast = Math_Remap(target.horizontalSpeed, 20.0f, 50.0f, 0.0f, 1.0f);
-    sample.hasGround = cameraModeGame_Slot6_helper_8225FDF8(probe, &sample.position, sample.depth, &ground);
+    sample.hasGround = PlayerCameraProbe_FindGroundHeight(probe, &sample.position, sample.depth, &ground);
     float height = index < 3 ? Max(ground, look.y - target.height) : ground;
     if ((height - limits.lastSampleHeight) / limits.rowSpacing > 1.3f)
         height = look.y;
     float surface = 0.0f;
     LevelWater* const water = target.entity->world->water;
-    if (water && Common_util_8221D328(water, &sample.position.x, &surface, nullptr, 0) && surface > height &&
+    if (water && LevelWater_GetHeight(water, &sample.position.x, &surface, nullptr, 0) && surface > height &&
         surface < look.y + 2.0f)
         height = surface;
     sample.height = height;
@@ -1236,7 +1236,7 @@ void cameraModeGame_Slot6_helper_822C6D38(CameraModeGameContext* context, Player
 }
 
 // 0x822C7090. The pitches the camera can stand at, and from them the one it goes for.
-int32_t cameraModeGame_Slot6_helper_822C7090(PlayerCamera* camera, CameraModeGameContext* context, float dt)
+int32_t cameraModeGame_UpdatePitchLimits(PlayerCamera* camera, CameraModeGameContext* context, float dt)
 {
     PlayerCameraProbe* const probe = &camera->probe;
     CameraModeGameLimits& limits = *context->limits;
@@ -1250,7 +1250,7 @@ int32_t cameraModeGame_Slot6_helper_822C7090(PlayerCamera* camera, CameraModeGam
     float least = limits.minPitch.current;
     const int32_t pointOnly = limits.lookAtBlocked || misc.isObstructed;
     if (probe->world)
-        cameraModeGame_Slot6_helper_822BF190(probe, pose.pitch, pose.yaw, pose.distance, pointOnly, &most, &least,
+        PlayerCameraProbe_FindClearPitchRange(probe, pose.pitch, pose.yaw, pose.distance, pointOnly, &most, &least,
                                              &limits.atMaxPitch, &limits.atMinPitch, &limits.allPitchesBlocked, &limits.bestReach,
                                              &limits.bestPitch, pose.lookAt);
     if (!limits.allPitchesBlocked)
@@ -1259,12 +1259,12 @@ int32_t cameraModeGame_Slot6_helper_822C7090(PlayerCamera* camera, CameraModeGam
         const auto jump = [&](CameraModeValue& limit, float pitch)
         {
             float reach = pose.distance;
-            cameraModeGame_shared(probe, pose.distance, pose.yaw, limit.current, pointOnly, &reach, pose.lookAt);
-            const bool touches = cameraModeGame_util_822BEE50(
-                probe, cameraModeGame_util_8221EEB8(pose.lookAt, limit.current, pose.yaw, pose.distance));
+            PlayerCameraProbe_IsWayBlocked(probe, pose.distance, pose.yaw, limit.current, pointOnly, &reach, pose.lookAt);
+            const bool touches = PlayerCameraProbe_IsTouching(
+                probe, Vector3_MoveAlongAngles(pose.lookAt, limit.current, pose.yaw, pose.distance));
             const Vec4 from = CameraPosition(*context->lastPoseToo);
-            const Vec4 to = cameraModeGame_util_8221EEB8(pose.lookAt, pitch, pose.yaw, pose.distance);
-            if ((cameraModeGame_util_822BE988(probe, &to, 0, nullptr, nullptr, 0, 0.0f, from) || touches) &&
+            const Vec4 to = Vector3_MoveAlongAngles(pose.lookAt, pitch, pose.yaw, pose.distance);
+            if ((PlayerCameraProbe_Cast(probe, &to, 0, nullptr, nullptr, 0, 0.0f, from) || touches) &&
                 reach < target.minDistance + camera->probeRadius)
                 SetNow(limit, pitch, 0);
         };
@@ -1303,7 +1303,7 @@ int32_t cameraModeGame_Slot6_helper_822C7090(PlayerCamera* camera, CameraModeGam
 }
 
 // 0x822C75A8. Turns to a clear yaw at the least distance, level when the pitch has none.
-int32_t cameraModeGame_Slot6_helper_822C75A8(CameraModeGameContext* context, PlayerCameraProbe* probe)
+int32_t cameraModeGame_TurnToClearYaw(CameraModeGameContext* context, PlayerCameraProbe* probe)
 {
     const CameraModeGameTarget& target = *context->target;
     CameraModeGamePose& pose = *context->pose;
@@ -1312,7 +1312,7 @@ int32_t cameraModeGame_Slot6_helper_822C75A8(CameraModeGameContext* context, Pla
     pose.distance = target.minDistance;
     int32_t found = 0;
     if (probe->world)
-        found = cameraModeGame_Slot6_helper_822BF5A8(probe, pose.distance, pose.yaw, pitch, target.minDistance, &yaw, 0,
+        found = PlayerCameraProbe_FindClearYaw(probe, pose.distance, pose.yaw, pitch, target.minDistance, &yaw, 0,
                                                      pose.lookAt);
     if (found)
     {
@@ -1321,7 +1321,7 @@ int32_t cameraModeGame_Slot6_helper_822C75A8(CameraModeGameContext* context, Pla
         return found;
     }
     if (probe->world)
-        found = cameraModeGame_Slot6_helper_822BF5A8(probe, pose.distance, pose.yaw, 0.0f, target.minDistance, &yaw, 1,
+        found = PlayerCameraProbe_FindClearYaw(probe, pose.distance, pose.yaw, 0.0f, target.minDistance, &yaw, 1,
                                                      pose.lookAt);
     if (found)
     {
@@ -1334,7 +1334,7 @@ int32_t cameraModeGame_Slot6_helper_822C75A8(CameraModeGameContext* context, Pla
 }
 
 // 0x822C7C50. Fits the probe's phantom round all the mode may cast at this frame.
-void cameraModeGame_Slot6_helper_822C7C50(PlayerCamera* camera, CameraModeGame* self, CameraModeGameContext* context)
+void cameraModeGame_FitProbePhantom(PlayerCamera* camera, CameraModeGame* self, CameraModeGameContext* context)
 {
     const auto lower = [](const Vec4& a, const Vec4& b)
     {
@@ -1350,7 +1350,7 @@ void cameraModeGame_Slot6_helper_822C7C50(PlayerCamera* camera, CameraModeGame* 
     const float reach = context->distance->distance + context->target->minDistance;
     const float extra = camera->probeRadius * 2.0f + 1.0f;
     const Vec4 margin{extra, extra, extra, extra};
-    const Vec4 position = cameraModeGame_util_8221EEB8(self->pose.lookAt, 0.0f, self->pose.yaw, reach);
+    const Vec4 position = Vector3_MoveAlongAngles(self->pose.lookAt, 0.0f, self->pose.yaw, reach);
     Vec4 low = Sub(lower(look, position), margin);
     Vec4 high = Add(upper(look, position), margin);
     low.y = look.y - (reach + extra);
@@ -1388,7 +1388,7 @@ void cameraModeGame_Slot6_helper_822C7C50(PlayerCamera* camera, CameraModeGame* 
 }
 
 // 0x822C7708. Keeps the camera's pitch in its limits and shortens the distance when the view is blocked.
-void cameraModeGame_Slot6_helper_822C7708(PlayerCamera* camera, CameraModeGame* self, CameraModeGameContext* context,
+void cameraModeGame_AvoidObstructions(PlayerCamera* camera, CameraModeGame* self, CameraModeGameContext* context,
                                           float stickX, float dt)
 {
     PlayerCameraProbe* const probe = &camera->probe;
@@ -1407,10 +1407,10 @@ void cameraModeGame_Slot6_helper_822C7708(PlayerCamera* camera, CameraModeGame* 
         shorter.maximum = 1.0f;
     }
     const float whole = target.minDistance + distance.distance;
-    cameraModeGame_Slot6_helper_822C6AA0(context);
-    cameraModeGame_Slot6_helper_822C7C50(camera, self, context);
-    cameraModeGame_Slot6_helper_822C6D38(context, probe, dt);
-    cameraModeGame_Slot6_helper_822C7090(camera, context, dt);
+    cameraModeGame_PlaceGroundSample(context);
+    cameraModeGame_FitProbePhantom(camera, self, context);
+    cameraModeGame_TakeGroundSample(context, probe, dt);
+    cameraModeGame_UpdatePitchLimits(camera, context, dt);
 
     const float least = limits.minPitch.current;
     const float most = limits.maxPitch.current < least ? least : limits.maxPitch.current;
@@ -1424,11 +1424,11 @@ void cameraModeGame_Slot6_helper_822C7708(PlayerCamera* camera, CameraModeGame* 
         SetTarget(shorter, Min(std::fabs(stickX) * 0.1f + shorter.current, 1.0f));
     }
 
-    const Vec4 furthest = cameraModeGame_util_8221EEB8(pose.lookAt, pose.pitch, pose.yaw, whole);
+    const Vec4 furthest = Vector3_MoveAlongAngles(pose.lookAt, pose.pitch, pose.yaw, whole);
     Step(shorter, dt);
     Vec4 hit{0.0f, 0.0f, 0.0f, 0.0f};
     const int32_t blocked =
-        cameraModeGame_util_822BE988(probe, &furthest, 1, &hit, nullptr, 0, camera->probeRadius, look);
+        PlayerCameraProbe_Cast(probe, &furthest, 1, &hit, nullptr, 0, camera->probeRadius, look);
     misc.timeSinceShortened += dt;
     const float reach = Length3(Sub(hit, look)) - 0.1f;
     bool pastLimit = false;
@@ -1455,14 +1455,14 @@ void cameraModeGame_Slot6_helper_822C7708(PlayerCamera* camera, CameraModeGame* 
     const Vec4 position = CameraPosition(pose);
     const Vec4 before = CameraPosition(self->lastPose);
     const int32_t toTarget =
-        cameraModeGame_util_822BE988(probe, &target.lookAt, 0, nullptr, nullptr, 0, -1.0f, position);
-    const int32_t onTheWay = cameraModeGame_util_822BE988(probe, &position, 0, nullptr, nullptr, 0, 0.0f, before);
-    const bool touches = cameraModeGame_util_822BEE50(probe, position);
+        PlayerCameraProbe_Cast(probe, &target.lookAt, 0, nullptr, nullptr, 0, -1.0f, position);
+    const int32_t onTheWay = PlayerCameraProbe_Cast(probe, &position, 0, nullptr, nullptr, 0, 0.0f, before);
+    const bool touches = PlayerCameraProbe_IsTouching(probe, position);
     const float left = reach - target.minDistance;
     if (!(toTarget && (onTheWay || limits.allPitchesBlocked)) && !touches)
         return;
     const float needed = Min(1.0f - Clamp(left / distance.distance, 0.0f, 1.0f), 1.0f);
-    if (touches && left < 0.0f && cameraModeGame_Slot6_helper_822C75A8(context, probe))
+    if (touches && left < 0.0f && cameraModeGame_TurnToClearYaw(context, probe))
     {
         shorter.minimum = 1.0f;
         shorter.maximum = 1.0f;
@@ -1487,7 +1487,7 @@ void StepDistance(CameraModeGameContext* context, float dt)
 }
 
 // 0x822C2B30
-void cameraModeGame_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld* world,
+void cameraModeGame_Step(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld* world,
                           Entity* target)
 {
     auto* const self = static_cast<CameraModeGame*>(object);
@@ -1497,16 +1497,16 @@ void cameraModeGame_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, f
     CameraModeGamePose& pose = self->pose;
     const float stickX = pad ? Pad_GetCameraStickX(pad) : 0.0f;
     const float stickY = pad ? Pad_GetCameraStickY(pad) : 0.0f;
-    Common_util_82273838(camera, camera->controlKind == 2 ? &kTwoDistanceControls : &kThreeDistanceControls, pad);
+    PlayerCamera_StepDistance(camera, camera->controlKind == 2 ? &kTwoDistanceControls : &kThreeDistanceControls, pad);
     self->cameraMode = camera->mode;
-    cameraModeGame_Slot6_helper(camera, self, stickX, stickY, dt);
-    self->distanceIndex = static_cast<uint8_t>(Common_util_82273EC0(camera, 0));
+    cameraModeGame_UpdateViewButton(camera, self, stickX, stickY, dt);
+    self->distanceIndex = static_cast<uint8_t>(PlayerCamera_GetDistanceIndex(camera, 0));
     flags.distanceChanged = self->lastDistanceIndex != self->distanceIndex || camera->lastForcedDistance != camera->forcedDistance;
     flags.modeChanged = self->lastCameraMode != self->cameraMode;
     flags.targetChanged = self->target.entity != target;
     flags.looksBehind = (camera->frameFlags >> 9) & 1;
     flags.keepsFollowYaw = static_cast<int32_t>(camera->frameFlags & 0x800);
-    cameraModeGame_Slot6_helper_822C40A8(camera, self, dt);
+    cameraModeGame_UpdateSettingsAndDistances(camera, self, dt);
 
     const auto restart = [](CameraModeValue& value)
     {
@@ -1533,7 +1533,7 @@ void cameraModeGame_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, f
     if (misc.blendsFromStandIn)
         camera->probe.minSmallVolume = 10.0f;
     if (camera->viewJumped || (flags.wasHeld && !HoldsView(camera)))
-        cameraModeGame_shared_822C37D8(camera, self);
+        cameraModeGame_Reset(camera, self);
     for (const int32_t i : {1, 2, 0, 4, 9, 8, 10})
         Step(values[i], dt);
 
@@ -1542,16 +1542,16 @@ void cameraModeGame_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, f
         PlayerCameraView& view = camera->modeView;
         const int32_t ease = static_cast<int32_t>(camera->frameFlags & kFlagEaseView);
         view.position = camera->heldPosition;
-        Common_util_822BE2D0(camera, &view.extraAngles[1], &view.extraAngles[0], ease, pad, dt, ease ? 55.0f : 0.0f, 45.0f,
+        PlayerCamera_TurnHeldView(camera, &view.extraAngles[1], &view.extraAngles[0], ease, pad, dt, ease ? 55.0f : 0.0f, 45.0f,
                              160.0f);
         view.rotation = camera->heldRotation;
-        cameraModeGame_Slot6_helper_822C4D70(camera, self, &view.position, &view.lookAt, &view.rotation, &pose, dt);
+        cameraModeGame_StoreView(camera, self, &view.position, &view.lookAt, &view.rotation, &pose, dt);
     }
     else
     {
         CameraModeGameContext* const context = &self->context;
-        cameraModeGame_Slot6_helper_822C4CC0(camera, self);
-        cameraModeGame_Slot6_helper_822C4390(camera, context->settings, context, target, &self->target, &self->lastTarget, dt,
+        cameraModeGame_FillContext(camera, self);
+        cameraModeGame_ReadTarget(camera, context->settings, context, target, &self->target, &self->lastTarget, dt,
                                              flags.wasReset == 0);
         if (camera->viewJumped)
         {
@@ -1561,15 +1561,15 @@ void cameraModeGame_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, f
             pose.lookAt = self->target.lookAt;
             StepDistance(context, dt);
         }
-        cameraModeGame_Slot6_helper_822C5028(camera, context, world, dt);
-        cameraModeGame_Slot6_helper_822C57D8(context, stickX, dt);
+        cameraModeGame_UpdateLookAt(camera, context, world, dt);
+        cameraModeGame_UpdateYaw(context, stickX, dt);
         if (!self->limits.allPitchesBlocked)
-            cameraModeGame_Slot6_helper_822C6138(context, stickY, dt);
+            cameraModeGame_UpdatePitch(context, stickY, dt);
         StepDistance(context, dt);
-        cameraModeGame_Slot6_helper_822C7708(camera, self, context, stickX, dt);
+        cameraModeGame_AvoidObstructions(camera, self, context, stickX, dt);
         const Vec4 position = CameraPosition(pose);
         const Vec4 rotation = RotationFrom(pose.viewPitch, pose.viewYaw, 0.0f);
-        cameraModeGame_Slot6_helper_822C4D70(camera, self, &position, &pose.lookAt, &rotation, &pose, dt);
+        cameraModeGame_StoreView(camera, self, &position, &pose.lookAt, &rotation, &pose, dt);
     }
 
     misc.settingsBlend = Min(misc.settingsBlend + dt, 1.0f);
@@ -1591,8 +1591,8 @@ const ObjectClass* CameraModeGame_GetClass()
 {
     static const CameraObjClass objectClass = {{cameraModeGame_GetSize, cameraModeGame_Init, ObjectClass_DoNothing,
                                                 ObjectClass_DoNothing, nullptr},
-                                               cameraModeGame_Slot5,
-                                               cameraModeGame_Slot6,
+                                               cameraModeGame_ApplyParams,
+                                               cameraModeGame_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }

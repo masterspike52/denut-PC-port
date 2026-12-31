@@ -457,12 +457,12 @@ bool CanBreakBetween(char16_t character, char16_t previous)
         return true;
     uint8_t previousNotAtStart = 0;
     uint8_t previousNotAtEnd = 0;
-    XuiHtmlFlow_util_82A4C2D8(previous, &previousNotAtStart, &previousNotAtEnd);
+    XuiText_GetLineBreakRules(previous, &previousNotAtStart, &previousNotAtEnd);
     if (previousNotAtEnd)
         return false;
     uint8_t notAtStart = 0;
     uint8_t notAtEnd = 0;
-    XuiHtmlFlow_util_82A4C2D8(character, &notAtStart, &notAtEnd);
+    XuiText_GetLineBreakRules(character, &notAtStart, &notAtEnd);
     const bool breaksAfter = previous == u' ' || (previous >= 0x3040 && previous < 0xF000) || previous >= 0xFF66;
     return (breaksAfter || previousNotAtStart) && !notAtStart;
 }
@@ -567,7 +567,7 @@ int32_t Line::BreakLine(char16_t character)
         return kXuiErrorUnexpected;
     uint8_t notAtStart = 0;
     uint8_t notAtEnd = 0;
-    XuiHtmlFlow_util_82A4C2D8(character, &notAtStart, &notAtEnd);
+    XuiText_GetLineBreakRules(character, &notAtStart, &notAtEnd);
     return MoveToNextLine(static_cast<size_t>(found - elements.begin()) + (notAtStart ? 0 : 1), nullptr);
 }
 
@@ -1000,7 +1000,7 @@ int32_t XuiHtmlElement::MeasureText(void* font)
     this->font = font;
     float rect[4] = {0.0f, 0.0f, kMostExtent, kMostExtent};
     const int32_t result =
-        XuiEdit_util_82A50220(font, documentText->c_str() + textStart, textEnd - textStart, kOneLine | kCutLines, 0, rect);
+        XuiFont_MeasureText(font, documentText->c_str() + textStart, textEnd - textStart, kOneLine | kCutLines, 0, rect);
     if (result < 0)
         return result;
     measuredWidth = static_cast<int32_t>(rect[2] - rect[0]);
@@ -1143,13 +1143,13 @@ int32_t XuiHtmlElement::DrawOwnText(void* dc, const Matrix44& parent, const XuiH
     ComObject_CallVf21(dc, &matrix);
 
     // 0x82A077A8
-    XuiHtmlElement_util_82A530F8(dc, context.now.font);
+    XuiRender_SetFont(dc, context.now.font);
     ComObject_CallVf31(dc, (context.now.colour & ~kOpaque) | alpha << 24);
     if (context.now.textStyle & kTextShadow)
-        XuiHtmlElement_util_82A53168(dc, context.now.shadowColour);
+        XuiRender_SetShadowColour(dc, context.now.shadowColour);
 
     const int32_t count = std::min(*charsLeft, CharCount());
-    XuiHtmlElement_util_82A4FE30(dc, documentText->c_str() + textStart + skippedSpaces, count, context.now.textStyle | kOneLine, 0, rect,
+    XuiRender_DrawTextInRect(dc, documentText->c_str() + textStart + skippedSpaces, count, context.now.textStyle | kOneLine, 0, rect,
                                  scroll);
     *charsLeft -= count;
     return 0;
@@ -1177,12 +1177,12 @@ int32_t XuiHtmlElement::Draw(void* dc, const Matrix44& parent, XuiHtmlContext& c
     {
         ComObject_CallVf31(dc, 0xFFFFFF | alpha << 24);
         void* brush = nullptr;
-        Class820683B0_Create(style->backgroundColour, &brush);
+        XuiSolidBrush_Create(style->backgroundColour, &brush);
         if (brush)
         {
             const float rect[4] = {static_cast<float>(local.left), static_cast<float>(local.top),
                                    static_cast<float>(local.right), static_cast<float>(local.bottom)};
-            Common_util_82A54A80(dc, brush);
+            XuiRender_SelectBrushWithoutFlags(dc, brush);
             ComObject_CallVf10(dc, rect);
             XuiBrush_Delete(brush);
         }

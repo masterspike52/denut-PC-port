@@ -12,7 +12,7 @@ struct HealthIndicator : UIScene
     HealthIndicator() : UIScene(19) {}
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825BDEE8, message 0 is its draw
     int32_t OnInit(const void* data) override;            // 0x825BDF00
-    void* vf21() override;                                // Mem_Alloc_wrapper_825C9488
+    void* SaveState() override;                                // UIScene_SaveSceneIndex
 
     uint8_t unkB1[0xF];
     void* healthIdIndicator = nullptr; // 0xC0, the "hudHealthIdIndicator"
@@ -29,9 +29,9 @@ struct BanjoHealthIndicator : UIScene
     BanjoHealthIndicator() : UIScene(20) {}
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825A5898, message 0 is its draw
     int32_t OnInit(const void* data) override;            // 0x825A5948
-    void vf5() override;                                  // 0x825A58B0
-    void vf6(float frameTime) override;                   // 0x821C5288
-    void* vf21() override;                                // Mem_Alloc_wrapper_825C9488
+    void OnDestroy() override;                                  // 0x825A58B0
+    void Update(float frameTime) override;                   // 0x821C5288
+    void* SaveState() override;                                // UIScene_SaveSceneIndex
 
     uint8_t unkB1[0xF];
     void* healthIndicator = nullptr;     // 0xC0, the "hudHealthIndicator"
@@ -53,6 +53,6 @@ struct BanjoHealthIndicator : UIScene
 int32_t HealthIndicator_c_CreateInstance(void* object, void** instance);      // 0x825BDE68
 int32_t BanjoHealthIndicator_c_CreateInstance(void* object, void** instance); // 0x825A57F8
 int32_t HealthIndicator_c_Render(HealthIndicator* scene, int32_t* handled);   // 0x825BDF60
-int32_t BanjoHealthIndicator_c_vf1_helper(BanjoHealthIndicator* scene, int32_t* handled); // 0x8225A7E8
+int32_t BanjoHealthIndicator_c_Render(BanjoHealthIndicator* scene, int32_t* handled); // 0x8225A7E8
 // Reads the player's health, asking to show the gauge when it drops and to hide it once shown and full.
-void BanjoHealthIndicator_Update_helper(BanjoHealthIndicator* scene); // 0x821C5388
+void BanjoHealthIndicator_c_UpdateHealth(BanjoHealthIndicator* scene); // 0x821C5388

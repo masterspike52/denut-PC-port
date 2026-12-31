@@ -16,8 +16,8 @@ struct ListMsgBox : UIScene
     ~ListMsgBox() override = default;                           // 0x825C2138, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override;       // 0x825C1F70
     int32_t OnInit(const void* data) override;                  // 0x825C2190
-    void vf6(float frameTime) override;                         // 0x825C2358
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825C2378
+    void Update(float frameTime) override;                         // 0x825C2358
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825C2378
     void Close();                                               // 0x825C2508
 
     uint8_t unkB1[0xF];
@@ -37,9 +37,9 @@ struct ListMsgBox : UIScene
 struct ListMsgBox_List : XuiClassList
 {
     ~ListMsgBox_List() override;                              // 0x825C2730, its deleting form
-    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825C2790
-    int32_t vf12() override;                                  // the shared 0x82CC58B0: itemCount
+    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825C2790
+    int32_t GetItemCount() override;                                  // the shared 0x82CC58B0: itemCount
 
     Profile* player = nullptr;             // 0x1C, the box's player
     int32_t itemCount = 0;                 // 0x20, the item count

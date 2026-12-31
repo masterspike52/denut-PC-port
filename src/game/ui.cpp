@@ -28,6 +28,7 @@
 #include "game/live_session.h"
 #include "game/loading_screen.h"
 #include "game/localization.h"
+#include "game/model_instance.h"
 #include "game/mp_prompts.h"
 #include "game/multiplayer.h"
 #include "game/named_assets.h"
@@ -94,7 +95,7 @@ uint32_t OwnerSlot(const Profile* owner)
     return owner ? static_cast<uint32_t>(owner->padIndex) : kSharedSceneSlot;
 }
 
-// What Common_util_825553C8 hands the button bar scene.
+// What ButtonBar_Open hands the button bar scene.
 struct ButtonBarParams
 {
     int32_t buttons;
@@ -137,7 +138,7 @@ void Display_ApplyPendingMode()
         return;
     XuiFreeResources(app->canvas, 0xFFFFFFFF);
     XuiFreeVisuals(nullptr);
-    Display_ApplyPendingMode_helper(u"assetMan");
+    XuiResource_UnregisterProtocol(u"assetMan");
     for (const XuiAssetDesc& typeface : g_typefaceAssets)
     {
         char16_t name[260];
@@ -149,7 +150,7 @@ void Display_ApplyPendingMode()
 }
 
 // 0x823AE8A0. Raises g_uiPauseHolds; its first raise queues state 3 on each updating world.
-void Common_util_823AE8A0()
+void UI_AddPauseHold()
 {
     if (++g_uiPauseHolds != 1)
         return;
@@ -244,7 +245,7 @@ void* Audio_PlayCueFromTable(const uint32_t* table, int32_t index)
 }
 
 // 0x8255BF18. Pushes the table's cue 4 on the world's music stack while there's room; -1 when it doesn't.
-int32_t Common_util_8255BF18(const uint32_t* table, GameWorld* world)
+int32_t Audio_PushMusicFromTable(const uint32_t* table, GameWorld* world)
 {
     if (!world)
         return -1;
@@ -254,12 +255,12 @@ int32_t Common_util_8255BF18(const uint32_t* table, GameWorld* world)
     const uint32_t* const cue = &table[kPauseMusicCue];
     if (!*cue)
         return -1;
-    const int32_t index = ScriptCommand_util(block, cue, kPauseSoundVolume, 1);
+    const int32_t index = WorldMusic_PushMusic(block, cue, kPauseSoundVolume, 1);
     block->tracks[index].playsWhilePaused = 1;
     return index;
 }
 
-// 0x8255B428. Opens the pause scene for the player; each local player's WorldHook4_util_8225E4E8 scene is held up.
+// 0x8255B428. Opens the pause scene for the player; each local player's IngameView_GetChallengeScoreTimeScene scene is held up.
 void PauseMenu_Open(void* target, Profile* player)
 {
     if (g_pauseScene != kNoScene)
@@ -273,7 +274,7 @@ void PauseMenu_Open(void* target, Profile* player)
         Profile* const local = Session_GetLocalPlayerInSlot(slot, false);
         if (!local)
             continue;
-        if (UIScene* const holder = WorldHook4_util_8225E4E8(g_app->layoutStack, local))
+        if (UIScene* const holder = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, local))
             ++holder->hideCount;
     }
     g_pauseMenuTarget = target;
@@ -292,7 +293,7 @@ void PauseMenu_Open(void* target, Profile* player)
     }
     alignas(16) uint8_t message[0x40];
     WorldMessage_Init(message, kPauseOpenedMessage);
-    Common_util_8220B828(g_uiWorld, message);
+    World_SendToObjects(g_uiWorld, message);
 }
 
 // 0x8255B598. Closes the pause scene's child scene if it has one, else the pause scene, then saves for the player.
@@ -309,7 +310,7 @@ void PauseMenu_Close(Profile* player, int32_t destroy)
                 if (UIScene* const child = App_FindSceneInstance(g_app->sceneTable, scene->componentSelectionScene))
                 {
                     scene->componentSelectionScene = kNoScene;
-                    Common_util_823B36D0(child);
+                    UIScene_Close(child);
                 }
                 return;
             }
@@ -323,7 +324,7 @@ void PauseMenu_Close(Profile* player, int32_t destroy)
             Profile* const local = Session_GetLocalPlayerInSlot(slot, false);
             if (!local)
                 continue;
-            UIScene* const holder = WorldHook4_util_8225E4E8(g_app->layoutStack, local);
+            UIScene* const holder = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, local);
             if (holder && holder->hideCount)
                 --holder->hideCount;
         }
@@ -337,7 +338,7 @@ void PauseMenu_Close(Profile* player, int32_t destroy)
 }
 
 // 0x8255B7E8. The player the pause scene is open for, or null.
-Profile* WorldHook4_util_8255B7E8()
+Profile* PauseMenu_GetPlayer()
 {
     if (g_pauseScene == kNoScene)
         return nullptr;
@@ -348,7 +349,7 @@ Profile* WorldHook4_util_8255B7E8()
 }
 
 // 0x825553C8. Opens the button bar scene for the owner's slot; returns its id.
-uint32_t Common_util_825553C8(Profile* owner, int32_t buttons, uint8_t isMultiplayer)
+uint32_t ButtonBar_Open(Profile* owner, int32_t buttons, uint8_t isMultiplayer)
 {
     ButtonBarParams params;
     params.buttons = buttons;
@@ -374,8 +375,8 @@ void FullButtonMenu_SetLabel(FullButtonMenu* menu, const char* label, void** ele
         }
         text = buffer;
     }
-    Common_util_82A25780(*textElement, text);
-    Common_util_821E81A0(*element, opacity);
+    XuiTextElement_SetText(*textElement, text);
+    XuiElementSetOpacity(*element, opacity);
 }
 
 namespace
@@ -392,7 +393,7 @@ void SetButtonBarLabel(uint32_t sceneId, const char* label, int element, int tex
 } // namespace
 
 // 0x82555430
-void ComponentSelection_util_82555430(uint32_t sceneId, int32_t show)
+void ButtonBar_SetShown(uint32_t sceneId, int32_t show)
 {
     void* const object = App_FindScene(g_app, sceneId);
     if (!object)
@@ -402,31 +403,31 @@ void ComponentSelection_util_82555430(uint32_t sceneId, int32_t show)
 }
 
 // 0x82555490
-void Class8214D060_util_82555490(uint32_t sceneId, const char* label)
+void ButtonBar_SetALabel(uint32_t sceneId, const char* label)
 {
     SetButtonBarLabel(sceneId, label, 0, 8, 12);
 }
 
 // 0x82555500
-void Class8214D060_util_82555500(uint32_t sceneId, const char* label)
+void ButtonBar_SetBLabel(uint32_t sceneId, const char* label)
 {
     SetButtonBarLabel(sceneId, label, 1, 7, 11);
 }
 
 // 0x82555570
-void Class8214D060_util_82555570(uint32_t sceneId, const char* label)
+void ButtonBar_SetXLabel(uint32_t sceneId, const char* label)
 {
     SetButtonBarLabel(sceneId, label, 2, 6, 10);
 }
 
 // 0x825555E0
-void Class8214D060_util_825555E0(uint32_t sceneId, const char* label)
+void ButtonBar_SetYLabel(uint32_t sceneId, const char* label)
 {
     SetButtonBarLabel(sceneId, label, 3, 5, 9);
 }
 
 // 0x82555650. Labels the button bar scene's buttons; several buttons show the same label twice.
-void Common_util_82555650(uint32_t sceneId, const char* a, const char* b, const char* x, const char* y,
+void ButtonBar_SetAllLabels(uint32_t sceneId, const char* a, const char* b, const char* x, const char* y,
                           const char* rightBumper, const char* start, const char* back)
 {
     void* object = App_FindScene(g_app, sceneId);
@@ -462,7 +463,7 @@ ButtonBarLabels::ButtonBarLabels() = default;
 ButtonBarLabels::~ButtonBarLabels() = default;
 
 // 0x82568308
-void Common_util_82568308(ButtonBarLabels* labels)
+void ButtonBarLabels_Clear(ButtonBarLabels* labels)
 {
     for (std::string* label : {&labels->a, &labels->b, &labels->x, &labels->y, &labels->rightBumper,
                                &labels->back, &labels->start})
@@ -515,10 +516,10 @@ VolumeSliderIcon s_volumeSliderIcons[5]; // 0x82E28D98
 }                                        // namespace
 
 // 0x8254B208
-void AudioSettings_util_helper(XuiMessage* message, XuiSetImageData* data, const char16_t* path)
+void XuiMessage_InitSetImage(XuiMessage* message, XuiSetImageData* data, const char16_t* path)
 {
     constexpr uint32_t kMessageSetImage = 2018;
-    XuiObject_XuiMessage_82A661E0(message, kMessageSetImage);
+    XuiMessage_Init(message, kMessageSetImage);
     XuiObject_XuiMessageSetData(message, data, sizeof(*data));
     data->path = path;
     data->itemIndex = 0;
@@ -529,7 +530,7 @@ void AudioSettings_util_helper(XuiMessage* message, XuiSetImageData* data, const
 }
 
 // 0x8254B270
-void AudioSettings_util(void* const* slider, int32_t kind)
+void VolumeSlider_SetTextAndIcon(void* const* slider, int32_t kind)
 {
     constexpr int32_t kTextSize = 256;
     VolumeSliderIcon& icon = s_volumeSliderIcons[kind];
@@ -540,7 +541,7 @@ void AudioSettings_util(void* const* slider, int32_t kind)
         if (NamedAssets_Find(row.icon, &id))
         {
             icon.asset = Asset_Get(&id, 0);
-            Common_util_8254B058(static_cast<const TextureRecord*>(icon.asset), row.path, &icon.texture, 0);
+            XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(icon.asset), row.path, &icon.texture, 0);
         }
         icon.wasLookedUp = 1;
     }
@@ -552,12 +553,12 @@ void AudioSettings_util(void* const* slider, int32_t kind)
     XuiMessage_InitSetText(&message, &textData, text);
     XuiSendMessage(*slider, &message);
     XuiSetImageData imageData{};
-    AudioSettings_util_helper(&message, &imageData, row.path);
+    XuiMessage_InitSetImage(&message, &imageData, row.path);
     XuiSendMessage(*slider, &message);
 }
 
 // 0x8254B348
-void AudioSettings_util_8254B348(int32_t kind)
+void VolumeSlider_ReleaseIcon(int32_t kind)
 {
     VolumeSliderIcon& icon = s_volumeSliderIcons[kind];
     if (icon.userCount <= 0)
@@ -567,12 +568,12 @@ void AudioSettings_util_8254B348(int32_t kind)
     Asset_Release(icon.asset);
     icon.asset = nullptr;
     icon.wasLookedUp = 0;
-    Common_util_82A53258(icon.texture, 1);
+    XuiTextureCache_Release(icon.texture, 1);
     icon.texture = nullptr;
 }
 
 // 0x825CA040. Sets the box's callbacks; a replaced notify callback is told first, with a null owner.
-void MessageBox_util_825CA040(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData,
+void MessageBox_SetButtonCallbacks(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData,
                               MessageBoxCallback onSecond, void* secondData, MessageBoxCallback onThird,
                               void* thirdData, MessageBoxNotify notify, void* notifyData)
 {
@@ -596,11 +597,11 @@ void MessageBox_util_825CA040(MessageBoxScene* box, MessageBoxCallback onFirst, 
     box->notifyData = notifyData;
     box->textSource = 0;
     box->textSourceData = 0;
-    Class8215E940_util_825CA518(box);
+    MessageBox_HideDuringTransition(box);
 }
 
 // 0x825C9F70. Sets the box's one button; a replaced notify callback is told first, with a null owner.
-void Common_shared_825C9F70(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData, int32_t enablesCancel,
+void MessageBox_SetOneButtonCallback(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData, int32_t enablesCancel,
                             MessageBoxNotify notify, void* notifyData)
 {
     box->showsButtons = 0;
@@ -622,36 +623,36 @@ void Common_shared_825C9F70(MessageBoxScene* box, MessageBoxCallback onFirst, vo
     box->notifyData = notifyData;
     box->textSource = 0;
     box->textSourceData = 0;
-    Class8215E940_util_825CA518(box);
+    MessageBox_HideDuringTransition(box);
 }
 
 // 0x825CA518. While g_transitionModel or the frontend world's three fields are set, the box and its button bar are
-// raised by one through hideCount, and the box takes note of the focus; after, it lowers them again.
-void Class8215E940_util_825CA518(MessageBoxScene* box)
+// hidden through hideCount, and the box takes note of the focus; after, it shows them again.
+void MessageBox_HideDuringTransition(MessageBoxScene* box)
 {
     const GameWorld* frontend = g_uiWorld;
     const bool worldReady = frontend && frontend->movie.movie && frontend->movie.isShowingIntro && frontend->movie.raisesButtonBar;
-    const bool raise = g_transitionModel || worldReady;
-    if (box->isRaised)
+    const bool hides = g_transitionModel || worldReady;
+    if (box->isHiddenByTransition)
     {
-        if (raise)
+        if (hides)
             return;
         --box->hideCount;
-        if (box->raisedButtonBar == 1)
+        if (box->hidButtonBar == 1)
         {
             if (box->buttonBarScene != kNoScene)
             {
                 if (void* object = App_FindScene(g_app, box->buttonBarScene))
                     --UIScene_FromObject(object)->hideCount;
             }
-            box->raisedButtonBar = 0;
+            box->hidButtonBar = 0;
         }
-        box->isRaised = 0;
+        box->isHiddenByTransition = 0;
         if (box->hadFocus == 1)
             XuiElementGetUserFocus(box->focusUser);
         return;
     }
-    if (!raise)
+    if (!hides)
         return;
 
     ++box->hideCount;
@@ -663,11 +664,11 @@ void Class8215E940_util_825CA518(MessageBoxScene* box)
             if (!bar->hideCount)
             {
                 bar->hideCount = 1;
-                box->raisedButtonBar = 1;
+                box->hidButtonBar = 1;
             }
         }
     }
-    box->isRaised = 1;
+    box->isHiddenByTransition = 1;
     if (XuiElementHasFocus(box->object))
     {
         box->hadFocus = 1;
@@ -757,7 +758,7 @@ int32_t MessageBoxScene::OnInit(const void*)
 }
 
 // 0x825C9ED8. Tells the notify callback and closes the button bar.
-void MessageBoxScene::vf5()
+void MessageBoxScene::OnDestroy()
 {
     if (notify)
     {
@@ -772,21 +773,21 @@ void MessageBoxScene::vf5()
 }
 
 // 0x825C9F58. Unless kept, a box closes when a world goes.
-void MessageBoxScene::vf19(uintptr_t)
+void MessageBoxScene::OnWorldLeft(uintptr_t)
 {
     if (!staysOpen)
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
 }
 
 // 0x825CA120. Refills the text, hides under another box on top, and closes when a button asked it to.
-void MessageBoxScene::vf6(float)
+void MessageBoxScene::Update(float)
 {
     std::u16string text;
-    Class8215E940_util_825CA518(this);
+    MessageBox_HideDuringTransition(this);
     if (textSource)
     {
         textSource(textSourceData, &text);
-        Common_util_82A25780(titleText, text.c_str());
+        XuiTextElement_SetText(titleText, text.c_str());
     }
     bool covered = false;
     bool onTop = false;
@@ -828,12 +829,12 @@ void MessageBoxScene::vf6(float)
             App_CloseScene(g_app, &buttonBarScene, 1);
             buttonBarScene = kNoScene;
         }
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
     }
 }
 
 // 0x825CA310. A press runs its button's callback; one that returns true closes the box.
-int32_t MessageBoxScene::vf13(void* source, int32_t, uint8_t)
+int32_t MessageBoxScene::OnPressing(void* source, int32_t, uint8_t)
 {
     Profile* const owner = g_session.hasFirstPlayer ? BoxOwner(this) : nullptr;
     MessageBoxCallback callback = nullptr;
@@ -876,7 +877,7 @@ int32_t MessageBoxScene::vf13(void* source, int32_t, uint8_t)
     if (close)
     {
         if (sceneIndex == kIngameMessageBoxScene)
-            Class8215E940_util(BoxOwner(this), 0);
+            IngameView_HideMsgBox(BoxOwner(this), 0);
         else
             closesNextTick = 1;
     }
@@ -921,7 +922,7 @@ constexpr int32_t kIngameButtonBarScene = 16;
 constexpr float kNoTextOpacity = 0.25f;
 
 // 0x8255B248. Whether a message box on top of a stack has a button bar other than this menu.
-bool Class8215B840_shared_helper(const FullButtonMenu* menu)
+bool FullButtonMenu_IsCoveredByMessageBox(const FullButtonMenu* menu)
 {
     bool covered = false;
     for (const int32_t* id : kMessageBoxIds)
@@ -1023,7 +1024,7 @@ int32_t FullButtonMenu::OnInit(const void* data)
 }
 
 // 0x825B5020
-void FullButtonMenu::vf6(float)
+void FullButtonMenu::Update(float)
 {
     RefreshLabels();
 }
@@ -1048,11 +1049,11 @@ void FullButtonMenu::RefreshLabels()
         XuiElementSetShow(labels[14], back);
     }
     for (int i = 0; i < 8; ++i)
-        Common_util_821E81A0(buttons[i], labelHidden[i] ? emptyOpacity : 1.0f);
-    Common_util_821E81A0(buttons[8], labelHidden[10] ? emptyOpacity : 1.0f);
-    Common_util_821E81A0(buttons[10], labelHidden[9] ? emptyOpacity : 1.0f);
-    Common_util_821E81A0(buttons[9], labelHidden[8] ? emptyOpacity : 1.0f);
-    if (Class8215B840_shared_helper(this))
+        XuiElementSetOpacity(buttons[i], labelHidden[i] ? emptyOpacity : 1.0f);
+    XuiElementSetOpacity(buttons[8], labelHidden[10] ? emptyOpacity : 1.0f);
+    XuiElementSetOpacity(buttons[10], labelHidden[9] ? emptyOpacity : 1.0f);
+    XuiElementSetOpacity(buttons[9], labelHidden[8] ? emptyOpacity : 1.0f);
+    if (FullButtonMenu_IsCoveredByMessageBox(this))
     {
         if (!isCovered)
         {
@@ -1112,13 +1113,13 @@ uint32_t ShowMessageBox(Profile* owner, void* world, const char16_t* text, int32
     const uint32_t id = App_OpenScene(g_app, kMessageBoxScene, nullptr, OwnerSlot(owner),
                                       reinterpret_cast<uintptr_t>(world), 0, 0, 0, 0);
     MessageBoxScene* box = GameApp_XuiObjectFromHandle(App_FindScene(g_app, id));
-    const uint32_t buttonBar = Common_util_825553C8(owner, buttons, 0);
-    Common_util_82555650(buttonBar, first, second, third, "", "", "", "");
+    const uint32_t buttonBar = ButtonBar_Open(owner, buttons, 0);
+    ButtonBar_SetAllLabels(buttonBar, first, second, third, "", "", "", "");
     if (box)
     {
-        Common_util_82A25780(box->titleText, text);
+        XuiTextElement_SetText(box->titleText, text);
         box->buttonBarScene = buttonBar;
-        MessageBox_util_825CA040(box, onFirst, firstData, onSecond, secondData, onThird, thirdData, notify,
+        MessageBox_SetButtonCallbacks(box, onFirst, firstData, onSecond, secondData, onThird, thirdData, notify,
                                  notifyData);
         if (flag)
             box->staysOpen = 1;
@@ -1148,12 +1149,12 @@ int32_t MessageBox_ShowWithContext(Profile* owner, void* world, const char16_t* 
 }
 
 // 0x8255AE48. A message box with only the text and no buttons, such as the storage prompts' waiting box.
-uint32_t Common_util_8255AE48(Profile* owner, void* world, const char16_t* text)
+uint32_t MessageBox_ShowWithoutButtons(Profile* owner, void* world, const char16_t* text)
 {
     const uint32_t id = App_OpenScene(g_app, kMessageBoxScene, nullptr, OwnerSlot(owner),
                                       reinterpret_cast<uintptr_t>(world), 0, 0, 0, 0);
     if (MessageBoxScene* box = GameApp_XuiObjectFromHandle(App_FindScene(g_app, id)))
-        Common_util_82A25780(box->titleText, text);
+        XuiTextElement_SetText(box->titleText, text);
     return id;
 }
 
@@ -1164,13 +1165,13 @@ int32_t MessageBox_ShowOneButton(Profile* owner, void* world, const char16_t* te
     const uint32_t id = App_OpenScene(g_app, kMessageBoxScene, nullptr, OwnerSlot(owner),
                                       reinterpret_cast<uintptr_t>(world), 0, 0, 0, 0);
     MessageBoxScene* box = GameApp_XuiObjectFromHandle(App_FindScene(g_app, id));
-    const uint32_t buttonBar = Common_util_825553C8(owner, 128, 0);
-    Common_util_82555650(buttonBar, label, "", "", "", "", "", "");
+    const uint32_t buttonBar = ButtonBar_Open(owner, 128, 0);
+    ButtonBar_SetAllLabels(buttonBar, label, "", "", "", "", "", "");
     if (box)
     {
-        Common_util_82A25780(box->titleText, text);
+        XuiTextElement_SetText(box->titleText, text);
         box->buttonBarScene = buttonBar;
-        Common_shared_825C9F70(box, onPress, data, 0, nullptr, nullptr);
+        MessageBox_SetOneButtonCallback(box, onPress, data, 0, nullptr, nullptr);
     }
     MessageBox_Register(id, owner);
     return static_cast<int32_t>(id);
@@ -1209,7 +1210,7 @@ FriendsEnumerator::FriendsEnumerator(MultiplayerSession* party, uint32_t user)
     : user(user), party(party), handle(kNoHandle), friends(party, user)
 {
     uint32_t size = 0;
-    if (Class82125114_util_82A03EF8(this->user, firstFriend, maxFriends, &size, &handle))
+    if (XFriendsCreateEnumerator(this->user, firstFriend, maxFriends, &size, &handle))
     {
         isDone = 1;
         return;
@@ -1217,7 +1218,7 @@ FriendsEnumerator::FriendsEnumerator(MultiplayerSession* party, uint32_t user)
     bufferSize = size;
     buffer = Mem_Alloc(size);
     overlapped = {};
-    if (XamEnumerate_thunk(handle, buffer, bufferSize, nullptr, &overlapped) != kIoPending)
+    if (XamEnumerate(handle, buffer, bufferSize, nullptr, &overlapped) != kIoPending)
         isDone = 1;
 }
 
@@ -1309,7 +1310,7 @@ void FriendList_RemoveByXuid(FriendList* list, const uint64_t* xuid)
 }
 
 // 0x826A4D70
-void MatchSearch_vf23_helper_826A4D70(FriendList* list, const FriendList* other)
+void FriendList_RemoveListed(FriendList* list, const FriendList* other)
 {
     EraseFriends(list, [=](const XOnlineFriend& item) {
         return std::any_of(other->friends.begin(), other->friends.end(),
@@ -1327,7 +1328,7 @@ void FriendList_RemoveOtherTitles(FriendList* list)
 FriendSessionList::~FriendSessionList() = default;
 
 // 0x826A5110. A friend joins the group whose first friend is in the same session, else starts one.
-void MatchSearch_vf23_helper_826A5110(FriendSessionList* groups, const FriendList* list)
+void FriendSessionList_GroupFriends(FriendSessionList* groups, const FriendList* list)
 {
     const XnKid none{};
     groups->groups.clear();
@@ -1359,7 +1360,7 @@ void MatchSearch_vf23_helper_826A5110(FriendSessionList* groups, const FriendLis
 }
 
 // 0x826A5448
-FriendSessionGroup& MatchSearch_vf23_helper_826A5448(FriendSessionList* groups, uint32_t index)
+FriendSessionGroup& FriendSessionList_GetGroup(FriendSessionList* groups, uint32_t index)
 {
     return groups->groups.at(index);
 }
@@ -1367,9 +1368,9 @@ FriendSessionGroup& MatchSearch_vf23_helper_826A5448(FriendSessionList* groups, 
 // 0x824C4670. The Xbox sets join's fields and its MatchSlots vtable, then clears all of it but manager.
 UIManager::UIManager(MultiplayerSession* party, MultiplayerSession* slaveParty) : party(party), slaveParty(slaveParty), friends(party)
 {
-    matchmaking = new UIManager_168();
+    matchmaking = new MatchmakingState();
     matchmaking->manager = this;
-    partyMove = new UIManager_16C();
+    partyMove = new PartyMove();
     partyMove->manager = this;
     partyMove->party = this->party;
     partyMove->slaveParty = this->slaveParty;
@@ -1391,7 +1392,7 @@ UIManager* UIManager_Get()
 }
 
 // 0x824CB450. Whether, once the session has its first player, a player has userContentPrivilege or isBanned set.
-bool Common_util_824CB450()
+bool Session_HasContentRestrictedPlayer()
 {
     if (!g_session.hasFirstPlayer)
         return false;
@@ -1405,7 +1406,7 @@ bool Common_util_824CB450()
 }
 
 // 0x824D8C00
-bool WorldHook4_util_824D8C00(const UIManager_16C* ui)
+bool PartyMove_CanPartyUp(const PartyMove* ui)
 {
     const MultiplayerSession* const party = ui->party;
     if (party->state != 5)
@@ -1414,24 +1415,24 @@ bool WorldHook4_util_824D8C00(const UIManager_16C* ui)
         return false;
     if (ui->slaveParty->state != 5)
         return false;
-    if (static_cast<uint8_t>(PartyFields(party)->matchType.vf14()) > 1)
+    if (static_cast<uint8_t>(PartyFields(party)->matchType.GetLocalValue()) > 1)
         return false;
     if (ui->party->mode != 2 || ui->slaveParty->mode != 2)
         return false;
-    return !Common_util_824CB450();
+    return !Session_HasContentRestrictedPlayer();
 }
 
 // 0x824D8CE8. Within 15 seconds of the results being stamped, tells the "Slave" match the party's session once;
 // otherwise drops the party-up state.
-void Class82154FB0_util(UIManager_16C* ui)
+void PartyMove_RequestPartyUp(PartyMove* ui)
 {
     constexpr uint64_t kPartyUpTime = 15000;
     if (ui->offersPartyUp && SystemClock_GetInstance()->GetMilliseconds() - ui->offerTime < kPartyUpTime && !ui->wantsPartyUp &&
-        WorldHook4_util_824D8C00(ui))
+        PartyMove_CanPartyUp(ui))
     {
         MultiplayerSession* const party = ui->party;
         const XSessionInfo info = party->session->sessionInfo;
-        MultiplayerPrompts_util_824CFB18(ui->slaveParty->localMachine->fields->session(), &info, &party->slots, true);
+        MatchField_WriteSession(ui->slaveParty->localMachine->fields->session(), &info, &party->slots, true);
         ui->wantsPartyUp = 1;
         return;
     }
@@ -1485,7 +1486,7 @@ void UI_QueueMessage(UIManager* manager, UIMessage message)
 
     if (message.id == 39 && manager->menu)
     {
-        const UIManager_B4_300* state = manager->menu->matchTypeMenu;
+        const MultiPlayerMenu_MatchTypeMenu_c* state = manager->menu->matchTypeMenu;
         if (state && (state->matchType == 2 || state->matchType == 3))
             message.id = 40;
     }
@@ -1499,7 +1500,7 @@ void UI_QueueMessage(UIManager* manager, UIMessage message)
 }
 
 // 0x824C9D20. The Xbox reads the elements of a null world when every slot is taken.
-void Class82150178_SetupCarparkFallbackCamera(UIManager* manager)
+void UIManager_OnMenuOpened(UIManager* manager)
 {
     constexpr uint16_t kCarparkCameraType = 0x33;
     constexpr int32_t kCarparkCameraMode = 3;
@@ -1507,7 +1508,7 @@ void Class82150178_SetupCarparkFallbackCamera(UIManager* manager)
     manager->isMenuOpen = 1;
     manager->wasLive = 0;
     Camera* const camera = &manager->fallbackCamera;
-    Camera_Init(camera, "CarparkFallbackCamera", kCameraFlag1);
+    Camera_Init(camera, "CarparkFallbackCamera", kCameraFlagUsesAngles);
     camera->aspectMode = kCarparkCameraMode;
 
     GameWorld* world = nullptr;
@@ -1522,9 +1523,9 @@ void Class82150178_SetupCarparkFallbackCamera(UIManager* manager)
     const LevelElementLists* const lists = world->elementLists;
     const uint16_t id = LevelElements_FindIdByType(lists, kCarparkCameraType, false, 0, true);
     Vec4 position;
-    Common_util_823936E0(lists, id, &position);
+    LevelElements_GetPosition(lists, id, &position);
     float rotation[3] = {};
-    Common_util_82393740(lists, id, rotation);
+    LevelElements_GetAngles(lists, id, rotation);
     camera->position = position;
     camera->pitch = -rotation[0];
     camera->yaw = rotation[1] + 3.14159274f; // flt_82109804
@@ -1533,7 +1534,7 @@ void Class82150178_SetupCarparkFallbackCamera(UIManager* manager)
 }
 
 // 0x824C9E40
-void Class82150178_vf5_helper(UIManager* manager)
+void UIManager_OnMenuClosed(UIManager* manager)
 {
     CameraSystem_RemoveCamera(&manager->fallbackCamera);
     manager->isMenuOpen = 0;
@@ -1543,8 +1544,8 @@ void Class82150178_vf5_helper(UIManager* manager)
     manager->leavesMultiplayer = 0;
     manager->welcomeDialog = -1;
     manager->matchmaking->startDialogShown = 0;
-    Class82150178_util_824D57B8(&manager->party->searches);
-    Class82150178_util_824D57B8(&manager->slaveParty->searches);
+    MatchSearchRefs_Clear(&manager->party->searches);
+    MatchSearchRefs_Clear(&manager->slaveParty->searches);
     if (static_cast<uint32_t>(g_session.playerCount) > 1)
         g_session.playerCount = 1;
     if (static_cast<uint32_t>(g_session.humanPlayerCount) > 1)
@@ -1593,7 +1594,7 @@ Dialog* Dialog_FindById(RingQueueHolder* queue, int32_t id)
 }
 
 // 0x823F0CC0. Sends message 10000 to the front dialog when it has holdsOpen set and belongs to the player's slot.
-bool Common_util_823F0CC0(RingQueueHolder* queue, Profile* player)
+bool Dialog_EndHeldForPlayer(RingQueueHolder* queue, Profile* player)
 {
     const RingQueue* const ring = queue->queue;
     if (ring->tail == ring->capacity)
@@ -1603,7 +1604,7 @@ bool Common_util_823F0CC0(RingQueueHolder* queue, Profile* player)
         return false;
     if (front->playerSlot != Player_SlotFromController(player))
         return false;
-    WorldHook4_util_823EB620(front, 10000, false);
+    Dialog_ClearLineMessage(front, 10000, false);
     return true;
 }
 
@@ -1640,7 +1641,7 @@ void Dialog_Release(RingQueueHolder* queue, Dialog* dialog)
     message.dialog = dialog;
     WorldMessages_Post(dialog->world, &message);
     if (dialog->notifiedObject)
-        dialog->notifiedObject->vf3(&message);
+        dialog->notifiedObject->HandleMessage(&message);
 
     if (dialog->pad)
     {
@@ -1650,7 +1651,7 @@ void Dialog_Release(RingQueueHolder* queue, Dialog* dialog)
     }
     if (dialog->closedReturnUi)
     {
-        Common_util_823B9450(g_app->layoutStack, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
+        IngameView_HideReturnUI(g_app->layoutStack, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
         dialog->closedReturnUi = 0;
     }
     if (dialog->usesCamera)
@@ -1677,10 +1678,10 @@ void Dialog_Release(RingQueueHolder* queue, Dialog* dialog)
     }
     if (dialog->boxIsShown)
     {
-        WorldHook2_util_82554AA0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
+        DialogSpeechBox_Hide(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false));
         dialog->boxIsShown = 0;
     }
-    WorldHook4_util_helper_823EBF50(dialog);
+    Dialog_ReleaseActors(dialog);
     if (dialog->lines)
     {
         Mem_Free(dialog->lines);
@@ -1688,7 +1689,7 @@ void Dialog_Release(RingQueueHolder* queue, Dialog* dialog)
     }
     if (dialog->isHoldingWorld)
     {
-        Common_util_82383B88(&dialog->world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&dialog->world->holds, 0xFFFF, 1);
         dialog->isHoldingWorld = 0;
     }
     if (dialog->changedTimeScale)
@@ -1707,17 +1708,18 @@ void Dialog_Release(RingQueueHolder* queue, Dialog* dialog)
         if (entity->hiddenCount)
         {
             --entity->hiddenCount;
-            Common_util_82529A80(entity);
+            LevelScript_RecordVisibility(entity);
         }
     }
     InlineArray_Free(&dialog->hiddenEntities);
-    for (Entity** it = InlineArray_Begin<Entity*>(dialog->hiddenBodyEntities); it < InlineArray_End<Entity*>(dialog->hiddenBodyEntities); ++it)
+    MovingPart** const lastPart = InlineArray_End<MovingPart*>(dialog->hiddenParts);
+    for (MovingPart** it = InlineArray_Begin<MovingPart*>(dialog->hiddenParts); it < lastPart; ++it)
     {
-        Entity_E4* const block = (*it)->unkE4;
-        if (block && (block->flags & 0x10000000 || block->flags & 0x08000000))
-            block->flags &= ~0x08000000u;
+        ModelInstanceAttachment* const attachment = (*it)->attachment;
+        if (attachment && (attachment->flags & 0x10000000 || attachment->flags & 0x08000000))
+            attachment->flags &= ~0x08000000u;
     }
-    InlineArray_Free(&dialog->hiddenBodyEntities);
+    InlineArray_Free(&dialog->hiddenParts);
 }
 
 // 0x823EBA60. Takes the cutscene's camera out and ends it, marks the playing line, then clears the speech box.
@@ -1733,15 +1735,15 @@ void Dialog_EndCutscene(Dialog* dialog)
         reinterpret_cast<DialogLine*>(lines->begin + lines->elementSize * line)->wasStarted = 1;
     Cutscene_End(dialog->cutscene, dialog->world->cutscenePlayer);
     dialog->cutscene = nullptr;
-    WorldHook4_util_82554EB0(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
+    DialogSpeechBox_SetGrowsToText(&dialog->speechBox, Session_GetLocalPlayerInSlot(dialog->playerSlot, false), 0);
 }
 
 // 0x823EBF50. Stops the anims the dialog played on its actors and drops its references to them.
-void WorldHook4_util_helper_823EBF50(Dialog* dialog)
+void Dialog_ReleaseActors(Dialog* dialog)
 {
     for (int i = 0; i < 33; ++i)
     {
-        Dialog_100& slot = dialog->actors[i];
+        DialogActorState& slot = dialog->actors[i];
         if (Entity* const actor = slot.actor)
         {
             if (slot.playsAnims)
@@ -1759,7 +1761,7 @@ void WorldHook4_util_helper_823EBF50(Dialog* dialog)
             }
             slot.actor = nullptr;
         }
-        if (Dialog_100_00* const shared = slot.loadedActor)
+        if (LoadedDialogActor* const shared = slot.loadedActor)
         {
             if (--shared->referenceCount == 0)
             {
@@ -1770,7 +1772,7 @@ void WorldHook4_util_helper_823EBF50(Dialog* dialog)
         }
         if (slot.standIn)
         {
-            Common_util_82384340(slot.standIn, 0);
+            Entity_RemoveWithChildren(slot.standIn, 0);
             slot.standIn = nullptr;
         }
     }

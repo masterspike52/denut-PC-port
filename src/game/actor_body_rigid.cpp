@@ -36,7 +36,7 @@ constexpr int32_t kSphereSize = 32;
 constexpr int32_t kTranslateShapeSize = 48;
 constexpr int32_t kListShapeSize = 112;
 constexpr uint8_t kMotionFixed = 7;      // an hkpMotion's type
-constexpr uint8_t kMotionType9 = 9;      // likewise
+constexpr uint8_t kMotionCharacter = 9;      // likewise
 constexpr uint32_t kFilterModelShape = 20;
 constexpr uint32_t kFilterSphere = 9;
 constexpr uint32_t kFilterBody = 2;
@@ -66,7 +66,7 @@ void Release(T*& object)
 HavokReferencedObject* NewSphere(float radius)
 {
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kSphereSize, kShapeMemoryClass);
-    hkpSphereShape_ctor_8292ACF0(static_cast<HavokSphereShape*>(memory), radius);
+    hkpSphereShape_ctor(static_cast<HavokSphereShape*>(memory), radius);
     auto* const sphere = static_cast<HavokReferencedObject*>(memory);
     sphere->memSizeAndFlags = kSphereSize;
     return sphere;
@@ -88,7 +88,7 @@ void AddAction(WorldPhysics* block, void* action)
 }
 
 // Its followedEntity goes by the vehicle constraint now holds, if it still does.
-void FollowHeld(EntityAC8_704* own)
+void FollowHeld(ActorRigidMover* own)
 {
     if ((own->constraint.constraint || own->constraint.needsRemake) && own->constraint.target)
     {
@@ -116,7 +116,7 @@ void HavokActionAngularDashpot::operator delete(void* p, std::size_t size)
 }
 
 // 0x82335528
-bool HavokActionAngularDashpot_vf3_helper(const Vec4& rotation)
+bool Quat_HasTurnAxis(const Vec4& rotation)
 {
     return Length3(rotation) > 0x1p-23f;
 }
@@ -130,8 +130,8 @@ void HavokActionAngularDashpot::ApplyAction(const HavokStepInfo* step)
     const Vec4 turn = Quat_Multiply(HavokRigidBody_Rotation(entity),
                                     Vec4{-targetRotation.x, -targetRotation.y, -targetRotation.z, targetRotation.w});
     Vec4 axis = kZero;
-    if (HavokActionAngularDashpot_vf3_helper(turn))
-        axis = HavokActionAngularDashpot_util(turn);
+    if (Quat_HasTurnAxis(turn))
+        axis = Quat_GetShortestTurnAxis(turn);
     float angle = Math_AcosClamped(std::fabs(turn.w)) * 2.0f;
     if (angle > kPi)
     {
@@ -143,15 +143,15 @@ void HavokActionAngularDashpot::ApplyAction(const HavokStepInfo* step)
     const float slowing = damping * scale;
     const Vec4 impulse{-(axis.x * turning + spin.x * slowing), -(axis.y * turning + spin.y * slowing),
                        -(axis.z * turning + spin.z * slowing), -(axis.w * turning + spin.w * slowing)};
-    Common_util_82335580(entity, &impulse);
+    HavokRigidBody_ApplyAngularImpulse(entity, &impulse);
 }
 
 // 0x82279A68
-void actorBody_Init_helper(EntityAC8* body, const ActorBodyParams* params)
+void actorBody_CreateMover(ActorBody* body, const ActorBodyParams* params)
 {
     if (body->physicsKind != 1)
         return;
-    auto* const own = static_cast<EntityAC8_704*>(Mem_AllocZeroed(sizeof(EntityAC8_704)));
+    auto* const own = static_cast<ActorRigidMover*>(Mem_AllocZeroed(sizeof(ActorRigidMover)));
     body->mover = own;
     own->deathState = 89;
     own->action = nullptr;
@@ -163,14 +163,14 @@ void actorBody_Init_helper(EntityAC8* body, const ActorBodyParams* params)
     own->rotationDashpot = nullptr;
     own->hasGoalRotation = 0;
     own->goalRotation = kIdentityRotation;
-    own->springStrength = params->unk1F0;
+    own->springStrength = params->springStrength;
     own->positionSpring = nullptr;
     own->hasGoalPosition = 0;
     own->goalPosition = kZero;
     own->avoidPush = kZero;
     own->avoidsObstacles = 0;
     std::memcpy(g_avoidanceSettings, params->avoidanceSettings, sizeof(g_avoidanceSettings));
-    actorBody_Init_helper_8227A020(body, params);
+    actorBody_InitSphere(body, params);
     own->impactCalloutChance = 1.0f;
     body->entity->isActorBody = 1;
     body->entity->collisionFlags |= 0x10;
@@ -179,9 +179,9 @@ void actorBody_Init_helper(EntityAC8* body, const ActorBodyParams* params)
 }
 
 // 0x8227A020
-void actorBody_Init_helper_8227A020(EntityAC8* body, const ActorBodyParams* params)
+void actorBody_InitSphere(ActorBody* body, const ActorBodyParams* params)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     const float scale = body->entity->scaleZ;
     own->hasSphere = params->hasSphere;
     if (!params->hasSphere)
@@ -192,27 +192,27 @@ void actorBody_Init_helper_8227A020(EntityAC8* body, const ActorBodyParams* para
     }
     own->sphereRadius = params->sphereRadius * scale;
     own->sphereCentre = Vec4{params->sphereCentre[0] * scale, params->sphereCentre[1] * scale, params->sphereCentre[2] * scale, 0.0f};
-    actorBody_Init_helper_8227A0D8(body);
+    actorBody_CreateRigidBody(body);
 }
 
 // 0x8227A0D8
-void actorBody_Init_helper_8227A0D8(EntityAC8* body)
+void actorBody_CreateRigidBody(ActorBody* body)
 {
     Entity* const entity = body->entity;
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     HavokAsset* const asset = entity->havokAsset;
     if (!asset || !(entity->bodyFlags & 8))
         return;
 
-    own->modelShape = actorBody_util_822D6608(asset, Vec4{entity->scaleX, entity->scaleY, entity->scaleZ, entity->scaleW});
+    own->modelShape = HavokAsset_GetScaledShape(asset, Vec4{entity->scaleX, entity->scaleY, entity->scaleZ, entity->scaleW});
     HavokMassProperties mass{};
     entity->havokAssetKind = asset->loaderKind;
     if (asset->loaderKind == 1 || asset->loaderKind == 4)
     {
         if (asset->loaderKind == 1)
-            Common_util_822D6C98(Common_util_82257208(asset), &mass, entity->mass);
+            HavokShapesChunk_GetMassProperties(HavokAsset_FindShapesChunk(asset), &mass, entity->mass);
         else
-            Common_util_822D71C0(HavokAsset_FindPackfileChunk(asset), &mass, entity->mass);
+            HavokPackfileChunk_GetMassProperties(HavokAsset_FindPackfileChunk(asset), &mass, entity->mass);
         mass.centerOfMass.x += entity->centerOfMassOffset.x;
         mass.centerOfMass.y += entity->centerOfMassOffset.y;
         mass.centerOfMass.z += entity->centerOfMassOffset.z;
@@ -221,13 +221,13 @@ void actorBody_Init_helper_8227A0D8(EntityAC8* body)
 
     HavokReferencedObject* sphere = NewSphere(own->sphereRadius);
     void* const moved = hkThreadMemory_allocateChunk(t_havokThreadMemory, kTranslateShapeSize, kShapeMemoryClass);
-    own->sphereShape = Common_util_helper_8292B3A0(moved, sphere, &own->sphereCentre);
+    own->sphereShape = hkpConvexTranslateShape_ctor(moved, sphere, &own->sphereCentre);
     own->sphereShape->memSizeAndFlags = kTranslateShapeSize;
     Release(sphere);
 
     HavokReferencedObject* const shapes[2] = {own->modelShape, own->sphereShape};
     void* const list = hkThreadMemory_allocateChunk(t_havokThreadMemory, kListShapeSize, kShapeMemoryClass);
-    own->listShape = hkpListShape_ctor_8292AA18(list, shapes, 2);
+    own->listShape = hkpListShape_ctor(list, shapes, 2);
     own->listShape->memSizeAndFlags = kListShapeSize;
     hkpListShape_setCollisionFilterInfo(static_cast<HavokListShape*>(own->listShape), 0, kFilterModelShape);
     hkpListShape_setCollisionFilterInfo(static_cast<HavokListShape*>(own->listShape), 1, kFilterSphere);
@@ -240,11 +240,11 @@ void actorBody_Init_helper_8227A0D8(EntityAC8* body)
 }
 
 // 0x8227A640
-void actorBody_Destroy_helper(EntityAC8* body)
+void actorBody_ReleaseRigidBody(ActorBody* body)
 {
     Entity* const entity = body->entity;
-    EntityAC8_704* const own = body->mover;
-    if (entity->rigidBody && HavokEntity_MotionType(entity->rigidBody) != kMotionType9)
+    ActorRigidMover* const own = body->mover;
+    if (entity->rigidBody && HavokEntity_MotionType(entity->rigidBody) != kMotionCharacter)
         hkReferencedObject_removeReference(entity->rigidBody);
     entity->rigidBody = nullptr;
     Release(own->listShape);
@@ -253,7 +253,7 @@ void actorBody_Destroy_helper(EntityAC8* body)
 }
 
 // 0x822D6608
-HavokReferencedObject* actorBody_util_822D6608(const HavokAsset* asset, const Vec4& scale)
+HavokReferencedObject* HavokAsset_GetScaledShape(const HavokAsset* asset, const Vec4& scale)
 {
     auto* const shape = reinterpret_cast<HavokReferencedObject*>(Caff_Pointer(asset->mainObject));
     if (!shape || HavokShape_Type(shape) != kShapeSphere)
@@ -266,37 +266,37 @@ HavokReferencedObject* actorBody_util_822D6608(const HavokAsset* asset, const Ve
 }
 
 // 0x82260968
-void actorBody_HandleMessage_helper(EntityAC8* body, void* message)
+void actorBody_HandleMoverMessage(ActorBody* body, void* message)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     Entity* const entity = body->entity;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarMoveToPosition:
-        banjoactorBody_util_823CE778(body, message);
+        actorBody_HandleRideMessage(body, message);
         break;
     case kObjMsgAvatarSceneInsertHavok:
         hkpEntity_Activate(entity->rigidBody);
         break;
     case kObjMsgSceneAvatarInserted:
-        actorBody_util_8253C800(&own->constraint, message);
-        actorBody_HandleMessage_helper_8227A750(entity->body, message);
+        GruntbotConstraint_HandleMessage(&own->constraint, message);
+        actorBody_HandleSpecospyMessage(entity->body, message);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
         const auto* const removed = static_cast<const WorldMessageAvatarInserted*>(message);
-        actorBody_util_8253C800(&own->constraint, message);
+        GruntbotConstraint_HandleMessage(&own->constraint, message);
         if (removed->object == entity)
         {
             GameWorld* const world = entity->world;
             actorBody_ReleaseStabiliserMouseSpring(body, world);
             actorBody_ReleaseStabiliserAngularDashpot(body, world);
         }
-        actorBody_HandleMessage_helper_8227A750(body, message);
+        actorBody_HandleSpecospyMessage(body, message);
         if (removed->object == entity && own->action)
         {
             if (HavokAction_World(own->action))
-                Common_util_8238EAB0(&removed->world->physics, own->action);
+                WorldPhysics_RemoveAction(&removed->world->physics, own->action);
             Release(own->action);
         }
         if (own->followedEntity == removed->object)
@@ -307,13 +307,13 @@ void actorBody_HandleMessage_helper(EntityAC8* body, void* message)
         break;
     }
     case kObjMsgSceneRigidBodyRemoved:
-        actorBody_util_8253C800(&own->constraint, message);
+        GruntbotConstraint_HandleMessage(&own->constraint, message);
         break;
     case kObjMsgBanjoSceneVehicleBreakUp:
     {
         const auto* const split = static_cast<const VehiclesMessage*>(message);
         const Entity* const followed = own->followedEntity;
-        actorBody_util_8253C800(&own->constraint, message);
+        GruntbotConstraint_HandleMessage(&own->constraint, message);
         if (split->newVehicle == followed || split->vehicle == followed)
             FollowHeld(own);
         break;
@@ -322,7 +322,7 @@ void actorBody_HandleMessage_helper(EntityAC8* body, void* message)
     {
         const auto* const merge = static_cast<const VehiclesMessage*>(message);
         const Entity* const followed = own->followedEntity;
-        actorBody_util_8253C800(&own->constraint, message);
+        GruntbotConstraint_HandleMessage(&own->constraint, message);
         if (merge->mergedInto == followed || merge->vehicle == followed)
             FollowHeld(own);
         break;
@@ -333,7 +333,7 @@ void actorBody_HandleMessage_helper(EntityAC8* body, void* message)
 }
 
 // 0x8227A750
-void actorBody_HandleMessage_helper_8227A750(EntityAC8* body, void* message)
+void actorBody_HandleSpecospyMessage(ActorBody* body, void* message)
 {
     Entity* const entity = body->entity;
     const auto* const scene = static_cast<const WorldMessageAvatarInserted*>(message);
@@ -341,23 +341,23 @@ void actorBody_HandleMessage_helper_8227A750(EntityAC8* body, void* message)
     {
         if (scene->object == entity && entity->rigidBody && HavokEntity_World(entity->rigidBody) &&
             HavokEntity_MotionType(entity->rigidBody) != kMotionFixed)
-            actorBody_HandleMessage_helper_8227A830(body, scene->world);
+            actorBody_CreateSpecospyAction(body, scene->world);
     }
     else if (scene->type == kObjMsgSceneAvatarRemoved && scene->object == entity)
     {
-        EntityAC8_704* const own = body->mover;
+        ActorRigidMover* const own = body->mover;
         if (own->specospyAction)
         {
-            Common_util_8238EAB0(&entity->world->physics, own->specospyAction);
+            WorldPhysics_RemoveAction(&entity->world->physics, own->specospyAction);
             Release(own->specospyAction);
         }
     }
 }
 
 // 0x8227A830
-void actorBody_HandleMessage_helper_8227A830(EntityAC8* body, GameWorld* world)
+void actorBody_CreateSpecospyAction(ActorBody* body, GameWorld* world)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(SpecospyAction), kActionMemoryClass);
     own->specospyAction = new (memory) SpecospyAction(body->entity->rigidBody, world);
     own->specospyAction->memSizeAndFlags = sizeof(SpecospyAction);
@@ -368,9 +368,9 @@ void actorBody_HandleMessage_helper_8227A830(EntityAC8* body, GameWorld* world)
 }
 
 // 0x8227A8F0
-void actorBody_Slot5_helper(EntityAC8* body)
+void actorBody_PlayImpactCallout(ActorBody* body)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     Entity* const entity = body->entity;
     if (!own->playsImpactCallout)
         return;
@@ -388,16 +388,16 @@ void actorBody_Slot5_helper(EntityAC8* body)
         if (Random() <= own->impactCalloutChance)
         {
             own->impactCalloutChance *= 0.92f;
-            Common_util_82223698(entity, kCalloutHardContact, nullptr);
+            Entity_RunCallouts(entity, kCalloutHardContact, nullptr);
             own->impactCalloutDelay = 0.4f;
         }
     }
 }
 
 // 0x8227AA38
-void actorBody_CreateStabiliserMouseSpring(EntityAC8* body, GameWorld* world)
+void actorBody_CreateStabiliserMouseSpring(ActorBody* body, GameWorld* world)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     void* const memory =
         hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(HavokActionMouseSpring), kActionMemoryClass);
     own->positionSpring = new (memory) HavokActionMouseSpring(body->entity->rigidBody);
@@ -407,9 +407,9 @@ void actorBody_CreateStabiliserMouseSpring(EntityAC8* body, GameWorld* world)
 }
 
 // 0x8227AAE0
-void actorBody_CreateStabiliserAngularDashpot(EntityAC8* body, GameWorld* world)
+void actorBody_CreateStabiliserAngularDashpot(ActorBody* body, GameWorld* world)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(HavokActionAngularDashpot), kActionMemoryClass);
     own->rotationDashpot = new (memory) HavokActionAngularDashpot(body->entity->rigidBody);
     own->rotationDashpot->memSizeAndFlags = sizeof(HavokActionAngularDashpot);
@@ -418,21 +418,21 @@ void actorBody_CreateStabiliserAngularDashpot(EntityAC8* body, GameWorld* world)
 }
 
 // 0x8227ABE8
-void actorBody_ReleaseStabiliserMouseSpring(EntityAC8* body, GameWorld* world)
+void actorBody_ReleaseStabiliserMouseSpring(ActorBody* body, GameWorld* world)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     if (!own->positionSpring)
         return;
-    Common_util_8238EAB0(&world->physics, own->positionSpring);
+    WorldPhysics_RemoveAction(&world->physics, own->positionSpring);
     Release(own->positionSpring);
 }
 
 // 0x8227AC68
-void actorBody_ReleaseStabiliserAngularDashpot(EntityAC8* body, GameWorld* world)
+void actorBody_ReleaseStabiliserAngularDashpot(ActorBody* body, GameWorld* world)
 {
-    EntityAC8_704* const own = body->mover;
+    ActorRigidMover* const own = body->mover;
     if (!own->rotationDashpot)
         return;
-    Common_util_8238EAB0(&world->physics, own->rotationDashpot);
+    WorldPhysics_RemoveAction(&world->physics, own->rotationDashpot);
     Release(own->rotationDashpot);
 }

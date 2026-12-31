@@ -23,7 +23,7 @@ constexpr int32_t kUserPad = 3;
 constexpr int32_t kStopped = 0;
 constexpr int32_t kFlying = 1;
 
-Entity_AC0Specospy& Fields(Entity* entity)
+EntityAvatarSpecospyState& Fields(Entity* entity)
 {
     return entity->specospy;
 }
@@ -51,7 +51,7 @@ const EnclosedAreaSurface* FindGroupCallbacks(const GameWorld* world, uint32_t k
     return nullptr;
 }
 
-void DropCamera(Entity_AC0Specospy& own)
+void DropCamera(EntityAvatarSpecospyState& own)
 {
     if (own.isCameraInUse)
     {
@@ -63,14 +63,14 @@ void DropCamera(Entity_AC0Specospy& own)
 // The place in its parent's frame when it has one.
 void PlaceAt(Entity* entity, const Vec4& position, const Vec4& rotation)
 {
-    entity->translation = Common_util_82217A50(entity) ? Vec4_Through(position, entity->attachment->inverseParentFrame) : position;
+    entity->translation = Entity_GetParentKind(entity) ? Vec4_Through(position, entity->attachment->inverseParentFrame) : position;
     entity->hasTransform = 0;
     entity->wantedPosition = entity->translation;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
     entity->hasTransform = 0;
     entity->rotation = Quat_Normalize(rotation);
     entity->wantedRotation = entity->rotation;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
 }
 } // namespace
 
@@ -84,8 +84,8 @@ const ObjectClass* EntityAvatarSpecospy_GetClass()
         table.init = EntityAvatarSpecospy_Init;
         table.destroy = EntityAvatarSpecospy_Destroy;
         table.handleMessage = EntityAvatarSpecospy_HandleMessage;
-        table.step = EntityAvatarSpecospy_Slot5;
-        table.stepAfterPhysics = EntityAvatarSpecospy_Slot6;
+        table.step = EntityAvatarSpecospy_Step;
+        table.stepAfterPhysics = EntityAvatarSpecospy_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -104,14 +104,14 @@ int32_t EntityAvatarSpecospy_Init(Object* object, const ObjCreateParams* params)
     constexpr float kRadiansPerDegree = 0.017453292f;
     constexpr float kSize = 50.0f;
     Entity* const entity = AsEntity(object);
-    Entity_AC0Specospy& own = Fields(entity);
-    const auto& own1C0 = *static_cast<const EntityAvatarSpecospyParams*>(params);
+    EntityAvatarSpecospyState& own = Fields(entity);
+    const auto& ownParams = *static_cast<const EntityAvatarSpecospyParams*>(params);
     own.size = kSize;
-    own.unkE4 = own1C0.unk1C4 * kRadiansPerDegree;
-    own.unkE8 = own1C0.unk1C8;
-    own.unkEC = own1C0.unk1CC;
-    own.unkF0 = own1C0.unk1D0;
-    own.unkF4 = own1C0.unk1D4;
+    own.unkE4 = ownParams.unk1C4 * kRadiansPerDegree;
+    own.unkE8 = ownParams.unk1C8;
+    own.unkEC = ownParams.unk1CC;
+    own.unkF0 = ownParams.unk1D0;
+    own.unkF4 = ownParams.unk1D4;
     Camera_Init(&own.camera, kCameraName, 2);
     own.halfSize = Vec4{own.size * 0.5f, own.size * 0.5f, own.size * 0.5f, 0.0f};
     own.unk110 = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
@@ -126,13 +126,13 @@ int32_t EntityAvatarSpecospy_Init(Object* object, const ObjCreateParams* params)
 // 0x82428BB0
 void EntityAvatarSpecospy_Destroy(Object* object)
 {
-    Entity_AC0Specospy& own = Fields(AsEntity(object));
+    EntityAvatarSpecospyState& own = Fields(AsEntity(object));
     DropCamera(own);
     own.pilotPad = nullptr;
 }
 
 // 0x82428C00. Moves its entry on, so the world can tell which enclosed area it goes through.
-void EntityAvatarSpecospy_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarSpecospy_Step(Entity* entity, GameWorld* world)
 {
     if (EnclosedAreaSegment* const segment = FindSegment(world, entity))
     {
@@ -140,30 +140,30 @@ void EntityAvatarSpecospy_Slot5(Entity* entity, GameWorld* world)
         segment->end = entity->position;
     }
     if (Fields(entity).state == kFlying)
-        EntityAvatarSpecospy_GetClass_callback_helper(entity);
-    avatar_Slot5(entity, world);
+        EntityAvatarSpecospy_UpdateCameraWaterFlags(entity);
+    avatar_Step(entity, world);
 }
 
 // 0x82428C98
-void EntityAvatarSpecospy_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarSpecospy_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     if (Fields(entity).state == kFlying)
-        EntityAvatarSpecospy_GetClass_callback_helper_82429260(entity);
-    avatar_Slot6(entity, world);
+        EntityAvatarSpecospy_SteerAndPlaceCamera(entity);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82428CE8
 void EntityAvatarSpecospy_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0Specospy& own = Fields(entity);
+    EntityAvatarSpecospyState& own = Fields(entity);
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgSceneBegin)
     {
         GameWorld* const world = entity->world;
         void* const body = entity->rigidBody;
-        Common_util_823A5D18(entity);
-        Common_util_823A5D68(entity, true);
+        Entity_RemoveFromVisibleList(entity);
+        Entity_RemoveFromPhysicalList(entity, true);
         own.flightAction = NewAction<SpecospyAction>(body, world);
         AddAction(&world->physics, own.flightAction);
 
@@ -180,12 +180,12 @@ void EntityAvatarSpecospy_HandleMessage(Object* object, void* message)
         {
             if (own.flightAction)
             {
-                Common_util_8238EAB0(&entity->world->physics, own.flightAction);
+                WorldPhysics_RemoveAction(&entity->world->physics, own.flightAction);
                 HavokReferencedObject_RemoveReference(own.flightAction);
                 own.flightAction = nullptr;
             }
             if (EnclosedAreaSegment* const segment = FindSegment(removed.world, entity))
-                InlineArray_Remove_822ED9F0(&removed.world->enclosedAreaSegments, segment);
+                InlineArray_RemoveUnordered(&removed.world->enclosedAreaSegments, segment);
         }
     }
     avatar_HandleMessage(object, message);
@@ -193,9 +193,9 @@ void EntityAvatarSpecospy_HandleMessage(Object* object, void* message)
 
 // 0x82428E98
 void EntityAvatarSpecospy_Launch(Entity* entity, Entity* vehicle, const Vec4* position, const Vec4* rotation,
-                                 const Entity_18E8_08* steering)
+                                 const VehicleDriverPad* steering)
 {
-    Entity_AC0Specospy& own = Fields(entity);
+    EntityAvatarSpecospyState& own = Fields(entity);
     auto* const pad = const_cast<WorldPad*>(reinterpret_cast<const WorldPad*>(steering));
     EntityAvatarSpecospy_SetState(entity, kFlying);
     own.launchVehicle = vehicle;
@@ -204,7 +204,7 @@ void EntityAvatarSpecospy_Launch(Entity* entity, Entity* vehicle, const Vec4* po
     own.hasPendingLaunch = 1;
     own.startPosition = *position;
     own.startRotation = *rotation;
-    Common_util_823A5E70(entity, entity->savedQueryMask);
+    Entity_ReturnToPhysicalList(entity, entity->savedQueryMask);
     own.isCameraInUse = 0;
     if (pad && pad->kind == kUserPad)
     {
@@ -213,16 +213,16 @@ void EntityAvatarSpecospy_Launch(Entity* entity, Entity* vehicle, const Vec4* po
         own.isCameraInUse = 1;
     }
     own.camera.position = *position;
-    Common_util_821B8DF8(&own.camera, rotation);
-    Common_util_821C5848(entity, Common_util_8229BE40(entity, "fly", nullptr));
+    Camera_SetRotation(&own.camera, rotation);
+    Entity_PlayAnimEntry(entity, Entity_PickAnim(entity, "fly", nullptr));
     entity->onlyCamera = &own.camera;
 }
 
 // 0x82429070. Under water, or out of an enclosed area's box, its camera's view is flagged so.
-void EntityAvatarSpecospy_GetClass_callback_helper(Entity* entity)
+void EntityAvatarSpecospy_UpdateCameraWaterFlags(Entity* entity)
 {
-    constexpr uint32_t kCameraFlag20 = 0x20;
-    constexpr uint32_t kCameraFlag100 = 0x100;
+    constexpr uint32_t kCameraFlagUnderwater = 0x20;
+    constexpr uint32_t kCameraFlagOtherWaterColour = 0x100;
     GameWorld* const world = entity->world;
     Camera& camera = Fields(entity).camera;
     const Vec4 position = camera.position;
@@ -230,12 +230,12 @@ void EntityAvatarSpecospy_GetClass_callback_helper(Entity* entity)
     Vec4 plane{};
     Vec4 push{};
     LevelWaterHit hit{};
-    const bool water = Common_util_821F4EF8(world, &position, &height, &plane, &push, &hit) != 0;
+    const bool water = World_GetWaterAt(world, &position, &height, &plane, &push, &hit) != 0;
     if (water && position.y < height)
     {
-        camera.flags |= kCameraFlag20;
+        camera.flags |= kCameraFlagUnderwater;
         if (hit.waterKind == 1)
-            camera.flags |= kCameraFlag100;
+            camera.flags |= kCameraFlagOtherWaterColour;
         return;
     }
 
@@ -249,20 +249,20 @@ void EntityAvatarSpecospy_GetClass_callback_helper(Entity* entity)
         const EnclosedAreaBox* const box = segment->box;
         if (!box || Vec4_Dot3(box->facing, entity->position) > box->planeDistance)
         {
-            camera.flags |= kCameraFlag20;
+            camera.flags |= kCameraFlagUnderwater;
             return;
         }
     }
-    camera.flags &= ~(kCameraFlag20 | kCameraFlag100);
+    camera.flags &= ~(kCameraFlagUnderwater | kCameraFlagOtherWaterColour);
 }
 
 // 0x82429260
-void EntityAvatarSpecospy_GetClass_callback_helper_82429260(Entity* entity)
+void EntityAvatarSpecospy_SteerAndPlaceCamera(Entity* entity)
 {
     constexpr uint32_t kFlagYAxisInverted = 0x3F; // in the profile's globalFlags
     constexpr Vec4 kHalfTurnY = {0.0f, 1.0f, 0.0f, 0.0f}; // unk_82105F70
     constexpr float kPi = 3.1415927f;
-    Entity_AC0Specospy& own = Fields(entity);
+    EntityAvatarSpecospyState& own = Fields(entity);
     SpecospyAction* const action = own.flightAction;
     void* const body = entity->rigidBody;
     if (!action)
@@ -305,12 +305,12 @@ void EntityAvatarSpecospy_GetClass_callback_helper_82429260(Entity* entity)
     {
         own.camera.position = own.startPosition;
         const Vec4 rotation = Quat_Multiply(own.startRotation, kHalfTurnY);
-        Common_util_821B8DF8(&own.camera, &rotation);
+        Camera_SetRotation(&own.camera, &rotation);
         own.hasPendingLaunch = 0;
         return;
     }
     Matrix44 transform{};
-    Rope_util_8234AB60(&transform, body);
+    HavokRigidBody_GetCurrentTransform(&transform, body);
     const Vec4 axis = Vec3_TransformNormal(g_axisY, transform);
     Vec4 turn;
     hkQuaternion_setAxisAngle(&turn, &axis, kPi);
@@ -318,19 +318,19 @@ void EntityAvatarSpecospy_GetClass_callback_helper_82429260(Entity* entity)
     hkQuaternion_setFromRotation(&rotation, &transform);
     rotation = Quat_Multiply(turn, rotation);
     own.camera.position = transform.r[3];
-    Common_util_821B8DF8(&own.camera, &rotation);
+    Camera_SetRotation(&own.camera, &rotation);
 }
 
 // 0x82429540
 void EntityAvatarSpecospy_SetState(Entity* entity, int32_t state)
 {
-    Entity_AC0Specospy& own = Fields(entity);
+    EntityAvatarSpecospyState& own = Fields(entity);
     if (own.state == state)
         return;
     if (state == kStopped)
     {
-        Common_util_823A5D18(entity);
-        Common_util_823A5D68(entity, true);
+        Entity_RemoveFromVisibleList(entity);
+        Entity_RemoveFromPhysicalList(entity, true);
         DropCamera(own);
     }
     else if (state == kFlying)

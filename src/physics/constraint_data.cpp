@@ -167,7 +167,7 @@ ConstraintMotor* SpringDamperMotor::Clone() const
     return CopyOf(*this);
 }
 
-void ConstraintData::vf5(int32_t, int32_t* out)
+void ConstraintData::GetRuntimeInfo(int32_t, int32_t* out)
 {
     out[0] = kRuntimeFloats * static_cast<int32_t>(sizeof(float));
     out[1] = kRuntimeFloats / 2;
@@ -432,7 +432,7 @@ void hkpConstraintData_GetConstraintInfoFromAtoms(const void* atoms, int32_t siz
 // ---- Ball and socket, stiff spring ----
 
 // 0x829760A0
-HavokReferencedObject* hkpBallAndSocketConstraintData_ctor_2(void* data)
+HavokReferencedObject* hkpBallAndSocketConstraintData_ctor(void* data)
 {
     return Construct<BallSocketData>(data);
 }
@@ -462,7 +462,7 @@ void HavokStiffSpring_SetPivotB(void* data, const Vec4* pivotB)
 // ---- Hinges ----
 
 // 0x82976E78
-void UsesStr_activation_table_helper_82976E78(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* axisA,
+void hkpHingeConstraintData_SetInBodySpace(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* axisA,
                                               const Vec4* axisB)
 {
     auto* const own = As<HingeData>(data);
@@ -493,7 +493,7 @@ void hkpLimitedHingeConstraintData_SetMotor(void* data, void* motor)
 }
 
 // 0x8296E678
-void vehicleBlockWing_util_8296E678(void* data, void* constraint, bool isEnabled)
+void hkpLimitedHingeConstraintData_SetMotorEnabled(void* data, void* constraint, bool isEnabled)
 {
     SwitchMotor<LimitedHingeData>(data, constraint, isEnabled);
 }
@@ -558,7 +558,7 @@ HavokReferencedObject* hkpPrismaticConstraintData_ctor(void* data)
 }
 
 // 0x8296D8A0
-void vehicleBlockStickyBall_util_8296D8A0(HavokReferencedObject* data, const Vec4* pivotA, const Vec4* pivotB,
+void hkpPrismaticConstraintData_SetInBodySpace(HavokReferencedObject* data, const Vec4* pivotA, const Vec4* pivotB,
                                           const Vec4* axisA, const Vec4* axisB, const Vec4* axisAPerp,
                                           const Vec4* axisBPerp)
 {
@@ -568,13 +568,13 @@ void vehicleBlockStickyBall_util_8296D8A0(HavokReferencedObject* data, const Vec
 }
 
 // 0x8296DA10
-void vehicleBlockStickyBall_util_8296DA10(void* data, void* motor)
+void hkpPrismaticConstraintData_SetMotor(void* data, void* motor)
 {
     ReplaceMotor(&As<PrismaticData>(data)->motor, motor);
 }
 
 // 0x8296DC08
-void vehicleBlockStickyBall_InitClass_callback_helper_8296DC08(void* data, void* constraint, bool on)
+void hkpPrismaticConstraintData_SetMotorEnabled(void* data, void* constraint, bool on)
 {
     SwitchMotor<PrismaticData>(data, constraint, on);
 }
@@ -604,7 +604,7 @@ float HavokPrismatic_Position(const void* constraint)
 // ---- Ragdoll and ragdoll limits ----
 
 // 0x82975740
-HavokReferencedObject* hkpRagdollConstraintData_ctor_82975740(void* data)
+HavokReferencedObject* hkpRagdollConstraintData_ctor(void* data)
 {
     return Construct<RagdollData>(data);
 }
@@ -621,7 +621,7 @@ void hkpRagdollConstraintData_SetInBodySpace(HavokReferencedObject* data, const 
 }
 
 // 0x82975070
-void SetF32_F8(HavokReferencedObject* data, float value)
+void hkpRagdollConstraintData_SetMaxFrictionTorque(HavokReferencedObject* data, float value)
 {
     static_cast<RagdollData*>(data)->maxFrictionTorque = value;
 }
@@ -633,7 +633,7 @@ void HavokRagdoll_SetLimits(HavokReferencedObject* data, float coneMax, float pl
 }
 
 // 0x82975C90
-HavokReferencedObject* hkpRagdollLimitsData_ctor_2(void* data)
+HavokReferencedObject* hkpRagdollLimitsData_ctor(void* data)
 {
     return Construct<RagdollLimitsData>(data);
 }
@@ -656,7 +656,7 @@ void HavokRagdollLimits_SetLimits(HavokReferencedObject* data, float coneMax, fl
 // ---- Point to plane, wheel ----
 
 // 0x829786D8
-void UsesStr_activation_table_helper_829786D8(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* planeB)
+void hkpPointToPlaneConstraintData_SetInBodySpace(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* planeB)
 {
     auto* const own = As<PointToPlaneData>(data);
     own->frameA = kIdentityFrame;
@@ -673,7 +673,7 @@ int32_t HavokPointToPlane_Axis(const void* data)
 }
 
 // 0x82979070
-void UsesStr_activation_table_helper_82979070(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* axleA,
+void hkpWheelConstraintData_SetInBodySpace(void* data, const Vec4* pivotA, const Vec4* pivotB, const Vec4* axleA,
                                               const Vec4* axleB, const Vec4* suspensionB, const Vec4* steeringB)
 {
     auto* const own = As<WheelData>(data);
@@ -706,13 +706,13 @@ HavokReferencedObject* hkpMalleableConstraintData_ctor(void* data, HavokReferenc
 }
 
 // 0x82976160
-void SetF32_1C(HavokReferencedObject* data, float value)
+void hkpMalleableConstraintData_SetStrength(HavokReferencedObject* data, float value)
 {
     static_cast<MalleableData*>(data)->strength = value;
 }
 
 // 0x829761B8
-void* Get32_C_829761B8(void* data)
+void* hkpMalleableConstraintData_GetInnerData(void* data)
 {
     return static_cast<HavokReferencedObject*>(As<MalleableData>(data)->inner);
 }

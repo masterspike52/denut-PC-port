@@ -16,7 +16,7 @@ public:
     uint32_t PollTransfer(IoTransfer* transfer) override;   // 0x826B9BC8, returns 0
     uint32_t FinishTransfer(IoTransfer* transfer) override; // 0x826B9BC8, returns 0
     float Cost(const IoTransfer* previous) override;        // 0x8267AB60, returns 0
-    uint32_t vf6() override;                                // 0x826B9BC8, returns 0
+    uint32_t GetLoopStatus() override;                                // 0x826B9BC8, returns 0
 
     uint8_t id = 0;
     uint8_t levelCount = 0;
@@ -39,7 +39,7 @@ public:
     uint32_t PollTransfer(IoTransfer* transfer) override;   // 0x826B9BC8, returns 0
     uint32_t FinishTransfer(IoTransfer* transfer) override; // 0x826B9BC8, returns 0
     float Cost(const IoTransfer* previous) override;        // 0x8267AB60, returns 0
-    uint32_t vf6() override;                                // 0x826B9BC8, returns 0
+    uint32_t GetLoopStatus() override;                                // 0x826B9BC8, returns 0
 
     IoDevice* device = nullptr;
     char name[kIoPathSize] = {};
@@ -57,7 +57,7 @@ public:
     uint32_t PollTransfer(IoTransfer* transfer) override;   // 0x826D4850
     uint32_t FinishTransfer(IoTransfer* transfer) override; // 0x826D48A8
     float Cost(const IoTransfer* previous) override;        // 0x826D4878
-    uint32_t vf6() override;                                // 0x826B9BC8, returns 0
+    uint32_t GetLoopStatus() override;                                // 0x826B9BC8, returns 0
 
     uint32_t mode = 0; // 0 opens for reading, 1 for writing
 };
@@ -76,7 +76,7 @@ public:
     uint32_t PollTransfer(IoTransfer* transfer) override;   // 0x826D4D38
     uint32_t FinishTransfer(IoTransfer* transfer) override; // 0x826D50E0
     float Cost(const IoTransfer* previous) override;        // 0x826D5088
-    uint32_t vf6() override;                                // 0x826B9BC8, returns 0
+    uint32_t GetLoopStatus() override;                                // 0x826B9BC8, returns 0
 
     BundleReader* Owner() const;
     void FreeResultBuffer();
@@ -106,5 +106,5 @@ public:
     uint32_t PollTransfer(IoTransfer* transfer) override;   // 0x826D5540
     uint32_t FinishTransfer(IoTransfer* transfer) override; // 0x826D5568
     float Cost(const IoTransfer* previous) override;        // 0x826D4878
-    uint32_t vf6() override;                                // 0x826B9BC8, returns 0
+    uint32_t GetLoopStatus() override;                                // 0x826B9BC8, returns 0
 };

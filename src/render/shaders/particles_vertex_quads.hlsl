@@ -4,7 +4,7 @@
 
 static const uint kScreenRow = 192;
 
-// The quads of an asset, from QuadParticleSystem_vf7_helper.
+// The quads of an asset, from GpuParticleAsset_Draw.
 static float fallAcceleration = c[196].x;
 static float time = c[196].y;
 static float2 drag = c[196].zw;

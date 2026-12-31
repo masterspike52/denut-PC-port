@@ -30,7 +30,7 @@ uint32_t CollectableBit(int32_t index, int32_t world)
 } // namespace
 
 // 0x824ABED0
-bool Collectable_util_824ABED0(const Profile* profile, int32_t kind, int32_t index, int32_t world)
+bool Player_HasCollectable(const Profile* profile, int32_t kind, int32_t index, int32_t world)
 {
     if (!world || kind != 1)
         return false;
@@ -39,12 +39,12 @@ bool Collectable_util_824ABED0(const Profile* profile, int32_t kind, int32_t ind
 }
 
 // 0x824ABF48
-void PhysicsObject_HandleImpact_helper_824ABF48(Profile* profile, int32_t kind, int32_t index, int32_t world,
+void Player_GiveCollectable(Profile* profile, int32_t kind, int32_t index, int32_t world,
                                                 int32_t notes)
 {
     constexpr int32_t kFirstWorld = 1;
     constexpr uint32_t kAchievementAllFirstWorldNotes = 37;
-    if (!world || Collectable_util_824ABED0(profile, kind, index, world) || kind != 1)
+    if (!world || Player_HasCollectable(profile, kind, index, world) || kind != 1)
         return;
     const uint32_t bit = CollectableBit(index, world);
     profile->collectedNotes->data[bit >> 3] |= static_cast<uint8_t>(1 << (bit & 7));

@@ -660,7 +660,7 @@ void D3DDevice_BlockUntilIdle(D3DDevice* device)
 }
 
 // 0x821DFFF0. Only leaving a world waits for a fence, so they aren't told apart: all there is to draw has to be done.
-void Game_util_821DFFF0(D3DDevice* device)
+void D3DDevice_KickOff(D3DDevice* device)
 {
     DeviceImpl& impl = ImplOf(device);
     ++device->currentFence;
@@ -690,17 +690,17 @@ bool D3DDevice_IsFencePending(uint32_t)
 }
 
 // 0x821EFD38. How the Xbox splits its shader registers between the stages.
-void Game_util_821EFD38(D3DDevice*, uint32_t, uint32_t, uint32_t)
+void D3DDevice_SetShaderGPRAllocation(D3DDevice*, uint32_t, uint32_t, uint32_t)
 {
 }
 
 // 0x82258778. Swap does the waiting.
-void Common_util_82258778(D3DDevice*, int32_t)
+void D3DDevice_SynchronizeToPresentationInterval(D3DDevice*, int32_t)
 {
 }
 
 // 0x82634B90. For constants the command processor had fetched; draws here have their own.
-void Game_RenderFrame_helper_82634B90(D3DDevice*)
+void D3DDevice_InvalidateConstants(D3DDevice*)
 {
 }
 
@@ -861,7 +861,7 @@ void EndFrame(D3DDevice* device, void* frontBuffer, SwapCall swap)
 }
 
 // 0x822554F8. The game asks for 30 frames a second, which -30fps brings back.
-void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void*)
+void D3DDevice_Swap(D3DDevice* device, void* frontBuffer, const void*)
 {
     static const bool isCapped = platform::HasArgument("-30fps");
     EndFrame(device, frontBuffer, [&](const D3DTexture& texture)
@@ -941,7 +941,7 @@ void D3DDevice_SetPredication(D3DDevice* device, uint32_t mask)
 }
 
 // 0x826411C0. The other mask is for the pass that the Xbox finds hidden pixels with.
-void ParticleEmitterObject_util(D3DDevice* device, uint32_t tileMask, uint32_t)
+void D3DDevice_SetCommandBufferPredication(D3DDevice* device, uint32_t tileMask, uint32_t)
 {
     ImplOf(device).tileMasks[1] = tileMask;
 }
@@ -975,7 +975,7 @@ void D3DDevice_DiscardTargets(D3DDevice* device, uint32_t flags)
 }
 
 // 0x82246798. The Xbox draws the scene once for each tile; here the targets grow to hold them all.
-void Game_util_helper_82246798(D3DDevice* device, uint32_t tileCount, const D3DRect* tiles, const Vec4* clearColor)
+void D3DDevice_BeginTiling(D3DDevice* device, uint32_t tileCount, const D3DRect* tiles, const Vec4* clearColor)
 {
     constexpr uint32_t kEverything = 0x3F;
     DeviceImpl& impl = ImplOf(device);
@@ -995,7 +995,7 @@ void Game_util_helper_82246798(D3DDevice* device, uint32_t tileCount, const D3DR
 }
 
 // 0x821E17C0
-void LoadingScreen_util_helper(D3DDevice* device, D3DTexture* texture, const Vec4*)
+void D3DDevice_EndTiling(D3DDevice* device, D3DTexture* texture, const Vec4*)
 {
     DeviceImpl& impl = ImplOf(device);
     Perform(impl, NewResolve(impl, *texture, nullptr));
@@ -1092,7 +1092,7 @@ void D3DDevice_SetSamplerMagFilter(D3DDevice* device, uint32_t sampler, uint32_t
 }
 
 // 0x82636938, D3DSAMP_MAXANISOTROPY
-void GameFontRenderer_util_82636938(D3DDevice* device, uint32_t sampler, uint32_t value)
+void D3DDevice_SetSamplerMaxAnisotropy(D3DDevice* device, uint32_t sampler, uint32_t value)
 {
     if (sampler >= kFetchConstants)
         return;
@@ -1101,7 +1101,7 @@ void GameFontRenderer_util_82636938(D3DDevice* device, uint32_t sampler, uint32_
 }
 
 // 0x821FE6D8, D3DSAMP_MAXMIPLEVEL
-void Device_util(D3DDevice* device, uint32_t sampler, uint32_t value)
+void D3DDevice_SetSamplerMaxMipLevel(D3DDevice* device, uint32_t sampler, uint32_t value)
 {
     if (sampler >= kFetchConstants)
         return;
@@ -1110,7 +1110,7 @@ void Device_util(D3DDevice* device, uint32_t sampler, uint32_t value)
 }
 
 // 0x82636B10, D3DSAMP_MINMIPLEVEL
-void Common_util_helper_82636B10(D3DDevice* device, uint32_t sampler, uint32_t value)
+void D3DDevice_SetSamplerMinMipLevel(D3DDevice* device, uint32_t sampler, uint32_t value)
 {
     if (sampler >= kFetchConstants)
         return;
@@ -1119,12 +1119,12 @@ void Common_util_helper_82636B10(D3DDevice* device, uint32_t sampler, uint32_t v
 }
 
 // 0x826367D8. Between a volume's slices PCs filter as they do within them, and the game only sets it to 0.
-void Common_util_helper_826367D8(D3DDevice*, uint32_t, uint32_t)
+void D3DDevice_SetSamplerMagFilterZ(D3DDevice*, uint32_t, uint32_t)
 {
 }
 
 // 0x826366F8, the same for the minifying filter
-void Common_util_helper_826366F8(D3DDevice*, uint32_t, uint32_t)
+void D3DDevice_SetSamplerMinFilterZ(D3DDevice*, uint32_t, uint32_t)
 {
 }
 
@@ -1139,13 +1139,13 @@ void D3DDevice_SetStreamSource(D3DDevice* device, uint32_t stream, void* buffer,
 }
 
 // 0x82637138, which only sets the vertex fetch constant: the device's list of streams stays as it is.
-void Group821DFFF0_82637138(D3DDevice* device, uint32_t index, void* buffer, uint32_t offset)
+void D3DDevice_SetVertexFetchConstant(D3DDevice* device, uint32_t index, void* buffer, uint32_t offset)
 {
     SetStream(ImplOf(device), index, static_cast<const D3DVertexBuffer*>(buffer), offset, 0);
 }
 
 // 0x821DE438
-void Class8206BFB0_util_821DE438(D3DDevice* device, void* buffer)
+void D3DDevice_SetIndices(D3DDevice* device, void* buffer)
 {
     device->indexBuffer = buffer;
     ImplOf(device).indices = buffer ? *static_cast<const D3DIndexBuffer*>(buffer) : D3DIndexBuffer{};
@@ -1165,7 +1165,7 @@ void D3DDevice_DrawIndexedVertices(D3DDevice* device, uint32_t primitiveType, in
 }
 
 // 0x821FF958. The index buffer has a level for each edge there, for a tessellator that PCs don't have.
-void Game_RenderFrame_helper_821FF958(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex,
+void D3DDevice_DrawIndexedTessellatedVertices(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex,
                                       uint32_t startIndex, uint32_t patchCount)
 {
     DrawWith(device, {DrawKind::Tessellated, primitiveType, baseVertex, startIndex, patchCount});
@@ -1233,74 +1233,74 @@ void D3DDevice_ReadBackExport(D3DDevice* device, void* resource)
 }
 
 // 0x821F9748, D3DRS_ALPHABLENDENABLE
-void D3DDevice_SetStateBit31(D3DDevice* device, uint32_t value)
+void D3DDevice_SetAlphaBlendEnable(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendEnable, 31, 1, value);
 }
 
 // 0x821F96C0, D3DRS_SEPARATEALPHABLENDENABLE
-void D3DDevice_SetStateBit30(D3DDevice* device, uint32_t value)
+void D3DDevice_SetSeparateAlphaBlendEnable(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendEnable, 30, 1, value);
 }
 
 // 0x821FF1D0, D3DRS_SRCBLEND
-void D3DDevice_SetStateBits0(D3DDevice* device, uint32_t value)
+void D3DDevice_SetSrcBlend(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 0, 5, value);
 }
 
 // 0x821F54F0, D3DRS_BLENDOP
-void D3DDevice_SetStateBits5(D3DDevice* device, uint32_t value)
+void D3DDevice_SetBlendOp(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 5, 3, value);
 }
 
 // 0x821FF8D8, D3DRS_DESTBLEND
-void D3DDevice_SetStateBits8(D3DDevice* device, uint32_t value)
+void D3DDevice_SetDestBlend(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 8, 5, value);
 }
 
 // 0x82235CD8, D3DRS_SRCBLENDALPHA
-void D3DDevice_SetStateBits16(D3DDevice* device, uint32_t value)
+void D3DDevice_SetSrcBlendAlpha(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 16, 5, value);
 }
 
 // 0x821EE830, D3DRS_BLENDOPALPHA
-void D3DDevice_SetStateBits21(D3DDevice* device, uint32_t value)
+void D3DDevice_SetBlendOpAlpha(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 21, 3, value);
 }
 
 // 0x821EFB00, D3DRS_DESTBLENDALPHA
-void D3DDevice_SetStateBits24(D3DDevice* device, uint32_t value)
+void D3DDevice_SetDestBlendAlpha(D3DDevice* device, uint32_t value)
 {
     SetBits(device->blendModes, 24, 5, value);
 }
 
 // 0x8223D118
-void Common_util_8223D118(D3DDevice* device, uint32_t argb)
+void D3DDevice_SetBlendFactor(D3DDevice* device, uint32_t argb)
 {
     ColorOf(argb, device->blendFactor);
 }
 
 // 0x8225D188
-void Common_util_8225D188(D3DDevice* device, uint32_t value)
+void D3DDevice_SetClipPlaneEnable(D3DDevice* device, uint32_t value)
 {
     SetBits(device->clipping, 0, 6, value);
 }
 
 // 0x826370E8
-void XuiDevice_util_826370E8(D3DDevice* device, uint32_t index, const float* plane)
+void D3DDevice_SetClipPlane(D3DDevice* device, uint32_t index, const float* plane)
 {
     if (index < std::size(device->clipPlanes))
         std::copy_n(plane, 4, device->clipPlanes[index]);
 }
 
 // 0x822371C0
-void Common_util_helper_822371C0(D3DDevice* device, float size)
+void D3DDevice_SetPointSizeMax(D3DDevice* device, float size)
 {
     ImplOf(device).pointSizeMax = size;
 }

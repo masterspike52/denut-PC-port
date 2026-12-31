@@ -27,7 +27,7 @@ void AllocInfo_Init(AllocInfo* info, const uint32_t* type)
 {
     info->type = *type;
     info->physical = 0;
-    info->unk08 = 0;
+    info->physicalAddress = 0;
     info->unk0C = 0;
     info->unk10 = 0;
     info->alignment = 0;
@@ -39,7 +39,7 @@ void AllocInfo_Init(AllocInfo* info, const uint32_t* type)
     case 3:
         info->alignment = 0;
         info->protect = *type == 2 ? 0x404 : 0x4;
-        info->unk08 = -1;
+        info->physicalAddress = -1;
         info->physical = 1;
         break;
     case 6:

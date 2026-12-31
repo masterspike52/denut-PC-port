@@ -286,7 +286,7 @@ int32_t XuiProperty_SetAtOffset(void* instance, uint32_t index, const XuiPropDef
 }
 
 // 0x8226FFE8
-int32_t XuiObjectGetProperty_util(void* instance, uint32_t index, const XuiPropDef* property, void* object,
+int32_t XuiProperty_GetAtOffset(void* instance, uint32_t index, const XuiPropDef* property, void* object,
                                   XUIElementPropVal* value)
 {
     if (!instance || !property || !value)
@@ -381,7 +381,7 @@ int32_t XuiObjectGetProperty(void* object, uint32_t id, uint32_t index, XUIEleme
     const XuiPropDef* property;
     XuiObjectRecord* owner;
     const int32_t result = XuiObject_FindPropDefById(object, id, &property, &owner);
-    return result < 0 ? result : XuiObjectGetProperty_util(owner->instance, index, property, owner->handle, value);
+    return result < 0 ? result : XuiProperty_GetAtOffset(owner->instance, index, property, owner->handle, value);
 }
 
 // 0x82A18700
@@ -417,7 +417,7 @@ int32_t XuiPropObject_GetProperty(void* object, uint32_t id, uint32_t index, XUI
     if (!object)
         return kXuiErrorArgument;
     const XuiPropDef* const property = ObjectProperty(object, id);
-    return property ? XuiObjectGetProperty_util(object, index, property, object, value) : kXuiErrorPropertyId;
+    return property ? XuiProperty_GetAtOffset(object, index, property, object, value) : kXuiErrorPropertyId;
 }
 
 int32_t XuiPropObject_SetProperty(void* object, uint32_t id, uint32_t index, const XUIElementPropVal* value)

@@ -74,7 +74,7 @@ AssetId* PreprocessedMeshId(WorldNavigation* mesh)
         const AssetId world = mesh->world->assetId;
         *id = world;
         if (world)
-            Common_util_82BF3C38(id, AssetType_PathEnginePreprocess);
+            AssetId_SetType(id, AssetType_PathEnginePreprocess);
     }
     return id;
 }
@@ -98,7 +98,7 @@ NavigationSetup* NewSetup()
 } // namespace
 
 // 0x8236E9B8. Assertions and fatal errors are answered with 2; the rest with 0.
-int32_t PathErrorHandler::vf1(const char* type, const char*, const char* const*)
+int32_t PathErrorHandler::HandleError(const char* type, const char*, const char* const*)
 {
     static const char* const kNames[] = {"Assertion", "Fatal"}; // off_82D99424
     return WorldChallenges_FindSortedName(2, kNames, type) != -1 ? 2 : 0;
@@ -113,7 +113,7 @@ PathEngineRootInterface* PathEngine_Get()
     const int64_t elapsed = platform::QueryCounter() - g_bootTimestamp;
     const double milliseconds = static_cast<double>(elapsed) / (static_cast<double>(g_frameTimer) * 0.001);
     const auto seed = static_cast<int64_t>(static_cast<float>(milliseconds));
-    PathEngineRootInterface_vf15(g_pathEngine, static_cast<uint32_t>(seed));
+    PathEngineRootInterface_SeedRandom(g_pathEngine, static_cast<uint32_t>(seed));
     return g_pathEngine;
 }
 
@@ -128,27 +128,27 @@ void PathShapes_CreateFromRadii(NavigationSetup* setup, const float* radii)
             int32_t coords[8];
             for (int32_t j = 0; j < 8; ++j)
                 coords[j] = static_cast<int32_t>(static_cast<float>(kShapeSquare[j]) * radii[i]);
-            shape = PathEngineRootInterface_vf8(root, 4, coords);
+            shape = PathEngineRootInterface_NewShape(root, 4, coords);
         }
         setup->shapes[i] = shape;
     }
 }
 
 // 0x8236DF68. The context's ten costs.
-void UsesStr_pathengine_shapes_helper_8236DF68(PathEngineContext* context, const float* costs)
+void PathEngineContext_SetSurfaceCosts(PathEngineContext* context, const float* costs)
 {
     for (int32_t i = 0; i < kCostCount; ++i)
-        PathEngineContext_vf12(context, i, costs[i]);
+        PathEngineContext_SetSurfaceCost(context, i, costs[i]);
 }
 
 // 0x8236E8D8. The shapes, obstacle sets, contexts and mesh, then the setup itself.
-void Level_util_8236E8D8(NavigationSetup* setup)
+void NavigationSetup_Destroy(NavigationSetup* setup)
 {
     for (PathEngineShape*& shape : setup->shapes)
     {
         if (shape)
         {
-            PathEngineShape_vf0(shape);
+            PathEngineShape_Destroy(shape);
             shape = nullptr;
         }
     }
@@ -156,7 +156,7 @@ void Level_util_8236E8D8(NavigationSetup* setup)
     {
         if (set)
         {
-            PathEngineObstacleSet_vf0(set);
+            PathEngineObstacleSet_Destroy(set);
             set = nullptr;
         }
     }
@@ -164,20 +164,20 @@ void Level_util_8236E8D8(NavigationSetup* setup)
     {
         if (context)
         {
-            PathEngineContext_vf0(context);
+            PathEngineContext_Destroy(context);
             context = nullptr;
         }
     }
     if (setup->mesh)
     {
-        PathEngineMesh_vf0(setup->mesh);
+        PathEngineMesh_Destroy(setup->mesh);
         setup->mesh = nullptr;
     }
     Mem_Free(setup);
 }
 
 // 0x822D7D00. A mesh asset as text: a "xml" or "tok" tag, the mesh, then "end" and padding, which the size leaves out.
-uint8_t* UsesStr_partitionTranslationTo3D_helper(const AssetId* id, const char** format, int32_t* size)
+uint8_t* PathMesh_ReadTextAsset(const AssetId* id, const char** format, int32_t* size)
 {
     auto* const data = static_cast<uint8_t*>(Asset_Get(id, 0));
     if (!data)
@@ -254,18 +254,18 @@ PathEngineShape* avatar_NewRotatedPathShape(const int32_t* record, float angle, 
         coords[i * 2] -= *centreX;
         coords[i * 2 + 1] -= *centreY;
     }
-    PathEngineShape* const shape = PathEngineRootInterface_vf8(root, count, coords);
+    PathEngineShape* const shape = PathEngineRootInterface_NewShape(root, count, coords);
     Mem_Free(coords);
     return shape;
 }
 
 // 0x8236E628. Moves the position by the offset at the height; true when it's still on the mesh.
-bool avatar_util_8236E628(const NavigationSetup* setup, PathEnginePosition* position, int32_t offsetX, int32_t offsetY,
+bool NavigationSetup_OffsetPosition(const NavigationSetup* setup, PathEnginePosition* position, int32_t offsetX, int32_t offsetY,
                           float height)
 {
     const float x = static_cast<float>(position->x) + static_cast<float>(offsetX);
     const float y = static_cast<float>(position->y) + static_cast<float>(offsetY);
-    *position = Common_util_82204F20(setup, Vec4{x, y, height, 0.0f});
+    *position = NavigationSetup_FindPositionBelow(setup, Vec4{x, y, height, 0.0f});
     return position->cell > -1;
 }
 
@@ -301,7 +301,7 @@ int32_t PathMesh_LoadWithPreprocess(WorldNavigation* mesh)
     std::memcpy(&size, read, sizeof(size));
     read += sizeof(size);
     mesh->setup = NewSetup();
-    mesh->setup->mesh = PathEngineRootInterface_vf9(root, kTokFormat, read, size, kMeshAttributes);
+    mesh->setup->mesh = PathEngineRootInterface_LoadMesh(root, kTokFormat, read, size, kMeshAttributes);
     read += size;
     PathShapes_CreateFromRadii(mesh->setup, radii ? radii : ShapesAssetRadii(mesh));
     Mem_Free(radii);
@@ -310,22 +310,22 @@ int32_t PathMesh_LoadWithPreprocess(WorldNavigation* mesh)
     {
         std::memcpy(&size, read, sizeof(size));
         read += sizeof(size);
-        if (!PathEngineRootInterface_vf16(root, read, size))
+        if (!PathEngineRootInterface_IsCollisionDataValid(root, read, size))
         {
             loaded = 0;
             break;
         }
         PathEngineShape* const shape = mesh->setup->shapes[i];
-        PathEngineMesh_vf54(mesh->setup->mesh, shape, read, size);
+        PathEngineMesh_LoadCollision(mesh->setup->mesh, shape, read, size);
         read += size;
         std::memcpy(&size, read, sizeof(size));
         read += sizeof(size);
-        if (!PathEngineRootInterface_vf17(root, read, size))
+        if (!PathEngineRootInterface_IsPathDataValid(root, read, size))
         {
             loaded = 0;
             break;
         }
-        PathEngineMesh_vf55(mesh->setup->mesh, shape, read, size);
+        PathEngineMesh_LoadPathGraph(mesh->setup->mesh, shape, read, size);
         read += size;
     }
     Asset_Release(asset);
@@ -333,15 +333,15 @@ int32_t PathMesh_LoadWithPreprocess(WorldNavigation* mesh)
     {
         for (PathEngineShape* shape : mesh->setup->shapes)
         {
-            const int32_t collision = PathEngineMesh_vf50(mesh->setup->mesh, shape) == 1;
+            const int32_t collision = PathEngineMesh_HasCollisionFor(mesh->setup->mesh, shape) == 1;
             loaded &= collision;
-            const int32_t pathfind = PathEngineMesh_vf51(mesh->setup->mesh, shape) == 1;
+            const int32_t pathfind = PathEngineMesh_HasPathGraphFor(mesh->setup->mesh, shape) == 1;
             loaded &= pathfind;
         }
     }
     if (!loaded)
     {
-        Level_util_8236E8D8(mesh->setup);
+        NavigationSetup_Destroy(mesh->setup);
         mesh->setup = nullptr;
     }
     g_keepAliveOnAlloc = 0;
@@ -356,7 +356,7 @@ int32_t PathMesh_LoadFromBuffer(WorldNavigation* mesh, const AssetId* id)
         return 0;
     const char* format = nullptr;
     int32_t size = 0;
-    uint8_t* const data = UsesStr_partitionTranslationTo3D_helper(id, &format, &size);
+    uint8_t* const data = PathMesh_ReadTextAsset(id, &format, &size);
     if (!data)
         return 0;
     mesh->setup = NewSetup();
@@ -364,7 +364,7 @@ int32_t PathMesh_LoadFromBuffer(WorldNavigation* mesh, const AssetId* id)
     if (mesh->setup)
     {
         const size_t skip = format ? std::strlen(format) : 0;
-        mesh->setup->mesh = PathEngineRootInterface_vf9(root, format, data + skip, size, kMeshAttributes);
+        mesh->setup->mesh = PathEngineRootInterface_LoadMesh(root, format, data + skip, size, kMeshAttributes);
         loaded = 1;
     }
     Asset_Release(data);
@@ -372,23 +372,23 @@ int32_t PathMesh_LoadFromBuffer(WorldNavigation* mesh, const AssetId* id)
 }
 
 // 0x82396668. Five contexts and five obstacle sets; the first three contexts take the sets, the second all but one.
-void UsesStr_pathengine_shapes_helper(WorldNavigation* mesh)
+void WorldNavigation_CreateContexts(WorldNavigation* mesh)
 {
     NavigationSetup* const setup = mesh->setup;
     for (PathEngineContext*& context : setup->contexts)
-        context = PathEngineMesh_vf57(setup->mesh);
+        context = PathEngineMesh_NewContext(setup->mesh);
     for (PathEngineObstacleSet*& set : setup->obstacleSets)
-        set = PathEngineMesh_vf58(setup->mesh);
+        set = PathEngineMesh_NewObstacleSet(setup->mesh);
     for (int32_t index : {1, 2, 3, 4, 0})
-        PathEngineContext_vf6(setup->contexts[0], setup->obstacleSets[index]);
+        PathEngineContext_AddObstacleSet(setup->contexts[0], setup->obstacleSets[index]);
     for (int32_t index : {1, 3, 4, 0})
-        PathEngineContext_vf6(setup->contexts[1], setup->obstacleSets[index]);
+        PathEngineContext_AddObstacleSet(setup->contexts[1], setup->obstacleSets[index]);
     for (int32_t index : {1, 2, 3, 4, 0})
-        PathEngineContext_vf6(setup->contexts[2], setup->obstacleSets[index]);
+        PathEngineContext_AddObstacleSet(setup->contexts[2], setup->obstacleSets[index]);
     if (mesh->contextTable)
     {
         for (int32_t i = 0; i < kContextCount; ++i)
-            UsesStr_pathengine_shapes_helper_8236DF68(setup->contexts[i], mesh->contextCosts[i]);
+            PathEngineContext_SetSurfaceCosts(setup->contexts[i], mesh->contextCosts[i]);
     }
 }
 
@@ -439,14 +439,14 @@ void PathMesh_Init(WorldNavigation* mesh, GameWorld* world)
         PathMesh_LoadFromBuffer(mesh, &mesh->meshAsset);
     if (!mesh->setup)
         return;
-    UsesStr_pathengine_shapes_helper(mesh);
+    WorldNavigation_CreateContexts(mesh);
     if (!mesh->isPreprocessed)
         PathShapes_CreateFromRadii(mesh->setup, ShapesAssetRadii(mesh));
 }
 
 // 0x82396970. Each attachment's chunk 23 obstacles become agents in the fifth context at every frame of it, children
 // first; skinned attachments are skipped. The Xbox passes the instance's attachments.
-void World_StepState_helper_82396970(WorldNavigation* mesh, ModelInstance* instance)
+void WorldNavigation_AddModelObstacles(WorldNavigation* mesh, ModelInstance* instance)
 {
     for (int32_t a = 0; a < instance->attachmentCount; ++a)
     {
@@ -454,8 +454,8 @@ void World_StepState_helper_82396970(WorldNavigation* mesh, ModelInstance* insta
         ModelInstance* const child = attachment.instance;
         const auto* const chunks = CaffAt<const ModelChunks>(child->asset->parts);
         const auto* const obstacles = static_cast<const int32_t*>(chunks->chunks[kObstacleChunkSlot]);
-        World_StepState_helper_82396970(mesh, child);
-        if (Common_util_82210708(reinterpret_cast<void**>(child)) > 0 || !obstacles || !obstacles[0])
+        WorldNavigation_AddModelObstacles(mesh, child);
+        if (ModelInstance_GetBoneCount(reinterpret_cast<void**>(child)) > 0 || !obstacles || !obstacles[0])
             continue;
         const int32_t count = obstacles[0];
         const auto frames = static_cast<int32_t>(attachment.lastFrame - attachment.firstFrame) + 1;
@@ -470,17 +470,17 @@ void World_StepState_helper_82396970(WorldNavigation* mesh, ModelInstance* insta
                 const Vec4* const r = frame.r;
                 const float scaleZ = std::sqrt(r[0].z * r[0].z + r[1].z * r[1].z + r[2].z * r[2].z);
                 const Vec4 translation = r[3];
-                PathEnginePosition position = Common_util_82204F20(mesh->setup, ToNavigation(translation));
+                PathEnginePosition position = NavigationSetup_FindPositionBelow(mesh->setup, ToNavigation(translation));
                 if (position.cell <= -1)
                     break;
                 int32_t centreX;
                 int32_t centreY;
                 PathEngineShape* const shape = avatar_NewRotatedPathShape(record, -angles[1], scaleZ, &centreX, &centreY);
-                avatar_util_8236E628(mesh->setup, &position, centreX, centreY, translation.y * 100.0f);
+                NavigationSetup_OffsetPosition(mesh->setup, &position, centreX, centreY, translation.y * 100.0f);
                 if (shape && position.cell > -1)
                 {
-                    PathEngineAgent* const agent = PathEngineMesh_vf56(mesh->setup->mesh, shape, &position);
-                    PathEngineContext_vf1(mesh->setup->contexts[4], agent);
+                    PathEngineAgent* const agent = PathEngineMesh_NewAgent(mesh->setup->mesh, shape, &position);
+                    PathEngineContext_AddAgent(mesh->setup->contexts[4], agent);
                 }
                 record += 2 * (record[0] + 1);
             }
@@ -489,25 +489,25 @@ void World_StepState_helper_82396970(WorldNavigation* mesh, ModelInstance* insta
 }
 
 // 0x82396898. Destroys the fifth context's agents, then the context.
-void World_StepState_helper_82396898(WorldNavigation* mesh)
+void WorldNavigation_DestroyObstacleContext(WorldNavigation* mesh)
 {
     PathEngineContext* const context = mesh->setup->contexts[4];
     if (!context)
         return;
-    while (PathEngineContext_vf3(context))
+    while (PathEngineContext_GetAgentCount(context))
     {
-        PathEngineAgent* const agent = PathEngineContext_vf4(context, 0);
-        PathEngineContext_vf2(context, agent);
-        Unknown15Object_vf0(PathEngineAgent_vf2(agent));
-        PathEngineAgent_vf0(agent);
+        PathEngineAgent* const agent = PathEngineContext_GetAgent(context, 0);
+        PathEngineContext_RemoveAgent(context, agent);
+        PathEngineObject_Destroy(PathEngineAgent_GetShape(agent));
+        PathEngineAgent_Destroy(agent);
     }
-    PathEngineContext_vf0(context);
+    PathEngineContext_Destroy(context);
     mesh->setup->contexts[4] = nullptr;
 }
 
 // 0x82396280. Without a preprocess the avatar's obstacles go into the mesh and the shapes are preprocessed; then the
 // first four contexts get -1 for every connection.
-void World_StepState_helper_82396280(WorldNavigation* mesh)
+void WorldNavigation_FinishMesh(WorldNavigation* mesh)
 {
     NavigationSetup* const setup = mesh->setup;
     if (!setup)
@@ -515,30 +515,30 @@ void World_StepState_helper_82396280(WorldNavigation* mesh)
     if (!mesh->isPreprocessed)
     {
         const auto* const avatar = static_cast<const Entity*>(mesh->world->background);
-        World_StepState_helper_82396970(mesh, reinterpret_cast<ModelInstance*>(avatar->model));
-        PathEngineMesh_vf35(setup->mesh, setup->contexts[4]);
+        WorldNavigation_AddModelObstacles(mesh, reinterpret_cast<ModelInstance*>(avatar->model));
+        PathEngineMesh_BurnInContext(setup->mesh, setup->contexts[4]);
     }
-    World_StepState_helper_82396898(mesh);
+    WorldNavigation_DestroyObstacleContext(mesh);
     if (!mesh->isPreprocessed)
     {
         for (PathEngineShape* shape : setup->shapes)
         {
-            PathEngineMesh_vf45(setup->mesh, shape, 0);
-            PathEngineMesh_vf46(setup->mesh, shape, 0);
+            PathEngineMesh_BuildCollision(setup->mesh, shape, 0);
+            PathEngineMesh_BuildPathGraph(setup->mesh, shape, 0);
         }
     }
-    const int32_t connections = PathEngineMesh_vf42(setup->mesh);
+    const int32_t connections = PathEngineMesh_GetConnectionCount(setup->mesh);
     for (int32_t i = 0; i < 4; ++i)
     {
         for (int32_t k = 0; k < connections; ++k)
-            PathEngineContext_vf16(setup->contexts[i], k, -1);
+            PathEngineContext_SetConnectionPenalty(setup->contexts[i], k, -1);
     }
-    PathEngineMesh_vf49(setup->mesh);
+    PathEngineMesh_ReleaseBuildData(setup->mesh);
 }
 
 // 0x82271870. With renumber set, the owner's index is cleared if it still names the item and the items after it
 // get their new indices; the Xbox removes from a null list for kinds past 4.
-void entityMindHuman_util_82271870(WorldNavigation* mesh, PathQueryBase* item, int32_t renumber)
+void WorldNavigation_RemoveQuery(WorldNavigation* mesh, PathQueryBase* item, int32_t renumber)
 {
     InlineArray* list = nullptr;
     if (static_cast<uint32_t>(item->kind) < 2)
@@ -567,15 +567,15 @@ void entityMindHuman_util_82271870(WorldNavigation* mesh, PathQueryBase* item, i
 }
 
 // 0x82396178. Drops both item lists and the mesh; PathEngine goes too unless the world's slot is still loaded.
-void Level_Destroy_helper_82396178(WorldNavigation* mesh)
+void WorldNavigation_Destroy(WorldNavigation* mesh)
 {
     while (mesh->stepQueries.data < mesh->stepQueries.end)
-        entityMindHuman_util_82271870(mesh, reinterpret_cast<PathQueryBase*>(mesh->stepQueries.data), 0);
+        WorldNavigation_RemoveQuery(mesh, reinterpret_cast<PathQueryBase*>(mesh->stepQueries.data), 0);
     while (mesh->findQueries.data < mesh->findQueries.end)
-        entityMindHuman_util_82271870(mesh, reinterpret_cast<PathQueryBase*>(mesh->findQueries.data), 0);
+        WorldNavigation_RemoveQuery(mesh, reinterpret_cast<PathQueryBase*>(mesh->findQueries.data), 0);
     if (mesh->setup)
     {
-        Level_util_8236E8D8(mesh->setup);
+        NavigationSetup_Destroy(mesh->setup);
         mesh->setup = nullptr;
     }
     if (mesh->meshAsset)
@@ -592,8 +592,8 @@ void Level_Destroy_helper_82396178(WorldNavigation* mesh)
         if (!loaded)
         {
             if (g_pathEngine)
-                PathEngineRootInterface_vf18(g_pathEngine);
-            Level_Destroy_helper_82BC8000();
+                PathEngineRootInterface_DestroyAllObjects(g_pathEngine);
+            PathEngine_Shutdown();
             g_pathEngine = nullptr;
         }
     }

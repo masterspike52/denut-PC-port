@@ -77,7 +77,7 @@ struct EntityStateSaveBlueprint : ActorState
     float displayTime;                    // 0x80, the time in it that shows the display
     int32_t displayShown;                 // 0x84, set once that's shown
     StateCallout waterState;              // 0x88
-    StateOffFloor offFloorState;          // 0x94
+    StateOnFloor onFloorState;          // 0x94
 };
 struct EntityStateSaveBlueprintParams : ActorStateParams
 {
@@ -85,9 +85,9 @@ struct EntityStateSaveBlueprintParams : ActorStateParams
     char saveAnimation[0x40];       // 0xE8
     float displayTime;              // 0x128
     StateCalloutParams waterState;  // 0x12C
-    char offFloorState[0x40];       // 0x1B0
-    int32_t offFloorIgnoresMovable; // 0x1F0
-    int32_t offFloorIgnoresTarget;  // 0x1F4
+    char onFloorState[0x40];       // 0x1B0
+    int32_t onFloorIgnoresMovable; // 0x1F0
+    int32_t onFloorIgnoresTarget;  // 0x1F4
 };
 static_assert(sizeof(EntityStateSaveBlueprintParams) == 0x1F8);
 
@@ -105,7 +105,7 @@ struct EntityStateSummonVehicle : ActorState
     StateFlagButtons flagPressState;       // 0x84
     StateButtons boltHeadState;            // 0x90
     StateCallout waterState;               // 0x98
-    StateOffFloor offFloorState;           // 0xA4
+    StateOnFloor onFloorState;           // 0xA4
     StateButtons pressState;               // 0xB0
     int32_t slideState;                    // 0xB8, the state to walk off in
     int32_t fallState;                     // 0xBC, the state over a drop
@@ -127,9 +127,9 @@ struct EntityStateSummonVehicleParams : ActorStateParams
     char slideState[0x40];                 // 0x1FC
     char fallState[0x40];                  // 0x23C
     StateCalloutParams waterState;         // 0x27C
-    char offFloorState[0x40];              // 0x300
-    int32_t offFloorIgnoresMovable;        // 0x340
-    int32_t offFloorIgnoresTarget;         // 0x344
+    char onFloorState[0x40];              // 0x300
+    int32_t onFloorIgnoresMovable;        // 0x340
+    int32_t onFloorIgnoresTarget;         // 0x344
     StateInteractionsParams interactions;  // 0x348
     uint8_t unk454[4];
 };
@@ -173,7 +173,7 @@ void CloseWaiting(void* sceneId)
 }
 
 // Has the fade clear from white, once the vehicle is to be placed or it's cut off.
-void EndFade(EntityStateSummonVehicle* self, EntityAC8* body, GameWorld* world)
+void EndFade(EntityStateSummonVehicle* self, ActorBody* body, GameWorld* world)
 {
     if (!self->fade)
         return;
@@ -181,7 +181,7 @@ void EndFade(EntityStateSummonVehicle* self, EntityAC8* body, GameWorld* world)
     self->fade = nullptr;
     auto* const clearing = new ScreenBlurEffect(world, 1.0f, 1.0f, false);
     clearing->secondFollowsFade = 1;
-    Common_util_8227B060(body, kFloorCounters);
+    actorBody_RemoveInvulnerability(body, kFloorCounters);
 }
 
 void SetFade(ScreenBlurEffect* fade, float amount)
@@ -205,7 +205,7 @@ int32_t entityStateReorient_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateReorient*>(object);
     const auto* const own = static_cast<const EntityStateReorientParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->jumpImpulse = body->entity->mass * own->jumpImpulse;
     self->turnsAsItJumps = own->turnsAsItJumps;
     self->minUpDot = own->minUpDot;
@@ -220,7 +220,7 @@ int32_t entityStateReorient_Init(Object* object, const ObjCreateParams* params)
 // 0x8246C690
 void entityStateReorient_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<EntityStateReorient*>(object)->body;
+    ActorBody* const body = static_cast<EntityStateReorient*>(object)->body;
     LetGo(body);
     body->mover->usesSphere = 0;
     body->mover->sphereUseChanged = 1;
@@ -228,18 +228,18 @@ void entityStateReorient_Destroy(Object* object)
 }
 
 // 0x8246C9B8. The rotation that faces the middle of its target, or stands it up without one.
-Vec4 entityStateReorient_shared(const EntityAC8* body)
+Vec4 entityStateReorient_GetTargetRotation(const ActorBody* body)
 {
     const TargetBox* const target = body->entity->mind->target;
     if (!target)
-        return Common_util_821D7FF0(body, nullptr);
+        return actorBody_GetRotationOnGround(body, nullptr);
     Vec4 point = target->shape.base;
     point.y += target->shape.axis.y * 0.5f;
-    return Common_util_821D7FF0(body, &point);
+    return actorBody_GetRotationOnGround(body, &point);
 }
 
 // 0x8246C8B8
-void entityStateReorient_Slot6_helper(EntityStateReorient* self, EntityAC8* body, int32_t phase)
+void entityStateReorient_SetPhase(EntityStateReorient* self, ActorBody* body, int32_t phase)
 {
     self->phase = phase;
     if (phase == 1)
@@ -247,7 +247,7 @@ void entityStateReorient_Slot6_helper(EntityStateReorient* self, EntityAC8* body
         const Vec4 impulse = {0.0f, self->jumpImpulse, 0.0f, 0.0f};
         hkpRigidBody_applyLinearImpulse(body->entity->rigidBody, &impulse);
         self->stepsSinceJump = 0;
-        self->targetRotation = entityStateReorient_shared(body);
+        self->targetRotation = entityStateReorient_GetTargetRotation(body);
         if (self->turnsAsItJumps)
         {
             body->mover->goalRotation = self->targetRotation;
@@ -256,32 +256,32 @@ void entityStateReorient_Slot6_helper(EntityStateReorient* self, EntityAC8* body
     }
     else if (phase == 2)
     {
-        self->targetRotation = entityStateReorient_shared(body);
+        self->targetRotation = entityStateReorient_GetTargetRotation(body);
         HoldRotation(body, self->targetRotation);
     }
 }
 
 // 0x8246C6E0. Jumps, turns itself upright and changes state once it stands or swims that way.
-void entityStateReorient_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateReorient_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateReorient*>(object);
     constexpr int32_t kStepsInAir = 2;
     if (self->phase == 0)
     {
-        entityStateReorient_Slot6_helper(self, body, 1);
+        entityStateReorient_SetPhase(self, body, 1);
     }
     else if (self->phase == 1)
     {
         if (self->stepsSinceJump++ == kStepsInAir)
-            entityStateReorient_Slot6_helper(self, body, 2);
+            entityStateReorient_SetPhase(self, body, 2);
     }
     else if (self->phase == 2)
     {
-        self->targetRotation = entityStateReorient_shared(body);
+        self->targetRotation = entityStateReorient_GetTargetRotation(body);
         body->mover->goalRotation = self->targetRotation;
         const Vec4 up = Quat_Rotate(self->targetRotation, Vec4{0.0f, 1.0f, 0.0f, 0.0f});
         Vec4 ground;
-        Common_util_82257258(body->entity, &ground);
+        Entity_GetUpAxis(body->entity, &ground);
         if (Dot(up, ground) < self->minUpDot)
             return;
         const int32_t mode = body->bodyMode;
@@ -295,8 +295,8 @@ const ObjectClass* EntityStateReorient_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateReorient_GetSize, entityStateReorient_Init,
                                                 entityStateReorient_Destroy, actorState_HandleMessage, nullptr},
-                                               actorState_Slot5,
-                                               entityStateReorient_Slot6};
+                                               actorState_Step,
+                                               entityStateReorient_LateStep};
     return &objectClass;
 }
 
@@ -307,7 +307,7 @@ void entityStateSaveBlueprint_StartSave(BlueprintSaveState* state, Profile* play
     if (!state->blueprints[slot])
         return;
     state->callbackState = static_cast<BlueprintSaveState**>(Mem_Alloc(sizeof(BlueprintSaveState*)));
-    if (UsesStr_player_825F9330(static_cast<VehicleBlueprint*>(state->blueprints[slot]), IdOf(state, slot),
+    if (VehicleBlueprint_SaveToStorage(static_cast<VehicleBlueprint*>(state->blueprints[slot]), IdOf(state, slot),
                                 NameOf(state, slot), player, 0, entityStateSaveBlueprint_OnSaveComplete,
                                 state->callbackState))
     {
@@ -316,7 +316,7 @@ void entityStateSaveBlueprint_StartSave(BlueprintSaveState* state, Profile* play
         GameText_GetIngame("savegameinprogress", text, kLongTextLength, 1);
         *state->callbackState = state;
         state->savingPlayer = player;
-        state->progressSceneId = Common_util_8255AE48(player, nullptr, text);
+        state->progressSceneId = MessageBox_ShowWithoutButtons(player, nullptr, text);
     }
     else
     {
@@ -329,7 +329,7 @@ void entityStateSaveBlueprint_StartSave(BlueprintSaveState* state, Profile* play
 void entityStateSaveBlueprint_ShowNameKeyboard(BlueprintSaveState* state, Profile* player)
 {
     const uint32_t slot = Player_SlotFromController(player);
-    LocTextReader* const texts = &g_currentWorldSlot->world->level->challenges->locText;
+    LocTextReader* const texts = &g_currentWorldSlot->world->level->garage->locText;
     char16_t name[kNameLength];
     char16_t title[kTextLength];
     char16_t description[kTextLength];
@@ -353,7 +353,7 @@ void entityStateSaveBlueprint_ConfirmOverwriteOrSave(BlueprintSaveState* state, 
     char16_t guestText[kTextLength] = {};
     const char* confirm = nullptr;
     const char* cancel = nullptr;
-    UsesStr_garage_loctext_82559FF8(1, text, &confirm, &cancel, guestText, kTextLength, player);
+    Garage_GetConfirmTexts(1, text, &confirm, &cancel, guestText, kTextLength, player);
     if (!player->isGuest)
     {
         void* const none = reinterpret_cast<void*>(static_cast<intptr_t>(-1));
@@ -365,7 +365,7 @@ void entityStateSaveBlueprint_ConfirmOverwriteOrSave(BlueprintSaveState* state, 
     }
     char16_t wait[kLongTextLength] = {};
     GameText_GetFrontEnd("storage_waitforsponsor", wait, kLongTextLength, 1);
-    const uint32_t sceneId = Common_util_8255AE48(player, CurrentWorld(), wait);
+    const uint32_t sceneId = MessageBox_ShowWithoutButtons(player, CurrentWorld(), wait);
     ++UIScene_FromObject(App_FindScene(g_app, sceneId))->hideCount;
     Profile* const sponsor = player->sponsorPad == kSharedPad ? g_session.players[0] : Profile_FindLocal(player->sponsorPad);
     void* const data = reinterpret_cast<void*>(static_cast<uintptr_t>(sceneId));
@@ -374,7 +374,7 @@ void entityStateSaveBlueprint_ConfirmOverwriteOrSave(BlueprintSaveState* state, 
 }
 
 // 0x825EFCB0. The display's answer: which slot to save in.
-int32_t entityStateSaveBlueprint_Slot5_callback(void* data, const uint32_t* blueprint, uint32_t, int32_t)
+int32_t entityStateSaveBlueprint_OnSlotPicked(void* data, const uint32_t* blueprint, uint32_t, int32_t)
 {
     auto* const player = static_cast<Profile*>(data);
     if (!Movie_SameAsset(blueprint, &kNone))
@@ -437,19 +437,19 @@ int32_t entityStateSaveBlueprint_Init(Object* object, const ObjCreateParams* par
 {
     auto* const self = static_cast<EntityStateSaveBlueprint*>(object);
     const auto* const own = static_cast<const EntityStateSaveBlueprintParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     const Entity* const entity = body->entity;
     self->afterState = StateByName(own->afterState);
     self->saveAnimation = FindAnimation(body, own->saveAnimation);
     self->displayTime = own->displayTime;
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
     SetFlag(body, kActorBodyFlagSavingBlueprint);
     body->leftStickByCamera = 0;
     body->rightStickByCamera = 0;
     self->animationStarted = 0;
-    Common_util_8227B178(body, kFloorCounters);
-    banjoactor_util_8253D990(body, 0);
+    actorBody_AddInvulnerability(body, kFloorCounters);
+    actorBody_LetGoOfCarried(body, 0);
     if (entity->targetVehicle)
     {
         self->hasFacedPosition = 1;
@@ -462,29 +462,29 @@ int32_t entityStateSaveBlueprint_Init(Object* object, const ObjCreateParams* par
 void entityStateSaveBlueprint_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateSaveBlueprint*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     const Entity* const entity = body->entity;
     ClearFlag(body, kActorBodyFlagSavingBlueprint);
-    Common_util_8227B060(body, kFloorCounters);
+    actorBody_RemoveInvulnerability(body, kFloorCounters);
     if (!self->displayShown && IsLocal(entity))
-        Common_util_825EF778(entityStateSaveBlueprint_GetState(), entity->player);
+        BlueprintSaveState_FreePlayerBlueprint(entityStateSaveBlueprint_GetState(), entity->player);
 }
 
 // 0x8246E188. Plays its animation once its hands are free, and shows the display partway through.
-void entityStateSaveBlueprint_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateSaveBlueprint_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateSaveBlueprint*>(object);
     self->runTime += entity->frameTime;
     if (self->hasFacedPosition)
-        Common_util_823A28E0(body, &self->facedPosition);
+        actorBody_TurnToPoint(body, &self->facedPosition);
     else
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
     if (!self->noGravity)
     {
-        if (Common_util_821F31D0(self, &self->waterState))
+        if (actorState_ChangeOnEnteringWater(self, &self->waterState))
             return;
     }
-    else if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+    else if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
     {
         return;
     }
@@ -493,7 +493,7 @@ void entityStateSaveBlueprint_Slot5(Object* object, EntityAC8* body, Entity* ent
     {
         if (!body->buddy || body->buddy->phase <= 1)
         {
-            Common_util_821C5848(body->entity, self->saveAnimation);
+            Entity_PlayAnimEntry(body->entity, self->saveAnimation);
             self->animationStarted = 1;
         }
         return;
@@ -507,7 +507,7 @@ void entityStateSaveBlueprint_Slot5(Object* object, EntityAC8* body, Entity* ent
         const auto* const blueprint = static_cast<const VehicleBlueprint*>(
             entityStateSaveBlueprint_GetState()->blueprints[Player_SlotFromController(player)]);
         const size_t size = blueprint->blockCount * sizeof(VehicleBlueprintBlock) + offsetof(VehicleBlueprint, blocks);
-        IngameView_ShowLoadVehicle(player, entityStateSaveBlueprint_Slot5_callback, player, 1, nullptr,
+        IngameView_ShowLoadVehicle(player, entityStateSaveBlueprint_OnSlotPicked, player, 1, nullptr,
                                    static_cast<int32_t>(size));
         self->displayShown = 1;
     }
@@ -521,7 +521,7 @@ const ObjectClass* EntityStateSaveBlueprint_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateSaveBlueprint_GetSize, entityStateSaveBlueprint_Init,
                                                 entityStateSaveBlueprint_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateSaveBlueprint_Slot5,
+                                               entityStateSaveBlueprint_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -538,23 +538,23 @@ int32_t entityStateSummonVehicle_Init(Object* object, const ObjCreateParams* par
 {
     auto* const self = static_cast<EntityStateSummonVehicle*>(object);
     const auto* const own = static_cast<const EntityStateSummonVehicleParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->holdTime = own->holdTime;
     if (body->stateEntry->animationName[0])
-        self->outOfAnimation = Common_util_8229BE40(entity, body->stateEntry->animationName, "outof");
+        self->outOfAnimation = Entity_PickAnim(entity, body->stateEntry->animationName, "outof");
     self->activeFlag = FlagByName(own->activeFlag);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
     SetFlag(body, kActorBodyFlagIsSummoningVehicle);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
     self->boltHeadState = {StateByName(own->boltHeadState), own->boltHeadButtons};
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
     self->pressState = {StateByName(own->pressState), own->pressButtons};
     self->slideState = StateByName(own->slideState);
     self->fallState = StateByName(own->fallState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     if (own->sound)
     {
         self->soundPlaying = 1;
@@ -575,52 +575,52 @@ int32_t entityStateSummonVehicle_Init(Object* object, const ObjCreateParams* par
 void entityStateSummonVehicle_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateSummonVehicle*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     EndFade(self, body, entity->world);
-    Common_util_823CC480(body);
+    actorBody_RestartBuddy(body);
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
     ClearFlag(body, kActorBodyFlagIsWaterBased);
     ClearFlag(body, kActorBodyFlagIsSummoningVehicle);
     if (self->soundPlaying)
-        Common_util_8239F790(&entity->soundSlots[4].handle, true, 0);
+        AudioEmitter_Release(&entity->soundSlots[4].handle, true, 0);
     ClearStepAssist(body);
     if (self->lightning)
         GravityGunBeam_Stop(self->lightning);
 }
 
 // 0x82473928. Fades to white while its buttons are held, waits for the vehicle and plays its way out.
-void entityStateSummonVehicle_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityStateSummonVehicle_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world,
                                     WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateSummonVehicle*>(object);
     constexpr float kLightHeight = 20.0f;
     self->runTime += entity->frameTime;
-    Common_util_822302C8(body);
+    actorBody_StandUpright(body);
     if (!self->isCommitted)
     {
         if (!self->noGravity)
         {
-            if (Common_util_821F31D0(self, &self->waterState))
+            if (actorState_ChangeOnEnteringWater(self, &self->waterState))
                 return;
         }
-        else if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+        else if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
         {
             return;
         }
-        if (Common_util_821F3118(self, &self->slideState, StickIdle(pad, entity)))
+        if (actorState_ChangeOnSliding(self, &self->slideState, StickIdle(pad, entity)))
             return;
-        if (Common_util_821F3368(entity, self, pad, &self->interactions))
+        if (actorState_UpdateInteractions(entity, self, pad, &self->interactions))
             return;
-        if (Common_util_821F2EC0(self, pad, &self->pressState, 0, 1))
+        if (actorState_ChangeOnRecentPress(self, pad, &self->pressState, 0, 1))
             return;
         int32_t found = 0;
-        if (Common_util_821F3260(self, pad, &self->boltHeadState, &found))
+        if (actorState_ChangeOnBoltHeadPress(self, pad, &self->boltHeadState, &found))
             return;
-        if (!found && Common_util_821F2E00(self, pad, &self->flagPressState))
+        if (!found && actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState))
             return;
-        if (self->fallState && Common_util_821E8B38(self->body, 1.0f))
+        if (self->fallState && actorBody_IsOverDrop(self->body, 1.0f))
         {
             self->nextState = self->fallState;
             return;
@@ -637,7 +637,7 @@ void entityStateSummonVehicle_Slot5(Object* object, EntityAC8* body, Entity* ent
         }
         else if (self->runTime >= self->holdTime)
         {
-            Common_util_8227B178(body, kFloorCounters);
+            actorBody_AddInvulnerability(body, kFloorCounters);
             self->fade = new ScreenBlurEffect(world, -1.0f, 1.0f, false);
             SetFade(self->fade, 0.0f);
             self->phase = kSummonFading;
@@ -659,11 +659,11 @@ void entityStateSummonVehicle_Slot5(Object* object, EntityAC8* body, Entity* ent
         over = true;
         break;
     case kSummonOver:
-        if (!(body->buddy && Common_util_822B0D58(body->entity, body->buddy->hideValue)) && !StickIdle(pad, entity) &&
+        if (!(body->buddy && Entity_GetModelValue(body->entity, body->buddy->hideValue)) && !StickIdle(pad, entity) &&
             (body->bodyMode < 3 || body->bodyMode > 4))
-            self->nextState = ClassState2C(body);
+            self->nextState = actorState_GetWalkState(body);
         else if (AnimationDone(entity))
-            self->nextState = ClassState28(body);
+            self->nextState = actorState_GetStandState(body);
         break;
     default:
         break;
@@ -672,7 +672,7 @@ void entityStateSummonVehicle_Slot5(Object* object, EntityAC8* body, Entity* ent
     {
         self->phase = kSummonOver;
         if (self->outOfAnimation)
-            Common_util_821C5848(body->entity, self->outOfAnimation);
+            Entity_PlayAnimEntry(body->entity, self->outOfAnimation);
     }
 
     Vec4 light = entity->position;
@@ -694,21 +694,21 @@ void entityStateSummonVehicle_Slot5(Object* object, EntityAC8* body, Entity* ent
 }
 
 // 0x82473DE8. Places the vehicle near the entity once the fade is white, and tells the level's others.
-void entityStateSummonVehicle_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld* world)
+void entityStateSummonVehicle_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld* world)
 {
     auto* const self = static_cast<EntityStateSummonVehicle*>(object);
     constexpr int32_t kFoundInShape = 2;
-    constexpr int32_t kFound3 = 3;
+    constexpr int32_t kFoundInMarkedShape = 3;
     constexpr uint32_t kFlagSummoned = 0x5AC;
     if ((!self->isCommitted && StepFlip(self, &self->interactions)) || self->phase != kSummonPlacing)
         return;
     const Vec4 around = entity->position;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     Vec4 position;
     Vec4 rotation;
-    const int32_t place = Common_util_8254ED80(world, &self->blueprint, nullptr, nullptr, angles[1],
-                                               !Common_util_825481D8(&world->assetId), entity, &position, around,
+    const int32_t place = World_FindRoomForVehicle(world, &self->blueprint, nullptr, nullptr, angles[1],
+                                               !Level_IsShowdownTown(&world->assetId), entity, &position, around,
                                                &rotation);
     if (!place)
         return;
@@ -719,14 +719,14 @@ void entityStateSummonVehicle_Slot6(Object* object, EntityAC8*, Entity* entity, 
         WorldMessage_Init(&message, kObjMsgAvatarSetEnclosedArea);
         message.area = 0;
         Send(entity, &message);
-        Common_util_8238B2E8(&entity->world->enclosedAreas, entity);
+        EnclosedAreas_RemoveEntity(&entity->world->enclosedAreas, entity);
     }
-    if (place == kFoundInShape || place == kFound3)
+    if (place == kFoundInShape || place == kFoundInMarkedShape)
     {
         const GameWorld* const filled = level->fillers.world;
         if (filled && filled->navigation.queriesDone)
         {
-            Common_util_82510780(&level->fillers, &position);
+            LevelFillers_FillRegionsAround(&level->fillers, &position);
         }
         else
         {
@@ -739,13 +739,13 @@ void entityStateSummonVehicle_Slot6(Object* object, EntityAC8*, Entity* entity, 
     Entity* const* const last = InlineArray_End<Entity*>(level->vehicles);
     for (Entity* const* vehicle = InlineArray_Begin<Entity*>(level->vehicles); vehicle < last; ++vehicle)
         Send(*vehicle, &message);
-    Common_util_825424C8(world, nullptr, nullptr);
+    World_RemoveLocalVehicles(world, nullptr, nullptr);
     PlayerBlueprintSpawner spawn(world, &position, &rotation);
     spawn.isRaised = 1;
     spawn.player = entity->player;
     spawn.driver = static_cast<int32_t>(Caff_Address(entity));
     spawn.blueprintId = self->blueprint;
-    Common_util_8254D428(&spawn);
+    PlayerBlueprintSpawner_Spawn(&spawn);
     Player_SetFlag(entity->player, 0, kFlagSummoned, true);
 }
 
@@ -754,7 +754,7 @@ const ObjectClass* EntityStateSummonVehicle_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateSummonVehicle_GetSize, entityStateSummonVehicle_Init,
                                                 entityStateSummonVehicle_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateSummonVehicle_Slot5,
-                                               entityStateSummonVehicle_Slot6};
+                                               entityStateSummonVehicle_Step,
+                                               entityStateSummonVehicle_LateStep};
     return &objectClass;
 }

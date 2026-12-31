@@ -85,24 +85,24 @@ WorldPath* PathOf(const TargetBox* target)
 }
 
 // Straight at the point in whatever it drives.
-void DriveStraight(Entity_AC4* mind, const Vec4* point, MindDrive* drive, float limit)
+void DriveStraight(ActorMind* mind, const Vec4* point, MindDrive* drive, float limit)
 {
-    const EntityAC8* const body = mind->entity->body;
+    const ActorBody* const body = mind->entity->body;
     if (Flag(body, kActorBodyFlagIsInVehicle))
-        entityMindHuman_shared_82539D90(mind, point, drive, limit);
+        entityMindHuman_DriveVehicleToPoint(mind, point, drive, limit);
     else if (Flag(body, kActorBodyFlagIsInBuggy))
-        entityMindHuman_shared_82539340(mind, point, drive, limit, 1);
+        entityMindHuman_DriveBuggyToPoint(mind, point, drive, limit, 1);
     else
-        entityMindHuman_Slot7_helper_82539640(mind, point, drive, limit);
+        entityMindHuman_SteerItselfToPoint(mind, point, drive, limit);
 }
 
-void DriveOnPath(Entity_AC4* mind, WorldPath* path, MindDrive* drive, float limit)
+void DriveOnPath(ActorMind* mind, WorldPath* path, MindDrive* drive, float limit)
 {
     constexpr float kOffPath = 10.0f;
     if (Flag(mind->entity->body, kActorBodyFlagIsInVehicle))
-        entityMindHuman_util_822384D8(mind, path, mind->pathFollower, drive, limit, kOffPath, nullptr);
+        entityMindHuman_DriveVehicleOnPath(mind, path, mind->pathFollower, drive, limit, kOffPath, nullptr);
     else
-        entityMindHuman_shared(mind, mind->pathFollower, drive, limit);
+        entityMindHuman_DriveBuggyOnPath(mind, mind->pathFollower, drive, limit);
 }
 
 // Puts the block at the start of the segment, as one that has crossed the path's first point.
@@ -118,11 +118,11 @@ void PlaceOnSegment(WorldPathFollower* block, WorldPathSegment* segment)
 }
 
 // An agent of its own for the entity, as avatar_Init makes them.
-Entity_9B0* NewNavigation(Entity* entity)
+Navigation* NewNavigation(Entity* entity)
 {
     constexpr int32_t kNavigationActor = 3;
     constexpr int32_t kStepReachSquared = 250000;
-    auto* const navigation = static_cast<Entity_9B0*>(Mem_AllocZeroed(sizeof(Entity_9B0)));
+    auto* const navigation = static_cast<Navigation*>(Mem_AllocZeroed(sizeof(Navigation)));
     navigation->entity = entity;
     auto* const holder = static_cast<NavigationHolder*>(Mem_AllocZeroed(sizeof(NavigationHolder)));
     holder->walk = static_cast<NavigationWalk*>(Mem_AllocZeroed(sizeof(NavigationWalk)));
@@ -131,7 +131,7 @@ Entity_9B0* NewNavigation(Entity* entity)
     navigation->holder = holder;
     navigation->findQueryIndex = -1;
     navigation->stepQueryIndex = -1;
-    navigation->unk14 = 1.0f;
+    navigation->agentRetryDelay = 1.0f;
     return navigation;
 }
 
@@ -175,7 +175,7 @@ const AvatarProjectile* NextProjectile(const VehicleBlock* seat)
 } // namespace
 
 // 0x824375B8. Drives on the target's own path, and off it at the target as it comes close.
-int32_t entityMindHuman_Slot7_helper_824375B8(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDriveAtTarget(ActorMind* mind, ActorGoal* goal)
 {
     constexpr float kClose = 20.0f;
     constexpr float kTooFar = -60.0f; // it's this far past the target
@@ -187,7 +187,7 @@ int32_t entityMindHuman_Slot7_helper_824375B8(Entity_AC4* mind, ActorGoal* goal)
     if (!target)
         return kActorGoalFailed;
     const Vec4 aim = entity_strategy::BoxMiddle(target);
-    const Entity* const vehicle = Common_util_822179F0(entity);
+    const Entity* const vehicle = Entity_GetParent(entity);
     if (!vehicle)
         return kActorGoalFailed;
     auto* const drive = &ActorGoal_Param<MindDrive>(goal, 0x28);
@@ -196,7 +196,7 @@ int32_t entityMindHuman_Slot7_helper_824375B8(Entity_AC4* mind, ActorGoal* goal)
     {
         if (WorldPath* const path = PathOf(target))
         {
-            Common_util_8227E2C0(mind, path);
+            actorMind_SetPath(mind, path);
             WorldPathFollower* const* const end = InlineArray_End<WorldPathFollower*>(path->followers);
             WorldPathFollower* const* entry = InlineArray_Begin<WorldPathFollower*>(path->followers);
             while (entry < end && (*entry)->entity != target->entity)
@@ -228,7 +228,7 @@ int32_t entityMindHuman_Slot7_helper_824375B8(Entity_AC4* mind, ActorGoal* goal)
     int32_t& state = ActorGoal_Param<int32_t>(goal, 0x20);
     float& time = ActorGoal_Param<float>(goal, 0x24);
     const auto touchesTarget = [&] {
-        const Entity* const parent = Common_util_822179F0(target->entity);
+        const Entity* const parent = Entity_GetParent(target->entity);
         return Touches(vehicle, parent ? parent : target->entity);
     };
     switch (state)
@@ -286,7 +286,7 @@ int32_t entityMindHuman_Slot7_helper_824375B8(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82437E18
-void entityMindHuman_Slot7_helper_82437E18(const Entity_AC4* mind, ActorGoal* goal, WorldPathFollower* block)
+void entityMindHuman_SwayDriveOnCourse(const ActorMind* mind, ActorGoal* goal, WorldPathFollower* block)
 {
     const float dt = mind->entity->frameTime;
     float& across = ActorGoal_Param<float>(goal, 0xB0);
@@ -305,7 +305,7 @@ void entityMindHuman_Slot7_helper_82437E18(const Entity_AC4* mind, ActorGoal* go
 }
 
 // 0x82437B80
-int32_t entityMindHuman_Slot7_helper_82437B80(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDriveBuggyToCourse(ActorMind* mind, ActorGoal* goal)
 {
     if (!mind->pathFollower)
         return kActorGoalFailed;
@@ -316,12 +316,12 @@ int32_t entityMindHuman_Slot7_helper_82437B80(Entity_AC4* mind, ActorGoal* goal)
     const float near = GoalFloat(goal, 0x1C);
     if (Dot3(way, way) < near * near)
         return kActorGoalDone;
-    return entityMindHuman_shared_82539340(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x24),
+    return entityMindHuman_DriveBuggyToPoint(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x24),
                                            GoalFloat(goal, 0x18), 1);
 }
 
 // 0x82437AD8
-int32_t entityMindHuman_Slot7_helper_82437AD8(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDriveBuggyToPosition(ActorMind* mind, ActorGoal* goal)
 {
     const Vec4 point = Destination(mind);
     Vec4 way = Sub(point, mind->entity->position);
@@ -330,12 +330,12 @@ int32_t entityMindHuman_Slot7_helper_82437AD8(Entity_AC4* mind, ActorGoal* goal)
     const float near = GoalFloat(goal, 0x1C);
     if (Dot3(way, way) < near * near)
         return kActorGoalDone;
-    return entityMindHuman_shared_82539340(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x24),
+    return entityMindHuman_DriveBuggyToPoint(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x24),
                                            GoalFloat(goal, 0x18), 1);
 }
 
 // 0x82437C38
-int32_t entityMindHuman_Slot7_helper_82437C38(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDriveBuggyFaceTarget(ActorMind* mind, ActorGoal* goal)
 {
     const TargetBox* const target = mind->target;
     if (!target)
@@ -344,14 +344,14 @@ int32_t entityMindHuman_Slot7_helper_82437C38(Entity_AC4* mind, ActorGoal* goal)
     Vec4 point = target->shape.base;
     if (GoalFloat(goal, 0x20) > 0.0f)
         point = AddScaled(point, Flat(target->velocity), GoalFloat(goal, 0x20));
-    const int32_t result = entityMindHuman_shared_82539340(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x38),
+    const int32_t result = entityMindHuman_DriveBuggyToPoint(mind, &point, &ActorGoal_Param<MindDrive>(goal, 0x38),
                                                            GoalFloat(goal, 0x18), 0);
     if (GoalInt(goal, 0x34))
     {
-        const Entity* const parent = Common_util_822179F0(target->entity);
+        const Entity* const parent = Entity_GetParent(target->entity);
         if (Touches(entity, target->entity) || (parent && Touches(entity, parent)))
             return kActorGoalDone;
-        if (entity->buggy && entity->buggy->isDriverDoneTurning)
+        if (entity->buggy && entity->buggy->hasTouchedTarget)
             return kActorGoalDone;
     }
     Vec4 way = Sub(point, entity->position);
@@ -375,7 +375,7 @@ int32_t entityMindHuman_Slot7_helper_82437C38(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82437F80
-int32_t entityMindHuman_Slot7_helper_82437F80(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDriveToDestination(ActorMind* mind, ActorGoal* goal)
 {
     const Vec4 point = Destination(mind);
     const Vec4 way = Flat(Sub(point, mind->entity->position));
@@ -384,13 +384,13 @@ int32_t entityMindHuman_Slot7_helper_82437F80(Entity_AC4* mind, ActorGoal* goal)
         return kActorGoalDone;
     auto* const drive = &ActorGoal_Param<MindDrive>(goal, 0x34);
     if (!GoalInt(goal, 0x1C))
-        return entityMindHuman_Slot7_helper_82438038(mind, goal, &point, drive);
-    return entityMindHuman_shared_82539D90(mind, &point, drive,
+        return entityMindHuman_DriveByFoundPath(mind, goal, &point, drive);
+    return entityMindHuman_DriveVehicleToPoint(mind, &point, drive,
                                            mind->driveSpeed != 0.0f ? mind->driveSpeed : GoalFloat(goal, 0x20));
 }
 
 // 0x82438038
-int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal, const Vec4* point, MindDrive* drive)
+int32_t entityMindHuman_DriveByFoundPath(ActorMind* mind, ActorGoal* goal, const Vec4* point, MindDrive* drive)
 {
     constexpr float kNearEnd = 0.9f;
     constexpr float kStuckTime = 3.0f;
@@ -398,7 +398,7 @@ int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal,
     Entity* const entity = mind->entity;
     if (!entity->ride)
         return kActorGoalFailed;
-    const auto drop = [mind] { Common_util_8227E2C0(mind, nullptr); };
+    const auto drop = [mind] { actorMind_SetPath(mind, nullptr); };
     if (mind->path)
     {
         // The path fell short, so near its end it's time for the next.
@@ -435,14 +435,14 @@ int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal,
     {
         const float limit = mind->driveSpeed != 0.0f ? mind->driveSpeed : GoalFloat(goal, 0x20);
         const Vec4 end = LoadVec(goal, 0xC0);
-        return entityMindHuman_util_822384D8(mind, mind->path, mind->pathFollower, drive, limit, 0.0f, &end);
+        return entityMindHuman_DriveVehicleOnPath(mind, mind->path, mind->pathFollower, drive, limit, 0.0f, &end);
     }
 
     uint32_t& ownPath = ActorGoal_Param<uint32_t>(goal, 0x30);
     int32_t& foundEnd = ActorGoal_Param<int32_t>(goal, 0xD0);
     if (ownPath)
     {
-        Common_util_822CFFC0(reinterpret_cast<WorldPath*>(Caff_Pointer(ownPath)));
+        WorldPath_Destroy(reinterpret_cast<WorldPath*>(Caff_Pointer(ownPath)));
         ownPath = 0;
         foundEnd = 0;
     }
@@ -455,7 +455,7 @@ int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal,
     const int32_t count = entities[2] ? 3 : 2;
     PathEngineContext* const context = MindNavigation_Context(setup, entity);
     Vec4 start;
-    if (!entityMindHuman_util_823A6678(entity, entity->navigation, &entity->position, context, 5.0f, 10.0f, 250.0f, entities,
+    if (!MindNavigation_FindFreePlace(entity, entity->navigation, &entity->position, context, 5.0f, 10.0f, 250.0f, entities,
                                        count, kAnySet, 0, &start))
     {
         return kActorGoalFailed;
@@ -463,21 +463,21 @@ int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal,
     int32_t& hasOwnAgent = ActorGoal_Param<int32_t>(goal, 0xBC);
     if (!hasOwnAgent)
     {
-        Entity_9B0* const navigation = NewNavigation(entity);
-        Common_util_821B5998(world, navigation, 0, 0, setup->shapes[2], nullptr, start);
+        Navigation* const navigation = NewNavigation(entity);
+        Navigation_PlaceAgent(world, navigation, 0, 0, setup->shapes[2], nullptr, start);
         if (entity->navigation)
-            avatar_util_823975A8(entity->navigation);
+            Navigation_Free(entity->navigation);
         entity->navigation = navigation;
         navigation->hasNoAgent = 1;
         hasOwnAgent = 1;
     }
-    Entity_9B0* const navigation = entity->navigation;
+    Navigation* const navigation = entity->navigation;
     if (!navigation || !navigation->holder || !navigation->holder->agent)
         return kActorGoalFailed;
     if (!foundEnd)
     {
         Vec4 end;
-        if (!entityMindHuman_util_823A6678(entity, navigation, point, context, 5.0f, 5.0f, 0.0f, entities, count,
+        if (!MindNavigation_FindFreePlace(entity, navigation, point, context, 5.0f, 5.0f, 0.0f, entities, count,
                                            kAnySet, 0, &end))
         {
             return kActorGoalFailed;
@@ -486,21 +486,21 @@ int32_t entityMindHuman_Slot7_helper_82438038(Entity_AC4* mind, ActorGoal* goal,
         foundEnd = 1;
     }
     const Vec4 end = LoadVec(goal, 0xC0);
-    const int32_t result = entityMindHuman_Slot7_helper_823A6890(entity, navigation, &start, &end, context, entities,
+    const int32_t result = MindNavigation_FindPathBetween(entity, navigation, &start, &end, context, entities,
                                                                  count, kAnySet);
     if (result != kActorGoalDone)
         return result;
-    WorldPath* const path = entityMindHuman_Slot7_helper_824384A0(mind);
+    WorldPath* const path = entityMindHuman_MakeCourseFromFoundPath(mind);
     if (!path)
         return kActorGoalFailed;
-    Common_util_8227E2C0(mind, path);
+    actorMind_SetPath(mind, path);
     ownPath = Caff_Address(path);
     mind->pathFollower->hasStarted = 1;
     return kActorGoalRunning;
 }
 
 // 0x824384A0
-WorldPath* entityMindHuman_Slot7_helper_824384A0(const Entity_AC4* mind)
+WorldPath* entityMindHuman_MakeCourseFromFoundPath(const ActorMind* mind)
 {
     constexpr uint32_t kPoints = 8;
     const Entity* const entity = mind->entity;
@@ -510,40 +510,40 @@ WorldPath* entityMindHuman_Slot7_helper_824384A0(const Entity_AC4* mind)
     WorldPath* path = nullptr;
     InlineArray points;
     InlineArray_Init(&points, sizeof(MindPathPoint), kPoints, 0);
-    if (entityMindHuman_Slot7_helper_823A6B70(entity, entity->navigation, &points))
+    if (MindNavigation_CopyPathPoints(entity, entity->navigation, &points))
     {
-        path = entityMindHuman_util_822CFF10(world);
+        path = WorldPath_Create(world);
         path->isLoop = 0;
-        entityMindHuman_Slot7_helper_825460D8(path, world, &points);
-        entityMindHuman_util_822D0110(path);
-        entityMindHuman_util_822D01F0(path);
+        WorldPath_AddFoundPathPoints(path, world, &points);
+        WorldPath_BuildSegments(path);
+        WorldPath_MeasureSegments(path);
     }
     InlineArray_Free(&points);
     return path;
 }
 
 // 0x821DA128
-int32_t UsesStr_enterdriverseat(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepNavigateCourse(ActorMind* mind, ActorGoal* goal)
 {
     if (!mind->path)
         return kActorGoalFailed;
     if (GoalInt(goal, 0x18))
-        return UsesStr_enterdriverseat_helper(mind, goal);
+        return entityMindHuman_RideCourseOnRails(mind, goal);
     Entity* const entity = mind->entity;
     if (!entity->ride)
     {
         Entity* const vehicle = entity->wantedVehicle;
-        if (!vehicle || Common_util_82200AA0(vehicle))
+        if (!vehicle || Vehicle_GetDriver(vehicle))
             return kActorGoalFailed;
         entity->targetVehicle = vehicle;
-        return entityMindHuman_util_8227E5F8(mind, "enterdriverseat") ? kActorGoalRunning : kActorGoalFailed;
+        return actorMind_InsertActionByName(mind, "enterdriverseat") ? kActorGoalRunning : kActorGoalFailed;
     }
-    return entityMindHuman_util_822384D8(mind, mind->path, mind->pathFollower, &ActorGoal_Param<MindDrive>(goal, 0x30),
+    return entityMindHuman_DriveVehicleOnPath(mind, mind->path, mind->pathFollower, &ActorGoal_Param<MindDrive>(goal, 0x30),
                                          GoalFloat(goal, 0x1C), GoalFloat(goal, 0x20), nullptr);
 }
 
 // 0x8243A2E8. The vehicle keeps to the velocity this gives, its angles a spline through the path's.
-int32_t UsesStr_enterdriverseat_helper(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_RideCourseOnRails(ActorMind* mind, ActorGoal* goal)
 {
     constexpr float kLeastAhead = 7.0f;
     constexpr float kAheadTime = 0.3f;
@@ -587,7 +587,7 @@ int32_t UsesStr_enterdriverseat_helper(Entity_AC4* mind, ActorGoal* goal)
     speed += Clamp(limit * kToMetres - speed, -step, step);
     const Vec4 velocity = Scale(Vec3_Normalize(Sub(ahead, vehicle->position)), speed);
     float now[3];
-    Common_util_82217FD0(vehicle, now);
+    Entity_GetWorldAngles(vehicle, now);
 
     float a[3];
     PathAngles(segment->startPoint, segment->direction, a);
@@ -624,7 +624,7 @@ void EulerAngles_Wrap(float* angles)
 }
 
 // 0x82246510
-int32_t entityMindHuman_Slot7_helper_82246510(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepReverseBuggy(ActorMind* mind, ActorGoal* goal)
 {
     Entity* const entity = mind->entity;
     Entity* const buggy = entity->buggy;
@@ -648,8 +648,8 @@ int32_t entityMindHuman_Slot7_helper_82246510(Entity_AC4* mind, ActorGoal* goal)
     else
     {
         float angles[3];
-        Common_util_82217FD0(entity, angles);
-        way = Common_util_82208AE8(Vec4{}, angles[1], 1.0f);
+        Entity_GetWorldAngles(entity, angles);
+        way = Vector3_MoveAlongYaw(Vec4{}, angles[1], 1.0f);
     }
     PadSample& sample = WriteSample(entity->pad);
     sample.rightTrigger = 0.0f;
@@ -662,10 +662,10 @@ int32_t entityMindHuman_Slot7_helper_82246510(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x8243B098
-int32_t entityMindHuman_Slot7_helper_8243B098(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepEnterVehicle(ActorMind* mind, ActorGoal* goal)
 {
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     Entity* const vehicle = entity->targetVehicle;
     if (Flag(body, kActorBodyFlagIsInVehicle))
     {
@@ -673,10 +673,10 @@ int32_t entityMindHuman_Slot7_helper_8243B098(Entity_AC4* mind, ActorGoal* goal)
             return kActorGoalDone;
         return CountDown(&ActorGoal_Param<float>(goal, 0x20), entity->frameTime) ? kActorGoalFailed : kActorGoalRunning;
     }
-    if (!vehicle || !entityMindHuman_Slot7_helper_825FA288(vehicle, entity, GoalInt(goal, 0x1C), 1))
+    if (!vehicle || !Vehicle_OfferSeats(vehicle, entity, GoalInt(goal, 0x1C), 1))
         return kActorGoalFailed;
     int32_t state;
-    switch (Common_util_82617388(entity->boardingSeat))
+    switch (Seat_GetRole(entity->boardingSeat))
     {
     case 2:
         state = 35; // actorBodyStateId_DriveVehicle
@@ -693,22 +693,22 @@ int32_t entityMindHuman_Slot7_helper_8243B098(Entity_AC4* mind, ActorGoal* goal)
     default:
         return kActorGoalFailed;
     }
-    return Common_util_822495A8(body, state) ? kActorGoalRunning : kActorGoalFailed;
+    return actorBody_ChangeState(body, state) ? kActorGoalRunning : kActorGoalFailed;
 }
 
 // 0x825FA288. The entity answers an offer by keeping the seat at boardingSeat.
-int32_t entityMindHuman_Slot7_helper_825FA288(Entity* vehicle, Entity* entity, int32_t way, int32_t unk)
+int32_t Vehicle_OfferSeats(Entity* vehicle, Entity* entity, int32_t way, int32_t unk)
 {
     constexpr uint32_t kHasPlaces = 0x8;
     int32_t any = 0;
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->flags & kHasPlaces)
-            any |= Common_util_8224C930(entry->block, vehicle, reinterpret_cast<Object*>(entity), way, 1, unk);
+            any |= vehicleBlock_OfferFreePlaces(entry->block, vehicle, reinterpret_cast<Object*>(entity), way, 1, unk);
     }
     if (!any || entity->boardingVehicle != vehicle)
         return 0;
-    const Entity_C40* const seat = entity->boardingSeat;
+    const VehicleSeat* const seat = entity->boardingSeat;
     if (!seat->firstPoint)
         return 0;
     switch (way)
@@ -728,11 +728,11 @@ int32_t entityMindHuman_Slot7_helper_825FA288(Entity* vehicle, Entity* entity, i
 }
 
 // 0x8243B2C0. A gunner fires the weapon it sits at, a driver all the vehicle has.
-int32_t entityMindHuman_Slot7_helper_8243B2C0(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepFireWeapon(ActorMind* mind, ActorGoal* goal)
 {
     Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
-    Entity_C40* const seat = entity->seat;
+    VehicleSeat* const seat = entity->seat;
     if (!vehicle || !seat)
         return kActorGoalFailed;
     float& wait = ActorGoal_Param<float>(goal, 0x28);
@@ -772,7 +772,7 @@ int32_t entityMindHuman_Slot7_helper_8243B2C0(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82437230. Done no sooner than its least time, failed after its most.
-int32_t entityMindHuman_Slot7_helper_82437230(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepAimAtTarget(ActorMind* mind, ActorGoal* goal)
 {
     const Entity* const entity = mind->entity;
     float& least = ActorGoal_Param<float>(goal, 0x24);
@@ -780,7 +780,7 @@ int32_t entityMindHuman_Slot7_helper_82437230(Entity_AC4* mind, ActorGoal* goal)
     CountDown(&least, entity->frameTime);
     if (!mind->target || !Flag(entity->body, kActorBodyFlagIsGunner) || !entity->seat)
         return kActorGoalFailed;
-    if (entityMindHuman_Slot7_helper_8254FCE0(entity->seat, mind->target) && least <= 0.0f)
+    if (VehicleBlock_AimWeaponAtTarget(entity->seat, mind->target) && least <= 0.0f)
         return kActorGoalDone;
     if (most == 0.0f || CountDown(&most, entity->frameTime))
         return kActorGoalFailed;
@@ -788,7 +788,7 @@ int32_t entityMindHuman_Slot7_helper_82437230(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x8254FCE0
-bool entityMindHuman_Slot7_helper_8254FCE0(VehicleBlock* seat, const TargetBox* box)
+bool VehicleBlock_AimWeaponAtTarget(VehicleBlock* seat, const TargetBox* box)
 {
     // The step toward the angle, whether that's all of it in reached.
     const auto stepBy = [](float angle, float most, bool* reached) {
@@ -802,9 +802,9 @@ bool entityMindHuman_Slot7_helper_8254FCE0(VehicleBlock* seat, const TargetBox* 
     Vec4 muzzle{};
     Vec4 direction{};
     Vec4 rotation;
-    entityMindHuman_util_8225E700(seat, &muzzle, &direction, &rotation, nullptr);
+    vehicleBlock_GetMuzzlePlacement(seat, &muzzle, &direction, &rotation, nullptr);
     Vec4 aim;
-    entityMindHuman_Slot7_helper_82550260(box, seat, &aim);
+    VehicleBlock_PredictTargetPoint(box, seat, &aim);
     aim.y += box->shape.axis.y * 0.5f;
 
     const Vec4 facing = Vec3_Normalize(Flat(direction));
@@ -820,7 +820,7 @@ bool entityMindHuman_Slot7_helper_8254FCE0(VehicleBlock* seat, const TargetBox* 
 
     const Vec4 toAim = Vec3_Normalize(Sub(aim, seat->aimOrigin));
     const Vec4 level = Vec3_Normalize(Vec3_Cross(Vec3_Cross(up, toAim), up));
-    const float pitch = entityMindHuman_Slot7_helper_82550380(&aim, &muzzle, &level, &up, seat);
+    const float pitch = VehicleBlock_GetPitchToHit(&aim, &muzzle, &level, &up, seat);
     bool pitchReached;
     const float step = stepBy(pitch - seat->aimPitch, seat->pitchSpeed * dt, &pitchReached);
     seat->aimPitch = Clamp(seat->aimPitch + step, seat->minPitchDegrees * entity_mind::kDegrees, seat->maxPitchDegrees * entity_mind::kDegrees);
@@ -828,7 +828,7 @@ bool entityMindHuman_Slot7_helper_8254FCE0(VehicleBlock* seat, const TargetBox* 
 }
 
 // 0x82550260
-void entityMindHuman_Slot7_helper_82550260(const TargetBox* box, const VehicleBlock* seat, Vec4* out)
+void VehicleBlock_PredictTargetPoint(const TargetBox* box, const VehicleBlock* seat, Vec4* out)
 {
     constexpr float kStillSq = 0.01f;
     const Vec4& position = box->shape.base;
@@ -843,7 +843,7 @@ void entityMindHuman_Slot7_helper_82550260(const TargetBox* box, const VehicleBl
 }
 
 // 0x82550380. The lower of the two arcs for a projectile that falls, its pitch now when that can't reach it.
-float entityMindHuman_Slot7_helper_82550380(const Vec4* aim, const Vec4* muzzle, const Vec4* axis, const Vec4* up,
+float VehicleBlock_GetPitchToHit(const Vec4* aim, const Vec4* muzzle, const Vec4* axis, const Vec4* up,
                                             VehicleBlock* seat)
 {
     constexpr uint32_t kFalls = 0x8;
@@ -865,7 +865,7 @@ float entityMindHuman_Slot7_helper_82550380(const Vec4* aim, const Vec4* muzzle,
         Vec4 position;
         Vec4 direction;
         Vec4 rotation;
-        entityMindHuman_util_8225E700(seat, &position, &direction, &rotation, nullptr); // it may move on its firePoint
+        vehicleBlock_GetMuzzlePlacement(seat, &position, &direction, &rotation, nullptr); // it may move on its firePoint
         return pitch;
     }
     const Vec4 to = Vec3_Normalize(Sub(*aim, seat->aimOrigin));

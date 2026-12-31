@@ -73,10 +73,10 @@ bool CanBreak(char16_t current, char16_t previous, uint32_t style)
     uint8_t previousNotAtEnd = 0;
     uint8_t currentNotAtStart = 0;
     uint8_t currentNotAtEnd = 0;
-    XuiHtmlFlow_util_82A4C2D8(previous, &previousNotAtStart, &previousNotAtEnd);
+    XuiText_GetLineBreakRules(previous, &previousNotAtStart, &previousNotAtEnd);
     if (previousNotAtEnd)
         return false;
-    XuiHtmlFlow_util_82A4C2D8(current, &currentNotAtStart, &currentNotAtEnd);
+    XuiText_GetLineBreakRules(current, &currentNotAtStart, &currentNotAtEnd);
     const bool hangulWords = ((style & kCentred) && (style & 0x40000)) || ((style & kRight) && (style & 0x100000)) ||
                              ((style & kLeft) && (style & 0x10000));
     bool breaks = IsSpace(previous) || previousNotAtStart;
@@ -305,7 +305,7 @@ int32_t DrawCharacters(DeviceContext& dc, const Font& font, std::vector<GameFont
 {
     const Matrix44 matrix = WorldViewProjection(dc);
     const int32_t result =
-        GameFontRenderer_Unknown8(FontRenderer(), font.rendererFont, characters.data(),
+        GameFontRenderer_DrawCharacters(FontRenderer(), font.rendererFont, characters.data(),
                                   static_cast<uint32_t>(characters.size()), &rect, &dc, &matrix);
     SetVertexShader(dc, kNoVertexShader);
     SetPixelShader(dc, kNoPixelShader);
@@ -394,7 +394,7 @@ uint32_t Multiply(uint32_t a, uint32_t b)
     return colour;
 }
 
-// The part of XuiText_util_82A32400 for text whose runs have colours of their own.
+// The part of XuiText_DrawInElement for text whose runs have colours of their own.
 class RunText
 {
 public:
@@ -467,7 +467,7 @@ private:
     {
         const auto lineHeight = static_cast<float>(step);
         float rect[4] = {*x, 0.0f, width, lineHeight};
-        int32_t result = XuiEdit_util_82A50220(m_style.font, text, count, m_flags, m_style.spacing, rect);
+        int32_t result = XuiFont_MeasureText(m_style.font, text, count, m_flags, m_style.spacing, rect);
         if (result < 0)
             return result;
         rect[2] = std::min(rect[2], width);
@@ -482,7 +482,7 @@ private:
         ComObject_CallVf21(&m_dc, &lineTransform);
         if (background)
         {
-            result = Common_util_82A54A80(&m_dc, background);
+            result = XuiRender_SelectBrushWithoutFlags(&m_dc, background);
             if (result < 0)
                 return result;
             ComObject_CallVf31(&m_dc, m_colour);
@@ -491,9 +491,9 @@ private:
                 return result;
         }
         ComObject_CallVf31(&m_dc, Multiply(colour, m_colour));
-        XuiHtmlElement_util_82A53168(&m_dc, m_style.shadowColour);
+        XuiRender_SetShadowColour(&m_dc, m_style.shadowColour);
         return std::min(
-            XuiHtmlElement_util_82A4FE30(&m_dc, text, count, m_flags, m_style.spacing, rect, 0.0f), 0);
+            XuiRender_DrawTextInRect(&m_dc, text, count, m_flags, m_style.spacing, rect, 0.0f), 0);
     }
 
     DeviceContext& m_dc;
@@ -505,7 +505,7 @@ private:
 } // namespace
 
 // 0x82A4C2D8
-void XuiHtmlFlow_util_82A4C2D8(char16_t character, uint8_t* notAtStart, uint8_t* notAtEnd)
+void XuiText_GetLineBreakRules(char16_t character, uint8_t* notAtStart, uint8_t* notAtEnd)
 {
     const bool neither = kNeither.find(character) != std::u16string_view::npos;
     *notAtStart = neither || kNotAtStart.find(character) != std::u16string_view::npos ? 1 : 0;
@@ -513,7 +513,7 @@ void XuiHtmlFlow_util_82A4C2D8(char16_t character, uint8_t* notAtStart, uint8_t*
 }
 
 // 0x82A4FE30
-int32_t XuiHtmlElement_util_82A4FE30(void* dc, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
+int32_t XuiRender_DrawTextInRect(void* dc, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
                                      const float* rect, float scroll)
 {
     if (!dc || !rect)
@@ -528,7 +528,7 @@ int32_t XuiHtmlElement_util_82A4FE30(void* dc, const char16_t* text, int32_t cou
 }
 
 // 0x82A50220
-int32_t XuiEdit_util_82A50220(void* font, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
+int32_t XuiFont_MeasureText(void* font, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
                               float* rect)
 {
     if (!rect)
@@ -570,7 +570,7 @@ int32_t XuiEdit_util_82A50220(void* font, const char16_t* text, int32_t count, u
 }
 
 // 0x82A503A0 with 0x82A50020
-int32_t XuiEdit_util_82A503A0(void* font, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
+int32_t XuiFont_FindLineStarts(void* font, const char16_t* text, int32_t count, uint32_t style, int32_t spacing,
                               int32_t ignoresHeight, const float* rect, int32_t* lineCount, int32_t** lineStarts)
 {
     if (!lineCount)
@@ -615,7 +615,7 @@ int32_t XuiEdit_util_82A503A0(void* font, const char16_t* text, int32_t count, u
 }
 
 // 0x82A32400
-int32_t XuiText_util_82A32400(const XuiTextStyle* style, void* element, const char16_t* text, uint32_t flags,
+int32_t XuiText_DrawInElement(const XuiTextStyle* style, void* element, const char16_t* text, uint32_t flags,
                               float scroll, int32_t runCount, const XuiTextRun* runs, XuiRenderData* data)
 {
     float width = 0.0f;
@@ -627,11 +627,11 @@ int32_t XuiText_util_82A32400(const XuiTextStyle* style, void* element, const ch
     if (!dc)
         return kXuiErrorArgument;
     XuiRenderSavedState saved = {};
-    Common_util_8223F9D8(element, data, &saved);
-    result = XuiHtmlElement_util_82A530F8(dc, style->font);
+    XuiElementBeginRender(element, data, &saved);
+    result = XuiRender_SetFont(dc, style->font);
     if (result < 0)
     {
-        XuiImagePresenter_Forward8222AFF8(element, data, &saved);
+        XuiElementEndRender(element, data, &saved);
         return result;
     }
     const auto colour = static_cast<uint32_t>(data->colour);
@@ -639,24 +639,24 @@ int32_t XuiText_util_82A32400(const XuiTextStyle* style, void* element, const ch
     if (!runs)
     {
         ComObject_CallVf31(dc, Multiply(style->colour, colour));
-        XuiHtmlElement_util_82A53168(dc, style->shadowColour);
-        result = XuiHtmlElement_util_82A4FE30(dc, text, -1, flags, style->spacing, rect, scroll);
-        XuiImagePresenter_Forward8222AFF8(element, data, &saved);
+        XuiRender_SetShadowColour(dc, style->shadowColour);
+        result = XuiRender_DrawTextInRect(dc, text, -1, flags, style->spacing, rect, scroll);
+        XuiElementEndRender(element, data, &saved);
         return std::min(result, 0);
     }
 
     int32_t lineCount = 0;
     int32_t* lineStarts = nullptr;
-    result = XuiEdit_util_82A503A0(style->font, text, -1, flags, style->spacing, 1, rect, &lineCount, &lineStarts);
+    result = XuiFont_FindLineStarts(style->font, text, -1, flags, style->spacing, 1, rect, &lineCount, &lineStarts);
     if (result >= 0)
     {
         Matrix44 transform = Matrix44_Scaling(1.0f, 1.0f, 1.0f);
-        XuiComboBox_util_82A250C8(element, &transform);
+        XuiElementGetWorldMatrix(element, &transform);
         result = RunText(*ContextOf(dc), *style, flags, scroll, colour)
                      .Draw(text, lineStarts, lineCount, runCount, runs, width, height, transform);
         ComObject_CallVf21(dc, &transform);
         XuiFree(lineStarts);
     }
-    XuiImagePresenter_Forward8222AFF8(element, data, &saved);
+    XuiElementEndRender(element, data, &saved);
     return std::min(result, 0);
 }

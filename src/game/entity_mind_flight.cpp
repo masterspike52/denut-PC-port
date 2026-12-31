@@ -63,7 +63,7 @@ Group* GroupByIndex(WorldActorGroups* groups, int32_t index)
 
 Member* FindMember(Entity* entity)
 {
-    const Group* const group = entityMindHuman_util_82511678(&entity->world->actorGroups, entity);
+    const Group* const group = WorldActorGroups_FindGroupOf(&entity->world->actorGroups, entity);
     if (!group || !group->members)
         return nullptr;
     auto* const end = reinterpret_cast<Member*>(group->members->end);
@@ -80,12 +80,12 @@ void AddMember(Group* group, Entity* entity, const MindFlock* flock)
     auto* const member = static_cast<Member*>(Array_Push(&group->members));
     *member = Member{};
     member->entity = entity;
-    static_assert(offsetof(Member, unk70) - offsetof(Member, unk48) >= sizeof(MindFlock) - 8);
-    std::memcpy(member->unk48, flock, sizeof(MindFlock));
+    static_assert(offsetof(Member, unk70) - offsetof(Member, groupKindAndLookAngle) >= sizeof(MindFlock) - 8);
+    std::memcpy(member->groupKindAndLookAngle, flock, sizeof(MindFlock));
 }
 
 // Whether the cylinder is one of the kind, 0 and 1 being any.
-bool KindFits(const Element41Entry* cylinder, uint32_t kind, uint32_t id)
+bool KindFits(const LevelElementCylinderVolumeEntry* cylinder, uint32_t kind, uint32_t id)
 {
     const uint32_t bits = cylinder->kindBits;
     if (kind && bits && kind != 1 && bits != 1 && !(bits & kind))
@@ -100,14 +100,14 @@ uint32_t CylinderKind(int32_t kind)
     return kind == 4 ? 4 : 0;
 }
 
-bool OnFloor(const EntityAC8* body)
+bool OnFloor(const ActorBody* body)
 {
     return actor_state::Flag(body, kActorBodyFlagIsOnTheFloor);
 }
 } // namespace
 
 // 0x823A40B0
-void entityMindHuman_shared_823A40B0(Entity_AC4* mind, const Vec4* point, float speed)
+void entityMindHuman_FlyStraightAt(ActorMind* mind, const Vec4* point, float speed)
 {
     const Vec4 way = Vec3_Normalize(Sub(*point, mind->entity->position));
     WorldPad* const pad = mind->entity->pad;
@@ -116,7 +116,7 @@ void entityMindHuman_shared_823A40B0(Entity_AC4* mind, const Vec4* point, float 
 }
 
 // 0x823A4178
-int32_t entityMindHuman_Slot7_helper_823A4178(Entity_AC4* mind, const Vec4* point, float arrive, float slow, float top)
+int32_t entityMindHuman_FlyToPoint(ActorMind* mind, const Vec4* point, float arrive, float slow, float top)
 {
     const Entity* const entity = mind->entity;
     const float distance = entity_strategy::Distance(*point, entity->position);
@@ -127,21 +127,21 @@ int32_t entityMindHuman_Slot7_helper_823A4178(Entity_AC4* mind, const Vec4* poin
         speed = Math_Remap(distance, 0.1f, slow, 0.0f, 1.0f);
     if (TooFast(entity->body, top))
         speed = kTooFastSpeed;
-    entityMindHuman_shared_823A40B0(mind, point, speed);
+    entityMindHuman_FlyStraightAt(mind, point, speed);
     return kActorGoalRunning;
 }
 
 // 0x823A42B8
-int32_t entityMindHuman_Slot7_helper_823A42B8(Entity_AC4* mind, const Vec4* point, float arrive, float slow, float top,
+int32_t entityMindHuman_FlyToPointInFlock(ActorMind* mind, const Vec4* point, float arrive, float slow, float top,
                                               const MindFlock* flock, int32_t sameCylinder)
 {
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     GameWorld* const world = entity->world;
     if (!FindMember(entity))
         return kActorGoalFailed;
     actor_state::SetFlag(body, kActorBodyFlagIsFlocking);
-    entityMindHuman_Slot7_helper_82537F10(entity, flock->groupKind, flock->lookAngle * entity_mind::kDegrees, flock);
+    entityMindHuman_UpdateFlockGroup(entity, flock->groupKind, flock->lookAngle * entity_mind::kDegrees, flock);
     const Member* const member = FindMember(entity);
     if (!member)
         return kActorGoalFailed;
@@ -152,11 +152,11 @@ int32_t entityMindHuman_Slot7_helper_823A42B8(Entity_AC4* mind, const Vec4* poin
     if (!own || own->leader != entity)
     {
         actor_state::ClearFlag(body, kActorBodyFlagIsFlockLeader);
-        const Group* const group = entityMindHuman_util_82511678(&world->actorGroups, entity);
+        const Group* const group = WorldActorGroups_FindGroupOf(&world->actorGroups, entity);
         Vec4 follow{};
         if (group && group->leader)
             follow = Scale(Sub(group->leader->position, entity->position), flock->followStrength);
-        const Vec4 apart = entityMindHuman_Slot7_helper_82538190(entity, flock->avoidDistance, flock->avoidStrength);
+        const Vec4 apart = entityMindHuman_GetAvoidancePush(entity, flock->avoidDistance, flock->avoidStrength);
         speed = actor_state::Length3(entity->velocity) > member->neighborSpeed ? flock->speedWhenFaster : flock->speedWhenSlower;
         aim = Add(Add(Add(member->separation, member->cohesion), apart), member->alignment);
         aim = Add(entity->position, Add(Add(aim, follow), member->containment));
@@ -167,9 +167,9 @@ int32_t entityMindHuman_Slot7_helper_823A42B8(Entity_AC4* mind, const Vec4* poin
         if (mind->target && sameCylinder)
         {
             const uint32_t kind = CylinderKind(flock->groupKind);
-            const Element41Entry* const there =
+            const LevelElementCylinderVolumeEntry* const there =
                 CylinderVolume_FindNearest(&world->cylinders, kind, entity->gameRef, *point);
-            const Element41Entry* const target =
+            const LevelElementCylinderVolumeEntry* const target =
                 CylinderVolume_FindNearest(&world->cylinders, kind, entity->gameRef, mind->target->shape.base);
             if (!there || !target)
                 return kActorGoalFailed;
@@ -185,16 +185,16 @@ int32_t entityMindHuman_Slot7_helper_823A42B8(Entity_AC4* mind, const Vec4* poin
             speed = Math_Remap(distance, 0.1f, slow, 0.0f, 1.0f);
         if (TooFast(body, top))
             speed = kTooFastSpeed;
-        const Vec4 apart = entityMindHuman_Slot7_helper_82538190(entity, flock->avoidDistance, flock->avoidStrength);
+        const Vec4 apart = entityMindHuman_GetAvoidancePush(entity, flock->avoidDistance, flock->avoidStrength);
         aim = Add(Add(Add(way, member->separation), apart), member->containment);
         aim = Add(entity->position, AddScaled(aim, member->cohesion, flock->leaderCentreStrength));
     }
-    entityMindHuman_shared_823A40B0(mind, &aim, speed);
+    entityMindHuman_FlyStraightAt(mind, &aim, speed);
     return kActorGoalRunning;
 }
 
 // 0x8243BE50. Picks the speed, and puts an entity that flies in a group in one and among the level's fliers.
-void entityMindHuman_Slot8_helper(Entity_AC4* mind, MindFlyState* state, const MindFlyParams* params)
+void entityMindHuman_StartFlyGoal(ActorMind* mind, MindFlyState* state, const MindFlyParams* params)
 {
     Entity* const entity = mind->entity;
     state->topSpeed = entity_strategy::RandomBetween(params->minSpeed, params->maxSpeed);
@@ -206,9 +206,9 @@ void entityMindHuman_Slot8_helper(Entity_AC4* mind, MindFlyState* state, const M
     Asset_Release(data);
     WorldActorGroups* const groups = &entity->world->actorGroups;
     if (mind->groupId <= -1)
-        entityMindHuman_shared_82511360(groups, entity, state->flock.groupKind, &state->flock);
+        WorldActorGroups_StartGroup(groups, entity, state->flock.groupKind, &state->flock);
     else if (const Group* const own = GroupByIndex(groups, mind->groupId); own && own->leader == entity)
-        entityMindHuman_util_82511678(groups, entity)->gatherPoint = Destination(mind);
+        WorldActorGroups_FindGroupOf(groups, entity)->gatherPoint = Destination(mind);
     auto* const flier = static_cast<Flier*>(InlineArray_Push(&entity->world->level->fliers));
     flier->entity = entity;
     flier->type = entity->tag;
@@ -216,16 +216,16 @@ void entityMindHuman_Slot8_helper(Entity_AC4* mind, MindFlyState* state, const M
 }
 
 // 0x82438F90
-int32_t entityMindHuman_Slot7_helper_82438F90(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepFlyToTarget(ActorMind* mind, ActorGoal* goal)
 {
     static constexpr int32_t kDown[3] = {kActorBodyFlagIsGettingUp, kActorBodyFlagIsInKnockDown,
                                          kActorBodyFlagIsLyingOnTheFloor}; // 0x8211EF2C
     const Entity* const entity = mind->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     const TargetBox* const target = mind->target;
     if (!target)
         return kActorGoalDone;
-    if (ActorGoal_Param<int32_t>(goal, 0x3C) && !target->kind && Common_util_821DE6D8(target->entity->body, kDown, 3))
+    if (ActorGoal_Param<int32_t>(goal, 0x3C) && !target->kind && actorBody_HasAnyFlag(target->entity->body, kDown, 3))
         return kActorGoalRunning;
     if (OnFloor(body) && !ActorGoal_Param<int32_t>(goal, 0x28))
         return kActorGoalFailed;
@@ -250,12 +250,12 @@ int32_t entityMindHuman_Slot7_helper_82438F90(Entity_AC4* mind, ActorGoal* goal)
         speed = Math_Remap(distance, 0.0f, slow, 0.0f, 1.0f);
     if (TooFast(body, ActorGoal_Param<float>(goal, 0x48)))
         speed = kTooFastSpeed;
-    entityMindHuman_shared_823A40B0(mind, &aim, speed);
+    entityMindHuman_FlyStraightAt(mind, &aim, speed);
     return kActorGoalRunning;
 }
 
 // 0x82438CC0. Away from the target until it's far enough, lower the smaller the goal's percentage.
-int32_t entityMindHuman_Slot7_helper_82438CC0(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepGruntbotFlyEvadeTarget(ActorMind* mind, ActorGoal* goal)
 {
     const Entity* const entity = mind->entity;
     if (!mind->target)
@@ -267,12 +267,12 @@ int32_t entityMindHuman_Slot7_helper_82438CC0(Entity_AC4* mind, ActorGoal* goal)
     const float speed = TooFast(entity->body, ActorGoal_Param<float>(goal, 0x18)) ? kTooFastSpeed : 1.0f;
     Vec4 aim = Add(entity->position, away);
     aim.y = Math_Remap(ActorGoal_Param<float>(goal, 0x24), 0.0f, 100.0f, entity->position.y, aim.y);
-    entityMindHuman_shared_823A40B0(mind, &aim, speed);
+    entityMindHuman_FlyStraightAt(mind, &aim, speed);
     return kActorGoalRunning;
 }
 
 // 0x82437328. Round the target in a circle that closes in as it comes down.
-int32_t entityMindHuman_Slot7_helper_82437328(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepCircleTarget(ActorMind* mind, ActorGoal* goal)
 {
     constexpr float kLead = 5.0f;
     const Entity* const entity = mind->entity;
@@ -303,14 +303,14 @@ int32_t entityMindHuman_Slot7_helper_82437328(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82439200
-int32_t entityMindHuman_Slot7_helper_82439200(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepFlyAroundCourse(ActorMind* mind, ActorGoal* goal)
 {
     if (!mind->path)
         return kActorGoalFailed;
     const Entity* const entity = mind->entity;
     WorldPathFollower* const block = mind->pathFollower;
     if (ActorGoal_Param<float>(goal, 0x24) > 0.0f)
-        entityMindHuman_Slot7_helper_824393B0(mind, goal, block);
+        entityMindHuman_SwayFlightOnCourse(mind, goal, block);
     float lead = ActorGoal_Param<float>(goal, 0x1C);
     if (lead <= 0.0f)
         lead = std::max(actor_state::Length3(entity->velocity) * entity_mind::kMilesPerHour * 0.1f, 2.5f);
@@ -323,7 +323,7 @@ int32_t entityMindHuman_Slot7_helper_82439200(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x824393B0. Drifts across the course and up and down, to new random places every few seconds.
-void entityMindHuman_Slot7_helper_824393B0(Entity_AC4* mind, ActorGoal* goal, WorldPathFollower* block)
+void entityMindHuman_SwayFlightOnCourse(ActorMind* mind, ActorGoal* goal, WorldPathFollower* block)
 {
     const float step = mind->entity->frameTime;
     float& across = ActorGoal_Param<float>(goal, 0x28);
@@ -340,7 +340,7 @@ void entityMindHuman_Slot7_helper_824393B0(Entity_AC4* mind, ActorGoal* goal, Wo
 }
 
 // 0x82439518. Turns its buggy, or what that rides on, to the target while rolling, and flies at it.
-int32_t entityMindHuman_Slot7_helper_82439518(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepDiveBombAtTarget(ActorMind* mind, ActorGoal* goal)
 {
     Entity* const entity = mind->entity;
     if (!mind->target || !entity->buggy)
@@ -355,7 +355,7 @@ int32_t entityMindHuman_Slot7_helper_82439518(Entity_AC4* mind, ActorGoal* goal)
         roll -= entity_mind::kTwoPi;
     const float angles[3] = {pitch, yaw, roll};
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
-    Entity* const parent = Common_util_822179F0(entity);
+    Entity* const parent = Entity_GetParent(entity);
     Entity* const mover = parent ? parent : entity;
     mover->hasNewTarget = 1;
     mover->stopsActuator = 1;
@@ -366,12 +366,12 @@ int32_t entityMindHuman_Slot7_helper_82439518(Entity_AC4* mind, ActorGoal* goal)
     mover->movesToTarget = 0;
     mover->turnsToTarget = 1;
     mover->targetRotation = rotation;
-    entityMindHuman_shared_823A40B0(mind, &aim, ActorGoal_Param<float>(goal, 0x18));
+    entityMindHuman_FlyStraightAt(mind, &aim, ActorGoal_Param<float>(goal, 0x18));
     return kActorGoalRunning;
 }
 
 // 0x82439B08
-int32_t entityMindHuman_Slot7_helper_82439B08(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_StepHoverAtDestination(ActorMind* mind, ActorGoal* goal)
 {
     constexpr float kLimit = 0.001f; // miles an hour
     const Entity* const entity = mind->entity;
@@ -382,19 +382,19 @@ int32_t entityMindHuman_Slot7_helper_82439B08(Entity_AC4* mind, ActorGoal* goal)
         return kActorGoalDone;
     if (entity->ride && entity->ride->specospyAction)
     {
-        entityMindHuman_Slot7_helper_82439C08(mind);
-        entityMindHuman_Slot7_helper_82439DB0(mind, goal);
+        entityMindHuman_HoldHoverOverDestination(mind);
+        entityMindHuman_UpdateHoverLift(mind, goal);
         return kActorGoalRunning;
     }
     const Vec4 point = Destination(mind);
     MindDrive* const drive = &ActorGoal_Param<MindDrive>(goal, 0x1C);
     if (mind->path)
-        return entityMindHuman_util_822384D8(mind, mind->path, mind->pathFollower, drive, kLimit, 0.0f, nullptr);
-    return entityMindHuman_shared_82539D90(mind, &point, drive, kLimit);
+        return entityMindHuman_DriveVehicleOnPath(mind, mind->path, mind->pathFollower, drive, kLimit, 0.0f, nullptr);
+    return entityMindHuman_DriveVehicleToPoint(mind, &point, drive, kLimit);
 }
 
 // 0x82439C08
-void entityMindHuman_Slot7_helper_82439C08(Entity_AC4* mind)
+void entityMindHuman_HoldHoverOverDestination(ActorMind* mind)
 {
     constexpr float kAhead = 2.0f; // seconds of its velocity it allows for
     const Entity* const entity = mind->entity;
@@ -404,16 +404,16 @@ void entityMindHuman_Slot7_helper_82439C08(Entity_AC4* mind)
     const Vec4 forward = Forward(vehicle);
     const Vec4 lead = Flat(Sub(Destination(mind), AddScaled(entity->position, entity->velocity, kAhead)));
     Vec4 side;
-    Common_util_822BA6C0(vehicle, &side);
-    Entity_156C* const action = entity_strategy::Action(vehicle);
+    Entity_GetSideAxis(vehicle, &side);
+    SpecospyActionBase* const action = entity_strategy::Action(vehicle);
     action->hasInput = 1;
     action->stepsWithoutInput = 0;
     action->throttle = entity_strategy::ClampUnit(Dot3(lead, forward) * 0.1f);
     action->strafe = entity_strategy::ClampUnit(Dot3(lead, side) * 0.1f);
 }
 
-// 0x82439DB0. A second down, then up until something clears that, eased.
-void entityMindHuman_Slot7_helper_82439DB0(Entity_AC4* mind, ActorGoal* goal)
+// 0x82439DB0. Holds the destination's height: up while a second of its velocity leaves it below, else down, eased.
+void entityMindHuman_UpdateHoverLift(ActorMind* mind, ActorGoal* goal)
 {
     const Entity* const entity = mind->entity;
     const Entity* const vehicle = entity->ride;
@@ -424,15 +424,16 @@ void entityMindHuman_Slot7_helper_82439DB0(Entity_AC4* mind, ActorGoal* goal)
     int32_t& up = ActorGoal_Param<int32_t>(goal, 0xB0);
     if (timer != 0.0f)
         timer = std::max(timer - entity->frameTime, 0.0f);
-    if (timer == 0.0f && up)
+    const int32_t isBelow = entity->position.y + entity->velocity.y < Destination(mind).y ? 1 : 0;
+    if (timer == 0.0f && isBelow != up)
     {
-        up = 0;
+        up = isBelow;
         timer = 1.0f;
     }
     const float want = up ? 0.1f : -0.1f;
     lift += (want - lift) * Frame_ShareOver(0.1f, entity->frameTime);
     entity_strategy::Action(vehicle)->lift = lift;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->block->kind == 8)
             static_cast<VehicleBlockJetEngine*>(entry->block)->driverThrustShare = want > 0.0f ? want * 0.5f : 0.000001f;
@@ -440,7 +441,7 @@ void entityMindHuman_Slot7_helper_82439DB0(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82438E20
-int32_t entityMindHuman_shared_82438E20(Entity_AC4* mind, int32_t atSetup, int32_t aroundSetup, int32_t nearest,
+int32_t entityMindHuman_PickRandomFlyDestination(ActorMind* mind, int32_t atSetup, int32_t aroundSetup, int32_t nearest,
                                         float radius, uint32_t kind)
 {
     const Entity* const entity = mind->entity;
@@ -457,16 +458,16 @@ int32_t entityMindHuman_shared_82438E20(Entity_AC4* mind, int32_t atSetup, int32
     int32_t found = 0;
     if (nearest)
     {
-        const Element41Entry* const cylinder = CylinderVolume_FindNearest(cylinders, kind, entity->gameRef, point);
+        const LevelElementCylinderVolumeEntry* const cylinder = CylinderVolume_FindNearest(cylinders, kind, entity->gameRef, point);
         if (cylinder)
         {
-            found = entityMindHuman_shared_82511ED0(cylinder, &point, radius, &out);
+            found = CylinderVolume_RandomPointNear(cylinder, &point, radius, &out);
             if (entity->entityKind == 5 && !found)
                 found = CylinderVolume_RandomPoint(cylinder, &out);
         }
     }
     else
-        found = entityMindHuman_shared_helper(cylinders, kind, &point, radius, entity->gameRef, &out);
+        found = WorldCylinders_RandomPointNear(cylinders, kind, &point, radius, entity->gameRef, &out);
     if (!found)
         return kActorGoalFailed;
     SetDestination(mind, out);
@@ -474,14 +475,14 @@ int32_t entityMindHuman_shared_82438E20(Entity_AC4* mind, int32_t atSetup, int32
 }
 
 // 0x82438BE8
-int32_t entityMindHuman_Slot7_helper_82438BE8(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindHuman_PickFlyDestinationByTarget(ActorMind* mind, ActorGoal* goal)
 {
     const uint32_t kind = ActorGoal_Param<uint32_t>(goal, 0x30);
     if (!mind->target)
     {
         if (!ActorGoal_Param<int32_t>(goal, 0x18))
             return kActorGoalFailed;
-        return entityMindHuman_shared_82438E20(mind, ActorGoal_Param<int32_t>(goal, 0x28),
+        return entityMindHuman_PickRandomFlyDestination(mind, ActorGoal_Param<int32_t>(goal, 0x28),
                                                ActorGoal_Param<int32_t>(goal, 0x24),
                                                ActorGoal_Param<int32_t>(goal, 0x2C),
                                                ActorGoal_Param<float>(goal, 0x20), kind);
@@ -491,7 +492,7 @@ int32_t entityMindHuman_Slot7_helper_82438BE8(Entity_AC4* mind, ActorGoal* goal)
     if (!cylinders->cylinders.count)
         return kActorGoalFailed;
     // The Xbox doesn't look whether there's one of the kind.
-    const Element41Entry* const cylinder =
+    const LevelElementCylinderVolumeEntry* const cylinder =
         CylinderVolume_FindNearest(cylinders, kind, entity->gameRef, mind->target->shape.base);
     if (!cylinder)
         return kActorGoalFailed;
@@ -502,13 +503,13 @@ int32_t entityMindHuman_Slot7_helper_82438BE8(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x82511BD0
-const Element41Entry* CylinderVolume_FindNearest(const WorldCylinders* cylinders, uint32_t kind, uint32_t id,
+const LevelElementCylinderVolumeEntry* CylinderVolume_FindNearest(const WorldCylinders* cylinders, uint32_t kind, uint32_t id,
                                                  const Vec4& point)
 {
-    const Element41Entry* nearest = nullptr;
+    const LevelElementCylinderVolumeEntry* nearest = nullptr;
     float nearestSq = 3.4028235e38f;
-    auto* const end = InlineArray_End<const Element41Entry>(cylinders->cylinders);
-    for (auto* cylinder = InlineArray_Begin<const Element41Entry>(cylinders->cylinders); cylinder < end; ++cylinder)
+    auto* const end = InlineArray_End<const LevelElementCylinderVolumeEntry>(cylinders->cylinders);
+    for (auto* cylinder = InlineArray_Begin<const LevelElementCylinderVolumeEntry>(cylinders->cylinders); cylinder < end; ++cylinder)
     {
         if (!KindFits(cylinder, kind, id))
             continue;
@@ -523,26 +524,26 @@ const Element41Entry* CylinderVolume_FindNearest(const WorldCylinders* cylinders
 }
 
 // 0x82511C98
-int32_t CylinderVolume_RandomPoint(const Element41Entry* cylinder, Vec4* out)
+int32_t CylinderVolume_RandomPoint(const LevelElementCylinderVolumeEntry* cylinder, Vec4* out)
 {
     const float distance = actor_state::Random() * cylinder->radius;
     const float angle = actor_state::Random() * entity_mind::kTwoPi;
-    *out = Common_util_82208AE8(cylinder->base, angle, distance);
+    *out = Vector3_MoveAlongYaw(cylinder->base, angle, distance);
     out->y += actor_state::Random() * cylinder->height;
     return 1;
 }
 
 // 0x82511D78
-int32_t entityMindHuman_shared_helper(const WorldCylinders* cylinders, uint32_t kind, const Vec4* point,
+int32_t WorldCylinders_RandomPointNear(const WorldCylinders* cylinders, uint32_t kind, const Vec4* point,
                                       float radius, uint32_t id, Vec4* out)
 {
     Vec4 points[kPointCandidates];
     int32_t count = 0;
-    auto* const end = InlineArray_End<const Element41Entry>(cylinders->cylinders);
-    for (auto* cylinder = InlineArray_Begin<const Element41Entry>(cylinders->cylinders);
+    auto* const end = InlineArray_End<const LevelElementCylinderVolumeEntry>(cylinders->cylinders);
+    for (auto* cylinder = InlineArray_Begin<const LevelElementCylinderVolumeEntry>(cylinders->cylinders);
          cylinder < end && count < kPointCandidates; ++cylinder)
     {
-        if (KindFits(cylinder, kind, id) && entityMindHuman_shared_82511ED0(cylinder, point, radius, &points[count]))
+        if (KindFits(cylinder, kind, id) && CylinderVolume_RandomPointNear(cylinder, point, radius, &points[count]))
             ++count;
     }
     if (!count)
@@ -552,7 +553,7 @@ int32_t entityMindHuman_shared_helper(const WorldCylinders* cylinders, uint32_t 
 }
 
 // 0x82511ED0. Circles that overlap give a smaller one in the part they share, one inside the other the inner one.
-int32_t entityMindHuman_shared_82511ED0(const Element41Entry* cylinder, const Vec4* point, float radius, Vec4* out)
+int32_t CylinderVolume_RandomPointNear(const LevelElementCylinderVolumeEntry* cylinder, const Vec4* point, float radius, Vec4* out)
 {
     const Vec4 offset = Sub(cylinder->base, *point);
     const float distance = actor_state::Length3(offset);
@@ -579,20 +580,20 @@ int32_t entityMindHuman_shared_82511ED0(const Element41Entry* cylinder, const Ve
     }
     const float along = actor_state::Random() * reach;
     const float angle = actor_state::Random() * entity_mind::kTwoPi;
-    *out = Common_util_82208AE8(centre, angle, along);
+    *out = Vector3_MoveAlongYaw(centre, angle, along);
     out->y = height;
     return CylinderVolume_ContainsPoint(cylinder, *out) ? 1 : 0;
 }
 
 // 0x82511360. Its index is the first none has in the order they're in; it gathers at the mind's destination.
-WorldActorGroup* entityMindHuman_shared_82511360(WorldActorGroups* groups, Entity* entity,
+WorldActorGroup* WorldActorGroups_StartGroup(WorldActorGroups* groups, Entity* entity,
                                                              int32_t kind, const MindFlock* flock)
 {
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     if (mind->groupId > -1)
     {
         if (Group* const group = GroupByIndex(groups, mind->groupId))
-            entityMindHuman_util_825115D0(groups, entity, group);
+            WorldActorGroups_LeaveGroup(groups, entity, group);
     }
     int32_t index = 0;
     auto* const end = InlineArray_End<Group>(groups->groups);
@@ -609,12 +610,12 @@ WorldActorGroup* entityMindHuman_shared_82511360(WorldActorGroups* groups, Entit
     AddMember(added, entity, flock);
     mind->groupId = index;
     added->gatherPoint = Destination(mind);
-    InlineArray_Sort(&groups->groups, entityMindHuman_shared_callback);
+    InlineArray_Sort(&groups->groups, WorldActorGroup_CompareIndex);
     return added;
 }
 
 // 0x825116C0
-int entityMindHuman_shared_callback(const void* a, const void* b)
+int WorldActorGroup_CompareIndex(const void* a, const void* b)
 {
     const int32_t first = static_cast<const Group*>(a)->index;
     const int32_t second = static_cast<const Group*>(b)->index;
@@ -622,14 +623,14 @@ int entityMindHuman_shared_callback(const void* a, const void* b)
 }
 
 // 0x825114B0
-void entityMindHuman_Slot7_helper_825114B0(WorldActorGroups* groups, Entity* entity, int32_t index,
+void WorldActorGroups_JoinGroup(WorldActorGroups* groups, Entity* entity, int32_t index,
                                            const MindFlock* flock)
 {
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     if (mind->groupId > -1)
     {
         if (Group* const old = GroupByIndex(groups, mind->groupId))
-            entityMindHuman_util_825115D0(groups, entity, old);
+            WorldActorGroups_LeaveGroup(groups, entity, old);
     }
     // Not checked on the Xbox.
     Group* const group = GroupByIndex(groups, index);
@@ -638,12 +639,12 @@ void entityMindHuman_Slot7_helper_825114B0(WorldActorGroups* groups, Entity* ent
     AddMember(group, entity, flock);
     mind->groupId = group->index;
     if (!group->leader)
-        entityMindHuman_util_82511678(groups, entity)->leader = entity;
+        WorldActorGroups_FindGroupOf(groups, entity)->leader = entity;
     SetDestination(mind, group->gatherPoint);
 }
 
 // 0x824FA260
-const WorldFlier* entityMindHuman_Slot7_helper_824FA260(const WorldLevel* level,
+const WorldFlier* WorldLevel_NextFlierNear(const WorldLevel* level,
                                                                     const Entity* entity, int32_t kind,
                                                                     const WorldFlier* after)
 {
@@ -657,42 +658,42 @@ const WorldFlier* entityMindHuman_Slot7_helper_824FA260(const WorldLevel* level,
 }
 
 // 0x82537F10
-void entityMindHuman_Slot7_helper_82537F10(Entity* entity, int32_t kind, float angle, const MindFlock* flock)
+void entityMindHuman_UpdateFlockGroup(Entity* entity, int32_t kind, float angle, const MindFlock* flock)
 {
     WorldActorGroups* const groups = &entity->world->actorGroups;
     const WorldLevel* const level = entity->world->level;
-    const Group* const own = entityMindHuman_util_82511678(groups, entity);
+    const Group* const own = WorldActorGroups_FindGroupOf(groups, entity);
     const Vec4 forward = Forward(entity);
-    const Flier* flier = entityMindHuman_Slot7_helper_824FA260(level, entity, kind, nullptr);
+    const Flier* flier = WorldLevel_NextFlierNear(level, entity, kind, nullptr);
     if (flier)
     {
         const Entity* found = nullptr;
         float bestSq = 3.4028235e38f;
-        for (; flier; flier = entityMindHuman_Slot7_helper_824FA260(level, entity, kind, flier))
+        for (; flier; flier = WorldLevel_NextFlierNear(level, entity, kind, flier))
         {
-            if (flier->entity == entity || entityMindHuman_util_82511678(groups, flier->entity) == own)
+            if (flier->entity == entity || WorldActorGroups_FindGroupOf(groups, flier->entity) == own)
                 continue;
             const Vec4 offset = Sub(flier->entity->position, entity->position);
             const float distanceSq = Dot3(offset, offset);
-            if (distanceSq < bestSq && Dot3(Vec3_Normalize(offset), forward) > Math_Cos_8221C298(angle) && !found)
+            if (distanceSq < bestSq && Dot3(Vec3_Normalize(offset), forward) > Math_PolynomialCos(angle) && !found)
             {
                 found = flier->entity;
                 bestSq = distanceSq;
             }
         }
         if (found)
-            entityMindHuman_Slot7_helper_825114B0(groups, entity, found->mind->groupId, flock);
+            WorldActorGroups_JoinGroup(groups, entity, found->mind->groupId, flock);
     }
     else if (own && Array_Count(own->members) > 1)
     {
-        if (Group* const group = entityMindHuman_util_82511678(groups, entity))
-            entityMindHuman_util_825115D0(groups, entity, group);
-        entityMindHuman_shared_82511360(groups, entity, kind, flock);
+        if (Group* const group = WorldActorGroups_FindGroupOf(groups, entity))
+            WorldActorGroups_LeaveGroup(groups, entity, group);
+        WorldActorGroups_StartGroup(groups, entity, kind, flock);
     }
 }
 
 // 0x82538190
-Vec4 entityMindHuman_Slot7_helper_82538190(const Entity* entity, float gap, float weight)
+Vec4 entityMindHuman_GetAvoidancePush(const Entity* entity, float gap, float weight)
 {
     const InlineArray& avoided = entity->world->actorGroups.avoidedEntities;
     const float reach = entity->modelScale * entity->capsuleRadius * entity->scaleZ;

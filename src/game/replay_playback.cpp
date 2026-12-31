@@ -93,7 +93,7 @@ float KeyFraction(float time, float t0, float t1, float low)
     return std::min(std::max(s, low), 0.9999f);
 }
 
-// One lane of DataRef_helper_82526BD8: a curve from p1 to p2 over h, the slopes t1 and t2 at its ends.
+// One lane of ReplayKey_InterpolatePosition: a curve from p1 to p2 over h, the slopes t1 and t2 at its ends.
 float KeySplineLane(float p1, float p2, float t1, float t2, float u, float h)
 {
     const float inverseH = 1.0f / h;
@@ -140,7 +140,7 @@ float ReplayCurve_Sample(const ReplayCurve& curve, float time)
 
 // 0x82526BD8. The position at the time between keys[1] and keys[2], with keys[0] and keys[3] setting the slopes; a
 // lane that doesn't run one way through three keys has no slope there.
-Vec4 DataRef_helper_82526BD8(const ReplayKey* keys, float time)
+Vec4 ReplayKey_InterpolatePosition(const ReplayKey* keys, float time)
 {
     constexpr float kMonotone = 1e-6f; // flt_821099B8
     const Vec4& p0 = keys[0].position;
@@ -166,8 +166,8 @@ Vec4 DataRef_helper_82526BD8(const ReplayKey* keys, float time)
 }
 
 // 0x82526550. The position and rotation at the time: the end keys' outside them, the rotations slerped between, the
-// positions on DataRef_helper_82526BD8's curve where both neighbours span time, else blended straight.
-bool DataRef_helper_82526550(const ReplayObject* object, float time, Vec4* position, Vec4* rotation)
+// positions on ReplayKey_InterpolatePosition's curve where both neighbours span time, else blended straight.
+bool ReplayObject_SampleKeys(const ReplayObject* object, float time, Vec4* position, Vec4* rotation)
 {
     constexpr float kEdgeLow = 1e-6f;
     constexpr float kLow = 1e-5f; // flt_82109B08
@@ -223,7 +223,7 @@ bool DataRef_helper_82526550(const ReplayObject* object, float time, Vec4* posit
     }
     const float s = KeyFraction(time, from.time, to.time, kLow);
     if (from.time - keys[index - 1].time != 0.0f && keys[index + 2].time - to.time != 0.0f)
-        *position = DataRef_helper_82526BD8(&keys[index - 1], time);
+        *position = ReplayKey_InterpolatePosition(&keys[index - 1], time);
     else
         *position = Lerp(from.position, to.position, s);
     *rotation = Quat_Slerp(from.rotation, to.rotation, s);
@@ -260,7 +260,7 @@ ReplayObject* ReplayObjects_NextOfType(LevelScript* script, ReplayObjectKindCurs
 }
 
 // Words 0, 4 and 13 do nothing (0x824E3AD0); 21 eases its target's floats; the entity words also apply isShown.
-void ScriptHandleKind_vf12(const uint32_t* kind, LevelScript* script, ReplayObject* object)
+void ScriptHandleKind_UpdateReplayObject(const uint32_t* kind, LevelScript* script, ReplayObject* object)
 {
     switch (KindWord(kind))
     {
@@ -269,7 +269,7 @@ void ScriptHandleKind_vf12(const uint32_t* kind, LevelScript* script, ReplayObje
     case 13:
         return;
     case 21:
-        DataRef_8214AD5C(script, object);
+        ReplayObject_UpdateScreenBlur(script, object);
         return;
     case 2:
     case 3:
@@ -279,23 +279,23 @@ void ScriptHandleKind_vf12(const uint32_t* kind, LevelScript* script, ReplayObje
     case 17:
     case 18:
     case 22:
-        SlaveNetParty_vf40(kind, script, object);
+        ReplayObject_UpdateEntity(kind, script, object);
         return;
     default:
-        SlaveNetParty_vf40_helper(kind, script, object);
+        ReplayObject_UpdateUnlessBody(kind, script, object);
         return;
     }
 }
 
-// 0x8251B5E8, every kind's vf10 but words 0, 4, 13 and 21 (0x824E3AD0): runs vf22 (DataRef_82004B78) when vf20
-// passes, and only words 5 and 23 have it return 1 (0x826B9BD0; the rest 0x826B9BC8).
-void ScriptHandleKind_vf10(const uint32_t* kind, LevelScript* script, ReplayObject* object)
+// 0x8251B5E8, every kind's but words 0, 4, 13 and 21 (0x824E3AD0): runs ReplayObject_ApplyKeys when a test of the
+// kind's passes, and only words 5 and 23 have that return 1 (0x826B9BD0; the rest 0x826B9BC8).
+void ScriptHandleKind_UpdateReplayBody(const uint32_t* kind, LevelScript* script, ReplayObject* object)
 {
     switch (KindWord(kind))
     {
     case 5:
     case 23:
-        DataRef_82004B78(kind, script, object);
+        ReplayObject_ApplyKeys(kind, script, object);
         return;
     default:
         return;
@@ -303,7 +303,7 @@ void ScriptHandleKind_vf10(const uint32_t* kind, LevelScript* script, ReplayObje
 }
 
 // Words 1 and 6 return 0 (0x826B9BC8) and word 7 1 (0x826B9BD0).
-bool ScriptHandleKind_vf21(const uint32_t* kind, LevelScript* script, ReplayObject* object, const Vec4* position,
+bool ScriptHandleKind_ApplyTransform(const uint32_t* kind, LevelScript* script, ReplayObject* object, const Vec4* position,
                            const Vec4* rotation, Vec4* unk, Vec4* unk2, int32_t unk3)
 {
     switch (KindWord(kind))
@@ -314,49 +314,49 @@ bool ScriptHandleKind_vf21(const uint32_t* kind, LevelScript* script, ReplayObje
     case 17:
     case 18:
     case 22:
-        return DataRef_82004B74(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceEntity(kind, script, object, position, rotation, unk, unk2, unk3);
     case 3:
-        return SlaveNetParty_vf49(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceVehicle(kind, script, object, position, rotation, unk, unk2, unk3);
     case 5:
-        return Class82004438_vf69(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceMovingPart(kind, script, object, position, rotation, unk, unk2, unk3);
     case 7:
         return true;
     case 8:
-        return Class82004438_vf45(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PoseBlockBone(kind, script, object, position, rotation, unk, unk2, unk3);
     case 9:
-        return Unreferenced_8251BEA0(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceEffect(kind, script, object, position, rotation, unk, unk2, unk3);
     case 11:
-        return DataRef_8214AC8C(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PoseEntityBone(kind, script, object, position, rotation, unk, unk2, unk3);
     case 12:
-        return Unreferenced_8251B4E8(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceCue(kind, script, object, position, rotation, unk, unk2, unk3);
     case 15:
-        return DataRef_8214ADB4(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceSpawnedObject(kind, script, object, position, rotation, unk, unk2, unk3);
     case 16:
-        return DataRef_8214AADC(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PoseMovingPartBone(kind, script, object, position, rotation, unk, unk2, unk3);
     case 19:
-        return DataRef_8214AD24(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceWindFunnel(kind, script, object, position, rotation, unk, unk2, unk3);
     case 20:
-        return Class820042B8_vf45(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceCamera(kind, script, object, position, rotation, unk, unk2, unk3);
     case 23:
-        return DataRef_8214AE84(kind, script, object, position, rotation, unk, unk2, unk3);
+        return ReplayObject_PlaceRagdollBody(kind, script, object, position, rotation, unk, unk2, unk3);
     default:
         return false;
     }
 }
 
-// 0x8251B640. The kind's vf20 is 0 for all but words 5 and 23 (0x826B9BD0), which skip vf22.
-void SlaveNetParty_vf40_helper(const uint32_t* kind, LevelScript* script, ReplayObject* object)
+// 0x8251B640. The same test is 0 for all but words 5 and 23 (0x826B9BD0), which skip ReplayObject_ApplyKeys.
+void ReplayObject_UpdateUnlessBody(const uint32_t* kind, LevelScript* script, ReplayObject* object)
 {
     const ptrdiff_t word = KindWord(kind);
     if (word == 5 || word == 23)
         return;
-    DataRef_82004B78(kind, script, object);
+    ReplayObject_ApplyKeys(kind, script, object);
 }
 
 // 0x8251A790. Then shows or hides the entity once isShown changes; shown, it gives back the holds hiddenCount counts.
-void SlaveNetParty_vf40(const uint32_t* kind, LevelScript* script, ReplayObject* object)
+void ReplayObject_UpdateEntity(const uint32_t* kind, LevelScript* script, ReplayObject* object)
 {
-    SlaveNetParty_vf40_helper(kind, script, object);
+    ReplayObject_UpdateUnlessBody(kind, script, object);
     if (!object->shownChanged)
         return;
     auto* const entity = static_cast<Entity*>(object->key);
@@ -366,7 +366,7 @@ void SlaveNetParty_vf40(const uint32_t* kind, LevelScript* script, ReplayObject*
         while (entity->hiddenCount)
         {
             --entity->hiddenCount;
-            Common_util_82529A80(entity);
+            LevelScript_RecordVisibility(entity);
         }
     }
     else
@@ -377,30 +377,30 @@ void SlaveNetParty_vf40(const uint32_t* kind, LevelScript* script, ReplayObject*
 }
 
 // 0x8251B320. Word 21's: eases its target's three floats by the replay's time.
-void DataRef_8214AD5C(LevelScript* script, ReplayObject* object)
+void ReplayObject_UpdateScreenBlur(LevelScript* script, ReplayObject* object)
 {
     if (!object)
         return;
     auto* const target = static_cast<ScreenBlurEffect*>(object->key);
     const float time = script->replayTime;
-    const float third = ReplayCurve_Sample(object->kind21.curves[2], time);
-    const float second = ReplayCurve_Sample(object->kind21.curves[1], time);
-    const float first = ReplayCurve_Sample(object->kind21.curves[0], time);
+    const float third = ReplayCurve_Sample(object->screenBlur.curves[2], time);
+    const float second = ReplayCurve_Sample(object->screenBlur.curves[1], time);
+    const float first = ReplayCurve_Sample(object->screenBlur.curves[0], time);
     target->fade = first;
     target->scale = second;
     target->secondFade = third;
     target->holdsValues = 1;
 }
 
-// 0x8251B708. Samples the keys at the replay's time and hands a moved or turned result to the kind's vf21; words 4, 7,
-// 8, 9 and 16 get it every time. What vf21 takes is kept in lastPosition and lastRotation.
-bool DataRef_82004B78(const uint32_t* kind, LevelScript* script, ReplayObject* object)
+// 0x8251B708. Samples the keys at the replay's time and hands a moved or turned result to the kind's ApplyTransform;
+// words 4, 7, 8, 9 and 16 get it every time. What that takes is kept in lastPosition and lastRotation.
+bool ReplayObject_ApplyKeys(const uint32_t* kind, LevelScript* script, ReplayObject* object)
 {
     Vec4 unk = {};
     Vec4 unk2 = {};
     Vec4 position;
     Vec4 rotation;
-    if (!DataRef_helper_82526550(object, script->replayTime, &position, &rotation))
+    if (!ReplayObject_SampleKeys(object, script->replayTime, &position, &rotation))
         return false;
 
     const bool moved =
@@ -421,7 +421,7 @@ bool DataRef_82004B78(const uint32_t* kind, LevelScript* script, ReplayObject* o
     }
     if (!send)
         return false;
-    if (!ScriptHandleKind_vf21(kind, script, object, &position, &rotation, &unk, &unk2, 0))
+    if (!ScriptHandleKind_ApplyTransform(kind, script, object, &position, &rotation, &unk, &unk2, 0))
         return false;
     object->lastPosition = position;
     object->lastRotation = rotation;
@@ -429,20 +429,20 @@ bool DataRef_82004B78(const uint32_t* kind, LevelScript* script, ReplayObject* o
 }
 
 // 0x8251A730. The entity words': places the entity unless it hangs from a bone (parent kind 2).
-bool DataRef_82004B74(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
+bool ReplayObject_PlaceEntity(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
                       Vec4*, Vec4*, int32_t)
 {
     auto* const entity = static_cast<Entity*>(object->key);
-    if (!entity || Common_util_82217A50(entity) == 2)
+    if (!entity || Entity_GetParentKind(entity) == 2)
         return false;
-    Common_util_82217510(entity, *position, *rotation);
+    Entity_SetPositionAndRotation(entity, *position, *rotation);
     entity->bodyFlags |= 4;
     return true;
 }
 
-// 0x8251A228. Word 3's: places the body like DataRef_82004B74 and gives it the velocity and turn rate that carry it
+// 0x8251A228. Word 3's: places the body like ReplayObject_PlaceEntity and gives it the velocity and turn rate that carry it
 // there over its frame step.
-bool SlaveNetParty_vf49(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
+bool ReplayObject_PlaceVehicle(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
                         const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     constexpr float kSame = 1e-5f;      // 0x82109B08
@@ -452,7 +452,7 @@ bool SlaveNetParty_vf49(const uint32_t*, LevelScript*, ReplayObject* object, con
     constexpr float kTwoPi = 6.2831855f; // flt_8210987C
 
     auto* const entity = static_cast<Entity*>(object->key);
-    if (!entity || Common_util_82217A50(entity) == 2)
+    if (!entity || Entity_GetParentKind(entity) == 2)
         return false;
 
     const Vec4 next = *rotation;
@@ -488,7 +488,7 @@ bool SlaveNetParty_vf49(const uint32_t*, LevelScript*, ReplayObject* object, con
         angle = kTwoPi - angle;
     const float rate = angle / entity->frameTime;
 
-    Common_util_82217510(entity, *position, *rotation);
+    Entity_SetPositionAndRotation(entity, *position, *rotation);
     if (entity->frameTime >= kMinStep)
     {
         entity->velocity = velocity;
@@ -500,29 +500,29 @@ bool SlaveNetParty_vf49(const uint32_t*, LevelScript*, ReplayObject* object, con
 
 // 0x8251A820. Word 8's: poses a block's bone by the keys about the bone's position, the position taken as a scale
 // when givesScale is set.
-bool Class82004438_vf45(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
+bool ReplayObject_PoseBlockBone(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
                         const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     if (!object)
         return false;
-    VehicleBlock* const block = object->kind8.block;
+    VehicleBlock* const block = object->blockBone.block;
     Entity* const vehicle = block->vehicle;
     if (!vehicle || !vehicle->world)
         return false;
     ModelInstance* const instance = block->model;
     auto* const bones = static_cast<EntityBones*>(instance->boneSlots[vehicle->world->frameIndex]);
-    const SkeletonBone* const bone = Common_util_82212020(reinterpret_cast<void**>(instance), object->kind8.bone);
+    const SkeletonBone* const bone = ModelInstance_GetSkeletonBone(reinterpret_cast<void**>(instance), object->blockBone.bone);
 
     Matrix44 frame = g_identityMatrix;
     if (bone)
     {
         Matrix44 parent = g_identityMatrix;
         if (bone->parent != 0xFFFF)
-            Class82004438_util_82211A40(&parent, bones, bone->parent);
+            EntityBones_GetMatrix(&parent, bones, bone->parent);
         frame = Matrix44_Multiply(TranslationMatrix(bone->position[0], bone->position[1], bone->position[2]), parent);
     }
     Matrix44 m;
-    if (object->kind8.givesScale)
+    if (object->blockBone.givesScale)
         m = Matrix44_Multiply(Matrix44_Multiply(Matrix44_Scaling(position->x, position->y, position->z),
                                                 Matrix44_RotationQuaternion(*rotation)),
                               frame);
@@ -530,12 +530,12 @@ bool Class82004438_vf45(const uint32_t*, LevelScript*, ReplayObject* object, con
         m = Matrix44_Multiply(RotationTranslation(*rotation, *position), frame);
     if (bone)
         m = AboutBone(bone, m);
-    Common_util_82217308(bones, object->kind8.bone, m);
+    EntityBones_SetMatrix(bones, object->blockBone.bone, m);
     return true;
 }
 
 // 0x8251BEA0. Word 9's.
-bool Unreferenced_8251BEA0(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4*,
+bool ReplayObject_PlaceEffect(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4*,
                            Vec4*, Vec4*, int32_t)
 {
     static_cast<Effect*>(object->key)->placedPosition = *position;
@@ -544,54 +544,54 @@ bool Unreferenced_8251BEA0(const uint32_t*, LevelScript*, ReplayObject* object, 
 
 // 0x8251AED0. Word 11's: poses an entity's bone by the keys about the bone's position, or scales it by scale when
 // that is 0.001 or less.
-bool DataRef_8214AC8C(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
+bool ReplayObject_PoseEntityBone(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
                       const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     constexpr float kKeyed = 0.001f;
     if (!object)
         return false;
-    Entity* const entity = object->kind11.entity;
+    Entity* const entity = object->entityBone.entity;
     if (!entity || !entity->world)
         return false;
     auto* const instance = reinterpret_cast<ModelInstance*>(entity->model);
     auto* const bones = static_cast<EntityBones*>(instance->boneSlots[script->world->frameIndex]);
-    const SkeletonBone* const bone = Common_util_82212020(entity->model, object->kind11.bone);
+    const SkeletonBone* const bone = ModelInstance_GetSkeletonBone(entity->model, object->entityBone.bone);
 
     const Matrix44 frame =
         bone ? TranslationMatrix(bone->position[0], bone->position[1], bone->position[2]) : g_identityMatrix;
-    const float scale = object->kind11.scale;
+    const float scale = object->entityBone.scale;
     Matrix44 m = scale > kKeyed ? Matrix44_Multiply(RotationTranslation(*rotation, *position), frame)
                                 : Matrix44_Scaling(scale, scale, scale);
     if (bone)
         m = AboutBone(bone, m);
-    Common_util_82217308(bones, object->kind11.bone, m);
+    EntityBones_SetMatrix(bones, object->entityBone.bone, m);
     return true;
 }
 
 // 0x8251B4E8. Word 12's: moves the sound.
-bool Unreferenced_8251B4E8(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4*,
+bool ReplayObject_PlaceCue(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4*,
                            Vec4*, Vec4*, int32_t)
 {
-    entityAvatarBuggy_util_82205A78(object->key, &position->x);
+    Audio_SetSoundPosition(object->key, &position->x);
     return true;
 }
 
 // 0x8251B518. Word 15's: places the entity, turned by g_replaySpinRotation as well when spins is set. It always returns
 // 0, so the keys it took aren't kept.
-bool DataRef_8214ADB4(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
+bool ReplayObject_PlaceSpawnedObject(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
                       Vec4*, Vec4*, int32_t)
 {
     auto* const entity = static_cast<Entity*>(object->key);
-    if (!entity || Common_util_82217A50(entity) == 2)
+    if (!entity || Entity_GetParentKind(entity) == 2)
         return false;
-    const Vec4 turn = object->kind15.spins ? Quat_Multiply(*rotation, g_replaySpinRotation) : *rotation;
-    Common_util_82217510(entity, *position, turn);
+    const Vec4 turn = object->objectPart.spins ? Quat_Multiply(*rotation, g_replaySpinRotation) : *rotation;
+    Entity_SetPositionAndRotation(entity, *position, turn);
     entity->bodyFlags |= 4;
     return false;
 }
 
 // 0x8251BB38. Word 16's: poses a bone by the keys, then grows the attachment's boxes by its model's bounds there.
-bool DataRef_8214AADC(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
+bool ReplayObject_PoseMovingPartBone(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
                       const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     constexpr int kModelBoundsSlot = 5; // chunk 5: its box's low corner at 0x28, its high one at 0x34
@@ -600,9 +600,9 @@ bool DataRef_8214AADC(const uint32_t*, LevelScript* script, ReplayObject* object
     // With no slot the Xbox reads the null world's 0x50.
     GameWorld* const world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
     const Matrix44 m = RotationTranslation(*rotation, *position);
-    Common_util_82217308(static_cast<EntityBones*>(object->kind16.boneSlots[world->frameIndex]), object->kind16.bone, m);
+    EntityBones_SetMatrix(static_cast<EntityBones*>(object->movingPartBone.boneSlots[world->frameIndex]), object->movingPartBone.bone, m);
 
-    ModelInstanceAttachment* const attachment = object->kind16.attachment;
+    ModelInstanceAttachment* const attachment = object->movingPartBone.attachment;
     if (!attachment)
         return true;
     const Matrix44 placed = Matrix44_Multiply(m, *attachment->firstFrame);
@@ -613,13 +613,13 @@ bool DataRef_8214AADC(const uint32_t*, LevelScript* script, ReplayObject* object
     const Vec4 high{box[13], box[14], box[15], 0.0f};
     Vec4 min;
     Vec4 max;
-    Game_util_82244020(placed, low, high, &min, &max);
-    Common_util_82217040(attachment, script->world->bufferIndex, min, max);
+    Matrix44_TransformAabb(placed, low, high, &min, &max);
+    ModelAttachment_GrowBounds(attachment, script->world->bufferIndex, min, max);
     return true;
 }
 
 // 0x8251B408. Word 19's: places the point and the z axis turned by the rotation.
-bool DataRef_8214AD24(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
+bool ReplayObject_PlaceWindFunnel(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position, const Vec4* rotation,
                       Vec4*, Vec4*, int32_t)
 {
     auto* const target = static_cast<WindFunnelEffect*>(object->key);
@@ -630,7 +630,7 @@ bool DataRef_8214AD24(const uint32_t*, LevelScript*, ReplayObject* object, const
 }
 
 // 0x8251A208. Word 20's: keeps the position and rotation on the script.
-bool Class820042B8_vf45(const uint32_t*, LevelScript* script, ReplayObject*, const Vec4* position,
+bool ReplayObject_PlaceCamera(const uint32_t*, LevelScript* script, ReplayObject*, const Vec4* position,
                         const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     script->cameraPosition = *position;
@@ -639,31 +639,31 @@ bool Class820042B8_vf45(const uint32_t*, LevelScript* script, ReplayObject*, con
 }
 
 // 0x8251B898. Word 5's: finds the entity's entry with the bone slots and bone, then puts its body there, keyframed.
-// With offsetsByBody it moves the caller's own position, which DataRef_82004B78 then keeps in lastPosition.
-bool Class82004438_vf69(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
+// With offsetsByBody it moves the caller's own position, which ReplayObject_ApplyKeys then keeps in lastPosition.
+bool ReplayObject_PlaceMovingPart(const uint32_t*, LevelScript*, ReplayObject* object, const Vec4* position,
                         const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     constexpr uint8_t kMotionKeyframed = 6;
     constexpr uint8_t kMotionFixed = 7;
     if (!object)
         return false;
-    if (!object->kind7.part)
+    if (!object->movingPart.part)
     {
         // Like the Xbox, the last match wins.
-        Entity* const entity = object->kind7.entity;
-        for (Entity_758* entry = entity->movingParts; entry < entity->movingPartsEnd; ++entry)
+        Entity* const entity = object->movingPart.entity;
+        for (MovingPart* entry = entity->movingParts; entry < entity->movingPartsEnd; ++entry)
         {
-            if (entry->boneSets != object->kind7.boneSlots || entry->bone != object->kind7.bone)
+            if (entry->boneSets != object->movingPart.boneSlots || entry->bone != object->movingPart.bone)
                 continue;
-            object->kind7.part = entry;
-            if (object->kind7.skipsPlacement)
+            object->movingPart.part = entry;
+            if (object->movingPart.skipsPlacement)
                 entry->isReplayed = 1;
         }
     }
-    const Entity_758* const entry = object->kind7.part;
+    const MovingPart* const entry = object->movingPart.part;
     if (!entry)
         return false;
-    Entity_758_D4* const body = entry->body;
+    HavokRigidBody* const body = entry->body;
     if (!HavokEntity_World(body))
         return false;
     const uint8_t motion = HavokEntity_MotionType(body);
@@ -671,18 +671,18 @@ bool Class82004438_vf69(const uint32_t*, LevelScript*, ReplayObject* object, con
         hkpRigidBody_SetMotionType(body, kMotionKeyframed, 1, 0);
 
     Vec4 place = *position;
-    if (object->kind7.offsetsByBody)
+    if (object->movingPart.offsetsByBody)
     {
         const Vec4 offset = Quat_Rotate(*rotation, HavokRigidBody_CenterOfMassLocal(body));
         place = Vec4{place.x - offset.x, place.y - offset.y, place.z - offset.z, place.w - offset.w};
         *const_cast<Vec4*>(position) = place;
     }
-    Common_util_8296B108(body, &place, rotation);
+    hkpRigidBody_setPositionAndRotation(body, &place, rotation);
     return true;
 }
 
 // 0x8251BA10. Word 23's: gives the entity's body the velocities that bring it there in a script step.
-bool DataRef_8214AE84(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
+bool ReplayObject_PlaceRagdollBody(const uint32_t*, LevelScript* script, ReplayObject* object, const Vec4* position,
                       const Vec4* rotation, Vec4*, Vec4*, int32_t)
 {
     constexpr uint8_t kMotionKeyframed = 6;
@@ -690,29 +690,29 @@ bool DataRef_8214AE84(const uint32_t*, LevelScript* script, ReplayObject* object
     constexpr float kShortestStep = 0.0001f; // a 30th on the Xbox, flt_82109E44, where no frame is shorter
     if (!object)
         return false;
-    const Entity_7B0* const list = object->kind23.entity->ragdoll;
-    if (object->kind23.bodyIndex < 0 && list)
+    const EntityRagdoll* const list = object->ragdollBody.entity->ragdoll;
+    if (object->ragdollBody.bodyIndex < 0 && list)
     {
         const uint32_t* const map = list->ragdoll->replayNumbers;
-        const uint32_t value = object->kind23.bodyBone;
-        object->kind23.bodyIndex = static_cast<int32_t>(map ? map[value] : value);
+        const uint32_t value = object->ragdollBody.bodyBone;
+        object->ragdollBody.bodyIndex = static_cast<int32_t>(map ? map[value] : value);
     }
-    if (object->kind23.bodyIndex < 0 || !list)
+    if (object->ragdollBody.bodyIndex < 0 || !list)
         return false;
 
-    void* const body = list->bodies[object->kind23.bodyIndex].rigidBody;
+    void* const body = list->bodies[object->ragdollBody.bodyIndex].rigidBody;
     const uint8_t motion = HavokEntity_MotionType(body);
     if (motion == kMotionFixed)
         return true;
     if (motion != kMotionKeyframed)
-        hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(body), kMotionKeyframed, 1, 0);
-    Common_util_829DBDC0(position, rotation, 1.0f / std::max(kShortestStep, ScriptTimeStep(script)), body);
+        hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(body), kMotionKeyframed, 1, 0);
+    hkpKeyFrameUtility_applyHardKeyFrame(position, rotation, 1.0f / std::max(kShortestStep, ScriptTimeStep(script)), body);
     return true;
 }
 
-// 0x82523330. Shows the replay's time and scores on the first player's pause holder scene: one score from ownRow, or
+// 0x82523330. Shows the replay's time and scores on the first player's score and time scene: one score from ownRow, or
 // two rows from shownCurves's curves (showsSides set) or shownRows's scores, shown only while menuState is 1.
-void WorldHook4_helper_82523330(LevelScript* script)
+void Replay_UpdateScoreDisplay(LevelScript* script)
 {
     constexpr uint32_t kRows = 2;
     if (!g_session.hasFirstPlayer)
@@ -724,11 +724,11 @@ void WorldHook4_helper_82523330(LevelScript* script)
     if (!script->showsTwoRows)
     {
         const LevelScriptScoreRow& row = script->scoreRows[script->ownRow];
-        if (UIScene* const scene = WorldHook4_util_8225E4E8(g_app->layoutStack, player))
+        if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player))
         {
             ChalScoreTime_c_SetScore(scene, row.score);
             ChalScoreTime_c_SetTime(scene, time);
-            WorldHook4_shared_825AFA90(scene, row.medal);
+            ChalScoreTime_c_LightMedal(scene, row.medal);
         }
         return;
     }
@@ -741,26 +741,26 @@ void WorldHook4_helper_82523330(LevelScript* script)
             {
                 const LevelScriptScoreCurve& row = script->scoreCurves[index];
                 const auto score = static_cast<int32_t>(ReplayCurve_Sample(row.scoreCurve, script->replayTime));
-                WorldHook4_util_82553FC8(player, i, score, row.place, 0xFF, row.fillColour, row.name);
+                ChalScoreTime_c_ShowRowForPlayer(player, i, score, row.place, 0xFF, row.fillColour, row.name);
             }
             else
             {
                 const LevelScriptScoreRow& row = script->scoreRows[index];
-                WorldHook4_util_82553FC8(player, i, row.score, row.place, 0xFF, row.fillColour, row.name);
+                ChalScoreTime_c_ShowRowForPlayer(player, i, row.score, row.place, 0xFF, row.fillColour, row.name);
             }
-            if (UIScene* const scene = WorldHook4_util_8225E4E8(g_app->layoutStack, player))
+            if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player))
                 ChalScoreTime_c_SetTime(scene, time);
         }
-        else if (UIScene* const scene = WorldHook4_util_8225E4E8(g_app->layoutStack, player))
+        else if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player))
         {
-            WorldHook4_shared_825AFCD8(scene, i);
+            ChalScoreTime_c_HideRow(scene, i);
         }
     }
 }
 
 // 0x82267F80. While a replay plays: takes out the entities on vehiclesToRemove, steps every replay object, plays the
 // sound objects' sliders and volume and destroys the stopped ones, then turns g_replaySpinRotation by 3 pi a second.
-void WorldHook4_helper_82267F80(LevelScript* script)
+void Replay_UpdateObjects(LevelScript* script)
 {
     constexpr float kSpinRate = 9.424778f; // flt_82109AD8, 3 pi
     constexpr float kTwoPi = 6.2831855f;   // flt_8210987C
@@ -778,14 +778,14 @@ void WorldHook4_helper_82267F80(LevelScript* script)
 
     Array* const queued = script->vehiclesToRemove;
     for (auto** it = reinterpret_cast<Entity**>(queued->begin); it < reinterpret_cast<Entity**>(queued->end); ++it)
-        Common_util_82384340(*it, 0);
+        Entity_RemoveWithChildren(*it, 0);
     queued->end = queued->begin;
 
     ReplayObjectCursor all;
     for (ReplayObject* object = ReplayObjects_First(script, &all); object; object = ReplayObjects_Next(script, &all))
-        ScriptHandleKind_vf12(object->kindId, script, object);
+        ScriptHandleKind_UpdateReplayObject(object->kindId, script, object);
 
-    WorldHook4_helper_82523330(script);
+    Replay_UpdateScoreDisplay(script);
 
     // The ids of the sounds to destroy, kept until the walk is over.
     FixedPool stopped;
@@ -794,7 +794,7 @@ void WorldHook4_helper_82267F80(LevelScript* script)
     for (ReplayObject* object = ReplayObjects_FirstOfType(script, &sounds, kSoundKind); object;
          object = ReplayObjects_NextOfType(script, &sounds))
     {
-        auto& sound = object->kind12;
+        auto& sound = object->sound;
         sound.lifeLeft -= ScriptTimeStep(script);
         if (!AudioEmitter_IsHandlePlaying(object->key) || sound.lifeLeft < 0.0f)
         {
@@ -818,7 +818,7 @@ void WorldHook4_helper_82267F80(LevelScript* script)
             const float volume = ReplayCurve_Sample(sound.volumeCurve, script->replayTime);
             if (volume != sound.lastVolume)
             {
-                Common_util_821ED008(object->key, volume);
+                Audio_SetSoundVolume(object->key, volume);
                 sound.lastVolume = volume;
             }
         }
@@ -829,11 +829,11 @@ void WorldHook4_helper_82267F80(LevelScript* script)
     if (stopped.arena.first.start && stopped.arena.first.start < stopped.arena.first.cur)
     {
         cursor.element = stopped.arena.first.start - stopped.elementSize;
-        id = reinterpret_cast<const uint32_t*>(Common_util_822EDC18(&stopped, &cursor));
+        id = reinterpret_cast<const uint32_t*>(FixedPool_NextUsedBlock(&stopped, &cursor));
     }
-    for (; id; id = reinterpret_cast<const uint32_t*>(Common_util_822EDC18(&stopped, &cursor)))
+    for (; id; id = reinterpret_cast<const uint32_t*>(FixedPool_NextUsedBlock(&stopped, &cursor)))
         ReplayObjects_Destroy(script, *id);
-    Common_util_822732D8(&stopped.arena);
+    ChunkedArena_Free(&stopped.arena);
 
     float angle = g_replaySpinAngle + ScriptTimeStep(script) * kSpinRate;
     g_replaySpinAngle = angle;
@@ -851,14 +851,14 @@ void WorldHook4_helper_82267F80(LevelScript* script)
 
 // 0x82519CE0. Once the replay ran out: the repeat end (state 5) when it has one, else the end title (state 4) once
 // its asset is in, else state 6.
-void WorldHook7_helper_82519CE0(LevelScript* script)
+void Replay_OpenEndMenu(LevelScript* script)
 {
     if (!g_session.hasFirstPlayer)
         return;
     bool opened = false;
     if (script->hasResults && script->replayWasOnline)
     {
-        if (UsesStr_ReplayEndRepeat(script))
+        if (Replay_ShowResults(script))
         {
             Replay_SetMenuState(script, 5);
             opened = true;
@@ -900,7 +900,7 @@ void StepRecord(ReplayRecordList* list, bool back)
 // 0x821BE2B8. While a replay plays in menu state 1: plays its records up to the time the speed moves it to, pausing
 // at a type 107 record going back and ending at either end; then shows the score rows' scenes while their entity
 // can be seen.
-void WorldHook7_helper_821BE2B8(LevelScript* script)
+void Replay_PlayRecords(LevelScript* script)
 {
     constexpr int32_t kPauseRecord = 107;
     constexpr int32_t kStopRecord = 24;
@@ -914,12 +914,12 @@ void WorldHook7_helper_821BE2B8(LevelScript* script)
     GameWorld* const world = script->world;
     if (script->restoresBodies)
     {
-        WorldHook7_helper_8233D748(world->physics.breakOffParts, world);
+        BreakOffPartsRegistry_ReleaseAllParts(world->physics.breakOffParts, world);
         script->restoresBodies = 0;
     }
     if (script->menuState != 1)
         return;
-    WorldHook7_helper_82522E48(script);
+    LevelScript_UpdateReplayCamera(script);
 
     ReplayRecordList* const records = script->records;
     if (world->state == 1)
@@ -964,9 +964,9 @@ void WorldHook7_helper_821BE2B8(LevelScript* script)
             if (script->isAtEnd || script->isAtStart)
             {
                 if (script->isAtStart)
-                    GameCallback40_util(script);
+                    Replay_Pause(script);
                 if (script->isAtEnd && !script->wasAtEnd)
-                    WorldHook7_helper_82519CE0(script);
+                    Replay_OpenEndMenu(script);
             }
             else
             {
@@ -989,7 +989,7 @@ void WorldHook7_helper_821BE2B8(LevelScript* script)
             focus = script->followedEntity;
         else if (picked >= 0 && picked < kRows && script->scoreRows[picked].isUsed && script->scoreRows[picked].entity)
             focus = script->scoreRows[picked].entity;
-        const bool shown = entry.entityIsShown && WorldHook7_helper_82523E08(script, focus, entry.entity);
+        const bool shown = entry.entityIsShown && LevelScript_CanCameraSeeEntity(script, focus, entry.entity);
         UIScene* const scene = App_FindSceneInstance(g_app->sceneTable, entry.nameScene);
         XuiElementSetShow(scene->object, shown);
     }

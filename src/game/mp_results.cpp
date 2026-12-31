@@ -25,7 +25,7 @@ constexpr int32_t kResultsScene = 97;
 constexpr int32_t kWinCue = 14;
 constexpr int32_t kLoseCue = 15;
 constexpr int32_t kWinsCounter = 4;
-constexpr int32_t kWinsForAchievement50 = 20;
+constexpr int32_t kWinsForTrophyThomas = 20;
 constexpr uint32_t kDlcMapFlagFirst = 1407; // one flag a DLC map, seven of them
 constexpr uint32_t kDlcMapFlagCount = 7;
 
@@ -71,7 +71,7 @@ std::u16string ColourTag(uint32_t colour)
 } // namespace
 
 // 0x824DE080. The std::sort order of a series' players (by key) or sides, most points first.
-struct WorldHook4_shared_824DE080
+struct SeriesPointsOrder
 {
     SeriesResults* series;
     bool players;
@@ -85,8 +85,8 @@ struct WorldHook4_shared_824DE080
 };
 
 // 0x824DF6B0. The Xbox clears the side entries, the multimaps and the vectors again after making them.
-MatchResults::MatchResults(uint8_t hasSides, uint32_t scoreMode, uint32_t lowerIsBetter, uint32_t unk4, uint32_t gameKind, uint8_t showsDnf)
-    : hasSides(hasSides), scoreMode(scoreMode), lowerIsBetter(lowerIsBetter), unk0C(unk4), gameKind(gameKind), resultCount(0), showsDnf(showsDnf), playedAgainstDev(0)
+MatchResults::MatchResults(uint8_t hasSides, uint32_t scoreMode, uint32_t lowerIsBetter, uint32_t sideScoreRule, uint32_t sidePlaceRule, uint8_t showsDnf)
+    : hasSides(hasSides), scoreMode(scoreMode), lowerIsBetter(lowerIsBetter), sideScoreRule(sideScoreRule), sidePlaceRule(sidePlaceRule), resultCount(0), showsDnf(showsDnf), playedAgainstDev(0)
 {
     for (int i = 0; i < 2; ++i)
     {
@@ -133,7 +133,7 @@ void SeriesResults::operator delete(void* block)
 }
 
 // 0x824DCCB0
-void MultiplayerPrompts_util_824DCCB0(SeriesResults* block)
+void SeriesResults_Destroy(SeriesResults* block)
 {
     delete block;
 }
@@ -143,18 +143,18 @@ MultiplayerResultsState::~MultiplayerResultsState()
 {
     delete gameResults;
     if (seriesResults)
-        MultiplayerPrompts_util_824DCCB0(seriesResults);
+        SeriesResults_Destroy(seriesResults);
 }
 
 // 0x824DCC38
-MultiplayerResultsState* Common_util_824DCC38()
+MultiplayerResultsState* MultiplayerResults_Get()
 {
     static MultiplayerResultsState prompts;
     return &prompts;
 }
 
 // 0x824DCD68. Closes the scene, then frees both blocks.
-void Class82150178_util_824DCD68(MultiplayerResultsState* prompts)
+void MultiplayerResults_Clear(MultiplayerResultsState* prompts)
 {
     if (prompts->sceneId != kNoScene)
     {
@@ -164,12 +164,12 @@ void Class82150178_util_824DCD68(MultiplayerResultsState* prompts)
     delete prompts->gameResults;
     prompts->gameResults = nullptr;
     if (prompts->seriesResults)
-        MultiplayerPrompts_util_824DCCB0(prompts->seriesResults);
+        SeriesResults_Destroy(prompts->seriesResults);
     prompts->seriesResults = nullptr;
 }
 
 // 0x824DF8E0. Past the last result it returns an empty one.
-const PlayerMatchResult& Class821554F8_util_824DF8E0(const MatchResults* block, uint32_t index)
+const PlayerMatchResult& MatchResults_GetResult(const MatchResults* block, uint32_t index)
 {
     static const PlayerMatchResult kEmptyResult{}; // 0x82E2B974
     uint32_t before = 0;
@@ -184,7 +184,7 @@ const PlayerMatchResult& Class821554F8_util_824DF8E0(const MatchResults* block, 
 
 // 0x824DCE18. Records the player's result by place, in a side game also under each side it scored for, and adds it
 // to the series; then the series and online achievements.
-void WorldHook4_util_824DCE18(MultiplayerResultsState* prompts, Profile* player, int32_t side, int32_t colour, int32_t place,
+void MultiplayerResults_RecordPlayer(MultiplayerResultsState* prompts, Profile* player, int32_t side, int32_t colour, int32_t place,
                               int32_t score, const uint32_t* sideScores, float time, uint8_t finished, uint8_t stayed)
 {
     MatchResults* const block = prompts->gameResults;
@@ -207,7 +207,7 @@ void WorldHook4_util_824DCE18(MultiplayerResultsState* prompts, Profile* player,
     result.stayed = stayed;
     block->resultsByPlace[place].push_back(result);
     ++block->resultCount;
-    if (player->hasAchievement41)
+    if (player->hasDevAchievement)
         block->playedAgainstDev = 1;
     if (block->hasSides)
     {
@@ -252,7 +252,7 @@ void WorldHook4_util_824DCE18(MultiplayerResultsState* prompts, Profile* player,
     MultiplayerObject* const net = NetPlayer_FindByProfile(player);
     if (!net)
         return;
-    if (net->unk90 && !Multiplayer_IsTeamGame())
+    if (net->pickedCustomVehicle && !Multiplayer_IsTeamGame())
         Player_AwardAchievement(player, 47);
     if (!Multiplayer_IsTeamGame())
     {
@@ -265,7 +265,7 @@ void WorldHook4_util_824DCE18(MultiplayerResultsState* prompts, Profile* player,
 
 // 0x824DD340. Settles the sides' order, awards the win achievements, ranks the series' players and sides, and with
 // one result's player holding achievement 41 hands it to every player.
-void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
+void MultiplayerResults_RankAndAward(MultiplayerResultsState* prompts)
 {
     MatchResults* const block = prompts->gameResults;
     if (block->hasSides)
@@ -282,7 +282,7 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
             ForEachResult(block, [winner](const PlayerMatchResult& result) {
                 if (result.side != winner)
                     return;
-                Profile* const player = Class821554F8_util(result.playerId);
+                Profile* const player = Profile_FindByKey(result.playerId);
                 if (CanEarn(player) && InLiveSession())
                     Player_AwardAchievement(player, 46);
             });
@@ -290,7 +290,7 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
     }
 
     ForEachResult(block, [block](const PlayerMatchResult& result) {
-        Profile* const player = Class821554F8_util(result.playerId);
+        Profile* const player = Profile_FindByKey(result.playerId);
         if (!CanEarn(player))
             return;
         bool won;
@@ -302,7 +302,7 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
             return;
         ++player->counters[kWinsCounter];
         Player_NoteProgressTime(player);
-        if (static_cast<uint32_t>(player->counters[kWinsCounter]) >= kWinsForAchievement50)
+        if (static_cast<uint32_t>(player->counters[kWinsCounter]) >= kWinsForTrophyThomas)
             Player_AwardAchievement(player, 50);
         const CurrentLiveChallenge* const game = Multiplayer_Get();
         if (!game->isDlc)
@@ -324,7 +324,7 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
         if (!series->players.empty())
         {
             std::stable_sort(series->playersByPoints.begin(), series->playersByPoints.end(),
-                             WorldHook4_shared_824DE080{series, true});
+                             SeriesPointsOrder{series, true});
             int32_t place = 0;
             int32_t index = 0;
             int32_t last = series->players[series->playersByPoints.front()].points;
@@ -360,7 +360,7 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
                     entry.lastPoints = points;
                 }
                 std::stable_sort(series->sidesByPoints.begin(), series->sidesByPoints.end(),
-                                 WorldHook4_shared_824DE080{series, false});
+                                 SeriesPointsOrder{series, false});
                 int32_t rank = 0;
                 int32_t previous = series->sides[series->sidesByPoints.front()].points;
                 for (uint32_t sideIndex : series->sidesByPoints)
@@ -379,21 +379,21 @@ void WorldHook4_util_824DD340(MultiplayerResultsState* prompts)
     if (block->playedAgainstDev)
     {
         ForEachResult(block, [](const PlayerMatchResult& result) {
-            Profile* const player = Class821554F8_util(result.playerId);
-            player->hasAchievement41 = 1;
+            Profile* const player = Profile_FindByKey(result.playerId);
+            player->hasDevAchievement = 1;
             Player_AwardAchievement(player, 41);
         });
     }
 }
 
 // 0x824DE110. Whether a signed-in local player placed first or is on the winning side.
-bool UsesStr_dialog_results_teammatchwin_helper(const MultiplayerResultsState* prompts)
+bool MultiplayerResults_HasLocalPlayerWonMatch(const MultiplayerResultsState* prompts)
 {
     const MatchResults* const block = prompts->gameResults;
     for (uint32_t i = 0; i < static_cast<uint32_t>(block->resultCount); ++i)
     {
-        const PlayerMatchResult result = Class821554F8_util_824DF8E0(block, i);
-        const Profile* const player = Class821554F8_util(result.playerId);
+        const PlayerMatchResult result = MatchResults_GetResult(block, i);
+        const Profile* const player = Profile_FindByKey(result.playerId);
         if (!player->isLocal || player->isAI)
             continue;
         if (!block->hasSides)
@@ -413,14 +413,14 @@ bool UsesStr_dialog_results_teammatchwin_helper(const MultiplayerResultsState* p
 
 // 0x824DE310. Plays the win or lose cue and, with more than one result, queues the win or draw dialog naming the
 // winner in their colour; then opens the results scene and online offers the DLC.
-void UsesStr_dialog_results_teammatchwin(MultiplayerResultsState* prompts, WorldLevel* level)
+void MultiplayerResults_ShowMatchResults(MultiplayerResultsState* prompts, WorldLevel* level)
 {
     const MatchResults* const block = prompts->gameResults;
     if (level)
     {
-        const bool won = UsesStr_dialog_results_teammatchwin_helper(prompts);
+        const bool won = MultiplayerResults_HasLocalPlayerWonMatch(prompts);
         if (level->world)
-            WorldHook4_util_823E7E90(level, level->world, won ? kWinCue : kLoseCue);
+            LevelGame_PlayCue(level, level->world, won ? kWinCue : kLoseCue);
         if (static_cast<uint32_t>(block->resultCount) > 1)
         {
             std::u16string text;
@@ -442,12 +442,12 @@ void UsesStr_dialog_results_teammatchwin(MultiplayerResultsState* prompts, World
                 id = LivePartyParams_Get(win ? "dialog_results_solomatchwin" : "dialog_results_solomatchdraw");
                 if (win)
                 {
-                    const Profile* const winner = Class821554F8_util(block->resultsByPlace[0][0].playerId);
+                    const Profile* const winner = Profile_FindByKey(block->resultsByPlace[0][0].playerId);
                     text = ColourTag(winner->playerColour) + Widen(winner->userName) + u"</font>";
                 }
             }
             // Inlined on the Xbox, with the queued check always on.
-            Common_util_823F0890(level->world->level->dialogQueue, &id, nullptr, g_session.players[0], "", 1,
+            Dialog_QueueAsset(level->world->level->dialogQueue, &id, nullptr, g_session.players[0], "", 1,
                                  nullptr, 1, text.empty() ? nullptr : text.c_str(), 0, 1, 0, 0);
         }
     }
@@ -459,29 +459,29 @@ void UsesStr_dialog_results_teammatchwin(MultiplayerResultsState* prompts, World
     const CurrentLiveChallenge* const game = Multiplayer_Get();
     if (!g_session.hasFirstPlayer || !game || g_loadedDlcCount > 0 || !game->isDlc)
         return;
-    UIManager_B4* const menu = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
     if (!menu)
         return;
     const std::u16string purchase = MultiPlayerMenu_c_GetMenuText(menu, u"PurchaseDLCQuery", 1);
     const std::u16string finished = MultiPlayerMenu_c_GetMenuText(menu, u"FinishedDLCGameDownloadQuery", 1);
-    Group8256DB38(menu, g_session.players[0], finished + purchase);
+    MultiPlayerMenu_c_AskToBuyDlc(menu, g_session.players[0], finished + purchase);
 }
 
 // 0x824DFB10
-const SeriesPlayerTotal& Common_util_824DFB10(const SeriesResults* series, uint32_t index)
+const SeriesPlayerTotal& SeriesResults_GetPlayerByRank(const SeriesResults* series, uint32_t index)
 {
     return series->players.at(series->playersByPoints.at(index));
 }
 
 // 0x824DE208. Whether a signed-in local player placed first in the series or is on a first-placed side.
-bool UsesStr_dialog_results_teamserieswin_helper(const MultiplayerResultsState* prompts)
+bool MultiplayerResults_HasLocalPlayerWonSeries(const MultiplayerResultsState* prompts)
 {
     const SeriesResults* const series = prompts->seriesResults;
     const auto count = static_cast<uint32_t>(series->players.size());
     for (uint32_t i = 0; i < count; ++i)
     {
-        const SeriesPlayerTotal entry = Common_util_824DFB10(series, i);
-        const Profile* const player = Class821554F8_util(entry.playerId);
+        const SeriesPlayerTotal entry = SeriesResults_GetPlayerByRank(series, i);
+        const Profile* const player = Profile_FindByKey(entry.playerId);
         if (!player->isLocal || player->isAI)
             continue;
         if (!series->hasSides)
@@ -501,14 +501,14 @@ bool UsesStr_dialog_results_teamserieswin_helper(const MultiplayerResultsState* 
 }
 
 // 0x824DEC90
-void UsesStr_dialog_results_teamserieswin(MultiplayerResultsState* prompts, WorldLevel* level)
+void MultiplayerResults_ShowSeriesResults(MultiplayerResultsState* prompts, WorldLevel* level)
 {
     SeriesResults* const series = prompts->seriesResults;
     if (level && static_cast<uint32_t>(series->finishedRounds) == series->roundCount)
     {
-        const bool won = UsesStr_dialog_results_teamserieswin_helper(prompts);
+        const bool won = MultiplayerResults_HasLocalPlayerWonSeries(prompts);
         if (level->world)
-            WorldHook4_util_823E7E90(level, level->world, won ? kWinCue : kLoseCue);
+            LevelGame_PlayCue(level, level->world, won ? kWinCue : kLoseCue);
         if (series->players.size() > 1)
         {
             std::u16string text;
@@ -536,12 +536,12 @@ void UsesStr_dialog_results_teamserieswin(MultiplayerResultsState* prompts, Worl
                 id = LivePartyParams_Get(win ? "dialog_results_soloserieswin" : "dialog_results_soloseriesdraw");
                 if (win)
                 {
-                    const Profile* const winner = Class821554F8_util(series->players[series->playersByPoints.at(0)].playerId);
+                    const Profile* const winner = Profile_FindByKey(series->players[series->playersByPoints.at(0)].playerId);
                     text = ColourTag(winner->playerColour) + Widen(winner->userName) + u"</font>";
                 }
             }
             // Inlined on the Xbox, with the queued check always on.
-            Common_util_823F0890(level->world->level->dialogQueue, &id, nullptr, g_session.players[0], "", 1,
+            Dialog_QueueAsset(level->world->level->dialogQueue, &id, nullptr, g_session.players[0], "", 1,
                                  nullptr, 1, text.empty() ? nullptr : text.c_str(), 0, 1, 0, 0);
         }
     }
@@ -556,21 +556,21 @@ void UsesStr_dialog_results_teamserieswin(MultiplayerResultsState* prompts, Worl
 void MultiPlayerResults_AddGamercardButtonLabels(MultiPlayerResults* scene, ButtonBarLabels* labels)
 {
     const MultiPlayerResults_List* const list = scene->shownList;
-    const int32_t current = XuiSend_XM_2007(list->object);
+    const int32_t current = XuiList_GetCurrentItem(list->object);
     if (current < 0)
         return;
     uint32_t key = 0;
     if (list->seriesResults)
-        key = Common_util_824DFB10(list->seriesResults, static_cast<uint32_t>(current)).playerId;
+        key = SeriesResults_GetPlayerByRank(list->seriesResults, static_cast<uint32_t>(current)).playerId;
     else if (list->gameResults)
-        key = Class821554F8_util_824DF8E0(list->gameResults, static_cast<uint32_t>(current)).playerId;
+        key = MatchResults_GetResult(list->gameResults, static_cast<uint32_t>(current)).playerId;
     else
         return;
-    const Profile* const player = Class821554F8_util(key);
+    const Profile* const player = Profile_FindByKey(key);
     if (!player)
         return;
     const Profile* const owner = scene->userIndex == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(scene->userIndex);
-    if (!owner || !Class821554F8_util_826C8E98(player))
+    if (!owner || !Profile_HasGamercard(player))
         return;
     if (!g_isSignOutPending && !owner->profileViewingPrivilege)
         labels->y = scene->fromLoading ? "mpfrontend_gamercard" : "mpfrontend_shortgamercard";

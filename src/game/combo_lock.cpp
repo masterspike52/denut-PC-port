@@ -87,20 +87,20 @@ int32_t ComboLock::OnInit(const void* data)
     }
     XuiElementGetChildById(object, u"title", &titleText);
     GameText_GetIngame("combolock_title", text, kTextSize, 1);
-    Common_util_82A25780(titleText, text);
+    XuiTextElement_SetText(titleText, text);
     ComboLock_UpdateDigitTexts(this, kComboLockReels);
     return 1;
 }
 
 // 0x825B0398
-void ComboLock::vf5()
+void ComboLock::OnDestroy()
 {
     state->isOpen = 0;
     state->wantsClose = 0;
 }
 
 // 0x825B03B0. Closes itself once its opener asks.
-void ComboLock::vf6(float)
+void ComboLock::Update(float)
 {
     if (!state->wantsClose)
         return;

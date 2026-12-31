@@ -111,7 +111,7 @@ struct HouseSoundEvent : AnimMixEvent
 };
 
 // The attachment's model node the sounds come from, or null.
-const EntityAudioPoint10* HouseSoundNode(const ModelInstanceAttachment* attachment)
+const ModelNode* HouseSoundNode(const ModelInstanceAttachment* attachment)
 {
     const ModelInstance* const model = attachment->instance;
     if (!model || !model->asset)
@@ -128,7 +128,7 @@ const EntityAudioPoint10* HouseSoundNode(const ModelInstanceAttachment* attachme
         uint16_t id;
         std::memcpy(&id, node, sizeof(id));
         if (id == kHouseSoundNode)
-            return reinterpret_cast<const EntityAudioPoint10*>(node);
+            return reinterpret_cast<const ModelNode*>(node);
     }
     return nullptr;
 }
@@ -156,7 +156,7 @@ int32_t EntitySceneControlBanjoXHouseInterior_Init(Object* object, const ObjCrea
         self->animEvents[i] = own->pages[i].animEvents ? Asset_Get(&own->pages[i].animEvents, 0) : nullptr;
 
     AvatarParams house;
-    Common_util_822B9B40(&house);
+    AvatarParams_InitDefaults(&house);
     house.worldAddress = own->worldAddress;
     house.modelId = own->houseAsset;
     std::fill_n(house.position, 3, 0.0f);
@@ -228,7 +228,7 @@ void EntitySceneControlBanjoXHouseInterior_HandleMessage(Object* object, void* m
 }
 
 // 0x82446EB8
-void EntitySceneControlBanjoXHouseInterior_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXHouseInterior_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXHouseInterior*>(object);
     if (SelectEffect* const effect = self->pickedEffect;
@@ -244,7 +244,7 @@ void EntitySceneControlBanjoXHouseInterior_Slot5(Object* object, GameWorld* worl
         effect->bodyModel = nullptr;
         effect->isShown = 1;
         effect->outlineViewport = 0;
-        effect->unk130 = self->pickedPage != 4;
+        effect->drawsInColour = self->pickedPage != 4;
     }
 
     for (int i = 0; i < 7; ++i)
@@ -264,23 +264,23 @@ void EntitySceneControlBanjoXHouseInterior_Slot5(Object* object, GameWorld* worl
         const ModelInstanceAttachment* const attachment = self->attachments[page];
         HouseSoundContext context;
         context.entity = self->house;
-        if (const EntityAudioPoint10* const node = HouseSoundNode(attachment))
+        if (const ModelNode* const node = HouseSoundNode(attachment))
         {
             const Matrix44 frame = *attachment->firstFrame;
-            Common_util_821EE470(node, &frame, nullptr, &context.position);
+            ModelNode_GetPosition(node, &frame, nullptr, &context.position);
         }
         else
         {
             context.position = attachment->bufferCentres[world->bufferIndex];
         }
         AnimEvents_Fire(self->currentAnims[page], 0, static_cast<const AnimMixEvent*>(self->animEvents[page]),
-                        EntitySceneControlBanjoXHouseInterior_GetClass_callback_82447238, &context);
+                        EntitySceneControlBanjoXHouseInterior_PlayAnimSound, &context);
     }
     self->age += frameTime;
 }
 
 // 0x82447238. The first type 27 sound after a page was moved to is the only one of its type that plays.
-void EntitySceneControlBanjoXHouseInterior_GetClass_callback_82447238(const AnimMixEvent* event, int32_t, float,
+void EntitySceneControlBanjoXHouseInterior_PlayAnimSound(const AnimMixEvent* event, int32_t, float,
                                                                       void* context, int32_t phase)
 {
     const uint16_t type = event->type;
@@ -309,7 +309,7 @@ const ObjectClass* EntitySceneControlBanjoXHouseInterior_GetClass()
         table.init = EntitySceneControlBanjoXHouseInterior_Init;
         table.destroy = EntitySceneControlBanjoXHouseInterior_Destroy;
         table.handleMessage = EntitySceneControlBanjoXHouseInterior_HandleMessage;
-        table.step = EntitySceneControlBanjoXHouseInterior_Slot5;
+        table.step = EntitySceneControlBanjoXHouseInterior_Step;
         return table;
     }();
     return &objectClass;
@@ -374,7 +374,7 @@ void EntitySceneControlBanjoXJinjoController_HandleMessage(Object* object, void*
     switch (MessageType(message))
     {
     case kObjMsgSceneAvatarInserted:
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper(
+        EntitySceneControlBanjoXJinjoController_SetUpObject(
             self, static_cast<Object*>(static_cast<const WorldMessageAvatarInserted*>(message)->object));
         break;
     case kObjMsgBanjoShowdownTownFreeJinjo:
@@ -382,8 +382,8 @@ void EntitySceneControlBanjoXJinjoController_HandleMessage(Object* object, void*
         PlayPrizeCue(world);
         Player_AwardAchievement(g_session.players[0], 0x15);
         if (self->freedJinjoCount == kJinjos && self->allJinjosScript)
-            Common_util_82399958(&world->scriptRequests, &self->allJinjosScript, 1);
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(self);
+            WorldScriptRequests_RequestScript(&world->scriptRequests, &self->allJinjosScript, 1);
+        EntitySceneControlBanjoXJinjoController_SaveJinjoStatuses(self);
         break;
     case kObjMsgBanjoShowdownTownLockupMinjo:
         ++self->lockedUpMinjoCount;
@@ -391,28 +391,28 @@ void EntitySceneControlBanjoXJinjoController_HandleMessage(Object* object, void*
         Player_AddNotes(g_session.players[0], self->minjoNotes[self->lockedUpMinjoCount - 1], 0, 0);
         PlayPrizeCue(world);
         if (self->lockedUpMinjoCount == kJinjos && self->allMinjosScript)
-            Common_util_82399958(&world->scriptRequests, &self->allMinjosScript, 1);
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(self);
+            WorldScriptRequests_RequestScript(&world->scriptRequests, &self->allMinjosScript, 1);
+        EntitySceneControlBanjoXJinjoController_SaveJinjoStatuses(self);
         break;
     case kObjMsgSceneEnd:
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(self);
+        EntitySceneControlBanjoXJinjoController_SaveJinjoStatuses(self);
         break;
     }
     sceneControlObj_HandleMessage(object, message);
 }
 
 // 0x82447568
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper(EntitySceneControlBanjoXJinjoController* self,
+void EntitySceneControlBanjoXJinjoController_SetUpObject(EntitySceneControlBanjoXJinjoController* self,
                                                                       Object* object)
 {
     const int32_t tag = reinterpret_cast<const Entity*>(object)->tag;
     if (InTags(tag, kMinjoTag))
     {
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_82447638(self, object);
+        EntitySceneControlBanjoXJinjoController_SetUpMinjo(self, object);
     }
     else if (InTags(tag, kMinjoHidingPlaceTag))
     {
-        EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824476E8(self, object);
+        EntitySceneControlBanjoXJinjoController_SetUpHidingPlace(self, object);
     }
     else if (InTags(tag, kJinjoTag))
     {
@@ -428,7 +428,7 @@ void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper(EntityScen
 }
 
 // 0x82447638
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_82447638(
+void EntitySceneControlBanjoXJinjoController_SetUpMinjo(
     EntitySceneControlBanjoXJinjoController* self, Object* minjo)
 {
     const int32_t state = MinjoState(reinterpret_cast<const Entity*>(minjo)->tag - kMinjoTag);
@@ -445,7 +445,7 @@ void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_82447638(
 }
 
 // 0x824476E8. A found minjo is made where it hid.
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824476E8(
+void EntitySceneControlBanjoXJinjoController_SetUpHidingPlace(
     EntitySceneControlBanjoXJinjoController* self, Object* hidingPlace)
 {
     auto* const entity = reinterpret_cast<Entity*>(hidingPlace);
@@ -455,11 +455,11 @@ void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824476E8(
     const Vec4 position = entity->position;
     World_SpawnObjectFromAsset(self->world, &position, kNoAngles, 0.0f, &self->emptyHidingPlace, nullptr, nullptr,
                                kMinjoTag + index, 0, 0, 0, 0);
-    Common_util_82384340(entity, 0);
+    Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x824477A8
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(
+void EntitySceneControlBanjoXJinjoController_SaveJinjoStatuses(
     EntitySceneControlBanjoXJinjoController* self)
 {
     if (!g_session.hasFirstPlayer)
@@ -487,7 +487,7 @@ void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(
         jinjo.isAnswered = 0;
         SendToTagged(self->world, kJinjoTag + i, &jinjo);
         if (!jinjo.isAnswered || jinjo.status == 2)
-            Common_util_824AC2D8(player, 2, i, true);
+            Player_SetProgressFlag(player, 2, i, true);
         if (i > 0)
             states *= 8;
     }
@@ -526,7 +526,7 @@ enum RewardKind : int32_t
     kRewardBlockSet,
     kReward2,
     kReward3,
-    kReward4,
+    kRewardOtherFlag,
 };
 
 // What rewardStep is: per kind, the dialog comes up, then the reward is given and its display is waited for.
@@ -586,7 +586,7 @@ bool RewardDialogUp(const EntitySceneControlBanjoXShowDownTown* self)
 // Takes or lets go the world's counter groups.
 void HoldGroups(EntitySceneControlBanjoXShowDownTown* self, int32_t hold)
 {
-    Common_util_82383B88(&self->world->holds, 0xFFFF, !hold);
+    EntityGroupPauses_HoldOrRelease(&self->world->holds, 0xFFFF, !hold);
     self->holdsWorldGroups = hold;
 }
 
@@ -608,19 +608,19 @@ void GiveFlags(EntitySceneControlBanjoXShowDownTown* self, int32_t kind, int32_t
 }
 
 // The first of the avatar's bodies with the name's id; the Xbox reads through a null one.
-Entity_758_D4* BridgeBody(const GameWorld* world, AssetId id)
+HavokRigidBody* BridgeBody(const GameWorld* world, AssetId id)
 {
     const auto* const avatar = static_cast<const Entity*>(world->background);
-    const Entity_758* const found = std::find_if(static_cast<const Entity_758*>(avatar->movingParts),
-                                                 static_cast<const Entity_758*>(avatar->movingPartsEnd),
-                                                 [id](const Entity_758& entry) { return entry.attachmentNameId == id; });
+    const MovingPart* const found = std::find_if(static_cast<const MovingPart*>(avatar->movingParts),
+                                                 static_cast<const MovingPart*>(avatar->movingPartsEnd),
+                                                 [id](const MovingPart& entry) { return entry.attachmentNameId == id; });
     return found->body;
 }
 
 void PushBridge(void* body)
 {
     const Vec4 force{0.0f, 0.0f, -1000000.0f, 0.0f};
-    Common_util_82256130(body, kXboxFrameTime, &force);
+    HavokRigidBody_ApplyForce(body, kXboxFrameTime, &force);
 }
 
 // Whether the bridge's hinge has turned past 80 degrees.
@@ -671,7 +671,7 @@ int32_t EntitySceneControlBanjoXShowDownTown_Init(Object* object, const ObjCreat
     self->dialogId = -1;
     self->hasSoughtBridges = 0;
     self->jiggyCount = g_session.players[0]->counters[kJiggyCounter];
-    EntitySceneControlBanjoXShowDownTown_shared(self);
+    EntitySceneControlBanjoXShowDownTown_UpdateRewardLists(self);
     return 1;
 }
 
@@ -684,7 +684,7 @@ void EntitySceneControlBanjoXShowDownTown_Destroy(Object* object)
 }
 
 // 0x8244EC78
-void EntitySceneControlBanjoXShowDownTown_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXShowDownTown_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXShowDownTown*>(object);
     if (g_session.hasFirstPlayer)
@@ -692,17 +692,17 @@ void EntitySceneControlBanjoXShowDownTown_Slot5(Object* object, GameWorld* world
         const int32_t jiggies = g_session.players[0]->counters[kJiggyCounter];
         if (static_cast<uint32_t>(jiggies) > static_cast<uint32_t>(self->jiggyCount))
             self->jiggyCount = jiggies;
-        if (g_loadedDlcCount <= 0 || !UsesStr_aid_dialog_banjoxdlc_showdowntown_goldtt(self, world))
+        if (g_loadedDlcCount <= 0 || !EntitySceneControlBanjoXShowDownTown_UpdateDlcDialogs(self, world))
         {
-            EntitySceneControlBanjoXShowDownTown_shared(self);
-            EntitySceneControlBanjoXShowDownTown_GetClass_callback_helper(self);
+            EntitySceneControlBanjoXShowDownTown_UpdateRewardLists(self);
+            EntitySceneControlBanjoXShowDownTown_GiveRewards(self);
         }
     }
     self->age += frameTime;
 }
 
 // 0x8244ED20. A bridge that was down before is pushed down at once; the flag is set once it first comes down.
-void EntitySceneControlBanjoXShowDownTown_Slot6(Object* object, GameWorld* world)
+void EntitySceneControlBanjoXShowDownTown_LateStep(Object* object, GameWorld* world)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXShowDownTown*>(object);
     const bool flapDown = HasFlag(g_session.players[0], kFlapBridgeFlag);
@@ -711,10 +711,10 @@ void EntitySceneControlBanjoXShowDownTown_Slot6(Object* object, GameWorld* world
     {
         self->flapBridge = BridgeBody(world, AssetId_FromName("|REFERENCE_flapbridge|", 0));
         self->flapBridgeConstraint = static_cast<HavokReferencedObject*>(hkpEntity_GetConstraint(self->flapBridge, 0));
-        self->unkD8 = HavokConstraint_Data(self->flapBridgeConstraint);
+        self->flapBridgeConstraintData = HavokConstraint_Data(self->flapBridgeConstraint);
         self->flappyBridge = BridgeBody(world, AssetId_FromName("|REFERENCE_flappybridge1|", 0));
         self->flappyBridgeConstraint = static_cast<HavokReferencedObject*>(hkpEntity_GetConstraint(self->flappyBridge, 0));
-        self->unkE4 = HavokConstraint_Data(self->flappyBridgeConstraint);
+        self->flappyBridgeConstraintData = HavokConstraint_Data(self->flappyBridgeConstraint);
         if (flapDown)
             PushBridge(self->flapBridge);
         if (flappyDown)
@@ -737,7 +737,7 @@ void EntitySceneControlBanjoXShowDownTown_HandleMessage(Object* object, void* me
     {
     case kObjMsgSceneBegin:
         self->dialogCue = world->objectHolder->prizeCue;
-        self->rewardCue = world->objectHolder->unk24;
+        self->rewardCue = world->objectHolder->rewardCue;
         EntitySceneControlBanjoXShowDownTown_SpawnDlcPortalMarkers(world);
         break;
     case kObjMsgSceneEnd:
@@ -760,7 +760,7 @@ void EntitySceneControlBanjoXShowDownTown_HandleMessage(Object* object, void* me
 }
 
 // 0x8244F150. After a removal both walks go on from the list's second entry, as the Xbox's do.
-void EntitySceneControlBanjoXShowDownTown_shared(EntitySceneControlBanjoXShowDownTown* self)
+void EntitySceneControlBanjoXShowDownTown_UpdateRewardLists(EntitySceneControlBanjoXShowDownTown* self)
 {
     const int32_t jiggies = g_session.players[0]->counters[kJiggyCounter];
     for (Reward* reward = InlineArray_Begin<Reward>(self->comingRewards);
@@ -782,7 +782,7 @@ void EntitySceneControlBanjoXShowDownTown_shared(EntitySceneControlBanjoXShowDow
 }
 
 // 0x8244F260
-void EntitySceneControlBanjoXShowDownTown_GetClass_callback_helper(EntitySceneControlBanjoXShowDownTown* self)
+void EntitySceneControlBanjoXShowDownTown_GiveRewards(EntitySceneControlBanjoXShowDownTown* self)
 {
     GameWorld* const world = self->world;
     LevelDisplay* const unlockables = world->level->display;
@@ -796,7 +796,7 @@ void EntitySceneControlBanjoXShowDownTown_GetClass_callback_helper(EntitySceneCo
             break;
         SuckedUpMessage message;
         WorldMessage_Init(&message, kObjMsgBanjoJiggyBankAreJiggiesBeingSuckedUp);
-        Common_util_82395100(world, &message, kJiggyBankTag);
+        World_SendToObjectsOfType(world, &message, kJiggyBankTag);
         if (message.isSuckedUp || !unlockables)
             break;
         const int32_t count = CountRewards(self, kRewardBlockSet);
@@ -872,7 +872,7 @@ void EntitySceneControlBanjoXShowDownTown_GetClass_callback_helper(EntitySceneCo
             self->rewardStep = kTownLastFlags;
         break;
     case kTownLastFlags:
-        GiveFlags(self, kReward4, kReward4, &self->otherFlagDialog);
+        GiveFlags(self, kRewardOtherFlag, kRewardOtherFlag, &self->otherFlagDialog);
         self->rewardStep = kTownIdle;
         break;
     }
@@ -887,7 +887,7 @@ void EntitySceneControlBanjoXShowDownTown_SpawnDlcPortalMarkers(GameWorld* world
     auto* list = static_cast<LevelElementList*>(Mem_Alloc(sizeof(LevelElementList)));
     list->count = 0;
     list->size = sizeof(LevelElementList);
-    list = World_util_82364768(&id, list, 0);
+    list = LevelElementList_AppendAsset(&id, list, 0);
     if (!list)
         return;
     auto* const bytes = reinterpret_cast<uint8_t*>(list);
@@ -901,18 +901,18 @@ void EntitySceneControlBanjoXShowDownTown_SpawnDlcPortalMarkers(GameWorld* world
             offset += element->size;
         }
     }
-    Level_util_82364958(list);
+    LevelElementList_Free(list);
 
     Profile* const player = g_session.players[0];
     if (!HasFlag(player, kDlcDialogFlag) && NamedAssets_Find("dlc_showdlc1doordialog", &id))
     {
         Player_SetFlag(player, 0, kDlcDialogFlag, true);
-        Common_util_823999D0(&world->scriptRequests, &id, 2);
+        WorldScriptRequests_RequestDialog(&world->scriptRequests, &id, 2);
     }
 }
 
 // 0x8244F9F0
-int32_t UsesStr_aid_dialog_banjoxdlc_showdowntown_goldtt(EntitySceneControlBanjoXShowDownTown* self,
+int32_t EntitySceneControlBanjoXShowDownTown_UpdateDlcDialogs(EntitySceneControlBanjoXShowDownTown* self,
                                                          GameWorld* world)
 {
     constexpr uint32_t kGoldttFlag = 0x4EB;
@@ -925,7 +925,7 @@ int32_t UsesStr_aid_dialog_banjoxdlc_showdowntown_goldtt(EntitySceneControlBanjo
     {
         const AssetId id = AssetId_FromName("aid_dialog_banjoxdlc_showdowntown_goldtthouse", 0);
         Player_SetFlag(player, 0, kGoldttSaidFlag, true);
-        Common_util_823999D0(&world->scriptRequests, &id, 1);
+        WorldScriptRequests_RequestDialog(&world->scriptRequests, &id, 1);
         self->isRunningScript = 1;
         return self->isRunningScript;
     }
@@ -937,7 +937,7 @@ int32_t UsesStr_aid_dialog_banjoxdlc_showdowntown_goldtt(EntitySceneControlBanjo
     {
         AssetId id;
         NamedAssets_Find("first_sns_item_won", &id);
-        Common_util_823999D0(&world->scriptRequests, &id, 1);
+        WorldScriptRequests_RequestDialog(&world->scriptRequests, &id, 1);
         self->isRunningScript = 1;
         Player_SetFlag(player, 0, kItemSaidFlag, true);
     }
@@ -959,8 +959,8 @@ const ObjectClass* EntitySceneControlBanjoXShowDownTown_GetClass()
         table.init = EntitySceneControlBanjoXShowDownTown_Init;
         table.destroy = EntitySceneControlBanjoXShowDownTown_Destroy;
         table.handleMessage = EntitySceneControlBanjoXShowDownTown_HandleMessage;
-        table.step = EntitySceneControlBanjoXShowDownTown_Slot5;
-        table.lateStep = EntitySceneControlBanjoXShowDownTown_Slot6;
+        table.step = EntitySceneControlBanjoXShowDownTown_Step;
+        table.lateStep = EntitySceneControlBanjoXShowDownTown_LateStep;
         return table;
     }();
     return &objectClass;

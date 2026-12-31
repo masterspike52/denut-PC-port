@@ -198,7 +198,7 @@ void HavokActionMagnetic::ApplyAction(const HavokStepInfo* step)
         if (squared > kMostForceSquared)
             force = Vec4_Scaled(force, kMostForce / std::sqrt(squared));
         force = Vec4_AddScaled(force, gravity, addsWeight ? mass : -mass);
-        Common_util_82256130(body, step->deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
     }
 }
 
@@ -260,12 +260,12 @@ void HavokActionJiggyBank::ApplyAction(const HavokStepInfo* step)
                 force = Vec4_AddScaled(force, outward, -(leaving / step->deltaTime * mass));
         }
         force = Vec4_AddScaled(force, gravity, holdsWeight ? -mass : 0.0f);
-        Common_util_82256130(body, step->deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
     }
 }
 
 // 0x823A9438. The Xbox copies the entities out first through its slot 4.
-void EntityAvatarShowDownTownCrane_util(HavokArrayAction* action)
+void HavokArrayAction_RemoveAndClear(HavokArrayAction* action)
 {
     if (void* const world = HavokAction_World(action))
         hkpWorld_RemoveAction(world, action);

@@ -17,7 +17,7 @@
 
 namespace
 {
-constexpr uint32_t kPropertyPhysicsEntry = 0x201E; // of a body: its Entity_758
+constexpr uint32_t kPropertyPhysicsEntry = 0x201E; // of a body: its MovingPart
 constexpr float kPi = 3.1415927f;
 constexpr float kHalfPi = 1.5707964f;
 constexpr float kQuarterPi = 0.78539816f; // flt_82DA32F4
@@ -40,11 +40,11 @@ Vec4 Turn(const Vec4& axis, float halfAngle)
 } // namespace
 
 // 0x822A98D0
-bool avatar_util_822A98D0(Entity* entity, void* body, int32_t turnsUpright, const Vec4* position, const Vec4* rotation,
+bool avatar_StartFlip(Entity* entity, void* body, int32_t turnsUpright, const Vec4* position, const Vec4* rotation,
                           int32_t isForced, int32_t ignoresUpVector)
 {
     constexpr float kJustBegun = 1.3f; // flt_82107F58
-    Entity_310* hold;
+    ActuatorHold* hold;
     Actuator* actuator;
     Vec4 bodyRotation;
     Vec4 bodyPosition;
@@ -54,20 +54,20 @@ bool avatar_util_822A98D0(Entity* entity, void* body, int32_t turnsUpright, cons
             return false;
         hold = &entity->actuatorHold;
         if (!entity->actuator)
-            Vehicle_util_8229F1C8(entity);
+            Entity_MakeActuator(entity);
         actuator = static_cast<Actuator*>(entity->actuator);
         bodyRotation = entity->rotation;
         bodyPosition = entity->position;
     }
     else
     {
-        auto* const entry = static_cast<Entity_758*>(HavokEntity_PropertyPointer(body, kPropertyPhysicsEntry));
+        auto* const entry = static_cast<MovingPart*>(HavokEntity_PropertyPointer(body, kPropertyPhysicsEntry));
         if (!entry)
             return false;
         hold = &entry->actuatorHold;
-        actuator = static_cast<Actuator*>(avatar_util_helper_82349C98(entry));
+        actuator = static_cast<Actuator*>(MovingPart_GetOrCreateActuator(entry));
         bodyRotation = HavokRigidBody_Rotation(body);
-        bodyPosition = Common_util_8234ABB0(body);
+        bodyPosition = HavokRigidBody_GetCurrentPosition(body);
     }
     if (hold->timeLeft >= kJustBegun)
         return false;
@@ -76,26 +76,26 @@ bool avatar_util_822A98D0(Entity* entity, void* body, int32_t turnsUpright, cons
 
     VehicleMessageFindUpVector message{};
     WorldMessage_Init(&message, kVehicleMsgFlipFindUpVector);
-    static_cast<WorldEntityObject*>(entity)->vf3(&message);
+    static_cast<WorldEntityObject*>(entity)->HandleMessage(&message);
     const Vec4 up = message.hasUpVector ? message.upVector : kAxisY;
     if (turnsUpright)
     {
-        avatar_util_helper_822AADF0(hold, message.prefersZAxis, &bodyRotation, &up);
+        avatar_FindUprightTurn(hold, message.prefersZAxis, &bodyRotation, &up);
         hold->turnStrength = 1.0f;
     }
     else
     {
         float angle;
-        avatar_util_helper_822AA378(&bodyPosition, &bodyRotation, position, rotation, &hold->turnAxis, &angle);
+        avatar_ChooseFlipAxis(&bodyPosition, &bodyRotation, position, rotation, &hold->turnAxis, &angle);
         float score;
-        hold->hasSecondTurn = avatar_shared_822A9CF0(&bodyRotation, &hold->turnAxis, angle / std::fabs(angle), angle,
+        hold->hasSecondTurn = avatar_FindFlipRotations(&bodyRotation, &hold->turnAxis, angle / std::fabs(angle), angle,
                                              !ignoresUpVector && message.hasUpVector ? &up : nullptr, &hold->targetRotation, &hold->secondTargetRotation,
                                              &hold->turnTime, &score);
 
         // The nearer what's there is to the line the body turns about, the harder it goes.
         Vec4 min;
         Vec4 max;
-        Common_util_82216F80(body, &min, &max);
+        HavokEntity_GetBox(body, &min, &max);
         const float half = std::max(bodyPosition.x - min.x, bodyPosition.z - min.z);
         const Vec4 axis = Vec3_Normalize(Quat_Rotate(bodyRotation, hold->turnAxis));
         const Vec4 to{position->x - bodyPosition.x, position->y - bodyPosition.y, position->z - bodyPosition.z, 0.0f};
@@ -104,12 +104,12 @@ bool avatar_util_822A98D0(Entity* entity, void* body, int32_t turnsUpright, cons
         const float z = bodyPosition.z + axis.z * along - position->z;
         hold->turnStrength = Math_Remap(std::min(half, std::sqrt(x * x + z * z)), 4.0f, 25.0f, 1.0f, 6.5f);
     }
-    avatar_util_helper_822AA838(hold, actuator, body, &bodyRotation);
+    avatar_StartFlipActuator(hold, actuator, body, &bodyRotation);
     return true;
 }
 
 // 0x822A9CF0
-int32_t avatar_shared_822A9CF0(const Vec4* rotation, const Vec4* axis, float sign, float start, const Vec4* up,
+int32_t avatar_FindFlipRotations(const Vec4* rotation, const Vec4* axis, float sign, float start, const Vec4* up,
                                Vec4* out1, Vec4* out2, float* turns, float* score)
 {
     constexpr float kAlongAxis = 0.85f;
@@ -134,7 +134,7 @@ int32_t avatar_shared_822A9CF0(const Vec4* rotation, const Vec4* axis, float sig
         *score = best;
         *turns = bestAngle / (sign * kHalfPi);
         const Vec4 full = *out1;
-        EntityBodyHuman_util_823678E8(out1, &full);
+        Quat_FindNearestUpright(out1, &full);
         if (!(std::fabs(bestAngle) > kHalfPi))
             return 0;
         *out2 = *out1;
@@ -143,12 +143,12 @@ int32_t avatar_shared_822A9CF0(const Vec4* rotation, const Vec4* axis, float sig
     }
     *turns = 1.0f;
     const Vec4 quarter = Quat_Multiply(Turn(worldAxis, sign * kQuarterPi), *rotation);
-    EntityBodyHuman_util_823678E8(out1, &quarter);
+    Quat_FindNearestUpright(out1, &quarter);
     return 0;
 }
 
 // 0x822AA378
-void avatar_util_helper_822AA378(const Vec4* position, const Vec4* rotation, const Vec4* targetPosition,
+void avatar_ChooseFlipAxis(const Vec4* position, const Vec4* rotation, const Vec4* targetPosition,
                                  const Vec4* targetRotation, Vec4* axis, float* angle)
 {
     constexpr float kUpright = 0.75f;
@@ -188,20 +188,20 @@ void avatar_util_helper_822AA378(const Vec4* position, const Vec4* rotation, con
 }
 
 // 0x822AA838. Sets the actuator turning the body to the hold's first rotation.
-void avatar_util_helper_822AA838(Entity_310* hold, Actuator* actuator, void* body, const Vec4* rotation)
+void avatar_StartFlipActuator(ActuatorHold* hold, Actuator* actuator, void* body, const Vec4* rotation)
 {
     constexpr float kDamping = 0.8f;
     actuator->linearDamping = kDamping;
-    actuator->unk84 = kDamping;
+    actuator->linearSmoothing = kDamping;
     actuator->linearPeriod = hold->turnTime * 0.165f;
     actuator->angularDamping = actuator->linearDamping;
-    actuator->torqueSmoothing = actuator->unk84;
+    actuator->torqueSmoothing = actuator->linearSmoothing;
     actuator->angularPeriod = actuator->linearPeriod;
     actuator->inverseAngularPeriodSquared = actuator->inverseLinearPeriodSquared;
     actuator->inverseAngularPeriod = actuator->inverseLinearPeriod;
-    Common_util_82334800(actuator, hold->targetRotation);
+    Actuator_SetTurnTarget(actuator, hold->targetRotation);
 
-    hold->targetAngle = avatar_util_822AAA10(hold->targetRotation, Vec3_Normalize(Quat_Rotate(*rotation, hold->turnAxis)));
+    hold->targetAngle = Quat_GetTwistAngle(hold->targetRotation, Vec3_Normalize(Quat_Rotate(*rotation, hold->turnAxis)));
     hold->previousLinearDamping = HavokRigidBody_LinearDamping(body);
     hold->isHeld = 1;
     hold->startPosition = HavokEntity_Position(body);
@@ -213,7 +213,7 @@ void avatar_util_helper_822AA838(Entity_310* hold, Actuator* actuator, void* bod
 }
 
 // 0x822AADF0
-void avatar_util_helper_822AADF0(Entity_310* hold, int32_t prefer, const Vec4* rotation, const Vec4* up)
+void avatar_FindUprightTurn(ActuatorHold* hold, int32_t prefer, const Vec4* rotation, const Vec4* up)
 {
     constexpr float kAlongAxis = 0.9f;
     static const Vec4 kFlipAxes[2] = {kAxisZ, kAxisX}; // 0x82E29490
@@ -229,7 +229,7 @@ void avatar_util_helper_822AADF0(Entity_310* hold, int32_t prefer, const Vec4* r
             Vec4 second{};
             float turns;
             float score;
-            const int32_t more = avatar_shared_822A9CF0(rotation, &axis, j ? 1.0f : -1.0f, 0.0f, up, &first, &second,
+            const int32_t more = avatar_FindFlipRotations(rotation, &axis, j ? 1.0f : -1.0f, 0.0f, up, &first, &second,
                                                         &turns, &score);
             if (i == 0 && prefer)
                 score *= 2.0f;

@@ -131,10 +131,10 @@ PhysicsRope* Rope_Build(PhysicsRope* rope, Rope* owner, const PhysicsRopeParams*
 void Rope_AddToWorld(PhysicsRope* rope, void* world);                                     // 0x8234FEE8
 // Without removeBodies the bodies are only forgotten.
 void Rope_RemoveFromWorld(PhysicsRope* rope, void* world, int32_t removeBodies); // 0x8234FFC0
-void vehicleBlockStickyBall_shared_helper(PhysicsRope* rope, void* world);       // 0x823500E8, one more in front
+void PhysicsRope_AddStartSegment(PhysicsRope* rope, void* world);       // 0x823500E8, one more in front
 void Rope_RemoveSegmentsFromStart(PhysicsRope* rope, void* world, int32_t count); // 0x82350368
 HavokReferencedObject* Rope_CreateSegmentShape(float length, float radius, float mass,
                                                HavokMassProperties* out);      // 0x82350508
 void Rope_CreateConstraintChain(PhysicsRope* rope, const PhysicsRopeParams* params); // 0x82350668
 // The shape key of the body's mesh whose table entry is object, -1 without one.
-uint32_t Rope_GetClass_callback_callback_helper_823A95E8(void* body, uint32_t object); // 0x823A95E8
+uint32_t HavokEntity_FindObjectShapeKey(void* body, uint32_t object); // 0x823A95E8

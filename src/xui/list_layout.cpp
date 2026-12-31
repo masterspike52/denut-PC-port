@@ -44,7 +44,7 @@ void AskItemSize(XuiListData* list, int32_t item, bool current, float* width, fl
 {
     XuiMessage message;
     XuiItemSizeData data;
-    XuiMsgInit_XM_2059(&message, &data, item, current, *width, *height);
+    XuiMessage_InitGetItemSize(&message, &data, item, current, *width, *height);
     if (XuiSendMessage(XuiGetOuter(list->object), &message) >= 0 && message.isHandled)
     {
         *width = AtLeastZero(data.width);
@@ -163,7 +163,7 @@ float ScrollForward(XuiListData* list, bool vertical)
 
     int32_t topLine = list->topItem / line;
     const int32_t targetLine = list->scrollTarget / line;
-    const int32_t inView = XuiList_util_82A37990(list);
+    const int32_t inView = XuiList_CountItemsInView(list);
     const bool passes = (list->scrollState == 3 && targetLine >= inView / line + topLine)
         || (list->scrollState == 1 && targetLine > topLine);
     if (passes && ItemPlace(list->items[0], vertical) + move < origin)
@@ -171,16 +171,16 @@ float ScrollForward(XuiListData* list, bool vertical)
         do
         {
             move += spacing + ItemExtent(list->items[0], vertical);
-            XuiList_util(list->object, line + list->topItem);
+            XuiList_SetTopItem(list->object, line + list->topItem);
             topLine = list->topItem / line;
         } while (ItemPlace(list->items[0], vertical) + move < origin);
 
         if (list->scrollState == 3)
         {
-            const int32_t lastLine = (XuiList_util_82A37990(list) / line + topLine - 1) * line;
+            const int32_t lastLine = (XuiList_CountItemsInView(list) / line + topLine - 1) * line;
             const int32_t item = lastLine + list->currentItem % line;
             if (item != list->currentItem)
-                Common_util_82570CA0(list->object, item);
+                XuiList_SetCurrentItem(list->object, item);
         }
     }
 
@@ -188,7 +188,7 @@ float ScrollForward(XuiListData* list, bool vertical)
     if (place + move < origin)
     {
         if (list->scrollState == 3)
-            Common_util_82570CA0(list->object, list->scrollTarget);
+            XuiList_SetCurrentItem(list->object, list->scrollTarget);
         StopSmoothScroll(list);
         HideScrollItems(list, line);
         return origin - place;
@@ -203,14 +203,14 @@ float ScrollForward(XuiListData* list, bool vertical)
         width = list->layout != kListVertical ? list->skinItemWidth : list->itemWidth;
         height = list->skinItemHeight;
         if (list->hasItemSizes)
-            XuiList_shared(list, list->topItem - 1, nullptr, &height);
+            XuiList_GetItemSize(list, list->topItem - 1, nullptr, &height);
     }
     else
     {
         width = list->skinItemWidth;
         height = list->layout == kListHorizontal ? list->itemHeight : list->skinItemHeight;
         if (list->hasItemSizes)
-            XuiList_shared(list, list->topItem - 1, &width, nullptr);
+            XuiList_GetItemSize(list, list->topItem - 1, &width, nullptr);
     }
     const float extent = vertical ? height : width;
     for (int32_t i = 0; i < line && i < static_cast<int32_t>(list->scrollItems.size()); ++i)
@@ -242,21 +242,21 @@ float ScrollBackward(XuiListData* list, bool vertical)
         {
             do
             {
-                XuiList_util(list->object, list->topItem - line);
+                XuiList_SetTopItem(list->object, list->topItem - line);
                 move -= spacing + ItemExtent(list->items[0], vertical);
             } while (start + move > origin);
 
             if (list->scrollState == 4)
-                Common_util_82570CA0(list->object, list->currentItem % line + list->topItem);
+                XuiList_SetCurrentItem(list->object, list->currentItem % line + list->topItem);
         }
     }
 
-    const int32_t inView = XuiList_util_82A37990(list);
+    const int32_t inView = XuiList_CountItemsInView(list);
     const float place = ItemPlace(list->items[0], vertical);
     if (place + move > origin)
     {
         if (list->scrollState == 4)
-            Common_util_82570CA0(list->object, list->scrollTarget);
+            XuiList_SetCurrentItem(list->object, list->scrollTarget);
         StopSmoothScroll(list);
         HideScrollItems(list, line);
         return origin - place;
@@ -280,7 +280,7 @@ float ScrollBackward(XuiListData* list, bool vertical)
         XuiElement_SetPositionFromHandle(element, &position);
         float width = 0.0f;
         float height = 0.0f;
-        XuiList_shared(list, item, &width, &height);
+        XuiList_GetItemSize(list, item, &width, &height);
         XuiElementSetBounds(element, width, height);
         XuiControl_SetTabIndex(element, item);
     }
@@ -288,14 +288,14 @@ float ScrollBackward(XuiListData* list, bool vertical)
 }
 
 // 0x82A3D048. The first item of the last page of items with sizes of their own.
-int32_t XuiList_util_helper_82A3D048(XuiListData* list)
+int32_t XuiList_GetLastTopItemFromSizes(XuiListData* list)
 {
     int32_t top = list->itemCount - 1;
-    if (XuiList_util_82A37CE8(list, list->topItem, list->currentItem) < 0)
+    if (XuiList_UpdateMeasuredSizes(list, list->topItem, list->currentItem) < 0)
         return top;
     float width = 0.0f;
     float height = 0.0f;
-    XuiList_util_82A34530(list, &width, &height);
+    XuiList_GetItemAreaSize(list, &width, &height);
     const bool vertical = list->layout == kListVertical;
     const float space = vertical ? height - list->firstItemPosition.y - list->marginBottom : width - list->firstItemPosition.x - list->marginRight;
     const float spacing = vertical ? list->spacingDown : list->spacingAcross;
@@ -330,7 +330,7 @@ bool XuiList_FixedWraps(const XuiListData* list)
 }
 
 // 0x82A34530. The size of what the items are in: the list's "ListItemGroup", or the list.
-void XuiList_util_82A34530(XuiListData* list, float* width, float* height)
+void XuiList_GetItemAreaSize(XuiListData* list, float* width, float* height)
 {
     float itemsWidth = 0.0f;
     float itemsHeight = 0.0f;
@@ -342,7 +342,7 @@ void XuiList_util_82A34530(XuiListData* list, float* width, float* height)
 }
 
 // 0x82A33DB0. The size and place of the item in view; the current one can be bigger than the others.
-void XuiList_shared_82A33DB0(XuiListData* list, int32_t index, float* size, Vec4* position)
+void XuiList_GetItemPlacement(XuiListData* list, int32_t index, float* size, Vec4* position)
 {
     *position = {};
     size[0] = 0.0f;
@@ -421,11 +421,11 @@ void XuiList_shared_82A33DB0(XuiListData* list, int32_t index, float* size, Vec4
 }
 
 // 0x82A345A8. The last item that fits when the sizes in topSizes start the view, or -1.
-int32_t XuiList_ObjectProc_helper_82A345A8(XuiListData* list)
+int32_t XuiList_GetLastItemThatFits(XuiListData* list)
 {
     float width = 0.0f;
     float height = 0.0f;
-    XuiList_util_82A34530(list, &width, &height);
+    XuiList_GetItemAreaSize(list, &width, &height);
     XuiListSizeRing& sizes = list->topSizes;
     if (!sizes.count)
         return -1;
@@ -447,7 +447,7 @@ int32_t XuiList_ObjectProc_helper_82A345A8(XuiListData* list)
 }
 
 // 0x82A347E0. The size of an item that isn't placed yet.
-int32_t XuiList_shared(XuiListData* list, int32_t item, float* width, float* height)
+int32_t XuiList_GetItemSize(XuiListData* list, int32_t item, float* width, float* height)
 {
     float itemWidth = 0.0f;
     float itemHeight = 0.0f;
@@ -485,11 +485,11 @@ int32_t XuiList_shared(XuiListData* list, int32_t item, float* width, float* hei
 }
 
 // 0x82A37750. Places the item in view, and hides or shows it as it stops or starts to fit.
-int32_t XuiList_shared_82A37750(XuiListData* list, int32_t index, void* item)
+int32_t XuiList_PlaceItemInView(XuiListData* list, int32_t index, void* item)
 {
     float size[2];
     Vec4 position;
-    XuiList_shared_82A33DB0(list, index, size, &position);
+    XuiList_GetItemPlacement(list, index, size, &position);
     int32_t result = XuiElement_SetPositionFromHandle(item, &position);
     if (result < 0)
         return result;
@@ -503,8 +503,8 @@ int32_t XuiList_shared_82A37750(XuiListData* list, int32_t index, void* item)
 
     float width = 0.0f;
     float height = 0.0f;
-    XuiList_util_82A34530(list, &width, &height);
-    const bool shown = XuiElementIsShown_82A25F30(item) != 0;
+    XuiList_GetItemAreaSize(list, &width, &height);
+    const bool shown = XuiElementGetShowState(item) != 0;
     const bool fits = vertical ? position.y + size[1] <= height : position.x + size[0] <= width;
     if (!fits)
     {
@@ -524,13 +524,13 @@ int32_t XuiList_shared_82A37750(XuiListData* list, int32_t index, void* item)
 }
 
 // 0x82A378E8. Makes the item in view from the skin's.
-int32_t XuiList_util_82A378E8(XuiListData* list, int32_t index)
+int32_t XuiList_CreateItem(XuiListData* list, int32_t index)
 {
     void* item = nullptr;
-    int32_t result = XuiLoad_XuiCreateFromNode_82A29780(list->skinItem, &item, 1, 1, 0);
+    int32_t result = XuiXur_CreateFromNode(list->skinItem, &item, 1, 1, 0);
     if (result < 0)
         return result;
-    result = XuiList_shared_82A37750(list, index, item);
+    result = XuiList_PlaceItemInView(list, index, item);
     if (result < 0)
         return result;
     XuiElementSetShow(item, 0);
@@ -540,12 +540,12 @@ int32_t XuiList_util_82A378E8(XuiListData* list, int32_t index)
 }
 
 // 0x82A37990. How many items are in view.
-int32_t XuiList_util_82A37990(XuiListData* list)
+int32_t XuiList_CountItemsInView(XuiListData* list)
 {
     if (list->hasItemSizes)
     {
         int32_t count = ItemsMade(list);
-        while (count > 0 && !XuiElementIsShown_82A25F30(list->items[count - 1]))
+        while (count > 0 && !XuiElementGetShowState(list->items[count - 1]))
             --count;
         return count;
     }
@@ -555,12 +555,12 @@ int32_t XuiList_util_82A37990(XuiListData* list)
 
     float width = 0.0f;
     float height = 0.0f;
-    XuiList_util_82A34530(list, &width, &height);
+    XuiList_GetItemAreaSize(list, &width, &height);
     for (int32_t i = ItemsMade(list) - 1; i >= 0; --i)
     {
         float size[2];
         Vec4 position;
-        XuiList_shared_82A33DB0(list, i, size, &position);
+        XuiList_GetItemPlacement(list, i, size, &position);
         if ((list->layout == kListVertical && position.y + size[1] <= height)
             || (list->layout == kListHorizontal && position.x + size[0] <= width))
             return i + 1;
@@ -569,26 +569,26 @@ int32_t XuiList_util_82A37990(XuiListData* list)
 }
 
 // 0x82A37AD0. Whether the current item is in view.
-bool XuiList_shared_82A37AD0(XuiListData* list)
+bool XuiList_IsCurrentInView(XuiListData* list)
 {
     return list->currentItem >= 0 && list->currentItem < list->itemCount && list->currentControlIndex >= 0
-        && list->currentControlIndex < XuiList_util_82A37990(list);
+        && list->currentControlIndex < XuiList_CountItemsInView(list);
 }
 
 // 0x82A37B38
-bool XuiList_ObjectProc_helper_82A37B38(XuiListData* list)
+bool XuiList_IsCurrentFirstInView(XuiListData* list)
 {
-    return XuiList_shared_82A37AD0(list) && list->currentControlIndex == 0;
+    return XuiList_IsCurrentInView(list) && list->currentControlIndex == 0;
 }
 
 // 0x82A37B80
-bool XuiList_ObjectProc_helper_82A37B80(XuiListData* list)
+bool XuiList_IsCurrentLastInView(XuiListData* list)
 {
-    return XuiList_shared_82A37AD0(list) && list->currentControlIndex + 1 == XuiList_util_82A37990(list);
+    return XuiList_IsCurrentInView(list) && list->currentControlIndex + 1 == XuiList_CountItemsInView(list);
 }
 
 // 0x82A37BD8. Whether the last item is in view.
-bool XuiList_util_82A37BD8(XuiListData* list)
+bool XuiList_IsLastItemInView(XuiListData* list)
 {
     if (!list->hasItemSizes && !list->currentIsHigher && !list->currentIsWider)
         return list->topItem + ItemsMade(list) >= list->itemCount;
@@ -597,18 +597,18 @@ bool XuiList_util_82A37BD8(XuiListData* list)
     if (last < 0 || last >= ItemsMade(list))
         return false;
     if (list->hasItemSizes)
-        return XuiElementIsShown_82A25F30(list->items[last]) != 0;
+        return XuiElementGetShowState(list->items[last]) != 0;
 
     float height = 0.0f;
-    XuiList_util_82A34530(list, nullptr, &height);
+    XuiList_GetItemAreaSize(list, nullptr, &height);
     float size[2];
     Vec4 position;
-    XuiList_shared_82A33DB0(list, last, size, &position);
+    XuiList_GetItemPlacement(list, last, size, &position);
     return position.y >= list->firstItemPosition.y && size[1] + position.y <= height;
 }
 
 // 0x82A37CE8. Brings the sizes of the items from top on, and of the last page, up to date.
-int32_t XuiList_util_82A37CE8(XuiListData* list, int32_t top, int32_t current)
+int32_t XuiList_UpdateMeasuredSizes(XuiListData* list, int32_t top, int32_t current)
 {
     const int32_t items = ItemsMade(list);
     top = std::max(top, 0);
@@ -685,18 +685,18 @@ int32_t XuiList_util_82A37CE8(XuiListData* list, int32_t top, int32_t current)
 }
 
 // 0x82A38860. Places items that each have their own size; with follow set the view moves to the current one.
-int32_t XuiList_util_82A38860(XuiListData* list, int32_t follow)
+int32_t XuiList_PlaceItemsWithOwnSizes(XuiListData* list, int32_t follow)
 {
     const bool vertical = list->layout == kListVertical;
     if (follow && list->currentItem >= 0 && list->currentItem < list->topItem)
         list->topItem = list->currentItem;
-    int32_t result = XuiList_util_82A37CE8(list, list->topItem, list->currentItem);
+    int32_t result = XuiList_UpdateMeasuredSizes(list, list->topItem, list->currentItem);
     if (result < 0)
         return result;
 
     float width = 0.0f;
     float height = 0.0f;
-    XuiList_util_82A34530(list, &width, &height);
+    XuiList_GetItemAreaSize(list, &width, &height);
     const float space = vertical ? height - list->firstItemPosition.y - list->marginBottom : width - list->firstItemPosition.x - list->marginRight;
     const float spacing = vertical ? list->spacingDown : list->spacingAcross;
     XuiListSizeRing& sizes = list->topSizes;
@@ -744,7 +744,7 @@ int32_t XuiList_util_82A38860(XuiListData* list, int32_t follow)
         used += spacing + extent;
         if (!sizes.count || sizes[0].itemIndex != list->topItem)
         {
-            result = XuiList_util_82A37CE8(list, list->topItem, list->currentItem);
+            result = XuiList_UpdateMeasuredSizes(list, list->topItem, list->currentItem);
             if (result < 0)
                 return result;
         }
@@ -771,11 +771,11 @@ int32_t XuiList_util_82A38860(XuiListData* list, int32_t follow)
 }
 
 // 0x82A3CE50. Places every item.
-int32_t XuiList_util_82A3CE50(XuiListData* list)
+int32_t XuiList_PlaceItemsBySkinSize(XuiListData* list)
 {
     for (int32_t i = 0; i < ItemsMade(list); ++i)
     {
-        const int32_t result = XuiList_shared_82A37750(list, i, list->items[i]);
+        const int32_t result = XuiList_PlaceItemInView(list, i, list->items[i]);
         if (result < 0)
             return result;
     }
@@ -786,30 +786,30 @@ int32_t XuiList_util_82A3CE50(XuiListData* list)
 void XuiList_PlaceItems(XuiListData* list)
 {
     if (list->hasItemSizes)
-        XuiList_util_82A38860(list, 0);
+        XuiList_PlaceItemsWithOwnSizes(list, 0);
     else if (list->currentIsHigher || list->currentIsWider)
-        XuiList_util_82A3CE50(list);
+        XuiList_PlaceItemsBySkinSize(list);
 }
 
 // 0x82A3EB50. The last item the view can start at.
-int32_t XuiList_util_82A3EB50(XuiListData* list)
+int32_t XuiList_GetLastTopItem(XuiListData* list)
 {
     int32_t top = list->itemCount - ItemsMade(list);
     float width = 0.0f;
     float height = 0.0f;
     if (list->hasItemSizes)
     {
-        top = XuiList_util_helper_82A3D048(list);
+        top = XuiList_GetLastTopItemFromSizes(list);
     }
     else if (list->layout == kListVertical && list->currentIsHigher)
     {
-        XuiList_util_82A34530(list, &width, &height);
+        XuiList_GetItemAreaSize(list, &width, &height);
         const float others = (height - list->firstItemPosition.y - list->currentHeight) / (list->spacingDown + list->skinItemHeight);
         top = list->itemCount - (static_cast<int32_t>(std::floor(others)) + 1);
     }
     else if (list->layout == kListHorizontal && list->currentIsWider)
     {
-        XuiList_util_82A34530(list, &width, &height);
+        XuiList_GetItemAreaSize(list, &width, &height);
         const float others = (width - list->firstItemPosition.x - list->currentWidth) / (list->spacingAcross + list->skinItemWidth);
         top = list->itemCount - (static_cast<int32_t>(std::floor(others)) + 1);
     }
@@ -890,7 +890,7 @@ void XuiList_SetItemSizes(XuiListData* list, float skinWidth, float skinHeight)
 }
 
 // 0x82A2E3A8. Starts scrolling to the item for a held key; the timer speeds it up.
-void XuiList_ObjectProc_helper_82A2E3A8(XuiListData* list, int32_t state, int32_t target)
+void XuiList_StartSmoothScroll(XuiListData* list, int32_t state, int32_t target)
 {
     list->scrollState = state;
     list->scrollSpeed = list->scrollBaseSpeed;
@@ -900,7 +900,7 @@ void XuiList_ObjectProc_helper_82A2E3A8(XuiListData* list, int32_t state, int32_
 }
 
 // 0x82A399B0. Moves the items a frame further while the list scrolls smoothly.
-void XuiList_ObjectProc_helper_82A399B0(XuiListData* list)
+void XuiList_StepSmoothScroll(XuiListData* list)
 {
     if (!list->scrollState)
     {
@@ -929,7 +929,7 @@ void XuiList_ObjectProc_helper_82A399B0(XuiListData* list)
 }
 
 // 0x82A39B30. Lets a navigation past the edge of the view scroll smoothly; whether it did.
-bool XuiList_ObjectProc_helper_82A39B30(XuiListData* list, const XuiNavigateData* navigate)
+bool XuiList_TrySmoothScroll(XuiListData* list, const XuiNavigateData* navigate)
 {
     if (!list->scrollsSmoothly || list->layout == kListVerticalFixed || list->layout == kListHorizontalFixed
         || list->layout > kListHorizontalGrid)
@@ -941,10 +941,10 @@ bool XuiList_ObjectProc_helper_82A39B30(XuiListData* list, const XuiNavigateData
         const int32_t topLine = list->topItem / line;
         const int32_t currentLine = list->currentItem / line;
         const int32_t lastLine = (list->itemCount - 1) / line;
-        if (currentLine >= lastLine || currentLine + 1 < XuiList_util_82A37990(list) / line + topLine)
+        if (currentLine >= lastLine || currentLine + 1 < XuiList_CountItemsInView(list) / line + topLine)
             return false;
         if (list->scrollState != 3)
-            XuiList_ObjectProc_helper_82A2E3A8(list, 3, list->currentItem % line + line * lastLine);
+            XuiList_StartSmoothScroll(list, 3, list->currentItem % line + line * lastLine);
         return true;
     }
     if (navigate->direction == (vertical ? kXuiNavigateUp : kXuiNavigateLeft))
@@ -952,7 +952,7 @@ bool XuiList_ObjectProc_helper_82A39B30(XuiListData* list, const XuiNavigateData
         if (list->currentItem <= 0 || list->currentItem / line != list->topItem / line)
             return false;
         if (list->scrollState != 4)
-            XuiList_ObjectProc_helper_82A2E3A8(list, 4, list->currentItem % line);
+            XuiList_StartSmoothScroll(list, 4, list->currentItem % line);
         return true;
     }
     return false;

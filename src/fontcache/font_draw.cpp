@@ -80,10 +80,10 @@ SavedStates SetStates(D3DDevice* device)
     std::memcpy(saved.sampler, device->fetchConstants[0], sizeof(saved.sampler));
 
     constexpr uint32_t kLinear = 1;
-    Game_util_821D53E8(device, 1);
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBits0(device, 6); // source alpha
-    D3DDevice_SetStateBits8(device, 7); // one less it
+    D3DDevice_SetViewportEnabled(device, 1);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSrcBlend(device, 6); // source alpha
+    D3DDevice_SetDestBlend(device, 7); // one less it
     device->alphaTest = (device->alphaTest & ~7u) | 6u | 8u; // the alpha test, at or above
     device->alphaReference = 8.0f / 255.0f;
     device->rasterMode &= 0xFFFFF807u & ~7u;
@@ -191,7 +191,7 @@ void SetConstants(D3DDevice* device, const GlyphCache& cache, const Matrix44& ma
 } // namespace
 
 // 0x82BF2EA8
-int32_t GameFontRenderer_util_82BF2EA8(D3DDevice* device, void* cache, const FontCacheFont* font, float darkening,
+int32_t FontCache_DrawCharacters(D3DDevice* device, void* cache, const FontCacheFont* font, float darkening,
                                        const float* filterWeights, float scaleX, float scaleY, float scaleX2, float scaleY2,
                                        const GameFontChar* characters, uint32_t count, const Matrix44* matrix,
                                        const D3DRect* rect, const uint32_t* colours, const uint32_t* shadowColours,
@@ -207,7 +207,7 @@ int32_t GameFontRenderer_util_82BF2EA8(D3DDevice* device, void* cache, const Fon
     const std::scoped_lock lock(Lock());
     auto& glyphs = *static_cast<GlyphCache*>(cache);
     const auto glyphOf = [&](char16_t character) {
-        return Find(glyphs, FontCacheKey{character, GameFontRenderer_util_82BEB100(font, character)});
+        return Find(glyphs, FontCacheKey{character, FontCache_FileOfCharacter(font, character)});
     };
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -223,8 +223,8 @@ int32_t GameFontRenderer_util_82BF2EA8(D3DDevice* device, void* cache, const Fon
         const GameFontChar& c = characters[i];
         const CachedGlyph& glyph = *glyphOf(c.character);
         const bool eastAsian = c.character >= kFirstEastAsian;
-        const FontCacheKey key{c.character, GameFontRenderer_util_82BEB100(font, c.character)};
-        const float size = static_cast<float>(GameFontRenderer_shared(&key));
+        const FontCacheKey key{c.character, FontCache_FileOfCharacter(font, c.character)};
+        const float size = static_cast<float>(FontCache_GetGlyphHeight(&key));
         const float width = static_cast<float>(glyph.b + 1);
         const float scale = eastAsian ? font->eastAsianScale : font->scale;
         const float down = scale * (eastAsian ? scaleY2 : scaleY);

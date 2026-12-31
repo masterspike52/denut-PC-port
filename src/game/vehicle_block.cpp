@@ -30,6 +30,7 @@
 #include "game/replay_events.h"
 #include "game/replay_recorder.h"
 #include "game/vehicle_block_grid.h"
+#include "game/vehicle_block_net_object.h"
 #include "game/vehicle_spawn.h"
 #include "game/worlds.h"
 #include "libraries/havok.h"
@@ -46,7 +47,7 @@ void RecordBlockEvent(VehicleBlock* block, int32_t type, Event event)
     if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, block, 0))
     {
         event.id = entry->id;
-        script->recorder->vf4(script, type, &event);
+        script->recorder->RecordEvent(script, type, &event);
     }
 }
 
@@ -89,7 +90,7 @@ void StopAnim(VehicleBlock* block)
 } // namespace
 
 // 0x821C95F8
-void Common_util_821C95F8(VehicleBlock* block, int32_t value)
+void vehicleBlock_SetAnimMode(VehicleBlock* block, int32_t value)
 {
     constexpr int32_t kEvent = 37;
     block->animMode = value;
@@ -98,7 +99,7 @@ void Common_util_821C95F8(VehicleBlock* block, int32_t value)
 
 // 0x82600600. Plays the animation on the block's anim player, made the first time, faded in over 0.25 unless the
 // player is new or noFade is set; then holds the entry's asset in place of the last one.
-void Common_util_82600600(VehicleBlock* block, const AssetId* anim, const AssetId* asset, int32_t isRunning,
+void vehicleBlock_PlayAnimation(VehicleBlock* block, const AssetId* anim, const AssetId* asset, int32_t isRunning,
                           float time, float speed, int32_t noFade)
 {
     constexpr float kFade = 0.25f; // flt_82108AAC
@@ -121,7 +122,7 @@ void Common_util_82600600(VehicleBlock* block, const AssetId* anim, const AssetI
 
 // 0x826004A0. Plays the state's animation, or with the same state playing sets its time and speed; false, stopping
 // the animation, when the state has none.
-bool vehicleBlockWeapon_util_826004A0(VehicleBlock* block, int32_t state, float time, float speed,
+bool vehicleBlock_PlayAnimStateWithSpeed(VehicleBlock* block, int32_t state, float time, float speed,
                                       int32_t stopped, int32_t setTime, int32_t held)
 {
     if (!block->stateAnimations[state].animation)
@@ -135,7 +136,7 @@ bool vehicleBlockWeapon_util_826004A0(VehicleBlock* block, int32_t state, float 
         if (setTime)
             AnimClipNode_SetTime(block->animation, time, false);
         AnimClipNode_SetSpeed(block->animation, speed);
-        NetMessage_vf18_thisadj(&block->animation->clip, notStopped);
+        AnimClip_SetWrapMode(&block->animation->clip, notStopped);
         block->holdsAnimState = held;
     }
     else
@@ -144,15 +145,15 @@ bool vehicleBlockWeapon_util_826004A0(VehicleBlock* block, int32_t state, float 
             block->animPlayer = AnimPlayer_Create(block->model);
         block->animState = state;
         block->holdsAnimState = held;
-        Common_util_82600600(block, &block->stateAnimations[state].animation, &block->stateAnimations[state].heldAsset, notStopped, time,
+        vehicleBlock_PlayAnimation(block, &block->stateAnimations[state].animation, &block->stateAnimations[state].heldAsset, notStopped, time,
                              speed, 0);
     }
-    vehicleBlockWeapon_util_helper(block, state, time, speed, stopped, setTime);
+    vehicleBlock_RecordAnimState(block, state, time, speed, stopped, setTime);
     return true;
 }
 
 // 0x82529C48
-void vehicleBlockWeapon_util_helper(VehicleBlock* block, int32_t state, float time, float speed,
+void vehicleBlock_RecordAnimState(VehicleBlock* block, int32_t state, float time, float speed,
                                     int32_t stopped, int32_t setTime)
 {
     constexpr int32_t kEvent = 36;
@@ -160,9 +161,9 @@ void vehicleBlockWeapon_util_helper(VehicleBlock* block, int32_t state, float ti
 }
 
 // 0x8260FBC8. Drops the block's script handles and replay objects, then destroys and frees it.
-void WorldHook2_util_8260FBC8(VehicleBlock* block)
+void vehicleBlock_UnregisterAndFree(VehicleBlock* block)
 {
-    vehicleBlock_util_8252E940(block);
+    LevelScript_ReleaseBlock(block);
     LevelScript* const script = Level_CurrentScript();
     if (script && script->isReplay)
         ReplayObjects_DestroyForObject(script, block);
@@ -170,7 +171,7 @@ void WorldHook2_util_8260FBC8(VehicleBlock* block)
 }
 
 // 0x8260FC20. The entry's fired word sits at 0x3C4 in 12-byte steps; the Xbox reads it without checking the block.
-void Common_util_8260FC20(VehicleBlock* block, Entity* vehicle, int32_t index)
+void vehicleBlock_FireEntry(VehicleBlock* block, Entity* vehicle, int32_t index)
 {
     LevelScript* const script = Level_CurrentScript();
     if (script && script->isRecording && !script->isReplay && block && block->model)
@@ -178,37 +179,37 @@ void Common_util_8260FC20(VehicleBlock* block, Entity* vehicle, int32_t index)
         ModelInstance* const model = block->model;
         if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, block, 0))
         {
-            for (int32_t i = 0; i < Common_util_82210708(reinterpret_cast<void**>(model)); ++i)
+            for (int32_t i = 0; i < ModelInstance_GetBoneCount(reinterpret_cast<void**>(model)); ++i)
             {
                 void* const key = reinterpret_cast<void*>(static_cast<uintptr_t>((entry->id << 8) + i));
                 if (ScriptHandle* const bone = ScriptHandles_Find(&script->handles, key, 1))
-                    DataRef_82004B5C(bone->kindId, script, bone, false);
+                    ScriptHandleKind_SendCurrentTransform(bone->kindId, script, bone, false);
             }
         }
     }
     uint32_t& fired = block->buttonEntries[index].isFired;
     if (fired)
         return;
-    reinterpret_cast<VehicleBlockClass*>(block)->vf18(vehicle, index);
+    reinterpret_cast<VehicleBlockClass*>(block)->Fire(vehicle, index);
     if (MultiplayerObject* const net = reinterpret_cast<Object*>(block)->netObject)
-        net->vf24();
+        static_cast<VehicleBlockNetObject*>(net)->SignalFire();
     fired = 1;
 }
 
 // 0x8260FD50
-void Vehicle_util_8260FD50(VehicleBlock* block, Entity* vehicle, int32_t index)
+void vehicleBlock_StopFireEntry(VehicleBlock* block, Entity* vehicle, int32_t index)
 {
     uint32_t& fired = block->buttonEntries[index].isFired;
     if (!fired)
         return;
-    reinterpret_cast<VehicleBlockClass*>(block)->vf19(vehicle, index);
+    reinterpret_cast<VehicleBlockClass*>(block)->StopFire(vehicle, index);
     if (MultiplayerObject* const net = reinterpret_cast<Object*>(block)->netObject)
-        net->vf25();
+        static_cast<VehicleBlockNetObject*>(net)->SignalStopFire();
     fired = 0;
 }
 
 // 0x8260FDC8. Sets the 4-bit model value, recording a change.
-void Common_util_8260FDC8(VehicleBlock* block, uint8_t index, uint8_t value)
+void vehicleBlock_SetModelValue(VehicleBlock* block, uint8_t index, uint8_t value)
 {
     constexpr int32_t kEvent = 34;
     ModelInstance* const model = block->model;
@@ -216,7 +217,7 @@ void Common_util_8260FDC8(VehicleBlock* block, uint8_t index, uint8_t value)
     if (current != value)
         RecordBlockEvent(block, kEvent, BlockModelValueEvent{0, index, value, {}});
     if (block->model)
-        Common_util_822E8258(&block->model->objectValues, index, value);
+        ModelObjectValues_Set(&block->model->objectValues, index, value);
 }
 
 namespace
@@ -239,7 +240,7 @@ Vec4 MaxVec(const Vec4& a, const Vec4& b)
 
 // 0x825EE4A8. Adds the block's model lights to the vehicle's spotlights, placed by the block's rotation and
 // localTransform, until there are 8; a block already in the list adds none.
-Entity* vehicleBlock_util_825EE4A8(Entity* vehicle, VehicleBlock* block)
+Entity* Vehicle_AddBlockSpotlights(Entity* vehicle, VehicleBlock* block)
 {
     constexpr int32_t kMaxLights = 8;
     constexpr float kBrighten = 1.2f; // flt_8210389C
@@ -263,7 +264,7 @@ Entity* vehicleBlock_util_825EE4A8(Entity* vehicle, VehicleBlock* block)
     for (int32_t i = 0; i < lights->lightCount && vehicle->spotlightCount < kMaxLights; ++i)
     {
         const ModelLight& record = records[i];
-        Entity_1630& entry = vehicle->spotlights[vehicle->spotlightCount++];
+        VehicleSpotlight& entry = vehicle->spotlights[vehicle->spotlightCount++];
         entry.block = block;
         entry.innerRadius = record.innerRadius;
         entry.radius = record.radius;
@@ -283,7 +284,7 @@ Entity* vehicleBlock_util_825EE4A8(Entity* vehicle, VehicleBlock* block)
 
 // 0x825EE7C8. Drops the block's spotlights, moving the last one into each gap; the last one gone takes the light
 // out of its world.
-void vehicleBlockSpotlight_util(Entity* vehicle, VehicleBlock* block)
+void Vehicle_RemoveBlockSpotlights(Entity* vehicle, VehicleBlock* block)
 {
     if (vehicle->spotlightCount <= 0)
         return;
@@ -315,7 +316,7 @@ void vehicleBlockSpotlight_util(Entity* vehicle, VehicleBlock* block)
 
 // 0x825EE8B8. Replaces the vehicle's light in the world with one for all its spotlights: their average position and
 // largest colour and sizes. Only a single spotlight keeps its cone, else the light points along z without one.
-void Vehicle_util_825EE8B8(Entity* vehicle, GameWorld* world)
+void Vehicle_RebuildSpotlight(Entity* vehicle, GameWorld* world)
 {
     constexpr Vec4 kAlongZ{0.0f, 0.0f, 1.0f, 0.0f}; // v71
     if (vehicle->spotlight != -1)
@@ -328,7 +329,7 @@ void Vehicle_util_825EE8B8(Entity* vehicle, GameWorld* world)
     const int32_t count = vehicle->spotlightCount;
     if (count <= 0)
         return;
-    const Entity_1630* const entries = vehicle->spotlights;
+    const VehicleSpotlight* const entries = vehicle->spotlights;
     float brightness = entries[0].innerRadius;
     float radius = entries[0].radius;
     float cone = entries[0].coneAngle;
@@ -354,7 +355,7 @@ void Vehicle_util_825EE8B8(Entity* vehicle, GameWorld* world)
     const int32_t handle = FxGravityGun_AddEntry(environment, &position, &color, brightness, radius, 0);
     if (handle != -1 && cone > 0.0f)
     {
-        const float cosine = Math_Cos_8221C298(cone);
+        const float cosine = Math_PolynomialCos(cone);
         WorldEnvironmentLight& light = environment->lights[environment->lightOfHandle[handle]];
         light.coneCosine = cosine;
         light.direction = direction;
@@ -368,11 +369,11 @@ void Vehicle_util_825EE8B8(Entity* vehicle, GameWorld* world)
 
 // 0x825ED3E0. Marks the vehicle's missingBlocks entry at the position, then has the block's class add it; once added,
 // counts it and records where it sits while the current level script records.
-int32_t FnTable821007C8_util_825ED3E0(Entity* vehicle, VehicleBlock* block, uint32_t position,
+int32_t Vehicle_AddBlock(Entity* vehicle, VehicleBlock* block, uint32_t position,
                                       int32_t rotation, uint32_t* shift)
 {
-    for (Entity_14B0* it = InlineArray_Begin<Entity_14B0>(vehicle->missingBlocks);
-         it < InlineArray_End<Entity_14B0>(vehicle->missingBlocks); ++it)
+    for (VehicleMissingBlock* it = InlineArray_Begin<VehicleMissingBlock>(vehicle->missingBlocks);
+         it < InlineArray_End<VehicleMissingBlock>(vehicle->missingBlocks); ++it)
     {
         if (it->cell == position)
         {
@@ -380,33 +381,33 @@ int32_t FnTable821007C8_util_825ED3E0(Entity* vehicle, VehicleBlock* block, uint
             break;
         }
     }
-    const int32_t added = reinterpret_cast<VehicleBlockClass*>(block)->vf5(vehicle, position, rotation, shift, 1);
+    const int32_t added = reinterpret_cast<VehicleBlockClass*>(block)->AttachToVehicle(vehicle, position, rotation, shift, 1);
     if (!added)
         return added;
-    Vehicle_util_825D8480(vehicle, block);
+    Vehicle_GiveBlockButtons(vehicle, block);
     if (block->flags & 0x40)
         ++vehicle->noEditBlockCount;
     LevelScript* const script = Level_CurrentScript();
     if (script && script->isRecording && !script->isReplay && vehicle->world)
-        SlaveNetParty_util_8252F390(script, block, true, false);
+        LevelScript_RecordBlockPlacement(script, block, true, false);
     return added;
 }
 
 // 0x825ED4E0
-Entity* FnTable821007C8_util_825ED4E0(Entity* vehicle, VehicleBlock* block, uint32_t* origin,
+Entity* Vehicle_SplitOffBlock(Entity* vehicle, VehicleBlock* block, uint32_t* origin,
                                       uint32_t* offset, int32_t groups, bool usesBody, bool rebuild,
                                       GameWorld* world)
 {
     Array* blocks = Array_Create(sizeof(VehicleBlock*), 1);
     *static_cast<VehicleBlock**>(Array_Push(&blocks)) = block;
-    Entity* const split = Vehicle_util_825ED570(vehicle, blocks, origin, offset, groups, usesBody, rebuild, false, world);
+    Entity* const split = Vehicle_SplitOffBlocks(vehicle, blocks, origin, offset, groups, usesBody, rebuild, false, world);
     Mem_Free(blocks);
     return split;
 }
 
 // 0x82617388. 2 with firstPoint and isDriverSeat set; with firstPoint and flag 1, 16 or 4 by flag 0x800;
 // else 8 with firstPoint, or 1.
-int32_t Common_util_82617388(const Entity_C40* seat)
+int32_t Seat_GetRole(const VehicleSeat* seat)
 {
     if (seat->firstPoint && seat->isDriverSeat)
         return 2;
@@ -442,7 +443,7 @@ struct BlockLeftEvent
 
 void SendMessage(void* object, void* message)
 {
-    reinterpret_cast<WorldActorObject*>(object)->vf3(message);
+    reinterpret_cast<WorldActorObject*>(object)->HandleMessage(message);
 }
 
 // Each block of an Array of block pointers, stepping by its element size.
@@ -483,12 +484,12 @@ void StepJoins(VehicleBlock* block, VehicleBlockPoint* point, int32_t step)
 {
     point->joinCount += step;
     if (point->modelValue != -1)
-        Common_util_8260FDC8(block, static_cast<uint8_t>(point->modelValue), point->joinCount <= 0 ? 1 : 0);
+        vehicleBlock_SetModelValue(block, static_cast<uint8_t>(point->modelValue), point->joinCount <= 0 ? 1 : 0);
 }
 } // namespace
 
 // 0x82615E80. Pairs each joined point with the joined block's point at the same place that joins back.
-void vehicleBlock_util_82615E80(VehicleBlock* block)
+void vehicleBlock_MatchJoinedPoints(VehicleBlock* block)
 {
     constexpr float kTolerance = 1e-5f; // flt_82109B08
     int32_t i = 0;
@@ -521,7 +522,7 @@ void vehicleBlock_util_82615E80(VehicleBlock* block)
 void vehicleBlock_DisconnectFrom(VehicleBlock* block, VehicleBlock* other, bool effect)
 {
     constexpr int32_t kBreakEffect = 250;
-    vehicleBlock_util_82615E80(block);
+    vehicleBlock_MatchJoinedPoints(block);
     const VehicleBlockPoint* first = nullptr;
     for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
     {
@@ -548,7 +549,7 @@ void vehicleBlock_DisconnectFrom(VehicleBlock* block, VehicleBlock* other, bool 
                             p.x * m.r[0].y + p.y * m.r[1].y + p.z * m.r[2].y + m.r[3].y,
                             p.x * m.r[0].z + p.y * m.r[1].z + p.z * m.r[2].z + m.r[3].z,
                             p.x * m.r[0].w + p.y * m.r[1].w + p.z * m.r[2].w + m.r[3].w};
-        Common_util_823A5580(vehicle, kBreakEffect, &position);
+        Entity_RunCalloutsAt(vehicle, kBreakEffect, &position);
     }
     if (vehicle)
         vehicle->groupsAreStale = 1;
@@ -559,7 +560,7 @@ void vehicleBlock_DisconnectFrom(VehicleBlock* block, VehicleBlock* other, bool 
 void vehicleBlock_DisconnectAll(VehicleBlock* block, bool effect, bool quiet)
 {
     if (!quiet)
-        vehicleBlock_util_82615E80(block);
+        vehicleBlock_MatchJoinedPoints(block);
     for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
     {
         if (point->joinedBlock)
@@ -591,7 +592,7 @@ int32_t Vehicle_BuildBlockGroups(Entity* vehicle)
         Mem_Free(*it);
     groups.end = groups.data;
     groups.count = 0;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
         entry->block->group = -1;
     const auto startGroup = [&](VehicleBlock* block, int32_t group) {
         auto** const list = static_cast<Array**>(InlineArray_Push(&groups));
@@ -599,8 +600,8 @@ int32_t Vehicle_BuildBlockGroups(Entity* vehicle)
         VehicleBlock_AssignGroupRecursive(block, group, list);
     };
     int32_t count = 0;
-    Entity_C40* driver = nullptr;
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    VehicleSeat* driver = nullptr;
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         if (part->kind == kDriverPart)
         {
@@ -613,7 +614,7 @@ int32_t Vehicle_BuildBlockGroups(Entity* vehicle)
         startGroup(reinterpret_cast<VehicleBlock*>(driver), 0);
         count = 1;
     }
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->block->group != -1)
             continue;
@@ -624,9 +625,9 @@ int32_t Vehicle_BuildBlockGroups(Entity* vehicle)
 }
 
 // 0x825E82F8. Adds or takes one join from every point of the vehicle's blocks.
-void Vehicle_util_825E82F8(Entity* vehicle, bool add)
+void Vehicle_StepPointJoinCounts(Entity* vehicle, bool add)
 {
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         VehicleBlock* const block = entry->block;
         for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
@@ -637,7 +638,7 @@ void Vehicle_util_825E82F8(Entity* vehicle, bool add)
 // 0x821E2598. Hands the message to the vehicle's blocks whose entry flags meet the mask.
 void Vehicle_BroadcastMessageToBlocks(Entity* vehicle, void* message, uint32_t mask)
 {
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->flags & mask)
             SendMessage(entry->block, message);
@@ -645,22 +646,22 @@ void Vehicle_BroadcastMessageToBlocks(Entity* vehicle, void* message, uint32_t m
 }
 
 // 0x825EB068. Moves the vehicle's missingBlocks by the offset.
-void FnTable821007C8_util_825EB068(Entity* vehicle, const uint32_t* offset)
+void Vehicle_ShiftMissingBlocks(Entity* vehicle, const uint32_t* offset)
 {
-    for (Entity_14B0* it = InlineArray_Begin<Entity_14B0>(vehicle->missingBlocks);
-         it < InlineArray_End<Entity_14B0>(vehicle->missingBlocks); ++it)
+    for (VehicleMissingBlock* it = InlineArray_Begin<VehicleMissingBlock>(vehicle->missingBlocks);
+         it < InlineArray_End<VehicleMissingBlock>(vehicle->missingBlocks); ++it)
         it->cell = PackedGridPos_Add(it->cell, *offset);
 }
 
 // 0x825EDDA0. The block leaves the vehicle: its cell's mark clears, its class lets go of the vehicle, its bits go
 // back, and a recording level script records event 32.
-void Vehicle_util_825EDDA0(Entity* vehicle, VehicleBlock* block, GameWorld* world)
+void Vehicle_RemoveBlock(Entity* vehicle, VehicleBlock* block, GameWorld* world)
 {
     constexpr int32_t kEvent = 32;
     if (block->flags & 0x40)
         --vehicle->noEditBlockCount;
-    for (Entity_14B0* it = InlineArray_Begin<Entity_14B0>(vehicle->missingBlocks);
-         it < InlineArray_End<Entity_14B0>(vehicle->missingBlocks); ++it)
+    for (VehicleMissingBlock* it = InlineArray_Begin<VehicleMissingBlock>(vehicle->missingBlocks);
+         it < InlineArray_End<VehicleMissingBlock>(vehicle->missingBlocks); ++it)
     {
         if (it->cell == block->cell)
         {
@@ -668,8 +669,8 @@ void Vehicle_util_825EDDA0(Entity* vehicle, VehicleBlock* block, GameWorld* worl
             break;
         }
     }
-    reinterpret_cast<VehicleBlockClass*>(block)->vf6(vehicle, world);
-    Vehicle_util_825D85A0(vehicle, block);
+    reinterpret_cast<VehicleBlockClass*>(block)->DetachFromVehicle(vehicle, world);
+    Vehicle_TakeBlockButtons(vehicle, block);
     block->healthChanged = 1;
     block->healDelay = 0.0f;
     block->flashTime = 0.0f;
@@ -682,12 +683,12 @@ void Vehicle_util_825EDDA0(Entity* vehicle, VehicleBlock* block, GameWorld* worl
     if (!vehicleHandle || !blockHandle)
         return;
     BlockLeftEvent event{vehicleHandle->id, blockHandle->id};
-    script->recorder->vf4(script, kEvent, &event);
+    script->recorder->RecordEvent(script, kEvent, &event);
 }
 
 // 0x8254D9E8. The blocks' centre weighted by their mass, less the centroid, in the vehicle's space (outLocal) and
 // turned and moved into the world; 0 without weight.
-void Vehicle_util_helper_8254D9E8(const Array* blocks, const Vec4& centroid, const Vec4& position,
+void Vehicle_ComputeBlocksCentreOfMass(const Array* blocks, const Vec4& centroid, const Vec4& position,
                                   const Vec4& rotation, Vec4* outWorld, Vec4* outLocal)
 {
     Vec4 sum{};
@@ -695,7 +696,7 @@ void Vehicle_util_helper_8254D9E8(const Array* blocks, const Vec4& centroid, con
     ForEachBlock(blocks, [&](const VehicleBlock* block) {
         const Vec4& mass = block->massProperties.centerOfMass;
         const Vec4 centre = Quat_Rotate(kBlockTurns[block->turn], Vec4{mass.x, mass.y, mass.z, 0.0f});
-        const Vec4 offset = Sub(Add(Common_util_82366DC0(&block->cell), centre), centroid);
+        const Vec4 offset = Sub(Add(PackedGridPos_ToVector(&block->cell), centre), centroid);
         const float w = block->massProperties.mass;
         sum = Vec4{offset.x * w + sum.x, offset.y * w + sum.y, offset.z * w + sum.z, offset.w * w + sum.w};
         weight += w;
@@ -712,14 +713,14 @@ void Vehicle_util_helper_8254D9E8(const Array* blocks, const Vec4& centroid, con
 }
 
 // 0x823A5580. Spawns the entity's particle effect at the position, through a function-static params block.
-bool Common_util_823A5580(Entity* entity, int32_t id, const Vec4* position)
+bool Entity_RunCalloutsAt(Entity* entity, int32_t id, const Vec4* position)
 {
     static ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     params.position[0] = position->x;
     params.position[1] = position->y;
     params.position[2] = position->z;
     params.flags = 1;
-    return Common_util_82223698(entity, id, &params);
+    return Entity_RunCallouts(entity, id, &params);
 }
 
 // 0x825E8F80. With a duration and an effect manager, the trail starts at the vehicle and runs until the world's
@@ -753,7 +754,7 @@ void Vehicle_SpawnBreakOffSmokeTrail(Entity* vehicle, GameWorld* world, float du
 
 // 0x825ED570. Takes the blocks off the vehicle; unless detach, they become a new vehicle moving as they did, which
 // takes its riders and groups and is told of the break up. origin gets how far the vehicle's own blocks moved.
-Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, uint32_t* offset, int32_t groups,
+Entity* Vehicle_SplitOffBlocks(Entity* vehicle, Array* blocks, uint32_t* origin, uint32_t* offset, int32_t groups,
                               bool usesBody, bool rebuild, bool detach, GameWorld* world)
 {
     constexpr float kFastSplit = 10.0f;  // flt_821089C0
@@ -771,11 +772,11 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
     // Riders in the leaving blocks are told; with someone aboard and none of them in these blocks, the blocks are
     // also stopped below.
     bool quiet = false;
-    if (Common_util_8223EBF0(vehicle, 1))
+    if (Vehicle_CountRiders(vehicle, 1))
     {
         quiet = true;
         ForEachBlock(blocks, [&](VehicleBlock* block) {
-            const Entity_C40* const seat = reinterpret_cast<const Entity_C40*>(block);
+            const VehicleSeat* const seat = reinterpret_cast<const VehicleSeat*>(block);
             for (Entity* const occupant : {seat->firstRider, seat->secondRider, seat->thirdRider})
             {
                 if (!occupant)
@@ -792,7 +793,7 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
     if (grid.sizesAreStale)
         VehicleBlockGrid_UpdateBounds(&grid);
     Array* rest = Array_Create(sizeof(VehicleBlock*), grid.blockCount - Array_Count(blocks));
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (!HoldsBlock(blocks, entry->block))
             *static_cast<VehicleBlock**>(Array_Push(&rest)) = entry->block;
@@ -800,8 +801,8 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
     Vec4 splitWorld;
     Vec4 splitLocal;
     Vec4 restWorld;
-    Vehicle_util_helper_8254D9E8(blocks, centroid, position, rotation, &splitWorld, &splitLocal);
-    Vehicle_util_helper_8254D9E8(rest, centroid, position, rotation, &restWorld, nullptr);
+    Vehicle_ComputeBlocksCentreOfMass(blocks, centroid, position, rotation, &splitWorld, &splitLocal);
+    Vehicle_ComputeBlocksCentreOfMass(rest, centroid, position, rotation, &restWorld, nullptr);
     if (grid.centreIsStale)
         VehicleBlockGrid_UpdateWeightedCentroid(&grid);
     uint32_t splitCell;
@@ -826,19 +827,19 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
         const Vec4 angular = HavokRigidBody_AngularVelocity(body);
         splitVelocity = Add(Cross(angular, Sub(splitWorld, centre)), linear);
         restVelocity = Add(Cross(angular, Sub(restWorld, centre)), linear);
-        Vehicle_util_825F6D48(vehicle, world);
+        Vehicle_ReleasePhysics(vehicle, world);
     }
 
     ForEachBlock(blocks, [&](VehicleBlock* block) {
         if (quiet)
         {
-            reinterpret_cast<VehicleBlockClass*>(block)->vf14(vehicle);
+            reinterpret_cast<VehicleBlockClass*>(block)->OnDriverLeft(vehicle);
             const int32_t entries = static_cast<int32_t>(block->buttonEntryCount);
             for (int32_t i = 0; i < entries; ++i)
-                Vehicle_util_8260FD50(block, vehicle, i);
+                vehicleBlock_StopFireEntry(block, vehicle, i);
         }
         GameWorld* const leaveWorld = world ? world : (g_currentWorldSlot ? g_currentWorldSlot->world : nullptr);
-        Vehicle_util_825EDDA0(vehicle, block, leaveWorld);
+        Vehicle_RemoveBlock(vehicle, block, leaveWorld);
         if (detach)
             vehicleBlock_DisconnectAll(block, false, false);
     });
@@ -852,11 +853,11 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
         spawner.staysAfterGame = !vehicle->leavingGameRef && vehicle->gameRef;
         spawner.player = vehicle->ownerPlayer;
         spawner.typeBits = static_cast<int32_t>(vehicle->typeBits);
-        split = VehicleNetObj_util_8254CCE8(&spawner);
+        split = SplitVehicleSpawner_Spawn(&spawner);
         if (vehicle->editorCount || vehicle->lastEditorCount || vehicle->isPickedUp || vehicle->wasPickedUp)
         {
             if (vehicle->lastEditorCount && !vehicle->editorCount)
-                Vehicle_util_825E82F8(split, false);
+                Vehicle_StepPointJoinCounts(split, false);
             if (!g_demoFlag[0])
             {
                 BeingEditedChangeMessage message;
@@ -865,8 +866,8 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
                 Vehicle_BroadcastMessageToBlocks(split, &message, kEditedBlocks);
             }
         }
-        Vehicle_util_helper_825F6848(vehicle, split);
-        for (Entity_1498* entry = split->blocks; entry < split->blocksEnd; ++entry)
+        Vehicle_MoveRidersToSplit(vehicle, split);
+        for (VehicleBlockEntry* entry = split->blocks; entry < split->blocksEnd; ++entry)
         {
             VehicleBlock* const block = entry->block;
             for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
@@ -877,7 +878,7 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
         }
         split->velocity = splitVelocity;
         split->hasNoDrivenWheels = vehicle->hasNoDrivenWheels;
-        Vehicle_util_822ACEB0(split, vehicle->unk620);
+        Entity_SetProbeVolumeShare(split, vehicle->probeVolumeShare);
 
         // The trail lasts as long as the split's speed, or 10 to 13 seconds past 10.
         float duration = std::sqrt(splitVelocity.x * splitVelocity.x + splitVelocity.y * splitVelocity.y +
@@ -907,26 +908,26 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
         if (split) // the Xbox doesn't check
             Vehicle_BuildBlockGroups(split);
     }
-    FnTable821007C8_util_825EB068(vehicle, &moved);
+    Vehicle_ShiftMissingBlocks(vehicle, &moved);
     if (origin)
         *origin = moved;
     if (rebuild)
     {
         Vehicle_BuildPhysicsBody(vehicle, world);
-        Vehicle_util_825F6FC0(vehicle, world);
+        Vehicle_BuildPhysicsParts(vehicle, world);
         Vehicle_CreateBreakableConstraint(vehicle, world);
         if (void* const body = vehicle->rigidBody)
         {
-            Common_util_8296B108(body, &restWorld, &rotation);
-            Common_util_8225FD98(body, restVelocity, Vec4{});
+            hkpRigidBody_setPositionAndRotation(body, &restWorld, &rotation);
+            HavokRigidBody_SetVelocities(body, restVelocity, Vec4{});
             auto* const actuator = static_cast<Actuator*>(vehicle->actuator);
             if (actuator && actuator->isActive)
-                Vehicle_util_82334750(actuator, restWorld, rotation);
+                Actuator_SetTargets(actuator, restWorld, rotation);
         }
     }
-    Vehicle_util_825295C0(vehicle);
-    Common_util_82217510(vehicle, restWorld, rotation);
-    Vehicle_util_825295C0(vehicle);
+    LevelScript_RecordTransformWithChild(vehicle);
+    Entity_SetPositionAndRotation(vehicle, restWorld, rotation);
+    LevelScript_RecordTransformWithChild(vehicle);
     if (!split)
         return nullptr;
 
@@ -937,10 +938,10 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
     message.split = split;
     message.offset = splitCell;
     message.groups = groups;
-    Common_util_8220B828(world, &message);
+    World_SendToObjects(world, &message);
     WorldMessages_Post(world, &message);
     SendMessage(split, &message);
-    Vehicle_util_helper_8238B1C8(&world->enclosedAreas, vehicle, split);
+    EnclosedAreas_AddSplitVehicle(&world->enclosedAreas, vehicle, split);
     if (vehicle->isGhost)
     {
         split->ghostTimeLeft = 5.0f;
@@ -961,7 +962,7 @@ Entity* Vehicle_util_825ED570(Entity* vehicle, Array* blocks, uint32_t* origin, 
 }
 
 // 0x825F6F48. Sets or clears vehicleState's bits 0x20000, 0x40000, 0x80000 and 0x100000 by the four.
-void Vehicle_util_helper_825F6F48(Entity* vehicle, bool a, bool b, bool c, bool d)
+void Vehicle_SetPhysicsRunFlags(Entity* vehicle, bool a, bool b, bool c, bool d)
 {
     const auto apply = [vehicle](uint32_t bit, bool on) {
         vehicle->vehicleState = on ? vehicle->vehicleState | bit : vehicle->vehicleState & ~bit;
@@ -974,12 +975,12 @@ void Vehicle_util_helper_825F6F48(Entity* vehicle, bool a, bool b, bool c, bool 
 
 // 0x825E7F30. Sets the vehicle's edit bits and joins, tells its edited blocks unless a demo build, and steps its
 // collision sound and effect counts.
-void Vehicle_util_825E7F30(Entity* vehicle, bool on)
+void Vehicle_SetBeingEdited(Entity* vehicle, bool on)
 {
     constexpr uint32_t kEditedBlocks = 0x200000;
-    Vehicle_util_helper_825F6F48(vehicle, !on, !on, on, !on);
-    RigidBodyPhysics_825F6E48(vehicle);
-    Vehicle_util_825E82F8(vehicle, on);
+    Vehicle_SetPhysicsRunFlags(vehicle, !on, !on, on, !on);
+    Vehicle_ApplyPhysicsRunFlags(vehicle);
+    Vehicle_StepPointJoinCounts(vehicle, on);
     if (!g_demoFlag[0])
     {
         BeingEditedChangeMessage message;
@@ -993,7 +994,7 @@ void Vehicle_util_825E7F30(Entity* vehicle, bool on)
 }
 
 // 0x825EBA90. The grid size that holds both vehicles' blocks, other's turned and moved to the offset.
-uint32_t FnTable821007C8_util_helper_825EBA90(VehicleBlockGrid* grid, VehicleBlockGrid* other,
+uint32_t VehicleBlockGrid_GetMergedSize(VehicleBlockGrid* grid, VehicleBlockGrid* other,
                                               const uint32_t* offset, const Vec4* rotation)
 {
     const int32_t otherX = VehicleBlockGrid_GetSize(other, 0);
@@ -1003,7 +1004,7 @@ uint32_t FnTable821007C8_util_helper_825EBA90(VehicleBlockGrid* grid, VehicleBlo
     const int32_t ownY = VehicleBlockGrid_GetSize(grid, 1);
     const uint32_t ownCorner = PackedGridPos_Make(ownX - 1, ownY - 1, VehicleBlockGrid_GetSize(grid, 2) - 1);
     uint32_t otherCorner;
-    vehicleBlock_util_82367368(&otherCorner, rotation, &otherSize);
+    PackedGridPos_Rotate(&otherCorner, rotation, &otherSize);
     const uint32_t corner = PackedGridPos_Add(*offset, otherCorner);
     const uint32_t zero = 0; // dword_82105E4C
     uint32_t min;
@@ -1016,7 +1017,7 @@ uint32_t FnTable821007C8_util_helper_825EBA90(VehicleBlockGrid* grid, VehicleBlo
 }
 
 // 0x82367C40. The entry whose z and y axes best match the two by their dot products added; -1 if none is positive.
-int32_t FnTable82004F20_util_82367C40(const Vec4& z, const Vec4& y)
+int32_t BlockTurn_FindByAxes(const Vec4& z, const Vec4& y)
 {
     constexpr float kSmallest = 1.17549435e-38f; // FLT_MIN
     int32_t best = -1;
@@ -1037,7 +1038,7 @@ int32_t FnTable82004F20_util_82367C40(const Vec4& z, const Vec4& y)
 }
 
 // 0x82244B68. Records the block's damageStage with event 28 when it changed since the last record.
-void vehicleBlock_util_82244B68(VehicleBlock* block)
+void vehicleBlock_RecordDamageStage(VehicleBlock* block)
 {
     constexpr int32_t kEvent = 28;
     LevelScript* const script = Level_CurrentScript();
@@ -1050,13 +1051,13 @@ void vehicleBlock_util_82244B68(VehicleBlock* block)
     if (stage != handle->sentDamageStage)
     {
         BlockValueEvent event{handle->id, static_cast<int32_t>(block->damageStage)};
-        script->recorder->vf4(script, kEvent, &event);
+        script->recorder->RecordEvent(script, kEvent, &event);
     }
     handle->sentDamageStage = stage;
 }
 
 // 0x82615CC8. Joins the point to other, or unjoins it with null; each join moves maxHealth by a quarter of baseHealth.
-void vehicleBlockSelfDestruct_util(VehicleBlock* block, VehicleBlockPoint* point,
+void vehicleBlock_SetPointJoin(VehicleBlock* block, VehicleBlockPoint* point,
                                    VehicleBlock* other)
 {
     constexpr float kJoinShare = 0.25f;
@@ -1077,14 +1078,14 @@ void vehicleBlockSelfDestruct_util(VehicleBlock* block, VehicleBlockPoint* point
     if (point->effect)
     {
         if (other)
-            Common_util_821DA768(point->effect);
+            Effect_Deactivate(point->effect);
         else
-            Common_util_821DDB40(point->effect);
+            Effect_Activate(point->effect);
     }
 }
 
 // 0x82615DC8. Joins each of the block's free points, both ways, to every point of other's within 0.4 of it.
-void vehicleBlock_util_82615DC8(VehicleBlock* block, VehicleBlock* other)
+void vehicleBlock_JoinNearbyPoints(VehicleBlock* block, VehicleBlock* other)
 {
     constexpr float kReachSq = 0.16f;
     for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
@@ -1096,20 +1097,20 @@ void vehicleBlock_util_82615DC8(VehicleBlock* block, VehicleBlock* other)
             const Vec4 d = Sub(match->position, point->position);
             if (d.x * d.x + d.y * d.y + d.z * d.z > kReachSq)
                 continue;
-            vehicleBlockSelfDestruct_util(block, point, other);
-            vehicleBlockSelfDestruct_util(other, match, block);
+            vehicleBlock_SetPointJoin(block, point, other);
+            vehicleBlock_SetPointJoin(other, match, block);
         }
     }
 }
 
 // 0x8262A7E0. The wheel's turn against the kind 2 part in its group: that part's when their y axes match, the one
 // nearest its z and the wheel's y when they're opposite, else unchanged.
-int32_t vehicleBlockWheel_util_8262A7E0(VehicleBlock* block, Entity* vehicle, int32_t rotation)
+int32_t vehicleBlockWheel_AlignTurnToSeat(VehicleBlock* block, Entity* vehicle, int32_t rotation)
 {
     constexpr int32_t kDriverPart = 2;
     if (block->setting)
         return rotation;
-    const Entity_1220* part = vehicle->parts;
+    const VehiclePart* part = vehicle->parts;
     while (part < vehicle->partsEnd && part->kind != kDriverPart)
         ++part;
     const auto* const seat =
@@ -1121,13 +1122,13 @@ int32_t vehicleBlockWheel_util_8262A7E0(VehicleBlock* block, Entity* vehicle, in
     if (seatY.x == y.x && seatY.y == y.y && seatY.z == y.z)
         return static_cast<int32_t>(seat->turn);
     if (seatY.x == -y.x && seatY.y == -y.y && seatY.z == -y.z)
-        return FnTable82004F20_util_82367C40(kBlockTurnZAxes[seat->turn], y);
+        return BlockTurn_FindByAxes(kBlockTurnZAxes[seat->turn], y);
     return rotation;
 }
 
 // 0x821ECCE8. Unless its body is out of a world, refreshes the vehicle's box in its world's object grid once
 // flagged (an active body flags it); without a box it takes default sizes.
-void Vehicle_util_821ECCE8(Entity* vehicle)
+void Vehicle_RefreshGridBox(Entity* vehicle)
 {
     if (void* const body = vehicle->rigidBody)
     {
@@ -1140,12 +1141,12 @@ void Vehicle_util_821ECCE8(Entity* vehicle)
         return;
     Vec4 min;
     Vec4 max;
-    if (Vehicle_util_82235310(vehicle, &min, &max, false))
+    if (Vehicle_GetBodyBox(vehicle, &min, &max, false))
     {
         avatar_GetWorldAabb(vehicle, &min, &max);
         vehicle->gridEntry.min = min;
         vehicle->gridEntry.max = max;
-        Common_util_8222B950(&vehicle->world->objectGrid, &vehicle->gridEntry);
+        ObjectGrid_UpdateEntry(&vehicle->world->objectGrid, &vehicle->gridEntry);
     }
     else
     {
@@ -1156,40 +1157,40 @@ void Vehicle_util_821ECCE8(Entity* vehicle)
     vehicle->isGridBoxStale = 0;
 }
 
-// 0x825D8D80. Pairs the block through vf21 and vf20 with another flagged block of its kind: the vehicle's first,
-// else the first on each of its attached entities.
-void Vehicle_util_825D8D80(Entity* vehicle, VehicleBlock* block)
+// 0x825D8D80. Pairs the block through FillNetPair and TakeNetPair with another flagged block of its kind: the
+// vehicle's first, else the first on each of its attached entities.
+void Vehicle_SyncBlockStateWithSameKind(Entity* vehicle, VehicleBlock* block)
 {
     constexpr uint32_t kPaired = 0x10000;
-    const auto matches = [block](const Entity_1498* entry) {
+    const auto matches = [block](const VehicleBlockEntry* entry) {
         return (entry->flags & kPaired) && entry->block != block && entry->block->kind == block->kind;
     };
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (!matches(entry))
             continue;
         int32_t pair[2] = {0, 0};
-        reinterpret_cast<VehicleBlockClass*>(entry->block)->vf21(vehicle, pair);
-        reinterpret_cast<VehicleBlockClass*>(block)->vf20(vehicle, pair);
+        reinterpret_cast<VehicleBlockClass*>(entry->block)->FillNetPair(vehicle, pair);
+        reinterpret_cast<VehicleBlockClass*>(block)->TakeNetPair(vehicle, pair);
         return;
     }
     for (Entity** it = vehicle->attached; it < vehicle->attachedEnd; ++it)
     {
         Entity* const owner = *it;
-        for (Entity_1498* entry = owner->blocks; entry < owner->blocksEnd; ++entry)
+        for (VehicleBlockEntry* entry = owner->blocks; entry < owner->blocksEnd; ++entry)
         {
             if (!matches(entry))
                 continue;
             int32_t pair[2] = {0, 0};
-            reinterpret_cast<VehicleBlockClass*>(entry->block)->vf21(owner, pair);
-            reinterpret_cast<VehicleBlockClass*>(block)->vf20(vehicle, pair);
+            reinterpret_cast<VehicleBlockClass*>(entry->block)->FillNetPair(owner, pair);
+            reinterpret_cast<VehicleBlockClass*>(block)->TakeNetPair(vehicle, pair);
             break;
         }
     }
 }
 
 // 0x8260E228. The block's transform on its vehicle: its turn, placed at its cell about the grid's centroid.
-void vehicleBlock_util_8260E228(Entity* vehicle, VehicleBlock* block)
+void vehicleBlock_UpdateLocalTransform(Entity* vehicle, VehicleBlock* block)
 {
     const uint32_t cell = block->cell;
     Vec4 position;
@@ -1200,7 +1201,7 @@ void vehicleBlock_util_8260E228(Entity* vehicle, VehicleBlock* block)
 
 // 0x82615A80. Turns and places the block's points by its turn and localTransform's translation, counting the
 // joined ones.
-void vehicleBlock_util_82615A80(VehicleBlock* block)
+void vehicleBlock_PlacePoints(VehicleBlock* block)
 {
     const Vec4 origin = block->localTransform.r[3];
     block->joinedPointCount = 0;
@@ -1232,7 +1233,7 @@ struct PostMergeCarryRequestMessage : WorldMessage // objMsgId_Banjo_Actor_Vehic
 
 // 0x825ECD28. Moves other's blocks and riders onto the vehicle, which grows to fit, and tells the world; origin gets
 // how far the vehicle's own blocks moved. With wheels, wheels turn with the kind 2 part and unjoin.
-int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint32_t* offset, int32_t rotation,
+int32_t Vehicle_MergeFrom(Entity* vehicle, Entity* other, const uint32_t* offset, int32_t rotation,
                                       uint32_t* origin, int32_t extra, int32_t wheels)
 {
     constexpr int32_t kMaxBlocks = 250;
@@ -1244,7 +1245,7 @@ int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint
     GameWorld* const otherWorld = other->world;
     GameWorld* const world = vehicle->world;
     const Vec4 turn = kBlockTurns[rotation];
-    const int32_t riders = Common_util_8223EBF0(vehicle, 1);
+    const int32_t riders = Vehicle_CountRiders(vehicle, 1);
     VehicleBlockGrid& grid = vehicle->blockGrid;
     if (grid.sizesAreStale)
         VehicleBlockGrid_UpdateBounds(&grid);
@@ -1253,12 +1254,12 @@ int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint
     if (static_cast<int32_t>(other->blockGrid.blockCount + grid.blockCount) + extra > kMaxBlocks)
         return 0;
     if (vehicle->editorCount > 0 && !other->isPickedUp)
-        Vehicle_util_825E7F30(other, true);
-    VehicleBlockGrid_Resize(&grid, FnTable821007C8_util_helper_825EBA90(&grid, &other->blockGrid, offset, &turn));
+        Vehicle_SetBeingEdited(other, true);
+    VehicleBlockGrid_Resize(&grid, VehicleBlockGrid_GetMergedSize(&grid, &other->blockGrid, offset, &turn));
     uint32_t shift = 0;
-    Entity_1234* const ridersEnd = InlineArray_End<Entity_1234>(other->riders);
-    for (Entity_1234* rider = InlineArray_Begin<Entity_1234>(other->riders); rider < ridersEnd; ++rider)
-        *static_cast<Entity_1234*>(InlineArray_Push(&vehicle->riders)) = *rider;
+    VehicleRider* const ridersEnd = InlineArray_End<VehicleRider>(other->riders);
+    for (VehicleRider* rider = InlineArray_Begin<VehicleRider>(other->riders); rider < ridersEnd; ++rider)
+        *static_cast<VehicleRider*>(InlineArray_Push(&vehicle->riders)) = *rider;
 
     // The world hears of the merge; while a level script replays, the other's world does when the vehicle has none.
     GameWorld* target = world;
@@ -1275,26 +1276,26 @@ int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint
         WorldMessage_Init(&message, kObjMsgBanjoSceneVehicleMerge);
         message.other = other;
         message.vehicle = vehicle;
-        Common_util_8220B828(target, &message);
+        World_SendToObjects(target, &message);
         WorldMessages_Post(target, &message);
         responder = message.responder;
         if (world)
-            Vehicle_util_825F6D48(vehicle, world);
+            Vehicle_ReleasePhysics(vehicle, world);
     }
     if (otherWorld)
-        Vehicle_util_825F6D48(other, otherWorld);
+        Vehicle_ReleasePhysics(other, otherWorld);
 
-    Entity_1498* const end = other->blocksEnd;
-    for (Entity_1498* entry = other->blocks; entry < end; ++entry)
+    VehicleBlockEntry* const end = other->blocksEnd;
+    for (VehicleBlockEntry* entry = other->blocks; entry < end; ++entry)
     {
         VehicleBlock* const block = entry->block;
         uint32_t cell;
-        vehicleBlock_util_82367368(&cell, &turn, &block->cell);
+        PackedGridPos_Rotate(&cell, &turn, &block->cell);
         const uint32_t position = PackedGridPos_Add(PackedGridPos_Add(*offset, cell), shift);
         const Vec4 blockTurn = Quat_Multiply(turn, kBlockTurns[block->turn]);
-        Vehicle_util_825EDDA0(other, block, world ? world : (g_currentWorldSlot ? g_currentWorldSlot->world : nullptr));
+        Vehicle_RemoveBlock(other, block, world ? world : (g_currentWorldSlot ? g_currentWorldSlot->world : nullptr));
         uint32_t moved = 0; // the Xbox leaves it to the block's class
-        FnTable821007C8_util_825ED3E0(vehicle, block, position, entityStateDriveVehicle_util_82367D30(blockTurn),
+        Vehicle_AddBlock(vehicle, block, position, BlockTurn_FindNearest(blockTurn),
                                       &moved);
         if (world)
         {
@@ -1315,31 +1316,31 @@ int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint
                     block->healthShare = 1.0f;
                 }
                 block->damageStage = stage;
-                vehicleBlock_util_82244B68(block);
+                vehicleBlock_RecordDamageStage(block);
             }
         }
         if (riders)
-            reinterpret_cast<VehicleBlockClass*>(block)->vf13(vehicle);
+            reinterpret_cast<VehicleBlockClass*>(block)->OnDriverEntered(vehicle);
         if (entry->flags & kPaired)
-            Vehicle_util_825D8D80(vehicle, block);
+            Vehicle_SyncBlockStateWithSameKind(vehicle, block);
         shift = PackedGridPos_Add(shift, moved);
     }
 
     uint32_t moved;
     VehicleBlockGrid_NormalizeOrigin(&grid, &moved);
     shift = PackedGridPos_Add(shift, moved);
-    FnTable821007C8_util_825EB068(vehicle, &shift);
+    Vehicle_ShiftMissingBlocks(vehicle, &shift);
     if (origin)
         *origin = shift;
     if (wheels)
     {
-        for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
         {
             if (!(entry->flags & kWheel))
                 continue;
             VehicleBlock* const block = entry->block;
             block->turn = static_cast<uint32_t>(
-                vehicleBlockWheel_util_8262A7E0(block, vehicle, static_cast<int32_t>(block->turn)));
+                vehicleBlockWheel_AlignTurnToSeat(block, vehicle, static_cast<int32_t>(block->turn)));
             for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
             {
                 if (point->joinedBlock)
@@ -1349,23 +1350,23 @@ int32_t FnTable821007C8_util_825ECD28(Entity* vehicle, Entity* other, const uint
     }
     if (world)
     {
-        for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
         {
-            vehicleBlock_util_8260E228(vehicle, entry->block);
-            vehicleBlock_util_82615A80(entry->block);
+            vehicleBlock_UpdateLocalTransform(vehicle, entry->block);
+            vehicleBlock_PlacePoints(entry->block);
         }
-        for (Entity_1498* a = vehicle->blocks; a < vehicle->blocksEnd; ++a)
+        for (VehicleBlockEntry* a = vehicle->blocks; a < vehicle->blocksEnd; ++a)
         {
-            for (Entity_1498* b = a + 1; b < vehicle->blocksEnd; ++b)
-                vehicleBlock_util_82615DC8(a->block, b->block);
+            for (VehicleBlockEntry* b = a + 1; b < vehicle->blocksEnd; ++b)
+                vehicleBlock_JoinNearbyPoints(a->block, b->block);
         }
         Vehicle_BuildBlockGroups(vehicle);
         Vehicle_BuildPhysicsBody(vehicle, world);
-        Vehicle_util_825F6FC0(vehicle, world);
+        Vehicle_BuildPhysicsParts(vehicle, world);
         Vehicle_CreateBreakableConstraint(vehicle, world);
     }
-    Vehicle_util_821ECCE8(vehicle);
-    Common_util_82384340(other, 0);
+    Vehicle_RefreshGridBox(vehicle);
+    Entity_RemoveWithChildren(other, 0);
     if (responder)
     {
         PostMergeCarryRequestMessage message;

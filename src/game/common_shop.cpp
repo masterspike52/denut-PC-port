@@ -35,7 +35,7 @@ namespace
 constexpr int32_t kEOutOfMemory = static_cast<int32_t>(0x8007000Eu);
 constexpr int32_t kCommonShopScene = 75;
 constexpr uint32_t kMessageNotify = 14;
-constexpr int32_t kNotifyFocus = 4;
+constexpr int32_t kNotifyFocusMoved = 4;
 constexpr int32_t kTextSize = 256;
 constexpr int32_t kTimeSize = 2048;
 constexpr int32_t kNotesCounter = 90;    // counters index 90, offset 0x168
@@ -143,7 +143,7 @@ RingQueueHolder* ActiveQueue()
 
 int32_t QueueDialog(Profile* player, RingQueueHolder* queue, const AssetId* dialog)
 {
-    return Common_util_823F0890(queue, dialog, nullptr, player, "", 0, nullptr, 0, nullptr, 0, 0, 0, 0);
+    return Dialog_QueueAsset(queue, dialog, nullptr, player, "", 0, nullptr, 0, nullptr, 0, 0, 0, 0);
 }
 
 // Stops the dialog if one is set, and forgets it.
@@ -170,7 +170,7 @@ void DeleteAllItems(XuiClassList* list)
 {
     const auto count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 void ReleaseNotes(CommonShop* scene)
@@ -184,8 +184,8 @@ void ReleaseNotes(CommonShop* scene)
 
 void ShowTitles(CommonShop* scene)
 {
-    Common_util_82A25780(scene->titleText, scene->menuList->title);
-    Common_util_82A25780(scene->subtitleText, scene->menuList->subtitle);
+    XuiTextElement_SetText(scene->titleText, scene->menuList->title);
+    XuiTextElement_SetText(scene->subtitleText, scene->menuList->subtitle);
 }
 
 // The menu's buttons: random menus can't go back.
@@ -194,13 +194,13 @@ void ShowMenuButtons(CommonShop* scene)
     if (scene->header->picksRandomMenus)
     {
         IngameView_ShowButtonMenu(scene->player, kRandomMenus);
-        Common_util_82552510(scene->player, UsesStr_paybribe_825CE708(scene, 0));
+        FullButtonMenu_SetALabel(scene->player, CommonShop_GetItemButtonLabel(scene, 0));
     }
     else
     {
         IngameView_ShowButtonMenu(scene->player, kPickMenus);
-        Common_util_82552510(scene->player, UsesStr_paybribe_825CE708(scene, 0));
-        Common_util_82552580(scene->player, "cancel");
+        FullButtonMenu_SetALabel(scene->player, CommonShop_GetItemButtonLabel(scene, 0));
+        FullButtonMenu_SetBLabel(scene->player, "cancel");
     }
 }
 
@@ -210,19 +210,19 @@ void OnMenuShown(CommonShop* scene)
     CommonShop_MenuList* const list = scene->menuList;
     const CommonShopMenu* const menu = list->menuStates[list->depth].menu;
     if (menu && menu->openingDialog)
-        Class8215F948_util_825CDF78(scene, &menu->openingDialog);
+        CommonShop_QueueItemDialog(scene, &menu->openingDialog);
     ShowMenuButtons(scene);
 }
 
 void NotEnoughNotes(CommonShop* scene)
 {
-    Class8215F948_util_825CDF78(scene, &scene->header->tooFewNotesDialog);
+    CommonShop_QueueItemDialog(scene, &scene->header->tooFewNotesDialog);
     Audio_PlayCueFromTable(g_frontendSounds, kRefuseCue);
 }
 
 void SetCurrentValue(CommonShop* scene, const char16_t* text)
 {
-    ListItem_SetText(Class82156DB0_util_823B2038(scene->menuList), 1, text);
+    ListItem_SetText(XuiClassList_GetShownCurrentItem(scene->menuList), 1, text);
 }
 
 CommonShop_MenuList* MenuListFromHandle(void* object)
@@ -250,14 +250,14 @@ int32_t CommonShop_CreateInstance(void* object, void** instance)
     return 0;
 }
 
-// 0x825CD170. The list's focus notify goes to Class8215F948_vf1_helper.
+// 0x825CD170. The list's focus notify goes to CommonShop_OnItemFocused.
 int32_t CommonShop::ProcessMessage(XuiMessage* message)
 {
     if (message->id == kMessageNotify)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
-        if (notify->kind == kNotifyFocus)
-            return Class8215F948_vf1_helper(this, static_cast<const int32_t*>(notify->payload));
+        if (notify->kind == kNotifyFocusMoved)
+            return CommonShop_OnItemFocused(this, static_cast<const int32_t*>(notify->payload));
     }
     return UIScene::ProcessMessage(message);
 }
@@ -287,7 +287,7 @@ CommonShop::CommonShop() : UIScene(kCommonShopScene)
 
 // 0x825CD318. Lets go of the loctext, the camera, the buttons, the notes and the asset; then loads the level or
 // runs the script an item picked.
-void CommonShop::vf5()
+void CommonShop::OnDestroy()
 {
     GameWorld* const world = g_uiWorld;
     if (locText.data)
@@ -307,11 +307,11 @@ void CommonShop::vf5()
     {
         if (world)
         {
-            g_unknownWorldState.builtBlueprint = 0;
-            g_unknownWorldState.hasBuiltVehicle = 0;
-            g_unknownWorldState.getsGolfCart = 0;
-            g_unknownWorldState.levelKind = world->levelNumber;
-            g_unknownWorldState.level = world->assetId;
+            g_leftLevel.builtBlueprint = 0;
+            g_leftLevel.hasBuiltVehicle = 0;
+            g_leftLevel.getsGolfCart = 0;
+            g_leftLevel.levelKind = world->levelNumber;
+            g_leftLevel.level = world->assetId;
             Level_Request(reinterpret_cast<intptr_t>(world), &levelToLoad, 0, 1, 0, 0);
         }
     }
@@ -320,8 +320,8 @@ void CommonShop::vf5()
         // The Xbox doesn't check for no frontend world here.
         if (void* const script = Asset_Get(&scriptToRun, 0))
         {
-            Common_util_823A1658(world, script, 1);
-            Common_util_82399828(&world->scriptRequests, script, &scriptToRun);
+            World_PushScriptOnNewStack(world, script, 1);
+            WorldScriptRequests_NoteStartedScript(&world->scriptRequests, script, &scriptToRun);
         }
     }
 }
@@ -349,7 +349,7 @@ int32_t CommonShop::OnInit(const void* data)
     const auto count = static_cast<int32_t>(Asset_GetSize(mapping) / sizeof(CharacterInfoMapping));
     for (int32_t i = 0; i < count; ++i)
     {
-        if (Class8215F948_util(mapping[i].characterId) == header->shopkeeper)
+        if (DialogCharacter_IndexFromName(mapping[i].characterId) == header->shopkeeper)
         {
             shopkeeperType = ObjType_FindByName(mapping[i].objectTypeName);
             shopkeeperDialogActor = mapping[i].dialogActor;
@@ -376,7 +376,7 @@ int32_t CommonShop::OnInit(const void* data)
 }
 
 // 0x825CD770. Waits on the state's dialog, then moves on; closing lets go of everything and stops the dialogs.
-void CommonShop::vf6(float)
+void CommonShop::Update(float)
 {
     RingQueueHolder* const queue = FrontendQueue();
     switch (state)
@@ -391,16 +391,16 @@ void CommonShop::vf6(float)
         break;
     case kDialog:
         if (DialogDone(queue, itemDialog))
-            CommonShop_SetState(this, menuList->vf12() > 0 && !closesAfterPurchase ? kMenu : kClosing);
+            CommonShop_SetState(this, menuList->GetItemCount() > 0 && !closesAfterPurchase ? kMenu : kClosing);
         break;
     case kTimeDialog:
         if (!DialogDone(queue, itemDialog))
             break;
-        if (XuiSend_XM_2007(menuList->object) == -1)
+        if (XuiList_GetCurrentItem(menuList->object) == -1)
             break;
         if (randomMenuCount >= kRandomMenuLimit)
         {
-            Class8215F948_vf6_helper(this);
+            CommonShop_CloseWithTimeDialog(this);
         }
         else
         {
@@ -427,7 +427,7 @@ void CommonShop::vf6(float)
 }
 
 // 0x825CDA48. The greeting's X button pays the bribe or opens the menu; back goes up a menu, A buys.
-int32_t CommonShop::vf13(void* source, int32_t, uint8_t)
+int32_t CommonShop::OnPressing(void* source, int32_t, uint8_t)
 {
     if (state == kGreeting)
     {
@@ -448,15 +448,15 @@ int32_t CommonShop::vf13(void* source, int32_t, uint8_t)
                 --list->depth;
                 DeleteAllItems(list);
                 CommonShop_MenuList_ShowMenu(list, list->menuStates[list->depth].menu);
-                Common_util_82552510(player, UsesStr_paybribe_825CE708(this, 0));
-                Common_util_82552580(player, "cancel");
+                FullButtonMenu_SetALabel(player, CommonShop_GetItemButtonLabel(this, 0));
+                FullButtonMenu_SetBLabel(player, "cancel");
                 ShowTitles(this);
             }
             Audio_PlayCueFromTable(g_frontendSounds, kBackCue);
         }
         else if (source == shopMenuList)
         {
-            UsesStr_commonshop_paid(this);
+            CommonShop_BuySelectedItem(this);
         }
     }
     return 0;
@@ -486,18 +486,18 @@ void CommonShop_SetState(CommonShop* scene, int32_t state)
     {
         XuiElementSetShow(scene->timeElement, 0);
         CommonShop_SetTimeText(scene, 0);
-        UsesStr_paybribe_helper_825CEEB0(scene, &scene->header->greetingDialog, &scene->greetingDialog);
+        CommonShop_QueueDialogHidingBackground(scene, &scene->header->greetingDialog, &scene->greetingDialog);
         CommonShop_CheckRequirements(scene, scene->shopAsset);
         if (scene->requirementsMet || scene->canBribe)
         {
             IngameView_ShowButtonMenu(scene->player, kBribeMenus);
             FullButtonMenu_ClearAllTexts(scene->player);
-            Common_util_825525F0(scene->player, "paybribe");
+            FullButtonMenu_SetXLabel(scene->player, "paybribe");
         }
     }
     else if (state == kBribe)
     {
-        UsesStr_paybribe_helper_825CEEB0(scene, &scene->header->bribeDialog, &scene->bribeDialog);
+        CommonShop_QueueDialogHidingBackground(scene, &scene->header->bribeDialog, &scene->bribeDialog);
     }
     else if (state == kMenu)
     {
@@ -514,7 +514,7 @@ void CommonShop_SetState(CommonShop* scene, int32_t state)
             }
             else
             {
-                Group825CE990(scene, nullptr);
+                CommonShop_OpenMenu(scene, nullptr);
             }
             scene->hasShownMenu = 1;
         }
@@ -526,7 +526,7 @@ void CommonShop_SetState(CommonShop* scene, int32_t state)
             scene->holdsNotesDisplay = 1;
         }
         ShowMenuButtons(scene);
-        j_XuiElementSetUserFocus(scene->menuList->object, scene->userIndex);
+        XuiElement_FocusForUser(scene->menuList->object, scene->userIndex);
     }
     else if (state == kDialog || state == kTimeDialog)
     {
@@ -536,16 +536,16 @@ void CommonShop_SetState(CommonShop* scene, int32_t state)
 }
 
 // 0x825CDF78
-void Class8215F948_util_825CDF78(CommonShop* scene, const AssetId* dialog)
+void CommonShop_QueueItemDialog(CommonShop* scene, const AssetId* dialog)
 {
     scene->itemDialog = QueueDialog(scene->player, ActiveQueue(), dialog);
 }
 
 // 0x825CDFF8. Buys the selected item, by its type.
-void UsesStr_commonshop_paid(CommonShop* scene)
+void CommonShop_BuySelectedItem(CommonShop* scene)
 {
     CommonShop_MenuList* const list = scene->menuList;
-    const int32_t index = XuiSend_XM_2007(list->object);
+    const int32_t index = XuiList_GetCurrentItem(list->object);
     if (index == -1)
         return;
     const CommonShopRecord* const item = list->items[index];
@@ -554,9 +554,9 @@ void UsesStr_commonshop_paid(CommonShop* scene)
     switch (item->type)
     {
     case kCommonShopItemSubmenu:
-        Group825CE990(scene, As<CommonShopSubmenu>(item)->menuName);
-        Common_util_82552510(scene->player, UsesStr_paybribe_825CE708(scene, 0));
-        Common_util_82552580(scene->player, "cancel");
+        CommonShop_OpenMenu(scene, As<CommonShopSubmenu>(item)->menuName);
+        FullButtonMenu_SetALabel(scene->player, CommonShop_GetItemButtonLabel(scene, 0));
+        FullButtonMenu_SetBLabel(scene->player, "cancel");
         ShowTitles(scene);
         Audio_PlayCueFromTable(g_frontendSounds, kSelectCue);
         break;
@@ -577,7 +577,7 @@ void UsesStr_commonshop_paid(CommonShop* scene)
             SetCurrentValue(scene, text);
         }
         Audio_PlayCueFromTable(g_frontendSounds, kSelectCue);
-        Class8215F948_util_825CDF78(scene, &counter->dialog);
+        CommonShop_QueueItemDialog(scene, &counter->dialog);
         CommonShop_SetState(scene, kDialog);
         break;
     }
@@ -587,7 +587,7 @@ void UsesStr_commonshop_paid(CommonShop* scene)
         const uint32_t flag = FlagIndex(bought->boughtFlag);
         if (!flag || !bought->price || FlagSet(flag))
         {
-            Class8215F948_util_825CDF78(scene, &bought->dialog);
+            CommonShop_QueueItemDialog(scene, &bought->dialog);
             CommonShop_SetState(scene, kDialog);
             break;
         }
@@ -598,7 +598,7 @@ void UsesStr_commonshop_paid(CommonShop* scene)
         }
         Player_SetFlag(player, 0, flag, true);
         Player_SpendNotes(player, static_cast<int32_t>(bought->price));
-        Class8215F948_util_825CDF78(scene, &bought->dialog);
+        CommonShop_QueueItemDialog(scene, &bought->dialog);
         CommonShop_SetState(scene, kDialog);
         LocTextReader_Get(&scene->locText, "commonshop_paid", text, kTextSize, 1);
         SetCurrentValue(scene, text);
@@ -621,11 +621,11 @@ void UsesStr_commonshop_paid(CommonShop* scene)
         CommonShop_MenuList_RemoveItem(list, index);
         if (!FlagSet(first))
         {
-            Class8215F948_util_825CDF78(scene, &once->firstPurchaseDialog);
+            CommonShop_QueueItemDialog(scene, &once->firstPurchaseDialog);
             CommonShop_SetState(scene, kDialog);
             Player_SetFlag(g_session.players[0], 0, first, true);
         }
-        else if (list->vf12() == 0)
+        else if (list->GetItemCount() == 0)
         {
             CommonShop_SetState(scene, kClosing);
         }
@@ -643,7 +643,7 @@ void UsesStr_commonshop_paid(CommonShop* scene)
             break;
         }
         Player_SpendNotes(g_session.players[0], static_cast<int32_t>(bribe->price));
-        Class8215F948_util_825CDF78(scene, &bribe->paidDialog);
+        CommonShop_QueueItemDialog(scene, &bribe->paidDialog);
         CommonShop_SetState(scene, kDialog);
         scene->closesAfterPurchase = 1;
         WorldMessagePikeletBribed message;
@@ -655,31 +655,31 @@ void UsesStr_commonshop_paid(CommonShop* scene)
     case kCommonShopItemTime:
     {
         const auto* const time = As<CommonShopValueItem>(item);
-        if (time->unk34)
+        if (time->actionArgument)
         {
             ++scene->timePurchaseCount;
             scene->secondsBought += time->addedSeconds;
             CommonShop_SetTimeText(scene, scene->secondsBought);
             IngameView_HideButtonMenu(scene->player, kRandomMenus, 0);
             Audio_PlayCueFromTable(g_frontendSounds, kTimeBoughtCue);
-            Class8215F948_util_825CDF78(scene, &scene->header->timeBoughtDialog);
+            CommonShop_QueueItemDialog(scene, &scene->header->timeBoughtDialog);
         }
         else
         {
             Audio_PlayCueFromTable(g_frontendSounds, kTimeRefusedCue);
             IngameView_HideButtonMenu(scene->player, kRandomMenus, 0);
-            Class8215F948_util_825CDF78(scene, &scene->header->timeDeclinedDialog);
+            CommonShop_QueueItemDialog(scene, &scene->header->timeDeclinedDialog);
         }
         CommonShop_SetState(scene, kTimeDialog);
         break;
     }
     case kCommonShopItemLevel:
         CommonShop_SetState(scene, kClosing);
-        scene->levelToLoad = As<CommonShopValueItem>(item)->unk34;
+        scene->levelToLoad = As<CommonShopValueItem>(item)->actionArgument;
         CommonShop_SetState(scene, kClosing);
         break;
     case kCommonShopItemScript:
-        scene->scriptToRun = As<CommonShopValueItem>(item)->unk34;
+        scene->scriptToRun = As<CommonShopValueItem>(item)->actionArgument;
         CommonShop_SetState(scene, kClosing);
         break;
     default:
@@ -694,25 +694,25 @@ void CommonShop_SetTimeText(CommonShop* scene, uint32_t seconds)
     char16_t text[kTimeSize] = {};
     String_AppendTimeMinSec(time, kTimeSize, static_cast<float>(seconds), 0);
     WString_Printf(text, kTimeSize, u"%hs", time);
-    Common_util_82A25780(scene->currentTimeText, text);
+    XuiTextElement_SetText(scene->currentTimeText, text);
 }
 
 // 0x825CE648. The Xbox doesn't check for no type 10 record.
-void Class8215F948_vf6_helper(CommonShop* scene)
+void CommonShop_CloseWithTimeDialog(CommonShop* scene)
 {
     const auto* const dialogs = As<CommonShopTimeDialogs>(FindRecord(scene->shopAsset, kCommonShopRecordTimeDialogs));
     if (static_cast<uint32_t>(scene->timePurchaseCount) >= kTimeDialogs)
         return;
-    Class8215F948_util_825CDF78(scene, &dialogs->dialogs[scene->timePurchaseCount]);
+    CommonShop_QueueItemDialog(scene, &dialogs->dialogs[scene->timePurchaseCount]);
     CommonShop_SetState(scene, kDialog);
     scene->closesAfterPurchase = 1;
 }
 
 // 0x825CE708
-const char* UsesStr_paybribe_825CE708(CommonShop* scene, int32_t index)
+const char* CommonShop_GetItemButtonLabel(CommonShop* scene, int32_t index)
 {
     CommonShop_MenuList* const list = scene->menuList;
-    if (index >= list->vf12())
+    if (index >= list->GetItemCount())
         return "";
     const CommonShopRecord* const item = list->items[index];
     switch (item->type)
@@ -744,31 +744,31 @@ const char* UsesStr_paybribe_825CE708(CommonShop* scene, int32_t index)
 // 0x825CE8B8
 void CommonShop_ShowRandomMenu(CommonShop* scene)
 {
-    Class8215F948_util_helper(scene->menuList, &scene->randomMenuCount, scene->randomMenusShown);
+    CommonShop_MenuList_PushUnusedRandomMenu(scene->menuList, &scene->randomMenuCount, scene->randomMenusShown);
     OnMenuShown(scene);
 }
 
 // 0x825CE990
-void Group825CE990(CommonShop* scene, const char* menu)
+void CommonShop_OpenMenu(CommonShop* scene, const char* menu)
 {
     CommonShop_MenuList_PushMenuByName(scene->menuList, menu);
     OnMenuShown(scene);
 }
 
 // 0x825CEB60. Labels the A button for the item; a type 7 plays its dialog, the bribe queues its own.
-int32_t Class8215F948_vf1_helper(CommonShop* scene, const int32_t* data)
+int32_t CommonShop_OnItemFocused(CommonShop* scene, const int32_t* data)
 {
     if (scene->hadSelectionChange)
         Audio_PlayCueFromTable(g_frontendSounds, kFocusCue);
     const int32_t index = data[1] == -1 ? 0 : data[0];
-    Common_util_82552510(scene->player, UsesStr_paybribe_825CE708(scene, index));
-    Common_util_82552580(scene->player, "cancel");
+    FullButtonMenu_SetALabel(scene->player, CommonShop_GetItemButtonLabel(scene, index));
+    FullButtonMenu_SetBLabel(scene->player, "cancel");
     const CommonShopRecord* const item = scene->menuList->items[index];
     if (item->type == kCommonShopItemOnce)
     {
         const auto* const once = As<CommonShopOnceItem>(item);
         if (once->focusDialog)
-            Class8215F948_util_825CDF78(scene, &once->focusDialog);
+            CommonShop_QueueItemDialog(scene, &once->focusDialog);
     }
     else if (item->type == kCommonShopItemBribe)
     {
@@ -795,10 +795,10 @@ CommonShop_MenuList::~CommonShop_MenuList()
     }
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t CommonShop_MenuList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825CED38. Walks the type 12 and 13 records after the first until one isn't met; requirementsMet says whether all
@@ -835,7 +835,7 @@ int32_t CommonShop_CheckRequirements(CommonShop* scene, const CommonShopRecord* 
 }
 
 // 0x825CEEB0. Queues the dialog into id and hides the background.
-void UsesStr_paybribe_helper_825CEEB0(CommonShop* scene, const AssetId* dialog, int32_t* id)
+void CommonShop_QueueDialogHidingBackground(CommonShop* scene, const AssetId* dialog, int32_t* id)
 {
     *id = QueueDialog(scene->player, FrontendQueue(), dialog);
     XuiElementSetShow(scene->background, 0);
@@ -843,7 +843,7 @@ void UsesStr_paybribe_helper_825CEEB0(CommonShop* scene, const AssetId* dialog, 
 }
 
 // 0x825CEF50. Picks until it finds a menu not yet used; the caller counts it.
-void Class8215F948_util_helper(CommonShop_MenuList* list, const int32_t* count, int32_t* used)
+void CommonShop_MenuList_PushUnusedRandomMenu(CommonShop_MenuList* list, const int32_t* count, int32_t* used)
 {
     DeleteAllItems(list);
     ++list->depth;
@@ -884,7 +884,7 @@ void Class8215F948_util_helper(CommonShop_MenuList* list, const int32_t* count, 
         }
         ++menu;
     }
-    Common_util_82570CA0(list->object, 0);
+    XuiList_SetCurrentItem(list->object, 0);
 }
 
 // 0x825CF0D8. Opens the named menu a level deeper, or the first menu without a name; an unknown name shows nothing.
@@ -909,10 +909,10 @@ void CommonShop_MenuList_PushMenuByName(CommonShop_MenuList* list, const char* n
     }
     list->menuStates[list->depth].menu = menu;
     CommonShop_MenuList_ShowMenu(list, menu);
-    Common_util_82570CA0(list->object, 0);
+    XuiList_SetCurrentItem(list->object, 0);
 }
 
-// 0x825CF210. The title and subtitle, then the items that pass Class8215F948_util_helper_825CF6B0.
+// 0x825CF210. The title and subtitle, then the items that pass CommonShop_IsItemListed.
 void CommonShop_MenuList_ShowMenu(CommonShop_MenuList* list, const CommonShopMenu* menu)
 {
     int32_t count = 0;
@@ -927,20 +927,20 @@ void CommonShop_MenuList_ShowMenu(CommonShop_MenuList* list, const CommonShopMen
              item->type != kCommonShopRecordMenuEnd; item = Next(item))
         {
             // The Xbox doesn't check for more than 64 items.
-            if (Class8215F948_util_helper_825CF6B0(item))
+            if (CommonShop_IsItemListed(item))
                 list->items[count++] = item;
         }
     }
     CommonShopMenuState& state = list->menuStates[list->depth];
     state.itemCount = count;
     if (count > 0)
-        Common_util_823B2130(list, count);
-    Common_util_82570CA0(list->object, state.selectedItem);
-    XuiList_util(list->object, state.topItem);
+        XuiClassList_InsertItemsAtTop(list, count);
+    XuiList_SetCurrentItem(list->object, state.selectedItem);
+    XuiList_SetTopItem(list->object, state.topItem);
 }
 
 // 0x825CF340. The item's name in column 0 and its value or price in column 1.
-int32_t CommonShop_MenuList::vf10(int32_t index, GameListItem* item)
+int32_t CommonShop_MenuList::FillItem(int32_t index, GameListItem* item)
 {
     char16_t name[kTextSize] = {};
     char16_t value[kTextSize] = {};
@@ -1003,21 +1003,21 @@ void CommonShop_MenuList_RemoveItem(CommonShop_MenuList* list, int32_t index)
     for (int32_t i = index; i < state.itemCount - 1 && i < kCommonShopMaxItems - 1; ++i)
         list->items[i] = list->items[i + 1];
     list->isInserting = 1;
-    Common_util_823B1758(list->object, index, 1);
+    XuiList_DeleteItems(list->object, index, 1);
     list->isInserting = 0;
-    Common_util_82570CA0(list->object, 0);
+    XuiList_SetCurrentItem(list->object, 0);
     --state.itemCount;
 }
 
 // 0x825CF688
-int32_t CommonShop_MenuList::vf12()
+int32_t CommonShop_MenuList::GetItemCount()
 {
     return depth == -1 ? 0 : menuStates[depth].itemCount;
 }
 
 // 0x825CF6B0. Types 4 to 6 need their flag, when it's known, and the progress counter; a bought type 7 is hidden;
 // the bribe asks the world.
-int32_t Class8215F948_util_helper_825CF6B0(const CommonShopRecord* item)
+int32_t CommonShop_IsItemListed(const CommonShopRecord* item)
 {
     auto needs = [](const char* name, uint32_t least) {
         const uint32_t flag = FlagIndex(name);

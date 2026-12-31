@@ -113,14 +113,14 @@ int32_t AddBlob(FxBlobs* blobs, const Vec4* position, const Vec4* velocity, floa
         blobs->lastEndTime = end;
 
     const uint32_t slot = blobs->nextSlot;
-    const FxBlobs_8C corner{{position->x, position->y, position->z}, size, {0}, time, end};
-    FxBlobs_8C* const corners = &blobs->corners[slot * 4];
+    const FxBlobCorner corner{{position->x, position->y, position->z}, size, {0}, time, end};
+    FxBlobCorner* const corners = &blobs->corners[slot * 4];
     for (int32_t i = 0; i < 4; ++i)
         corners[i] = corner;
     for (int32_t i = 0; i < 4; ++i)
         VertexFloatsToHalves(corners[i].corner, kCorners[i]);
 
-    FxBlobs_90& blob = blobs->blobs[slot];
+    FxBlob& blob = blobs->blobs[slot];
     blob.position[0] = position->x;
     blob.launchPosition[0] = blob.position[0];
     blob.position[1] = position->y;
@@ -146,7 +146,7 @@ void SetBlobSize(FxBlobs* blobs, int32_t slot, float size)
 {
     if (slot == -1)
         return;
-    FxBlobs_8C* const corners = &blobs->corners[slot * 4];
+    FxBlobCorner* const corners = &blobs->corners[slot * 4];
     for (int32_t i = 0; i < 4; ++i)
         corners[i].size = size;
     blobs->blobs[slot].size = size;
@@ -155,7 +155,7 @@ void SetBlobSize(FxBlobs* blobs, int32_t slot, float size)
 // Moves the blob's corners and gives where they were.
 Vec4 MoveBlob(FxBlobs* blobs, int32_t slot, const Vec4& position)
 {
-    FxBlobs_8C* const corners = &blobs->corners[slot * 4];
+    FxBlobCorner* const corners = &blobs->corners[slot * 4];
     const Vec4 old{corners[0].position[0], corners[0].position[1], corners[0].position[2], 0.0f};
     for (int32_t i = 0; i < 4; ++i)
     {
@@ -167,12 +167,12 @@ Vec4 MoveBlob(FxBlobs* blobs, int32_t slot, const Vec4& position)
 }
 
 // Pulls the trail's followers after its head, each smaller than the last; they hide while the head barely moves.
-void FollowHead(FxBlobs* blobs, FxBlobsInstance_04* trail, float scale)
+void FollowHead(FxBlobs* blobs, FxBlobTrail* trail, float scale)
 {
     const float headSize = trail->headSize;
     const float pull = headSize * scale * -0.6f;
     const float reach = headSize * 0.4f;
-    const FxBlobs_8C& head = blobs->corners[trail->slots[0] * 4];
+    const FxBlobCorner& head = blobs->corners[trail->slots[0] * 4];
     const Vec4 headPosition{head.position[0], head.position[1], head.position[2], 0.0f};
     Vec4 lead = Scale(Sub(headPosition, trail->lastHeadPosition), pull);
     const float lengthSq = Dot3(lead, lead);
@@ -231,7 +231,7 @@ D3DPixelShader* PixelShader(const AssetId* id)
 }
 
 // depthStencil's bit 1 follows depthEnabled only while depthStencilSurface is set.
-void Set2E6C(D3DDevice* device, uint32_t value)
+void SetDepthTest(D3DDevice* device, uint32_t value)
 {
     device->depthEnabled = value;
     device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? value : 0) & 1) << 1);
@@ -239,7 +239,7 @@ void Set2E6C(D3DDevice* device, uint32_t value)
 }
 
 // depthStencil's bit 0 follows stencilEnabled only while depthStencilSurface is set.
-void Set2E70(D3DDevice* device, uint32_t value)
+void SetStencilTest(D3DDevice* device, uint32_t value)
 {
     device->stencilEnabled = value;
     device->depthStencil = (device->depthStencil & ~1u) | ((device->depthStencilSurface ? value : 0) & 1);
@@ -247,34 +247,34 @@ void Set2E70(D3DDevice* device, uint32_t value)
 }
 
 // colourWriteMasks's low 4 bits follow colourWriteMask only while renderTarget is set.
-void Set2E5C(D3DDevice* device, uint32_t value)
+void SetColourWriteEnable(D3DDevice* device, uint32_t value)
 {
     device->colourWriteMask = value;
     device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | ((device->renderTarget ? value : 0u) & 0xF);
     device->dirtyStates |= 1ull << 37;
 }
 
-void Set2934Bits(D3DDevice* device, uint32_t shift, uint32_t value)
+void SetStencilFunctionOrPassOp(D3DDevice* device, uint32_t shift, uint32_t value)
 {
     device->depthStencil = (device->depthStencil & ~(7u << shift)) | ((value & 7) << shift);
     device->dirtyStates |= 0x800;
 }
 
-void SetBit293C(D3DDevice* device, uint32_t bit)
+void SetAlphaTest(D3DDevice* device, uint32_t bit)
 {
     device->alphaTest = (device->alphaTest & ~8u) | ((bit & 1) << 3);
     device->dirtyStates |= 0x40200;
 }
 
 // The Xbox writes the byte at 0x2903 minus shift / 8.
-void SetByte2900(D3DDevice* device, uint32_t shift, uint32_t value)
+void SetStencilByteAtShift(D3DDevice* device, uint32_t shift, uint32_t value)
 {
     device->stencilMasks = (device->stencilMasks & ~(0xFFu << shift)) | ((value & 0xFF) << shift);
     device->dirtyStates |= 0x10000000;
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     const uint64_t dirty = (1ull << 63) >> (sampler + 32);
     uint32_t& fetch = device->fetchConstants[sampler][0];
@@ -308,7 +308,7 @@ FxBlobsEffectInstance::FxBlobsEffectInstance(Effect* effect, FxBlobsInstance* in
         sound.source = -1;
         sound.workspace = 0xFFFFFFFF;
         if (effect->isActive)
-            Common_util_82261608(&world->audioWorkspace, &sound, &asset->soundCue, nullptr, 4, &effect->placedPosition, &effect->placedAxis,
+            AudioEmitter_PlayCue(&world->audioWorkspace, &sound, &asset->soundCue, nullptr, 4, &effect->placedPosition, &effect->placedAxis,
                                  1.0f);
     }
     else
@@ -331,7 +331,7 @@ FxBlobsEffectInstance::FxBlobsEffectInstance(Effect* effect, FxBlobsInstance* in
 FxBlobsEffectInstance::~FxBlobsEffectInstance()
 {
     if (hasSound)
-        Common_util_8239F790(&sound, true, 0);
+        AudioEmitter_Release(&sound, true, 0);
     if (blobsInstance && blobsInstance->blobSet && blobsInstance->blobSet->instanceCount)
         --blobsInstance->blobSet->instanceCount;
 }
@@ -341,7 +341,7 @@ void FxBlobsEffectInstance::Update(float time)
 {
     Effect* effect = ownerEffect;
     if (!effect->isActive && hasSound && AudioEmitter_IsPlaying(&sound))
-        Common_util_8239F790(&sound, true, 0);
+        AudioEmitter_Release(&sound, true, 0);
     for (int32_t i = 0; i < 2; ++i)
     {
         const ViewportView& view = g_viewportViews[i];
@@ -412,10 +412,10 @@ void FxBlobsEffectInstance::Update(float time)
     if (hasSound)
     {
         if (!AudioEmitter_IsPlaying(&sound))
-            Common_util_82261608(&ownerWorld->audioWorkspace, &sound, &blobsAsset->soundCue, nullptr, 4, &ownerEffect->placedPosition, &ownerEffect->placedAxis,
+            AudioEmitter_PlayCue(&ownerWorld->audioWorkspace, &sound, &blobsAsset->soundCue, nullptr, 4, &ownerEffect->placedPosition, &ownerEffect->placedAxis,
                                  1.0f);
-        Common_util_82204B98(&sound, &ownerEffect->placedPosition);
-        Common_util_8224ADE8(sound.emitter, &ownerEffect->placedAxis.x);
+        AudioEmitter_SetPosition(&sound, &ownerEffect->placedPosition);
+        Audio_SetSoundDirection(sound.emitter, &ownerEffect->placedAxis.x);
     }
     if (blobsAsset->isBurst)
         ownerEffect->isFinished = 1;
@@ -425,7 +425,7 @@ void FxBlobsEffectInstance::Update(float time)
 void FxBlobs_SpawnBlob(FxBlobsInstance* instance, const Vec4* position, const Vec4* velocity, float gravity,
                        float bounce, float minSpeed, float size, float time, float duration, int32_t collide)
 {
-    auto* const trail = static_cast<FxBlobsInstance_04*>(Mem_Alloc(sizeof(FxBlobsInstance_04)));
+    auto* const trail = static_cast<FxBlobTrail*>(Mem_Alloc(sizeof(FxBlobTrail)));
     trail->spawnTime = time;
     trail->duration = duration;
     trail->headSize = size;
@@ -442,12 +442,12 @@ void FxBlobs_SpawnBlob(FxBlobsInstance* instance, const Vec4* position, const Ve
 void FxBlobsInstance_UpdateBlobs(FxBlobsInstance* instance, float time, float step)
 {
     const float scale = step < kFrameStep ? 1.0f : kFrameStep / step;
-    FxBlobsInstance_04* previous = nullptr;
-    for (FxBlobsInstance_04* trail = instance->firstTrail; trail;)
+    FxBlobTrail* previous = nullptr;
+    for (FxBlobTrail* trail = instance->firstTrail; trail;)
     {
         if (time - trail->spawnTime > trail->duration)
         {
-            FxBlobsInstance_04* const next = trail->next;
+            FxBlobTrail* const next = trail->next;
             if (previous)
                 previous->next = next;
             else
@@ -486,7 +486,7 @@ FxBlobsSystem::~FxBlobsSystem()
 // 0x822FD1E8, FxBlobsSystem's deleting destructor: the body above, then Mem_Free.
 
 // 0x822FD2D0. The first effect of a type makes the type's blob set; none without a world.
-EffectInstance* FxBlobsSystem::vf1(void* asset, Effect* effect, float time, const AssetId* id, void*)
+EffectInstance* FxBlobsSystem::CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void*)
 {
     const auto* const params = static_cast<const FxBlobsEffectAsset*>(asset);
     if (!typeInstances[params->blobType])
@@ -504,7 +504,7 @@ EffectInstance* FxBlobsSystem::vf1(void* asset, Effect* effect, float time, cons
 }
 
 // 0x822FD3B8. A blob set nobody spawns into draws while its blobs last; a near enough instance draws its set too.
-void FxBlobsSystem::vf3(GameWorld*, float time)
+void FxBlobsSystem::Update(GameWorld*, float time)
 {
     for (FxBlobsInstance* instance : typeInstances)
     {
@@ -538,26 +538,26 @@ void FxBlobsSystem::vf3(GameWorld*, float time)
                 blobs->drawnInViewport[1] = 1;
             }
             Node* const next = node->next;
-            Common_util_821ED860(manager, effect);
+            EffectManager_RemoveEffect(manager, effect);
             node = next;
         }
     }
 }
 
 // 0x822FD590. Moves the blobs of each set still live, then the trails of every instance.
-void FxBlobsSystem::vf4(float time, float step, GameWorld* world)
+void FxBlobsSystem::StepAfterPhysics(float time, float step, GameWorld* world)
 {
-    for (FxBlobsManager_00* entry = world->blobsManager.sets; entry; entry = entry->next)
+    for (FxBlobSetEntry* entry = world->blobsManager.sets; entry; entry = entry->next)
     {
         if (time <= entry->blobSet->lastEndTime)
-            FxBlobsSystem_vf4_helper_822FE810(entry->blobSet, world, time);
+            FxBlobs_MoveBlobs(entry->blobSet, world, time);
     }
-    for (FxBlobsManager_04* node = world->blobsManager.instances; node; node = node->next)
+    for (FxBlobsInstanceEntry* node = world->blobsManager.instances; node; node = node->next)
         FxBlobsInstance_UpdateBlobs(node->instance, time, step);
 }
 
 // 0x822FD630
-void FxBlobsSystem::vf9(float time)
+void FxBlobsSystem::ReleaseUnused(float time)
 {
     if (!ownerWorld)
         return;
@@ -579,9 +579,9 @@ FxBlobsInstance* FxBlobsManager_AddInstance(FxBlobsManager* manager, const Effec
 {
     if (type > 2)
         return nullptr;
-    FxBlobsManager_00* previous = nullptr;
+    FxBlobSetEntry* previous = nullptr;
     FxBlobs* blobs = nullptr;
-    for (FxBlobsManager_00* entry = manager->sets; entry; entry = entry->next)
+    for (FxBlobSetEntry* entry = manager->sets; entry; entry = entry->next)
     {
         if (entry->type == type)
         {
@@ -593,7 +593,7 @@ FxBlobsInstance* FxBlobsManager_AddInstance(FxBlobsManager* manager, const Effec
     if (!blobs)
     {
         blobs = FxBlobs_Create(type ? kBlobTypeColours[type] : effects->blobColour, count);
-        auto* const entry = static_cast<FxBlobsManager_00*>(Mem_Alloc(sizeof(FxBlobsManager_00)));
+        auto* const entry = static_cast<FxBlobSetEntry*>(Mem_Alloc(sizeof(FxBlobSetEntry)));
         if (previous)
             previous->next = entry;
         else
@@ -606,10 +606,10 @@ FxBlobsInstance* FxBlobsManager_AddInstance(FxBlobsManager* manager, const Effec
     auto* const instance = static_cast<FxBlobsInstance*>(Mem_Alloc(sizeof(FxBlobsInstance)));
     instance->blobSet = blobs;
     instance->firstTrail = nullptr;
-    FxBlobsManager_04** link = &manager->instances;
+    FxBlobsInstanceEntry** link = &manager->instances;
     while (*link)
         link = &(*link)->next;
-    auto* const node = static_cast<FxBlobsManager_04*>(Mem_Alloc(sizeof(FxBlobsManager_04)));
+    auto* const node = static_cast<FxBlobsInstanceEntry*>(Mem_Alloc(sizeof(FxBlobsInstanceEntry)));
     *link = node;
     node->instance = instance;
     node->next = nullptr;
@@ -621,8 +621,8 @@ void FxBlobsManager_RemoveInstance(FxBlobsManager* manager, FxBlobsInstance* ins
 {
     if (instance->blobSet)
     {
-        FxBlobsManager_00* previous = nullptr;
-        for (FxBlobsManager_00* entry = manager->sets; entry; entry = entry->next)
+        FxBlobSetEntry* previous = nullptr;
+        for (FxBlobSetEntry* entry = manager->sets; entry; entry = entry->next)
         {
             if (entry->blobSet == instance->blobSet)
             {
@@ -639,8 +639,8 @@ void FxBlobsManager_RemoveInstance(FxBlobsManager* manager, FxBlobsInstance* ins
         }
     }
 
-    FxBlobsManager_04* previous = nullptr;
-    for (FxBlobsManager_04* node = manager->instances; node; node = node->next)
+    FxBlobsInstanceEntry* previous = nullptr;
+    for (FxBlobsInstanceEntry* node = manager->instances; node; node = node->next)
     {
         if (node->instance == instance)
         {
@@ -648,9 +648,9 @@ void FxBlobsManager_RemoveInstance(FxBlobsManager* manager, FxBlobsInstance* ins
                 previous->next = node->next;
             else
                 manager->instances = node->next;
-            for (FxBlobsInstance_04* trail = instance->firstTrail; trail;)
+            for (FxBlobTrail* trail = instance->firstTrail; trail;)
             {
-                FxBlobsInstance_04* const next = trail->next;
+                FxBlobTrail* const next = trail->next;
                 Mem_Free(trail);
                 trail = next;
             }
@@ -687,7 +687,7 @@ FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
     if (!blobs)
         return nullptr;
     blobs->keepsLiveBlobs = 1;
-    blobs->blobs = static_cast<FxBlobs_90*>(Mem_AllocZeroed(sizeof(FxBlobs_90) * count));
+    blobs->blobs = static_cast<FxBlob*>(Mem_AllocZeroed(sizeof(FxBlob) * count));
     if (!blobs->blobs)
     {
         Mem_Free(blobs);
@@ -710,7 +710,7 @@ FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
     }
 
     blobs->slotCount = count <= kMaxBlobs ? count : kMaxBlobs;
-    blobs->vertexBuffer = D3DDevice_CreateVertexBuffer(sizeof(FxBlobs_8C) * 4 * blobs->slotCount, 0, 0);
+    blobs->vertexBuffer = D3DDevice_CreateVertexBuffer(sizeof(FxBlobCorner) * 4 * blobs->slotCount, 0, 0);
     if (!blobs->vertexBuffer)
     {
         D3DResource_Release(blobs->screenTarget);
@@ -719,9 +719,9 @@ FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
         return nullptr;
     }
     const uint32_t base = Caff_Address(blobs->vertexBuffer->data);
-    blobs->corners = static_cast<FxBlobs_8C*>(
+    blobs->corners = static_cast<FxBlobCorner*>(
         D3DResource_Lock(blobs->vertexBuffer, 10, 0, base, 0, base, blobs->vertexBuffer->size, 0, kLockFlags));
-    std::memset(blobs->corners, 0, sizeof(FxBlobs_8C) * 4 * blobs->slotCount);
+    std::memset(blobs->corners, 0, sizeof(FxBlobCorner) * 4 * blobs->slotCount);
     D3DResource_Unlock(blobs->vertexBuffer, Caff_Address(blobs->vertexBuffer->data), 0);
 
     D3DVertexDeclaration* const ball = D3DDevice_CreateVertexDeclaration(kBallElements);
@@ -739,7 +739,7 @@ FxBlobs* FxBlobs_Create(uint32_t colour, uint32_t count)
     blobs->restorePixelShader = PixelShader(&ids[3]);
     blobs->combineVertexShader = VertexShader(&ids[4]);
     blobs->combinePixelShader = PixelShader(&ids[5]);
-    const uint32_t ballStride[1] = {sizeof(FxBlobs_8C)};
+    const uint32_t ballStride[1] = {sizeof(FxBlobCorner)};
     const uint32_t screenStride[1] = {16};
     D3DVertexShader_Bind(blobs->ballVertexShader, ball, ballStride);
     D3DVertexShader_Bind(blobs->restoreVertexShader, screen, screenStride);
@@ -800,7 +800,7 @@ void FxBlobs_Destroy(FxBlobs* blobs)
 
 // 0x822FECD0. The balls' vertex constants: the view-projection's columns 0, 1 and 3 about the view's column 2, then
 // the projection's columns 0 and 1, its z terms, the time, 0.7 and its w terms. The Xbox leaves the last two unset.
-Vec4* Game_RenderFrame_helper_822FECD0(Vec4* out, float time, int32_t viewport)
+Vec4* FxBlobs_FillVertexConstants(Vec4* out, float time, int32_t viewport)
 {
     const ViewportView& slot = g_viewportViews[viewport];
     const Matrix44& view = slot.isActive ? slot.view : g_viewMatrix;
@@ -831,7 +831,7 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     constexpr Vec4 kClearColour{0.0f, 0.0f, 0.0f, 0.0f}; // unk_82000FE0
     FitScreenTarget(blobs);
     auto* const blobTexture = reinterpret_cast<D3DTexture*>(blobs->screenTexture);
-    D3DTexture* const scene = Game_util_821FFF38(static_cast<int32_t>(viewport));
+    D3DTexture* const scene = PostProcess_GetCurrentViewportCopy(static_cast<int32_t>(viewport));
 
     D3DDevice* device = g_device;
     D3DSurface* const target = device->renderTarget;
@@ -859,24 +859,24 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     D3DDevice_SetPixelShader(g_device, blobs->ballPixelShader);
     device = g_device;
     const uint32_t savedBit31 = device->blendEnable >> 31;
-    const uint32_t saved2948 = device->rasterMode & 7;
-    const uint32_t savedBit2934 = (device->depthStencil >> 2) & 1;
-    const uint32_t saved2E6C = device->depthEnabled;
+    const uint32_t savedCullMode = device->rasterMode & 7;
+    const uint32_t savedDepthWrite = (device->depthStencil >> 2) & 1;
+    const uint32_t savedDepthTest = device->depthEnabled;
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
-    D3DDevice_SetStateBit31(g_device, 1);
-    D3DDevice_SetStateBits8(g_device, 1);
-    D3DDevice_SetStateBits0(g_device, 1);
+    D3DDevice_SetAlphaBlendEnable(g_device, 1);
+    D3DDevice_SetDestBlend(g_device, 1);
+    D3DDevice_SetSrcBlend(g_device, 1);
     device = g_device;
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
-    Set2E70(g_device, 1);
-    Set2934Bits(g_device, 14, 2);
+    SetStencilTest(g_device, 1);
+    SetStencilFunctionOrPassOp(g_device, 14, 2);
     device = g_device;
     device->depthStencil |= 0x700;
     device->dirtyStates |= 0x800;
-    SetByte2900(g_device, 0, 16);
-    SetByte2900(g_device, 16, 16);
+    SetStencilByteAtShift(g_device, 0, 16);
+    SetStencilByteAtShift(g_device, 16, 16);
     device = g_device;
     device->hiStencil &= ~8u;
     device->dirtyStates |= 0x100;
@@ -887,7 +887,7 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     device->hiStencil = (device->hiStencil & ~0xFF00u) | (16u << 8);
     device->dirtyStates |= 0x100;
     Vec4 vertexConstants[8];
-    Game_RenderFrame_helper_822FECD0(vertexConstants, time, static_cast<int32_t>(viewport));
+    FxBlobs_FillVertexConstants(vertexConstants, time, static_cast<int32_t>(viewport));
     D3DDevice_SetVertexShaderConstantF(g_device, 192, &vertexConstants[0].x, 8, 0xC000);
 
     // Pixel constants 192 to 194: the colour, then a weight and the viewport as shares of the screen.
@@ -915,29 +915,29 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     D3DResource_Release(target);
 
     // The scene restored where the balls don't cover it.
-    Set2E6C(g_device, 0);
-    D3DDevice_SetStateBit31(g_device, 0);
-    SetBit293C(g_device, 0);
-    D3DDevice_SetStateBits8(g_device, 7);
-    D3DDevice_SetStateBits0(g_device, 6);
-    Set2E70(g_device, 0);
+    SetDepthTest(g_device, 0);
+    D3DDevice_SetAlphaBlendEnable(g_device, 0);
+    SetAlphaTest(g_device, 0);
+    D3DDevice_SetDestBlend(g_device, 7);
+    D3DDevice_SetSrcBlend(g_device, 6);
+    SetStencilTest(g_device, 0);
     device = g_device;
     device->hiStencil &= ~4u;
     device->dirtyStates |= 0x100;
     D3DDevice_SetVertexShader(g_device, blobs->restoreVertexShader);
     D3DDevice_SetPixelShader(g_device, blobs->restorePixelShader);
     D3DDevice_SetTexture(g_device, 0, scene, 0x80000000);
-    SetFetchBits10And13(g_device, 0, 2, 2);
+    SetSamplerAddressModes(g_device, 0, 2, 2);
     D3DDevice_DrawVerticesUP(g_device, kRectList, 3, kScreen, sizeof(kScreen[0]));
 
     // The balls combined over the scene.
-    Set2E70(g_device, 1);
+    SetStencilTest(g_device, 1);
     device = g_device;
     device->depthStencil &= ~0x1C000u;
     device->dirtyStates |= 0x800;
-    SetByte2900(g_device, 0, 16);
-    SetByte2900(g_device, 8, 16);
-    Set2934Bits(g_device, 8, 2);
+    SetStencilByteAtShift(g_device, 0, 16);
+    SetStencilByteAtShift(g_device, 8, 16);
+    SetStencilFunctionOrPassOp(g_device, 8, 2);
     device = g_device;
     device->hiStencil |= 8;
     device->dirtyStates |= 0x100;
@@ -945,38 +945,38 @@ void FxBlobs_Render(FxBlobs* blobs, float time, uint32_t viewport)
     D3DDevice_SetPixelShader(g_device, blobs->combinePixelShader);
     D3DDevice_SetTexture(g_device, 0, blobTexture, 0x80000000);
     D3DDevice_SetTexture(g_device, 1, scene, 0x40000000);
-    SetFetchBits10And13(g_device, 1, 2, 2);
-    Game_RenderFrame_helper_82634B90(g_device);
-    Set2E5C(g_device, 7);
+    SetSamplerAddressModes(g_device, 1, 2, 2);
+    D3DDevice_InvalidateConstants(g_device);
+    SetColourWriteEnable(g_device, 7);
     D3DDevice_DrawVerticesUP(g_device, kRectList, 3, kScreen, sizeof(kScreen[0]));
-    Set2E5C(g_device, 15);
+    SetColourWriteEnable(g_device, 15);
 
-    Set2E70(g_device, 0);
+    SetStencilTest(g_device, 0);
     device = g_device;
     device->hiStencil &= ~8u;
     device->dirtyStates |= 0x100;
-    D3DDevice_SetStateBit31(g_device, savedBit31);
+    D3DDevice_SetAlphaBlendEnable(g_device, savedBit31);
     device = g_device;
-    device->rasterMode = (device->rasterMode & ~7u) | saved2948;
+    device->rasterMode = (device->rasterMode & ~7u) | savedCullMode;
     device->dirtyStates |= 0x40;
-    Set2E6C(g_device, saved2E6C);
+    SetDepthTest(g_device, savedDepthTest);
     device = g_device;
-    device->depthStencil = (device->depthStencil & ~4u) | (savedBit2934 << 2);
+    device->depthStencil = (device->depthStencil & ~4u) | (savedDepthWrite << 2);
     device->dirtyStates |= 0x800;
 }
 
 // 0x822FE810. A colliding blob that hits something tells the object, then bounces off with what speed it keeps,
 // restarting its fall from there.
-void FxBlobsSystem_vf4_helper_822FE810(FxBlobs* blobs, GameWorld* world, float time)
+void FxBlobs_MoveBlobs(FxBlobs* blobs, GameWorld* world, float time)
 {
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     query->collisionLayers = kBlobLayers;
     for (uint32_t i = 0; i < blobs->slotCount; ++i)
     {
-        FxBlobs_8C* const corners = &blobs->corners[i * 4];
+        FxBlobCorner* const corners = &blobs->corners[i * 4];
         if (!(corners[0].endTime > time) || !blobs->isTrailHead[i])
             continue;
-        FxBlobs_90& blob = blobs->blobs[i];
+        FxBlob& blob = blobs->blobs[i];
         const float elapsed = time - blob.launchTime;
         const Vec4 from{blob.position[0], blob.position[1], blob.position[2], 0.0f};
         const Vec4 moved{blob.velocity[0] * elapsed + blob.launchPosition[0], blob.velocity[1] * elapsed + blob.launchPosition[1],
@@ -985,7 +985,7 @@ void FxBlobsSystem_vf4_helper_822FE810(FxBlobs* blobs, GameWorld* world, float t
         if (blob.collides)
         {
             Vec4 to{moved.x, fallen, moved.z, 0.0f};
-            if (Common_util_82241C30(query, &from, &to, 0xFFFFFFFF, 0, 0))
+            if (WorldQuery_CastRay(query, &from, &to, 0xFFFFFFFF, 0, 0))
             {
                 if (query->resultCount > 0)
                 {
@@ -994,7 +994,7 @@ void FxBlobsSystem_vf4_helper_822FE810(FxBlobs* blobs, GameWorld* world, float t
                     {
                         WorldMessageHitByLiquid message;
                         WorldMessage_Init(&message, kObjMsgAvatarHitByLiquid);
-                        object->vf3(&message);
+                        object->HandleMessage(&message);
                     }
                 }
                 if (blob.bounce == 0.0f)

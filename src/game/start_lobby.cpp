@@ -56,7 +56,7 @@ constexpr int32_t kActionKey = 0x5840;
 
 constexpr uint8_t kPrivateSeries = 3; // the party's match type, as kMatchTypeNames names them
 
-// The voice icons; Class82152810_util_826C9220's answers.
+// The voice icons; Profile_GetMuteStateForPad's answers.
 constexpr int32_t kVoiceQuiet = 1;
 constexpr int32_t kVoiceSpeaking = 2;
 constexpr int32_t kVoiceMuted = 3;
@@ -84,7 +84,7 @@ constexpr int32_t kTransOutStart = 4;
 constexpr int32_t kTransOutEnd = 5;
 constexpr int32_t kTransOutDone = 6;
 
-// The match types' key suffixes, by UIManager_B4_300::matchType.
+// The match types' key suffixes, by MultiPlayerMenu_MatchTypeMenu_c::matchType.
 constexpr const char* kMatchTypeNames[] = {"RankedMatch", "SocialMatch", "PrivateMatch", "PrivateSeries", "Coop"};
 
 uint8_t g_searchingHasEllipsis = 0; // 0x82E29644, set while "photos_searching" ends in its own "..."
@@ -131,7 +131,7 @@ bool InManagerParty(uint64_t xuid)
         return false;
     for (const auto& entry : party->netObjects->objectsByClass.at(1))
     {
-        if (Common_util_826933A0(entry.second) == xuid)
+        if (NetPlayer_GetXuid(entry.second) == xuid)
             return true;
     }
     return false;
@@ -171,14 +171,14 @@ MultiPlayerMenu_StartLobby_c::MultiPlayerMenu_StartLobby_c()
 // 0x82580F10 is the deleting form: the lines, the rows, the base's destructor and Mem_Free.
 MultiPlayerMenu_StartLobby_c::~MultiPlayerMenu_StartLobby_c() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t MultiPlayerMenu_StartLobby_c::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825810C8. A level whose game is in state 2 to 10 makes it a challenge's lobby.
-void MultiPlayerMenu_StartLobby_c::vf2()
+void MultiPlayerMenu_StartLobby_c::OnInit()
 {
     teamChoiceMode = 0;
     isInGame = 0;
@@ -191,40 +191,40 @@ void MultiPlayerMenu_StartLobby_c::vf2()
 }
 
 // 0x82581130. A player's row takes its XUID and colour; a colourless one shows its team while ranked teams are picked.
-int32_t MultiPlayerMenu_StartLobby_c::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerMenu_StartLobby_c::FillItem(int32_t index, GameListItem* item)
 {
     StartLobbyEntry& entry = rows.at(static_cast<size_t>(index));
     ListItem_SetText(item, 0, entry.name.c_str());
     void* control = nullptr;
-    if (MultiplayerObject* const player = Class821638AC_FindNetObj(g_slaveParty->netObjects, &entry.playerKey))
+    if (MultiplayerObject* const player = PartyNetObjects_Find(g_slaveParty->netObjects, &entry.playerKey))
     {
-        entry.xuid = Common_util_826933A0(player);
+        entry.xuid = NetPlayer_GetXuid(player);
         StartLobby_UpdateVoiceIcon(this, index);
         entry.hasColour = player->colour != kNoColour;
-        control = XuiSend_XM_2009(object, index);
+        control = XuiList_GetItemControl(object, index);
         if (player->colour == kNoColour)
         {
-            UsesStr_new_bg(&control, kBlack, 1.0f);
-            const AssetId* const icon = Multiplayer_IsTeamGame() && Class82153AD0_util_824D2AC0(UIManager_Get()->matchmaking)
-                                            ? TeamIcon(SharedVf17_util_824B2ED0(player))
+            ListItem_SetBackgroundColour(&control, kBlack, 1.0f);
+            const AssetId* const icon = Multiplayer_IsTeamGame() && MultiplayerPrompts_IsPickingTeams(UIManager_Get()->matchmaking)
+                                            ? TeamIcon(SlavePlayerObject_GetTeam(player))
                                             : nullptr;
             if (icon && *icon)
                 ListItem_SetImageAsset(item, 0, icon);
             else
-                ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 0);
+                ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 0);
         }
         else
         {
             uint32_t colour = 0;
-            UsesStr_new_bg(&control, *Common_util_824B2B48(&colour, player), 1.0f);
+            ListItem_SetBackgroundColour(&control, *NetPlayer_GetColour(&colour, player), 1.0f);
         }
     }
     else
     {
         StartLobby_UpdateVoiceIcon(this, index);
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 0);
-        control = XuiSend_XM_2009(object, index);
-        UsesStr_new_bg(&control, kBlack, 1.0f);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 0);
+        control = XuiList_GetItemControl(object, index);
+        ListItem_SetBackgroundColour(&control, kBlack, 1.0f);
     }
     void* visual = nullptr;
     XuiControlGetVisual(control, &visual);
@@ -240,38 +240,38 @@ int32_t MultiPlayerMenu_StartLobby_c::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds the shared Get32_50 itself here.
-int32_t MultiPlayerMenu_StartLobby_c::vf12()
+// 0x82A550F8, shared
+int32_t MultiPlayerMenu_StartLobby_c::GetItemCount()
 {
     return rowCount;
 }
 
 // 0x82581510. The local players come first, then the others; an unknown one is known once its session started or it
 // is in UIManager's party. A connected social or ranked match fills up to 8 rows with searching ones.
-bool MultiPlayerMenu_StartLobby_c::vf23()
+bool MultiPlayerMenu_StartLobby_c::RefreshRows()
 {
     MultiplayerSession* const party = g_slaveParty;
     std::vector<StartLobbyEntry> entries;
-    entries.reserve(Common_util_82266F78(party->netObjects->objectsByClass, 1).size());
+    entries.reserve(MultiplayerObjectMaps_Get(party->netObjects->objectsByClass, 1).size());
     int32_t counter = 1;
     MultiplayerObjectCursor cursor;
-    for (Common_util_822B5100(&cursor); !Common_util_822B5180(&cursor); ++cursor.current)
+    for (LocalNetPlayers_Begin(&cursor); !LocalNetPlayers_IsAtEnd(&cursor); ++cursor.current)
         StartLobby_AddPlayerEntry(this, &entries, cursor.current->second, true, &counter);
 
-    const int32_t lobbyState = g_lobby ? Common_util_82357230(g_lobby) : 0;
+    const int32_t lobbyState = g_lobby ? LobbyNetObject_GetLoadState(g_lobby) : 0;
     const bool started = lobbyState >= 3 && party->session && party->session->startState == kSessionStarted;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         MultiplayerObject* const player = cursor.current->second;
         if (NetObj_IsLocal(player))
             continue;
-        const bool known = started || InManagerParty(Common_util_826933A0(player));
+        const bool known = started || InManagerParty(NetPlayer_GetXuid(player));
         StartLobby_AddPlayerEntry(this, &entries, player, known, &counter);
     }
 
     const MultiplayerSession* const other = g_partyParty;
-    if (other->state == kConnected && (g_lobby ? Common_util_82357230(g_lobby) : 0) == 0 &&
-        static_cast<uint8_t>(PartyFields(other)->matchType.vf14()) <= 1)
+    if (other->state == kConnected && (g_lobby ? LobbyNetObject_GetLoadState(g_lobby) : 0) == 0 &&
+        static_cast<uint8_t>(PartyFields(other)->matchType.GetLocalValue()) <= 1)
     {
         while (entries.size() < kSearchRows)
             StartLobby_AddSearchingEntry(&entries);
@@ -299,25 +299,25 @@ bool MultiPlayerMenu_StartLobby_c::vf23()
         return false;
     }
 
-    const int32_t current = XuiSend_XM_2007(object);
+    const int32_t current = XuiList_GetCurrentItem(object);
     if (rowCount)
     {
         const int32_t items = ItemCount(this);
         if (items > 0)
-            Common_util_823B1758(object, 0, items);
+            XuiList_DeleteItems(object, 0, items);
     }
     rows.swap(entries);
     rowCount = static_cast<int32_t>(rows.size());
     if (rowCount)
-        Common_util_823B2130(this, rowCount);
-    Common_util_82570DF8(object, std::min(std::max(current, 0), rowCount - 1));
+        XuiClassList_InsertItemsAtTop(this, rowCount);
+    XuiList_SetCurrentItemInView(object, std::min(std::max(current, 0), rowCount - 1));
     needsRefill = 0;
     return true;
 }
 
 // 0x82581B30. Y shows the row's gamercard; while loading A mutes or unmutes it, else the host may start, count down,
 // change team and back out.
-void MultiPlayerMenu_StartLobby_c::vf24(ButtonBarLabels* labels)
+void MultiPlayerMenu_StartLobby_c::FillButtonBarLabels(ButtonBarLabels* labels)
 {
     MultiplayerSession* const party = g_partyParty;
     if (!g_session.hasFirstPlayer)
@@ -325,20 +325,20 @@ void MultiPlayerMenu_StartLobby_c::vf24(ButtonBarLabels* labels)
     Profile* const me = g_session.players[0];
     if (!g_isSignOutPending && !me->profileViewingPrivilege)
     {
-        const int32_t current = XuiSend_XM_2007(object);
+        const int32_t current = XuiList_GetCurrentItem(object);
         if (current >= 0 && rows.at(static_cast<size_t>(current)).hasGamercard)
             labels->y = "mpfrontend_gamercard";
     }
     if (isLoading)
     {
-        const int32_t current = XuiSend_XM_2007(object);
+        const int32_t current = XuiList_GetCurrentItem(object);
         if (current < 0)
             return;
         const StartLobbyEntry& entry = rows.at(static_cast<size_t>(current));
-        MultiplayerObject* const player = Class821638AC_FindNetObj(g_slaveParty->netObjects, &entry.playerKey);
+        MultiplayerObject* const player = PartyNetObjects_Find(g_slaveParty->netObjects, &entry.playerKey);
         if (!player || NetObj_IsLocal(player))
             return;
-        const int32_t status = Class82152810_util_826C9220(me->padIndex, &entry.xuid);
+        const int32_t status = Profile_GetMuteStateForPad(me->padIndex, &entry.xuid);
         if (status == kInMuteSet)
             labels->a = "mpfrontend_unmute";
         else if (status == kNotMuted)
@@ -347,12 +347,12 @@ void MultiPlayerMenu_StartLobby_c::vf24(ButtonBarLabels* labels)
     }
     if (party->state != kConnected)
         return;
-    const auto type = static_cast<uint8_t>(PartyFields(party)->matchType.vf14());
+    const auto type = static_cast<uint8_t>(PartyFields(party)->matchType.GetLocalValue());
     if (Multiplayer_IsTeamGame() && (type == 2 || type == 3))
     {
-        if (Class82153AD0_util_824D2AC0(UIManager_Get()->matchmaking))
+        if (MultiplayerPrompts_IsPickingTeams(UIManager_Get()->matchmaking))
         {
-            if (Class82153AD0_vf24_helper(this))
+            if (StartLobby_CanStart(this))
             {
                 labels->a = "mpfrontend_start";
             }
@@ -375,15 +375,15 @@ void MultiPlayerMenu_StartLobby_c::vf24(ButtonBarLabels* labels)
 }
 
 // 0x825831A0
-bool Class82153AD0_vf24_helper(MultiPlayerMenu_StartLobby_c* lobby)
+bool StartLobby_CanStart(MultiPlayerMenu_StartLobby_c* lobby)
 {
     if (!lobby->areMachinesReady || lobby->groupState != kGroupShown)
         return false;
-    if (Common_util_82266F78(g_slaveParty->netObjects->localObjectsByClass, 1).empty())
+    if (MultiplayerObjectMaps_Get(g_slaveParty->netObjects->localObjectsByClass, 1).empty())
         return false;
-    if (!g_matchSettings || !static_cast<uint8_t>(g_matchSettings->vf18()))
+    if (!g_matchSettings || !g_matchSettings->IsReady())
         return false;
-    return !Class82153AD0_util_824D2AC0(UIManager_Get()->matchmaking) || Class82153AD0_util(UIManager_Get()->matchmaking);
+    return !MultiplayerPrompts_IsPickingTeams(UIManager_Get()->matchmaking) || MultiplayerPrompts_CanEndTeamPicking(UIManager_Get()->matchmaking);
 }
 
 // 0x82581418
@@ -391,7 +391,7 @@ void StartLobby_UpdateVoiceIcon(MultiPlayerMenu_StartLobby_c* lobby, int32_t ind
 {
     const StartLobbyEntry& entry = lobby->rows.at(static_cast<size_t>(index));
     void* visual = nullptr;
-    XuiControlGetVisual(XuiSend_XM_2009(lobby->object, index), &visual);
+    XuiControlGetVisual(XuiList_GetItemControl(lobby->object, index), &visual);
     void* speaking = nullptr;
     XuiElementGetChildById(visual, u"voiceIconSpeaking", &speaking);
     void* quiet = nullptr;
@@ -420,11 +420,11 @@ void StartLobby_AddPlayerEntry(MultiPlayerMenu_StartLobby_c* lobby, std::vector<
     StartLobbyEntry entry;
     SlavePlayerFieldBlock* const fields = SlavePlayerFields(player);
     char16_t name[kNameSize] = {};
-    String_AsciiToWide(name, Common_util_82693270(player).c_str(), kNameSize);
+    String_AsciiToWide(name, NetPlayer_GetName(player).c_str(), kNameSize);
     if (known)
     {
         entry.name = name;
-        entry.hasGamercard = static_cast<uint8_t>(fields->hasGamercard()->vf14());
+        entry.hasGamercard = static_cast<uint8_t>(fields->hasGamercard()->GetLocalValue());
         entry.showsSkill = 1;
         entry.isKnown = 1;
     }
@@ -442,18 +442,18 @@ void StartLobby_AddPlayerEntry(MultiPlayerMenu_StartLobby_c* lobby, std::vector<
     uint32_t games = 0;
     float mu = 0.0f;
     float sigma = 0.0f;
-    Class82152810_util(&fields->trueSkill, &has, &games, &mu, &sigma);
+    TrueSkillField_Read(&fields->trueSkill, &has, &games, &mu, &sigma);
     entry.skillGames = has ? static_cast<int32_t>(games) : 0;
     entry.showsSkill = entry.showsSkill && g_slaveParty->state == kConnected && g_slaveParty->session->isRankedMatch;
-    entry.team = Class82153AD0_util_824D2AC0(UIManager_Get()->matchmaking)
-                      ? static_cast<int32_t>(SharedVf17_util_824B2ED0(player))
+    entry.team = MultiplayerPrompts_IsPickingTeams(UIManager_Get()->matchmaking)
+                      ? static_cast<int32_t>(SlavePlayerObject_GetTeam(player))
                       : 3;
     entry.hasColour = player->colour != kNoColour;
-    entry.hasCompleted = static_cast<uint8_t>(lobby->isInGame && fields->loadState.vf14() != 0);
-    if (!NetObj_IsLocal(player) && Common_util_826939F0(player, nullptr))
+    entry.hasCompleted = static_cast<uint8_t>(lobby->isInGame && fields->loadState.GetLocalValue() != 0);
+    if (!NetObj_IsLocal(player) && NetPlayer_IsMuted(player, nullptr))
         entry.voiceIcon = kVoiceMuted;
-    else if (fields->hasHeadset()->vf14())
-        entry.voiceIcon = Common_util_82693B60(player) ? kVoiceSpeaking : kVoiceQuiet;
+    else if (fields->hasHeadset()->GetLocalValue())
+        entry.voiceIcon = NetPlayer_IsHeardTalking(player) ? kVoiceSpeaking : kVoiceQuiet;
     else
         entry.voiceIcon = 0;
     entry.isPlayer = 1;
@@ -512,7 +512,7 @@ bool StartLobbyEntryRange_Equal(const StartLobbyEntry* first, const StartLobbyEn
 }
 
 // 0x82582870. The status group's frames are looked up once it's set up, outside loading.
-void MultiPlayerLoading_util_82582870(MultiPlayerMenu_StartLobby_c* lobby, float frameTime)
+void StartLobby_Update(MultiPlayerMenu_StartLobby_c* lobby, float frameTime)
 {
     XuiElementSetShow(lobby->statusGroup, lobby->groupState == kGroupShown);
     if (lobby->statusBubble)
@@ -533,8 +533,8 @@ void MultiPlayerLoading_util_82582870(MultiPlayerMenu_StartLobby_c* lobby, float
     if (lobby->hasFrames)
     {
         XuiTimeline* timeline = nullptr;
-        if (Common_util_821CC990(lobby->groupParent, &timeline) >= 0 && timeline->reachedFrame >= 0)
-            UsesStr_StartLobbyGroupTransOutDone(lobby, timeline->namedFrames[timeline->reachedFrame].name);
+        if (XuiElementGetTimeline(lobby->groupParent, &timeline) >= 0 && timeline->reachedFrame >= 0)
+            StartLobby_UpdateGroupTransition(lobby, timeline->namedFrames[timeline->reachedFrame].name);
     }
     if (lobby->wasStatusPushed)
     {
@@ -550,12 +550,12 @@ void MultiPlayerLoading_util_82582870(MultiPlayerMenu_StartLobby_c* lobby, float
             continue;
         const PadState& pad = g_controllerPads[player->padIndex]->padState;
         if ((pad.samples[pad.latestIndex].pressed & kPadX) && lobby->wantsGroup)
-            UsesStr_mpmenus_wouldyouliketocancelthisgame(lobby, kTeamKey, static_cast<uint8_t>(player->padIndex));
+            StartLobby_HandleKey(lobby, kTeamKey, static_cast<uint8_t>(player->padIndex));
     }
 }
 
 // 0x825830A0. While wanted, a hidden group comes in; once not, a shown one goes out.
-void UsesStr_StartLobbyGroupTransOutDone(MultiPlayerMenu_StartLobby_c* lobby, const char16_t* frame)
+void StartLobby_UpdateGroupTransition(MultiPlayerMenu_StartLobby_c* lobby, const char16_t* frame)
 {
     switch (lobby->groupState)
     {
@@ -618,7 +618,7 @@ void StartLobby_PushStatusLineUnique(MultiPlayerMenu_StartLobby_c* lobby, const 
 }
 
 // 0x825826A8. Modes 2 to 5 come from the live challenges' texts; the counted ones are formats.
-void UsesStr_mpmenus_StartLobbyChoosingTeams(MultiPlayerMenu_StartLobby_c* lobby, int32_t mode, uint32_t count)
+void StartLobby_SetStatusMode(MultiPlayerMenu_StartLobby_c* lobby, int32_t mode, uint32_t count)
 {
     lobby->teamChoiceMode = mode;
     char16_t text[kTextSize] = {};
@@ -671,11 +671,11 @@ void UsesStr_mpmenus_StartLobbyChoosingTeams(MultiPlayerMenu_StartLobby_c* lobby
 }
 
 // 0x82582410. A series being loaded shows its game number in the title.
-void UsesStr_mpmenus_ChallengeWaitingForPlayers(MultiPlayerMenu_StartLobby_c* lobby, int32_t waiting)
+void StartLobby_SetGroupWanted(MultiPlayerMenu_StartLobby_c* lobby, int32_t waiting)
 {
     if (!waiting)
     {
-        UsesStr_mpmenus_StartLobbyChoosingTeams(lobby, 0, 0);
+        StartLobby_SetStatusMode(lobby, 0, 0);
         lobby->wantsGroup = waiting;
         return;
     }
@@ -693,7 +693,7 @@ void UsesStr_mpmenus_ChallengeWaitingForPlayers(MultiPlayerMenu_StartLobby_c* lo
         if (lobby->isLoading && type == kLoadingSeries)
         {
             const int32_t games = Multiplayer_GetInfo()->seriesGames;
-            const MultiplayerResultsState* const results = Common_util_824DCC38();
+            const MultiplayerResultsState* const results = MultiplayerResults_Get();
             const int32_t finished = results->isSeries ? results->seriesResults->finishedRounds : 0;
             char16_t formatted[kTextSize] = {};
             WString_Printf(formatted, kTextSize, text, finished + 1, games);
@@ -701,15 +701,15 @@ void UsesStr_mpmenus_ChallengeWaitingForPlayers(MultiPlayerMenu_StartLobby_c* lo
         }
         UppercaseIfLatin(text);
     }
-    Common_util_82A25780(lobby->titleText, text);
+    XuiTextElement_SetText(lobby->titleText, text);
     lobby->needsRefill = 1;
-    lobby->vf23();
-    j_XuiElementSetUserFocus(lobby->object, lobby->focusScene->userIndex);
+    lobby->RefreshRows();
+    XuiElement_FocusForUser(lobby->object, lobby->focusScene->userIndex);
     lobby->wantsGroup = waiting;
 }
 
 // 0x82580F90. The scene is the first parent that isn't an XuiGroup.
-void UsesStr_statusTextGroup(MultiPlayerMenu_StartLobby_c* lobby, void* group)
+void StartLobby_SetUpGroup(MultiPlayerMenu_StartLobby_c* lobby, void* group)
 {
     lobby->groupParent = group;
     XuiElementGetChildById(group, u"title", &lobby->titleText);
@@ -734,60 +734,60 @@ void UsesStr_statusTextGroup(MultiPlayerMenu_StartLobby_c* lobby, void* group)
 // 0x82583018
 int32_t StartLobby_EnsureListFocus(MultiPlayerMenu_StartLobby_c* lobby)
 {
-    const int32_t index = XuiSend_XM_2007(lobby->object);
-    if (index >= 0 && XuiElementHasFocus(XuiSend_XM_2009(lobby->object, index)))
+    const int32_t index = XuiList_GetCurrentItem(lobby->object);
+    if (index >= 0 && XuiElementHasFocus(XuiList_GetItemControl(lobby->object, index)))
         return 1;
     void* target = lobby->object;
-    if (Common_util_823B1660(lobby->object) > 0)
+    if (XuiList_GetItemCount(lobby->object) > 0)
     {
-        Common_util_82570DF8(lobby->object, 0);
-        target = XuiSend_XM_2009(lobby->object, 0);
+        XuiList_SetCurrentItemInView(lobby->object, 0);
+        target = XuiList_GetItemControl(lobby->object, 0);
     }
-    j_XuiElementSetUserFocus(target, lobby->focusScene->userIndex);
+    XuiElement_FocusForUser(target, lobby->focusScene->userIndex);
     return 1;
 }
 
 // 0x82582A48. The host stops matchmaking and resets the challenge choice; a member leaves, or in a private series
 // only asks to; with neither party up both leave.
-bool UsesStr_mpmenus_wouldyouliketocancelthisgame_callback(void*, Profile*)
+bool StartLobby_OnCancelConfirmed(void*, Profile*)
 {
     MultiplayerSession* const party = g_partyParty;
-    const bool host = party->state == kConnected && Common_util_8268C768(party) && IsHost(party);
-    const bool active = party->state == kConnected && Common_util_8268C768(party);
+    const bool host = party->state == kConnected && MultiplayerSession_HasHost(party) && IsHost(party);
+    const bool active = party->state == kConnected && MultiplayerSession_HasHost(party);
     if (host)
     {
-        UIManager_168* const ui = UIManager_Get()->matchmaking;
-        if (MultiplayerPrompts_util_824D1CA8(ui))
-            Group824D1940(ui, true);
-        if (UIManager_B4* const menu = UIManager_Get()->menu)
+        MatchmakingState* const ui = UIManager_Get()->matchmaking;
+        if (MultiplayerPrompts_IsHostingMM(ui))
+            MultiplayerPrompts_ResetMM(ui, true);
+        if (MultiPlayerMenu_c* const menu = UIManager_Get()->menu)
         {
             MultiPlayerMenu_SpecificChallengeMenu_c* const challenges = menu->challengeMenu;
-            Common_util_8257FD90(challenges);
+            SpecificChallengeMenu_FillRandomEntries(challenges);
             if (challenges->chosenChallenge.isRandom)
                 challenges->chosenChallenge = challenges->shownChallenges->at(0);
         }
     }
     else if (active)
     {
-        Class82150178_util_82691D98(g_slaveParty, kLeaveCancelled);
-        if (static_cast<uint8_t>(PartyFields(party)->matchType.vf14()) != kPrivateSeries)
+        MultiplayerSession_RequestLeave(g_slaveParty, kLeaveCancelled);
+        if (static_cast<uint8_t>(PartyFields(party)->matchType.GetLocalValue()) != kPrivateSeries)
             NetField_SetByteInRange(UIManager_Get()->matchmaking->manager->party->localMachine->fields->stateOrInfo(), 3);
         else if (party->mode == kModeOnline)
-            Class8214E268_util(UIManager_Get());
+            UIManager_RejoinParty(UIManager_Get());
         else
-            Class82150178_util_82691D98(g_partyParty, kLeaveCancelled);
+            MultiplayerSession_RequestLeave(g_partyParty, kLeaveCancelled);
     }
     else
     {
-        Class82150178_util_82691D98(g_slaveParty, kLeaveCancelled);
-        Class82150178_util_82691D98(g_partyParty, kLeaveCancelled);
+        MultiplayerSession_RequestLeave(g_slaveParty, kLeaveCancelled);
+        MultiplayerSession_RequestLeave(g_partyParty, kLeaveCancelled);
     }
     g_lobbyCancelBox = kNoScene;
     return true;
 }
 
 // 0x82582C10
-bool UsesStr_mpmenus_wouldyouliketocancelthisgame_callback_82582C10(void*, Profile*)
+bool StartLobby_OnCancelBoxClosed(void*, Profile*)
 {
     g_lobbyCancelBox = kNoScene;
     return true;
@@ -795,7 +795,7 @@ bool UsesStr_mpmenus_wouldyouliketocancelthisgame_callback_82582C10(void*, Profi
 
 // 0x82582C28. Only the cancel and team keys are refused while loading; the gamercard key finds no profile for user
 // 255 on the Xbox, unlike the others.
-bool UsesStr_mpmenus_wouldyouliketocancelthisgame(MultiPlayerMenu_StartLobby_c* lobby, int32_t key, uint8_t user)
+bool StartLobby_HandleKey(MultiPlayerMenu_StartLobby_c* lobby, int32_t key, uint8_t user)
 {
     if (!g_session.hasFirstPlayer)
         return false;
@@ -818,9 +818,9 @@ bool UsesStr_mpmenus_wouldyouliketocancelthisgame(MultiPlayerMenu_StartLobby_c* 
             void* const world = reinterpret_cast<void*>(lobby->focusScene->ownerWorld);
             Profile* const owner = user == kAnyUser ? me : Profile_FindLocal(user);
             g_lobbyCancelBox = static_cast<uint32_t>(MessageBox_ShowYesNo(
-                owner, world, text, "yescancelgame", UsesStr_mpmenus_wouldyouliketocancelthisgame_callback, nullptr,
-                "nodontcancelgame", UsesStr_mpmenus_wouldyouliketocancelthisgame_callback_82582C10, nullptr,
-                UsesStr_mpmenus_wouldyouliketocancelthisgame_callback_82582C10, nullptr, 0));
+                owner, world, text, "yescancelgame", StartLobby_OnCancelConfirmed, nullptr,
+                "nodontcancelgame", StartLobby_OnCancelBoxClosed, nullptr,
+                StartLobby_OnCancelBoxClosed, nullptr, 0));
         }
         return true;
     }
@@ -829,21 +829,21 @@ bool UsesStr_mpmenus_wouldyouliketocancelthisgame(MultiPlayerMenu_StartLobby_c* 
         if (lobby->isLoading)
             return false;
         Audio_PlayCueFromTable(g_frontendSounds, kCueOk);
-        if (!Class82153AD0_util_824D2AC0(UIManager_Get()->matchmaking))
+        if (!MultiplayerPrompts_IsPickingTeams(UIManager_Get()->matchmaking))
             return true;
         Profile* const profile = user == kAnyUser ? me : Profile_FindLocal(user);
         if (!profile)
             return true;
         if (MultiplayerObject* const player = NetPlayer_FindByProfile(profile))
         {
-            const uint32_t team = SharedVf17_util_824B2ED0(player);
+            const uint32_t team = SlavePlayerObject_GetTeam(player);
             NetField_SetByteInRange(&SlavePlayerFields(player)->wantedTeam, static_cast<uint8_t>(team == 2 ? 0 : team + 1));
         }
         return true;
     }
     case kGamercardKey:
     {
-        const int32_t current = XuiSend_XM_2007(lobby->object);
+        const int32_t current = XuiList_GetCurrentItem(lobby->object);
         if (current < 0)
             return false;
         const StartLobbyEntry& entry = lobby->rows.at(static_cast<size_t>(current));
@@ -851,7 +851,7 @@ bool UsesStr_mpmenus_wouldyouliketocancelthisgame(MultiPlayerMenu_StartLobby_c* 
         if (profile && !g_isSignOutPending && !profile->profileViewingPrivilege)
         {
             Audio_PlayCueFromTable(g_frontendSounds, kCueOk);
-            XamShowGamerCardUIForXUID_thunk(user, entry.xuid);
+            XamShowGamerCardUIForXUID(user, entry.xuid);
         }
         else
         {
@@ -863,26 +863,26 @@ bool UsesStr_mpmenus_wouldyouliketocancelthisgame(MultiPlayerMenu_StartLobby_c* 
     {
         if (!lobby->isLoading)
         {
-            UsesStr_Party_owner_pressed_A_on_lobby_screen_so(UIManager_Get()->matchmaking);
+            MultiplayerPrompts_EndTeamPicking(UIManager_Get()->matchmaking);
             return true;
         }
-        const int32_t current = XuiSend_XM_2007(lobby->object);
+        const int32_t current = XuiList_GetCurrentItem(lobby->object);
         if (current < 0)
             return true;
         MultiplayerObject* const player =
-            Class82152810_util_826941B0(g_slaveParty, &lobby->rows.at(static_cast<size_t>(current)).xuid);
+            MultiplayerSession_FindPlayerByXuid(g_slaveParty, &lobby->rows.at(static_cast<size_t>(current)).xuid);
         if (!player)
             return true;
         Audio_PlayCueFromTable(g_frontendSounds, kCueOk);
         if (NetObj_IsLocal(player))
             return true;
-        uint64_t xuid = Common_util_826933A0(player);
-        const int32_t status = Class82152810_util_826C9220(me->padIndex, &xuid);
+        uint64_t xuid = NetPlayer_GetXuid(player);
+        const int32_t status = Profile_GetMuteStateForPad(me->padIndex, &xuid);
         if (status != kInMuteSet && status != kNotMuted)
             return true;
-        xuid = Common_util_826933A0(player);
+        xuid = NetPlayer_GetXuid(player);
         Profile* const profile = Profile_FindLocal(me->padIndex);
-        if (profile && Class82152810_util_826C9348(profile, &xuid, status == kNotMuted))
+        if (profile && Profile_SetMuted(profile, &xuid, status == kNotMuted))
             g_haveVoiceRightsChanged = 1;
         return true;
     }

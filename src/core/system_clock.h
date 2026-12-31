@@ -8,7 +8,7 @@ struct Profile;
 struct ProfileCreateArg;
 
 // vtable 0x8210D424. Slot 0 traps in this class; GameSystemClock makes it a no-op.
-// Profile_CreateLocal and Profile_CreateRemote make their profiles through CreateProfile.
+// Profile_CreateLocal and Profile_CreateAI make their profiles through CreateProfile.
 class SystemClock
 {
 public:
@@ -57,6 +57,6 @@ struct PausableTimer // 0x823D5520
     int32_t state = 0;         // 0x18
 };
 
-PausableTimer* Common_util_823D5520();           // 0x823D5520
-void Common_util_823D5590(PausableTimer* timer); // 0x823D5590
-uint64_t WorldHook4_util_823D5610(const PausableTimer* timer); // 0x823D5610, the time it has run
+PausableTimer* Multiplayer_GetPlayTimer();           // 0x823D5520
+void PausableTimer_Run(PausableTimer* timer); // 0x823D5590
+uint64_t PausableTimer_GetElapsed(const PausableTimer* timer); // 0x823D5610, the time it has run

@@ -112,7 +112,7 @@ void Frustum_ExtractPlanesFromMatrix(const Matrix44* matrix, Frustum* out)
 }
 
 // 0x822091F8
-void Game_shared_822091F8(const Matrix44& view, const Matrix44& projection, Frustum* out)
+void Frustum_FromViewProjection(const Matrix44& view, const Matrix44& projection, Frustum* out)
 {
     const Matrix44 viewProjection = Matrix44_Multiply(view, projection);
     Frustum_ExtractPlanesFromMatrix(&viewProjection, out);
@@ -122,11 +122,11 @@ void Game_shared_822091F8(const Matrix44& view, const Matrix44& projection, Frus
 
 // 0x821CECD0. Fills the buffer for the frame: views, light, avatar box, shadow cascades and tile, water heights,
 // the players' rides and the changed lights.
-void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* world,
+void RendererFrameBuffer_Fill(RendererFrameBuffer* buffer, GameWorld* world,
                                       RendererLights* lights)
 {
     buffer->world = world;
-    Game_RenderFrame_helper_821E0BE8(buffer);
+    RendererFrameBuffer_SetUpViews(buffer);
 
     GameWorld* const current = buffer->world;
     buffer->boneSlot = static_cast<int32_t>(current->frameIndex);
@@ -146,7 +146,7 @@ void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* wo
     {
         buffer->avatarCentre = TransformPoint(avatar->sphereCentre, avatar->transform);
         buffer->avatarRadius = avatar->modelScale * avatar->sphereRadius * avatar->scaleZ;
-        Common_util_822052E8(avatar, &buffer->avatarLow, &buffer->avatarHigh);
+        Entity_GetScaledLocalBox(avatar, &buffer->avatarLow, &buffer->avatarHigh);
     }
     else
     {
@@ -156,8 +156,8 @@ void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* wo
         buffer->avatarHigh = Vec4{1000.0f, 1000.0f, 1000.0f, 0.0f};
     }
 
-    Game_RenderFrame_helper_821C7908(buffer);
-    Game_RenderFrame_helper_821CEB30(buffer);
+    RendererFrameBuffer_SetUpCascades(buffer);
+    RendererFrameBuffer_ChooseShadowTile(buffer);
 
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
@@ -167,12 +167,12 @@ void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* wo
         buffer->mirrorPoints[viewport] = camera->lookAt;
         const Vec4 point = camera->lookAt;
         float height;
-        if (buffer->world->water && Common_util_8221D328(buffer->world->water, &point.x, &height, nullptr, 0))
+        if (buffer->world->water && LevelWater_GetHeight(buffer->world->water, &point.x, &height, nullptr, 0))
             buffer->mirrorPoints[viewport].y = height;
     }
 
     buffer->time = buffer->world->clock.renderTime;
-    Game_RenderFrame_helper_821D37E8(buffer);
+    RendererFrameBuffer_SetUpPlayers(buffer);
     for (RendererWorkerStats& entry : buffer->workerStats)
     {
         entry.splitsView = g_notDrawingMovie;
@@ -180,13 +180,13 @@ void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* wo
         entry.drawCalls = 0;
         entry.poolBytesUsed = 0;
     }
-    Game_RenderFrame_helper_8237A4A8(&buffer->lightChanges, world, lights);
+    RendererLightChanges_Collect(&buffer->lightChanges, world, lights);
     buffer->drawScale = 26.0f;
 }
 
 // 0x821E0BE8. Per viewport with a camera: runs its camera, then keeps the view, projection, the two biased
 // projections, the frustum and the viewport.
-void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer)
+void RendererFrameBuffer_SetUpViews(RendererFrameBuffer* buffer)
 {
     int32_t cameras = 0;
     for (Camera* camera : g_viewportCameras)
@@ -214,8 +214,8 @@ void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer)
         }
         frame.isStarted = 1;
         GameWorld* const world = buffer->world;
-        if (Game_shared_822BC8E8(world, viewport, camera, 1))
-            Game_shared_82248958(world, viewport, camera);
+        if (Camera_MakeCurrent(world, viewport, camera, 1))
+            Camera_FitDepthToWorld(world, viewport, camera);
         Restart_Begin();
         Viewport_ApplyAspect();
         Restart_Finish();
@@ -227,13 +227,13 @@ void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer)
         if (mode == 3)
             mode = g_displayAspectMode;
         Camera_FovFromFocalLength(mode, &frame.fieldOfView, g_currentCamera->focalLength);
-        frame.aspect = Game_util_82208C50();
+        frame.aspect = Viewport_GetCameraAspect();
         frame.nearPlane = g_currentCamera->nearPlane;
         frame.farPlane = g_currentCamera->farPlane;
         Viewport_ApplyAspect();
         std::memcpy(&frame.viewport, &g_currentViewport, sizeof(D3DViewport));
 
-        Game_shared_822091F8(frame.view, frame.projection, &frame.frustum);
+        Frustum_FromViewProjection(frame.view, frame.projection, &frame.frustum);
         frame.firstBiasedProjection = Matrix44_Multiply(frame.projection, bias1);
         frame.secondBiasedProjection = Matrix44_Multiply(frame.projection, bias2);
         const Matrix44 viewProjection = Matrix44_Multiply(frame.view, frame.firstBiasedProjection);
@@ -245,7 +245,7 @@ void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer)
 
 // 0x821C7908. Per viewport with a camera: where each cascade starts, from the camera's distance to its target
 // clamped to the world's range, then the cascades.
-void Game_RenderFrame_helper_821C7908(RendererFrameBuffer* buffer)
+void RendererFrameBuffer_SetUpCascades(RendererFrameBuffer* buffer)
 {
     const GameWorld* const world = buffer->world;
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
@@ -263,7 +263,7 @@ void Game_RenderFrame_helper_821C7908(RendererFrameBuffer* buffer)
         distance = distance - world->shadowDistanceHigh >= 0.0f ? world->shadowDistanceHigh : distance;
         cascades[1].startDistance = distance * world->shadowScaleLow;
         cascades[2].startDistance = distance * world->shadowScaleHigh;
-        Game_RenderFrame_helper_822479D8(buffer, viewport);
+        RendererFrameBuffer_FitViewportCascades(buffer, viewport);
         for (int i = 0; i < kCascadeCount; ++i)
         {
             cascades[i].unk90 = 1.0f;
@@ -274,7 +274,7 @@ void Game_RenderFrame_helper_821C7908(RendererFrameBuffer* buffer)
 
 // 0x822479D8. The viewport's three cascades: the first two fit the view between their starts, the last the
 // avatar's box.
-void Game_RenderFrame_helper_822479D8(RendererFrameBuffer* buffer, int32_t viewport)
+void RendererFrameBuffer_FitViewportCascades(RendererFrameBuffer* buffer, int32_t viewport)
 {
     const RendererViewFrame& frame = buffer->views[viewport];
     ShadowCascade* const cascades = buffer->cascades[viewport];
@@ -283,50 +283,50 @@ void Game_RenderFrame_helper_822479D8(RendererFrameBuffer* buffer, int32_t viewp
         ShadowCascade& cascade = cascades[i];
         if (i == 2)
         {
-            cascade.view = Game_shared_823ACF20(buffer->avatarRadius, buffer->lightDirection);
-            cascade.projection = Game_RenderFrame_helper_823AD268(cascade.view, buffer->avatarLow, buffer->avatarHigh);
+            cascade.view = Shadow_GetLightView(buffer->avatarRadius, buffer->lightDirection);
+            cascade.projection = Shadow_GetBoxProjection(cascade.view, buffer->avatarLow, buffer->avatarHigh);
         }
         else
         {
-            Game_shared_82200118(frame.view, frame.fieldOfView, frame.aspect, buffer->avatarRadius, cascade.startDistance,
+            Shadow_GetCascadeMatrices(frame.view, frame.fieldOfView, frame.aspect, buffer->avatarRadius, cascade.startDistance,
                                  cascades[i + 1].startDistance, buffer->lightDirection, buffer->avatarLow, buffer->avatarHigh, &cascade.view,
                                  &cascade.projection);
         }
         cascade.eye = Matrix_Inverse(cascade.view).r[3];
-        Game_shared_822091F8(cascade.view, cascade.projection, &cascade.frustum);
+        Frustum_FromViewProjection(cascade.view, cascade.projection, &cascade.frustum);
     }
 }
 
 // 0x823ACF20. The light's view: from the direction scaled back by the distance, along the same line.
-Matrix44 Game_shared_823ACF20(float distance, const Vec4& direction)
+Matrix44 Shadow_GetLightView(float distance, const Vec4& direction)
 {
     const Vec4 eye{direction.x * -distance, direction.y * -distance, direction.z * -distance,
                    direction.w * -distance};
-    return Common_util_821DF0D0(eye, eye, Vec4{0.0f, 0.0f, 1.0f, 0.0f});
+    return Matrix44_LookTo(eye, eye, Vec4{0.0f, 0.0f, 1.0f, 0.0f});
 }
 
 // 0x823AD268. An orthographic projection around the box as the light's view sees it.
-Matrix44 Game_RenderFrame_helper_823AD268(const Matrix44& view, const Vec4& min, const Vec4& max)
+Matrix44 Shadow_GetBoxProjection(const Matrix44& view, const Vec4& min, const Vec4& max)
 {
     Vec4 lo;
     Vec4 hi;
-    Game_util_82244020(view, min, max, &lo, &hi);
+    Matrix44_TransformAabb(view, min, max, &lo, &hi);
     return OrthoOffCenter(lo.x, hi.x, lo.y, hi.y, lo.z, hi.z);
 }
 
 // 0x82200118
-void Game_shared_82200118(const Matrix44& view, float fov, float aspect, float distance, float nearZ, float farZ,
+void Shadow_GetCascadeMatrices(const Matrix44& view, float fov, float aspect, float distance, float nearZ, float farZ,
                           const Vec4& direction, const Vec4& min, const Vec4& max, Matrix44* outView,
                           Matrix44* outProjection)
 {
     const Matrix44 inverse = Matrix_Inverse(view);
-    *outView = Game_shared_823ACF20(distance, direction);
-    *outProjection = Game_shared_helper_823ACFA8(inverse, *outView, fov, aspect, nearZ, farZ, min, max);
+    *outView = Shadow_GetLightView(distance, direction);
+    *outProjection = Shadow_GetSliceProjection(inverse, *outView, fov, aspect, nearZ, farZ, min, max);
 }
 
 // 0x823AD928. The view's far and near corners, then the points on its axis at both distances, moved into the
 // light's space.
-void Game_shared_823AD928(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect, float nearZ,
+void Shadow_GetSliceCorners(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect, float nearZ,
                           float farZ, Vec4* points)
 {
     float s;
@@ -350,11 +350,11 @@ void Game_shared_823AD928(const Matrix44& inverseView, const Matrix44& lightView
 }
 
 // 0x823ACFA8. An orthographic projection around the view's slice, its sides snapped to fours.
-Matrix44 Game_shared_helper_823ACFA8(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect,
+Matrix44 Shadow_GetSliceProjection(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect,
                                      float nearZ, float farZ, const Vec4& min, const Vec4& max)
 {
     Vec4 points[10];
-    Game_shared_823AD928(inverseView, lightView, fov, aspect, nearZ, farZ, points);
+    Shadow_GetSliceCorners(inverseView, lightView, fov, aspect, nearZ, farZ, points);
     float minX = FLT_MAX;
     float minY = FLT_MAX;
     float maxX = -FLT_MAX;
@@ -368,7 +368,7 @@ Matrix44 Game_shared_helper_823ACFA8(const Matrix44& inverseView, const Matrix44
     }
     Vec4 lo;
     Vec4 hi;
-    Game_util_82244020(lightView, min, max, &lo, &hi);
+    Matrix44_TransformAabb(lightView, min, max, &lo, &hi);
     float minZ = FLT_MAX;
     for (const Vec4& p : points)
         minZ = std::min(minZ, p.z);
@@ -381,20 +381,20 @@ Matrix44 Game_shared_helper_823ACFA8(const Matrix44& inverseView, const Matrix44
 }
 
 // 0x823ACE40. The light's view and one of the 4 by 4 tiles of the avatar's box.
-void Game_RenderFrame_helper_823ACE40(int32_t column, int32_t row, Matrix44* outView, Matrix44* outProjection,
+void Shadow_GetTileMatrices(int32_t column, int32_t row, Matrix44* outView, Matrix44* outProjection,
                                       float distance, const Vec4& direction, const Vec4& min, const Vec4& max)
 {
-    *outView = Game_shared_823ACF20(distance, direction);
-    *outProjection = Game_RenderFrame_helper_823AD3A0(column, row, *outView, min, max);
+    *outView = Shadow_GetLightView(distance, direction);
+    *outProjection = Shadow_GetTileProjection(column, row, *outView, min, max);
 }
 
 // 0x823AD3A0
-Matrix44 Game_RenderFrame_helper_823AD3A0(int32_t column, int32_t row, const Matrix44& lightView, const Vec4& min,
+Matrix44 Shadow_GetTileProjection(int32_t column, int32_t row, const Matrix44& lightView, const Vec4& min,
                                           const Vec4& max)
 {
     Vec4 lo;
     Vec4 hi;
-    Game_util_82244020(lightView, min, max, &lo, &hi);
+    Matrix44_TransformAabb(lightView, min, max, &lo, &hi);
     const float qx = (hi.x - lo.x) * 0.25f;
     const float qy = (hi.y - lo.y) * 0.25f;
     const float bottom = static_cast<float>(row) * qy + lo.y;
@@ -405,30 +405,30 @@ Matrix44 Game_RenderFrame_helper_823AD3A0(int32_t column, int32_t row, const Mat
 }
 
 // 0x822519E0
-void Game_RenderFrame_helper_822519E0(const Matrix44& view, float fov, float aspect, float distance, float farZ,
+void Shadow_GetFarTileMatrices(const Matrix44& view, float fov, float aspect, float distance, float farZ,
                                       const Vec4& direction, const Vec4& min, const Vec4& max, Matrix44* outView,
                                       Matrix44* outProjection, int32_t* outX, int32_t* outY)
 {
     const Matrix44 inverse = Matrix_Inverse(view);
-    *outView = Game_shared_823ACF20(distance, direction);
+    *outView = Shadow_GetLightView(distance, direction);
     *outProjection =
-        Game_RenderFrame_helper_823AD560(inverse, *outView, fov, aspect, farZ, min, max, outX, outY);
+        Shadow_GetFarTileProjection(inverse, *outView, fov, aspect, farZ, min, max, outX, outY);
 }
 
 // 0x823AD560. A quarter of the avatar's box centred on the view's far plane, snapped to 64 texels of a 2048 map;
 // outX and outY get where its 512-texel tile sits.
-Matrix44 Game_RenderFrame_helper_823AD560(const Matrix44& inverseView, const Matrix44& lightView, float fov,
+Matrix44 Shadow_GetFarTileProjection(const Matrix44& inverseView, const Matrix44& lightView, float fov,
                                           float aspect, float farZ, const Vec4& min, const Vec4& max, int32_t* outX,
                                           int32_t* outY)
 {
     Vec4 lo;
     Vec4 hi;
-    Game_util_82244020(lightView, min, max, &lo, &hi);
+    Matrix44_TransformAabb(lightView, min, max, &lo, &hi);
     const float qx = (hi.x - lo.x) * 0.25f;
     const float qy = (hi.y - lo.y) * 0.25f;
 
     Vec4 points[10];
-    Game_shared_823AD928(inverseView, lightView, fov, aspect, farZ, farZ, points);
+    Shadow_GetSliceCorners(inverseView, lightView, fov, aspect, farZ, farZ, points);
     float minX = FLT_MAX;
     float minY = FLT_MAX;
     float maxX = -FLT_MAX;
@@ -464,8 +464,8 @@ Matrix44 Game_RenderFrame_helper_823AD560(const Matrix44& inverseView, const Mat
 }
 
 // 0x821CEB30. The shadow tile for the frame: while the world's drawsShadowTiles is set, the next of the 16 over
-// the avatar's box, else in state 1 with unk8FC set the one under the first view's far cascade.
-void Game_RenderFrame_helper_821CEB30(RendererFrameBuffer* buffer)
+// the avatar's box, else in state 1 with drawsFarShadowTile set the one under the first view's far cascade.
+void RendererFrameBuffer_ChooseShadowTile(RendererFrameBuffer* buffer)
 {
     GameWorld* const world = buffer->world;
     ShadowTile& tile = buffer->shadowTile;
@@ -479,7 +479,7 @@ void Game_RenderFrame_helper_821CEB30(RendererFrameBuffer* buffer)
         tile.column = column;
         tile.mapX = column << 9;
         tile.mapY = (3 - row) << 9;
-        Game_RenderFrame_helper_823ACE40(column, row, &tile.view, &tile.projection, buffer->avatarRadius, buffer->lightDirection,
+        Shadow_GetTileMatrices(column, row, &tile.view, &tile.projection, buffer->avatarRadius, buffer->lightDirection,
                                          buffer->avatarLow, buffer->avatarHigh);
         ++column;
         if (column >= 4)
@@ -498,18 +498,18 @@ void Game_RenderFrame_helper_821CEB30(RendererFrameBuffer* buffer)
     else
     {
         const RendererViewFrame& frame = buffer->views[0];
-        tile.isDrawn = world->state == 1 && world->unk8FC != 0;
+        tile.isDrawn = world->state == 1 && world->drawsFarShadowTile != 0;
         tile.isRefresh = 0;
-        Game_RenderFrame_helper_822519E0(frame.view, frame.fieldOfView, frame.aspect, buffer->avatarRadius,
+        Shadow_GetFarTileMatrices(frame.view, frame.fieldOfView, frame.aspect, buffer->avatarRadius,
                                          buffer->cascades[0][2].startDistance, buffer->lightDirection, buffer->avatarLow, buffer->avatarHigh,
                                          &tile.view, &tile.projection, &tile.mapX, &tile.mapY);
     }
-    Game_shared_822091F8(tile.view, tile.projection, &tile.frustum);
+    Frustum_FromViewProjection(tile.view, tile.projection, &tile.frustum);
 }
 
 // 0x821D37E8. Per local player slot: what its player rides, or the entity it follows, or what the replaying script
 // follows. The Xbox doesn't check the script's world for level, nor the followed entity.
-void Game_RenderFrame_helper_821D37E8(RendererFrameBuffer* buffer)
+void RendererFrameBuffer_SetUpPlayers(RendererFrameBuffer* buffer)
 {
     for (int32_t slot = 0; slot < kViewportCount; ++slot)
     {
@@ -571,7 +571,7 @@ void Game_RenderFrame_helper_821D37E8(RendererFrameBuffer* buffer)
 
 // 0x8237A4A8. Under the renderer's lock: the in-use lights that changed go to the light list, and the handles of
 // the renderer's sorted list that aren't in-use lights go to the handle list.
-void Game_RenderFrame_helper_8237A4A8(RendererLightChanges* lists, GameWorld* world,
+void RendererLightChanges_Collect(RendererLightChanges* lists, GameWorld* world,
                                       RendererLights* lights)
 {
     ScopedRecursiveLock lock(&lights->lock);
@@ -611,7 +611,7 @@ void Game_RenderFrame_helper_8237A4A8(RendererLightChanges* lists, GameWorld* wo
                 data.coneCosine = light->coneCosine;
                 data.radiusOverRange = radius / range;
                 data.inverseRange = 1.0f / range;
-                *RenderVector_PushBack52(lists) = item;
+                *RendererLightChanges_AddLight(lists) = item;
                 light->hasChanged = 0;
             }
         }
@@ -637,7 +637,7 @@ void Game_RenderFrame_helper_8237A4A8(RendererLightChanges* lists, GameWorld* wo
 }
 
 // 0x8237BAC0. A new light at the list's end, grown by lightGrowth when full; its first word is cleared.
-ChangedLight* RenderVector_PushBack52(RendererLightChanges* lists)
+ChangedLight* RendererLightChanges_AddLight(RendererLightChanges* lists)
 {
     if (lists->lightsEnd == lists->lightsCapacityEnd)
     {

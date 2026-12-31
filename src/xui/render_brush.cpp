@@ -377,7 +377,7 @@ int32_t MakeGradientTexture(const XuiGradientStop* stops, int32_t count, XuiD3DT
     D3DTexture_LockRect(made, 0, &locked, nullptr, 0);
     if (locked.bits)
         WriteGradient(static_cast<uint32_t*>(locked.bits), kWidth, stops, count);
-    Common_util_8263E888(made, 0);
+    D3DTexture_UnlockRect(made, 0);
     *texture = WrapTexture(made);
     D3DResource_Release(made);
     return *texture ? 0 : kXuiErrorMemory;
@@ -453,7 +453,7 @@ XuiD3DTexture* WrapTexture(D3DTexture* texture)
 } // namespace xui
 
 // 0x82A54AA8
-int32_t Class820683B0_Create(uint32_t colour, void** brush)
+int32_t XuiSolidBrush_Create(uint32_t colour, void** brush)
 {
     *brush = nullptr;
     if (!SharedContext())
@@ -486,13 +486,13 @@ int32_t XuiTexture_CreateFromD3DTexture(D3DTexture* texture, void** brush, uint3
 }
 
 // 0x82A54CA8
-int32_t Class820683CC_Create(const XuiGradientStop* stops, int32_t count, void** brush)
+int32_t XuiLinearGradientBrush_Create(const XuiGradientStop* stops, int32_t count, void** brush)
 {
     return MakeGradient(stops, count, false, brush);
 }
 
 // 0x82A54D60
-int32_t Class820683E8_Create(const XuiGradientStop* stops, int32_t count, void** brush)
+int32_t XuiRadialGradientBrush_Create(const XuiGradientStop* stops, int32_t count, void** brush)
 {
     return MakeGradient(stops, count, true, brush);
 }
@@ -504,7 +504,7 @@ void XuiBrush_Delete(void* brush)
 }
 
 // 0x822709B8
-int32_t XuiFigure_util_822709B8(void* brush, const Matrix44* matrix)
+int32_t XuiBrush_SetTransform(void* brush, const Matrix44* matrix)
 {
     if (!brush)
         return kXuiErrorArgument;
@@ -513,7 +513,7 @@ int32_t XuiFigure_util_822709B8(void* brush, const Matrix44* matrix)
 }
 
 // 0x821B7DA8
-int32_t XuiNineGrid_util(void* brush, uint32_t* width, uint32_t* height)
+int32_t XuiBrush_GetSize(void* brush, uint32_t* width, uint32_t* height)
 {
     if (!brush)
         return kXuiErrorArgument;
@@ -544,7 +544,7 @@ int32_t ComObject_CallVf9(void* dc, void* brush, uint32_t flags, const Matrix44*
 }
 
 // 0x82A54A80
-int32_t Common_util_82A54A80(void* dc, void* brush)
+int32_t XuiRender_SelectBrushWithoutFlags(void* dc, void* brush)
 {
     return ComObject_CallVf8(dc, brush, 0);
 }
@@ -564,7 +564,7 @@ int32_t XuiD3DTexture_Create(void* device, D3DTexture* texture, void** out)
 }
 
 // 0x82A54E68. 1 when a texture has the name already, which the handle is of then.
-int32_t StatusDial_util(const char16_t* name, D3DTexture* texture, const XuiTextureInfo* info, void** handle)
+int32_t XuiTextureCache_Add(const char16_t* name, D3DTexture* texture, const XuiTextureInfo* info, void** handle)
 {
     if (!SharedContext())
         return kXuiErrorUnexpected;
@@ -580,14 +580,14 @@ int32_t StatusDial_util(const char16_t* name, D3DTexture* texture, const XuiText
 }
 
 // 0x82A53258
-void Common_util_82A53258(void* texture, int32_t freeIfUnused)
+void XuiTextureCache_Release(void* texture, int32_t freeIfUnused)
 {
     if (SharedContext() && texture)
         Cache().Release(texture, freeIfUnused != 0);
 }
 
 // 0x82A532E0
-int32_t XuiFreeResources_helper_82A532E0(uint32_t)
+int32_t XuiTextureCache_FreeUnused(uint32_t)
 {
     if (SharedContext())
         Cache().FreeUnused();

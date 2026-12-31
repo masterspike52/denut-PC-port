@@ -97,7 +97,7 @@ uint64_t BitStream_ReadBitsChecked(BitStream* stream, int32_t count)
 }
 
 // 0x82531B00. Yaw (z over x) picks the column and pitch (y over the xz length) the row, in the positive octant.
-void BitStream_WriteCompressedUnitVector_82531B00(const float* v, BitStream* stream)
+void BitStream_WriteCompressedAxis(const float* v, BitStream* stream)
 {
     static const uint64_t s_unitVectorWriteRows = // 0x82E2B918
         static_cast<uint64_t>(std::sqrt(static_cast<float>(static_cast<double>(kUnitVectorCells))));
@@ -149,7 +149,7 @@ void BitStream_WriteCompressedUnitVector_82531B00(const float* v, BitStream* str
 // 0x8239F130. Another copy of 82531B00, with its own static holding the same value.
 void BitStream_WriteCompressedUnitVector(const float* v, BitStream* stream)
 {
-    BitStream_WriteCompressedUnitVector_82531B00(v, stream);
+    BitStream_WriteCompressedAxis(v, stream);
 }
 
 // 0x822B7EB0
@@ -268,7 +268,7 @@ bool BitStream_WriteBytes(BitStream* stream, const void* data, int32_t count)
 }
 
 // 0x826C4A08
-bool MultiplayerPrompts_util_826C4A08(BitStream* stream, const void* data, int32_t count)
+bool BitStream_WriteAlignedBytes(BitStream* stream, const void* data, int32_t count)
 {
     if (stream->bitOffset)
         return false;
@@ -303,7 +303,7 @@ void BitStream_ReadZeroFlaggedBytes(BitStream* stream, void* out, uint32_t count
 }
 
 // 0x82526188. The inverse of 82531B00, taking each cell's centre; Math_Sin and Math_Cos are the CRT's.
-void BitStream_ReadCompressedUnitVector_82526188(BitStream* stream, float* v)
+void BitStream_ReadCompressedAxis(BitStream* stream, float* v)
 {
     constexpr double kHalfPi = 1.5707963705062866; // dbl_82109E68
     static const uint64_t s_unitVectorReadRows =   // 0x82E2AB38
@@ -334,5 +334,5 @@ void BitStream_ReadCompressedUnitVector_82526188(BitStream* stream, float* v)
 // 0x8239F370. Another copy of 82526188, with its own statics holding the same values.
 void BitStream_ReadCompressedUnitVector(BitStream* stream, float* v)
 {
-    BitStream_ReadCompressedUnitVector_82526188(stream, v);
+    BitStream_ReadCompressedAxis(stream, v);
 }

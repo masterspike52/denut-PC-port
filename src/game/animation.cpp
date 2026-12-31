@@ -26,7 +26,7 @@ void RecordLayerEvent(Entity* entity, int32_t type, Event event)
     if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, entity, 0))
     {
         event.id = entry->id;
-        script->recorder->vf4(script, type, &event);
+        script->recorder->RecordEvent(script, type, &event);
     }
 }
 
@@ -81,13 +81,13 @@ void Avatar_SetAnimLayerSpeed(Entity* entity, int32_t layer, float speed)
 }
 
 // 0x8229B1C8
-void Common_util_8229B1C8(Entity* entity, int32_t layer, int32_t value)
+void Avatar_SetAnimLayerWrapMode(Entity* entity, int32_t layer, int32_t value)
 {
     RecordLayerEvent(entity, 7, LayerIntEvent{0, layer, value});
     if (entity->animSlots)
     {
         if (Animation* const node = Layer(entity, layer)->eventAnimation)
-            NetMessage_vf18_thisadj(&node->clip, value);
+            AnimClip_SetWrapMode(&node->clip, value);
     }
 }
 
@@ -98,7 +98,7 @@ void Avatar_SetAnimLayerDirection(Entity* entity, int32_t layer, int32_t backwar
     if (!entity->animSlots)
         return;
     const AnimSlot* const slot = Layer(entity, layer);
-    float speed = slot->animation ? GetF32_8_wrapper(&slot->animation->clip) : 1.0f;
+    float speed = slot->animation ? AnimClip_GetSpeed(&slot->animation->clip) : 1.0f;
     speed = std::fabs(speed);
     if (backwards == 1)
         speed = -speed;
@@ -106,23 +106,23 @@ void Avatar_SetAnimLayerDirection(Entity* entity, int32_t layer, int32_t backwar
         AnimClipNode_SetSpeed(slot->eventAnimation, speed);
 }
 
-// 0x8223AB78. A speed that isn't above 0 plays the layer at 1.
-void Actor_SetAnimSlotSpeed(Entity* entity, int32_t layer, float speed)
+// 0x8223AB78. A duration that isn't above 0 plays the layer at a speed of 1.
+void Actor_SetAnimSlotDuration(Entity* entity, int32_t layer, float duration)
 {
-    RecordLayerEvent(entity, 10, LayerFloatEvent{0, layer, speed});
+    RecordLayerEvent(entity, 10, LayerFloatEvent{0, layer, duration});
     if (!entity->animSlots)
         return;
     Animation* const node = Layer(entity, layer)->eventAnimation;
     if (!node)
         return;
-    if (speed > 0.0f)
-        AnimClipNode_SetSignedSpeed(node, speed);
+    if (duration > 0.0f)
+        AnimClipNode_SetDuration(node, duration);
     else
         AnimClipNode_SetSpeed(node, 1.0f);
 }
 
 // 0x8229B440. The Xbox doesn't check that the entity has layers.
-void entityStateKnockDown_util_8229B440(Entity* entity, int32_t layer, float value, int32_t unk)
+void Avatar_SetAnimLayerPlayFade(Entity* entity, int32_t layer, float value, int32_t unk)
 {
     RecordLayerEvent(entity, 11, LayerFloatIntEvent{0, layer, value, unk});
     Layer(entity, layer)->playFade = value;
@@ -137,7 +137,7 @@ void Avatar_FadeOutAnimLayer(Entity* entity, int32_t layer, float fade, int32_t 
 }
 
 // 0x8229B5A8
-void Common_util_8229B5A8(Entity* entity, int32_t layer)
+void Avatar_HoldAnimLayer(Entity* entity, int32_t layer)
 {
     RecordLayerEvent(entity, 13, LayerEvent{0, layer});
     if (entity->animSlots)
@@ -145,7 +145,7 @@ void Common_util_8229B5A8(Entity* entity, int32_t layer)
 }
 
 // 0x8229B650
-void Common_util_8229B650(Entity* entity, int32_t layer)
+void Avatar_ReleaseAnimLayer(Entity* entity, int32_t layer)
 {
     RecordLayerEvent(entity, 14, LayerEvent{0, layer});
     if (entity->animSlots)
@@ -153,13 +153,13 @@ void Common_util_8229B650(Entity* entity, int32_t layer)
 }
 
 // 0x8224D330
-float entityStateDizzy_util(const AnimClip* clip)
+float AnimClip_GetLength(const AnimClip* clip)
 {
     return clip->asset->length;
 }
 
 // 0x822759D0
-float GetF32_8(const AnimPlayhead* playhead)
+float AnimPlayhead_GetSpeed(const AnimPlayhead* playhead)
 {
     return playhead->speed;
 }
@@ -171,9 +171,9 @@ float AnimPlayhead_GetTime(const AnimPlayhead* playhead)
 }
 
 // 0x822084C0
-float GetF32_8_wrapper(const AnimClip* clip)
+float AnimClip_GetSpeed(const AnimClip* clip)
 {
-    return GetF32_8(&clip->playhead);
+    return AnimPlayhead_GetSpeed(&clip->playhead);
 }
 
 // 0x822086C0
@@ -183,13 +183,13 @@ float AnimPlayhead_GetTime_thisadj(const AnimClip* clip)
 }
 
 // 0x8223DB08. The Xbox branches to its body at 0x82B6D850.
-bool Animation_shared(const AnimClip* clip)
+bool AnimClip_IsReversed(const AnimClip* clip)
 {
     return clip->playhead.timePerSecond < 0.0f;
 }
 
 // 0x822302C0. The Xbox branches to a getter folded with XuiAssetProtocol_GetTotalSize.
-int32_t XuiAssetProtocol_GetTotalSize_thunk(const AnimClip* clip)
+int32_t AnimClip_GetWrapMode(const AnimClip* clip)
 {
     return clip->playhead.wrapMode;
 }
@@ -255,38 +255,38 @@ float KeepSign(const AnimPlayhead* playhead, float step)
 } // namespace
 
 // 0x821E69C8
-void AnimPlayhead_SetLength(AnimPlayhead* playhead, float rate, float length)
+void AnimPlayhead_SetSpeed(AnimPlayhead* playhead, float rate, float length)
 {
     playhead->speed = rate;
     playhead->timePerSecond = length == 0.0f ? 0.0f : KeepSign(playhead, rate / length);
 }
 
 // 0x821DDA18
-void AnimPlayhead_SetLength_thunk(AnimClip* clip, float rate)
+void AnimClip_SetSpeed(AnimClip* clip, float rate)
 {
-    AnimPlayhead_SetLength(&clip->playhead, rate, clip->asset->length);
+    AnimPlayhead_SetSpeed(&clip->playhead, rate, clip->asset->length);
 }
 
 // 0x82C68758
-void AnimPlayhead_SetLength_thunk_82C68758(AnimEventCursor* cursor, float rate, float length)
+void AnimEventCursor_SetSpeed(AnimEventCursor* cursor, float rate, float length)
 {
-    AnimPlayhead_SetLength(&cursor->playhead, rate, length);
+    AnimPlayhead_SetSpeed(&cursor->playhead, rate, length);
 }
 
-// 0x8223B790. Nothing changes at a speed of 0.
-void entityStateDriveVehicle_util_helper_8223B790(AnimPlayhead* playhead, float speed, float length)
+// 0x8223B790. Nothing changes at a duration of 0.
+void AnimPlayhead_SetDuration(AnimPlayhead* playhead, float duration, float length)
 {
-    if (speed == 0.0f)
+    if (duration == 0.0f)
         return;
-    const float step = 1.0f / speed;
+    const float step = 1.0f / duration;
     playhead->speed = step * length;
     playhead->timePerSecond = KeepSign(playhead, step);
 }
 
 // 0x8223C6E0
-void entityStateDriveVehicle_util_helper(AnimClip* clip, float speed)
+void AnimClip_SetDuration(AnimClip* clip, float duration)
 {
-    entityStateDriveVehicle_util_helper_8223B790(&clip->playhead, speed, clip->asset->length);
+    AnimPlayhead_SetDuration(&clip->playhead, duration, clip->asset->length);
 }
 
 // 0x82234C50. 0 runs it forwards and 1 backwards; other values change nothing.
@@ -305,7 +305,7 @@ void AnimClip_SetReverse(AnimClip* clip, int32_t reverse)
 }
 
 // 0x82207950. The Xbox sets the time first, so the last time matches it, then moves by no time.
-void AnimPlayhead_SetPosition(AnimClip* clip, float time)
+void AnimClip_MoveToTime(AnimClip* clip, float time)
 {
     AnimPlayhead* const playhead = &clip->playhead;
     playhead->time = time;
@@ -313,14 +313,14 @@ void AnimPlayhead_SetPosition(AnimClip* clip, float time)
 }
 
 // 0x82214918
-void AnimPlayhead_Advance(AnimClip* clip, float dt)
+void AnimClip_Advance(AnimClip* clip, float dt)
 {
     AnimPlayhead* const playhead = &clip->playhead;
     MovePlayhead(playhead, playhead->timePerSecond * dt + playhead->time);
 }
 
 // 0x82C68740
-void AnimClip_SetPosition(AnimEventCursor* cursor, float time)
+void AnimEventCursor_SetPosition(AnimEventCursor* cursor, float time)
 {
     MovePlayhead(&cursor->playhead, time);
 }
@@ -328,9 +328,9 @@ void AnimClip_SetPosition(AnimEventCursor* cursor, float time)
 // 0x82207958. Moves the event cursor's playhead too while it's in use.
 void AnimClipNode_SetTime(AnimClipNode* node, float time, bool rootMotion)
 {
-    AnimPlayhead_SetPosition(&node->clip, time);
+    AnimClip_MoveToTime(&node->clip, time);
     if (node->eventCursor.asset)
-        AnimClip_SetPosition(&node->eventCursor, time);
+        AnimEventCursor_SetPosition(&node->eventCursor, time);
     if (rootMotion)
         AnimClip_UpdateRootMotion(&node->clip);
 }
@@ -339,33 +339,33 @@ void AnimClipNode_SetTime(AnimClipNode* node, float time, bool rootMotion)
 void AnimClipNode_SetSpeed(AnimClipNode* node, float speed)
 {
     AnimClip* const clip = &node->clip;
-    AnimPlayhead_SetLength_thunk(clip, std::fabs(speed));
+    AnimClip_SetSpeed(clip, std::fabs(speed));
     AnimClip_SetReverse(clip, speed < 0.0f ? 1 : 0);
     if (node->eventCursor.asset)
-        AnimPlayhead_SetLength_thunk_82C68758(&node->eventCursor, speed, entityStateDizzy_util(clip));
+        AnimEventCursor_SetSpeed(&node->eventCursor, speed, AnimClip_GetLength(clip));
 }
 
 // 0x8223C6F0
-void AnimClipNode_SetSignedSpeed(AnimClipNode* node, float speed)
+void AnimClipNode_SetDuration(AnimClipNode* node, float duration)
 {
     AnimClip* const clip = &node->clip;
-    entityStateDriveVehicle_util_helper(clip, speed);
-    AnimClip_SetReverse(clip, speed < 0.0f ? 1 : 0);
+    AnimClip_SetDuration(clip, duration);
+    AnimClip_SetReverse(clip, duration < 0.0f ? 1 : 0);
     if (node->eventCursor.asset)
     {
-        const float length = entityStateDizzy_util(clip);
-        AnimPlayhead_SetLength_thunk_82C68758(&node->eventCursor, GetF32_8_wrapper(clip), length);
+        const float length = AnimClip_GetLength(clip);
+        AnimEventCursor_SetSpeed(&node->eventCursor, AnimClip_GetSpeed(clip), length);
     }
 }
 
 // 0x82205A08. Makes the last time the given one, so the next move starts from there.
-void ModelAttachments_util(AnimClip* clip, float time)
+void AnimClip_SetPreviousTime(AnimClip* clip, float time)
 {
     clip->playhead.previousTime = time;
 }
 
 // 0x822084C8. Seeks the slot's animation, then makes the move a jump.
-void Common_util_822084C8(Entity* entity, int32_t slot, float time)
+void Avatar_SetAnimLayerTime(Entity* entity, int32_t slot, float time)
 {
     if (!entity->animSlots)
         return;
@@ -373,11 +373,11 @@ void Common_util_822084C8(Entity* entity, int32_t slot, float time)
     if (!animation)
         return;
     AnimClipNode_SetTime(animation, time, false);
-    ModelAttachments_util(&animation->clip, AnimPlayhead_GetTime_thisadj(&animation->clip));
+    AnimClip_SetPreviousTime(&animation->clip, AnimPlayhead_GetTime_thisadj(&animation->clip));
 }
 
 // 0x821D37A8. The Xbox branches to a setter folded at 0x82B6D880.
-void NetMessage_vf18_thisadj(AnimClip* clip, int32_t value)
+void AnimClip_SetWrapMode(AnimClip* clip, int32_t value)
 {
     clip->playhead.wrapMode = value;
 }
@@ -386,9 +386,9 @@ void NetMessage_vf18_thisadj(AnimClip* clip, int32_t value)
 bool Animation_IsFinished(const Animation* animation)
 {
     const AnimClip* const clip = &animation->clip;
-    if (XuiAssetProtocol_GetTotalSize_thunk(clip) != 1)
+    if (AnimClip_GetWrapMode(clip) != 1)
         return false;
-    if (GetF32_8_wrapper(clip) < 0.0f || Animation_shared(clip))
+    if (AnimClip_GetSpeed(clip) < 0.0f || AnimClip_IsReversed(clip))
         return AnimPlayhead_GetTime_thisadj(clip) <= 0.0f;
     return AnimPlayhead_GetTime_thisadj(clip) >= 1.0f;
 }
@@ -409,33 +409,33 @@ int32_t avatar_PlayAnimInSlot(Entity* entity, int32_t slot, const AnimMixParams*
     {
         if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, entity, 0))
         {
-            LevelScriptEvent4 event;
+            LevelScriptEventAnimPlayed event;
             event.id = entry->id;
             event.anim = *animation;
             AnimMixParams_Pack(params, event.params);
             event.slot = slot;
-            script->recorder->vf4(script, kLevelScriptEventPlayAnim, &event);
+            script->recorder->RecordEvent(script, kLevelScriptEventPlayAnim, &event);
         }
     }
-    EntityAnimSlots* const slots = avatar_util(entity, slot + 1);
+    EntityAnimSlots* const slots = Entity_GetOrCreateAnimSlots(entity, slot + 1);
     AnimRef ref;
     AnimRef_Init(&ref, animation);
     Animation* const anim = Animation_Create(&ref, 0.0f, 1.0f, 0);
-    avatar_util_82249C80(slots, slot, anim, params);
+    EntityAnimSlots_PlayAnimation(slots, slot, anim, params);
     return 1;
 }
 
 // 0x8221AB58. Computes the anim player's pose, hands the slots' channels to the model, then poses its bones in the
 // world's frame buffer.
-void avatar_util_8221AB58(Entity* entity, GameWorld* world)
+void Entity_PoseModel(Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kPosedFlag = 0x40000;
     if (!entity->animPlayer || !(entity->isVisible || (entity->drawFlags & kPosedFlag)))
         return;
     AnimPlayer_ComputePose(entity->animPlayer);
     if (entity->animSlots)
-        avatar_util_helper(entity->animSlots, reinterpret_cast<ModelInstance*>(entity->model));
-    if (!entity->model || !Common_util_82210708(entity->model))
+        EntityAnimSlots_ApplySwitches(entity->animSlots, reinterpret_cast<ModelInstance*>(entity->model));
+    if (!entity->model || !ModelInstance_GetBoneCount(entity->model))
         return;
     const auto* const model = reinterpret_cast<const ModelInstance*>(entity->model);
     auto* const bones = static_cast<EntityBones*>(model->boneSlots[world->frameIndex]);

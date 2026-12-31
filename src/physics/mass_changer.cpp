@@ -24,16 +24,16 @@ public:
     static void operator delete(void*, void*) {}
 
     // 0x829DC490
-    void vf0(HavokContactPointAddedEvent* event) override
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override
     {
         const physics::WorldObject* const ownerA = RootOf(event->bodyA)->owner;
         const physics::WorldObject* const ownerB = RootOf(event->bodyB)->owner;
         if ((ownerA == bodyA && ownerB == bodyB) || ownerA == bodyB)
             ConstraintModifier_SetMassChange(event->constraint, bodyA, bodyB, event->collisionOutput, scaleA, scaleB);
     }
-    void vf1(void*) override {}
-    void vf2(void*) override {}
-    void vf3(void*) override {}
+    void contactPointConfirmedCallback(void*) override {}
+    void contactPointRemovedCallback(void*) override {}
+    void contactProcessCallback(void*) override {}
 
     // 0x829DC348. On the Xbox the body's deletion calls it too; here the changer holds the body, so it never does.
     void LetGo(void* body)
@@ -54,7 +54,7 @@ static_assert(sizeof(MassChanger) <= 32 * 2 + 64);
 } // namespace
 
 // 0x829DC3D8
-HavokReferencedObject* hkpCollisionListener_dtor_5(void* changer, void* bodyA, void* bodyB, float massA, float massB)
+HavokReferencedObject* hkpMassChangerUtil_ctor(void* changer, void* bodyA, void* bodyB, float massA, float massB)
 {
     return new (changer) MassChanger(AsBody(bodyA), AsBody(bodyB), massA, massB);
 }
@@ -64,7 +64,7 @@ void* HavokMassChanger_BodyA(HavokReferencedObject* changer)
     return static_cast<MassChanger*>(changer)->bodyA;
 }
 
-void HavokMassChanger_ListenerVf4(HavokReferencedObject* changer, void* body)
+void HavokMassChanger_LetGo(HavokReferencedObject* changer, void* body)
 {
     static_cast<MassChanger*>(changer)->LetGo(body);
 }

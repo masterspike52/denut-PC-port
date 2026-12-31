@@ -29,7 +29,7 @@ uint32_t ChunkSpecs(uint32_t specs, int32_t chunk, int32_t chunks)
 }
 } // namespace
 
-StatsReadTask::StatsReadTask() : titleId(kTitleId), allocate(Mem_Alloc_thunk), deallocate(j_Mem_Free)
+StatsReadTask::StatsReadTask() : titleId(kTitleId), allocate(Mem_DefaultAlloc), deallocate(Mem_DefaultFree)
 {
 }
 
@@ -37,7 +37,7 @@ StatsReadTask::StatsReadTask() : titleId(kTitleId), allocate(Mem_Alloc_thunk), d
 // 0x826C4A70, the deleting destructor: this, then Mem_Free.
 StatsReadTask::~StatsReadTask()
 {
-    StatsReadTask::vf5();
+    StatsReadTask::FreeResults();
     if (specList)
     {
         deallocate(specList);
@@ -46,7 +46,7 @@ StatsReadTask::~StatsReadTask()
 }
 
 // 0x826C4C08. Once the running call finishes, starts the next chunk or reports how it ended.
-void StatsReadTask::vf1()
+void StatsReadTask::Update()
 {
     if (state != kRunning || overlapped.state == kIoPending)
         return;
@@ -54,7 +54,7 @@ void StatsReadTask::vf1()
     if (XGetOverlappedResult(&overlapped, nullptr, false) != 0)
     {
         state = kFailed;
-        error = XGetOverlappedResult_826F0620(&overlapped);
+        error = XGetOverlappedExtendedError(&overlapped);
     }
     else if (++currentChunk >= chunkCount)
     {
@@ -65,16 +65,16 @@ void StatsReadTask::vf1()
         again = true;
     }
     if (again)
-        vf7();
+        StartChunk();
     else if (onFinished)
         onFinished(this, finishedContext, state == kDone);
 }
 
 // 0x826C4E30
-void StatsReadTask::vf3()
+void StatsReadTask::Reset()
 {
-    vf5();
-    vf6();
+    FreeResults();
+    FreeSpecs();
     specCount = 0;
     specCapacity = 0;
     state = 0;
@@ -86,14 +86,14 @@ void StatsReadTask::vf3()
 }
 
 // 0x826C4CF0
-void StatsReadTask::vf4(uint32_t size, uint32_t chunk)
+void StatsReadTask::AllocateResults(uint32_t size, uint32_t chunk)
 {
     results[chunk] = static_cast<XUserStatsReadResults*>(allocate(size));
     std::memset(results[chunk], 0, size);
 }
 
 // 0x826C4D40
-void StatsReadTask::vf5()
+void StatsReadTask::FreeResults()
 {
     if (results)
     {
@@ -116,7 +116,7 @@ void StatsReadTask::vf5()
 }
 
 // 0x826C4DE8
-void StatsReadTask::vf6()
+void StatsReadTask::FreeSpecs()
 {
     if (specList)
     {
@@ -128,7 +128,7 @@ void StatsReadTask::vf6()
 // 0x826C4FE0
 StatsReadByXuids::StatsReadByXuids()
 {
-    StatsReadTask::vf3();
+    StatsReadTask::Reset();
     xuidCount = 0;
     std::memset(xuids, 0, sizeof(xuids));
 }
@@ -137,13 +137,13 @@ StatsReadByXuids::StatsReadByXuids()
 StatsReadByXuids::~StatsReadByXuids() = default;
 
 // 0x826C5120. Sizes each chunk's results, then starts the first chunk's read.
-void StatsReadByXuids::vf2(StatsTaskCallback callback, int32_t context)
+void StatsReadByXuids::Start(StatsTaskCallback callback, int32_t context)
 {
     const int32_t chunks = ChunkCount(specCount);
     for (int32_t chunk = 0; chunk < chunks; ++chunk)
     {
         uint32_t size = 0;
-        const uint32_t result = StatsReadByXuids_shared(titleId, xuidCount, xuids, ChunkSpecs(specCount, chunk, chunks),
+        const uint32_t result = XUserReadStats(titleId, xuidCount, xuids, ChunkSpecs(specCount, chunk, chunks),
                                                      specList + chunk * kSpecsPerCall, &size, nullptr, nullptr);
         if (result != kInsufficientBuffer)
         {
@@ -154,35 +154,35 @@ void StatsReadByXuids::vf2(StatsTaskCallback callback, int32_t context)
             return;
         }
         resultSizes[chunk] = size;
-        vf4(size, chunk);
+        AllocateResults(size, chunk);
     }
     onFinished = callback;
     finishedContext = context;
     state = kRunning;
-    vf7();
+    StartChunk();
 }
 
 // 0x826C50D8
-void StatsReadByXuids::vf3()
+void StatsReadByXuids::Reset()
 {
-    StatsReadTask::vf3();
+    StatsReadTask::Reset();
     xuidCount = 0;
     std::memset(xuids, 0, sizeof(xuids));
 }
 
 // 0x826C5280. Starts the running chunk's read; a call that doesn't pend fails the task.
-void StatsReadByXuids::vf7()
+void StatsReadByXuids::StartChunk()
 {
     overlapped = XOverlapped{};
     int32_t specs = static_cast<int32_t>(specCount - currentChunk * kSpecsPerCall);
     if (specs > static_cast<int32_t>(kSpecsPerCall))
         specs = kSpecsPerCall;
-    const uint32_t result = StatsReadByXuids_shared(titleId, xuidCount, xuids, static_cast<uint32_t>(specs),
+    const uint32_t result = XUserReadStats(titleId, xuidCount, xuids, static_cast<uint32_t>(specs),
                                                  specList + currentChunk * kSpecsPerCall, &resultSizes[currentChunk], results[currentChunk], &overlapped);
     if (result != kIoPending)
     {
         error = result;
-        vf5();
+        FreeResults();
         state = kFailed;
         if (onFinished)
             onFinished(this, finishedContext, false);
@@ -203,9 +203,9 @@ StatsEnumerateTask::~StatsEnumerateTask()
 }
 
 // 0x826C5418
-void StatsEnumerateTask::vf3()
+void StatsEnumerateTask::Reset()
 {
-    StatsReadTask::vf3();
+    StatsReadTask::Reset();
     if (enumerators)
     {
         deallocate(enumerators);
@@ -215,14 +215,14 @@ void StatsEnumerateTask::vf3()
 }
 
 // 0x826C5680. Enumerates the running chunk; a call that doesn't pend fails the task.
-void StatsEnumerateTask::vf7()
+void StatsEnumerateTask::StartChunk()
 {
     overlapped = XOverlapped{};
-    const uint32_t result = XamEnumerate_thunk(enumerators[currentChunk], results[currentChunk], resultSizes[currentChunk], nullptr, &overlapped);
+    const uint32_t result = XamEnumerate(enumerators[currentChunk], results[currentChunk], resultSizes[currentChunk], nullptr, &overlapped);
     if (result != kIoPending)
     {
         error = result;
-        vf5();
+        FreeResults();
         state = kFailed;
         if (onFinished)
             onFinished(this, finishedContext, false);
@@ -231,7 +231,7 @@ void StatsEnumerateTask::vf7()
 
 StatsReadAroundXuid::StatsReadAroundXuid()
 {
-    StatsEnumerateTask::vf3();
+    StatsEnumerateTask::Reset();
     xuid = 0;
 }
 
@@ -239,7 +239,7 @@ StatsReadAroundXuid::StatsReadAroundXuid()
 StatsReadAroundXuid::~StatsReadAroundXuid() = default;
 
 // 0x826C5508. Makes each chunk's enumerator and sizes its results, then starts the first chunk.
-void StatsReadAroundXuid::vf2(StatsTaskCallback callback, int32_t context)
+void StatsReadAroundXuid::Start(StatsTaskCallback callback, int32_t context)
 {
     const int32_t chunks = ChunkCount(specCount);
     enumerators = static_cast<void**>(allocate(sizeof(*enumerators) * chunkCount));
@@ -247,7 +247,7 @@ void StatsReadAroundXuid::vf2(StatsTaskCallback callback, int32_t context)
     for (int32_t chunk = 0; chunk < chunks; ++chunk)
     {
         uint32_t size = 0;
-        const uint32_t result = StatsReadAroundXuid_vf2_helper(titleId, xuid, rowCount, ChunkSpecs(specCount, chunk, chunks),
+        const uint32_t result = XUserCreateStatsEnumeratorByXuid(titleId, xuid, rowCount, ChunkSpecs(specCount, chunk, chunks),
                                                          specList + chunk * kSpecsPerCall, &size, &enumerators[chunk]);
         if (result != 0)
         {
@@ -258,24 +258,24 @@ void StatsReadAroundXuid::vf2(StatsTaskCallback callback, int32_t context)
             return;
         }
         resultSizes[chunk] = size;
-        vf4(size, chunk);
+        AllocateResults(size, chunk);
     }
     onFinished = callback;
     finishedContext = context;
     state = kRunning;
-    vf7();
+    StartChunk();
 }
 
 // 0x826C54D0
-void StatsReadAroundXuid::vf3()
+void StatsReadAroundXuid::Reset()
 {
-    StatsEnumerateTask::vf3();
+    StatsEnumerateTask::Reset();
     xuid = 0;
 }
 
 StatsReadFromRank::StatsReadFromRank()
 {
-    StatsEnumerateTask::vf3();
+    StatsEnumerateTask::Reset();
     startRank = 0;
 }
 
@@ -283,7 +283,7 @@ StatsReadFromRank::StatsReadFromRank()
 StatsReadFromRank::~StatsReadFromRank() = default;
 
 // 0x826C57D0. Makes each chunk's enumerator and sizes its results, then starts the first chunk.
-void StatsReadFromRank::vf2(StatsTaskCallback callback, int32_t context)
+void StatsReadFromRank::Start(StatsTaskCallback callback, int32_t context)
 {
     const int32_t chunks = ChunkCount(specCount);
     enumerators = static_cast<void**>(allocate(sizeof(*enumerators) * chunkCount));
@@ -291,7 +291,7 @@ void StatsReadFromRank::vf2(StatsTaskCallback callback, int32_t context)
     for (int32_t chunk = 0; chunk < chunks; ++chunk)
     {
         uint32_t size = 0;
-        const uint32_t result = StatsReadFromRank_vf2_helper(titleId, startRank, rowCount, ChunkSpecs(specCount, chunk, chunks),
+        const uint32_t result = XUserCreateStatsEnumeratorByRank(titleId, startRank, rowCount, ChunkSpecs(specCount, chunk, chunks),
                                                          specList + chunk * kSpecsPerCall, &size, &enumerators[chunk]);
         if (result != 0)
         {
@@ -302,23 +302,23 @@ void StatsReadFromRank::vf2(StatsTaskCallback callback, int32_t context)
             return;
         }
         resultSizes[chunk] = size;
-        vf4(size, chunk);
+        AllocateResults(size, chunk);
     }
     onFinished = callback;
     finishedContext = context;
     state = kRunning;
-    vf7();
+    StartChunk();
 }
 
 // 0x826C5798
-void StatsReadFromRank::vf3()
+void StatsReadFromRank::Reset()
 {
-    StatsEnumerateTask::vf3();
+    StatsEnumerateTask::Reset();
     startRank = 0;
 }
 
 // 0x826C4B20. Allocates room for capacity specs and the chunks they make.
-void ReplaySaving_Update_helper_826C4B20(StatsReadTask* task, uint32_t capacity)
+void StatsReadTask_AllocateSpecs(StatsReadTask* task, uint32_t capacity)
 {
     task->specCapacity = capacity;
     task->chunkCount = static_cast<uint32_t>(ChunkCount(capacity));
@@ -331,7 +331,7 @@ void ReplaySaving_Update_helper_826C4B20(StatsReadTask* task, uint32_t capacity)
 }
 
 // 0x826C4F60. The first chunk's view with this id, or null.
-const XUserStatsView* MultiplayerPrompts_util_826C4F60(const StatsReadTask* task, uint32_t viewId)
+const XUserStatsView* StatsReadTask_FindView(const StatsReadTask* task, uint32_t viewId)
 {
     for (uint32_t chunk = 0; chunk < task->chunkCount; ++chunk)
     {
@@ -346,10 +346,10 @@ const XUserStatsView* MultiplayerPrompts_util_826C4F60(const StatsReadTask* task
 }
 
 // 0x826C4EB0. The value of a column of a row of a view, or null.
-const XUserData* MultiplayerPrompts_util_826C4EB0(const StatsReadTask* task, uint32_t viewId, uint32_t row,
+const XUserData* StatsReadTask_FindColumnValue(const StatsReadTask* task, uint32_t viewId, uint32_t row,
                                                   uint16_t columnId)
 {
-    const XUserStatsView* view = MultiplayerPrompts_util_826C4F60(task, viewId);
+    const XUserStatsView* view = StatsReadTask_FindView(task, viewId);
     if (!view || row >= view->rowCount)
         return nullptr;
     const XUserStatsRow& entry = view->rows[row];

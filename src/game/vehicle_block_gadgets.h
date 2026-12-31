@@ -12,7 +12,7 @@ struct Array;
 
 struct VehicleBlockHornParams : VehicleBlockParams
 {
-    Entity_1390_Record sound; // 0x3C0, its sound
+    BlockSoundRecord sound; // 0x3C0, its sound
     float hearingRange;       // 0x400, how far it's heard
 };
 static_assert(sizeof(VehicleBlockHornParams) == 0x404);
@@ -20,8 +20,8 @@ static_assert(sizeof(VehicleBlockHornParams) == 0x404);
 // A horn, 1232 bytes on the Xbox.
 struct VehicleBlockHorn : VehicleBlock
 {
-    Entity_1390_Handle* soundHandle; // 0x480
-    Entity_1390_Record sound;        // 0x484
+    BlockSoundHandle* soundHandle; // 0x480
+    BlockSoundRecord sound;        // 0x484
     float hearingRange;              // 0x4C4, how far it's heard
 };
 
@@ -61,7 +61,7 @@ struct VehicleBlockGyroscopeParams : VehicleBlockParams
     float pitchStrength;      // 0x3C4, and to its airPitchStrength
     int32_t usesButton;       // 0x3C8, set, a button works it
     int32_t worksWhileHeld;   // 0x3CC, set, it works only while that's held
-    Entity_1390_Record sound; // 0x3D0, its sound
+    BlockSoundRecord sound; // 0x3D0, its sound
 };
 static_assert(sizeof(VehicleBlockGyroscopeParams) == 0x410);
 
@@ -79,14 +79,14 @@ struct VehicleBlockGyroscope : VehicleBlock
     float spinAngle;        // 0x4A0, its bone's angle
     float spinSpeed;        // 0x4A4, how fast that turns
     int32_t spinBone;       // 0x4A8, the bone, 255 for none
-    Entity_1390_Handle* soundHandle; // 0x4B0
-    Entity_1390_Record sound;        // 0x4B4
+    BlockSoundHandle* soundHandle; // 0x4B0
+    BlockSoundRecord sound;        // 0x4B4
 };
 
 struct VehicleBlockSpotlightParams : VehicleBlockParams
 {
-    Entity_1390_Record onSound;  // 0x3C0, its sound as it goes on
-    Entity_1390_Record offSound; // 0x400, and off
+    BlockSoundRecord onSound;  // 0x3C0, its sound as it goes on
+    BlockSoundRecord offSound; // 0x400, and off
     int32_t isAlwaysOn;          // 0x440, set, it's always on
 };
 static_assert(sizeof(VehicleBlockSpotlightParams) == 0x444);
@@ -98,10 +98,10 @@ struct VehicleBlockSpotlight : VehicleBlock
     int32_t buttonIsHeld; // 0x484, set while its button is held
     int32_t isOn;         // 0x488, set while it's on
     int32_t isAlwaysOn;   // 0x48C, set, it always is
-    Entity_1390_Handle* onSoundHandle;  // 0x490
-    Entity_1390_Record onSound;         // 0x494
-    Entity_1390_Handle* offSoundHandle; // 0x4D4
-    Entity_1390_Record offSound;        // 0x4D8
+    BlockSoundHandle* onSoundHandle;  // 0x490
+    BlockSoundRecord onSound;         // 0x494
+    BlockSoundHandle* offSoundHandle; // 0x4D4
+    BlockSoundRecord offSound;        // 0x4D8
 };
 
 const ObjectClass* VehicleBlockHorn_GetClass();                               // 0x8260F790
@@ -109,27 +109,27 @@ void vehicleBlockHorn_InitClass(VehicleBlockTable* table);                    //
 void vehicleBlockHorn_GetSize(ObjectSizes* sizes);                            // 0x8260F778
 int32_t vehicleBlockHorn_Init(Object* object, const ObjCreateParams* params); // 0x8260F880
 void vehicleBlockHorn_HandleMessage(Object* object, void* message);           // 0x8260F8D8
-int32_t vehicleBlockHorn_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockHorn_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                uint32_t* shift, uint32_t flags); // 0x8260F948
-void vehicleBlockHorn_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8260F9C8
-void vehicleBlockHorn_Slot7(VehicleBlock* block, Entity* vehicle, float dt);       // 0x8260FA28
-void vehicleBlockHorn_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8260FA90
+void vehicleBlockHorn_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8260F9C8
+void vehicleBlockHorn_Update(VehicleBlock* block, Entity* vehicle, float dt);       // 0x8260FA28
+void vehicleBlockHorn_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8260FA90
 
 const ObjectClass* VehicleBlockStereo_GetClass();                               // 0x8261F8C0
 void vehicleBlockStereo_InitClass(VehicleBlockTable* table);                    // 0x8261F908
 int32_t vehicleBlockStereo_Init(Object* object, const ObjCreateParams* params); // 0x8261F9D8
-void Mem_Free_thunk_8261FA98(Object* object);                                   // 0x8261FA98, frees its tracks
+void vehicleBlockStereo_Destroy(Object* object);                                   // 0x8261FA98, frees its tracks
 void vehicleBlockStereo_HandleMessage(Object* object, void* message);           // 0x8261FAB0
-int32_t vehicleBlockStereo_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockStereo_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags); // 0x8261FB30
-void vehicleBlockStereo_Slot7(VehicleBlock* block, Entity* vehicle, float dt);       // 0x8261FB60
-void vehicleBlockStereo_Slot13(VehicleBlock* block, Entity* vehicle);                // 0x8261FD50
-void vehicleBlockStereo_Slot14(VehicleBlock* block, Entity* vehicle);                // 0x8261FDA0
-void vehicleBlockStereo_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261FE38
-void vehicleBlockStereo_Slot19(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261FEA8
-void vehicleBlockStereo_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x8261FF70
-void vehicleBlockStereo_shared(VehicleBlockStereo* block, Entity* vehicle); // 0x82620008, plays the track it's on
-void vehicleBlockStereo_shared_82620128(VehicleBlockStereo* block);         // 0x82620128, turns it off
+void vehicleBlockStereo_Update(VehicleBlock* block, Entity* vehicle, float dt);       // 0x8261FB60
+void vehicleBlockStereo_OnDriverEntered(VehicleBlock* block, Entity* vehicle);                // 0x8261FD50
+void vehicleBlockStereo_OnDriverLeft(VehicleBlock* block, Entity* vehicle);                // 0x8261FDA0
+void vehicleBlockStereo_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261FE38
+void vehicleBlockStereo_StopFire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261FEA8
+void vehicleBlockStereo_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x8261FF70
+void vehicleBlockStereo_PlayTrack(VehicleBlockStereo* block, Entity* vehicle); // 0x82620008, plays the track it's on
+void vehicleBlockStereo_TurnOff(VehicleBlockStereo* block);         // 0x82620128, turns it off
 
 const ObjectClass* VehicleBlockGyroscope_GetClass();                               // 0x8260E9B0
 void vehicleBlockGyroscope_InitClass(VehicleBlockTable* table);                    // 0x8260E9F8
@@ -141,27 +141,27 @@ int32_t vehicleBlockGyroscope_AttachToVehicle(VehicleBlock* block, Entity* vehic
 void vehicleBlockGyroscope_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                              GameWorld* world);                    // 0x8260EC50
 void vehicleBlockGyroscope_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x8260ECE0
-void vehicleBlockGyroscope_InitClass_callback_8260EED8(VehicleBlock* block, Entity* vehicle,
-                                                       int32_t index); // 0x8260EED8, slot 18
-void vehicleBlockGyroscope_InitClass_callback_8260EF10(VehicleBlock* block, Entity* vehicle,
-                                                       int32_t index); // 0x8260EF10, slot 19
-void vehicleBlockGyroscope_SetSpinSlider(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void vehicleBlockGyroscope_Fire(VehicleBlock* block, Entity* vehicle,
+                                                       int32_t index); // 0x8260EED8
+void vehicleBlockGyroscope_StopFire(VehicleBlock* block, Entity* vehicle,
+                                                       int32_t index); // 0x8260EF10
+void vehicleBlockGyroscope_SetSpinSlider(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                          Vec4* position); // 0x8260EF38
 
 const ObjectClass* VehicleBlockSpotlight_GetClass();                               // 0x8261E888
 void vehicleBlockSpotlight_InitClass(VehicleBlockTable* table);                    // 0x8261E8D0
 void vehicleBlockSpotlight_GetSize(ObjectSizes* sizes);                            // 0x8261E870
 int32_t vehicleBlockSpotlight_Init(Object* object, const ObjCreateParams* params); // 0x8261E9C0
-void vehicleBlockSpotlight_InitClass_callback_82265DA0(Object* object, void* message); // 0x82265DA0, its messages
-int32_t vehicleBlockSpotlight_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+void vehicleBlockSpotlight_HandleMessage(Object* object, void* message); // 0x82265DA0, its messages
+int32_t vehicleBlockSpotlight_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags); // 0x8261EA30
-void vehicleBlockSpotlight_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8261EAD0
-void vehicleBlockSpotlight_Slot7(VehicleBlock* block, Entity* vehicle, float dt); // 0x821C0070
-void vehicleBlockSpotlight_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8261EB40
-void vehicleBlockSpotlight_Slot10(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockSpotlight_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8261EAD0
+void vehicleBlockSpotlight_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x821C0070
+void vehicleBlockSpotlight_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x8261EB40
+void vehicleBlockSpotlight_LeaveWorld(VehicleBlock* block, Entity* vehicle,
                                   GameWorld* world); // 0x8261EB98
-void vehicleBlockSpotlight_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261EBF8
-void vehicleBlockSpotlight_Slot19(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261EC40
-void vehicleBlockSpotlight_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x8261EC50
+void vehicleBlockSpotlight_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261EBF8
+void vehicleBlockSpotlight_StopFire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x8261EC40
+void vehicleBlockSpotlight_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x8261EC50
 // Turns it on or off, with a sound when that changes it and sound is set.
 void vehicleBlockSpotlight_SetOn(VehicleBlockSpotlight* block, Entity* vehicle, bool on, bool sound); // 0x8261EC88

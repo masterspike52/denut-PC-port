@@ -9,8 +9,8 @@ namespace
 void VisitProps(Codec& c, uint32_t at)
 {
     VisitAvatarParams(c, at);
-    c.U8("unk1C0", at + 0x1C0);
-    c.U8("unk1C1", at + 0x1C1);
+    c.U8("preventsCarrying", at + 0x1C0);
+    c.U8("liesDownInContainer", at + 0x1C1);
     c.U8("canBeSuckedUp", at + 0x1C2);
     c.U8("hasTargetBox", at + 0x1C7);
     c.I32("targetBoxFlags", at + 0x1C8);
@@ -74,7 +74,7 @@ void VisitSecurityCamera(Codec& c, uint32_t at)
     c.F32("unk2CC", at + 0x2CC);
     c.F32("turnOnBlinkTime", at + 0x2D0);
     c.F32("onBlinkTime", at + 0x2D4);
-    c.Aid("unk2D8", at + 0x2D8);
+    c.Aid("buttonTexture", at + 0x2D8);
     c.F32("unk2DC", at + 0x2DC);
     c.F32("boltHeadWaitTime", at + 0x2E0);
     c.Aid("placedAsset", at + 0x2E4);

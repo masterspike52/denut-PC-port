@@ -69,7 +69,7 @@ constexpr int32_t kGoingBackSound = 1;
 constexpr int32_t kWindupSound = 4;
 constexpr uint32_t kPlayerSlots = 2;
 
-Entity_AC0BoltHead& Fields(Entity* entity)
+EntityAvatarBoltHeadState& Fields(Entity* entity)
 {
     return entity->boltHead;
 }
@@ -80,7 +80,7 @@ void Send(Object* object, void* message)
 }
 
 // Passes the message on to everything it turns.
-void SendToTurned(const Entity_AC0BoltHead& own, void* message)
+void SendToTurned(const EntityAvatarBoltHeadState& own, void* message)
 {
     Entity* const* const end = InlineArray_End<Entity*>(own.turnedEntities);
     for (Entity* const* turned = InlineArray_Begin<Entity*>(own.turnedEntities); turned < end; ++turned)
@@ -95,7 +95,7 @@ float WholeTurns(float turns)
 
 void Play(Entity* entity, const char* name)
 {
-    Common_util_821C5848(entity, Common_util_8229BE40(entity, name, nullptr));
+    Entity_PlayAnimEntry(entity, Entity_PickAnim(entity, name, nullptr));
 }
 
 bool SecondAnimationDone(const Entity* entity)
@@ -138,7 +138,7 @@ void GetDrawIndicator(Entity* entity, BlockMessageDrawIndicator* message)
 
 void Register(Entity* entity, WorldMessageBoltHeadRegister* message)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (message->boltHeadId && message->boltHeadId != own.boltHeadId)
         return;
     *static_cast<Entity**>(InlineArray_Push(&own.turnedEntities)) = message->turnedEntity;
@@ -157,7 +157,7 @@ void Register(Entity* entity, WorldMessageBoltHeadRegister* message)
 
 void Activated(Entity* entity, WorldMessageBoltHeadActivated* message)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     message->canTurnAgain = 1;
     message->releasesTurner = own.releasesAfterTurn;
     SendToTurned(own, message);
@@ -177,7 +177,7 @@ void Activated(Entity* entity, WorldMessageBoltHeadActivated* message)
 void LockOn(Entity* entity, WorldMessageBoltHeadLockOn* message)
 {
     constexpr int32_t kSceneComboLock = 50;
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     own.stepsSinceRelease = 0;
     own.turner = message->turner;
     message->canBeTurned = 1;
@@ -186,7 +186,7 @@ void LockOn(Entity* entity, WorldMessageBoltHeadLockOn* message)
     {
         own.wasLockOnAccepted = 0;
         own.state = kFree;
-        Common_util_82223698(entity, kCalloutRefused, nullptr);
+        Entity_RunCallouts(entity, kCalloutRefused, nullptr);
         return;
     }
     own.wasLockOnAccepted = 1;
@@ -194,19 +194,19 @@ void LockOn(Entity* entity, WorldMessageBoltHeadLockOn* message)
     {
         message->canBeTurned = 1;
         message->turnsInSteps = own.kind == kKindLock;
-        EntityAvatarBoltHead_GetClass_callback_helper(entity, message);
+        EntityAvatarBoltHead_GetStandPlace(entity, message);
         own.state = kHeld;
     }
     if (own.kind == kKindLock && own.wasLockOnAccepted)
     {
-        const Entity* const player = Common_util_821F4D38(entity->world);
+        const Entity* const player = World_GetLocalPlayerActor(entity->world);
         IngameView_ShowFullViewport(g_app->layoutStack, &own.comboLock, kSceneComboLock, player->player);
     }
 }
 
 void Release(Entity* entity, void* message)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (own.kind == kKindLock && own.comboLock.isOpen)
     {
         own.comboLock.wantsClose = 1;
@@ -223,7 +223,7 @@ void Release(Entity* entity, void* message)
 
 void Progress(Entity* entity, WorldMessageBoltHeadProgress* message)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (own.kind != kKindTurns)
         return;
     if (own.motion == kGoingBack)
@@ -250,7 +250,7 @@ void Progress(Entity* entity, WorldMessageBoltHeadProgress* message)
 // Tells everything it has made another turn, and lets go or waits as they answer.
 void Turned(Entity* entity)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     WorldMessageBoltHeadActivated message{};
     WorldMessage_Init(&message, kObjMsgBanjoBoltHeadActivated);
     message.turnCount = static_cast<int32_t>(WholeTurns(own.turnsMade));
@@ -280,11 +280,11 @@ void Turned(Entity* entity)
         own.wantedTurns = 0.0f;
     }
     if (!own.isSilent)
-        Common_util_82223698(entity, kCalloutTurned, nullptr);
+        Entity_RunCallouts(entity, kCalloutTurned, nullptr);
     StopHandle(&entity->soundSlots[kGoingBackSound].handle);
     Play(entity, "oninto");
     if (ModelInstance* const model = Model(entity))
-        Common_util_823A8DB8(entity->world, model, "wrenchitactivate", 1.0f);
+        ModelEffects_StartByName(entity->world, model, "wrenchitactivate", 1.0f);
     if (message.keepsHold)
     {
         own.waitTimeLeft = own.waitTime;
@@ -296,7 +296,7 @@ void Turned(Entity* entity)
 void StepTurning(Entity* entity, float before, float perSecond)
 {
     constexpr float kNear = 0.001f;
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (own.turnsMade > before)
     {
         const float speed = Math_Remap((own.turnsMade - before) * perSecond, 0.0f, 2.0f, 0.0f, 1.0f);
@@ -313,7 +313,7 @@ void StepTurning(Entity* entity, float before, float perSecond)
     {
         StopHandle(&entity->soundSlots[kWindupSound].handle);
         if (!AudioEmitter_IsPlaying(&entity->soundSlots[kGoingBackSound].handle))
-            Common_util_82223698(entity, kCalloutGoingBack, nullptr);
+            Entity_RunCallouts(entity, kCalloutGoingBack, nullptr);
         own.motion = kGoingBack;
     }
 }
@@ -327,9 +327,9 @@ const ObjectClass* EntityAvatarBoltHead_GetClass()
         avatar_InitClass(&table);
         table.getSize = EntityAvatarBoltHead_GetSize;
         table.init = EntityAvatarBoltHead_Init;
-        table.destroy = InlineArray_Free_thunk_823F8BE0;
+        table.destroy = EntityAvatarBoltHead_Destroy;
         table.handleMessage = EntityAvatarBoltHead_HandleMessage;
-        table.step = EntityAvatarBoltHead_Slot5;
+        table.step = EntityAvatarBoltHead_Step;
         return table;
     }();
     return &objectClass;
@@ -346,12 +346,12 @@ void EntityAvatarBoltHead_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarBoltHead_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BoltHead& own = Fields(entity);
-    const auto& own1C0 = *static_cast<const EntityAvatarBoltHeadParams*>(params);
+    EntityAvatarBoltHeadState& own = Fields(entity);
+    const auto& ownParams = *static_cast<const EntityAvatarBoltHeadParams*>(params);
     entity->gridEntry.skipsAutoUpdate = 1;
-    own.kind = own1C0.kind;
-    own.boltHeadId = own1C0.id;
-    own.waitTime = own1C0.waitTime;
+    own.kind = ownParams.kind;
+    own.boltHeadId = ownParams.id;
+    own.waitTime = ownParams.waitTime;
     InlineArray_Init(&own.turnedEntities, sizeof(Entity*), 0, 0);
     own.wasLockOnAccepted = 1;
     own.motion = kAtRest;
@@ -361,35 +361,35 @@ int32_t EntityAvatarBoltHead_Init(Object* object, const ObjCreateParams* params)
     own.wantedTurns = 0.0f;
     own.shownTurnShare = 0.0f;
     own.proximityRange = 5.0f;
-    own.indicatorType = WorldChallenges_FindSortedName_wrapper(own1C0.indicatorName);
+    own.indicatorType = HudIndicators_FindTypeByName(ownParams.indicatorName);
     own.heldAnimState = kAnimHeld;
     own.isHeld = 0;
     return 1;
 }
 
 // 0x823F8BE0
-void InlineArray_Free_thunk_823F8BE0(Object* object)
+void EntityAvatarBoltHead_Destroy(Object* object)
 {
     InlineArray_Free(&Fields(AsEntity(object)).turnedEntities);
 }
 
 // 0x823F8BE8
-void EntityAvatarBoltHead_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarBoltHead_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
-    const float step = Common_util_822BAB60(entity);
-    avatar_Slot5(entity, world);
+    EntityAvatarBoltHeadState& own = Fields(entity);
+    const float step = Entity_GetUnpausedFrameTime(entity);
+    avatar_Step(entity, world);
     ModelInstance* const model = Model(entity);
     if (own.areEffectsOff && own.state == kOff)
     {
         if (model)
-            Common_util_823A8E90(world, model, "wrenchit");
+            ModelEffects_StopByName(world, model, "wrenchit");
         own.areEffectsOff = 0;
     }
     else if (!own.areEffectsOff && own.state != kOff)
     {
         if (model)
-            Common_util_823A8DB8(world, model, "wrenchit", 1.0f);
+            ModelEffects_StartByName(world, model, "wrenchit", 1.0f);
         own.areEffectsOff = 1;
     }
 
@@ -430,7 +430,7 @@ void EntityAvatarBoltHead_Slot5(Entity* entity, GameWorld* world)
 void EntityAvatarBoltHead_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarGetDrawIndicator:
@@ -444,7 +444,7 @@ void EntityAvatarBoltHead_HandleMessage(Object* object, void* message)
         for (uint32_t slot = 0; slot < kPlayerSlots; ++slot)
         {
             if (Profile* const player = Session_GetLocalPlayerInSlot(slot, false))
-                EntityAvatarBoltHead_util_825129C0(&entity->world->level->indicators, player, object, nullptr, active);
+                HudIndicators_SetLevelIndicatorActive(&entity->world->level->indicators, player, object, nullptr, active);
         }
         break;
     }
@@ -519,7 +519,7 @@ void EntityAvatarBoltHead_UpdateRotate(Entity* entity)
     constexpr float kMostOn = 5.0f;
     constexpr float kMoved = 0.00001f;
     constexpr float kShownAtRest = 0.02f;
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     const float before = own.turnsMade;
     const float step = std::max(entity->frameTime, kShortestStep);
     const float perSecond = 1.0f / step;
@@ -527,7 +527,7 @@ void EntityAvatarBoltHead_UpdateRotate(Entity* entity)
     if (!own.rotateAnimState)
     {
         Play(entity, "rotate");
-        Common_util_8229B5A8(entity, 0);
+        Avatar_HoldAnimLayer(entity, 0);
         own.rotateAnimState = kRotatePlays;
     }
 
@@ -553,13 +553,13 @@ void EntityAvatarBoltHead_UpdateRotate(Entity* entity)
     else
         own.shownTurnShare = std::max(part, 0.0f);
     if (HasSlotAnim(entity) && own.rotateAnimState == kRotatePlays)
-        Common_util_822084C8(entity, 0, own.isReversed ? own.shownTurnShare : 1.0f - own.shownTurnShare);
+        Avatar_SetAnimLayerTime(entity, 0, own.isReversed ? own.shownTurnShare : 1.0f - own.shownTurnShare);
 }
 
 // 0x823F99A8
 void EntityAvatarBoltHead_CheckCombination(Entity* entity)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (own.state != kHeld)
         return;
     int32_t shown = 0;
@@ -567,7 +567,7 @@ void EntityAvatarBoltHead_CheckCombination(Entity* entity)
         shown = shown * 10 + digit;
     if (shown != own.combination)
         return;
-    Common_util_82223698(entity, kCalloutUnlocked, nullptr);
+    Entity_RunCallouts(entity, kCalloutUnlocked, nullptr);
     own.state = kOff;
     WorldMessageBoltHeadActivated message{};
     WorldMessage_Init(&message, kObjMsgBanjoBoltHeadActivated);
@@ -582,7 +582,7 @@ void EntityAvatarBoltHead_CheckCombination(Entity* entity)
 }
 
 // 0x823F9AC0
-void EntityAvatarBoltHead_GetClass_callback_helper(const Entity* entity, WorldMessageBoltHeadLockOn* message)
+void EntityAvatarBoltHead_GetStandPlace(const Entity* entity, WorldMessageBoltHeadLockOn* message)
 {
     constexpr float kPi = 3.1415927f;
     if (!entity->linkedElementId)
@@ -591,8 +591,8 @@ void EntityAvatarBoltHead_GetClass_callback_helper(const Entity* entity, WorldMe
     Vec4 position{};
     float angles[3] = {};
     message->hasStandPosition = 1;
-    Common_util_823936E0(lists, entity->linkedElementId, &position);
-    Common_util_82393740(lists, entity->linkedElementId, angles);
+    LevelElements_GetPosition(lists, entity->linkedElementId, &position);
+    LevelElements_GetAngles(lists, entity->linkedElementId, angles);
     // Who turns it faces it.
     angles[0] = -angles[0];
     angles[1] += kPi;
@@ -612,21 +612,21 @@ void EntityAvatarBoltHead_UpdateWindupSound(Entity* entity, uint32_t kind, float
         if (AudioEmitter_IsPlaying(&sound))
         {
             AudioEmitter_SetSliderValue(sound.emitter, kSlider, speed * 100.0f);
-            VehicleEngine_util(sound.emitter, kSlider);
+            LevelScript_RecordCueSlider(sound.emitter, kSlider);
         }
         else
         {
-            Common_util_82223698(entity, kCalloutWindingUp, nullptr);
+            Entity_RunCallouts(entity, kCalloutWindingUp, nullptr);
         }
         break;
     }
     case 1:
         if (!AudioEmitter_IsPlaying(&entity->soundSlots[kGoingBackSound].handle))
-            Common_util_82223698(entity, kCalloutGoingBack, nullptr);
+            Entity_RunCallouts(entity, kCalloutGoingBack, nullptr);
         break;
     case 2:
         if (!Fields(entity).isSilent)
-            Common_util_82223698(entity, kCalloutTurned, nullptr);
+            Entity_RunCallouts(entity, kCalloutTurned, nullptr);
         break;
     default:
         break;
@@ -636,7 +636,7 @@ void EntityAvatarBoltHead_UpdateWindupSound(Entity* entity, uint32_t kind, float
 // 0x823FA088. With a wait set it first tells who turns it that it has turned, and lets go after the wait.
 void EntityAvatarBoltHead_ReleaseAttached(Entity* entity)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     if (!own.turner)
         return;
     if (own.state == kWaiting)
@@ -668,7 +668,7 @@ void EntityAvatarBoltHead_ReleaseAttached(Entity* entity)
 // 0x823FA198
 void EntityAvatarBoltHead_UpdateLockedOnAnim(Entity* entity)
 {
-    Entity_AC0BoltHead& own = Fields(entity);
+    EntityAvatarBoltHeadState& own = Fields(entity);
     own.isHeld = own.state == kHeld;
     switch (own.heldAnimState)
     {

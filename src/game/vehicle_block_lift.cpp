@@ -57,18 +57,18 @@ int32_t* Count(Entity* vehicle, const VehicleBlockAircushion* self)
     return static_cast<uint32_t>(self->touchCountIndex) < kCounts ? &vehicle->vehicleParts.touchCounts[2 + self->touchCountIndex] : nullptr;
 }
 
-VehicleSpring* Springs(const VehicleSpringArray821159F4* springs)
+VehicleSpring* Springs(const VehicleSpringArray* springs)
 {
     return springs ? static_cast<VehicleSpring*>(springs->springs.data) : nullptr;
 }
 
-int32_t SpringCount(const VehicleSpringArray821159F4* springs)
+int32_t SpringCount(const VehicleSpringArray* springs)
 {
     return springs ? springs->springs.size : 0;
 }
 
 // Its springs that touched something, which are then cleared.
-int32_t TakeTouching(const VehicleSpringArray821159F4* springs, const VehicleBlock* block)
+int32_t TakeTouching(const VehicleSpringArray* springs, const VehicleBlock* block)
 {
     VehicleSpring* const all = Springs(springs);
     int32_t touching = 0;
@@ -110,16 +110,16 @@ void vehicleBlockAircushion_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockAircushion_Init;
     table->destroy = ObjectClass_DoNothing;
     table->handleMessage = vehicleBlockAircushion_HandleMessage;
-    table->attachToVehicle = vehicleBlock_Slot5_wrapper;
-    table->detachFromVehicle = vehicleBlock_Slot6;
+    table->attachToVehicle = vehicleBlockAircushion_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
     table->update = vehicleBlockAircushion_Update;
-    table->secondUpdate = vehicleBlockAircushion_InitClass_callback_825FF2A8;
-    table->addToPhysicsLists = vehicleBlockAircushion_InitClass_callback_825FF6F8;
-    table->enterWorld = vehicleBlockAircushion_InitClass_callback_825FF240;
-    table->leaveWorld = vehicleBlockAircushion_InitClass_callback_825FF688;
-    table->addShapes = vehicleBlock_Slot11;
-    table->onMerged = vehicleBlock_Slot13;
-    table->onSplit = vehicleBlock_Slot14;
+    table->secondUpdate = vehicleBlockAircushion_SecondUpdate;
+    table->addToPhysicsLists = vehicleBlockAircushion_AddToPhysicsLists;
+    table->enterWorld = vehicleBlockAircushion_EnterWorld;
+    table->leaveWorld = vehicleBlockAircushion_LeaveWorld;
+    table->addShapes = vehicleBlock_AddShapes;
+    table->onDriverEntered = vehicleBlock_OnDriverEntered;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
 }
 
 // 0x825FEE80
@@ -180,14 +180,14 @@ void vehicleBlockAircushion_Update(VehicleBlock* block, Entity* vehicle, float d
             self->fillState = kFlat;
         break;
     case kFull:
-        if (!Common_util_82200AA0(vehicle))
+        if (!Vehicle_GetDriver(vehicle))
         {
             self->fillStateTimeLeft = self->goDownTime;
             self->fillState = kGoingDown;
         }
         break;
     case kFlat:
-        if (Common_util_82200AA0(vehicle))
+        if (Vehicle_GetDriver(vehicle))
         {
             self->fillStateTimeLeft = self->fillTime;
             self->fillState = kFilling;
@@ -197,18 +197,18 @@ void vehicleBlockAircushion_Update(VehicleBlock* block, Entity* vehicle, float d
         break;
     }
     if (Block_HasSoundSlot(self, self->soundSlot))
-        Common_util_82204B98(&Block_SoundSlot(self, self->soundSlot)->emitter, &self->transform.r[3]);
+        AudioEmitter_SetPosition(&Block_SoundSlot(self, self->soundSlot)->emitter, &self->transform.r[3]);
     for (int32_t i = 0; i < kSprings; ++i)
     {
         if (self->springBones[i] != kNoBone)
-            Common_util_8222C388(self, static_cast<uint32_t>(self->springBones[i]),
+            vehicleBlock_MoveBone(self, static_cast<uint32_t>(self->springBones[i]),
                                  Vec4{0.0f, kRest - self->springLengths[i], 0.0f, 0.0f});
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x825FF240
-void vehicleBlockAircushion_InitClass_callback_825FF240(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockAircushion_EnterWorld(VehicleBlock* block, Entity* vehicle,
                                                         GameWorld* world)
 {
     auto* const self = Aircushion(block);
@@ -225,14 +225,14 @@ void vehicleBlockAircushion_InitClass_callback_825FF240(VehicleBlock* block, Ent
             break;
         }
     }
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x825FF2A8
-void vehicleBlockAircushion_InitClass_callback_825FF2A8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockAircushion_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Aircushion(block);
-    VehicleSpringArray821159F4* const springs = vehicle->vehicleParts.springs;
+    VehicleSpringArray* const springs = vehicle->vehicleParts.springs;
     VehicleSpring* const all = Springs(springs);
     const int32_t count = SpringCount(springs);
     if (vehicle->editorCount > 0 || vehicle->isPickedUp || vehicle->cutscene)
@@ -242,7 +242,7 @@ void vehicleBlockAircushion_InitClass_callback_825FF2A8(VehicleBlock* block, Ent
         TakeTouching(springs, self);
         if (int32_t* const touching = Count(vehicle, self))
             *touching = 0;
-        Common_util_8260F5C8(self, vehicle, dt);
+        vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
         return;
     }
     if (count > 0)
@@ -279,11 +279,11 @@ void vehicleBlockAircushion_InitClass_callback_825FF2A8(VehicleBlock* block, Ent
     const int32_t touched = TakeTouching(springs, self);
     if (int32_t* const touching = Count(vehicle, self))
         *touching = touched;
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x825FF688. The Xbox has the base's slot inlined after its own steps.
-void vehicleBlockAircushion_InitClass_callback_825FF688(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockAircushion_LeaveWorld(VehicleBlock* block, Entity* vehicle,
                                                         GameWorld* world)
 {
     auto* const self = Aircushion(block);
@@ -291,11 +291,11 @@ void vehicleBlockAircushion_InitClass_callback_825FF688(VehicleBlock* block, Ent
     if (int32_t* const touching = Count(vehicle, self))
         *touching = -1;
     self->touchCountIndex = -1;
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x825FF6F8
-void vehicleBlockAircushion_InitClass_callback_825FF6F8(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockAircushion_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     constexpr uint16_t kSpringPoint = 37;
     constexpr float kCompression = 4.5f;
@@ -304,7 +304,7 @@ void vehicleBlockAircushion_InitClass_callback_825FF6F8(VehicleBlock* block, Veh
     if (auto* const id = static_cast<int32_t*>(InlineArray_Push(&lists->aircushionIds)))
         *id = self->id;
     self->springDirection = Scale(kBlockTurnYAxes[self->turn], -1.0f);
-    const EntityAudioPoint10* point = Block_FindPoint(self, kSpringPoint);
+    const ModelNode* point = Block_FindPoint(self, kSpringPoint);
     for (int32_t i = 0; i < kSprings && point; ++i, point = Block_FindNextPoint(self, point))
     {
         auto* const entry = static_cast<VehicleSpringEntry*>(InlineArray_Push(&lists->springs));
@@ -317,9 +317,9 @@ void vehicleBlockAircushion_InitClass_callback_825FF6F8(VehicleBlock* block, Veh
         entry->strength = self->springStrength;
         entry->compressionDamping = kCompression;
         entry->relaxationDamping = kRelaxation;
-        entry->unk40 = self->onCompression != 0;
-        entry->unk44 = self->onExtension != 0;
-        entry->unk48 = self->springFriction;
+        entry->actsWhenShorter = self->onCompression != 0;
+        entry->actsWhenLonger = self->onExtension != 0;
+        entry->friction = self->springFriction;
     }
 }
 
@@ -347,16 +347,16 @@ void vehicleBlockBalloon_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockBalloon_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockBalloon_DetachFromVehicle;
     table->update = vehicleBlockBalloon_Update;
-    table->onSplit = vehicleBlock_Slot14_wrapper_826023D8;
-    table->fire = vehicleBlockBalloon_InitClass_callback_826023E8;
+    table->onDriverLeft = vehicleBlockBalloon_OnDriverLeft;
+    table->fire = vehicleBlockBalloon_Fire;
     table->stopFire = ObjectClass_DoNothing;
-    table->canFire = vehicleBlockHorn_Slot24;
-    table->secondUpdate = vehicleBlockBalloon_InitClass_callback_82602038;
-    table->addToPhysicsLists = vehicleBlockBalloon_callback_8261B050<VehicleBlockBalloon>;
-    table->addShapes = vehicleBlockBalloon_InitClass_callback_82602328;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
+    table->secondUpdate = vehicleBlockBalloon_SecondUpdate;
+    table->addToPhysicsLists = vehicleBlock_AddThrusterToPhysicsLists<VehicleBlockBalloon>;
+    table->addShapes = vehicleBlockBalloon_AddShapes;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->fillNetPair = vehicleBlockBalloon_callback<VehicleBlockBalloon>;
-    table->takeNetPair = vehicleBlockBalloon_callback_82614DC0<VehicleBlockBalloon>;
+    table->fillNetPair = vehicleBlock_FillNetPairFromSwitch<VehicleBlockBalloon>;
+    table->takeNetPair = vehicleBlock_TakeNetPairAsSwitch<VehicleBlockBalloon>;
 }
 
 // 0x826010D0
@@ -365,7 +365,7 @@ int32_t vehicleBlockBalloon_Init(Object* object, const ObjCreateParams* created)
     constexpr int32_t kRoleBalloon = 87;
     auto* const self = static_cast<VehicleBlockBalloon*>(object);
     const auto* const params = static_cast<const VehicleBlockBalloonParams*>(created);
-    self->unk480 = kNowhere;
+    self->forceOffset = kNowhere;
     self->switchState = 0;
     self->lift = params->lift;
     self->fillRate = 1.0f / params->fillTime;
@@ -373,7 +373,7 @@ int32_t vehicleBlockBalloon_Init(Object* object, const ObjCreateParams* created)
     self->changeRate = 0.0f;
     self->fullness = 0.0f;
     self->fuel = params->fuel;
-    std::memcpy(&self->wingEntry, params->wingEntry, offsetof(VehicleWingEntry, block));
+    std::memcpy(&self->thrusterEntry, params->thrusterEntry, offsetof(VehicleThrusterEntry, block));
     const uint8_t* const roles = Block_BoneRoles(self);
     self->balloonBone = roles ? roles[kRoleBalloon] : kNoBone;
     self->fillSoundHandle = nullptr;
@@ -394,11 +394,11 @@ void vehicleBlockBalloon_HandleMessage(Object* object, void* message)
     bool quiet = type == kVehicleMsgVehicleRemoved;
     if (type == kObjMsgBanjoVehicleBlockBeingEditedChange)
     {
-        self->isEdited = static_cast<const VehicleMessageInt*>(message)->unk04;
+        self->isEdited = static_cast<const VehicleMessageInt*>(message)->value;
         quiet = self->isEdited != 0;
     }
     if (quiet)
-        vehicleBlockBalloon_shared(self);
+        vehicleBlockBalloon_StopSounds(self);
     vehicleBlock_HandleMessage(object, message);
 }
 
@@ -408,15 +408,15 @@ int32_t vehicleBlockBalloon_AttachToVehicle(VehicleBlock* block, Entity* vehicle
 {
     constexpr uint32_t kSlot5Flags = 0xA51007;
     auto* const self = Balloon(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     vehicle->thirdCapacity += self->fuel;
     vehicle->resourcesLeft[kResourceFuel] = std::fmin(vehicle->resourcesLeft[kResourceFuel] + self->fuel, vehicle->thirdCapacity);
     ++vehicle->balloonCount;
     self->fillSoundHandle = Block_MakeSound(vehicle, self->sounds[0], vehicleBlockBalloon_SetVolumeSlider);
     self->emptySoundHandle = Block_MakeSound(vehicle, self->sounds[1], vehicleBlockBalloon_SetDeflateSliders);
-    self->fullSoundHandle = Block_MakeSound(vehicle, self->sounds[2], MultiRef_callback_825F9878);
-    self->stayFullSoundHandle = Block_MakeSound(vehicle, self->sounds[3], MultiRef_callback_825F9878);
+    self->fullSoundHandle = Block_MakeSound(vehicle, self->sounds[2], vehicleBlock_PlaceSoundAtVehicle);
+    self->stayFullSoundHandle = Block_MakeSound(vehicle, self->sounds[3], vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
@@ -424,7 +424,7 @@ int32_t vehicleBlockBalloon_AttachToVehicle(VehicleBlock* block, Entity* vehicle
 void vehicleBlockBalloon_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Balloon(block);
-    vehicleBlockBalloon_shared(self);
+    vehicleBlockBalloon_StopSounds(self);
     vehicle->thirdCapacity -= self->fuel;
     Vehicle_ConsumeResource(vehicle, kResourceFuel, self->fuel);
     --vehicle->balloonCount;
@@ -432,7 +432,7 @@ void vehicleBlockBalloon_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
     Block_DropSound(vehicle, self, self->emptySoundHandle);
     Block_DropSound(vehicle, self, self->fullSoundHandle);
     Block_DropSound(vehicle, self, self->stayFullSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82601450
@@ -446,9 +446,9 @@ void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt)
     constexpr float kMoreScale = 0.89999998f;
     constexpr float kQuarterTurn = 1.5707964f;
     auto* const self = Balloon(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     Block_TakeNetPair(self, vehicle);
-    if (self->switchState && ((vehicle->vehicleFlags & 1) || !Common_util_825DC4F0(vehicle)))
+    if (self->switchState && ((vehicle->vehicleFlags & 1) || !Vehicle_CanUseControls(vehicle)))
         self->switchState = 0;
     vehicle->isLiftShareStale = 1;
 
@@ -458,13 +458,13 @@ void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt)
     const Vec4 at = self->localTransform.r[3];
     const float thin = std::clamp((self->transform.r[3].y - kTooHigh) * kPerMetre, 0.0f, 1.0f);
     const Vec4 asked = Scale(onBlock(lift), thin);
-    self->liftShare = vehicleBlockBalloon_util(vehicle, self->id, &self->unk480, &asked, &turn, &at, 1, 1, 0.0f, 1,
+    self->liftShare = Vehicle_RequestBlockForce(vehicle, self->id, &self->forceOffset, &asked, &turn, &at, 1, 1, 0.0f, 1,
                                             &self->forcePoint, &self->pointForce, &self->bodyForce, &self->torque);
 
-    const auto stop = [&](Entity_1390_Handle* sound) { Block_StopSound(self->vehicle, self, sound); };
-    const auto play = [&](Entity_1390_Handle* sound, bool now) {
+    const auto stop = [&](BlockSoundHandle* sound) { Block_StopSound(self->vehicle, self, sound); };
+    const auto play = [&](BlockSoundHandle* sound, bool now) {
         if (sound)
-            Common_util_825F9708(vehicle, self, sound, now, &vehicle->position);
+            Vehicle_PlayBlockSound(vehicle, self, sound, now, &vehicle->position);
     };
     if (!self->isEdited && self->switchState)
     {
@@ -485,7 +485,7 @@ void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt)
                 play(self->fillSoundHandle, false);
             }
         }
-        else if (!self->fullSoundHandle || !Common_util_821D15A0(vehicle, self, self->fullSoundHandle))
+        else if (!self->fullSoundHandle || !Vehicle_IsBlockSoundPlaying(vehicle, self, self->fullSoundHandle))
         {
             play(self->stayFullSoundHandle, true);
         }
@@ -509,7 +509,7 @@ void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt)
             stop(self->emptySoundHandle);
         }
     }
-    if (!Common_util_8223EBF0(vehicle, 2))
+    if (!Vehicle_CountRiders(vehicle, 2))
         self->liftShare = 0.0f;
     if (self->balloonBone == kNoBone)
         return;
@@ -521,19 +521,19 @@ void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt)
         Vector3_ToPitchYaw(&angles[0], &angles[1], onBlock(kAxisY));
         angles[0] += kQuarterTurn;
     }
-    vehicleBlockAccessory_util(self, static_cast<uint32_t>(self->balloonBone), Vec4{scale, scale, scale, 0.0f},
+    vehicleBlock_ScaleAndTurnBone(self, static_cast<uint32_t>(self->balloonBone), Vec4{scale, scale, scale, 0.0f},
                                Quat_Normalize(Quat_FromEuler(angles)));
 }
 
 // 0x82602038. The balloons together never lift faster than they need to for the vehicle to rise at the limit.
-void vehicleBlockBalloon_InitClass_callback_82602038(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockBalloon_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kMostRise = 4.0f;
     auto* const self = Balloon(block);
     void* const body = vehicle->rigidBody;
     if (!body)
     {
-        Common_util_8260F5C8(self, vehicle, dt);
+        vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
         return;
     }
     const float here = Length3(self->pointForce);
@@ -559,50 +559,50 @@ void vehicleBlockBalloon_InitClass_callback_82602038(VehicleBlock* block, Entity
             const Vec4 force = Scale(kAxisY, here * part);
             const Vec4 at = self->transform.r[3];
             hkpEntity_Activate(body);
-            HavokMotion_Vf21(HavokEntity_Motion(body), dt, &force, &at);
+            HavokMotion_ApplyPointForce(HavokEntity_Motion(body), dt, &force, &at);
         }
         if (whole > 0.0f)
         {
             const Vec4 force = Scale(kAxisY, whole * part);
-            Common_util_82256130(body, dt, &force);
+            HavokRigidBody_ApplyForce(body, dt, &force);
         }
         if (Length3(self->torque) > 0.0f)
         {
             Matrix44 transform;
-            Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+            hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
             Vec4 torque;
             hkVector4_setRotatedDir(&torque, &transform, &self->torque);
-            Common_util_82257300(body, dt, &torque);
+            HavokRigidBody_ApplyTorque(body, dt, &torque);
         }
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82602328
-void vehicleBlockBalloon_InitClass_callback_82602328(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockBalloon_AddShapes(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Balloon(block);
-    vehicleBlock_Slot11(self, vehicle);
+    vehicleBlock_AddShapes(self, vehicle);
     const Vec4& at = self->localTransform.r[3];
-    self->wingEntry.position[0] = at.x;
-    self->wingEntry.position[1] = at.y;
-    self->wingEntry.position[2] = at.z;
-    self->wingEntry.direction[0] = 0.0f;
-    self->wingEntry.direction[1] = 0.0f;
-    self->wingEntry.direction[2] = 1.0f;
-    self->wingEntry.block = self;
-    self->wingEntry.unk2C = self->lift;
+    self->thrusterEntry.position[0] = at.x;
+    self->thrusterEntry.position[1] = at.y;
+    self->thrusterEntry.position[2] = at.z;
+    self->thrusterEntry.direction[0] = 0.0f;
+    self->thrusterEntry.direction[1] = 0.0f;
+    self->thrusterEntry.direction[2] = 1.0f;
+    self->thrusterEntry.block = self;
+    self->thrusterEntry.strength = self->lift;
 }
 
 // 0x826023D8
-void vehicleBlock_Slot14_wrapper_826023D8(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockBalloon_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     Balloon(block)->switchState = 0;
-    vehicleBlock_Slot14(block, vehicle);
+    vehicleBlock_OnDriverLeft(block, vehicle);
 }
 
 // 0x826023E8
-void vehicleBlockBalloon_InitClass_callback_826023E8(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockBalloon_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     constexpr uint32_t kSwitchedOn = 0x20;
     constexpr uint32_t kSwitchedOff = 0x40;
@@ -610,12 +610,12 @@ void vehicleBlockBalloon_InitClass_callback_826023E8(VehicleBlock* block, Entity
     if (vehicle->vehicleFlags & 1)
         return;
     self->switchState = self->switchState == 0;
-    vehicleBlockStickyBall_util_824DCA88(Common_util_82261A88(), self->vehicle,
+    PlayerRewinds_AddVehicleFlags(PlayerRewinds_Get(), self->vehicle,
                                          self->switchState ? kSwitchedOn : kSwitchedOff);
 }
 
 // 0x82602470
-void vehicleBlockBalloon_SetVolumeSlider(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockBalloon_SetVolumeSlider(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                          Vec4* position)
 {
     const Entity* const vehicle = block->vehicle;
@@ -625,7 +625,7 @@ void vehicleBlockBalloon_SetVolumeSlider(Entity_1390_Handle* handle, int32_t, Ve
 }
 
 // 0x826024F8
-void vehicleBlockBalloon_SetDeflateSliders(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockBalloon_SetDeflateSliders(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                            Vec4* position)
 {
     constexpr float kSlowest = -0.050000001f;
@@ -641,8 +641,8 @@ void vehicleBlockBalloon_SetDeflateSliders(Entity_1390_Handle* handle, int32_t, 
 }
 
 // 0x82602620
-void vehicleBlockBalloon_shared(VehicleBlockBalloon* block)
+void vehicleBlockBalloon_StopSounds(VehicleBlockBalloon* block)
 {
-    for (Entity_1390_Handle* const sound : {block->fillSoundHandle, block->emptySoundHandle, block->fullSoundHandle, block->stayFullSoundHandle})
+    for (BlockSoundHandle* const sound : {block->fillSoundHandle, block->emptySoundHandle, block->fullSoundHandle, block->stayFullSoundHandle})
         Block_StopSound(block->vehicle, block, sound);
 }

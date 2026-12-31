@@ -47,16 +47,16 @@ struct EntitySceneControlBanjoXKlungoPong : SceneControlObj
 
 void EntitySceneControlBanjoXKlungoPong_GetSize(ObjectSizes* sizes);                            // 0x82447980
 int32_t EntitySceneControlBanjoXKlungoPong_Init(Object* object, const ObjCreateParams* params); // 0x82447A28
-void EntitySceneControlBanjoXKlungoPong_Slot5(Object* object, GameWorld* world, float frameTime); // 0x82447AF0
+void EntitySceneControlBanjoXKlungoPong_Step(Object* object, GameWorld* world, float frameTime); // 0x82447AF0
 void EntitySceneControlBanjoXKlungoPong_UpdateBall(EntitySceneControlBanjoXKlungoPong* self);   // 0x82447CA8
 void EntitySceneControlBanjoXKlungoPong_ResetBall(EntitySceneControlBanjoXKlungoPong* self);    // 0x82447EF0
-void EntitySceneControlBanjoXKlungoPong_Slot7(Object* object, const RenderFrameMessage* message); // 0x82447FE0
+void EntitySceneControlBanjoXKlungoPong_RenderFrame(Object* object, const RenderFrameMessage* message); // 0x82447FE0
 void EntitySceneControlBanjoXKlungoPong_HandleMessage(Object* object, void* message);           // 0x82447FE8
 void EntitySceneControlBanjoXKlungoPong_Draw(EntitySceneControlBanjoXKlungoPong* self);         // 0x82448020
 // Clears the screen and sets the device up for the blocks.
 void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungoPong* self);    // 0x824481E0
 // Draws a white 32 by 32 block around a point.
-void EntitySceneControlBanjoXKlungoPong_GetClass_callback_helper_824484E0(const float* centre); // 0x824484E0
+void EntitySceneControlBanjoXKlungoPong_DrawBlock(const float* centre); // 0x824484E0
 const ObjectClass* EntitySceneControlBanjoXKlungoPong_GetClass();                               // 0x82447998
 
 // Types 256 and 257: the Klungo's Arcade machine and the DLC's, each running its game. 336 bytes on the Xbox.
@@ -97,8 +97,8 @@ static_assert(sizeof(EntitySceneControlBanjoXKlungosDLCParams) == 0x12C);
 void EntitySceneControlBanjoXKlungosArcade_GetSize(ObjectSizes* sizes);                            // 0x82448598
 int32_t EntitySceneControlBanjoXKlungosArcade_Init(Object* object, const ObjCreateParams* params); // 0x82448640
 void EntitySceneControlBanjoXKlungosArcade_Destroy(Object* object);                                // 0x82448758
-void EntitySceneControlBanjoXKlungosArcade_Slot5(Object* object, GameWorld* world, float frameTime); // 0x824487B8
-void EntitySceneControlBanjoXKlungosArcade_Slot7(Object* object, const RenderFrameMessage* message); // 0x82448880
+void EntitySceneControlBanjoXKlungosArcade_Step(Object* object, GameWorld* world, float frameTime); // 0x824487B8
+void EntitySceneControlBanjoXKlungosArcade_RenderFrame(Object* object, const RenderFrameMessage* message); // 0x82448880
 // Both machines': the world's groups are held while one is played.
 void EntitySceneControlBanjoXKlungosArcade_HandleMessage(Object* object, void* message);           // 0x8244DB28
 const ObjectClass* EntitySceneControlBanjoXKlungosArcade_GetClass();                               // 0x824485B0
@@ -106,6 +106,6 @@ const ObjectClass* EntitySceneControlBanjoXKlungosArcade_GetClass();            
 void EntitySceneControlBanjoXKlungosDLC_GetSize(ObjectSizes* sizes);                            // 0x8244D740
 int32_t EntitySceneControlBanjoXKlungosDLC_Init(Object* object, const ObjCreateParams* params); // 0x8244D7E8
 void EntitySceneControlBanjoXKlungosDLC_Destroy(Object* object);                                // 0x8244D968
-void EntitySceneControlBanjoXKlungosDLC_Slot5(Object* object, GameWorld* world, float frameTime); // 0x8244D9C0
-void EntitySceneControlBanjoXKlungosDLC_Slot7(Object* object, const RenderFrameMessage* message); // 0x8244DAA0
+void EntitySceneControlBanjoXKlungosDLC_Step(Object* object, GameWorld* world, float frameTime); // 0x8244D9C0
+void EntitySceneControlBanjoXKlungosDLC_RenderFrame(Object* object, const RenderFrameMessage* message); // 0x8244DAA0
 const ObjectClass* EntitySceneControlBanjoXKlungosDLC_GetClass();                               // 0x8244D758

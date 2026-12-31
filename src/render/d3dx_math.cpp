@@ -143,27 +143,27 @@ void HemisphereChannel(float* out, uint32_t order, const Vec4& direction, float 
 } // namespace
 
 // 0x826FE018, D3DX: D3DXMatrixScaling
-Matrix44* Common_util_826FE018(Matrix44* out, float x, float y, float z)
+Matrix44* D3DXMatrixScaling(Matrix44* out, float x, float y, float z)
 {
     *out = Matrix44_Scaling(x, y, z);
     return out;
 }
 
 // 0x826FE130, D3DX: D3DXMatrixTranslation
-Matrix44* Class82121B88_util_826FE130(Matrix44* out, float x, float y, float z)
+Matrix44* D3DXMatrixTranslation(Matrix44* out, float x, float y, float z)
 {
     *out = Matrix44{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {x, y, z, 1.0f}}};
     return out;
 }
 
-// 0x826FE200, D3DX: D3DXMatrixRotationZ. The same series as Common_util_82209868, inlined on the Xbox.
-Matrix44* Class82121B88_util_826FE200(Matrix44* out, float angle)
+// 0x826FE200, D3DX: D3DXMatrixRotationZ. The same series as Matrix44_RotationZ, inlined on the Xbox.
+Matrix44* D3DXMatrixRotationZ(Matrix44* out, float angle)
 {
-    return Common_util_82209868(out, angle);
+    return Matrix44_RotationZ(out, angle);
 }
 
 // 0x826FDF70, D3DX: D3DXVec2TransformCoord
-D3DXVector2* Class82121B88_util_826FDF70(D3DXVector2* out, const D3DXVector2* v, const Matrix44* m)
+D3DXVector2* D3DXVec2TransformCoord(D3DXVector2* out, const D3DXVector2* v, const Matrix44* m)
 {
     const float x = std::fma(v->x, m->r[0].x, std::fma(v->y, m->r[1].x, m->r[3].x));
     const float y = std::fma(v->x, m->r[0].y, std::fma(v->y, m->r[1].y, m->r[3].y));
@@ -175,7 +175,7 @@ D3DXVector2* Class82121B88_util_826FDF70(D3DXVector2* out, const D3DXVector2* v,
 }
 
 // 0x826FDEC0, D3DX: D3DXFloat32To16Array
-uint16_t* Common_util_826FDEC0(uint16_t* out, const float* in, uint32_t count)
+uint16_t* D3DXFloat32To16Array(uint16_t* out, const float* in, uint32_t count)
 {
     for (uint32_t i = 0; i < count; ++i)
         out[i] = FloatToHalf(in[i]);
@@ -183,7 +183,7 @@ uint16_t* Common_util_826FDEC0(uint16_t* out, const float* in, uint32_t count)
 }
 
 // 0x8226ABE0, D3DX: D3DXSHEvalHemisphereLight. The direction isn't normalized, and red can't be null.
-int32_t WorldEnvironment_util(uint32_t order, const Vec4* direction, Vec4 top, Vec4 bottom, float* red, float* green,
+int32_t D3DXSHEvalHemisphereLight(uint32_t order, const Vec4* direction, Vec4 top, Vec4 bottom, float* red, float* green,
                               float* blue)
 {
     HemisphereChannel(red, order, *direction, top.x, bottom.x);
@@ -195,7 +195,7 @@ int32_t WorldEnvironment_util(uint32_t order, const Vec4* direction, Vec4 top, V
 }
 
 // 0x82701F28, D3DX: D3DXSHEvalDirectionalLight. The Xbox returns 0; red can't be null.
-void Vehicle_util_helper_82701F28(uint32_t order, const Vec4* direction, float red, float green, float blue,
+void D3DXSHEvalDirectionalLight(uint32_t order, const Vec4* direction, float red, float green, float blue,
                                   float* redOut, float* greenOut, float* blueOut)
 {
     const float pi = std::bit_cast<float>(0x40490FDCu); // flt_82007D04, a step above the nearest

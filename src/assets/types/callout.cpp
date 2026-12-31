@@ -1,31 +1,33 @@
 #include "assets/record_types.h"
 
-// Callout assets: AvatarCallout in game/avatar_callouts.h, then what Group822755D0_82275780 reads for its kind.
+// Callout assets: AvatarCallout in game/avatar_callouts.h, then what AvatarCallout_Run reads for its kind.
 namespace assets
 {
 namespace
 {
 constexpr uint32_t kHeaderBytes = 0x48;
 
-void VisitKind10(Codec& c, uint32_t at)
+// Kind 10.
+void VisitCueAndEffectCallout(Codec& c, uint32_t at)
 {
     c.U32("cue", at + 0x48);
     c.I32("slot", at + 0x4C);
-    c.I32("unk50", at + 0x50);
+    c.I32("playsInWorld", at + 0x50);
     c.Aid("asset", at + 0x54);
-    c.U32("unk58", at + 0x58);
-    c.I32("unk5C", at + 0x5C);
+    c.U32("nodeId", at + 0x58);
+    c.I32("hasNode", at + 0x5C);
     c.I32("bone", at + 0x60);
-    c.I32("unk64", at + 0x64);
+    c.I32("hasBone", at + 0x64);
 }
 
-void VisitKind11(Codec& c, uint32_t at)
+// Kind 11.
+void VisitSpriteCallout(Codec& c, uint32_t at)
 {
     c.Aid("texture", at + 0x48);
     c.Aid("texture2", at + 0x4C);
-    c.I32("unk50", at + 0x50);
-    c.F32("unk54", at + 0x54);
-    c.F32("unk58", at + 0x58);
+    c.I32("facesEye", at + 0x50);
+    c.F32("spriteSize", at + 0x54);
+    c.F32("growth", at + 0x58);
     c.F32("life", at + 0x5C);
     c.F32("pixelConstant", at + 0x60);
     c.F32("fadeStart", at + 0x64);
@@ -47,7 +49,7 @@ void VisitPayload(Codec& c, uint32_t at, uint32_t kind)
     {
         c.U32("cue", at + 0x48);
         c.I32("slot", at + 0x4C);
-        c.I32("unk50", at + 0x50);
+        c.I32("playsInWorld", at + 0x50);
         c.Aid("particles", at + 0x54);
     }
     else if (kind == 2)
@@ -65,16 +67,16 @@ void VisitPayload(Codec& c, uint32_t at, uint32_t kind)
     else if (kind == 7)
     {
         c.Aid("asset", at + 0x48);
-        c.I32("unk4C", at + 0x4C);
+        c.I32("needsPad", at + 0x4C);
     }
     else if (kind == 8)
-        c.Aid("unk48", at + 0x48);
+        c.Aid("asset", at + 0x48);
     else if (kind == 10)
-        VisitKind10(c, at);
+        VisitCueAndEffectCallout(c, at);
     else if (kind == 11)
-        VisitKind11(c, at);
+        VisitSpriteCallout(c, at);
     else if (kind == 12)
-        c.I32("unk48", at + 0x48);
+        c.I32("slot", at + 0x48);
     else
         c.Fail("a callout of an unknown kind");
 }

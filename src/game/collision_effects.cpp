@@ -60,12 +60,12 @@ constexpr int32_t kImpactSlots = 10;
 constexpr int32_t kScrapeSlots = 5;
 constexpr float kNoDuration = -1.0f; // flt_820FF2E8
 
-constexpr uint32_t kRecordFlag2 = 2;
+constexpr uint32_t kRecordFromForce = 2;
 constexpr uint32_t kRecordSliding = 4;
-constexpr uint32_t kRecordFlag8 = 8;
+constexpr uint32_t kRecordCharacter = 8;
 constexpr uint32_t kRecordBrokeOff = 0x40000;
-constexpr uint32_t kContactFlag800 = 0x800;
-constexpr uint32_t kContactFlag2000 = 0x2000;
+constexpr uint32_t kContactOtherPlaysEffects = 0x800;
+constexpr uint32_t kContactOtherAllowsEffects = 0x2000;
 
 Vec4 Add(const Vec4& a, const Vec4& b)
 {
@@ -107,7 +107,7 @@ const SurfaceEffect* SurfaceEffects(const GameWorld* world)
 // Whether the other body's surface may show an effect.
 int32_t OtherMayPlay(const CollisionContact* contact)
 {
-    return !(contact->flags & kContactFlag800) && (contact->flags & kContactFlag2000);
+    return !(contact->flags & kContactOtherPlaysEffects) && (contact->flags & kContactOtherAllowsEffects);
 }
 
 void PlaceEffect(Effect* effect, const Vec4& position, const Vec4& axis)
@@ -123,7 +123,7 @@ void RemoveScrape(GameWorld* world, Effect*& effect)
 {
     if (!effect)
         return;
-    Common_util_821ED860(world->effectManager, effect);
+    EffectManager_RemoveEffect(world->effectManager, effect);
     --g_scrapeEffectCount;
     effect = nullptr;
 }
@@ -137,7 +137,7 @@ void SetScriptFlag(int index, uint8_t value)
         script->recordsEffectsAndDecals[index] = value;
 }
 
-// 0x822A4018. Clears the slot; avatar_util_822A26A0 counts its own removals.
+// 0x822A4018. Clears the slot; CollisionEffects_RemoveAll counts its own removals.
 void OnImpactEffectRemoved(Effect*, void* slot)
 {
     *static_cast<Effect**>(slot) = nullptr;
@@ -147,15 +147,15 @@ void OnImpactEffectRemoved(Effect*, void* slot)
 } // namespace
 
 // 0x822A0B00
-uint8_t actor_util_822A0B00(Entity* entity, void* body, uint32_t part, const CollisionContact* contact,
+uint8_t Entity_GetSurfaceAtContact(Entity* entity, void* body, uint32_t part, const CollisionContact* contact,
                             const CollisionInfo* info)
 {
     constexpr uint32_t kInfoSecondSound = 0x10;
     if (!info)
-        info = avatar_util_82226410(entity, body);
+        info = Entity_GetBodyCollisionInfo(entity, body);
     if (!(info->flags & kInfoSecondSound))
         return info->surface;
-    const int32_t entry = PhysicsObject_util(entity, &info->sounds, reinterpret_cast<Object*>(Caff_Pointer(part)),
+    const int32_t entry = PhysicsAudio_FindSoundAtPoint(entity, &info->sounds, reinterpret_cast<Object*>(Caff_Pointer(part)),
                                              info->position, info->rotation, contact->point);
     if (entry == -1)
         return 0;
@@ -163,7 +163,7 @@ uint8_t actor_util_822A0B00(Entity* entity, void* body, uint32_t part, const Col
 }
 
 // 0x822A2B10
-void avatar_shared_822A2B10(Entity* entity, uint8_t own, uint8_t other, int32_t* playOwn, int32_t* playOther,
+void Entity_ChooseSurfaceEffects(Entity* entity, uint8_t own, uint8_t other, int32_t* playOwn, int32_t* playOther,
                             int32_t scrape, int32_t strong, const CollisionContact* contact)
 {
     WorldMessageCheckCollisionFxOverrides message{};
@@ -184,7 +184,7 @@ void avatar_shared_822A2B10(Entity* entity, uint8_t own, uint8_t other, int32_t*
 }
 
 // 0x822A3128
-bool avatar_util_helper_822A3128(Entity* entity, Effect** slot, uint8_t surface, const CollisionContact* contact,
+bool Entity_SpawnImpactEffect(Entity* entity, Effect** slot, uint8_t surface, const CollisionContact* contact,
                                  const Vec4& axis)
 {
     GameWorld* const world = entity->world;
@@ -202,7 +202,7 @@ bool avatar_util_helper_822A3128(Entity* entity, Effect** slot, uint8_t surface,
 }
 
 // 0x822A3F70
-bool avatar_util_helper_822A3F70(Entity* entity, Effect** slot, uint8_t surface, int32_t fast, const Vec4* axis,
+bool Entity_SpawnScrapeEffect(Entity* entity, Effect** slot, uint8_t surface, int32_t fast, const Vec4* axis,
                                  const CollisionContact* contact)
 {
     GameWorld* const world = entity->world;
@@ -218,7 +218,7 @@ bool avatar_util_helper_822A3F70(Entity* entity, Effect** slot, uint8_t surface,
 }
 
 // 0x822A2C28. Each hard enough new contact away from the live effects takes the next free slot.
-void avatar_util_helper_822A2C28(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
+void CollisionEffects_StartImpacts(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
                                  const CollisionContactRecord* end, const CollisionInfo* info, const Vec4& position,
                                  const Vec4& rotation)
 {
@@ -242,7 +242,7 @@ void avatar_util_helper_822A2C28(CollisionEffects* effects, Entity* entity, cons
     int32_t next = 0;
     for (const CollisionContactRecord* record = begin; record < end; ++record)
     {
-        if ((record->flags & (kRecordSliding | kRecordFlag2 | kRecordFlag8)) || !(record->approachSpeed > limits->minImpactImpulse))
+        if ((record->flags & (kRecordSliding | kRecordFromForce | kRecordCharacter)) || !(record->approachSpeed > limits->minImpactImpulse))
             continue;
         const CollisionContact* const contact = ContactOf(info, record);
         if (effects->impacts)
@@ -273,18 +273,18 @@ void avatar_util_helper_822A2C28(CollisionEffects* effects, Entity* entity, cons
             return;
         next = index + 1;
 
-        const uint8_t own = actor_util_822A0B00(entity, contact->body, contact->part, contact, info);
+        const uint8_t own = Entity_GetSurfaceAtContact(entity, contact->body, contact->part, contact, info);
         const uint8_t other = contact->otherSurface;
         int32_t playOwn = 1;
         int32_t playOther = OtherMayPlay(contact);
-        avatar_shared_822A2B10(entity, own, other, &playOwn, &playOther, 0, record->approachSpeed > limits->strongImpactImpulse, contact);
+        Entity_ChooseSurfaceEffects(entity, own, other, &playOwn, &playOther, 0, record->approachSpeed > limits->strongImpactImpulse, contact);
         CollisionImpactEffect& slot = effects->impacts[index];
         if (playOwn)
             playOwn = g_impactEffectCount < kMaxEffects &&
-                      avatar_util_helper_822A3128(entity, &slot.ownEffect, own, contact, Scale(contact->normal, -1.0f));
+                      Entity_SpawnImpactEffect(entity, &slot.ownEffect, own, contact, Scale(contact->normal, -1.0f));
         if (playOther)
             playOther = g_impactEffectCount < kMaxEffects &&
-                        avatar_util_helper_822A3128(entity, &slot.otherEffect, other, contact, contact->normal);
+                        Entity_SpawnImpactEffect(entity, &slot.otherEffect, other, contact, contact->normal);
         if (playOwn || playOther)
         {
             slot.localPoint = Quat_Rotate(inverse, Sub(contact->point, position));
@@ -295,7 +295,7 @@ void avatar_util_helper_822A2C28(CollisionEffects* effects, Entity* entity, cons
 
 // A slot follows one sliding contact from step to step, by how near the next one is; it starts once that lasts.
 // 0x822A31F0
-void avatar_util_helper_822A31F0(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
+void CollisionEffects_UpdateScrapes(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
                                  const CollisionContactRecord* end, bool held, const CollisionInfo* info,
                                  const Vec4& position, const Vec4& rotation)
 {
@@ -320,19 +320,19 @@ void avatar_util_helper_822A31F0(CollisionEffects* effects, Entity* entity, cons
 
     for (const CollisionContactRecord* record = held ? end : begin; record < end; ++record)
     {
-        if (!(record->flags & kRecordSliding) || (record->flags & kRecordFlag8))
+        if (!(record->flags & kRecordSliding) || (record->flags & kRecordCharacter))
             continue;
         const CollisionContact* const contact = ContactOf(info, record);
         const Vec4 slide = Sub(contact->velocity, contact->otherVelocity);
         const float speedSquared = Dot3(slide, slide);
         if (speedSquared <= slowSquared)
             continue;
-        const uint8_t own = actor_util_822A0B00(entity, contact->body, contact->part, contact, info);
+        const uint8_t own = Entity_GetSurfaceAtContact(entity, contact->body, contact->part, contact, info);
         const uint8_t other = contact->otherSurface;
         const int32_t fast = speedSquared > fastSquared;
         int32_t playOwn = 1;
         int32_t playOther = OtherMayPlay(contact);
-        avatar_shared_822A2B10(entity, own, other, &playOwn, &playOther, 1, fast, contact);
+        Entity_ChooseSurfaceEffects(entity, own, other, &playOwn, &playOther, 1, fast, contact);
         if (!effects->scrapes)
         {
             effects->scrapes = static_cast<CollisionScrapeEffect*>(
@@ -379,10 +379,10 @@ void avatar_util_helper_822A31F0(CollisionEffects* effects, Entity* entity, cons
                 }
                 if (playOwn)
                     playOwn = g_scrapeEffectCount < kMaxEffects &&
-                              avatar_util_helper_822A3F70(entity, &slot.ownEffect, own, fast, &axis, contact);
+                              Entity_SpawnScrapeEffect(entity, &slot.ownEffect, own, fast, &axis, contact);
                 if (playOther)
                     playOther = g_scrapeEffectCount < kMaxEffects &&
-                                avatar_util_helper_822A3F70(entity, &slot.otherEffect, other, fast, &axis, contact);
+                                Entity_SpawnScrapeEffect(entity, &slot.otherEffect, other, fast, &axis, contact);
                 if (!playOwn && !playOther)
                 {
                     used[match] = false;
@@ -419,7 +419,7 @@ void avatar_util_helper_822A31F0(CollisionEffects* effects, Entity* entity, cons
 }
 
 // 0x822A3A90. The smoke stays where the piece broke off for a second.
-void UsesStr_vehicleBlockBreakOffSmokeTrail(CollisionEffects* effects, Entity* entity,
+void CollisionEffects_UpdateBreakOffSmoke(CollisionEffects* effects, Entity* entity,
                                             const CollisionContactRecord* begin, const CollisionContactRecord* end,
                                             bool held, const CollisionInfo* info, const Vec4& position,
                                             const Vec4& rotation)
@@ -439,7 +439,7 @@ void UsesStr_vehicleBlockBreakOffSmokeTrail(CollisionEffects* effects, Entity* e
         {
             if (roll->effect)
             {
-                Common_util_821ED860(entity->world->effectManager, roll->effect);
+                EffectManager_RemoveEffect(entity->world->effectManager, roll->effect);
                 roll->effect = nullptr;
             }
             roll->isUsed = 0;
@@ -477,7 +477,7 @@ void UsesStr_vehicleBlockBreakOffSmokeTrail(CollisionEffects* effects, Entity* e
 }
 
 // 0x822A4B18
-void avatar_util_helper_822A4B18(CollisionEffects20* target, GameWorld* world, float radius, float delay,
+void CollisionSplashState_SpawnSplashes(CollisionSplashState* target, GameWorld* world, float radius, float delay,
                                  const Vec4& position, const Vec4& velocity)
 {
     constexpr float kSpread = 1.2f;         // flt_8210389C
@@ -496,10 +496,10 @@ void avatar_util_helper_822A4B18(CollisionEffects20* target, GameWorld* world, f
         count = 1;
     float height = 0.0f;
     if (world->water)
-        Common_util_8221D328(world->water, &position.x, &height, nullptr, 0);
+        LevelWater_GetHeight(world->water, &position.x, &height, nullptr, 0);
 
     if (!target->rippleDecals)
-        target->rippleDecals = FnTable821007C8_80_helper(world, kRippleType);
+        target->rippleDecals = VolumetricDecals_GetOrCreateSet(world, kRippleType);
     if (target->rippleDecals)
     {
         Matrix44 placement = g_identityMatrix;
@@ -512,7 +512,7 @@ void avatar_util_helper_822A4B18(CollisionEffects20* target, GameWorld* world, f
             SetScriptFlag(1, 0);
             const float life = scene_control::Random() * 1.5f + 2.0f;
             const float start = scene_control::Random() * 0.3f + now;
-            FnTable821007C8_util_821CE068(target->rippleDecals, &placement.r[0].x, size, 1.0f, size, kRippleStrength,
+            VolumetricDecalSet_AddDecal(target->rippleDecals, &placement.r[0].x, size, 1.0f, size, kRippleStrength,
                                           start, life, 0.0f, 0.0f, 1);
             SetScriptFlag(1, 1);
         }
@@ -529,7 +529,7 @@ void avatar_util_helper_822A4B18(CollisionEffects20* target, GameWorld* world, f
         {
             if (Effect* const effect =
                     World_SpawnEffect(world, id, &point, kSplashDuration, nullptr, nullptr, nullptr, nullptr))
-                effect->instance->vf1(kForceParam, reinterpret_cast<uintptr_t>(&velocity));
+                effect->instance->SetParameter(kForceParam, reinterpret_cast<uintptr_t>(&velocity));
         }
         SetScriptFlag(0, 1);
     }
@@ -538,14 +538,14 @@ void avatar_util_helper_822A4B18(CollisionEffects20* target, GameWorld* world, f
 }
 
 // 0x822A4048
-void avatar_util_helper_822A4048(CollisionEffects20* target, GameWorld* world, float strength,
+void CollisionSplashState_SplashOnEntry(CollisionSplashState* target, GameWorld* world, float strength,
                                  const Vec4& position, const Vec4& velocity, const Vec4& low, const Vec4& high)
 {
     constexpr float kReach = 20.0f; // flt_821024E4
     constexpr float kAbove = 1.0f;
     const float width = std::min(high.x - low.x, high.z - low.z);
     const float delay = (scene_control::Random() * 0.2f + 0.6f) * strength;
-    avatar_util_helper_822A4B18(target, world, width * 0.7f, delay, position,
+    CollisionSplashState_SpawnSplashes(target, world, width * 0.7f, delay, position,
                                 Vec4{velocity.x, 0.0f, velocity.z, 0.0f});
 
     for (uint32_t viewport = 0; viewport < 2; ++viewport)
@@ -555,7 +555,7 @@ void avatar_util_helper_822A4048(CollisionEffects20* target, GameWorld* world, f
         const Vec4& origin = view.r[3];
         const Vec4 eye{-Dot3(origin, view.r[0]), -Dot3(origin, view.r[1]), -Dot3(origin, view.r[2]), 0.0f};
         float height;
-        if (world->water && Common_util_8221D328(world->water, &eye.x, &height, nullptr, 0) &&
+        if (world->water && LevelWater_GetHeight(world->water, &eye.x, &height, nullptr, 0) &&
             !(eye.y - height > kAbove))
             continue;
         const Vec4 apart = Sub(position, eye);
@@ -563,12 +563,12 @@ void avatar_util_helper_822A4048(CollisionEffects20* target, GameWorld* world, f
             continue;
         const auto drops = static_cast<uint32_t>(scene_control::Random() * 10.0f + 10.0f);
         for (uint32_t i = 0; i < drops; ++i)
-            Vehicle_util_82313A48(world->screenDroplets, 1.0f, 1.0f, viewport);
+            ScreenDroplets_AddTrail(world->screenDroplets, 1.0f, 1.0f, viewport);
     }
 }
 
 // 0x8221E6C0
-void avatar_util_helper_8221E6C0(CollisionEffects20* target, const PhysicsWaterState* water, const Entity* entity,
+void CollisionSplashState_Update(CollisionSplashState* target, const PhysicsWaterState* water, const Entity* entity,
                                  float mass, const Vec4& position, const Vec4& rotation, const Vec4& velocity,
                                  const Vec4& low, const Vec4& high)
 {
@@ -591,7 +591,7 @@ void avatar_util_helper_8221E6C0(CollisionEffects20* target, const PhysicsWaterS
     if (in)
     {
         float height;
-        if (world->water && Common_util_8221D328(world->water, &position.x, &height, nullptr, 0) &&
+        if (world->water && LevelWater_GetHeight(world->water, &position.x, &height, nullptr, 0) &&
             height - position.y < kShallow)
             under = 0;
         const float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
@@ -601,20 +601,20 @@ void avatar_util_helper_8221E6C0(CollisionEffects20* target, const PhysicsWaterS
             if (velocity.y > 1.0f)
                 scale /= velocity.y;
             if (water->splashPoints->count)
-                entityAvatarBuggy_util_822A4320(target, InlineArray_Begin<const CollisionSplashPoint>(*water->splashPoints),
+                CollisionSplashState_SplashAlongBoxEdges(target, InlineArray_Begin<const CollisionSplashPoint>(*water->splashPoints),
                                                 water->splashPoints->count, world, scale, position, rotation, velocity, low,
                                                 high);
         }
     }
     if (!target->wasUnder && under)
-        avatar_util_helper_822A4048(target, world, Dot3(velocity, velocity) * mass * kEnergyScale, position, velocity,
+        CollisionSplashState_SplashOnEntry(target, world, Dot3(velocity, velocity) * mass * kEnergyScale, position, velocity,
                                     low, high);
     target->wasInWater = in;
     target->wasUnder = under;
 }
 
 // 0x822A2840
-void avatar_util_helper_822A2840(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
+void CollisionEffects_Update(CollisionEffects* effects, Entity* entity, const CollisionContactRecord* begin,
                                  const CollisionContactRecord* end, const PhysicsWaterState* water, float mass,
                                  const CollisionInfo* info, bool held, const Vec4& position, const Vec4& rotation,
                                  const Vec4& low, const Vec4& high, const Vec4& velocity)
@@ -624,11 +624,11 @@ void avatar_util_helper_822A2840(CollisionEffects* effects, Entity* entity, cons
         const float left = effects->settleTime - entity->frameTime;
         effects->settleTime = left <= 0.0f ? 0.0f : left;
     }
-    held = held || entityAvatarBuggy_util_822A2A98(entity);
+    held = held || Entity_AreCollisionEffectsHeld(entity);
     if (!held)
-        avatar_util_helper_822A2C28(effects, entity, begin, end, info, position, rotation);
-    avatar_util_helper_822A31F0(effects, entity, begin, end, held, info, position, rotation);
-    UsesStr_vehicleBlockBreakOffSmokeTrail(effects, entity, begin, end, held, info, position, rotation);
-    avatar_util_helper_8221E6C0(&effects->splashes, water, entity, mass, position, rotation, velocity, low, high);
+        CollisionEffects_StartImpacts(effects, entity, begin, end, info, position, rotation);
+    CollisionEffects_UpdateScrapes(effects, entity, begin, end, held, info, position, rotation);
+    CollisionEffects_UpdateBreakOffSmoke(effects, entity, begin, end, held, info, position, rotation);
+    CollisionSplashState_Update(&effects->splashes, water, entity, mass, position, rotation, velocity, low, high);
     effects->mayPlay = !held;
 }

@@ -248,7 +248,7 @@ constexpr SpeakerLayout kSpeakerLayouts[] = {
 constexpr uint32_t kSpeakerCentre = 4;
 
 // 0x821EAF70. Shares the volume between the two speakers on either side of the azimuth.
-void Common_util_helper_821EAF70(const X3DAudioInstance& instance, float volume, float azimuth, uint32_t flags,
+void X3DAudio_PanToSpeakers(const X3DAudioInstance& instance, float volume, float azimuth, uint32_t flags,
                                  X3DAudioDspSettings* settings, uint32_t channel)
 {
     float* const matrix = settings->matrixCoefficients;
@@ -322,7 +322,7 @@ void Common_util_helper_821EAF70(const X3DAudioInstance& instance, float volume,
 }
 
 // 0x821EB8D8. Pans each channel of the emitter that isn't the LFE.
-void Common_util_helper_821EB8D8(const X3DAudioInstance& instance, const X3DAudioListener& listener,
+void X3DAudio_PanEmitterChannels(const X3DAudioInstance& instance, const X3DAudioListener& listener,
                                  const X3DAudioEmitter& emitter, uint32_t flags, X3DAudioDspSettings* settings)
 {
     float* const matrix = settings->matrixCoefficients;
@@ -385,11 +385,11 @@ void Common_util_helper_821EB8D8(const X3DAudioInstance& instance, const X3DAudi
             // Inside the inner radius the opposite side gets some of it too.
             const float ratio = std::tan((radius - distance) * kHalfPi / (radius * 2.0f));
             const float share = volume / (ratio + 1.0f);
-            Common_util_helper_821EAF70(instance, share, azimuth, flags, settings, channel);
-            Common_util_helper_821EAF70(instance, share * ratio, azimuth + kPi, flags, settings, channel);
+            X3DAudio_PanToSpeakers(instance, share, azimuth, flags, settings, channel);
+            X3DAudio_PanToSpeakers(instance, share * ratio, azimuth + kPi, flags, settings, channel);
         }
         else
-            Common_util_helper_821EAF70(instance, volume, azimuth, flags, settings, channel);
+            X3DAudio_PanToSpeakers(instance, volume, azimuth, flags, settings, channel);
 
         const float centre = std::max(emitter.innerRadius * 0.5f, 3.57627869e-07f);
         if (distance > centre)
@@ -405,7 +405,7 @@ void Common_util_helper_821EB8D8(const X3DAudioInstance& instance, const X3DAudi
 }
 
 // 0x826D90A0. The far ear's delay, as the sine of the emitter's azimuth.
-void Common_util_helper_826D90A0(const X3DAudioListener& listener, const X3DAudioEmitter& emitter,
+void X3DAudio_CalculateDelays(const X3DAudioListener& listener, const X3DAudioEmitter& emitter,
                                  X3DAudioDspSettings* settings)
 {
     const Vector front = Load(listener.orientFront);
@@ -487,10 +487,10 @@ void X3DAudio_Calculate(const void* instance, const X3DAudioListener* listener, 
         if (listener->cone)
             X3DAudio_ApplyListenerCone(setup, *listener, *emitter, flags, settings);
         if (flags & kMatrix)
-            Common_util_helper_821EB8D8(setup, *listener, *emitter, flags, settings);
+            X3DAudio_PanEmitterChannels(setup, *listener, *emitter, flags, settings);
     }
     if (flags & kDelay)
-        Common_util_helper_826D90A0(*listener, *emitter, settings);
+        X3DAudio_CalculateDelays(*listener, *emitter, settings);
     if (flags & kDoppler)
         X3DAudio_CalculateDoppler(setup, *listener, *emitter, settings);
 }

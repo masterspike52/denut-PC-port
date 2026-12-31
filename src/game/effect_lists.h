@@ -20,7 +20,7 @@ public:
     EffectListInstance(Effect* effect, void* asset, float time, const AssetId* id, EffectManager* manager);
     ~EffectListInstance() override; // 0x822FFC08, its deleting form 0x822FFBB0
     // Passes the parameter to each child; 5 restarts the effect's clock.
-    int32_t vf1(int32_t param, uintptr_t value) override; // 0x822FFC68
+    int32_t SetParameter(int32_t param, uintptr_t value) override; // 0x822FFC68
     void Update(float time); // 0x82266D88
 
     EffectManager* childManager; // 0x08, the manager the children are on
@@ -36,10 +36,10 @@ class EffectListSystem final : public EffectRenderer // 0x820032E4
 public:
     using EffectRenderer::EffectRenderer;
     ~EffectListSystem() override; // 0x822FFD58, its deleting form 0x822FFD00
-    EffectInstance* vf1(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x822FFDD0
+    EffectInstance* CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void* extra) override; // 0x822FFDD0
     // Updates each instance, removing the effects that are done and not held.
-    void vf3(GameWorld* world, float time) override; // 0x82266D00
-    void vf6(float, uint32_t) override {}
-    void vf7(float, uint32_t) override {}
-    void vf8(float, uint32_t) override {}
+    void Update(GameWorld* world, float time) override; // 0x82266D00
+    void DrawEarly(float, uint32_t) override {}
+    void DrawMiddle(float, uint32_t) override {}
+    void DrawLate(float, uint32_t) override {}
 };

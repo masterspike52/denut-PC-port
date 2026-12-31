@@ -21,7 +21,7 @@ struct AnimEventData
 };
 
 // One of a dialog actor's talk anims, 12 bytes.
-struct Dialog_100_00_04
+struct DialogTalkAnim
 {
     uint32_t animSet;  // 0x00
     AssetId talkAnim;  // 0x04, played while it talks
@@ -29,10 +29,10 @@ struct Dialog_100_00_04
 };
 
 // What a dialog actor slot's loadedActor points to: a shared asset reference; offsets in comments are the Xbox's.
-struct Dialog_100_00
+struct LoadedDialogActor
 {
     void* asset; // 0x00, the asset, a DialogActorAsset
-    const Dialog_100_00_04* talkAnims[4]; // 0x04, its talk anims, per set
+    const DialogTalkAnim* talkAnims[4]; // 0x04, its talk anims, per set
     int32_t talkAnimCounts[4];            // 0x14, how many of each
     const AssetId* voiceCues[4];          // 0x24, per set, the voice cues for short, medium and long pages
     int32_t referenceCount; // 0x34, references; the last one releases asset and frees the block
@@ -68,13 +68,13 @@ struct DialogActorAsset
     AssetId voiceCuesSet2[3]; // 0x9C, set 2
     AssetId voiceCuesSet1[3]; // 0xA8, set 1
     AssetId voiceCuesSet3[3]; // 0xB4, set 3
-    Dialog_100_00_04 talkAnims[1]; // 0xC0, its talk anims, to the asset's end; each one's animSet is its set
+    DialogTalkAnim talkAnims[1]; // 0xC0, its talk anims, to the asset's end; each one's animSet is its set
 };
 
 // One of a dialog's 33 actor slots, 16 bytes on the Xbox.
-struct Dialog_100
+struct DialogActorState
 {
-    Dialog_100_00* loadedActor; // 0x00
+    LoadedDialogActor* loadedActor; // 0x00
     Entity* actor;              // 0x04, the actor
     int32_t playsAnims;         // 0x08, set while it plays the actor's anims
     Entity* standIn;            // 0x0C, an entity taken out with it
@@ -168,7 +168,7 @@ using DialogCallback = void (*)(void* dialog);
 struct Dialog
 {
     Array* lines;      // 0x00, its lines, DialogLine each
-    int32_t lineIndex; // 0x04, the line playing; World_util_8225F138 waits until it's -3
+    int32_t lineIndex; // 0x04, the line playing; WorldScriptRequests_Update waits until it's -3
     int32_t id;        // 0x08, its id
     uint32_t assetId;  // 0x0C, its asset id
     WorldPad* pad; // 0x10, the pad it reads
@@ -203,12 +203,12 @@ struct Dialog
     uint32_t unkC0;
     int32_t hasStarted; // 0xC4, set once it has started
     uint32_t skipDelayFrames; // 0xC8, frames left before the skip button counts
-    uint32_t chosenButton;    // 0xCC, the flags World_util_8225F138 hands to the level's dialogAnswer once it's stopped
+    uint32_t chosenButton;    // 0xCC, the flags WorldScriptRequests_Update hands to the level's dialogAnswer once it's stopped
     Cutscene* cutscene; // 0xD0, the cutscene it plays
     uint32_t endsCutscene;  // 0xD4, set to end the cutscene once it's done
     int32_t holdsCutCamera; // 0xD8, set while it holds the front of the world's cut camera queue
     LocTextReader locText; // 0xDC, its text
-    Dialog_100 actors[33];          // 0x100, its actors
+    DialogActorState actors[33];          // 0x100, its actors
     DialogCallback releaseCallback; // 0x310, called first when it's released
     uint8_t unk314[8];
     int32_t talkAnimsStarted; // 0x31C, set once the playing line's talk anims started
@@ -227,7 +227,7 @@ struct Dialog
     uint8_t unk3E9[3];
     char16_t* textValues;  // 0x3EC, a copy of a string it was queued with
     InlineArray hiddenEntities;     // 0x3F0, entities it raised the hiddenCount of
-    InlineArray hiddenBodyEntities; // 0x404, entities whose unkE4 flag 0x08000000 it clears
+    InlineArray hiddenParts;        // 0x404, MovingParts whose attachments it shows again as it ends
     uint8_t unk418[8];
 };
 
@@ -242,7 +242,7 @@ struct DialogLine
     int32_t startsTalkAnims; // 0x14, set to start its talk anims
     Entity* speaker;       // 0x18, the speaker
     Entity* listener;      // 0x1C, the one spoken to
-    uint32_t speakerSlot;  // 0x20, the speaker's actor slot; WorldHook4_helper_823EC378 matches lines by it
+    uint32_t speakerSlot;  // 0x20, the speaker's actor slot; Dialog_SkipLine matches lines by it
     uint32_t listenerSlot; // 0x24, the actor slot of the one spoken to
     uint8_t unk28[8];
     uint32_t usesTopRightBox; // 0x30, set for the top right speech box
@@ -254,7 +254,7 @@ struct DialogLine
     int32_t pageStart;      // 0x1044, where that page starts in text
     int32_t atPageBreak;    // 0x1048, set once typing reaches a {PAGEBREAK}
     float pageHoldTime;     // 0x104C, how long the page stays before the next one
-    uint32_t cameraFraming; // 0x1050, how WorldHook7_helper_823ED3C8 frames it: 0 to 5
+    uint32_t cameraFraming; // 0x1050, how DialogCamera_FrameLine frames it: 0 to 5
     float cameraDistance;   // 0x1054, the distance framings 2 to 5 add
     int32_t cameraAngle;    // 0x1058, framings 4 and 5: degrees the camera turns about the pair
     uint32_t unk105C;       // 0x105C
@@ -278,11 +278,11 @@ struct DialogLine
     float settleTime;        // 0x10A8, how long it has waited since they were ready
 };
 
-void WorldHook4_util_823EB620(Dialog* dialog, uint32_t message, bool atStart); // 0x823EB620
+void Dialog_ClearLineMessage(Dialog* dialog, uint32_t message, bool atStart); // 0x823EB620
 
 void AnimEvent_OnCameraEvent(Cutscene* cutscene, CutsceneEventState* state, CutsceneEvent* event, Entity* actor,
                              int32_t phase); // 0x823E9070
 void AnimEvent_OnMessageEvent(Cutscene* cutscene, CutsceneEventState* state, CutsceneEvent* event, Entity* actor,
                               int32_t phase); // 0x823E91C8
-void AnimEvent_OnCameraEvent_callback_823E92C8(Cutscene* cutscene);                            // 0x823E92C8
-void AnimEvent_OnCameraEvent_callback(void* dialog);                                           // 0x823E9278
+void Cutscene_StopDialog(Cutscene* cutscene);                            // 0x823E92C8
+void Dialog_ReleaseHeldCutscene(void* dialog);                                           // 0x823E9278

@@ -84,47 +84,47 @@ MultiplayerSession::~MultiplayerSession()
     netObjects = nullptr;
 }
 
-// 0x82687CA0. The library call at 0x82C0B3C8 that takes listedFriends once the listener is made has no PC use.
-void MultiplayerSession::vf0()
+// 0x82687CA0. The library call at 0x82C0B3C8 that takes xboxParty once the listener is made has no PC use.
+void MultiplayerSession::Initialise()
 {
     if (isInitialised == 1)
         return;
     isInitialised = 1;
-    broadcastId = SharedVf0_helper_8266B0E0();
+    broadcastId = Network_GetOrAddBroadcastPeer();
     freePeerSlots.resize(16);
     for (uint32_t slot = 0; slot < 16; ++slot)
         freePeerSlots[slot] = slot;
-    SharedVf0_helper_826B0E88(this);
-    std::memset(listedFriends, 0, sizeof(listedFriends));
-    friendsListener = platform::CreateNotificationListener(128);
-    if (friendsListener)
-        SharedVf0_util_826ADAA8(this);
-    SharedVf0_util(this, 0.1f);
+    MultiplayerSession_SetUpNetObjects(this);
+    std::memset(xboxParty, 0, sizeof(xboxParty));
+    xboxPartyListener = platform::CreateNotificationListener(128);
+    if (xboxPartyListener)
+        MultiplayerSession_DrainXboxPartyNotifications(this);
+    MultiplayerSession_Update(this, 0.1f);
 }
 
 // 0x826B0E88
-void SharedVf0_helper_826B0E88(MultiplayerSession* party)
+void MultiplayerSession_SetUpNetObjects(MultiplayerSession* party)
 {
-    party->vf20();
+    party->AddNetObjectClasses();
     PartyNetObjects* const objects = party->netObjects;
     const size_t classes = objects->classes.size();
     objects->objectsByClass.resize(classes);
     objects->localObjectsByClass.resize(classes);
     party->machineCodec = new MachineFieldCodec();
     party->objectCodec = new ObjectFieldCodec();
-    party->machineCodec->vf1(party);
-    party->objectCodec->vf1(party);
+    party->machineCodec->PrepareFieldDescs(party);
+    party->objectCodec->PrepareFieldDescs(party);
 }
 
 // 0x826939A0
-MultiplayerObject* MultiplayerSession::vf2(Profile* player, bool usesPrivateSlot)
+MultiplayerObject* MultiplayerSession::CreatePlayer(Profile* player, bool usesPrivateSlot)
 {
     void* const block = Mem_Alloc(sizeof(PlayerNetObject));
     return block ? new (block) PlayerNetObject(this, player, usesPrivateSlot) : nullptr;
 }
 
 // 0x8269E6E8
-void MultiplayerSession::vf19()
+void MultiplayerSession::MakeGlobalObject()
 {
     void* const block = Mem_Alloc(sizeof(PartyGlobalObject));
     if (!block)
@@ -133,27 +133,27 @@ void MultiplayerSession::vf19()
 }
 
 // 0x826886F0
-void MultiplayerSession::vf16()
+void MultiplayerSession::MakeMachineFieldDescs()
 {
     machineFieldDescs = new MachineNetFieldDescs();
 }
 
 // 0x8235D098
-NetFieldBlockDesc* MultiplayerSession::vf17()
+NetFieldBlockDesc* MultiplayerSession::GetMachineFieldDescs()
 {
     return machineFieldDescs;
 }
 
 // 0x82688750
-void MultiplayerSession::vf18(NetMachine* machine)
+void MultiplayerSession::MakeMachineFields(NetMachine* machine)
 {
     machine->fields = new NetMachineFields(machine->party);
 }
 
 // 0x826881C8
-void MultiplayerSession::vf21(int32_t peer, BitStream*, bool acked)
+void MultiplayerSession::OnPacketSent(int32_t peer, BitStream*, bool acked)
 {
-    NetMachine* const machine = Common_util_8268C338(this, peer);
+    NetMachine* const machine = MultiplayerSession_FindMachineByPeer(this, peer);
     if (!machine)
         return;
     const float now = SystemClock_GetInstance()->GetSeconds();
@@ -163,12 +163,12 @@ void MultiplayerSession::vf21(int32_t peer, BitStream*, bool acked)
 }
 
 // 0x82688230
-void MultiplayerSession::vf22(int32_t from, int32_t origin, BitStream*)
+void MultiplayerSession::OnPacketReceived(int32_t from, int32_t origin, BitStream*)
 {
-    if (NetMachine* const machine = Common_util_8268C338(this, from))
+    if (NetMachine* const machine = MultiplayerSession_FindMachineByPeer(this, from))
         machine->lastHeardTime = SystemClock_GetInstance()->GetSeconds();
     if (origin == from || origin == -1)
         return;
-    if (NetMachine* const machine = Common_util_8268C338(this, origin))
+    if (NetMachine* const machine = MultiplayerSession_FindMachineByPeer(this, origin))
         machine->lastHeardTime = SystemClock_GetInstance()->GetSeconds();
 }

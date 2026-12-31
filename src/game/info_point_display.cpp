@@ -49,7 +49,7 @@ constexpr int32_t kTextSize = 2048;
 // objMsgId_Object_GetPosition, 32 bytes on the Xbox.
 struct PositionMessage : WorldMessage
 {
-    int32_t unk04; // set by the asker
+    int32_t wantsMiddle; // set by the asker
     uint8_t unk08[8];
     Vec4 position;    // 0x10, the position
 };
@@ -62,7 +62,7 @@ struct ScaleMessage : WorldMessage
 
 void Send(Object* object, void* message)
 {
-    reinterpret_cast<WorldEntityObject*>(object)->vf3(message);
+    reinterpret_cast<WorldEntityObject*>(object)->HandleMessage(message);
 }
 
 void SelectCamera(Camera* camera)
@@ -100,7 +100,7 @@ float StickVelocity(float stick, float velocity, float decay)
 } // namespace
 
 // 0x8255A340. The badges, the crosshair texture and both cursors, centred on a 640x320 screen and hidden.
-LevelDisplay* UsesStr_crosshairtexture(GameWorld* world)
+LevelDisplay* LevelDisplay_Create(GameWorld* world)
 {
     auto* const display = static_cast<LevelDisplay*>(Mem_Alloc(sizeof(LevelDisplay)));
     auto* const badges = static_cast<ObjectHealthBadges*>(Mem_Alloc(sizeof(ObjectHealthBadges)));
@@ -115,8 +115,8 @@ LevelDisplay* UsesStr_crosshairtexture(GameWorld* world)
     AssetId id;
     NamedAssets_Find("crosshairtexture", &id);
     display->crosshairTexture = static_cast<const TextureRecord*>(Asset_Get(&id, 0));
-    display->crosshairHalfWidth = static_cast<float>(GetU16_24(display->crosshairTexture)) * 0.5f;
-    display->crosshairHalfHeight = static_cast<float>(GetU16_26(display->crosshairTexture)) * 0.5f;
+    display->crosshairHalfWidth = static_cast<float>(TextureRecord_GetWidth(display->crosshairTexture)) * 0.5f;
+    display->crosshairHalfHeight = static_cast<float>(TextureRecord_GetHeight(display->crosshairTexture)) * 0.5f;
     display->cursorWorld = world;
     for (CrosshairCursor& cursor : display->cursors)
     {
@@ -134,12 +134,12 @@ LevelDisplay* UsesStr_crosshairtexture(GameWorld* world)
 
 // 0x821CA708. Opens the component info for a queued component list and the award menu for queued awards, once
 // nothing shows them.
-void WorldHook4_helper_821CA708(LevelDisplay* display, float frameTime)
+void LevelDisplay_Update(LevelDisplay* display, float frameTime)
 {
     ObjectHealthBadges* const badges = display->healthBadges;
     auto* const end = InlineArray_End<ObjectHealthBadge>(badges->badges);
     for (auto* badge = InlineArray_Begin<ObjectHealthBadge>(badges->badges); badge < end; ++badge)
-        WorldHook4_helper_825565D0(badges, badge, frameTime);
+        ObjectHealthBadge_Update(badges, badge, frameTime);
 
     Array* const components = display->unlockedBlocks;
     if (components && components->end != components->begin && !display->world->cutscenePlayer->current)
@@ -157,11 +157,11 @@ void WorldHook4_helper_821CA708(LevelDisplay* display, float frameTime)
         display->awardedVehicles.count = 0;
         display->awardedVehicles.end = display->awardedVehicles.data;
     }
-    WorldHook4_helper_821CA838(display, frameTime);
+    LevelDisplay_UpdateCursors(display, frameTime);
 }
 
 // 0x821CA838. The vertical axis follows the user's inverted-Y setting only for a user's pad.
-void WorldHook4_helper_821CA838(LevelDisplay* display, float frameTime)
+void LevelDisplay_UpdateCursors(LevelDisplay* display, float frameTime)
 {
     Viewport_ApplyAspect();
     const float width = static_cast<float>(g_currentViewport.width) / Layout_PixelsPerUnit();
@@ -192,7 +192,7 @@ void WorldHook4_helper_821CA838(LevelDisplay* display, float frameTime)
 }
 
 // 0x825565D0. The Xbox checks the badge's bottom edge twice and never its top.
-void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* badge,
+void ObjectHealthBadge_Update(ObjectHealthBadges* badges, ObjectHealthBadge* badge,
                                 float frameTime)
 {
     badge->isOnScreen = 0;
@@ -206,7 +206,7 @@ void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* b
     {
         PositionMessage position{};
         WorldMessage_Init(&position, kObjMsgObjectGetPosition);
-        position.unk04 = 1;
+        position.wantsMiddle = 1;
         Send(badge->object, &position);
         Vec4 point = position.position;
         Camera* const camera = g_viewportCameras[badge->viewport];
@@ -259,8 +259,8 @@ void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* b
                 }
                 else
                 {
-                    halfWidth = static_cast<float>(GetU16_24(badge->texture)) * badge->distanceScale * 0.5f;
-                    halfHeight = static_cast<float>(GetU16_26(badge->texture)) * badge->distanceScale * 0.5f;
+                    halfWidth = static_cast<float>(TextureRecord_GetWidth(badge->texture)) * badge->distanceScale * 0.5f;
+                    halfHeight = static_cast<float>(TextureRecord_GetHeight(badge->texture)) * badge->distanceScale * 0.5f;
                 }
                 const int32_t left = static_cast<int32_t>(badge->screenX - halfWidth);
                 const int32_t right = static_cast<int32_t>(badge->screenX + halfWidth);
@@ -288,7 +288,7 @@ void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* b
 }
 
 // 0x825563A0
-void Group825563A0(ObjectHealthBadges* badges, int32_t viewport, Object* object, int32_t sized,
+void ObjectHealthBadges_Add(ObjectHealthBadges* badges, int32_t viewport, Object* object, int32_t sized,
                    const AssetId* texture, const AssetId* containerBack, const AssetId* containerFront, const AssetId* fluidColour, float size,
                    float fade, const AssetId* fluidSurface, const AssetId* bubble)
 {
@@ -314,14 +314,14 @@ void Group825563A0(ObjectHealthBadges* badges, int32_t viewport, Object* object,
 }
 
 // 0x82556318. A badge in each viewport with only the texture.
-void Common_util_82556318(ObjectHealthBadges* badges, Object* object, const AssetId* texture)
+void ObjectHealthBadges_AddIconInAllViewports(ObjectHealthBadges* badges, Object* object, const AssetId* texture)
 {
     for (int32_t viewport = 0; viewport < 2; ++viewport)
-        Group825563A0(badges, viewport, object, 0, texture, nullptr, nullptr, nullptr, 100.0f, 1.0f, nullptr, nullptr);
+        ObjectHealthBadges_Add(badges, viewport, object, 0, texture, nullptr, nullptr, nullptr, 100.0f, 1.0f, nullptr, nullptr);
 }
 
 // 0x825564F8. Removes the object's badges from each viewport, releasing their assets.
-void Common_util_825564F8(ObjectHealthBadges* badges, Object* object)
+void ObjectHealthBadges_Remove(ObjectHealthBadges* badges, Object* object)
 {
     for (int32_t viewport = 0; viewport < 2; ++viewport)
     {
@@ -351,9 +351,9 @@ void InfoPointDisplay_Open(InfoPointView* views, Profile* player, int32_t infoPo
     InfoPointView* const view = &views[Player_SlotFromController(player)];
     if (view->hasCamera)
     {
-        Camera_Init(&view->camera, "infopoint", kCameraFlag1);
+        Camera_Init(&view->camera, "infopoint", kCameraFlagUsesAngles);
         view->camera.position = view->position;
-        Common_util_821B8DF8(&view->camera, &view->rotation);
+        Camera_SetRotation(&view->camera, &view->rotation);
         CameraSystem_AddCamera(0, &view->camera, 0);
         view->cameraAdded = 1;
     }
@@ -361,8 +361,8 @@ void InfoPointDisplay_Open(InfoPointView* views, Profile* player, int32_t infoPo
     {
         view->cameraAdded = 0;
     }
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = App_50_Top(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
     if (player)
     {
         if (IngameView* const scene = IngameView_FromPlayer(owner, top, player))
@@ -370,7 +370,7 @@ void InfoPointDisplay_Open(InfoPointView* views, Profile* player, int32_t infoPo
                                            player, scene->infoPointHideCount, &params, 0, 0);
     }
     IngameView_ShowButtonMenu(player, kInfoPointButtonMenu);
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetBLabel(player, "back");
 }
 
 // 0x82558388. The Xbox doesn't check for an empty stack's entry either.
@@ -383,8 +383,8 @@ void InfoPointDisplay_Close(InfoPointView* views, Profile* player)
         CameraSystem_RemoveCamera(&view->camera);
         view->cameraAdded = 0;
     }
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = App_50_Top(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
     if (!player || !top)
         return;
     if (IngameView* const scene = IngameView_FromPlayer(owner, top, player))
@@ -471,9 +471,9 @@ int32_t InfoPointDisplay::OnInit(const void* data)
         LocTextReader reader;
         LocTextReader_Open(&reader, &loctext, section);
         LocTextReader_Get(&reader, record->titleKey, text, kTextSize, 1);
-        Common_util_82A25780(titleText, text);
+        XuiTextElement_SetText(titleText, text);
         LocTextReader_Get(&reader, record->descriptionKey, text, kTextSize, 1);
-        Common_util_82A25780(descriptionText, text);
+        XuiTextElement_SetText(descriptionText, text);
 
         int32_t number;
         int32_t count;
@@ -493,9 +493,9 @@ int32_t InfoPointDisplay::OnInit(const void* data)
             count = kLastGroupSize;
         }
         WString_Printf(text, kTextSize, u"%d", number);
-        Common_util_82A25780(currentPointText, text);
+        XuiTextElement_SetText(currentPointText, text);
         WString_Printf(text, kTextSize, u"%d", count);
-        Common_util_82A25780(pointCountText, text);
+        XuiTextElement_SetText(pointCountText, text);
         if (reader.data)
         {
             Asset_Release(reader.data);
@@ -511,7 +511,7 @@ int32_t InfoPointDisplay::OnInit(const void* data)
                 const auto* const chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(model->asset->parts));
                 const auto* const bounds = static_cast<const float*>(chunks->chunks[kModelBoundsSlot]);
                 const Vec4 center{bounds[1], bounds[2], bounds[3], 0.0f};
-                modelView = Common_util_823B5160(XuiClass_DynamicTexture_c_FromHandle(preview), model, modelAngles, bounds[4],
+                modelView = DialogSceneView_Create(XuiClass_DynamicTexture_c_FromHandle(preview), model, modelAngles, bounds[4],
                                              &center, &center);
             }
         }
@@ -521,14 +521,14 @@ int32_t InfoPointDisplay::OnInit(const void* data)
     Audio_PlayCueFromTable(g_frontendSounds, kOpenSound);
     Profile* const player = userIndex == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(userIndex);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552510(player, "back");
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetALabel(player, "back");
+    FullButtonMenu_SetBLabel(player, "back");
     usesSceneStacks = 1;
     return 1;
 }
 
 // 0x825BE5F8
-void InfoPointDisplay::vf6(float frameTime)
+void InfoPointDisplay::Update(float frameTime)
 {
     if (!modelView)
         return;
@@ -538,34 +538,34 @@ void InfoPointDisplay::vf6(float frameTime)
     modelView->angles[2] = modelAngles[2];
 }
 
-// 0x825CFE20. Lowers the world's groups while it shows; HumbaShop's too.
-void SharedVf7_825CFE20(UIScene* scene)
+// 0x825CFE20. Holds the world's groups while it shows; HumbaShop's too.
+void UIScene_PauseWorldOnTransitionIn(UIScene* scene)
 {
-    Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 0);
+    EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 0);
     if (scene->usesSceneStacks)
         UIScene_RegisterFocus(scene);
 }
 
 void InfoPointDisplay::OnTransitionIn()
 {
-    SharedVf7_825CFE20(this);
+    UIScene_PauseWorldOnTransitionIn(this);
 }
 
 // 0x825BE5D8
-void InfoPointDisplay::vf9()
+void InfoPointDisplay::OnTransitionedOut()
 {
-    Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 1);
+    EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 1);
 }
 
 // 0x825BE638. The back and continue buttons close it.
-int32_t InfoPointDisplay::vf13(void* source, int32_t, uint8_t user)
+int32_t InfoPointDisplay::OnPressing(void* source, int32_t, uint8_t user)
 {
     Profile* const player = user == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(user);
     InfoPointView* const views = g_uiWorld->level->display->infoPointViews;
     if (source != backButton && source != continueButton)
         return 0;
     Audio_PlayCueFromTable(g_frontendSounds, kCloseSound);
-    Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 1);
+    EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 1);
     InfoPointDisplay_Close(views, player);
     return 1;
 }

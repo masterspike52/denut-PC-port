@@ -9,7 +9,7 @@ struct PhysicsSound
     uint32_t impactCue;            // 0x40, the impact cue
     uint32_t scrapeCue;            // 0x44, the scrape cue
     uint32_t rollCue;              // 0x48, the roll cue
-    uint32_t unk4C;                // 0x4C
+    uint32_t usesVehicleSounds;                // 0x4C
     int32_t soundsFlaggedContacts; // 0x50, set: contacts flagged 8 sound too
     uint32_t surfaceType;          // 0x54
     int32_t hasSurfaceSharpness;   // 0x58, set when it has an surfaceSharpness
@@ -19,7 +19,7 @@ struct PhysicsSound
     float boxMin[3];               // 0x68, the box in the body's space where that entry goes, its low corner
     float boxMax[3];               // 0x74, and its high one
     char boxSoundName[0x40];       // 0x80
-    uint32_t unkC0;                // 0xC0
+    uint32_t surfaceFlags;                // 0xC0
 };
 static_assert(sizeof(PhysicsSound) == 196);
 

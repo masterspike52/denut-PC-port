@@ -72,7 +72,7 @@ std::u16string TextureName(const char16_t* prefix, AssetId id)
 // Loads the image's asset and makes its texture known to XUI by the name.
 void LoadImage(MultiPlayerMenu_GameInfo_c* info, const std::u16string& name)
 {
-    Common_util_8254B058(static_cast<const TextureRecord*>(info->imageAsset), name.c_str(), &info->imageTexture, 0);
+    XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(info->imageAsset), name.c_str(), &info->imageTexture, 0);
 }
 
 // The game the page shows, as the menus keep a chosen one.
@@ -87,7 +87,7 @@ struct ShownGame
 // The game the series or the slave's lobby is on.
 ShownGame CurrentGame(const LiveChallenge* current)
 {
-    LiveChallenge* const challenge = MultiPlayerMenu_util(current->id);
+    LiveChallenge* const challenge = LiveChallenges_GetById(current->id);
     return {current->id, challenge->category, false, challenge};
 }
 } // namespace
@@ -194,18 +194,18 @@ int32_t MultiPlayerMenu_GameInfo_c::OnInit(const void* data)
     for (const auto& [key, element] : titles)
     {
         LocTextReader_Get(&g_multiplayerText, key, text, kTextSize, 1);
-        Common_util_82A25780(element, text);
+        XuiTextElement_SetText(element, text);
     }
     XuiElementSetShow(componentOptionsTitle, 0);
     for (void* const element : {seriesType, numSeriesGames, playListName, playListDescription, worldName, gameName, vehicleType, teamType, vehicleAdvice})
-        Common_util_82A25780(element, u"");
+        XuiTextElement_SetText(element, u"");
 
     NamedAssets_Find("live_randomrace", &randomRaceImage);
     NamedAssets_Find("live_randomsport", &randomSportImage);
     NamedAssets_Find("live_unknowngameimage", &placeholderImage);
     if (isCurrentGame)
     {
-        if (const LiveChallenge* const challenge = Class82151840_util())
+        if (const LiveChallenge* const challenge = Multiplayer_GetUpcomingChallenge())
             imageAsset = Asset_Get(&challenge->image, 0);
     }
     usesSceneStacks = 0;
@@ -213,13 +213,13 @@ int32_t MultiPlayerMenu_GameInfo_c::OnInit(const void* data)
 }
 
 // 0x82573EA8
-void MultiPlayerMenu_GameInfo_c::vf5()
+void MultiPlayerMenu_GameInfo_c::OnDestroy()
 {
     MultiPlayerMenu_GameInfo_c_ReleaseImages(this);
 }
 
 // 0x82573EB0. Shown while its page is filled and wanted; it finds its timeline's frames once, then follows them.
-void MultiPlayerMenu_GameInfo_c::vf6(float)
+void MultiPlayerMenu_GameInfo_c::Update(float)
 {
     XuiElementSetShow(object, isPageFilled && isVisible);
     if (!hasFrames)
@@ -238,11 +238,11 @@ void MultiPlayerMenu_GameInfo_c::vf6(float)
     if (hasFrames)
     {
         XuiTimeline* timeline = nullptr;
-        if (Common_util_821CC990(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
+        if (XuiElementGetTimeline(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
             MultiPlayerMenu_GameInfo_c_UpdatePageTransition(this, timeline->namedFrames[timeline->reachedFrame].name);
     }
     if (!isAlwaysShown)
-        XuiElementSetShow(object, Transitions_IsIdle() && g_lobbyCancelBox == kNoScene && !Live_HasPendingInvite());
+        XuiElementSetShow(object, Transitions_IsIdle() && g_lobbyCancelBox == kNoScene && !Storage_IsMessageBoxOpen());
     if (awaitsSlaveGame)
         MultiPlayerMenu_GameInfo_c_UpdateVehicleAndTeamTexts(this);
 }
@@ -261,16 +261,16 @@ MultiPlayerMenu_GameInfo_c* MultiPlayerMenu_GameInfo_c_FromHandle(void* object)
 }
 
 // 0x82574058
-LiveChallenge* Class82151840_util()
+LiveChallenge* Multiplayer_GetUpcomingChallenge()
 {
     const MultiplayerInfo* const info = Multiplayer_GetInfo();
     if (!info->isSeries || !info->isSeriesRunning)
         return Multiplayer_Get();
-    const auto game = static_cast<uint32_t>(Common_util_824DCC38()->seriesResults->finishedRounds);
+    const auto game = static_cast<uint32_t>(MultiplayerResults_Get()->seriesResults->finishedRounds);
     if (game >= static_cast<uint32_t>(Multiplayer_GetInfo()->seriesGames))
         return nullptr;
     LiveChallengeChoice entry{};
-    return MultiplayerPrompts_util_824E4B48(&entry, Multiplayer_GetInfo(), game)->challenge;
+    return MultiplayerSeries_GetChallenge(&entry, Multiplayer_GetInfo(), game)->challenge;
 }
 
 // 0x82574100
@@ -280,10 +280,10 @@ void MultiPlayerMenu_GameInfo_c_ReleaseImages(MultiPlayerMenu_GameInfo_c* info)
     for (void* const image : images)
         XuiFreeResources(image, 1);
     for (void* const image : images)
-        Class82155C60_util_82A256B0(image, u"");
+        XuiFigure_SetTexture(image, u"");
     if (info->imageTexture)
     {
-        Common_util_82A53258(info->imageTexture, 1);
+        XuiTextureCache_Release(info->imageTexture, 1);
         info->imageTexture = nullptr;
     }
     if (info->imageAsset)
@@ -344,7 +344,7 @@ void MultiPlayerMenu_GameInfo_c_ShowCurrentPage(MultiPlayerMenu_GameInfo_c* info
         break;
     case 2:
     case 4:
-        info->isPageFilled = UsesStr_tex_mpGameInfo0x(info);
+        info->isPageFilled = MultiPlayerMenu_GameInfo_c_ShowGameInfo(info);
         break;
     case 3:
         info->isPageFilled = MultiPlayerMenu_GameInfo_c_ShowSeriesInfo(info);
@@ -358,42 +358,42 @@ void MultiPlayerMenu_GameInfo_c_ShowCurrentPage(MultiPlayerMenu_GameInfo_c* info
 // menu texts lack it.
 bool MultiPlayerMenu_GameInfo_c_ShowPlaylistInfo(MultiPlayerMenu_GameInfo_c* info)
 {
-    UIManager_B4* const menu = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
     if (!menu)
         return false;
-    UIManager_B4_30C* const playlists = menu->matchmakingMenu;
-    const AssetId* const id = playlists->vf32();
+    MultiPlayerMenu_MatchMakingOptionsMenu_c* const playlists = menu->matchmakingMenu;
+    const AssetId* const id = playlists->GetChoiceImage();
     info->imageAsset = Asset_Get(id, 0);
     const std::u16string name = TextureName(u"tex://mpGameInfoPlaylist0x", *id);
     LoadImage(info, name);
-    Class82155C60_util_82A256B0(info->playListImage, name.c_str());
-    Common_util_82A25780(info->playListName, playlists->vf31());
+    XuiFigure_SetTexture(info->playListImage, name.c_str());
+    XuiTextElement_SetText(info->playListName, playlists->GetChoiceText());
 
     const std::string key = std::string("mpmenus_") + kMatchMakingTips[playlists->choice];
     char16_t text[kTextSize] = {};
     if (!LocTextReader_Get(&g_multiplayerText, key.c_str(), text, kTextSize, 1))
         LocTextReader_Get(&g_liveChallengeText, ("frontend__" + key).c_str(), text, kTextSize, 1);
-    Common_util_82A25780(info->playListDescription, text);
+    XuiTextElement_SetText(info->playListDescription, text);
     return true;
 }
 
 // 0x82574650
-bool UsesStr_tex_mpGameInfo0x(MultiPlayerMenu_GameInfo_c* info)
+bool MultiPlayerMenu_GameInfo_c_ShowGameInfo(MultiPlayerMenu_GameInfo_c* info)
 {
     // The Xbox leaves the category unset with the default.
-    ShownGame shown{0, 0, true, MultiPlayerMenu_util(0)};
+    ShownGame shown{0, 0, true, LiveChallenges_GetById(0)};
     bool known = false;
     if (info->isCurrentGame || info->isSlaveGame)
     {
-        if (const LiveChallenge* const current = Class82151840_util())
+        if (const LiveChallenge* const current = Multiplayer_GetUpcomingChallenge())
         {
             shown = CurrentGame(current);
             known = info->isCurrentGame || (g_slaveParty->state == kConnected && g_matchSettings);
         }
     }
-    else if (UIManager_B4* const menu = UIManager_Get()->menu)
+    else if (MultiPlayerMenu_c* const menu = UIManager_Get()->menu)
     {
-        const MultiPlayerMenu_SpecificChallengeMenu_c_24& chosen = menu->challengeMenu->chosenChallenge;
+        const ChallengeMenuEntry& chosen = menu->challengeMenu->chosenChallenge;
         shown = {chosen.challengeId, static_cast<int32_t>(chosen.category), chosen.isRandom != 0,
                  static_cast<LiveChallenge*>(chosen.challenge)};
         known = true;
@@ -405,10 +405,10 @@ bool UsesStr_tex_mpGameInfo0x(MultiPlayerMenu_GameInfo_c* info)
         info->imageAsset = Asset_Get(&info->placeholderImage, 0);
         const std::u16string name = TextureName(u"tex://mpGameInfoUnknown0x", info->placeholderImage);
         LoadImage(info, name);
-        Class82155C60_util_82A256B0(info->gameImage, name.c_str());
-        Class82155C60_util_82A256B0(info->randomGameImage, u"");
+        XuiFigure_SetTexture(info->gameImage, name.c_str());
+        XuiFigure_SetTexture(info->randomGameImage, u"");
         for (void* const element : {info->worldName, info->gameName, info->vehicleAdvice, info->vehicleType, info->teamType})
-            Common_util_82A25780(element, placeholderText.c_str());
+            XuiTextElement_SetText(element, placeholderText.c_str());
         XuiElementSetShow(info->componentOptionsTitle, 0);
         return false;
     }
@@ -416,16 +416,16 @@ bool UsesStr_tex_mpGameInfo0x(MultiPlayerMenu_GameInfo_c* info)
     const LiveChallenge* const challenge = shown.challenge;
     if (shown.isRandom)
     {
-        Common_util_82A25780(info->worldName, placeholderText.c_str());
+        XuiTextElement_SetText(info->worldName, placeholderText.c_str());
         const bool race = shown.category == kRaceCategory;
-        Common_util_82A25780(info->gameName, LocText(race ? "mpmenus_RandomRaceGame" : "mpmenus_RandomTaskGame").c_str());
-        Common_util_82A25780(info->vehicleAdvice, placeholderText.c_str());
+        XuiTextElement_SetText(info->gameName, LocText(race ? "mpmenus_RandomRaceGame" : "mpmenus_RandomTaskGame").c_str());
+        XuiTextElement_SetText(info->vehicleAdvice, placeholderText.c_str());
     }
     else
     {
-        Common_util_82A25780(info->worldName, challenge->worldName.c_str());
-        Common_util_82A25780(info->gameName, challenge->gameName.c_str());
-        Common_util_82A25780(info->vehicleAdvice, MultiPlayerMenu_FormatVehicleAdvise(challenge).c_str());
+        XuiTextElement_SetText(info->worldName, challenge->worldName.c_str());
+        XuiTextElement_SetText(info->gameName, challenge->gameName.c_str());
+        XuiTextElement_SetText(info->vehicleAdvice, MultiPlayerMenu_FormatVehicleAdvise(challenge).c_str());
     }
     if (info->wantedPage != 4)
         MultiPlayerMenu_GameInfo_c_UpdateVehicleAndTeamTexts(info);
@@ -436,8 +436,8 @@ bool UsesStr_tex_mpGameInfo0x(MultiPlayerMenu_GameInfo_c* info)
         info->imageAsset = Asset_Get(id, 0);
     const std::u16string name = TextureName(u"tex://mpGameInfo0x", *id);
     LoadImage(info, name);
-    Class82155C60_util_82A256B0(shown.isRandom ? info->randomGameImage : info->gameImage, name.c_str());
-    Class82155C60_util_82A256B0(shown.isRandom ? info->gameImage : info->randomGameImage, u"");
+    XuiFigure_SetTexture(shown.isRandom ? info->randomGameImage : info->gameImage, name.c_str());
+    XuiFigure_SetTexture(shown.isRandom ? info->gameImage : info->randomGameImage, u"");
     return true;
 }
 
@@ -450,91 +450,91 @@ void MultiPlayerMenu_GameInfo_c_UpdateVehicleAndTeamTexts(MultiPlayerMenu_GameIn
         if (!g_matchSettings)
         {
             const std::u16string placeholderText = LocText("mpmenus_GameInfoUnknown");
-            Common_util_82A25780(info->vehicleType, placeholderText.c_str());
-            Common_util_82A25780(info->teamType, placeholderText.c_str());
+            XuiTextElement_SetText(info->vehicleType, placeholderText.c_str());
+            XuiTextElement_SetText(info->teamType, placeholderText.c_str());
             info->awaitsSlaveGame = 1;
             return;
         }
         // The Xbox hands a null key for a mode past 1.
-        const uint32_t mode = Class82159308_util_824B2008();
+        const uint32_t mode = Multiplayer_GetVehicleType();
         const char* const key = mode == 0 ? g_liveGameTypes.vehicleTypeZeroKey : mode == 1 ? g_liveGameTypes.vehicleTypeOneKey : "";
         GameText_GetChallenge(key, text, kTextSize, 1);
-        Common_util_82A25780(info->vehicleType, text);
+        XuiTextElement_SetText(info->vehicleType, text);
         LocTextReader_Get(&g_multiplayerText, Multiplayer_IsTeamGame() ? "mpmenus_Teams" : "mpmenus_NoTeams", text,
                           kTextSize, 1);
-        Common_util_82A25780(info->teamType, text);
+        XuiTextElement_SetText(info->teamType, text);
         info->awaitsSlaveGame = 0;
         return;
     }
     MultiplayerSession* const party = g_partyParty;
     if (party->state != kConnected)
         return;
-    UIManager_B4* const menu = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
     if (!menu)
     {
-        Common_util_82A25780(info->vehicleType, u"");
-        Common_util_82A25780(info->teamType, u"");
+        XuiTextElement_SetText(info->vehicleType, u"");
+        XuiTextElement_SetText(info->teamType, u"");
         return;
     }
-    const auto vehicleType = static_cast<uint8_t>(PartyFields(party)->vehicleMode.vf14());
-    const auto teamPlay = static_cast<uint8_t>(PartyFields(party)->teamMode.vf14());
-    Common_util_82A25780(info->vehicleType, MultiPlayerMenu_c_GetMenuText(menu->vehicleTypeMenu->menu,
+    const auto vehicleType = static_cast<uint8_t>(PartyFields(party)->vehicleMode.GetLocalValue());
+    const auto teamPlay = static_cast<uint8_t>(PartyFields(party)->teamMode.GetLocalValue());
+    XuiTextElement_SetText(info->vehicleType, MultiPlayerMenu_c_GetMenuText(menu->vehicleTypeMenu->menu,
                                                                      KeyFor(kVehicleTypeKeys, vehicleType), 1));
-    Common_util_82A25780(info->teamType,
+    XuiTextElement_SetText(info->teamType,
                          MultiPlayerMenu_c_GetMenuText(menu->teamPlayMenu->menu, KeyFor(kTeamPlayKeys, teamPlay), 1));
 }
 
 // 0x82574E70. The series menu's choice, its game count and image, once the slave's lobby has a game.
 bool MultiPlayerMenu_GameInfo_c_ShowSeriesInfo(MultiPlayerMenu_GameInfo_c* info)
 {
-    UIManager_B4* const menu = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
     const bool known = menu && g_slaveParty->state == kConnected && g_matchSettings;
     if (!known)
     {
         info->imageAsset = Asset_Get(&info->placeholderImage, 0);
         const std::u16string name = TextureName(u"tex://mpGameInfoUnknown0x", info->placeholderImage);
         LoadImage(info, name);
-        Class82155C60_util_82A256B0(info->seriesImage, name.c_str());
+        XuiFigure_SetTexture(info->seriesImage, name.c_str());
         const std::u16string placeholderText = LocText("mpmenus_GameInfoUnknown");
         for (void* const element : {info->seriesType, info->numSeriesGames, info->vehicleType, info->teamType})
-            Common_util_82A25780(element, placeholderText.c_str());
+            XuiTextElement_SetText(element, placeholderText.c_str());
         XuiElementSetShow(info->componentOptionsTitle, 0);
         return false;
     }
-    UIManager_B4_304* const series = menu->seriesTypeMenu;
-    Common_util_82A25780(info->seriesType, series->vf31());
+    MultiPlayerMenu_PrivateSeriesTypeMenu_c* const series = menu->seriesTypeMenu;
+    XuiTextElement_SetText(info->seriesType, series->GetChoiceText());
     const std::string games = std::to_string(static_cast<uint32_t>(Multiplayer_GetInfo()->seriesGames));
-    Common_util_82A25780(info->numSeriesGames, std::u16string(games.begin(), games.end()).c_str());
+    XuiTextElement_SetText(info->numSeriesGames, std::u16string(games.begin(), games.end()).c_str());
     MultiPlayerMenu_GameInfo_c_UpdateVehicleAndTeamTexts(info);
-    const AssetId* const id = series->vf32();
+    const AssetId* const id = series->GetChoiceImage();
     info->imageAsset = Asset_Get(id, 0);
     const std::u16string name = TextureName(u"tex://mpGameInfoSeries0x", *id);
     LoadImage(info, name);
-    Class82155C60_util_82A256B0(info->seriesImage, name.c_str());
+    XuiFigure_SetTexture(info->seriesImage, name.c_str());
     return true;
 }
 
 // 0x825751A0 is the deleting form: the kinds, the base's destructor and Mem_Free.
 MultiPlayerMenu_GameInfo_ComponentOptionsList_c::~MultiPlayerMenu_GameInfo_ComponentOptionsList_c() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t MultiPlayerMenu_GameInfo_ComponentOptionsList_c::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82575218. The kind's option icon, or none.
-int32_t MultiPlayerMenu_GameInfo_ComponentOptionsList_c::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerMenu_GameInfo_ComponentOptionsList_c::FillItem(int32_t index, GameListItem* item)
 {
-    if (const AssetId* const icon = MultiPlayerMenu_GameInfo_ComponentOptionsList_c_vf10_helper(componentKinds.at(index)))
+    if (const AssetId* const icon = Party_GetComponentOptionIcon(componentKinds.at(index)))
         ListItem_SetImageAsset(item, 0, icon);
     else
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 0);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 0);
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t MultiPlayerMenu_GameInfo_ComponentOptionsList_c::vf12()
+// 0x82CC58A8, shared
+int32_t MultiPlayerMenu_GameInfo_ComponentOptionsList_c::GetItemCount()
 {
     return itemCount;
 }

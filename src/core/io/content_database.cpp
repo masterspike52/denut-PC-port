@@ -66,8 +66,8 @@ constexpr uint32_t kContentTypeMarketplace = 2;
 constexpr float kHeaderTag = 1.21f; // the first word of a save package's header
 constexpr const char* kCrossTitleRoot = "xtitle";
 constexpr uint32_t kOwnTitleId = 0x4D5307ED;    // skipped by the cross-title scan
-constexpr uint32_t kOtherTitleId = 0x58410954;  // its savegame.dat word at 2048 is read
-constexpr uint32_t kOtherTitleId2 = 0x58410955; // its savegame.dat word at 2576 is read
+constexpr uint32_t kBanjoKazooieTitleId = 0x58410954;  // its savegame.dat word at 2048 is read
+constexpr uint32_t kBanjoTooieTitleId = 0x58410955; // its savegame.dat word at 2576 is read
 
 // Set while any content package is open; the loaders and tasks take turns.
 int32_t g_contentPackageInUse = 0; // 0x82E1824C
@@ -82,7 +82,7 @@ uint32_t LockTag()
 void FreeResult(IoResult* result)
 {
     if (result)
-        IoResult_Free_82294618(result);
+        IoResult_Delete(result);
 }
 
 // Inlined before every overlapped call.
@@ -115,14 +115,14 @@ void ReadOtherTitleSaves(ContentDatabase* database)
     const uint32_t userIndex = static_cast<uint32_t>(database->profile->padIndex);
     uint32_t bufferSize = 0;
     void* handle = nullptr;
-    if (ContentDatabase_vf2_helper_826F0D58(userIndex, 0, kContentTypeSaveGame, 0, 1, &bufferSize, &handle) || !handle)
+    if (XContentCreateCrossTitleEnumerator(userIndex, 0, kContentTypeSaveGame, 0, 1, &bufferSize, &handle) || !handle)
         return;
 
     uint32_t flags = 0;
-    uint32_t flags2 = 0;
+    uint32_t tooieFlags = 0;
     XContentCrossTitleData content;
     uint32_t items = 0;
-    while (!ContentDatabase_vf2_helper_826F1128(handle, &content, sizeof(content), &items, nullptr))
+    while (!XEnumerateCrossTitle(handle, &content, sizeof(content), &items, nullptr))
     {
         if (content.titleId == kOwnTitleId)
             continue;
@@ -130,7 +130,7 @@ void ReadOtherTitleSaves(ContentDatabase* database)
         XOverlapped overlapped = {};
         void* event = CreateEventW(nullptr, 0, 0, nullptr);
         overlapped.event = event;
-        if (ContentDatabase_vf2_helper_826F0C10(userIndex, kCrossTitleRoot, &content, kOpenExisting, nullptr, nullptr,
+        if (XContentCrossTitleCreate(userIndex, kCrossTitleRoot, &content, kOpenExisting, nullptr, nullptr,
                                               0, 0))
         {
             CloseHandle(event);
@@ -154,25 +154,25 @@ void ReadOtherTitleSaves(ContentDatabase* database)
                     continue;
                 // Read raw, as on the Xbox, where the file's words are big-endian.
                 uint32_t read = 0;
-                if (content.titleId == kOtherTitleId)
+                if (content.titleId == kBanjoKazooieTitleId)
                 {
                     SetFilePointer(file, 2048, nullptr, 0);
                     if (!ReadFile(file, &flags, 4, &read, nullptr))
                         flags = 0;
                 }
-                else if (content.titleId == kOtherTitleId2)
+                else if (content.titleId == kBanjoTooieTitleId)
                 {
                     SetFilePointer(file, 2576, nullptr, 0);
-                    if (!ReadFile(file, &flags2, 4, &read, nullptr))
-                        flags2 = 0;
+                    if (!ReadFile(file, &tooieFlags, 4, &read, nullptr))
+                        tooieFlags = 0;
                 }
                 CloseHandle(file);
             } while (FindNextFileA(search, &found));
             CloseHandle(search);
         }
-        j_XamContentClose(kCrossTitleRoot, &overlapped);
+        XamContentClose(kCrossTitleRoot, &overlapped);
     }
-    ContentDatabase_vf2_helper(database, flags, flags2);
+    ContentDatabase_ApplyOtherTitleSaves(database, flags, tooieFlags);
     CloseHandle(handle);
 }
 } // namespace
@@ -212,7 +212,7 @@ uint32_t XContentOp_CheckOverlapped(XContentOp* op)
     if (!op->isPending || op->overlapped.state == kIoPending)
         return 0;
     op->isPending = 0;
-    const uint32_t result = XGetOverlappedResult_826F0620(&op->overlapped);
+    const uint32_t result = XGetOverlappedExtendedError(&op->overlapped);
     op->result = result;
     if (!result || result == kErrorAlreadyExists || result == kIoPending)
         return 0;
@@ -223,7 +223,7 @@ uint32_t XContentOp_CheckOverlapped(XContentOp* op)
 void XContentOp_BeginClose(XContentOp* op)
 {
     ResetOverlapped(&op->overlapped);
-    op->result = j_XamContentClose(op->rootName, &op->overlapped);
+    op->result = XamContentClose(op->rootName, &op->overlapped);
     if (op->result == kIoPending)
         op->isPending = 1;
 }
@@ -294,7 +294,7 @@ uint32_t ContentFile_Read(ContentFile* file, void* buffer, uint32_t size, uint32
     uint32_t read = 0;
     if (!ReadFile(file->handle, buffer, size, &read, overlapped))
     {
-        file->error = j_GetLastError();
+        file->error = XGetLastError();
         if (file->error == kIoPending)
             file->isPending = 1;
     }
@@ -322,11 +322,11 @@ bool ContentFile_Open(ContentFile* file, uint32_t access, uint32_t shareMode, ui
     file->handle = CreateFileA(file->path, access, shareMode, nullptr, disposition, kOverlappedFlag, nullptr);
     if (file->handle == kInvalidHandle)
     {
-        file->error = j_GetLastError();
+        file->error = XGetLastError();
         if (file->error == 2 && file->fallbackPath[0]) // ERROR_FILE_NOT_FOUND
         {
             file->handle = CreateFileA(file->fallbackPath, access, shareMode, nullptr, disposition, kOverlappedFlag, nullptr);
-            file->error = file->handle == kInvalidHandle ? j_GetLastError() : 0;
+            file->error = file->handle == kInvalidHandle ? XGetLastError() : 0;
         }
     }
     return true;
@@ -344,14 +344,14 @@ void ContentFile_Write(ContentFile* file, const void* buffer, uint32_t size, uin
     }
     if (file->handle == kInvalidHandle)
     {
-        file->error = j_GetLastError();
+        file->error = XGetLastError();
     }
     else
     {
         uint32_t written = 0;
         if (WriteFile(file->handle, buffer, size, &written, overlapped))
             return;
-        file->error = j_GetLastError();
+        file->error = XGetLastError();
         if (file->error == kIoPending)
         {
             file->isPending = 1;
@@ -386,7 +386,7 @@ AssetFileDesc::AssetFileDesc(const ContentFileDesc& desc)
 }
 
 // 0x82298D58. The package's file name, or the id as "0x%08x" when it has none.
-void Common_util_82298D58(const AssetFileDesc* file, char* out, uint32_t size)
+void AssetFileDesc_GetPackageName(const AssetFileDesc* file, char* out, uint32_t size)
 {
     if (file && file->packageFileName[0])
         String_CopyTruncated(out, size, file->packageFileName);
@@ -425,7 +425,7 @@ AssetDatabase* ContentDatabase::Clone()
 uint32_t ContentDatabase::Start()
 {
     RecursiveLock_Enter(&lock, 1, LockTag());
-    if (!isMarketplace && !(forSaveGames && Profile_FindLocal_wrapper_82287928(profile)) && !Profile_FindLocal_wrapper(profile))
+    if (!isMarketplace && !(forSaveGames && Profile_IsSaveDeviceReady(profile)) && !Profile_IsContentDeviceReady(profile))
     {
         RecursiveLock_Leave(&lock);
         return kErrorDeviceNotConnected;
@@ -438,23 +438,23 @@ uint32_t ContentDatabase::Start()
     uint32_t contentType = kContentTypeMarketplace;
     if (!isMarketplace)
     {
-        device = static_cast<uint32_t>(forSaveGames ? Profile_FindLocal_wrapper_82287858(profile) : Player_Owner(profile));
+        device = static_cast<uint32_t>(forSaveGames ? Profile_GetSaveDevice(profile) : Profile_GetContentDevice(profile));
         contentType = kContentTypeSaveGame;
     }
 
     uint32_t bufferSize = 0;
     void* handle = nullptr;
     bool pending = false;
-    if (!j_XamContentCreateEnumerator(static_cast<uint32_t>(profile->padIndex), device, contentType, 0, 999, &bufferSize,
+    if (!XamContentCreateEnumerator(static_cast<uint32_t>(profile->padIndex), device, contentType, 0, 999, &bufferSize,
                                       &handle) &&
         handle)
     {
         auto* contents = static_cast<XContentData*>(Mem_Alloc(bufferSize));
         uint32_t items = 0;
-        XamEnumerate_thunk(handle, contents, bufferSize, &items, nullptr);
+        XamEnumerate(handle, contents, bufferSize, &items, nullptr);
         CloseHandle(handle);
         for (uint32_t i = 0; i < items; ++i)
-            pending |= UsesStr_index_txt(this, contents[i].deviceId, contents[i].fileName, contents[i].displayName);
+            pending |= ContentDatabase_AddPackage(this, contents[i].deviceId, contents[i].fileName, contents[i].displayName);
         Mem_Free(contents);
     }
 
@@ -498,9 +498,9 @@ uint32_t ContentDatabase::Poll(FileManager*)
         if (Movie_SameAsset(&assetId, &packageId))
         {
             g_dlcPackageFound = true;
-            Player_util_82287A58(profile, id);
-            Player_util_82287B28(profile, indexFile->deviceId);
-            Player_util_82287BF8(profile, 1);
+            Profile_SetDlcDatabase(profile, id);
+            Profile_SetDlcDevice(profile, indexFile->deviceId);
+            Profile_SetDlcReady(profile, 1);
             continue;
         }
 
@@ -543,7 +543,7 @@ void ContentDatabase::Resolve(const AssetKey* key, IoFile* currentFile, AssetDat
     const char* packageName = nullptr;
     if (isMarketplace)
     {
-        Common_util_82298D58(indexFile, fileName, sizeof(fileName));
+        AssetFileDesc_GetPackageName(indexFile, fileName, sizeof(fileName));
         packageName = fileName;
     }
     const ContentFileDesc desc(entry->packageTitle, &key->id, name, entry->deviceId, kResolvedRevision, profile, packageName);
@@ -620,7 +620,7 @@ void ContentDatabase::AddAsset(const AssetKey* key, IoFile* file, uintptr_t)
 }
 
 // 0x82297888. The Xbox erases whatever its lookup returns, even the end of a missing key.
-void ContentDatabase::vf15(const AssetKey* key)
+void ContentDatabase::RemoveAsset(const AssetKey* key)
 {
     RecursiveLock_Enter(&lock, 1, LockTag());
     entries.erase(key->id);
@@ -637,23 +637,23 @@ void ContentDatabase::AddIfMissing(const AssetKey* key, IoFile* file)
 }
 
 // 0x826B9BC8
-bool ContentDatabase::vf17()
+bool ContentDatabase::SupportsReaders()
 {
     return false;
 }
 
 // 0x826B9BC8
-AssetFileReader* ContentDatabase::vf18(IoFile*, void*, int32_t)
+AssetFileReader* ContentDatabase::CreateReader(IoFile*, void*, int32_t)
 {
     return nullptr;
 }
 
-void ContentDatabase::vf19(AssetFileReader*)
+void ContentDatabase::DestroyReader(AssetFileReader*)
 {
 }
 
 // 0x82297A30. Names the caller's file after the id, then writes it with a ContentWriteTask.
-AssetDatabaseTask* ContentDatabase::vf20(const AssetKey* key, uintptr_t fetchContext, uint32_t, IoFile** outFile)
+AssetDatabaseTask* ContentDatabase::CreateAddTask(const AssetKey* key, uintptr_t fetchContext, uint32_t, IoFile** outFile)
 {
     String_Printf((*outFile)->path, sizeof((*outFile)->path), "%08x", key->id);
     auto* task = new ContentWriteTask;
@@ -665,13 +665,13 @@ AssetDatabaseTask* ContentDatabase::vf20(const AssetKey* key, uintptr_t fetchCon
 }
 
 // 0x82297AD0
-void ContentDatabase::vf21(AssetDatabaseTask* task)
+void ContentDatabase::DestroyAddTask(AssetDatabaseTask* task)
 {
     delete task;
 }
 
 // 0x82297AF8. A listed id gets a file for its package, and the task deletes the package.
-AssetDatabaseTask* ContentDatabase::vf22(const AssetKey* key, IoFile** file)
+AssetDatabaseTask* ContentDatabase::CreateRemoveTask(const AssetKey* key, IoFile** file)
 {
     if (ContentDatabaseEntry* entry = ContentDatabase_CopyEntry(this, &key->id))
     {
@@ -690,7 +690,7 @@ AssetDatabaseTask* ContentDatabase::vf22(const AssetKey* key, IoFile** file)
 }
 
 // 0x82297C20
-void ContentDatabase::vf23(AssetDatabaseTask* task)
+void ContentDatabase::DestroyRemoveTask(AssetDatabaseTask* task)
 {
     if (task)
         delete task;
@@ -713,14 +713,14 @@ ContentDatabaseEntry* ContentDatabase_CopyEntry(AssetDatabase* database, const u
 }
 
 // 0x82296630. Each set bit marks one of profile->otherTitleSaves's bytes and sets a flag in both flag sets.
-void ContentDatabase_vf2_helper(ContentDatabase* database, uint32_t flags, uint32_t flags2)
+void ContentDatabase_ApplyOtherTitleSaves(ContentDatabase* database, uint32_t flags, uint32_t tooieFlags)
 {
     struct Unlock
     {
         uint32_t bit;
         bool second; // tested against flags2
         uint32_t flag;
-        uint32_t flag2;
+        uint32_t gameFlag;
     };
     static constexpr Unlock kUnlocks[] = {
         {0x80000, false, 0x10E, 0x703},     {0x800000, false, 0x110, 0x705},   {0x40000, false, 0x10D, 0x702},
@@ -734,17 +734,17 @@ void ContentDatabase_vf2_helper(ContentDatabase* database, uint32_t flags, uint3
     for (size_t i = 0; i < std::size(kUnlocks); ++i)
     {
         const Unlock& unlock = kUnlocks[i];
-        if (!((unlock.second ? flags2 : flags) & unlock.bit))
+        if (!((unlock.second ? tooieFlags : flags) & unlock.bit))
             continue;
         profile->otherTitleSaves[i] = 1;
         Player_SetFlag(profile, 1, unlock.flag, true);
-        Player_SetFlag(profile, 0, unlock.flag2, true);
+        Player_SetFlag(profile, 0, unlock.gameFlag, true);
     }
 }
 
 // 0x82296DF0. A marketplace package starts its index.txt read and returns true; a save is listed under the id
 // its "0x%08x" file name gives.
-bool UsesStr_index_txt(ContentDatabase* database, uint32_t device, const char* fileName, const char16_t* displayName)
+bool ContentDatabase_AddPackage(ContentDatabase* database, uint32_t device, const char* fileName, const char16_t* displayName)
 {
     if (database->isMarketplace)
     {
@@ -805,7 +805,7 @@ uint32_t ContentAssetLoader::Poll(FileManager*, IoResult* out)
         case 1:
         {
             char name[43];
-            Common_util_82298D58(source, name, sizeof(name));
+            AssetFileDesc_GetPackageName(source, name, sizeof(name));
             XContentOp_Create(&contentOp, source->profile, name);
             XContentOp_SetContentData(&contentOp, name, source->packageTitle, source->deviceId, hasNoHeader);
             XContentOp_BeginCreate(contentOp, kContentOpenExisting);
@@ -1006,13 +1006,13 @@ uint32_t ContentDeleteTask::Poll()
         std::abort(); // the Xbox reads through the null file
 
     char name[43];
-    Common_util_82298D58(file, name, sizeof(name));
+    AssetFileDesc_GetPackageName(file, name, sizeof(name));
     XContentOp* op = nullptr;
     XContentOp_Create(&op, file->profile, name);
     XContentOp_SetContentData(&op, name, file->packageTitle, file->deviceId, false);
     ResetOverlapped(&op->overlapped);
     if (!XamContentGetDeviceState(op->contentData.deviceId, nullptr))
-        op->result = j_XamContentDelete(static_cast<uint32_t>(op->profile->padIndex), &op->contentData, &op->overlapped);
+        op->result = XamContentDelete(static_cast<uint32_t>(op->profile->padIndex), &op->contentData, &op->overlapped);
     if (op->result == kIoPending)
         op->isPending = 1;
     while (op->isPending)
@@ -1053,11 +1053,11 @@ uint32_t ContentWriteTask::Poll()
             if (static_cast<AssetRequestData*>(userData)->fetch(fetchContext, &fetchedData, &dataSize))
             {
                 XDeviceData device;
-                j_XamContentGetDeviceData(file->deviceId, &device);
+                XamContentGetDeviceData(file->deviceId, &device);
                 if (XContentCalculateSize(dataSize, 0) <= static_cast<uint32_t>(device.freeBytes))
                 {
                     char name[43];
-                    Common_util_82298D58(targetFile, name, sizeof(name));
+                    AssetFileDesc_GetPackageName(targetFile, name, sizeof(name));
                     XContentOp_Create(&contentOp, targetFile->profile, name);
                     XContentOp_SetContentData(&contentOp, name, targetFile->packageTitle, targetFile->deviceId, false);
                     XContentOp_BeginCreate(contentOp, kContentCreate);

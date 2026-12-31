@@ -44,11 +44,11 @@ VehicleBlockList::VehicleBlockList()
 VehicleBlockList::~VehicleBlockList()
 {
     for (VehicleBlockListEntry& entry : blocks)
-        entry.netObjKey.unk06 = 0x21;
+        entry.netObjKey.lifeMarker = 0x21;
 }
 
 // 0x825F4780. The commonest colour goes first; each block's y and z count on from the one before, and x from -1.
-void VehicleBlockList::vf0(void* party, BitStream* stream)
+void VehicleBlockList::Write(void* party, BitStream* stream)
 {
     const uint32_t start = BitPosition(stream);
     uint32_t counts[kColours] = {};
@@ -129,7 +129,7 @@ void VehicleBlockList::vf0(void* party, BitStream* stream)
 }
 
 // 0x825F4C60. The inverse; which blocks send a NetEnum value or a key comes from their network enum.
-void VehicleBlockList::vf1(void* party, BitStream* stream)
+void VehicleBlockList::Read(void* party, BitStream* stream)
 {
     const uint32_t start = BitPosition(stream);
     blocks.clear();
@@ -178,13 +178,13 @@ void VehicleBlockList::vf1(void* party, BitStream* stream)
 }
 
 // 0x826BAC58
-int32_t VehicleBlockList::vf2()
+int32_t VehicleBlockList::GetType()
 {
     return 7;
 }
 
 // 0x825F43B8. The NetEnum column repeats the index, as on the Xbox; with no blocks there are no bits per block.
-std::string VehicleBlockList::vf3(int32_t html)
+std::string VehicleBlockList::FormatText(int32_t html)
 {
     std::ostringstream text;
     text << "<table bgcolor='CCCCCC' font='sans-serif' class='textblack' border=1 nowrap=true><tr>"
@@ -210,7 +210,7 @@ std::string VehicleBlockList::vf3(int32_t html)
 }
 
 // 0x825F4318
-void VehicleBlockList::vf4(int32_t flags)
+void VehicleBlockList::Destroy(int32_t flags)
 {
     if (flags & 1)
         delete this;

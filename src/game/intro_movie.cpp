@@ -40,7 +40,7 @@ namespace
 constexpr char kLogoMovie[] = "aid_xmv_banjox_attractsequence_mgslogo";
 constexpr char kBootUpMovie[] = "aid_xmv_banjox_bootupsequence_1";
 constexpr uint32_t kIntroMovieProcessor = 2;
-constexpr int32_t kPlayerCallAgain = 0x166600E8; // Game_util_82A67B00 is called again at once
+constexpr int32_t kPlayerCallAgain = 0x166600E8; // XMedia2Player_RenderNextFrame is called again at once
 constexpr int32_t kPlayerEnded = 0x16660026;     // ends playback without presenting the frame
 constexpr uint32_t kSkipButtons = 0x1010;        // A and Start
 constexpr std::chrono::milliseconds kSkipInterval{5}; // between looks at the pads before there's a movie
@@ -60,7 +60,7 @@ void PlayToEnd()
     do
     {
         do
-            result = Game_util_82A67B00(movie->player, nullptr, nullptr);
+            result = XMedia2Player_RenderNextFrame(movie->player, nullptr, nullptr);
         while (result == kPlayerCallAgain);
         if (result != kPlayerEnded)
             Display_PresentFrame();
@@ -81,7 +81,7 @@ void* PrepareLogoMovie()
 {
     const std::string path = assets::Content_GamePath(AssetId_FromName(kLogoMovie, 0));
     void* player = nullptr;
-    if (!path.empty() && UsesStr_debug_helper(nullptr, path.c_str(), &player) >= 0)
+    if (!path.empty() && XMedia2CreateXmvPlayerFromFile(nullptr, path.c_str(), &player) >= 0)
         XMedia2Player_Prepare(player);
     return player;
 }
@@ -107,7 +107,7 @@ void ReleaseMovies()
             XMedia2Player_Release(player);
     }
     if (g_bootUpMovie)
-        Frontend_FinishIntro_helper(g_bootUpMovie);
+        File_ReleaseReadBuffer(g_bootUpMovie);
     g_bootUpMovie = nullptr;
 }
 
@@ -204,7 +204,7 @@ uint32_t IntroMovieThread(void*)
     if (g_discReadFailed)
     {
         for (;;)
-            D3DDevice_Swap_822554F8(g_device, g_frontBuffers[g_frontBufferIndex], nullptr);
+            D3DDevice_Swap(g_device, g_frontBuffers[g_frontBufferIndex], nullptr);
     }
     D3DDevice_ReleaseThread(g_device);
     std::atomic_thread_fence(std::memory_order_seq_cst); // eieio
@@ -236,7 +236,7 @@ void IntroMovie_Start()
 }
 
 // 0x822F6C30. AsyncCore_ReleaseBuffer with owner 0, inlined.
-void Frontend_FinishIntro_helper(void* buffer)
+void File_ReleaseReadBuffer(void* buffer)
 {
     AsyncCore_ReleaseBuffer(g_asyncCore, buffer, 0);
 }
@@ -272,7 +272,7 @@ void Frontend_FinishIntro()
 
     const AssetId bundle = AssetId_FromName("aid_bundle_banjox_ui_frontend_startscreen", 0);
     AssetId id = AssetId_FromName("aid_streambundle_banjox_ui_frontend_startscreen", 0);
-    UsesStr_aid_bundle_banjox_common(&bundle);
+    BundleDatabase_DeactivateById(&bundle);
     BundleSlots_Release(&bundle);
     BundleSlots_Release(&id);
 

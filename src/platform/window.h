@@ -24,7 +24,10 @@ bool WindowSize(void* window, uint32_t* width, uint32_t* height);         // the
 float MonitorAspect();                                                  // width over height, of the main one
 uint32_t DisplayRefreshRate();                                            // of the display the window is on, in Hz
 bool WaitForVerticalBlank();                                              // that display's next; false if it can't
-bool ShowsFrameRate();                                                    // F3 turns it on and off
+bool ShowsFrameRate();
+void SetShowsFrameRate(bool shows); // also before the window is opened
+// F3 changes it too, and calls this on the window's thread. To be set before the window is opened.
+void SetFrameRateKeyHandler(void (*handler)(bool shows));
 
 bool HasArgument(const char* argument); // on the command line
 void ShowProblem(const char* message);  // as text where something takes it, else in a box; for before there's a window

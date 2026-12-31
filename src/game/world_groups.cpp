@@ -72,7 +72,7 @@ Member* MembersEnd(const WorldActorGroup* entry)
 
 // 0x8226B3D0. Steers each group's members, then hands the group to a new leader: the member nearest its point, or
 // for kind 1 the one in reach most ahead of the current leader.
-void World_Update_helper_8226B3D0(WorldActorGroups* block)
+void WorldActorGroups_Update(WorldActorGroups* block)
 {
     auto* const end = InlineArray_End<WorldActorGroup>(block->groups);
     for (auto* entry = InlineArray_Begin<WorldActorGroup>(block->groups); entry < end; ++entry)
@@ -80,7 +80,7 @@ void World_Update_helper_8226B3D0(WorldActorGroups* block)
         const int32_t count = static_cast<int32_t>(Array_Count(entry->members));
         if (!count)
             continue;
-        World_Update_helper_825116F0(block->world, entry);
+        WorldActorGroup_SteerMembers(block->world, entry);
         Vec4 forwards{}; // v45 | v77 on the Xbox, taken as zero
         Entity* leader = nullptr;
         if (entry->kind != 1)
@@ -115,7 +115,7 @@ void World_Update_helper_8226B3D0(WorldActorGroups* block)
             {
                 const Entity* const other = member->entity;
                 if (other != current &&
-                    World_shared_82512128(&other->world->cylinders, other->position, CylinderKind(entry->kind),
+                    WorldCylinders_IsPointInside(&other->world->cylinders, other->position, CylinderKind(entry->kind),
                                           other->gameRef, nullptr))
                 {
                     const Vec4 offset = Sub(other->position, current->position);
@@ -136,9 +136,9 @@ void World_Update_helper_8226B3D0(WorldActorGroups* block)
         }
         if (leader)
         {
-            WorldActorGroup* const group = entityMindHuman_util_82511678(block, leader);
+            WorldActorGroup* const group = WorldActorGroups_FindGroupOf(block, leader);
             group->leader = leader;
-            Entity_AC4* const ac4 = leader->mind;
+            ActorMind* const ac4 = leader->mind;
             ac4->destinations[ac4->destinationIndex] = group->gatherPoint;
             ac4->unk180[ac4->destinationIndex] = 0.0f;
         }
@@ -148,7 +148,7 @@ void World_Update_helper_8226B3D0(WorldActorGroups* block)
 
 // 0x825116F0. For each member: apart from those close by, towards the centre of those in view, along their
 // heading, and back into its cylinder, each scaled by the member's weights.
-void World_Update_helper_825116F0(GameWorld* world, WorldActorGroup* entry)
+void WorldActorGroup_SteerMembers(GameWorld* world, WorldActorGroup* entry)
 {
     const WorldCylinders* const cylinders = &world->cylinders;
     const uint32_t kind = CylinderKind(entry->kind);
@@ -180,8 +180,8 @@ void World_Update_helper_825116F0(GameWorld* world, WorldActorGroup* entry)
             const Vec4 forward = Forward(entity);
             const float facing = Dot3(offset, forward);
             float push = Math_Remap(Length3(offset) - Radius(entity) - radius, member->separationGap, 0.0f, 0.0f, 1.0f);
-            const bool seen = facing > Math_Cos_8221C298(member->viewAngle);
-            if (!World_shared_82512128(cylinders, there, kind, entity->gameRef, nullptr))
+            const bool seen = facing > Math_PolynomialCos(member->viewAngle);
+            if (!WorldCylinders_IsPointInside(cylinders, there, kind, entity->gameRef, nullptr))
                 push *= 2.0f;
             member->separation = Add(Scale(offset, push * -1.0f), member->separation);
             if (seen)
@@ -194,8 +194,8 @@ void World_Update_helper_825116F0(GameWorld* world, WorldActorGroup* entry)
             closeBy += 1.0f;
             member->neighborSpeed += Length3(entity->velocity);
         }
-        const Element41Entry* cylinder = nullptr;
-        World_shared_82512128(cylinders, point, kind, self->gameRef, &cylinder);
+        const LevelElementCylinderVolumeEntry* cylinder = nullptr;
+        WorldCylinders_IsPointInside(cylinders, point, kind, self->gameRef, &cylinder);
         if (cylinder && !CylinderVolume_ContainsPoint(cylinder, position))
             member->containment = Scale(Vec3_Normalize(Sub(cylinder->center, position)), member->containmentWeight);
         if (inView != 0.0f)
@@ -209,7 +209,7 @@ void World_Update_helper_825116F0(GameWorld* world, WorldActorGroup* entry)
 }
 
 // 0x82511678. The group with the index in the entity's mind->groupId, or null.
-WorldActorGroup* entityMindHuman_util_82511678(WorldActorGroups* block, const Entity* entity)
+WorldActorGroup* WorldActorGroups_FindGroupOf(WorldActorGroups* block, const Entity* entity)
 {
     const int32_t index = entity->mind->groupId;
     if (index <= -1)
@@ -224,13 +224,13 @@ WorldActorGroup* entityMindHuman_util_82511678(WorldActorGroups* block, const En
 }
 
 // 0x82512128. Whether the point is inside the nearest cylinder of the kind; found gets that cylinder, or null.
-bool World_shared_82512128(const WorldCylinders* cylinders, const Vec4& point, uint32_t kind, uint32_t id,
-                           const Element41Entry** found)
+bool WorldCylinders_IsPointInside(const WorldCylinders* cylinders, const Vec4& point, uint32_t kind, uint32_t id,
+                           const LevelElementCylinderVolumeEntry** found)
 {
-    const Element41Entry* nearest = nullptr;
+    const LevelElementCylinderVolumeEntry* nearest = nullptr;
     float nearestSq = 3.4028235e38f;
-    auto* const end = InlineArray_End<const Element41Entry>(cylinders->cylinders);
-    for (auto* cylinder = InlineArray_Begin<const Element41Entry>(cylinders->cylinders); cylinder < end; ++cylinder)
+    auto* const end = InlineArray_End<const LevelElementCylinderVolumeEntry>(cylinders->cylinders);
+    for (auto* cylinder = InlineArray_Begin<const LevelElementCylinderVolumeEntry>(cylinders->cylinders); cylinder < end; ++cylinder)
     {
         const uint32_t bits = cylinder->kindBits;
         if (kind && bits && kind != 1 && bits != 1 && !(bits & kind))
@@ -251,7 +251,7 @@ bool World_shared_82512128(const WorldCylinders* cylinders, const Vec4& point, u
 }
 
 // 0x82512230. Whether the point is within the cylinder's radius and between its base and top.
-bool CylinderVolume_ContainsPoint(const Element41Entry* cylinder, const Vec4& point)
+bool CylinderVolume_ContainsPoint(const LevelElementCylinderVolumeEntry* cylinder, const Vec4& point)
 {
     const float dx = point.x - cylinder->base.x;
     const float dz = point.z - cylinder->base.z;

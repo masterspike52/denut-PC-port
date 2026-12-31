@@ -105,7 +105,7 @@ void VisitGateController(Codec& c, uint32_t at)
     VisitSceneControl(c, at);
     c.F32("moveTime", at + 0xA4);
     c.F32s("moveOffset", at + 0xA8, 3);
-    c.F32s("unkB4", at + 0xB4, 3);
+    c.F32s("moveAngles", at + 0xB4, 3);
     c.U32("challengeGroups", at + 0xC0);
     c.I32("unkC4", at + 0xC4);
     c.I32("findsBodiesById", at + 0xC8);

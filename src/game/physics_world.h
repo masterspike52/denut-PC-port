@@ -16,9 +16,9 @@ struct WorldPhysics;
 struct WorldBorder final : HavokBroadPhaseBorder
 {
     explicit WorldBorder(void* world); // inlined in Physics_CreateHavokWorld
-    ~WorldBorder() override;            // 0x8238DEA0, Class8211E7F0_DeletingDtor
+    ~WorldBorder() override;            // deleting 0x8238DEA0
     static void operator delete(void* p, std::size_t size);
-    void MaxPositionExceeded(void* entity) override; // 0x8238DCA0, Class8211E7F0_vf3
+    void MaxPositionExceeded(void* entity) override; // 0x8238DCA0
 
     Entity** leftOwners;       // 0x30, the owners of the bodies that left, an hkArray
     int32_t leftOwnerCount;    // 0x34, how many
@@ -33,7 +33,7 @@ struct WorldBorder final : HavokBroadPhaseBorder
 struct BreakOffPartsRegistry final : HavokBreakOffPartsListener
 {
     BreakOffPartsRegistry();            // inlined in Physics_CreateHavokWorld
-    ~BreakOffPartsRegistry() override; // 0x8233C5A8, Class82115A88_Dtor
+    ~BreakOffPartsRegistry() override; // 0x8233C5A8
     static void operator delete(void* p);
     int32_t BreakOffSubPart(const HavokBreakOffEvent* event, std::vector<uint32_t>* keys,
                             HavokPhysicsSystem* system) override; // 0x8233CBF8
@@ -70,35 +70,35 @@ class SurfaceContactListener final : public HavokObject, public HavokCollisionLi
 public:
     explicit SurfaceContactListener(const MeshMaterialPhysics* materials); // inlined in Physics_CreateHavokWorld
     static void operator delete(void* p, std::size_t size);
-    void vf0(HavokContactPointAddedEvent* event) override; // 0x823456A0, Class82115C98_vf0
-    void vf1(void*) override {}                            // DoNothing on the Xbox
-    void vf2(void*) override {}                            // DoNothing on the Xbox
-    void vf3(void*) override {}                            // DoNothing on the Xbox
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override; // 0x823456A0
+    void contactPointConfirmedCallback(void*) override {}                            // DoNothing on the Xbox
+    void contactPointRemovedCallback(void*) override {}                            // DoNothing on the Xbox
+    void contactProcessCallback(void*) override {}                            // DoNothing on the Xbox
 
     MeshMaterialPhysics materials[25]; // 0x0C, the world's physics.surfaceMaterials copied
 };
 
-// What WorldSurfaceListener::vf0 gets: its first word reads as an hkpConstraintInstance.
+// What WorldSurfaceListener::SetBodyLayers gets: its first word reads as an hkpConstraintInstance.
 struct WorldSurfaceListenerEvent
 {
     void* constraint; // 0x00
 };
 
-// A world's physics.surfaceListener (vtable 0x8211E818, 4 bytes on the Xbox; its base's vf0 is pure). No caller of
-// vf0 is known.
+// A world's physics.surfaceListener (vtable 0x8211E818, 4 bytes on the Xbox; its base's SetBodyLayers is pure).
+// No caller of SetBodyLayers is known.
 class WorldSurfaceListener
 {
 public:
     static void* operator new(std::size_t size);
     static void operator delete(void* p);
-    virtual void vf0(WorldSurfaceListenerEvent* event); // 0x8238EC80, WorldSurfaceListener_Unknown0
-    virtual ~WorldSurfaceListener() = default;           // 0x8238EC38, WorldSurfaceListener_Unknown1
+    virtual void SetBodyLayers(WorldSurfaceListenerEvent* event); // 0x8238EC80
+    virtual ~WorldSurfaceListener() = default;           // 0x8238EC38
 };
 
 // Readies the world's physics block: its queues, its surface assets and its listener.
 void WorldSurfaces_Init(WorldPhysics* block); // 0x8238DF58
 // Frees what WorldSurfaces_Init and Physics_CreateHavokWorld made.
-void Level_Destroy_helper_8238E130(WorldPhysics* block); // 0x8238E130
+void WorldPhysics_Destroy(WorldPhysics* block); // 0x8238E130
 // Takes the hkpWorld off the physics threads and drops it with its listener, util, parts, border and filter.
 void Physics_DestroyHavokWorld(WorldPhysics* block); // 0x8238E5D0
 // Makes the world's hkpWorld from the "havokParams" asset, with its border, break-off util, group filter and
@@ -107,6 +107,6 @@ void Physics_CreateHavokWorld(WorldPhysics* block, GameWorld* world); // 0x8238E
 // Fills the world info from the "havokParams" asset; gravity gets its gravity too.
 void World_ApplyHavokParams(HavokWorldCinfo* info, Vec4* gravity); // 0x8234A928
 // Makes the hkpWorld this thread's, and posts it to the thread slots 5, 4 and 1.
-void World_shared_82352F58(void* const* world); // 0x82352F58
+void Physics_SetHavokWorldOnThreads(void* const* world); // 0x82352F58
 // Sets which collision layers of the group filter collide.
 void World_SetupCollisionLayers(void* filter); // 0x823445D8

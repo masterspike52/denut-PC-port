@@ -21,12 +21,12 @@ constexpr float kNoLimit = 1.0e14f;
 constexpr float kHalfPi = 1.5707964f;
 constexpr int32_t kProgressSet = 4;
 
-Entity_AC0SafeHouse& House(Entity* entity)
+EntityAvatarSafeHouseState& House(Entity* entity)
 {
     return entity->safeHouse;
 }
 
-int32_t& Number(const Entity_AC0SafeHouse& own)
+int32_t& Number(const EntityAvatarSafeHouseState& own)
 {
     return g_session.players[0]->counters[own.numberCounter];
 }
@@ -35,7 +35,7 @@ int32_t& Number(const Entity_AC0SafeHouse& own)
 void SetHinge(void* constraint, bool motor)
 {
     void* const data = HavokConstraint_Data(constraint);
-    vehicleBlockWing_util_8296E678(data, constraint, motor);
+    hkpLimitedHingeConstraintData_SetMotorEnabled(data, constraint, motor);
     const float limit = motor ? kNoLimit : kHalfPi;
     HavokLimitedHinge_SetAngleLimits(data, -limit, limit);
 }
@@ -43,10 +43,10 @@ void SetHinge(void* constraint, bool motor)
 // Queues the dialog unless one is up.
 void Say(Entity* entity, const AssetId* dialog, const char16_t* text)
 {
-    Entity_AC0SafeHouse& own = House(entity);
+    EntityAvatarSafeHouseState& own = House(entity);
     if (!*dialog || own.queuedDialogId != -1)
         return;
-    own.queuedDialogId = Common_util_823F0890(entity->world->level->dialogQueue, dialog,
+    own.queuedDialogId = Dialog_QueueAsset(entity->world->level->dialogQueue, dialog,
                                      reinterpret_cast<SceneListObject*>(entity), g_session.players[0], "", 1,
                                      nullptr, 0, text, 0, 0, 0, 0);
 }
@@ -54,7 +54,7 @@ void Say(Entity* entity, const AssetId* dialog, const char16_t* text)
 // The number is picked the first time, and the doors are held by their motors until they open.
 void SceneBegun(Entity* entity)
 {
-    Entity_AC0SafeHouse& own = House(entity);
+    EntityAvatarSafeHouseState& own = House(entity);
     if (!Number(own))
     {
         const auto number = static_cast<int32_t>(BlockMath::RandomUnit() * 8999.0f + 1000.0f);
@@ -64,19 +64,19 @@ void SceneBegun(Entity* entity)
             Player_NoteProgressTime(g_session.players[0]);
         }
     }
-    const Entity_758* const doors = entity->movingParts;
+    const MovingPart* const doors = entity->movingParts;
     own.firstDoorBody = doors[0].body;
     own.firstHinge = hkpEntity_GetConstraint(own.firstDoorBody, 0);
     own.secondDoorBody = doors[1].body;
     own.secondHinge = hkpEntity_GetConstraint(own.secondDoorBody, 0);
-    Common_util_8296A518(own.firstDoorBody, 1);
-    Common_util_8296A518(own.secondDoorBody, 1);
+    hkpRigidBody_SetDeactivatorType(own.firstDoorBody, 1);
+    hkpRigidBody_SetDeactivatorType(own.secondDoorBody, 1);
     SetHinge(own.firstHinge, true);
     SetHinge(own.secondHinge, true);
     const bool opened = PlayerHasFlag(own.openFlag);
     if (opened)
-        EntityAvatarShowDownTownSafeHouse_GetClass_callback_helper(entity, 0);
-    Common_util_82542F10(entity, !opened, 1, Number(own), 0.0f, 0.0f, 0);
+        EntityAvatarShowDownTownSafeHouse_OpenDoors(entity, 0);
+    Entity_RegisterBoltHead(entity, !opened, 1, Number(own), 0.0f, 0.0f, 0);
 }
 } // namespace
 
@@ -90,8 +90,8 @@ const ObjectClass* EntityAvatarShowDownTownSafeHouse_GetClass()
         table.init = EntityAvatarShowDownTownSafeHouse_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarShowDownTownSafeHouse_HandleMessage;
-        table.step = avatar_Slot5;
-        table.stepAfterPhysics = EntityAvatarShowDownTownSafeHouse_Slot6;
+        table.step = avatar_Step;
+        table.stepAfterPhysics = EntityAvatarShowDownTownSafeHouse_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -109,12 +109,12 @@ int32_t EntityAvatarShowDownTownSafeHouse_Init(Object* object, const ObjCreatePa
 {
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarShowDownTownSafeHouseParams*>(createParams);
-    Entity_AC0SafeHouse& own = House(entity);
+    EntityAvatarSafeHouseState& own = House(entity);
     if (auto* const model = reinterpret_cast<ModelInstance*>(entity->model))
     {
         ModelAttachments_Reset(model, &entity->transform, false, 0);
-        Common_util_822E7848(model, &entity->transform);
-        Common_util_822E7910(model);
+        ModelAttachments_TransformCentres(model, &entity->transform);
+        ModelAttachments_ComputeBounds(model);
     }
     own.numberCounter = WorldChallenges_FindGameCounter(params->numberCounterName);
     own.progressBit = params->progressBit;
@@ -129,18 +129,18 @@ int32_t EntityAvatarShowDownTownSafeHouse_Init(Object* object, const ObjCreatePa
 }
 
 // 0x82424938
-void EntityAvatarShowDownTownSafeHouse_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownSafeHouse_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     hkpEntity_Activate(House(entity).firstDoorBody);
     hkpEntity_Activate(House(entity).secondDoorBody);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82424988
 void EntityAvatarShowDownTownSafeHouse_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0SafeHouse& own = House(entity);
+    EntityAvatarSafeHouseState& own = House(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneBegin:
@@ -150,12 +150,12 @@ void EntityAvatarShowDownTownSafeHouse_HandleMessage(Object* object, void* messa
         if (own.playingCutscene && own.playingCutscene == static_cast<const WorldMessageObject*>(message)->object)
         {
             own.playingCutscene = nullptr;
-            Common_util_82383B88(&entity->world->holds, kAllGroups, 1);
+            EntityGroupPauses_HoldOrRelease(&entity->world->holds, kAllGroups, 1);
         }
         break;
     case kObjMsgBanjoBoltHeadActivated:
         static_cast<WorldMessageBoltHeadActivated*>(message)->canTurnAgain = 0;
-        EntityAvatarShowDownTownSafeHouse_GetClass_callback_helper(entity, 1);
+        EntityAvatarShowDownTownSafeHouse_OpenDoors(entity, 1);
         break;
     case kObjMsgBanjoBoltHeadLockOn:
     {
@@ -187,9 +187,9 @@ void EntityAvatarShowDownTownSafeHouse_HandleMessage(Object* object, void* messa
 }
 
 // 0x82424D68
-void EntityAvatarShowDownTownSafeHouse_GetClass_callback_helper(Entity* entity, int32_t first)
+void EntityAvatarShowDownTownSafeHouse_OpenDoors(Entity* entity, int32_t first)
 {
-    Entity_AC0SafeHouse& own = House(entity);
+    EntityAvatarSafeHouseState& own = House(entity);
     if (own.isOpen || !own.firstHinge || !own.secondHinge)
         return;
     SetHinge(own.firstHinge, false);
@@ -199,19 +199,19 @@ void EntityAvatarShowDownTownSafeHouse_GetClass_callback_helper(Entity* entity, 
         return;
     GameWorld* const world = entity->world;
     Player_SetFlag(g_session.players[0], 0, own.openFlag, true);
-    Common_util_824AC2D8(g_session.players[0], kProgressSet, own.progressBit, false);
+    Player_SetProgressFlag(g_session.players[0], kProgressSet, own.progressBit, false);
     g_hasNewProgress = 1;
     CutscenePlayer* const player = world->cutscenePlayer;
     if (!player || !own.openCutscene)
         return;
     // Its entry goes behind those already in the list, not in front as CutscenePlayer_Play's does.
     constexpr uint32_t kFlags = 0x10;
-    Common_util_82383B88(&world->holds, kAllGroups, 0);
+    EntityGroupPauses_HoldOrRelease(&world->holds, kAllGroups, 0);
     auto* const entry = static_cast<QueuedCutscene*>(InlineArray_Push(&player->cutscenes));
     Cutscene* const cutscene = Cutscene_Begin(player, &own.openCutscene, kFlags, &player->camera);
-    entry->unk04 = 1;
+    entry->blendsCameraKeys = 1;
     entry->cutscene = cutscene;
-    entry->unk08 = 0;
+    entry->canSkip = 0;
     entry->endsWhenDone = 1;
     own.playingCutscene = cutscene;
 }

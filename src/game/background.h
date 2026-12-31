@@ -35,7 +35,7 @@ struct BackgroundLinePoint
     float length;      // 0x1C
     uint8_t unk20[4];
     uint32_t poleKind; // 0x24, the first point's go to the polyline's kind
-    float unk28;       // 0x28, unk34
+    float maxRoundAngle;       // 0x28, its polyline's
     float radius;      // 0x2C, and radius
 };
 static_assert(sizeof(BackgroundLinePoint) == 0x30);
@@ -59,9 +59,9 @@ struct BackgroundPatch
     float high[3];     // 0x14, the high corner
     float itemSpacing; // 0x20, how far apart the items are
     uint8_t unk24[4];
-    float unk28;          // 0x28
+    float swayAmount;          // 0x28
     float animationSpeed; // 0x2C
-    float unk30;          // 0x30
+    float waveLength;          // 0x30
     float jitter;         // 0x34, how far an item can be off its place, in itemSpacings
     AssetId heightTexture;           // 0x38, the L8 texture that gives the items' boxes their heights, or 0
     float minHeightScale;            // 0x3C, an item's least height scale
@@ -76,28 +76,28 @@ void Background_GetSize(ObjectSizes* sizes);                            // 0x822
 int32_t Background_Init(Object* object, const ObjCreateParams* params); // 0x822BAD28
 void Background_Destroy(Object* object);                                // 0x822BAF58
 void Background_HandleMessage(Object* object, void* message);           // 0x821B3B20
-void Background_Slot5(Entity* entity, GameWorld* world);                // 0x8221B9E0
-void Background_Slot6(Entity* entity, GameWorld* world);                // 0x82260FA0
-void Background_GetClass_callback_helper(Entity* entity,
+void Background_Step(Entity* entity, GameWorld* world);                // 0x8221B9E0
+void Background_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82260FA0
+void Background_SetWorldBounds(Entity* entity,
                                          GameWorld* world); // 0x822BAF80, sets the world's bounds
 // Whether the model is on the list the asset holds; false without the asset.
-bool Background_GetClass_callback_helper_822BB230(const AssetId* model, const AssetId* list); // 0x822BB230
+bool Background_IsModelInList(const AssetId* model, const AssetId* list); // 0x822BB230
 
 // Type 37.
 const AvatarClass* Banjobg_GetClass();                     // 0x823D4B20
 void Banjobg_HandleMessage(Object* object, void* message); // 0x821B3C28
-int32_t Banjobg_GetClass_callback_helper_82541D70(
+int32_t Banjobg_AddPolesToLevel(
     Entity* entity); // 0x82541D70, its model's lines to polylines, 0 without any
 
 // What its model has for the world it joins: patches, reverb zones and seat locators.
-void Banjobg_GetClass_callback_helper_822BB328(Entity* entity, GameWorld* world); // 0x822BB328
+void Background_AddModelPartsToWorld(Entity* entity, GameWorld* world); // 0x822BB328
 // Adds the zones of the models attached to the model, and of theirs in turn.
-void Banjobg_GetClass_callback_helper_82399778(WorldReverb* block, ModelInstance* model); // 0x82399778
-// The chunk's patches, moved by offset, split so that none is over 16 items across. The Xbox takes &world->unk107C.
-void Banjobg_GetClass_callback_helper_8238BC00(GameWorld* world, const void* patches, Entity* entity,
+void WorldReverb_AddAttachedModelZones(WorldReverb* block, ModelInstance* model); // 0x82399778
+// The chunk's patches, moved by offset, split so none is over 16 items across. The Xbox takes &world->scatterWorld.
+void World_AddScatterPatches(GameWorld* world, const void* patches, Entity* entity,
                                                const Vec4& offset); // 0x8238BC00
 // Makes a world's scatterPatches entry of the part of the patch from low to high; 0 when no item stands in it.
-int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const BackgroundPatch* patch,
+int32_t World_AddScatterPatchPart(GameWorld* world, const BackgroundPatch* patch,
                                                   Entity* entity, int32_t first, const Vec4& low, const Vec4& high,
                                                   const Vec4& offset); // 0x8238C358
 
@@ -117,5 +117,5 @@ void SeatLocators_RegisterRecursive(TownsfolkSpots* spots, ModelInstance* model)
 extern D3DTexture* g_magentaTexture;
 extern D3DTexture* g_blackTexture;
 extern D3DTexture* g_whiteTexture;
-void XOnlineStartup_helper_82BC6548();                                 // 0x82BC6548, makes them
-void Banjobg_GetClass_callback_helper_82BC6538(D3DTexture** texture); // 0x82BC6538, the white one
+void PlainTextures_Create();                                 // 0x82BC6548, makes them
+void PlainTextures_GetWhite(D3DTexture** texture); // 0x82BC6538, the white one

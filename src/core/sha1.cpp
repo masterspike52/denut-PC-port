@@ -84,14 +84,14 @@ void Add(Sha1& sha, const uint8_t* data, uint32_t size)
 } // namespace
 
 // 0x82C29CE0
-void j_XeCryptShaInit(XeCryptShaState* state)
+void Sha1_Init(XeCryptShaState* state)
 {
     const Sha1 sha = {0, {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0}, {}};
     std::memcpy(state, &sha, sizeof(sha));
 }
 
 // 0x82C29CE8
-void j_XeCryptShaUpdate(XeCryptShaState* state, const uint8_t* data, uint32_t size)
+void Sha1_Update(XeCryptShaState* state, const uint8_t* data, uint32_t size)
 {
     Sha1 sha;
     std::memcpy(&sha, state, sizeof(sha));
@@ -100,7 +100,7 @@ void j_XeCryptShaUpdate(XeCryptShaState* state, const uint8_t* data, uint32_t si
 }
 
 // 0x82C29CF0
-void XeCryptShaFinal_thunk(XeCryptShaState* state, uint8_t* digest)
+void Sha1_Final(XeCryptShaState* state, uint8_t* digest)
 {
     constexpr uint8_t kPadding[kBlockBytes] = {0x80};
     Sha1 sha;

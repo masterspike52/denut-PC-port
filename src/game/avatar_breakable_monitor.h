@@ -22,7 +22,7 @@ const ObjectClass* EntityAvatarBreakableMonitor_GetClass();                     
 int32_t EntityAvatarBreakableMonitor_Init(Object* object, const ObjCreateParams* params); // 0x823FA3B8
 void EntityAvatarBreakableMonitor_Destroy(Object* object);                                // 0x823FA468
 void EntityAvatarBreakableMonitor_HandleMessage(Object* object, void* message);           // 0x823FA4D8
-void EntityAvatarBreakableMonitor_Slot6(Entity* entity, GameWorld* world);                // 0x823FA650
+void EntityAvatarBreakableMonitor_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FA650
 
 // Its tracker's callbacks, for a part that comes into the region and one that's gone: part is really its body.
 void EntityAvatarBreakableMonitor_RemoveFromList(Entity* entity, Entity* part); // 0x823FA8B8

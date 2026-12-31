@@ -101,14 +101,14 @@ bool InTransition(void* scene)
 void SendPlain(void* object, uint32_t id)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiSendMessage(object, &message);
 }
 
 void BroadcastInitResources(void* scene)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, kXmInitResources);
+    XuiMessage_Init(&message, kXmInitResources);
     XuiBroadcastMessage(scene, &message);
 }
 
@@ -116,7 +116,7 @@ void BroadcastInitResources(void* scene)
 int32_t SendTransition(void* scene, uint32_t id, XuiTransitionData* data, int32_t kind, int32_t mode, bool* handled)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiObject_XuiMessageSetData(&message, data, sizeof(*data));
     data->kind = kind;
     data->mode = mode;
@@ -132,7 +132,7 @@ void XuiScene_EndTransition(void* scene, int32_t kind, int32_t mode)
     {
         XuiMessage message{};
         uint32_t resources = 0;
-        XuiObject_XuiMessage_82A661E0(&message, kXm47);
+        XuiMessage_Init(&message, kXmGetResourcesToFree);
         XuiObject_XuiMessageSetData(&message, &resources, sizeof(resources));
         resources = 0xFFFFFFFF;
         XuiSendMessage(scene, &message);
@@ -143,7 +143,7 @@ void XuiScene_EndTransition(void* scene, int32_t kind, int32_t mode)
     XuiSceneData* const data = XuiSceneNavigate_XuiGetInstance(scene);
     if (!data)
         return;
-    void* const back = data->otherScene ? nullptr : XuiSceneNavigate_GetUnknown20(scene);
+    void* const back = data->otherScene ? nullptr : XuiScene_GetBackScene(scene);
     // Both scenes take input again once the last of their transitions is over.
     if (!InTransition(data->otherScene ? data->otherScene : back))
     {
@@ -164,7 +164,7 @@ void XuiScene_EndTransition(void* scene, int32_t kind, int32_t mode)
     bool handled = false;
     SendTransition(scene, kXmTransitionEnd, &transition, kind, mode, &handled);
     if (kind == kTransBackFrom)
-        XuiSceneNavigate_ExchangeUnknown20(scene, nullptr);
+        XuiScene_ExchangeBackScene(scene, nullptr);
     if (transition.mode == 2)
         XuiDestroyObject(scene);
 }
@@ -187,7 +187,7 @@ int32_t SetAnimated(const XuiChildTimeline& child, size_t index, const XUIElemen
 }
 
 // 0x82A372C0. Keeps what the visual's first timeline is going to change of the scene.
-int32_t XuiScene_PlayTransition_helper_82A372C0(XuiTransitionInstance* transition, void* scene,
+int32_t XuiTransition_SaveSceneProperties(XuiTransitionInstance* transition, void* scene,
                                                 const std::shared_ptr<XuiXurTimelines>& file)
 {
     const XuiElementData* const element = XuiElement_FromHandle(scene);
@@ -213,7 +213,7 @@ int32_t XuiScene_PlayTransition_helper_82A372C0(XuiTransitionInstance* transitio
 }
 
 // 0x82A374D0. Puts it back.
-void XuiTransition_ObjectProc_helper_82A374D0(const XuiTransitionInstance* transition, void* scene)
+void XuiTransition_RestoreSceneProperties(const XuiTransitionInstance* transition, void* scene)
 {
     if (!transition->saved)
         return;
@@ -260,7 +260,7 @@ int32_t StartTransition(void* scene, void* parent, void* transition, const XuiXu
     data->mode = mode;
     if (mode != 2)
     {
-        const int32_t saved = XuiScene_PlayTransition_helper_82A372C0(data, scene, visual->timelines);
+        const int32_t saved = XuiTransition_SaveSceneProperties(data, scene, visual->timelines);
         if (saved < 0)
             return saved;
     }
@@ -427,13 +427,13 @@ int32_t XuiScene_OnTransitionStart(const XuiSceneData* scene, XuiTransitionData*
 }
 
 // 0x82A31998. Shows the running transition's end.
-void XuiScene_ProcessMessage_helper_82A31998(XuiSceneData* scene)
+void XuiScene_JumpToTransitionEnd(XuiSceneData* scene)
 {
     XuiTimeline* timeline = nullptr;
     if ((scene->flags & kSceneInTransition) != 0)
     {
-        Common_util_821CC990(scene->object, &timeline);
-        XuiScene_ProcessMessage_helper_82A31940(static_cast<XuiTimelineData*>(timeline));
+        XuiElementGetTimeline(scene->object, &timeline);
+        XuiTimeline_JumpToEnd(static_cast<XuiTimelineData*>(timeline));
     }
     if ((scene->flags & kScenePlaysTransition) == 0)
         return;
@@ -441,15 +441,15 @@ void XuiScene_ProcessMessage_helper_82A31998(XuiSceneData* scene)
     XuiElementGetParent(scene->object, &parent);
     if (!parent || !XuiGetClassObject(parent, g_xuiTransitionClass))
         return;
-    Common_util_821CC990(parent, &timeline);
-    XuiScene_ProcessMessage_helper_82A31940(static_cast<XuiTimelineData*>(timeline));
+    XuiElementGetTimeline(parent, &timeline);
+    XuiTimeline_JumpToEnd(static_cast<XuiTimelineData*>(timeline));
     XuiElementStopTimeline(scene->object, 1);
 }
 
 // 0x82A2E038
-bool XuiScene_ProcessMessage_helper_82A2E038(const XuiSceneData* scene)
+bool XuiScene_HasValidCurrentControl(const XuiSceneData* scene)
 {
-    return XuiHandleIsValid(scene->currentControl) && XuiElementIsDescendant_thunk(scene->object, scene->currentControl);
+    return XuiHandleIsValid(scene->currentControl) && XuiElement_HasDescendant(scene->object, scene->currentControl);
 }
 
 // Tells the parents, then gives the focus to the current control, the default one or the first that takes it.
@@ -462,18 +462,18 @@ void OnSetFocus(XuiSceneData* scene, XuiMessage* message)
     XuiMessage notify{};
     XuiNotifyData notifyData{};
     void* previous = nullptr;
-    XuiMsgInit_XM_NOTIFY_2(&notify, &notifyData, &previous, outer, focus->otherElement);
+    XuiMessage_InitSetFocusNotify(&notify, &notifyData, &previous, outer, focus->otherElement);
     void* parent = nullptr;
     XuiElementGetParent(outer, &parent);
     XuiBubbleMessage(parent, &notify);
-    if (!XuiScene_ProcessMessage_helper_82A2E038(scene))
+    if (!XuiScene_HasValidCurrentControl(scene))
         scene->currentControl = nullptr;
-    else if (j_XuiElementSetUserFocus(scene->currentControl, user) >= 0)
+    else if (XuiElement_FocusForUser(scene->currentControl, user) >= 0)
         return;
     if (scene->defaultFocus)
     {
-        void* const control = XuiControl_util_82A48638(scene->object, scene->defaultFocus);
-        if (control && j_XuiElementSetUserFocus(control, user) >= 0)
+        void* const control = XuiElement_FindByPath(scene->object, scene->defaultFocus);
+        if (control && XuiElement_FocusForUser(control, user) >= 0)
             return;
     }
     else
@@ -489,7 +489,7 @@ void OnSetFocus(XuiSceneData* scene, XuiMessage* message)
             child = next;
         }
     }
-    XuiSend_XM_2006_Focus(outer, 1);
+    XuiControl_SendShowFocusState(outer, 1);
 }
 
 // Goes on to the scene of a path relative to this one's.
@@ -522,7 +522,7 @@ int32_t OnPress(const XuiSceneData* scene, void* source, XuiMessage* message)
     if (XuiGetClassObject(source, g_xuiBackButtonClass))
     {
         message->isHandled = 1;
-        void* const back = XuiSceneNavigate_GetUnknown20(XuiGetOuter(scene->object));
+        void* const back = XuiScene_GetBackScene(XuiGetOuter(scene->object));
         XuiScene_NavigateBackTo(scene->object, back, kFocusUser);
         return kXuiOk;
     }
@@ -544,11 +544,11 @@ int32_t OnPress(const XuiSceneData* scene, void* source, XuiMessage* message)
     }
     if (!XuiGetClassObject(source, g_xuiListClass))
         return kXuiOk;
-    const int32_t item = Common_util_823B1600(source, nullptr);
+    const int32_t item = XuiList_GetCurrentItemAndControl(source, nullptr);
     if (item < 0)
         return kXuiErrorFail;
     XuiNavigationInfo info{};
-    const int32_t result = XuiSend_XM_2051(source, item, &info);
+    const int32_t result = XuiControl_GetNavigationInfo(source, item, &info);
     if (result < 0 || !info.path)
         return result < 0 ? result : kXuiOk;
     message->isHandled = 1;
@@ -568,18 +568,18 @@ int32_t OnNotify(XuiSceneData* scene, XuiMessage* message)
         void* child = nullptr;
         if (!XuiElementIsDescendant(scene->object, notify->source, &child))
             return kXuiOk;
-        if (!previous || !XuiElementIsDescendant_thunk(scene->object, previous))
+        if (!previous || !XuiElement_HasDescendant(scene->object, previous))
             XuiControlShowFocusState(scene->object, 1);
         void* const old = scene->currentControl;
         if (old == child)
             return kXuiOk;
         scene->currentControl = child;
         const int32_t oldIndex = XuiControl_GetTabIndex(old);
-        XuiBubble_XM_NOTIFY_4(XuiGetOuter(scene->object), XuiControl_GetTabIndex(child), oldIndex);
+        XuiControl_NotifySelChanged(XuiGetOuter(scene->object), XuiControl_GetTabIndex(child), oldIndex);
         return kXuiOk;
     }
     case kXnKillFocus:
-        if (!XuiElementIsDescendant_thunk(scene->object, *static_cast<void* const*>(notify->payload)))
+        if (!XuiElement_HasDescendant(scene->object, *static_cast<void* const*>(notify->payload)))
             XuiControlShowFocusState(scene->object, 0);
         return kXuiOk;
     default:
@@ -590,7 +590,7 @@ int32_t OnNotify(XuiSceneData* scene, XuiMessage* message)
 int32_t SelectControl(XuiSceneData* scene, XuiMessage* message)
 {
     message->isHandled = 1;
-    void* const control = XuiSend_XM_2009(scene->object, *static_cast<const int32_t*>(message->payload));
+    void* const control = XuiList_GetItemControl(scene->object, *static_cast<const int32_t*>(message->payload));
     if (!control)
         return kXuiErrorNoObject;
     void* const old = scene->currentControl;
@@ -598,9 +598,9 @@ int32_t SelectControl(XuiSceneData* scene, XuiMessage* message)
         return kXuiOk;
     scene->currentControl = control;
     if (void* const inside = XuiElementGetFocusInside(scene->object))
-        j_XuiElementSetUserFocus(control, XuiElementGetFocusUser(inside));
+        XuiElement_FocusForUser(control, XuiElementGetFocusUser(inside));
     const int32_t oldIndex = XuiControl_GetTabIndex(old);
-    XuiBubble_XM_NOTIFY_4(XuiGetOuter(scene->object), XuiControl_GetTabIndex(control), oldIndex);
+    XuiControl_NotifySelChanged(XuiGetOuter(scene->object), XuiControl_GetTabIndex(control), oldIndex);
     return kXuiOk;
 }
 
@@ -629,7 +629,7 @@ void OnTimer(const XuiSceneData* scene, XuiMessage* message)
         return;
     message->isHandled = 1;
     XuiKillTimer(scene->object, kInterruptTimer);
-    if (!XuiObject_XuiGetInstance_wrapper_82A24F20(scene->object))
+    if (!XuiElement_IsInputEnabled(scene->object))
         XuiElementEnableInput(scene->object, 1);
 }
 
@@ -652,7 +652,7 @@ int32_t XuiScene_ProcessMessage(void*, XuiMessage* message, void* instance)
             return kXuiOk;
         if (void* const control = XuiGetClassObject(*static_cast<void* const*>(message->payload), g_xuiControlClass))
         {
-            scene->nextTabIndex = XuiScene_NumberControl_82A2DF68(scene->object);
+            scene->nextTabIndex = XuiScene_NumberAllControls(scene->object);
             XuiControl_SetTabIndex(control, -1);
             std::erase(scene->unfocusedInputControls, XuiGetOuter(control));
         }
@@ -727,20 +727,20 @@ int32_t XuiScene_ProcessMessage(void*, XuiMessage* message, void* instance)
     case kXmTimer:
         OnTimer(scene, message);
         return kXuiOk;
-    case kXm42:
+    case kXmSkipTransition:
         message->isHandled = 1;
-        XuiScene_ProcessMessage_helper_82A31998(scene);
+        XuiScene_JumpToTransitionEnd(scene);
         return kXuiOk;
-    case kXm2007:
+    case kXmGetCurrentItem:
     {
         auto* const current = static_cast<XuiCurrentItemData*>(message->payload);
-        const bool valid = XuiScene_ProcessMessage_helper_82A2E038(scene);
+        const bool valid = XuiScene_HasValidCurrentControl(scene);
         message->isHandled = 1;
         current->index = valid ? XuiControl_GetTabIndex(scene->currentControl) : -1;
         current->control = valid ? scene->currentControl : nullptr;
         return kXuiOk;
     }
-    case kXm2008:
+    case kXmSetCurrentItem:
         return SelectControl(scene, message);
     default:
         return kXuiOk;
@@ -770,12 +770,12 @@ int32_t XuiTransition_ProcessMessage(void*, XuiMessage* message, void* instance)
         XuiElementGetNext(transition->object, &next);
         XuiElementInsertChild(parent, scene, transition->object, next);
         XuiSetLoading(0);
-        XuiTransition_ObjectProc_helper_82A374D0(transition, scene);
+        XuiTransition_RestoreSceneProperties(transition, scene);
     }
     data->flags &= ~kScenePlaysTransition;
     if (!inTransition)
     {
-        XuiTransition_ObjectProc_helper_82A374D0(transition, scene);
+        XuiTransition_RestoreSceneProperties(transition, scene);
         XuiScene_EndTransition(scene, transition->kind, transition->mode);
     }
     XuiDestroyObject(transition->object);
@@ -916,11 +916,11 @@ int32_t XuiSceneSetBackScene(void* scene, uint32_t index, uint32_t backScene)
 }
 
 // 0x82A26050
-void* XuiSceneNavigate_ExchangeUnknown20(void* scene, void* back)
+void* XuiScene_ExchangeBackScene(void* scene, void* back)
 {
     XuiMessage message{};
     void* scenes[2] = {};
-    XuiObject_XuiMessage_82A661E0(&message, kXmSetBackScene);
+    XuiMessage_Init(&message, kXmSetBackScene);
     XuiObject_XuiMessageSetData(&message, scenes, sizeof(scenes));
     scenes[0] = back;
     XuiSendMessage(scene, &message);
@@ -928,16 +928,16 @@ void* XuiSceneNavigate_ExchangeUnknown20(void* scene, void* back)
 }
 
 // 0x82A27098. Ends the transitions of the scene and of the one it's navigating with.
-void App_util_82A27098(void* object)
+void XuiScene_SkipNavigationTransitions(void* object)
 {
     const XuiSceneData* const data = XuiSceneNavigate_XuiGetInstance(object);
     if (!data)
         return;
-    void* const other = data->otherScene ? data->otherScene : XuiSceneNavigate_GetUnknown20(object);
+    void* const other = data->otherScene ? data->otherScene : XuiScene_GetBackScene(object);
     if (InTransition(other))
-        SendPlain(other, kXm42);
+        SendPlain(other, kXmSkipTransition);
     if (InTransition(object))
-        SendPlain(object, kXm42);
+        SendPlain(object, kXmSkipTransition);
 }
 
 // 0x82A29790
@@ -954,7 +954,7 @@ void XuiSceneNavigateFirst(void* parent, void* scene, uint8_t slot)
         return;
     void* const outer = XuiGetOuter(scene);
     const uint8_t user = ResolveUser(parent, slot);
-    if (XuiSceneNavigate_ExchangeUnknown20(outer, nullptr))
+    if (XuiScene_ExchangeBackScene(outer, nullptr))
         return;
     void* current = nullptr;
     XuiElementGetParent(outer, &current);
@@ -981,15 +981,15 @@ int32_t XuiScene_NavigateForward(void* scene, int32_t stayVisible, void* forward
     // The scene may send it elsewhere, or stop it.
     XuiMessage message{};
     void* to = nullptr;
-    XuiObject_XuiMessage_82A661E0(&message, kXm43);
+    XuiMessage_Init(&message, kXmNavigateForward);
     XuiObject_XuiMessageSetData(&message, &to, sizeof(to));
     to = XuiGetOuter(forward);
     XuiSendMessage(from, &message);
     if (!to)
         return 1;
-    if (XuiSceneNavigate_ExchangeUnknown20(to, from))
+    if (XuiScene_ExchangeBackScene(to, from))
         return kXuiErrorUnexpected;
-    App_util_82A27098(from);
+    XuiScene_SkipNavigationTransitions(from);
     void* parent = nullptr;
     XuiElementGetParent(to, &parent);
     if (!parent)
@@ -1022,19 +1022,19 @@ int32_t XuiScene_NavigateBackTo(void* scene, void* back, uint8_t user)
     void* const from = XuiGetOuter(scene);
     void* const to = XuiGetOuter(back);
     user = ResolveUser(from, user);
-    void* const previous = XuiSceneNavigate_GetUnknown20(from);
+    void* const previous = XuiScene_GetBackScene(from);
     void* found = previous;
     while (found && found != to)
-        found = XuiSceneNavigate_GetUnknown20(found);
+        found = XuiScene_GetBackScene(found);
     if (!found)
         return kXuiErrorUnexpected;
-    App_util_82A27098(from);
+    XuiScene_SkipNavigationTransitions(from);
     if (previous != to)
     {
-        void* between = XuiSceneNavigate_ExchangeUnknown20(from, to);
+        void* between = XuiScene_ExchangeBackScene(from, to);
         while (between && between != to)
         {
-            void* const next = XuiSceneNavigate_ExchangeUnknown20(between, nullptr);
+            void* const next = XuiScene_ExchangeBackScene(between, nullptr);
             XuiDestroyObject(between);
             between = next;
         }
@@ -1047,7 +1047,7 @@ int32_t XuiScene_NavigateBackTo(void* scene, void* back, uint8_t user)
         if (!parent)
             return kErrorNoParent;
         void* before = nullptr;
-        XuiElement_util_82A25000(from, &before);
+        XuiElementGetPrevious(from, &before);
         const int32_t result = XuiElementInsertChild(parent, to, before, from);
         if (result < 0)
             return result;
@@ -1055,7 +1055,7 @@ int32_t XuiScene_NavigateBackTo(void* scene, void* back, uint8_t user)
     }
     XuiMessage message{};
     void* left = nullptr;
-    XuiObject_XuiMessage_82A661E0(&message, kXm26);
+    XuiMessage_Init(&message, kXmNavigateReturn);
     XuiObject_XuiMessageSetData(&message, &left, sizeof(left));
     left = from;
     XuiSendMessage(to, &message);

@@ -42,8 +42,8 @@ struct Photos_PhotoAlbum : XuiClassList
     Photos_PhotoAlbum();            // 0x82597510
     ~Photos_PhotoAlbum() override;  // 0x82597618, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82597EF0
-    int32_t vf12() override;                                         // 0x8259F048
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82597EF0
+    int32_t GetItemCount() override;                                         // 0x8259F048
 
     int32_t unk1C = 0;
     int32_t entryCount = 0; // 0x20, the entries: the album's photos, the listing's or the concept art's
@@ -78,7 +78,7 @@ struct PhotosOptionList : XuiClassList
 {
     PhotosOptionList(); // inlined into each CreateInstance
     int32_t HandleMessage(XuiMessage* message) override; // 0x825CD220
-    int32_t vf12() override;                               // 0x82CC58A8
+    int32_t GetItemCount() override;                               // 0x82CC58A8
     void ReleaseText();
 
     int32_t itemCount = 0;    // 0x1C, the item count
@@ -88,37 +88,37 @@ struct PhotosOptionList : XuiClassList
 struct VehicleTypeList : PhotosOptionList // vtable 0x82156CF0
 {
     ~VehicleTypeList() override; // 0x825963A0, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82596418
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82596418
 };
 
 struct PictureTypeList : PhotosOptionList // vtable 0x82156D50
 {
     ~PictureTypeList() override; // 0x82596478, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825964F0
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825964F0
 };
 
 struct PhotoDownload_LevelList : PhotosOptionList // vtable 0x82157770
 {
     ~PhotoDownload_LevelList() override; // 0x82598AA0, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82598B18
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82598B18
 };
 
 struct PhotoDownload_SearchWho : PhotosOptionList // vtable 0x821577D0
 {
     ~PhotoDownload_SearchWho() override; // 0x82598B78, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82598BF0
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82598BF0
 };
 
 struct PhotoDownload_Age : PhotosOptionList // vtable 0x82157830
 {
     ~PhotoDownload_Age() override; // 0x82598C50, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82598CC8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82598CC8
 };
 
 struct PhotoDownload_Rating : PhotosOptionList // vtable 0x82157890
 {
     ~PhotoDownload_Rating() override; // 0x82598D28, its deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x82598DA0
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x82598DA0
 };
 
 // The "Photo_Rating" list (vtable 0x82157228), 40 bytes on the Xbox: item N shows N of 5 stars.
@@ -127,8 +127,8 @@ struct Photo_Rating : XuiClassList
     Photo_Rating(); // inlined into Photo_Rating_CreateInstance
     ~Photo_Rating() override; // 0x82597458, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825974B0
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825974B0
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0;   // 0x1C, the item count
     AssetId fullStarId = 0;  // 0x20, "photo_fullratingstar"
@@ -185,9 +185,9 @@ struct Photos : UIScene
     ~Photos() override; // 0x82591B98, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override;           // 0x825918A8
     int32_t OnInit(const void* data) override;                      // 0x82591ED8, data is the AlbumSceneParams
-    void vf5() override;                                            // 0x82591E98
-    void vf6(float frameTime) override;                             // 0x82592678
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x82592B20
+    void OnDestroy() override;                                            // 0x82591E98
+    void Update(float frameTime) override;                             // 0x82592678
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x82592B20
 
     uint8_t unkB1[0xF];
     void* title = nullptr;                    // 0xC0, "title"
@@ -240,9 +240,9 @@ struct Photos : UIScene
     XuiClassList* downloadRatingList;       // 0x378, downloadRating's
     XuiClassList* downloadVehicleClassList; // 0x37C, downloadVehicleClass's
     XuiClassList* downloadPhotoTypeList;    // 0x380, downloadPhotoType's
-    int32_t state;                          // 0x384, the state UsesStr_photoalbum last moved to
+    int32_t state;                          // 0x384, the state Photos_SetState last moved to
     int32_t pickMode;                       // 0x388, its second argument then
-    int32_t isChangingState = 0;            // 0x38C, set while UsesStr_photoalbum runs
+    int32_t isChangingState = 0;            // 0x38C, set while Photos_SetState runs
     LocTextReader textReader;               // 0x390, "frontend_loctext"'s "frontend" section
     int32_t refreshesLabels = 0;            // 0x3B4, set to refresh the browse labels
     uint32_t buttonBarScene = kNoScene; // 0x3B8, the button bar scene
@@ -302,55 +302,55 @@ int32_t PictureTypeList_CreateInstance(void* object, void** instance);          
 void Photos_RegisterClasses();                                                  // 0x82596550
 
 // The scene's states and presses.
-void UsesStr_photoalbum(Photos* scene, int32_t state, int32_t pickMode); // 0x825944F0
-int32_t Class82156DB0_vf13_helper(Photos* scene, void* source);          // 0x82592C00, the main menu
-int32_t Class82156DB0_vf13_helper_82592DC0(Photos* scene, void* source, uint8_t user); // 0x82592DC0, browsing
-int32_t UsesStr_rate(Photos* scene, void* source);                               // 0x82593090, viewing
+void Photos_SetState(Photos* scene, int32_t state, int32_t pickMode); // 0x825944F0
+int32_t Photos_HandleMenuScreenPress(Photos* scene, void* source);          // 0x82592C00, the main menu
+int32_t Photos_HandleBrowseScreenPress(Photos* scene, void* source, uint8_t user); // 0x82592DC0, browsing
+int32_t Photos_HandleViewScreenPress(Photos* scene, void* source);                               // 0x82593090, viewing
 int32_t Photos_HandleUploadScreenPress(Photos* scene, void* source, uint8_t user); // 0x82593390
 int32_t Photos_HandleSearchScreenPress(Photos* scene, void* source, uint8_t user); // 0x825935B8
-int32_t Class82156DB0_vf13_helper_825938B8(Photos* scene, void* source);         // 0x825938B8, the found photos
+int32_t Photos_HandleFoundScreenPress(Photos* scene, void* source);         // 0x825938B8, the found photos
 // Whether a press waits for the work in flight; back cancels what it can.
-int32_t Class82156DB0_vf13_helper_825940D0(Photos* scene, void* source);         // 0x825940D0
-int32_t UsesStr_photos_searching_82594310(Photos* scene, void* source, const int32_t* data); // 0x82594310
+int32_t Photos_BlockPressWhileBusy(Photos* scene, void* source);         // 0x825940D0
+int32_t Photos_OnSelectionChanged(Photos* scene, void* source, const int32_t* data); // 0x82594310
 void Photos_SetButtonPrompts(Photos* scene, const char* a, const char* b, const char* x, const char* y); // 0x82593AC0
 void Photos_CloseButtonPrompts(Photos* scene);                                   // 0x82593C10
 void Photos_SetLocTextLabel(Photos* scene, void** element, const char16_t* key); // 0x82595898
-void UsesStr_photos_82595920(Photos* scene);                                     // 0x82595920
+void Photos_TranslateLabels(Photos* scene);                                     // 0x82595920
 void Photos_UpdateBrowsePrompts(Photos* scene, int32_t state, int32_t pickMode);       // 0x82595D98
 void Photos_ShowMessageBox(Photos* scene, const char* key, const char* label, MessageBoxCallback callback,
                            bool ingame);                                         // 0x825956C0
 void Photos_SaveDownloadedPhoto(Photos* scene, int32_t entry);                   // 0x82593F00
-void Class82156DB0_vf3_helper_82591DA8(PhotoImage* image);                       // 0x82591DA8, destroys it
+void PhotoImage_Destroy(PhotoImage* image);                       // 0x82591DA8, destroys it
 
 // The scene's callbacks.
-void Class82156DB0_vf6_callback(bool ok, void* scene, int32_t result);           // 0x82593C68
+void Photos_OnUploadDone(bool ok, void* scene, int32_t result);           // 0x82593C68
 void Photos_OnRatingSubmitted(bool ok, void* scene, int32_t result);             // 0x82593C90
-void UsesStr_photoalbum_callback_callback_82593CD0(bool ok, void* scene, int32_t result); // 0x82593CD0
+void Photos_OnReportSubmitted(bool ok, void* scene, int32_t result); // 0x82593CD0
 void Photos_OnPhotoSearchDone(bool ok, void* scene, int32_t result);             // 0x82593D10
-void Class82156DB0_callback(bool ok, void* scene, int32_t result);               // 0x82593DD0
-void Class82156DB0_vf13_callback(bool ok, void* scene, int32_t result);          // 0x82593DF0
-void MultiRef_callback_callback_82593E10(bool ok, void* scene, int32_t result);  // 0x82593E10
+void Photos_OnListedPhotoLoaded(bool ok, void* scene, int32_t result);               // 0x82593DD0
+void Photos_OnBrowsedPhotoLoaded(bool ok, void* scene, int32_t result);          // 0x82593DF0
+void Photos_OnPhotoRenamed(bool ok, void* scene, int32_t result);  // 0x82593E10
 void Photos_OnPhotoSaved(int32_t error, void* scene);                            // 0x82593E30
 void Photos_OnKeyboardDone(bool ok, void* scene);                                // 0x82594260
-bool UsesStr_photoalbum_callback(void* scene, Profile* owner);                   // 0x82595760
-bool UsesStr_photoalbum_callback_825957A8(void* scene, Profile* owner);          // 0x825957A8
-bool UsesStr_photoalbum_callback_825957D8(void* scene, Profile* owner);          // 0x825957D8
-bool UsesStr_photoalbum_callback_82595808(void* scene, Profile* owner);          // 0x82595808
-bool UsesStr_photoalbum_callback_82595838(void* scene, Profile* owner);          // 0x82595838
-bool UsesStr_photoalbum_callback_82595868(void* scene, Profile* owner);          // 0x82595868
-bool UsesStr_photoalbum_callback_82595F88(void* scene, Profile* owner);          // 0x82595F88
-bool UsesStr_photoalbum_callback_82595FD8(void* scene, Profile* owner);          // 0x82595FD8
-bool Player_LoadSave_wrapper(void* scene, Profile* owner);                       // 0x82596018
-void Player_LoadSave_wrapper_callback(uintptr_t scene, Profile* profile);        // 0x82596068
-bool UsesStr_photoalbum_callback_825960C0(void* scene, Profile* owner);          // 0x825960C0
+bool Photos_OnUploadErrorDismissed(void* scene, Profile* owner);                   // 0x82595760
+bool Photos_ReturnToMenu(void* scene, Profile* owner);          // 0x825957A8
+bool Photos_ReturnToFoundPhotos(void* scene, Profile* owner);          // 0x825957D8
+bool Photos_ReturnToBrowsing(void* scene, Profile* owner);          // 0x82595808
+bool Photos_ShowUploadLimit(void* scene, Profile* owner);          // 0x82595838
+bool Photos_ReturnToUploadScreen(void* scene, Profile* owner);          // 0x82595868
+bool Photos_OnDeleteConfirmed(void* scene, Profile* owner);          // 0x82595F88
+bool Photos_OnDeleteCancelled(void* scene, Profile* owner);          // 0x82595FD8
+bool Photos_OnPickStorageConfirmed(void* scene, Profile* owner);                       // 0x82596018
+void Photos_OnStoragePicked(uintptr_t scene, Profile* profile);        // 0x82596068
+bool Photos_OnPickStorageCancelled(void* scene, Profile* owner);          // 0x825960C0
 bool Photos_OnCancelUploadConfirmed(void* scene, Profile* owner);                // 0x82596120
 bool Photos_RestoreUploadPrompts(void* scene, Profile* owner);                   // 0x82596180
-bool UsesStr_photoalbum_callback_825961C0(void* scene, Profile* owner);          // 0x825961C0
-bool UsesStr_photoalbum_callback_82596218(void* scene, Profile* owner);          // 0x82596218
-bool UsesStr_photoalbum_callback_82596270(void* scene, Profile* owner);          // 0x82596270
-bool UsesStr_photoalbum_callback_825962E0(void* scene, Profile* owner);          // 0x825962E0
+bool Photos_OnAlbumFullConfirmed(void* scene, Profile* owner);          // 0x825961C0
+bool Photos_OnAlbumFullCancelled(void* scene, Profile* owner);          // 0x82596218
+bool Photos_OnOverwriteConfirmed(void* scene, Profile* owner);          // 0x82596270
+bool Photos_OnOverwriteCancelled(void* scene, Profile* owner);          // 0x825962E0
 bool Photos_FlagSelectedForInvestigation(void* scene, Profile* owner);           // 0x82596310
-bool UsesStr_photoalbum_callback_82596358(void* scene, Profile* owner);          // 0x82596358
+bool Photos_OnReportCancelled(void* scene, Profile* owner);          // 0x82596358
 
 // PhotoImage's functions.
 void PhotoImage_OnDownloaded(bool ok, void* data, uint32_t size, void* image);   // 0x82596BD8
@@ -362,25 +362,25 @@ void PhotoImage_Update(PhotoImage* image);                                      
 int32_t PhotoImage_PlayFrameRange(PhotoImage* image, int32_t start, int32_t end); // 0x82597088
 void PhotoImage_HandleTimelineFrame(PhotoImage* image, const char16_t* frame);    // 0x825970F0
 void PhotoImage_SetViewState(PhotoImage* image, int32_t state);                  // 0x82597270
-void PhotoImage_OnAlbumPhotoLoaded(void* cell, PhotoAlbum_140_04* result);       // 0x82597370
+void PhotoImage_OnAlbumPhotoLoaded(void* cell, PhotoLoadResult* result);       // 0x82597370
 
 // Photos_PhotoAlbum's functions.
-int32_t UsesStr_photoalbum_helper_825976E0(Photos_PhotoAlbum* list, int32_t source, int32_t hasSixPictures, int32_t hasTwelvePictures,
+int32_t Photos_PhotoAlbum_SetSource(Photos_PhotoAlbum* list, int32_t source, int32_t hasSixPictures, int32_t hasTwelvePictures,
                                            int32_t hasAllPictures);                       // 0x825976E0, starts over
 void Photos_PhotoAlbum_ClearItems(Photos_PhotoAlbum* list);                      // 0x82597828
 void Photos_PhotoAlbum_Update(Photos_PhotoAlbum* list);                          // 0x82597970
 // Moves the page along when the current item leaves it; true once a listing was asked for.
-int32_t UsesStr_photos_searching_helper_82597B00(Photos_PhotoAlbum* list, int32_t index, int32_t old); // 0x82597B00
+int32_t Photos_PhotoAlbum_TurnPageToItem(Photos_PhotoAlbum* list, int32_t index, int32_t old); // 0x82597B00
 void Photos_PhotoAlbum_ApplySearchResults(Photos_PhotoAlbum* list);              // 0x82597D28
 int32_t Photos_PhotoAlbum_GetSelectedId(Photos_PhotoAlbum* list);                // 0x82598060
 void Photos_PhotoAlbum_RenameSelected(Photos_PhotoAlbum* list, const char16_t* name, void* data); // 0x825980B0
 void Photos_PhotoAlbum_RemoveSelected(Photos_PhotoAlbum* list);                  // 0x825981F0
-void Class821574A8_util_82598408(Photos_PhotoAlbum* list, int32_t index, GameListItem* item); // 0x82598408
+void Photos_PhotoAlbum_LoadConceptArtItem(Photos_PhotoAlbum* list, int32_t index, GameListItem* item); // 0x82598408
 void Photos_PhotoAlbum_LoadLocalItem(Photos_PhotoAlbum* list, GameListItem* item); // 0x825984A8
 void Photos_PhotoAlbum_RemovePage(Photos_PhotoAlbum* list, int32_t index);       // 0x82598648
 void Photos_PhotoAlbum_OnSearchDone(bool ok, void* list, int32_t result);        // 0x82598738
 D3DTexture* PhotoAlbumItem_GetTexture(void* item);                               // 0x82598760
 void PhotoAlbumItem_ReleaseTexture(void* item);                                  // 0x82598958
-void PhotoAlbumItem_OnInfoLoaded(void* item, PhotoAlbum_140_04* result);         // 0x825989D0
+void PhotoAlbumItem_OnInfoLoaded(void* item, PhotoLoadResult* result);         // 0x825989D0
 void PhotoAlbumItem_OnDataLoaded(IoResult* result, void* item);                  // 0x82598A30
-void MultiRef_callback_callback_82598A78(int32_t ok, void* list);                // 0x82598A78
+void Photos_PhotoAlbum_OnRetagged(int32_t ok, void* list);                // 0x82598A78

@@ -12,11 +12,11 @@
 class SpringCastCollector final : public HavokClosestCdPointCollector
 {
 public:
-    void vf1(const HavokCdPoint* point) override; // 0x82335E10
+    void AddCdPoint(const HavokCdPoint* point) override; // 0x82335E10
 
     uint32_t hitKey = 0xFFFFFFFFu; // 0x40, the hit's shape key
     void* castingBody = nullptr;   // 0x44, the body casting
-    uint32_t skippedShape = 0;     // 0x48, what avatar_util_8221EF50 gives for the shape skipped
+    uint32_t skippedShape = 0;     // 0x48, what HavokEntity_GetPartForShapeKey gives for the shape skipped
 };
 
 // "Spring" (vtable 0x8211563C, 208 bytes on the Xbox): casts a sphere from a point of its body and pushes the body
@@ -60,7 +60,7 @@ public:
 class SpringRayCollector final : public HavokClosestRayHitCollector
 {
 public:
-    void vf0(const HavokCdBody* body, const HavokRayHit* hit) override; // 0x8233AAF0
+    void AddRayHit(const HavokCdBody* body, const HavokRayHit* hit) override; // 0x8233AAF0
 
     uint32_t hitKey = 0xFFFFFFFFu;         // 0x70, the hit's shape key
     HavokArray* carrierUserData = nullptr; // 0x74, the action's

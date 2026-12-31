@@ -17,7 +17,7 @@ struct GarageBlockAsset
     AssetId ownId;  // 0x88, the asset's own id, set when the block is added
     uint32_t unk8C; // 0x8C, cleared then
     uint8_t unk90[8];
-    int32_t kind; // 0x98, 3 for the seat blocks entityMindPlayer_util_824FAF08 counts together
+    int32_t kind; // 0x98, 3 for the seat blocks GarageBlocks_TakeOrGiveBack counts together
     uint8_t unk9C[4];
     char textKey[0x40]; // 0xA0, the block's "vehicleblock_loctext" key
     char unkE0[0x40];   // 0xE0
@@ -26,7 +26,7 @@ struct GarageBlockAsset
     uint8_t unk128[4];
     AssetId cellsAsset;         // 0x12C, the asset whose section 1 gives the block's size, or none
     char paintColourName[0x20]; // 0x130, a "paint_colours" entry's name, or empty
-    char unlockFlagName[0x40];  // 0x150, the flag GarageBlockSets_AddBlocksFromAsset can set
+    char seenFlagName[0x40];  // 0x150, the flag of having looked at the block in the garage's parts
     float mass;                 // 0x190, as in VehicleBlockParams, like the two after it
     float health;               // 0x194
     float fuel;                 // 0x198
@@ -43,7 +43,7 @@ struct GarageBlockAsset
 struct GarageBlockCounts
 {
     int32_t total;          // 0x00
-    int32_t remaining;      // 0x04, what entityMindPlayer_util_helper_824FB688 counts without forCheck
+    int32_t remaining;      // 0x04, what GarageBlocks_ChangeCount counts without forCheck
     int32_t checkRemaining; // 0x08, and with it
 };
 
@@ -69,12 +69,12 @@ struct GarageClassGrouping
     LevelDialogHint hint; // 0x84, the hint moving onto it shows
 };
 
-// An entry of the list at 0x82E19E60, and of 0x82E19E74 and 0x82E19E88: a grouping and how many of its blocks are
-// still locked.
+// An entry of the list at 0x82E19E60, and of 0x82E19E74 and 0x82E19E88: a grouping and how many of its blocks
+// no local player has looked at yet.
 struct GarageBlockGroup
 {
     int32_t grouping;    // 0x00, the "class_groupings" index, or -1
-    int32_t lockedCount; // 0x04
+    int32_t unseenCount; // 0x04
 };
 
 // An entry of the "unlockable_blocksets" asset, 0x90 bytes: the block list and the flag that unlocks it.
@@ -121,36 +121,36 @@ void GarageBlockSets_Load();   // 0x824FA3D8
 void GarageBlockSets_AddUnlockedSets(const AssetId* sets); // 0x824FB5D8
 
 // The 40-byte entry of the asset table named name, or null.
-const void* AssetTable_FindEntry40ByName(const void* table, const char* name); // 0x823EA958
+const void* PaintColours_FindByName(const void* table, const char* name); // 0x823EA958
 // The first of four 80-byte {AssetId, float weight, .., name at 16} entries whose named flag the
 // first player lacks, else a weighted random one; a zero AssetId if none is drawn.
-const AssetId* Class82158240_util_helper(const void* entries); // 0x823EA9F0
+const AssetId* TimeOfDaySettings_PickScene(const void* entries); // 0x823EA9F0
 int32_t GarageBlockSets_FindBlockIndex(const AssetId* block);                  // 0x824FB180, -1 if absent
 struct Profile;
 // Adds one (giveBack set) or takes one from the player's count of the block: -1 when absent, 0 if it would go below 0.
-int32_t entityMindPlayer_util_helper_824FB688(const AssetId* block, Profile* player, int32_t giveBack,
+int32_t GarageBlocks_ChangeCount(const AssetId* block, Profile* player, int32_t giveBack,
                                               int32_t forCheck); // 0x824FB688
 // 0x824FAF08. Whether the player has the block, taking it; a seat block is one of four that share their counts.
-bool entityMindPlayer_util_824FAF08(const AssetId* block, Profile* player, int32_t giveBack, int32_t forCheck);
+bool GarageBlocks_TakeOrGiveBack(const AssetId* block, Profile* player, int32_t giveBack, int32_t forCheck);
 // Resets each block's checkRemaining count of the player's to total (reset set) or remaining.
-void UsesStr_Create_New_helper_824FACA0(Profile* player, int32_t reset); // 0x824FACA0
+void GarageBlocks_ResetCheckCounts(Profile* player, int32_t reset); // 0x824FACA0
 // Whether the player has every block of the blueprint; true when it doesn't load.
-bool UsesStr_Create_New_helper(const AssetId* blueprint, Profile* player); // 0x824FB520
-bool GarageBlockSets_IsFlagUnlocked(uint32_t flag);                            // 0x824FB740
+bool GarageBlocks_HasEnoughForBlueprint(const AssetId* blueprint, Profile* player); // 0x824FB520
+bool GarageBlockSets_AnyPlayerHasFlag(uint32_t flag);                            // 0x824FB740
 void GarageBlockSets_AddBlocksFromAsset(const AssetId* list, int32_t setFlags); // 0x824FA620
 // Adds an entry for each listed block of the block's class, with the player's count of it.
-void UsesStr_componentinfo_contentstitle_helper(const AssetId* block, Array** entries,
+void GarageBlocks_ListSameKind(const AssetId* block, Array** entries,
                                                 Profile* player); // 0x824FB330
-void UsesStr_unlockable_blocksets_helper_82554288(Array** sets, const UnlockableBlockSet* entry,
+void UnlockableBlockSet_AddBlocks(Array** sets, const UnlockableBlockSet* entry,
                                                  int32_t addSets, int32_t setFlags, int32_t addBlocks); // 0x82554288
 void Unlockables_UnlockBlockSet(Array** sets, uint32_t flag, int32_t addSets); // 0x82554410
 // Gives the first player the flag and adds the "unlockable_blueprints" asset it unlocks to the list of AssetIds.
 void Unlockables_UnlockBlueprint(InlineArray* blueprints, uint32_t flag); // 0x82559C28
 // The first block of the block set the flag unlocks, and its count when asked; both left alone without one.
-void UsesStr_unlockable_blocksets_825546E8(uint32_t flag, AssetId* block, int32_t* count); // 0x825546E8
-const GarageClassGrouping* GaragePartsDisplay_shared(int32_t index);               // 0x824FA8F8
-const GarageClassGrouping* GaragePartsDisplay_util_helper_824FAAC8(int32_t index); // 0x824FAAC8
-void GaragePartsDisplay_util_helper_824FB1E8(Profile* player, int32_t classIndex, int32_t sub1,
+void Unlockables_GetFirstBlockOfSet(uint32_t flag, AssetId* block, int32_t* count); // 0x825546E8
+const GarageClassGrouping* GarageBlocks_OpenClass(int32_t index);               // 0x824FA8F8
+const GarageClassGrouping* GarageBlocks_OpenGrouping(int32_t index); // 0x824FAAC8
+void GarageBlocks_MarkPickedBlockSeen(Profile* player, int32_t classIndex, int32_t sub1,
                                              int32_t sub2); // 0x824FB1E8
-int32_t GaragePartsDisplay_ListEntries_c_vf10_helper(Profile* player, const char* className, const char* sub1,
+int32_t GarageBlocks_CountRemaining(Profile* player, const char* className, const char* sub1,
                                                      const char* sub2); // 0x824FB040

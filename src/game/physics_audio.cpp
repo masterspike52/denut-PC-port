@@ -25,7 +25,7 @@ namespace
 {
 constexpr int kSlots = 3; // the impact, scrape and splash slots there are
 
-// The indices Common_util_82261608 takes for a cue that plays once and one that loops.
+// The indices AudioEmitter_PlayCue takes for a cue that plays once and one that loops.
 constexpr int32_t kCueOnce = 0;
 constexpr int32_t kCueLooping = 4;
 
@@ -96,18 +96,18 @@ const SurfaceSound& SurfaceEntry(const GameWorld* world, uint8_t surface)
 void SetSlider(void* sound, const char* name, float value)
 {
     AudioEmitter_SetSliderValue(sound, name, value);
-    VehicleEngine_util(sound, name);
+    LevelScript_RecordCueSlider(sound, name);
 }
 
 void Stop(AudioEmitterHandle* sound)
 {
-    Common_util_8239F790(sound, true, 0);
+    AudioEmitter_Release(sound, true, 0);
 }
 
 void Play(const uint32_t* workspace, AudioEmitterHandle* sound, const uint32_t* cue, int32_t index,
           const Vec4& position)
 {
-    Common_util_82261608(workspace, sound, cue, nullptr, index, &position, nullptr, 1.0f);
+    AudioEmitter_PlayCue(workspace, sound, cue, nullptr, index, &position, nullptr, 1.0f);
 }
 
 void Send(Object* object, WorldMessage* message)
@@ -231,7 +231,7 @@ int32_t PhysicsAudio_PlayImpact(CollisionSounds* sounds, Entity* entity, float i
             sharpness = kDefaultSharpness;
             if (other && otherInfo)
             {
-                const int32_t otherIndex = PhysicsObject_util(other, &otherInfo->sounds, otherPart, otherInfo->position,
+                const int32_t otherIndex = PhysicsAudio_FindSoundAtPoint(other, &otherInfo->sounds, otherPart, otherInfo->position,
                                                               otherInfo->rotation, point);
                 if (otherIndex > -1 && SoundEntry(otherIndex).hasSurfaceSharpness)
                     sharpness = SoundEntry(otherIndex).surfaceSharpness;
@@ -295,11 +295,11 @@ int32_t PhysicsAudio_TryPlayContactImpact(CollisionSounds* sounds, const Collisi
     }
     if (impulse < min)
         return 0;
-    if ((flags & 1) && sounds->unk50)
+    if ((flags & 1) && sounds->holdCount)
         return 0;
 
     const CollisionContact& contact = ContactOf(info, record);
-    const int32_t index = PhysicsObject_util(entity, sounds, PartOf(contact), position, rotation, contact.point);
+    const int32_t index = PhysicsAudio_FindSoundAtPoint(entity, sounds, PartOf(contact), position, rotation, contact.point);
     if (index <= -1)
         return 0;
     const PhysicsSound& entry = SoundEntry(index);
@@ -330,13 +330,13 @@ void PhysicsAudio_UpdateImpactVoices(CollisionSounds* sounds, const Vec4& positi
         const Vec4 point{position.x + offset.x, position.y + offset.y, position.z + offset.z,
                          position.w + offset.w};
         if (playing)
-            Common_util_82204B98(&slot.impactEmitter, &point);
+            AudioEmitter_SetPosition(&slot.impactEmitter, &point);
         else
             Stop(&slot.impactEmitter);
         if (!objectPlaying)
             Stop(&slot.objectEmitter);
         if (surfacePlaying)
-            Common_util_82204B98(&slot.surfaceEmitter, &point);
+            AudioEmitter_SetPosition(&slot.surfaceEmitter, &point);
         else
             Stop(&slot.surfaceEmitter);
         if (!playing && !objectPlaying && !surfacePlaying)
@@ -420,7 +420,7 @@ void PhysicsAudio_UpdateScrape(CollisionSounds* sounds, const CollisionInfo* inf
             if (!(speed > kMinSpeedSquared))
                 continue;
             const int32_t index =
-                PhysicsObject_util(entity, sounds, PartOf(contact), position, rotation, contact.point);
+                PhysicsAudio_FindSoundAtPoint(entity, sounds, PartOf(contact), position, rotation, contact.point);
             if (index <= -1)
                 continue;
 
@@ -469,7 +469,7 @@ void PhysicsAudio_UpdateScrape(CollisionSounds* sounds, const CollisionInfo* inf
         const CollisionContact& contact = ContactOf(info, best[i]);
         if (slot.holdTime == 0.0f)
         {
-            slot.soundEntry = PhysicsObject_util(entity, sounds, PartOf(contact), position, rotation, contact.point);
+            slot.soundEntry = PhysicsAudio_FindSoundAtPoint(entity, sounds, PartOf(contact), position, rotation, contact.point);
             if (slot.isCounted)
             {
                 slot.surface = 0;
@@ -488,8 +488,8 @@ void PhysicsAudio_UpdateScrape(CollisionSounds* sounds, const CollisionInfo* inf
                     Play(workspace, &slot.surfaceEmitter, &row.scrapeCue, kCueLooping, soundPosition);
                 SetSlider(slot.scrapeEmitter.emitter, "impact_surface_sharpness", row.sharpness);
             }
-            Common_util_82204B98(&slot.scrapeEmitter, &soundPosition);
-            Common_util_82204B98(&slot.surfaceEmitter, &soundPosition);
+            AudioEmitter_SetPosition(&slot.scrapeEmitter, &soundPosition);
+            AudioEmitter_SetPosition(&slot.surfaceEmitter, &soundPosition);
         }
 
         slot.holdTime = kScrapeHold;
@@ -563,7 +563,7 @@ void PhysicsAudio_UpdateCreak(CollisionSounds* sounds, const CollisionContactRec
         }
         else
         {
-            Common_util_82204B98(&roll->rollEmitter, &position);
+            AudioEmitter_SetPosition(&roll->rollEmitter, &position);
         }
         return;
     }
@@ -627,7 +627,7 @@ void PhysicsAudio_UpdateRoll(CollisionSounds* sounds, const CollisionInfo* info,
             begin, end, [](const CollisionContactRecord& candidate) { return !(candidate.flags & 8); });
         const CollisionContact* const contact = record != end ? &ContactOf(info, record) : nullptr;
         const int32_t index =
-            contact ? PhysicsObject_util(entity, sounds, PartOf(*contact), position, rotation, contact->point) : -1;
+            contact ? PhysicsAudio_FindSoundAtPoint(entity, sounds, PartOf(*contact), position, rotation, contact->point) : -1;
         if (index > -1 && SoundEntry(index).rollCue)
         {
             cue = &SoundEntry(index).rollCue;
@@ -672,8 +672,8 @@ void PhysicsAudio_UpdateRoll(CollisionSounds* sounds, const CollisionInfo* info,
                 Play(workspace, &roll->surfaceEmitter, &SurfaceEntry(entity->world, surface).scrapeCue, kCueLooping,
                      soundPosition);
         }
-        Common_util_82204B98(&roll->rollEmitter, &soundPosition);
-        Common_util_82204B98(&roll->surfaceEmitter, &soundPosition);
+        AudioEmitter_SetPosition(&roll->rollEmitter, &soundPosition);
+        AudioEmitter_SetPosition(&roll->surfaceEmitter, &soundPosition);
         SetSlider(roll->rollEmitter.emitter, "roll_speed", roll->amount);
         SetSlider(roll->surfaceEmitter.emitter, "scrape_speed", roll->amount);
         return;
@@ -809,7 +809,7 @@ void PhysicsWaterAudio_UpdateEngineSpeed(CollisionSoundState* state, float dt, c
 {
     if (!state->isWakePlaying || !AudioEmitter_IsPlaying(&state->wakeEmitter))
         return;
-    Common_util_82204B98(&state->wakeEmitter, &position);
+    AudioEmitter_SetPosition(&state->wakeEmitter, &position);
     const float speed = Math_Remap(std::sqrt(Dot3(velocity, velocity)), 0.0f, 40.0f, 0.0f, 100.0f);
     state->engineSpeed = state->engineSpeed < 0.0f
                              ? speed
@@ -857,7 +857,7 @@ void PhysicsWaterAudio_DecaySpray(CollisionSoundState* state, float dt, bool sil
         }
         else if (state->isSprayPlaying && AudioEmitter_IsPlaying(&state->sprayEmitter))
         {
-            Common_util_82204B98(&state->sprayEmitter, &position);
+            AudioEmitter_SetPosition(&state->sprayEmitter, &position);
             SetSlider(state->sprayEmitter.emitter, "water_spray_amount", state->sprayAmount * 100.0f);
         }
     }
@@ -1001,7 +1001,7 @@ float MinImpact(const CollisionSounds* sounds)
 } // namespace
 
 // 0x821C4550
-int32_t PhysicsObject_util(Entity* entity, const CollisionSounds* sounds, Object* part, const Vec4& position,
+int32_t PhysicsAudio_FindSoundAtPoint(Entity* entity, const CollisionSounds* sounds, Object* part, const Vec4& position,
                            const Vec4& rotation, const Vec4& point)
 {
     if (sounds->soundEntry == kCollisionSoundFindByMessage)
@@ -1026,13 +1026,13 @@ int32_t PhysicsObject_util(Entity* entity, const CollisionSounds* sounds, Object
 }
 
 // 0x822A6C38
-bool vehicleBlockWheel_util(const CollisionSounds* sounds, const Entity* entity)
+bool CollisionSounds_IsSilenced(const CollisionSounds* sounds, const Entity* entity)
 {
     return sounds->silenceCount > 0 || Game_IsLoading() || entity->world->cutscenePlayer->current || sounds->silentTime > 0.0f;
 }
 
 // 0x822A66B0
-void avatar_util_822A66B0(CollisionSounds* sounds, GameWorld* world, int32_t slots, const Vec4& position)
+void CollisionSounds_StartConstantSound(CollisionSounds* sounds, GameWorld* world, int32_t slots, const Vec4& position)
 {
     if (!sounds)
         return;
@@ -1050,12 +1050,12 @@ void PhysicsAudio_Update(CollisionSounds* sounds, CollisionInfo* info, Entity* e
     const uint32_t* const workspace = &entity->world->audioWorkspace;
     if (sounds->silentTime != 0.0f)
         sounds->silentTime = CountDown(sounds->silentTime, entity->frameTime);
-    if (vehicleBlockWheel_util(sounds, entity))
+    if (CollisionSounds_IsSilenced(sounds, entity))
         silent = true;
     if (sounds->impacts)
         PhysicsAudio_UpdateImpactVoices(sounds, position, rotation);
 
-    const bool onlyImpacts = silent || sounds->unk50;
+    const bool onlyImpacts = silent || sounds->holdCount;
     PhysicsAudio_UpdateCreak(sounds, begin, end, entity, workspace, onlyImpacts, soundPosition, angularVelocity);
     PhysicsAudio_UpdateRoll(sounds, info, begin, end, entity, workspace, onlyImpacts, position, rotation,
                             soundPosition, velocity, angularVelocity);
@@ -1078,12 +1078,12 @@ void PhysicsAudio_Update(CollisionSounds* sounds, CollisionInfo* info, Entity* e
     {
         if (silent)
         {
-            Common_util_821ED008(sounds->constantEmitter.emitter, 0.0f);
+            Audio_SetSoundVolume(sounds->constantEmitter.emitter, 0.0f);
         }
         else
         {
-            Common_util_821ED008(sounds->constantEmitter.emitter, 1.0f);
-            Common_util_82204B98(&sounds->constantEmitter, &position);
+            Audio_SetSoundVolume(sounds->constantEmitter.emitter, 1.0f);
+            AudioEmitter_SetPosition(&sounds->constantEmitter, &position);
         }
     }
     sounds->maySound = !silent;
@@ -1093,7 +1093,7 @@ void PhysicsAudio_Update(CollisionSounds* sounds, CollisionInfo* info, Entity* e
 void PhysicsObject_TryPlayImpactAudio(Entity* entity, float force, const uint32_t* cue, const Vec4& point)
 {
     CollisionSounds* const sounds = &entity->collisionInfo.sounds;
-    if (!sounds->maySound || vehicleBlockWheel_util(sounds, entity) || !(force > 0.0f) || g_impactSoundCount >= kMaxImpacts)
+    if (!sounds->maySound || CollisionSounds_IsSilenced(sounds, entity) || !(force > 0.0f) || g_impactSoundCount >= kMaxImpacts)
         return;
     PhysicsAudio_PlayImpact(sounds, entity, force, -1.0f, -1, cue, nullptr, 0, true, nullptr, nullptr, nullptr,
                             entity->position, entity->rotation, point);
@@ -1103,7 +1103,7 @@ void PhysicsObject_TryPlayImpactAudio(Entity* entity, float force, const uint32_
 void PhysicsObject_PlayWaterSplashAudio(Entity* entity, float size, const Vec4& position)
 {
     CollisionSounds* const sounds = &entity->collisionInfo.sounds;
-    if (!sounds->maySound || vehicleBlockWheel_util(sounds, entity))
+    if (!sounds->maySound || CollisionSounds_IsSilenced(sounds, entity))
         return;
     if (!sounds->water)
     {

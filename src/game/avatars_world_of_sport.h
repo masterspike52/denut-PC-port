@@ -62,15 +62,15 @@ static_assert(sizeof(EntityAvatarBallParams) == 0x1FC);
 const ObjectClass* EntityAvatarBall_GetClass();                               // 0x823F2360
 void EntityAvatarBall_GetSize(ObjectSizes* sizes);                            // 0x823F2348
 int32_t EntityAvatarBall_Init(Object* object, const ObjCreateParams* params); // 0x823F2400
-void EntityAvatarBall_Slot5(Entity* entity, GameWorld* world);                // 0x823F24A0
-void EntityAvatarBall_Slot6(Entity* entity, GameWorld* world);                // 0x823F2590
+void EntityAvatarBall_Step(Entity* entity, GameWorld* world);                // 0x823F24A0
+void EntityAvatarBall_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F2590
 void EntityAvatarBall_HandleMessage(Object* object, void* message);           // 0x823F2880
 void EntityAvatarBall_CreatePhysicsBody(Entity* entity);                      // 0x823F2B50
 void EntityAvatarBall_CreateBodyAction(Entity* entity);                       // 0x823F2DA0
 void EntityAvatarBall_AttachBasketballHoop(Entity* entity);                   // 0x823F2E98
 void EntityAvatarBall_DetachBasketballHoop(Entity* entity);                   // 0x823F2F68
 // Whether the ball is in water, or far enough under the height of the world's.
-bool EntityAvatarTerroriumMudMonster_GetClass_callback_helper_823F2FF8(const Entity* entity); // 0x823F2FF8
+bool EntityAvatarBall_IsInWater(const Entity* entity); // 0x823F2FF8
 
 // A cover that wobbles as it bounces off what touches it.
 struct EntityAvatarWorldOfSportBallCoverParams : AvatarParams
@@ -103,14 +103,14 @@ struct WorldOfSportBallCoverEntry
 const ObjectClass* EntityAvatarWorldOfSportBallCover_GetClass();                               // 0x82430B00
 void EntityAvatarWorldOfSportBallCover_GetSize(ObjectSizes* sizes);                            // 0x82430AE8
 int32_t EntityAvatarWorldOfSportBallCover_Init(Object* object, const ObjCreateParams* params); // 0x82430B90
-void InlineArray_Free_thunk_82430C68(Object* object);                                          // 0x82430C68
-void EntityAvatarWorldOfSportBallCover_Slot5(Entity* entity, GameWorld* world);                // 0x82430C70
-void EntityAvatarWorldOfSportBallCover_Slot6(Entity* entity, GameWorld* world);                // 0x82430D38
+void EntityAvatarWorldOfSportBallCover_Destroy(Object* object);                                          // 0x82430C68
+void EntityAvatarWorldOfSportBallCover_Step(Entity* entity, GameWorld* world);                // 0x82430C70
+void EntityAvatarWorldOfSportBallCover_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82430D38
 void EntityAvatarWorldOfSportBallCover_HandleMessage(Object* object, void* message);           // 0x82430DC0
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_82430EE0(Entity* entity,
+void EntityAvatarWorldOfSportBallCover_AddBouncedEntity(Entity* entity,
                                                                          Entity* other); // 0x82430EE0, lists it
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper(Entity* entity); // 0x82430F88, its wobble
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_824310A8(Entity* entity, Entity* other,
+void EntityAvatarWorldOfSportBallCover_UpdateWobble(Entity* entity); // 0x82430F88, its wobble
+void EntityAvatarWorldOfSportBallCover_BounceEntity(Entity* entity, Entity* other,
                                                                          const Vec4* point); // 0x824310A8, a bounce
 
 // The dartboard: bodies that move up in groups, the platform among them tipping with who's on it.
@@ -132,7 +132,7 @@ static_assert(sizeof(EntityAvatarWorldOfSportDartboardPlatformParams) == 0x1E8);
 // One of its bodies, 256 bytes on the Xbox.
 struct WorldOfSportDartboardPart
 {
-    Entity_758* part;               // 0x00
+    MovingPart* part;               // 0x00
     Vec4 startRotation;             // 0x10, its rotation at the start
     Matrix44 startTransform;        // 0x20, its transform then
     Matrix44 inverseStartTransform; // 0x60, the inverse of that
@@ -146,35 +146,35 @@ const ObjectClass* EntityAvatarWorldOfSportDartboardPlatform_GetClass();        
 void EntityAvatarWorldOfSportDartboardPlatform_GetSize(ObjectSizes* sizes);                            // 0x824312E0
 int32_t EntityAvatarWorldOfSportDartboardPlatform_Init(Object* object, const ObjCreateParams* params); // 0x82431388
 void EntityAvatarWorldOfSportDartboardPlatform_Destroy(Object* object);                                // 0x82431518
-void EntityAvatarWorldOfSportDartboardPlatform_Slot5(Entity* entity, GameWorld* world);                // 0x824315B0
-void EntityAvatarWorldOfSportDartboardPlatform_Slot6(Entity* entity, GameWorld* world);                // 0x824315E0
+void EntityAvatarWorldOfSportDartboardPlatform_Step(Entity* entity, GameWorld* world);                // 0x824315B0
+void EntityAvatarWorldOfSportDartboardPlatform_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x824315E0
 void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, void* message);           // 0x82431778
 // Adds a body with how far up it goes in states 2, 3 and 4; null for a null one.
 WorldOfSportDartboardPart* EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPart(
-    Entity* entity, Entity_758* part, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform, const Vec4& up2, const Vec4& up3,
+    Entity* entity, MovingPart* part, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform, const Vec4& up2, const Vec4& up3,
     const Vec4& up4); // 0x82431A28
 // Likewise each one with the name, found into parts; gives the last.
 WorldOfSportDartboardPart* EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartsByName(
     Entity* entity, const char* name, InlineArray* parts, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform,
     const Vec4& up2, const Vec4& up3, const Vec4& up4); // 0x82431CD8
 void EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartGroups(Entity* entity); // 0x82431D90
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper(Entity* entity); // 0x82431F40, moves them
+void EntityAvatarWorldOfSportDartboardPlatform_MoveParts(Entity* entity); // 0x82431F40, moves them
 // Tips or sways the platform.
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0(Entity* entity); // 0x824323D0
+void EntityAvatarWorldOfSportDartboardPlatform_TiltPlatform(Entity* entity); // 0x824323D0
 // Poses their bones.
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82432EA0(Entity* entity); // 0x82432EA0
+void EntityAvatarWorldOfSportDartboardPlatform_PoseParts(Entity* entity); // 0x82432EA0
 // Sets the bone of the part, whose own frame goes on before the matrix.
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82349940(Entity_758* part,
+void MovingPart_SetBoneMatrix(MovingPart* part,
                                                                                  GameWorld* world,
                                                                                  const Matrix44* m); // 0x82349940
 // The transform of the part's body now, or the identity without one.
-Matrix44* EntityAvatarWorldOfSportDartboardPlatform_shared(Matrix44* out, const Entity_758* part); // 0x82349BE0
+Matrix44* MovingPart_GetBodyTransform(Matrix44* out, const MovingPart* part); // 0x82349BE0
 
 // A domino. It has only the avatar's params.
 const ObjectClass* EntityAvatarWorldOfSportDomino_GetClass();                               // 0x824335B8
 void EntityAvatarWorldOfSportDomino_GetSize(ObjectSizes* sizes);                            // 0x824335A0
 int32_t EntityAvatarWorldOfSportDomino_Init(Object* object, const ObjCreateParams* params); // 0x82433648
-void EntityAvatarWorldOfSportDomino_Slot6(Entity* entity, GameWorld* world);                // 0x824336A8
+void EntityAvatarWorldOfSportDomino_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x824336A8
 void EntityAvatarWorldOfSportDomino_HandleMessage(Object* object, void* message);           // 0x824336F0
 void EntityAvatarWorldOfSportDomino_UpdateState(Entity* entity);                            // 0x82433768
 bool EntityAvatarWorldOfSportDomino_IsToppled(Entity* entity);                              // 0x82433890
@@ -214,17 +214,17 @@ struct WorldOfSportHoopSound
 const ObjectClass* EntityAvatarWorldOfSportHoop_GetClass();                               // 0x82433A20
 void EntityAvatarWorldOfSportHoop_GetSize(ObjectSizes* sizes);                            // 0x82433A08
 int32_t EntityAvatarWorldOfSportHoop_Init(Object* object, const ObjCreateParams* params); // 0x82433AC0
-void InlineArray_Free_thunk_82433BD8(Object* object);                                     // 0x82433BD8
-MultiplayerObject* EntityAvatarWorldOfSportHoop_Slot4(MultiplayerSession* party);         // 0x82434B58
-void EntityAvatarWorldOfSportHoop_Slot5(Entity* entity, GameWorld* world);                // 0x82433BE0
-void EntityAvatarWorldOfSportHoop_Slot6(Entity* entity, GameWorld* world);                // 0x82433CA8
+void EntityAvatarWorldOfSportHoop_Destroy(Object* object);                                     // 0x82433BD8
+MultiplayerObject* EntityAvatarWorldOfSportHoop_CreateNetObject(MultiplayerSession* party);         // 0x82434B58
+void EntityAvatarWorldOfSportHoop_Step(Entity* entity, GameWorld* world);                // 0x82433BE0
+void EntityAvatarWorldOfSportHoop_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82433CA8
 void EntityAvatarWorldOfSportHoop_HandleMessage(Object* object, void* message);           // 0x82434110
 int32_t EntityAvatarWorldOfSportHoop_SetState(Entity* entity, int32_t state);             // 0x824344B0
-void EntityAvatarWorldOfSportHoop_util_helper(Entity* entity, float y, float time); // 0x82434588, sends it to a height
+void EntityAvatarWorldOfSportHoop_StartMoveToHeight(Entity* entity, float y, float time); // 0x82434588, sends it to a height
 // Lists the balls in it.
-void EntityAvatarWorldOfSportHoop_GetClass_callback_helper(Entity* entity); // 0x82434638
+void EntityAvatarWorldOfSportHoop_CollectBallsInside(Entity* entity); // 0x82434638
 // Scores the ones that are new.
-void EntityAvatarWorldOfSportHoop_GetClass_callback_helper_824347A0(Entity* entity); // 0x824347A0
+void EntityAvatarWorldOfSportHoop_ScoreBalls(Entity* entity); // 0x824347A0
 void EntityAvatarWorldOfSportHoop_SetHoverBoostEffects(Entity* entity, int32_t boost); // 0x824348A8
 void EntityAvatarWorldOfSportHoop_CollectHoverEffectLocators(Entity* entity);        // 0x82434AA0
 
@@ -249,9 +249,9 @@ struct WorldOfSportHurdleDust
 const ObjectClass* EntityAvatarWorldOfSportHurdle_GetClass();                               // 0x82434CF0
 void EntityAvatarWorldOfSportHurdle_GetSize(ObjectSizes* sizes);                            // 0x82434CD8
 int32_t EntityAvatarWorldOfSportHurdle_Init(Object* object, const ObjCreateParams* params); // 0x82434D80
-void InlineArray_Free_thunk_82434DE0(Object* object);                                       // 0x82434DE0
-void EntityAvatarWorldOfSportHurdle_Slot5(Entity* entity, GameWorld* world);                // 0x82434DE8
-void EntityAvatarWorldOfSportHurdle_Slot6(Entity* entity, GameWorld* world);                // 0x82434E98
+void EntityAvatarWorldOfSportHurdle_Destroy(Object* object);                                       // 0x82434DE0
+void EntityAvatarWorldOfSportHurdle_Step(Entity* entity, GameWorld* world);                // 0x82434DE8
+void EntityAvatarWorldOfSportHurdle_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82434E98
 void EntityAvatarWorldOfSportHurdle_HandleMessage(Object* object, void* message);           // 0x82435078
 int32_t EntityAvatarWorldOfSportHurdle_SetState(Entity* entity, int32_t state); // 0x82435188, 0 when it can't
 void EntityAvatarWorldOfSportHurdle_CollectDustLocators(Entity* entity);        // 0x824353F8
@@ -280,9 +280,9 @@ struct WorldOfSportPizzaStallEntry
 const ObjectClass* EntityAvatarWorldOfSportPizzaStall_GetClass();                               // 0x82435528
 void EntityAvatarWorldOfSportPizzaStall_GetSize(ObjectSizes* sizes);                            // 0x82435510
 int32_t EntityAvatarWorldOfSportPizzaStall_Init(Object* object, const ObjCreateParams* params); // 0x824355B8
-void InlineArray_Free_thunk_82435648(Object* object);                                           // 0x82435648
-void EntityAvatarWorldOfSportPizzaStall_Slot5(Entity* entity, GameWorld* world);                // 0x82435650
-void EntityAvatarWorldOfSportPizzaStall_Slot6(Entity* entity, GameWorld* world);                // 0x82435790
+void EntityAvatarWorldOfSportPizzaStall_Destroy(Object* object);                                           // 0x82435648
+void EntityAvatarWorldOfSportPizzaStall_Step(Entity* entity, GameWorld* world);                // 0x82435650
+void EntityAvatarWorldOfSportPizzaStall_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82435790
 void EntityAvatarWorldOfSportPizzaStall_HandleMessage(Object* object, void* message);           // 0x82435810
 void EntityAvatarWorldOfSportPizzaStall_SpawnPizzaAtLocator(Entity* entity);                    // 0x82435988
 int32_t EntityAvatarWorldOfSportPizzaStall_GetSpawnLocatorTransform(Entity* entity, Vec4* position, float* angles,
@@ -303,13 +303,13 @@ static_assert(sizeof(EntityAvatarWorldOfSportRostrumParams) == 0x21C);
 const ObjectClass* EntityAvatarWorldOfSportRostrum_GetClass();                               // 0x82435B80
 void EntityAvatarWorldOfSportRostrum_GetSize(ObjectSizes* sizes);                            // 0x82435B68
 int32_t EntityAvatarWorldOfSportRostrum_Init(Object* object, const ObjCreateParams* params); // 0x82435C10
-void EntityAvatarWorldOfSportRostrum_Slot6(Entity* entity, GameWorld* world);                // 0x82435CA0
+void EntityAvatarWorldOfSportRostrum_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82435CA0
 void EntityAvatarWorldOfSportRostrum_HandleMessage(Object* object, void* message);           // 0x82435EF8
 // Whether the other stands on a place no one has yet, which it then takes.
-int32_t EntityAvatarWorldOfSportRostrum_GetClass_callback_helper(Entity* entity, const Entity* other); // 0x82436180
-const EntityAudioPoint10* EntityAvatarWorldOfSportRostrum_util(const Entity* entity, uint32_t id); // 0x823A8C58
+int32_t EntityAvatarWorldOfSportRostrum_TryTakePlace(Entity* entity, const Entity* other); // 0x82436180
+const ModelNode* Entity_FindModelNode(const Entity* entity, uint32_t id); // 0x823A8C58
 // The node's position in the entity's own space.
-int32_t EntityAvatarWorldOfSportRostrum_util_823A8CD8(const EntityAudioPoint10* node, const Entity* entity,
+int32_t ModelNode_GetLocalPosition(const ModelNode* node, const Entity* entity,
                                                       Vec4* out); // 0x823A8CD8
 // Takes what HudIndicators_AddForLocalPlayers added away again.
 void HudIndicators_RemoveForLocalPlayers(Entity* entity, HudIndicatorSet* set, const Vec4* position); // 0x8253CF90
@@ -339,7 +339,7 @@ const ObjectClass* EntityAvatarWorldOfSportScoreboard_GetClass();               
 void EntityAvatarWorldOfSportScoreboard_GetSize(ObjectSizes* sizes);                            // 0x82436310
 int32_t EntityAvatarWorldOfSportScoreboard_Init(Object* object, const ObjCreateParams* params); // 0x824363B0
 void EntityAvatarWorldOfSportScoreboard_Destroy(Object* object);                                // 0x824364C8
-void EntityAvatarWorldOfSportScoreboard_Slot5(Entity* entity, GameWorld* world);                // 0x82436530
+void EntityAvatarWorldOfSportScoreboard_Step(Entity* entity, GameWorld* world);                // 0x82436530
 void EntityAvatarWorldOfSportScoreboard_RenderTexture(EntityWorldOfSportScoreboard* entity);    // 0x82436578
 
 // A sumo block, which only sounds its impacts.
@@ -352,13 +352,13 @@ struct EntityAvatarWorldOfSportSumoBlockParams : AvatarParams
 static_assert(sizeof(EntityAvatarWorldOfSportSumoBlockParams) == 0x1CC);
 
 const ObjectClass* EntityAvatarWorldOfSportSumoBlock_GetClass();                               // 0x82436B70
-void EntityAvatarMiscAnimDelete_callback(ObjectSizes* sizes); // 0x82436B58, entityAvatarMiscAnimDelete's too
+void EntityAvatarWorldOfSportSumoBlock_GetSize(ObjectSizes* sizes); // 0x82436B58, entityAvatarMiscAnimDelete's too
 int32_t EntityAvatarWorldOfSportSumoBlock_Init(Object* object, const ObjCreateParams* params); // 0x82436C00
-void EntityAvatarWorldOfSportSumoBlock_Slot5(Entity* entity, GameWorld* world);                // 0x82436C28
+void EntityAvatarWorldOfSportSumoBlock_Step(Entity* entity, GameWorld* world);                // 0x82436C28
 
-// The test track's hurdle. It has only the avatar's params, and its size step is MultiRef_callback_82443B20.
+// The test track's hurdle. It has only the avatar's params, and its size step is avatarSubclass_GetSize.
 const ObjectClass* EntityPropsTestTrackHurdle_GetClass();                               // 0x82443B38
 int32_t EntityPropsTestTrackHurdle_Init(Object* object, const ObjCreateParams* params); // 0x82443BC8
 void EntityPropsTestTrackHurdle_Destroy(Object* object);                                // 0x82443C28
-void EntityPropsTestTrackHurdle_Slot5(Entity* entity, GameWorld* world);                // 0x82443C80
+void EntityPropsTestTrackHurdle_Step(Entity* entity, GameWorld* world);                // 0x82443C80
 void EntityPropsTestTrackHurdle_HandleMessage(Object* object, void* message);           // 0x82443CC8

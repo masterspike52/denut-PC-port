@@ -26,7 +26,7 @@ BitStream StreamOf(uint8_t* bytes, uint32_t size)
 uint32_t ReadVectorBits(NetField* field)
 {
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream = StreamOf(bytes, 3);
     return BitStream_ReadBits(&stream, kVectorBits);
 }
@@ -47,20 +47,20 @@ void NetField_WritePosition(NetField* field, const float* v)
         BitStream_WriteBits(&stream, positive ? 1u : 0u, 1);
         BitStream_WriteBits(&stream, std::min(magnitude, kMost), 15);
     }
-    WorldHook4_util_822B5F98(field, bytes);
+    NetField_SetBytes6(field, bytes);
 }
 
 // 0x822B45B0. The angle is the middle of its step.
 void NetField_ReadRotation(NetField* field, Vec4* out)
 {
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream = StreamOf(bytes, 4);
     const auto step = static_cast<double>(BitStream_ReadBitsChecked(&stream, kAngleBits));
     const double angle = (step + 0.5) * 0.00390625 * kPi;
     float axis[4];
     NetQuat_ReadAxis(&stream, axis);
-    FnTable821007C8_util_829FBB38(axis, static_cast<float>(angle), out);
+    Quaternion_FromAxisAngle(axis, static_cast<float>(angle), out);
 }
 
 // 0x822B46A0. A turn past a half goes the other way about the opposite axis. The last 7 bits stay as they were.
@@ -88,7 +88,7 @@ void NetField_WriteRotation(NetField* field, const Vec4* q)
     const auto bits = static_cast<uint32_t>(BitStream_ReadBitsChecked(&reader, kRotationBits));
 
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream = StreamOf(bytes, 4);
     BitStream_WriteBits(&stream, bits, kRotationBits);
     NetField_SetBytes4(field, bytes);
@@ -105,7 +105,7 @@ void NetField_WriteVec3Mag7(NetField* field, const float* v)
 {
     const uint32_t packed = NetVec3Mag7_Pack(v);
     uint8_t bytes[16];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream = StreamOf(bytes, 3);
     BitStream_WriteBits(&stream, packed, kVectorBits);
     NetField_SetBytes3(field, bytes);
@@ -129,14 +129,14 @@ void NetField_WriteQuantizedTriple(NetField* field, float a, float b, float c)
     BitStream stream = StreamOf(&byte, 1);
     for (int i = 0; i < 3; ++i)
         BitStream_WriteBits(&stream, values[i], kTripleWidths[i]);
-    EntityAvatarTerroriumMudMonster_util_822B5270(field, &byte);
+    NetField_SetPackedByte(field, &byte);
 }
 
 // 0x825F41E0
 void NetField_ReadQuantizedTriple(NetField* field, float* a, float* b, float* c)
 {
     uint8_t bytes[8];
-    field->vf15(bytes);
+    field->CopyLocalBytes(bytes);
     BitStream stream = StreamOf(bytes, 1);
     uint32_t values[3];
     for (int i = 0; i < 3; ++i)
@@ -147,7 +147,7 @@ void NetField_ReadQuantizedTriple(NetField* field, float* a, float* b, float* c)
 }
 
 // 0x8268F8C8. As the scalar sets do, within the description's signed range, though it never sends a field whole.
-void AvatarNetObj_util_8268F8C8(NetField* field, int32_t value)
+void NetField_SetIntInRange(NetField* field, int32_t value)
 {
     const NetFieldDesc* const desc = field->desc;
     if (value < static_cast<int32_t>(desc->minWord) || value > static_cast<int32_t>(desc->maxWord))
@@ -156,15 +156,15 @@ void AvatarNetObj_util_8268F8C8(NetField* field, int32_t value)
     if (!owner)
         return;
     uint32_t* stored = nullptr;
-    if (owner->vf1() || owner->vf3())
+    if (owner->AsPeers() || owner->AsDirect())
         stored = &field->current.contents;
-    else if (NetFieldPending* const pending = owner->vf4())
+    else if (NetFieldReceived* const pending = owner->AsReceived())
         stored = &pending->peerValues.contents[field->party->localMachine->peerSlot];
     if (!stored || static_cast<uint32_t>(value) == *stored)
         return;
-    field->vf9();
+    field->OnLocalChanging();
     *stored = static_cast<uint32_t>(value);
-    field->vf11();
+    field->OnLocalChanged();
     if (!field->desc->bypassesDirtyList)
-        WorldHook4_util_82688688(field->party, field);
+        MultiplayerSession_AddDirtyField(field->party, field);
 }

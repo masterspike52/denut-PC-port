@@ -1,45 +1,45 @@
 #include "game/avatar_net_fields.h"
 
 // 0x822B3930
-void AvatarNetFieldDescs::vf1()
+void AvatarNetFieldDescs::AddFields()
 {
     constexpr uint8_t kMostWorldSlot = 3;
     constexpr uint8_t kNoWorldSlot = 2;
     constexpr int32_t kNoPlayer = -1;
     constexpr int32_t kLastPlayer = 7;
     constexpr uint32_t kMostWarpSignal = 8;
-    ObjNetFieldDescs::vf1();
+    ObjNetFieldDescs::AddFields();
     NetDef_SetRange(&sceneId, kNoWorldSlot, 0, kMostWorldSlot);
-    Group8267B128(&sceneId, this, "SceneID");
-    Group8267B128(&position, this, "Position");
-    Group8267B128(&rotation, this, "Rotation");
-    Group8267B128(&linearVelocity, this, "Linear Velocity");
-    Group8267B128(&angularVelocity, this, "Angular velocity");
+    NetDef_AddToBlock(&sceneId, this, "SceneID");
+    NetDef_AddToBlock(&position, this, "Position");
+    NetDef_AddToBlock(&rotation, this, "Rotation");
+    NetDef_AddToBlock(&linearVelocity, this, "Linear Velocity");
+    NetDef_AddToBlock(&angularVelocity, this, "Angular velocity");
     position.bypassesDirtyList = 1;
     rotation.bypassesDirtyList = 1;
     linearVelocity.bypassesDirtyList = 1;
     angularVelocity.bypassesDirtyList = 1;
     clearsPeerStates = 1;
-    Group8267B198(&rotation, &position);
+    NetDef_ChainTo(&rotation, &position);
     if (velocitiesFollowPosition)
     {
-        Group8267B198(&linearVelocity, &position);
-        Group8267B198(&angularVelocity, &position);
+        NetDef_ChainTo(&linearVelocity, &position);
+        NetDef_ChainTo(&angularVelocity, &position);
     }
     NetDef_SetRange(&gameRef, 0, 0, 0xFFFFFFFF);
     gameRef.minByte = 0;
-    Group8267B128(&gameRef, this, "Game Ref");
+    NetDef_AddToBlock(&gameRef, this, "Game Ref");
     SetValueByte(&isGlobal.defaultValue, 0);
-    Group8267B128(&isGlobal, this, "Global");
+    NetDef_AddToBlock(&isGlobal, this, "Global");
     SetValueByte(&createdCorrectly.defaultValue, 0);
-    Group8267B128(&createdCorrectly, this, "Created correctly");
+    NetDef_AddToBlock(&createdCorrectly, this, "Created correctly");
     NetDef_SetRange(&creatorPlayerId, kNoPlayer, kNoPlayer, kLastPlayer);
     creatorPlayerId.minByte = 0;
-    Group8267B128(&creatorPlayerId, this, "Creator Player ID");
-    Group8267B128(&hide, this, "Hide");
+    NetDef_AddToBlock(&creatorPlayerId, this, "Creator Player ID");
+    NetDef_AddToBlock(&hide, this, "Hide");
     NetDef_SetRange(&warpSignal, 0, 0, kMostWarpSignal);
     warpSignal.minByte = 0;
-    Group8267B128(&warpSignal, this, "Warp Signal");
+    NetDef_AddToBlock(&warpSignal, this, "Warp Signal");
     warpSignal.unk54 = 1;
 }
 
@@ -52,27 +52,27 @@ AvatarNetFields::~AvatarNetFields() = default;
 
 // 0x822B3C98. The scalars start at their descriptions' defaults.
 // 0x823703B8, from PropNetFields's vtable
-void AvatarNetFields::vf2()
+void AvatarNetFields::InstallFields()
 {
-    ObjNetFields::vf2();
+    ObjNetFields::InstallFields();
     auto* const descs = static_cast<AvatarNetFieldDescs*>(this->descs);
     InstallField(this, &sceneId, &descs->sceneId);
-    Common_util_8227F428(&sceneId.current, &descs->sceneId.defaultValue);
+    NetFieldValue_Assign(&sceneId.current, &descs->sceneId.defaultValue);
     InstallField(this, &position, &descs->position);
     InstallField(this, &rotation, &descs->rotation);
     InstallField(this, &linearVelocity, &descs->linearVelocity);
     InstallField(this, &angularVelocity, &descs->angularVelocity);
     InstallField(this, &gameRef, &descs->gameRef);
-    Common_util_8227F428(&gameRef.current, &descs->gameRef.defaultValue);
+    NetFieldValue_Assign(&gameRef.current, &descs->gameRef.defaultValue);
     InstallField(this, &isGlobal, &descs->isGlobal);
-    Common_util_8227F428(&isGlobal.current, &descs->isGlobal.defaultValue);
+    NetFieldValue_Assign(&isGlobal.current, &descs->isGlobal.defaultValue);
     InstallField(this, &createdCorrectly, &descs->createdCorrectly);
-    Common_util_8227F428(&createdCorrectly.current, &descs->createdCorrectly.defaultValue);
+    NetFieldValue_Assign(&createdCorrectly.current, &descs->createdCorrectly.defaultValue);
     InstallField(this, &creatorPlayerId, &descs->creatorPlayerId);
-    Common_util_8227F428(&creatorPlayerId.current, &descs->creatorPlayerId.defaultValue);
+    NetFieldValue_Assign(&creatorPlayerId.current, &descs->creatorPlayerId.defaultValue);
     InstallField(this, &hide, &descs->hide);
     InstallField(this, &warpSignal, &descs->warpSignal);
-    Common_util_8227F428(&warpSignal.current, &descs->warpSignal.defaultValue);
+    NetFieldValue_Assign(&warpSignal.current, &descs->warpSignal.defaultValue);
 }
 
 // 0x8235B750, the deleting destructor
@@ -83,10 +83,10 @@ PropNetFields::~PropNetFields() = default;
 BallNetFields::~BallNetFields() = default;
 
 // 0x823F32B0
-void BallNetFields::vf2()
+void BallNetFields::InstallFields()
 {
-    AvatarNetFields::vf2();
+    AvatarNetFields::InstallFields();
     auto* const descs = static_cast<BallNetFieldDescs*>(this->descs);
     InstallField(this, &lastContactId, &descs->lastContactId);
-    Common_util_8227F428(&lastContactId.current, &descs->lastContactId.defaultValue);
+    NetFieldValue_Assign(&lastContactId.current, &descs->lastContactId.defaultValue);
 }

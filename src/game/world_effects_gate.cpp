@@ -105,7 +105,7 @@ void SetDeclaration(D3DDevice* device, D3DVertexDeclaration* declaration)
     device->dirtyStates |= 0x80000;
 }
 
-void SetBits2948(D3DDevice* device, uint32_t value)
+void SetCullBits(D3DDevice* device, uint32_t value)
 {
     device->rasterMode = (device->rasterMode & ~7u) | value;
     device->dirtyStates |= 0x40;
@@ -160,7 +160,7 @@ FallingSquaresEffect::FallingSquaresEffect(GameWorld* world, const Vec4& positio
 
 // 0x8230F138 is the deleting form of the base's destructor.
 // 0x8230F190. Makes squares while emissionTimeLeft lasts, dropping the oldest once the ring is full, then only drops.
-int32_t FallingSquaresEffect::vf1(float frameTime, int32_t index)
+int32_t FallingSquaresEffect::Update(float frameTime, int32_t index)
 {
     constexpr float kOrbitSpeed = 4.0f; // flt_821089D8
     constexpr float kShare = 0.7f;      // flt_8210050C
@@ -214,20 +214,20 @@ int32_t FallingSquaresEffect::vf1(float frameTime, int32_t index)
 }
 
 // 0x8230F548. "diffuse" and "positionlit", unblended, writing depth.
-void FallingSquaresEffect::vf3(const RenderFrameMessage* message)
+void FallingSquaresEffect::BeginDraw(const RenderFrameMessage* message)
 {
     DrawContext* const context = message->drawContext;
     D3DDevice* const device = context->device;
     D3DDevice_SetPixelShader(device, g_pixelShaders[0]);
     D3DDevice_SetVertexShader(device, g_positionLitVertexShader);
     SetDeclaration(device, g_positionNormalDecl);
-    D3DDevice_SetStateBit31(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     SetDepthState(device, true);
-    Common_util_82374570(context, nullptr);
+    DrawContext_SetWorldViewProjection(context, nullptr);
 }
 
 // 0x8230F620. The squares as quads, lit from both sides with the context's light and ambient times the colour.
-void FallingSquaresEffect::vf4(const RenderFrameMessage* message, int32_t slot)
+void FallingSquaresEffect::Draw(const RenderFrameMessage* message, int32_t slot)
 {
     const Values& values = slotValues[slot];
     int32_t count = values.nextSquare - values.oldestSquare;
@@ -238,7 +238,7 @@ void FallingSquaresEffect::vf4(const RenderFrameMessage* message, int32_t slot)
 
     const DrawContext* const context = message->drawContext;
     D3DDevice* const device = context->device;
-    SetBits2948(device, 0);
+    SetCullBits(device, 0);
     const Vec4 colour = UnpackColour(squareColour);
     const Vec4& light = context->lightColour;
     const Vec4& ambient = context->ambientColour;
@@ -262,7 +262,7 @@ void FallingSquaresEffect::vf4(const RenderFrameMessage* message, int32_t slot)
             const float height = std::max(square.height, 0.0f) / startHeight;
             const float radius = square.radiusShare * Math_Remap(height * height, 0.0f, 1.0f, bottomRadius, topRadius);
             Matrix44 turn;
-            FallingSquaresEffect_util(&turn, square.turnAxis, square.turnAngle);
+            Matrix44_RotationAxis(&turn, square.turnAxis, square.turnAngle);
             const Vec4 across = Scale(turn.r[0], square.halfWidth);
             const Vec4 up = Scale(turn.r[1], square.halfWidth);
             const Vec4& normal = turn.r[2];
@@ -278,7 +278,7 @@ void FallingSquaresEffect::vf4(const RenderFrameMessage* message, int32_t slot)
         }
         device->commandPosition = device->verticesEnd;
     }
-    SetBits2948(device, 2);
+    SetCullBits(device, 2);
 }
 
 // 0x8230FA90
@@ -291,7 +291,7 @@ AirGateEffect::AirGateEffect(GameWorld* world, int32_t trails, float radius, flo
 {
     center = position;
     Matrix44 turn;
-    FallingSquaresEffect_util(&turn, axis, kTwoPi / static_cast<float>(trails * 4));
+    Matrix44_RotationAxis(&turn, axis, kTwoPi / static_cast<float>(trails * 4));
     Matrix44 toOrigin = *Matrix4_GetIdentity();
     toOrigin.r[3] = Vec4{-position.x, -position.y, -position.z, 1.0f};
     Matrix44 back = *Matrix4_GetIdentity();
@@ -310,17 +310,17 @@ AirGateEffect::AirGateEffect(GameWorld* world, int32_t trails, float radius, flo
 AirGateEffect::~AirGateEffect()
 {
     if (pictureTexture)
-        Common_util_8238B0E8(world->objectHolder, pictureTexture);
+        WorldObjectHolder_HoldAsset(world->objectHolder, pictureTexture);
     if (middleTexture)
-        Common_util_8238B0E8(world->objectHolder, middleTexture);
+        WorldObjectHolder_HoldAsset(world->objectHolder, middleTexture);
     if (trailTexture)
-        Common_util_8238B0E8(world->objectHolder, trailTexture);
+        WorldObjectHolder_HoldAsset(world->objectHolder, trailTexture);
     if (secondTrailTexture)
-        Common_util_8238B0E8(world->objectHolder, secondTrailTexture);
+        WorldObjectHolder_HoldAsset(world->objectHolder, secondTrailTexture);
 }
 
 // 0x8230FEB8. Steps the scrolls, each kept from 0 to 1.
-int32_t AirGateEffect::vf1(float frameTime, int32_t index)
+int32_t AirGateEffect::Update(float frameTime, int32_t index)
 {
     constexpr float kMiddleSpeed = 1.5f; // flt_821080B4
     constexpr float kTrailSpeedU = 0.5f; // flt_82000B88
@@ -359,18 +359,18 @@ int32_t AirGateEffect::vf1(float frameTime, int32_t index)
 }
 
 // 0x82310030. Blended, without writing depth.
-void AirGateEffect::vf3(const RenderFrameMessage* message)
+void AirGateEffect::BeginDraw(const RenderFrameMessage* message)
 {
     D3DDevice* const device = message->drawContext->device;
-    D3DDevice_SetStateBit31(device, 1);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
     SetDepthState(device, false);
-    D3DDevice_SetStateBit30(device, 1);
-    D3DDevice_SetStateBits5(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
-    D3DDevice_SetStateBits21(device, 0);
-    D3DDevice_SetStateBits16(device, 1);
-    D3DDevice_SetStateBits24(device, 1);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 1);
+    D3DDevice_SetBlendOp(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
+    D3DDevice_SetBlendOpAlpha(device, 0);
+    D3DDevice_SetSrcBlendAlpha(device, 1);
+    D3DDevice_SetDestBlendAlpha(device, 1);
 }
 
 namespace
@@ -555,7 +555,7 @@ void DrawMiddle(const AirGateEffect* gate, const RenderFrameMessage* message, co
     }
     place = Matrix44_Multiply(place, Matrix44_RotationQuaternion(Quat_FromEuler(values.gateAngles)));
     place.r[3] = Vec4{values.position.x, values.position.y, values.position.z, 1.0f};
-    Common_util_82374570(context, &place);
+    DrawContext_SetWorldViewProjection(context, &place);
 
     const float distance = Length3(Sub(context->eye, values.position)) - reach;
     const uint32_t alpha =
@@ -584,7 +584,7 @@ void DrawMiddle(const AirGateEffect* gate, const RenderFrameMessage* message, co
 } // namespace
 
 // 0x823100F8
-void AirGateEffect::vf4(const RenderFrameMessage* message, int32_t slot)
+void AirGateEffect::Draw(const RenderFrameMessage* message, int32_t slot)
 {
     const Values& values = slotValues[slot];
     const uint32_t viewport = message->viewport;
@@ -592,8 +592,8 @@ void AirGateEffect::vf4(const RenderFrameMessage* message, int32_t slot)
         return;
     DrawContext* const context = message->drawContext;
     D3DDevice* const device = context->device;
-    Common_util_82374570(context, nullptr);
-    SetBits2948(device, 0);
+    DrawContext_SetWorldViewProjection(context, nullptr);
+    SetCullBits(device, 0);
     for (uint32_t sampler = 0; sampler < 2; ++sampler)
     {
         D3DDevice_SetSamplerMinFilter(device, sampler, 1);
@@ -604,11 +604,11 @@ void AirGateEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     if (values.drawsMiddle[viewport])
         DrawMiddle(this, message, values);
     SetColourWrite(device, 15);
-    SetBits2948(device, 2);
+    SetCullBits(device, 2);
 }
 
 // 0x823117F0
-void AirGateEffect::vf6(void* message)
+void AirGateEffect::HandleMessage(void* message)
 {
     const auto* const base = static_cast<const WorldMessage*>(message);
     if (base->type != kObjMsgSceneAvatarRemoved || !gateEntity)

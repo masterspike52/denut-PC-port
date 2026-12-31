@@ -141,7 +141,7 @@ void AnimatedRange_SetSpeed(AnimatedRange* range, float speed)
 void SineOscillator3_Update(SineOscillator3* oscillator, float time)
 {
     for (int32_t i = 0; i < 3; ++i)
-        oscillator->values[i] = Math_Sin_8221C130(oscillator->phases[i]) * oscillator->amplitudes[i] + oscillator->centres[i];
+        oscillator->values[i] = Math_PolynomialSin(oscillator->phases[i]) * oscillator->amplitudes[i] + oscillator->centres[i];
     const int32_t counter = oscillator->wrapCountdown--;
     for (int32_t i = 0; i < 3; ++i)
         oscillator->phases[i] = oscillator->speeds[i] * time + oscillator->phases[i];

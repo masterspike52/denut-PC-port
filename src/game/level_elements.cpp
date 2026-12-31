@@ -201,13 +201,14 @@ Object* World_SpawnObjectFromAssetUnscaled(GameWorld* world, const Vec4* positio
 
 namespace
 {
-// The ids WorldChallenges_FindSortedName_wrapper looks names up in; 170 and 171 belong to one player each.
+// The ids HudIndicators_FindTypeByName looks names up in; 170 and 171 belong to one player each.
 constexpr int32_t kIndicatorPlayer1Only = 170;
 constexpr int32_t kIndicatorPlayer2Only = 171;
 
 // Element fields from 0x34; each type's own layout.
 
-struct LevelElement5 : LevelElement
+// Type 5.
+struct LevelElementAvatar : LevelElement
 {
     AssetId modelId;           // 0x34
     AssetId animationId;       // 0x38
@@ -218,8 +219,8 @@ struct LevelElement5 : LevelElement
     char indicatorName[1]; // 0x4C, a HUD indicator name
 };
 
-// An actor spawn, sent a drone action toward its linkedElementId element; points chained from there follow it.
-struct LevelElement6 : LevelElement
+// Type 6: an actor spawn, sent a drone action toward its linkedElementId element; points chained from there follow it.
+struct LevelElementActor : LevelElement
 {
     int32_t placesByBase;       // 0x34
     AssetId actorAsset;         // 0x38, the actor
@@ -247,7 +248,8 @@ const char* const kDroneActionNames[] = {
 };
 static_assert(std::size(kDroneActionNames) == 23);
 
-struct LevelElement8 : LevelElement
+// Type 8; type 13, a box, uses it too.
+struct LevelElementShape : LevelElement
 {
     AssetId shapeFlags;       // 0x34
     float radiusOrHalfWidth;  // 0x38
@@ -263,7 +265,8 @@ struct LevelElement8 : LevelElement
     uint16_t amount; // 0x8A
 };
 
-struct LevelElement9 : LevelElement
+// Type 9.
+struct LevelElementSceneControlFx : LevelElement
 {
     uint32_t effect;           // 0x34
     float spread;              // 0x38
@@ -272,26 +275,30 @@ struct LevelElement9 : LevelElement
     float ratesAndRunAhead[3]; // 0x50
 };
 
-struct LevelElement14 : LevelElement
+// Type 14.
+struct LevelElementObject : LevelElement
 {
     AssetId objectAsset;   // 0x34
     int32_t placesByBase;  // 0x38
     char indicatorName[1]; // 0x3C, a HUD indicator name
 };
 
-struct LevelElement15 : LevelElement
+// Type 15.
+struct LevelElementTargetCylinder : LevelElement
 {
     float height; // 0x34
     float radius; // 0x38
 };
 
-struct LevelElement18 : LevelElement
+// Type 18.
+struct LevelElementCollectable : LevelElement
 {
     AssetId objectAsset;    // 0x34
     uint32_t collectableId; // 0x38
 };
 
-struct LevelElement24 : LevelElement
+// Type 24.
+struct LevelElementProp : LevelElement
 {
     AssetId propAsset;       // 0x34
     uint32_t leftoverAsset;  // 0x38
@@ -302,7 +309,8 @@ struct LevelElement24 : LevelElement
     char indicatorName[1];   // 0x48, a HUD indicator name
 };
 
-struct LevelElement25 : LevelElement
+// Type 25.
+struct LevelElementCollectableArc : LevelElement
 {
     uint8_t unk34[4];
     float radius; // 0x38, the radius the objects are spread over
@@ -310,7 +318,8 @@ struct LevelElement25 : LevelElement
     AssetId objectAssets; // 0x48, a list of object assets
 };
 
-struct LevelElement28 : LevelElement
+// Type 28.
+struct LevelElementPortal : LevelElement
 {
     float unk34;              // 0x34, not read
     float unk38;              // 0x38, not read
@@ -323,7 +332,8 @@ struct LevelElement28 : LevelElement
     char indicatorName[0x40]; // 0x90
 };
 
-struct LevelElement33 : LevelElement
+// Type 33.
+struct LevelElementBoltHead : LevelElement
 {
     AssetId boltHeadAsset;    // 0x34
     char indicatorName[0x40]; // 0x38
@@ -332,13 +342,15 @@ struct LevelElement33 : LevelElement
     float waitTime; // 0x7C
 };
 
-struct LevelElement34 : LevelElement
+// Type 34.
+struct LevelElementIndicator : LevelElement
 {
     char indicatorName[0x40]; // 0x34, a HUD indicator name
     AssetId hologramModel;    // 0x74, the hologram model
 };
 
-struct LevelElement35 : LevelElement
+// Type 35.
+struct LevelElementWeightSwitch : LevelElement
 {
     AssetId switchAsset; // 0x34
     uint8_t switchId;    // 0x38
@@ -346,8 +358,8 @@ struct LevelElement35 : LevelElement
     float requiredWeight; // 0x3C
 };
 
-// An object that waits on game state flags, put back where a pending task left it.
-struct LevelElement36 : LevelElement
+// Type 36: an object that waits on game state flags, put back where a pending task left it.
+struct LevelElementComponentCrate : LevelElement
 {
     AssetId crateAsset;        // 0x34, its params
     uint32_t unk38;            // 0x38, the params' unk1C0 when set
@@ -363,29 +375,31 @@ struct LevelElement36 : LevelElement
     char riderLeftFlagName[0x40]; // 0x108, a flag: no second object once it is set
 };
 
-// The params of LevelElement36's object.
-struct Element36Params : AvatarParams
+// The params of the object LevelElementComponentCrate, type 36, makes.
+struct LevelElementComponentCrateParams : AvatarParams
 {
     uint32_t unk1C0;           // 0x1C0
     char unlockFlagName[0x40]; // 0x1C4, the element's when that flag exists
 };
 
-// The params of its second object.
-struct Element36Params2 : AvatarParams
+// The params of type 36's second object.
+struct LevelElementComponentCrateRiderParams : AvatarParams
 {
     uint8_t unk1C0[0x10];
     uint32_t leftFlag; // 0x1D0, the element's riderLeftFlagName flag
     uint32_t seat;     // 0x1D4, the first object, as a 32-bit address
 };
 
-struct LevelElement37 : LevelElement
+// Type 37.
+struct LevelElementWarpPad : LevelElement
 {
     AssetId objectAsset; // 0x34
-    uint32_t unk38;      // 0x38
+    uint32_t padId;      // 0x38
     uint32_t unk3C;      // 0x3C
 };
 
-struct LevelElement38 : LevelElement
+// Type 38.
+struct LevelElementDialogEvent : LevelElement
 {
     uint32_t dialogAsset; // 0x34
     float hearingRange;   // 0x38
@@ -393,7 +407,8 @@ struct LevelElement38 : LevelElement
     float interval;       // 0x40
 };
 
-struct LevelElement39 : LevelElement
+// Type 39.
+struct LevelElementEnclosedAreaBox : LevelElement
 {
     uint8_t areaId;      // 0x34, the group the box joins
     uint8_t surfaceKind; // 0x35
@@ -401,13 +416,15 @@ struct LevelElement39 : LevelElement
     float halfSize[3]; // 0x38, the box's half size
 };
 
-struct LevelElement40 : LevelElement
+// Type 40.
+struct LevelElementTightrope : LevelElement
 {
     uint32_t hasNoTube;  // 0x34, set for a capsule without a tube
     AssetId tubeTexture; // 0x38, the tube's texture
 };
 
-struct LevelElement41 : LevelElement
+// Type 41.
+struct LevelElementCylinderVolume : LevelElement
 {
     uint8_t unk34; // 0x34
     uint8_t unk35[3];
@@ -416,25 +433,29 @@ struct LevelElement41 : LevelElement
     float height;      // 0x40, a height
 };
 
-struct LevelElement42 : LevelElement
+// Type 42.
+struct LevelElementJinjoHouse : LevelElement
 {
     uint32_t houseColor; // 0x34, a colour, red in the top byte
     char tagName[0x40];  // 0x38
 };
 
-struct LevelElement43 : LevelElement
+// Type 43.
+struct LevelElementJinjoLockup : LevelElement
 {
     char tagName[0x40];    // 0x34
     uint32_t lockupDialog; // 0x74
 };
 
-struct LevelElement44 : LevelElement
+// Type 44.
+struct LevelElementTaggedObject : LevelElement
 {
     AssetId objectAsset; // 0x34
     char tagName[0x40];  // 0x38
 };
 
-struct LevelElement11 : LevelElement
+// Type 11.
+struct LevelElementTownsfolkSpot : LevelElement
 {
     uint32_t kind;     // 0x34, the entry's kind
     float width;       // 0x38, its width
@@ -450,9 +471,10 @@ struct LevelElement45 : LevelElement
     uint32_t unk3C; // 0x3C
 };
 
-struct LevelElement47 : LevelElement
+// Type 47.
+struct LevelElementFillerRegion : LevelElement
 {
-    uint32_t unk34;        // 0x34
+    uint32_t dialogIndex;        // 0x34
     float width;           // 0x38
     float depth;           // 0x3C
     float height;          // 0x40
@@ -462,29 +484,32 @@ struct LevelElement47 : LevelElement
     uint32_t objectAssets; // 0x50
 };
 
-struct LevelElement48 : LevelElement
+// Type 48.
+struct LevelElementCourseAvatar : LevelElement
 {
     AssetId objectAsset;  // 0x34
     int32_t modelVariant; // 0x38
-    int32_t isDisabled;   // 0x3C, nothing is made while it is set
+    int32_t checkpointBits;   // 0x3C, the checkpoints it's there from; the course makes it if any is set
 };
 
-struct LevelElement49 : LevelElement
+// Type 49.
+struct LevelElementChanceObject : LevelElement
 {
     AssetId objectAsset;         // 0x34
     float placeChance;           // 0x38, the chance to make the object here instead of at linkedElementId's element
-    int32_t needsAffordableItem; // 0x3C, only made while UsesStr_commonshop_jolly holds
+    int32_t needsAffordableItem; // 0x3C, only made while JollyShop_HasAffordableItem holds
 };
 
-struct LevelElement50 : LevelElement
+// Type 50.
+struct LevelElementNavigationLink : LevelElement
 {
     int32_t linksOnward; // 0x34, set to link from this side
     uint32_t linkKind;   // 0x38, the link's kind
     float linkPenalty;   // 0x3C, its penalty, in metres
 };
 
-// Params of the classes the elements make, beyond the avatar's.
-struct Element24Params : AvatarParams
+// Params of the classes the elements make, beyond the avatar's; here type 24's.
+struct LevelElementPropParams : AvatarParams
 {
     uint8_t unk1C0[0xB0];
     float destroyedStayTime; // 0x270
@@ -495,7 +520,8 @@ struct Element24Params : AvatarParams
     uint32_t leftoverAsset; // 0x278
 };
 
-struct Element28Params : AvatarParams
+// Type 28's.
+struct LevelElementPortalParams : AvatarParams
 {
     uint32_t level;           // 0x1C0
     uint32_t openingCutscene; // 0x1C4
@@ -505,7 +531,8 @@ struct Element28Params : AvatarParams
     char indicatorName[0x40]; // 0x210
 };
 
-struct Element33Params : AvatarParams
+// Type 33's.
+struct LevelElementBoltHeadParams : AvatarParams
 {
     uint8_t unk1C0[4];
     uint8_t boltHeadId;       // 0x1C4
@@ -514,19 +541,22 @@ struct Element33Params : AvatarParams
     float waitTime; // 0x208
 };
 
-struct Element35Params : AvatarParams
+// Type 35's.
+struct LevelElementWeightSwitchParams : AvatarParams
 {
     int32_t requiredWeight; // 0x1C0
     uint8_t switchId;       // 0x1C4
 };
 
-struct Element37Params : AvatarParams
+// Type 37's.
+struct LevelElementWarpPadParams : AvatarParams
 {
-    uint32_t unk1C0; // 0x1C0
+    uint32_t padId; // 0x1C0
     uint32_t unk1C4; // 0x1C4
 };
 
-struct Element43Params : AvatarParams
+// Type 43's.
+struct LevelElementJinjoLockupParams : AvatarParams
 {
     uint8_t unk1C0[0x40];
     uint32_t lockupDialog; // 0x200
@@ -538,7 +568,7 @@ struct Element45Params : AvatarParams
     uint32_t unk2FC; // 0x2FC
 };
 
-// entitySceneControlFx's 232-byte params, which LevelElement9_Run builds whole.
+// entitySceneControlFx's 232-byte params, which LevelElementSceneControlFx_Run builds whole.
 struct EntitySceneControlFxParams : ObjCreateParams
 {
     uint8_t unk98[0xC];
@@ -552,34 +582,34 @@ struct EntitySceneControlFxParams : ObjCreateParams
 };
 static_assert(sizeof(EntitySceneControlFxParams) == 0xE8);
 
-// What LevelElement15_Run hands Common_util_823A0968.
+// What LevelElementTargetCylinder_Run hands TargetBox_Create.
 using Element15Shape = TargetShape; // kind 4, unk04 0x40, unk08 1
 } // namespace
 
 // 0x82D99C28. The .data entries; LevelElements_RegisterGameTypes fills in the rest.
 LevelElementType g_levelElementTypes[kLevelElementTypeCount] = {
     {}, {}, {}, {}, {},
-    {LevelElement5_Run},  // 5
-    {LevelElement6_Run},  // 6
-    {LevelElement7_Run},  // 7
-    {LevelElement8_Run},  // 8
-    {LevelElement9_Run},  // 9
+    {LevelElementAvatar_Run},  // 5
+    {LevelElementActor_Run},  // 6
+    {LevelElementSound_Run},  // 7
+    {LevelElementShape_Run},  // 8
+    {LevelElementSceneControlFx_Run},  // 9
     {}, {},
     {RunNothing},         // 12
-    {LevelElement13_Run}, // 13
-    {LevelElement14_Run}, // 14
-    {LevelElement15_Run}, // 15
+    {LevelElementBoxShape_Run}, // 13
+    {LevelElementObject_Run}, // 14
+    {LevelElementTargetCylinder_Run}, // 15
     {}, {}, {}, {},
     {RunNothing}, // 20
     {}, {}, {}, {}, {}, {}, {}, {},
     {RunNothing},         // 29
-    {LevelElement30_Run}, // 30
+    {LevelElementEffect_Run}, // 30
     {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
-    {LevelElement41_Run}, // 41
+    {LevelElementCylinderVolume_Run}, // 41
     {}, {}, {},
     {LevelElement45_Run}, // 45
     {}, {}, {},
-    {LevelElement49_Run}, // 49
+    {LevelElementChanceObject_Run}, // 49
     {},
     {RunNothing}, // 51
 };
@@ -587,36 +617,36 @@ LevelElementType g_levelElementTypes[kLevelElementTypeCount] = {
 // 0x824F1F38. Each type it sets gets all four slots, the unused ones null.
 void LevelElements_RegisterGameTypes()
 {
-    SetType(4, LevelElement4_Run, AlwaysApplies, LevelElement4_IsMet, LevelElement4_Value);
-    SetType(11, LevelElement11_Run);
-    SetType(18, LevelElement18_Run);
-    SetType(19, LevelElement19_Run);
-    SetType(21, LevelElement21_Run, LevelElement21_Applies, LevelElement21_IsMet, LevelElement21_Value);
-    SetType(22, LevelElement22_Run);
-    SetType(23, LevelElement23_Run);
-    SetType(24, LevelElement24_Run);
-    SetType(25, LevelElement25_Run);
-    SetType(27, LevelElement27_Run);
-    SetType(28, LevelElement28_Run);
-    SetType(31, LevelElement31_Run);
+    SetType(4, LevelElementPlayerSpawn_Run, AlwaysApplies, LevelElementPlayerSpawn_IsMet, LevelElementPlayerSpawn_Value);
+    SetType(11, LevelElementTownsfolkSpot_Run);
+    SetType(18, LevelElementCollectable_Run);
+    SetType(19, LevelElementPole_Run);
+    SetType(21, LevelElementCompetitorSpawn_Run, LevelElementCompetitorSpawn_Applies, LevelElementCompetitorSpawn_IsMet, LevelElementCompetitorSpawn_Value);
+    SetType(22, LevelElementCheckpoint_Run);
+    SetType(23, LevelElementVehicleBlock_Run);
+    SetType(24, LevelElementProp_Run);
+    SetType(25, LevelElementCollectableArc_Run);
+    SetType(27, LevelElementRope_Run);
+    SetType(28, LevelElementPortal_Run);
+    SetType(31, LevelElementPusher_Run);
     SetType(32, RunNothing);
-    SetType(33, LevelElement33_Run);
-    SetType(34, LevelElement34_Run);
-    SetType(35, LevelElement35_Run);
-    SetType(36, LevelElement36_Run);
-    SetType(37, LevelElement37_Run);
-    SetType(38, LevelElement38_Run);
-    SetType(39, LevelElement39_Run);
-    SetType(40, LevelElement40_Run);
-    SetType(41, LevelElement41_Run);
-    SetType(42, LevelElement42_Run);
-    SetType(43, LevelElement43_Run);
-    SetType(44, LevelElement44_Run);
+    SetType(33, LevelElementBoltHead_Run);
+    SetType(34, LevelElementIndicator_Run);
+    SetType(35, LevelElementWeightSwitch_Run);
+    SetType(36, LevelElementComponentCrate_Run);
+    SetType(37, LevelElementWarpPad_Run);
+    SetType(38, LevelElementDialogEvent_Run);
+    SetType(39, LevelElementEnclosedAreaBox_Run);
+    SetType(40, LevelElementTightrope_Run);
+    SetType(41, LevelElementCylinderVolume_Run);
+    SetType(42, LevelElementJinjoHouse_Run);
+    SetType(43, LevelElementJinjoLockup_Run);
+    SetType(44, LevelElementTaggedObject_Run);
     SetType(45, LevelElement45_Run);
     SetType(46, nullptr);
-    SetType(47, LevelElement47_Run);
-    SetType(48, LevelElement48_Run);
-    SetType(50, LevelElement50_Run);
+    SetType(47, LevelElementFillerRegion_Run);
+    SetType(48, LevelElementCourseAvatar_Run);
+    SetType(50, LevelElementNavigationLink_Run);
 }
 
 // 0x82393330. A linear search of the block the id's range lives in.
@@ -637,7 +667,7 @@ LevelElement* LevelElements_FindById(const LevelElementLists* lists, uint16_t id
 }
 
 // 0x82366440. The Xbox passes the element from its type field on.
-void Common_util_82366440(AvatarParams* params, const LevelElement* element, GameWorld* world)
+void AvatarParams_SetFromElement(AvatarParams* params, const LevelElement* element, GameWorld* world)
 {
     params->position[0] = element->position[0];
     params->position[1] = element->position[1];
@@ -656,9 +686,9 @@ void Common_util_82366440(AvatarParams* params, const LevelElement* element, Gam
 }
 
 // 0x82364AA0. The value of the first element on the list whose type applies, or -1.
-int32_t LevelElementType_int32_t(GameWorld* world, LevelElement* element)
+int32_t LevelElementGroup_GetAppliedValue(GameWorld* world, LevelElement* element)
 {
-    const auto* ids = reinterpret_cast<const Array*>(Caff_Pointer(static_cast<LevelElement2*>(element)->memberIds));
+    const auto* ids = reinterpret_cast<const Array*>(Caff_Pointer(static_cast<LevelElementGroup*>(element)->memberIds));
     for (const uint8_t* entry = ids->begin; entry < ids->end; entry += sizeof(uint16_t))
     {
         LevelElement* other = LevelElements_FindById(Elements(world), *reinterpret_cast<const uint16_t*>(entry));
@@ -670,7 +700,7 @@ int32_t LevelElementType_int32_t(GameWorld* world, LevelElement* element)
 }
 
 // 0x823936E0. The element's position with w from v77, zero; the zero vector when there's no element.
-bool Common_util_823936E0(const LevelElementLists* lists, uint16_t id, Vec4* out)
+bool LevelElements_GetPosition(const LevelElementLists* lists, uint16_t id, Vec4* out)
 {
     const LevelElement* const element = LevelElements_FindById(lists, id);
     if (!element)
@@ -683,7 +713,7 @@ bool Common_util_823936E0(const LevelElementLists* lists, uint16_t id, Vec4* out
 }
 
 // 0x82393740. The element's three angles, zero when there's no element.
-LevelElement* Common_util_82393740(const LevelElementLists* lists, uint16_t id, float* out)
+LevelElement* LevelElements_GetAngles(const LevelElementLists* lists, uint16_t id, float* out)
 {
     LevelElement* const element = LevelElements_FindById(lists, id);
     for (int32_t i = 0; i < 3; ++i)
@@ -692,9 +722,9 @@ LevelElement* Common_util_82393740(const LevelElementLists* lists, uint16_t id, 
 }
 
 // 0x82364B60. Whether every element on the list whose type applies is met.
-bool LevelElementType_bool_82364B60(GameWorld* world, LevelElement* element)
+bool LevelElementGroup_AreMembersMet(GameWorld* world, LevelElement* element)
 {
-    const auto* ids = reinterpret_cast<const Array*>(Caff_Pointer(static_cast<LevelElement2*>(element)->memberIds));
+    const auto* ids = reinterpret_cast<const Array*>(Caff_Pointer(static_cast<LevelElementGroup*>(element)->memberIds));
     bool met = true;
     for (const uint8_t* entry = ids->begin; entry < ids->end; entry += sizeof(uint16_t))
     {
@@ -713,7 +743,7 @@ uint32_t g_deferredRun;                                // 0x82E19948
 
 // 0x8236AA08. Runs the deferred elements in order, numbering the runs from 1; a run whose number already has
 // objects (made by the remote side) is skipped and its number passed.
-void WorldHook4_util_8236AA08(GameWorld* world)
+void LevelElements_RunDeferred(GameWorld* world)
 {
     g_deferredRun = 1;
     uint32_t run = 1;
@@ -732,28 +762,28 @@ void WorldHook4_util_8236AA08(GameWorld* world)
 }
 
 // 0x823662D0. Whether an element may run online: its groupElementId element's list must be met; without one, ids are
-// deferred while g_lobby's vf26 holds.
-bool LevelElementType_bool_helper(LevelElement* element, GameWorld* world)
+// deferred while g_lobby's DefersLevelElements holds.
+bool LevelElement_CanRunOnline(LevelElement* element, GameWorld* world)
 {
     if (!element->isNetworked)
         return true;
     if (element->needsLonePlayer && g_slaveParty->netObjects->objectsByClass.at(1).size() > 1)
         return false;
     if (element->groupElementId)
-        return LevelElementType_bool_82364B60(world, LevelElements_FindById(Elements(world), element->groupElementId));
-    if (!g_runsDeferredElements && g_lobby && g_lobby->vf26())
+        return LevelElementGroup_AreMembersMet(world, LevelElements_FindById(Elements(world), element->groupElementId));
+    if (!g_runsDeferredElements && g_lobby && g_lobby->DefersLevelElements())
     {
         g_deferredElementIds.push_back(element->id);
         return false;
     }
-    return WorldHook4_util_82353878();
+    return SlaveParty_IsHosting();
 }
 
-// 0x82366258. Runs the element's type unless LevelElementType_bool_helper holds it back online.
+// 0x82366258. Runs the element's type unless LevelElement_CanRunOnline holds it back online.
 // The Xbox hands back r3 as the run leaves it; the port says whether it ran.
 bool LevelElementType_bool(LevelElement* element, GameWorld* world, uint32_t onRequest)
 {
-    if (g_isOnline && !LevelElementType_bool_helper(element, world))
+    if (g_isOnline && !LevelElement_CanRunOnline(element, world))
         return false;
     if (const auto run = g_levelElementTypes[element->type].run)
         run(element, world, onRequest);
@@ -780,7 +810,7 @@ LevelElement* NextInList(LevelElementList* list, LevelElement* element)
     return offset < list->size ? next : nullptr;
 }
 
-// World_util_82393060's test: with a mask, an element in it (a staysAfterGame one only with all); without one, those
+// World_RunElementLists's test: with a mask, an element in it (a staysAfterGame one only with all); without one, those
 // with staysAfterGame or no gameRef. Then typeBits has none of the excluded bits and some of a given group mask.
 bool RunsElement(const LevelElement* element, uint32_t mask, uint32_t groups, uint32_t excluded, bool all)
 {
@@ -818,7 +848,7 @@ LevelElement* FindFirstOfType(LevelElementList* list, uint16_t type, uint32_t ma
 
 // 0x82393060. Runs the low elements that pass the test, type by type in g_soundEffectPriorities's order, then the high
 // ones of the types the online or offline table lists; then makes and empties the slot's queued objects.
-void World_util_82393060(GameWorld* world, LevelElementList* low, LevelElementList* high, uint32_t mask,
+void World_RunElementLists(GameWorld* world, LevelElementList* low, LevelElementList* high, uint32_t mask,
                          uint32_t groups, uint32_t excluded, bool all)
 {
     if (low)
@@ -890,7 +920,7 @@ void SwapPlacement(LevelElement* a, LevelElement* b)
 } // namespace
 
 // 0x82364768. Every type 2 element gets a new array of the ids of those whose groupElementId names it.
-LevelElementList* World_util_82364768(const AssetId* id, LevelElementList* list, int16_t idOffset)
+LevelElementList* LevelElementList_AppendAsset(const AssetId* id, LevelElementList* list, int16_t idOffset)
 {
     if (AssetExists(*id))
     {
@@ -916,7 +946,7 @@ LevelElementList* World_util_82364768(const AssetId* id, LevelElementList* list,
     {
         if (element->type != 2)
             continue;
-        auto* const withIds = static_cast<LevelElement2*>(element);
+        auto* const withIds = static_cast<LevelElementGroup*>(element);
         Array* ids = Array_Create(sizeof(uint16_t), 2);
         withIds->anyMemberApplies = 0;
         withIds->unk3C = 0;
@@ -936,7 +966,7 @@ LevelElementList* World_util_82364768(const AssetId* id, LevelElementList* list,
 }
 
 // 0x823649C0. A copy of the list; its type 2 elements get their own id arrays and lose their links.
-LevelElementList* World_StepState_helper_823649C0(LevelElementList* list)
+LevelElementList* LevelElementList_Copy(LevelElementList* list)
 {
     auto* const copy = static_cast<LevelElementList*>(Mem_Alloc(list->size));
     if (!copy)
@@ -949,8 +979,8 @@ LevelElementList* World_StepState_helper_823649C0(LevelElementList* list)
         if (source->type != 2)
             continue;
         // The Xbox copies the header over again here, keeping the id.
-        auto* const from = static_cast<LevelElement2*>(source);
-        auto* const to = static_cast<LevelElement2*>(element);
+        auto* const from = static_cast<LevelElementGroup*>(source);
+        auto* const to = static_cast<LevelElementGroup*>(element);
         to->linkedElementId = 0;
         to->groupElementId = 0;
         Array* ids = Array_Create(sizeof(uint16_t), 2);
@@ -962,15 +992,15 @@ LevelElementList* World_StepState_helper_823649C0(LevelElementList* list)
     return copy;
 }
 
-// 0x82364958. Frees a copy World_StepState_helper_823649C0 made.
-void Level_util_82364958(LevelElementList* list)
+// 0x82364958. Frees a copy LevelElementList_Copy made.
+void LevelElementList_Free(LevelElementList* list)
 {
     LevelElement* element = list->First();
     for (uint32_t i = 0; i < list->count; ++i, element = NextElement(element))
     {
         if (element->type != 2)
             continue;
-        auto* const withIds = static_cast<LevelElement2*>(element);
+        auto* const withIds = static_cast<LevelElementGroup*>(element);
         Mem_Free(Caff_Pointer(withIds->memberIds));
         withIds->memberIds = 0;
     }
@@ -978,7 +1008,7 @@ void Level_util_82364958(LevelElementList* list)
 }
 
 // 0x823ABF10. Script command 42's queued pairs trade placements when both are on the list.
-LevelElementList* World_StepState_helper_823ABF10(LevelElementList* list)
+LevelElementList* LevelElementList_SwapPlacements(LevelElementList* list)
 {
     for (int32_t i = 0; i < g_placementSwapCount; ++i)
     {
@@ -991,7 +1021,7 @@ LevelElementList* World_StepState_helper_823ABF10(LevelElementList* list)
 }
 
 // 0x823AC158. Each element trades placements with another drawn at random.
-Array* World_StepState_helper_823AC158(Array* elements)
+Array* LevelElements_ShufflePlacements(Array* elements)
 {
     const auto count = static_cast<int32_t>(Array_Count(elements));
     for (int32_t i = 0; i < count; ++i)
@@ -1010,7 +1040,7 @@ Array* World_StepState_helper_823AC158(Array* elements)
 }
 
 // 0x823AC058. Shuffles the placements within each of script command 61's groups found on the list.
-void World_StepState_helper_823AC058(LevelElementList* list)
+void LevelElementList_ShuffleGroups(LevelElementList* list)
 {
     if (!g_placementShuffleCount)
         return;
@@ -1029,25 +1059,25 @@ void World_StepState_helper_823AC058(LevelElementList* list)
             }
         }
         if (found > 1)
-            elements = World_StepState_helper_823AC158(elements);
+            elements = LevelElements_ShufflePlacements(elements);
         elements->end = elements->begin;
     }
     Mem_Free(elements);
 }
 
 // 0x823ABE88. Runs the level's elements from copies, with script command 42's and 61's placement changes.
-void World_StepState_helper_823ABE88(GameWorld* world)
+void World_RunLevelElements(GameWorld* world)
 {
     LevelElementLists* const lists = world->elementLists;
     if (!lists->lowIds)
         return;
-    LevelElementList* const low = World_StepState_helper_823649C0(lists->lowIds);
-    World_StepState_helper_823AC058(World_StepState_helper_823ABF10(low));
-    LevelElementList* const high = lists->highIds ? World_StepState_helper_823649C0(lists->highIds) : nullptr;
-    World_util_82393060(world, low, high, 0, 0, 0, false);
+    LevelElementList* const low = LevelElementList_Copy(lists->lowIds);
+    LevelElementList_ShuffleGroups(LevelElementList_SwapPlacements(low));
+    LevelElementList* const high = lists->highIds ? LevelElementList_Copy(lists->highIds) : nullptr;
+    World_RunElementLists(world, low, high, 0, 0, 0, false);
     if (high)
-        Level_util_82364958(high);
-    Level_util_82364958(low);
+        LevelElementList_Free(high);
+    LevelElementList_Free(low);
 }
 
 // 0x823933D8. The id of the first element of the type, or 0; with high set, the ids over 10000 are searched
@@ -1334,7 +1364,7 @@ static_assert(std::size(kIndicatorNames) == 200);
 } // namespace
 
 // 0x821C3FE8. The name's indicator id: its index in the sorted names plus one, or 0 for none.
-int32_t WorldChallenges_FindSortedName_wrapper(const char* name)
+int32_t HudIndicators_FindTypeByName(const char* name)
 {
     const int32_t index = WorldChallenges_FindSortedName(static_cast<int32_t>(std::size(kIndicatorNames)),
                                                          kIndicatorNames, name);
@@ -1342,11 +1372,11 @@ int32_t WorldChallenges_FindSortedName_wrapper(const char* name)
 }
 
 // 0x82549450. Adds the named indicator for each local player it is meant for.
-bool HudIndicators_AddForLocalPlayers_82549450(const LevelElement* element, GameWorld* world, const char* name,
+bool HudIndicators_AddForElement(const LevelElement* element, GameWorld* world, const char* name,
                                               Object* object)
 {
     bool added = false;
-    const int32_t indicator = WorldChallenges_FindSortedName_wrapper(name);
+    const int32_t indicator = HudIndicators_FindTypeByName(name);
     if (!indicator)
         return false;
 
@@ -1355,7 +1385,7 @@ bool HudIndicators_AddForLocalPlayers_82549450(const LevelElement* element, Game
         Profile* player = Session_GetLocalPlayerInSlot(slot, false);
         if (!player)
             continue;
-        const int32_t id = WorldChallenges_FindSortedName_wrapper(name);
+        const int32_t id = HudIndicators_FindTypeByName(name);
         if (id == kIndicatorPlayer1Only && slot != 0)
             continue;
         if (id == kIndicatorPlayer2Only && slot != 1)
@@ -1368,7 +1398,7 @@ bool HudIndicators_AddForLocalPlayers_82549450(const LevelElement* element, Game
 }
 
 // 0x82353878
-bool WorldHook4_util_82353878()
+bool SlaveParty_IsHosting()
 {
     if (g_slaveParty->state != 5)
         return false;
@@ -1377,12 +1407,12 @@ bool WorldHook4_util_82353878()
 }
 
 // 0x82549250. Finds the object in the second map of localObjectsByClass whose playerValue is the element's spawnId.
-bool LevelElement4_shared(LevelElement* element, MultiplayerObject** found)
+bool LevelElementPlayerSpawn_FindPlayer(LevelElement* element, MultiplayerObject** found)
 {
-    const auto* self = static_cast<const LevelElement4*>(element);
+    const auto* self = static_cast<const LevelElementPlayerSpawn*>(element);
     for (auto& [key, object] : g_slaveParty->netObjects->localObjectsByClass.at(1))
     {
-        if (!static_cast<uint8_t>(PlayerFields(object)->isAi()->vf14()) && self->spawnId == object->playerValue)
+        if (!static_cast<uint8_t>(PlayerFields(object)->isAi()->GetLocalValue()) && self->spawnId == object->playerValue)
         {
             if (found)
                 *found = object;
@@ -1392,11 +1422,11 @@ bool LevelElement4_shared(LevelElement* element, MultiplayerObject** found)
     return false;
 }
 
-// 0x824F40E8. Spawns the player's actor at the element, online only for the element's net player, and sends it the
-// element's drone action. After a scene frame it stands at the frame's matrix and gets a golf cart beside it.
-void LevelElement4_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
+// 0x824F40E8, type 4. Spawns the player's actor at the element, online only for the element's net player, and sends it
+// the element's drone action. After a scene frame it stands at the frame's matrix and gets a golf cart beside it.
+void LevelElementPlayerSpawn_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
 {
-    const auto* const self = static_cast<const LevelElement4*>(element);
+    const auto* const self = static_cast<const LevelElementPlayerSpawn*>(element);
     if (!g_slaveParty->state && element->isNetworked)
         return;
     bool queued = false;
@@ -1414,15 +1444,15 @@ void LevelElement4_Run(LevelElement* element, GameWorld* world, uint32_t onReque
         return;
 
     MultiplayerObject* found = nullptr;
-    if (g_isOnline && !LevelElement4_shared(element, &found))
+    if (g_isOnline && !LevelElementPlayerSpawn_FindPlayer(element, &found))
         return;
     Vec4 position;
     float angles[3];
-    if (Common_util_825481D8(&world->assetId) && g_unknownWorldState.hasPlayerTransform)
+    if (Level_IsShowdownTown(&world->assetId) && g_leftLevel.hasPlayerTransform)
     {
         // v76 (0, 0, 0, 1) moved by the scene frame's matrix: its translation row.
-        position = g_unknownWorldState.playerTransform.r[3];
-        Euler_FromMatrix_823695B8(angles, g_unknownWorldState.playerTransform);
+        position = g_leftLevel.playerTransform.r[3];
+        Euler_FromMatrixByValue(angles, g_leftLevel.playerTransform);
     }
     else
     {
@@ -1453,27 +1483,27 @@ void LevelElement4_Run(LevelElement* element, GameWorld* world, uint32_t onReque
     {
         object->typeBits = element->typeBits;
         if (g_isOnline && found)
-            Common_util_8227D818(reinterpret_cast<Entity*>(object), found->profile);
+            Entity_SetPlayer(reinterpret_cast<Entity*>(object), found->profile);
     }
-    const int32_t index = String_CompareNoCase_wrapper(self->droneActionName);
+    const int32_t index = DroneAction_FindByName(self->droneActionName);
     const auto action = static_cast<uint16_t>(index == -1 ? 0 : index);
     if (!object)
         return;
     auto* const entity = reinterpret_cast<Entity*>(object);
     if (action)
-        LevelElement4_Run_helper_824F4948(world, object, element, action, &position, angles);
+        LevelElementPlayerSpawn_SendDroneActions(world, object, element, action, &position, angles);
     if (Movie_SameAsset(&g_garageLevelId, &world->assetId))
     {
         Transitions_Begin(0, 0);
         entity->isGarageSpawn = 1;
     }
-    if (!g_unknownWorldState.getsGolfCart)
+    if (!g_leftLevel.getsGolfCart)
         return;
 
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
     AssetId cart;
     Unlockables_GetBestGolfCart(&cart);
-    LevelElement4_util(entity, &cart, &cart);
+    Entity_SetVehicleBlueprints(entity, &cart, &cart);
     BlueprintAssetSpawner spawn(world, &cart, &position, &rotation);
     spawn.isRaised = 1;
     spawn.isCentred = 1;
@@ -1483,13 +1513,13 @@ void LevelElement4_Run(LevelElement* element, GameWorld* world, uint32_t onReque
     spawn.typeBits = static_cast<int32_t>(element->typeBits);
     spawn.elementId = element->id;
     spawn.driver = static_cast<int32_t>(Caff_Address(object)); // the spawner keeps it as a 32-bit address
-    if (Entity* const vehicle = Common_util_8254CEF0(&spawn))
+    if (Entity* const vehicle = BlueprintSpawner_Spawn(&spawn))
         vehicle->spawnBlueprintId = spawn.blueprintId;
 }
 
 // 0x824F4948. Sends the object the drone action toward each element of the element's linkedElementId chain in turn, or
 // without a chain toward the position.
-void LevelElement4_Run_helper_824F4948(GameWorld* world, Object* object, const LevelElement* element,
+void LevelElementPlayerSpawn_SendDroneActions(GameWorld* world, Object* object, const LevelElement* element,
                                        uint16_t action, const Vec4* position, const float* angles)
 {
     WorldMessageDroneAction message;
@@ -1502,7 +1532,7 @@ void LevelElement4_Run_helper_824F4948(GameWorld* world, Object* object, const L
         message.angles[1] = angles[1];
         message.angles[2] = angles[2];
         message.action = action;
-        target->vf3(&message);
+        target->HandleMessage(&message);
         return;
     }
     while (element->linkedElementId)
@@ -1517,41 +1547,42 @@ void LevelElement4_Run_helper_824F4948(GameWorld* world, Object* object, const L
         message.action = action;
         message.world = world;
         message.hasMorePoints = element->linkedElementId != 0;
-        target->vf3(&message);
+        target->HandleMessage(&message);
     }
 }
 
-// 0x824F4940
-bool LevelElement4_IsMet(LevelElement* element)
+// 0x824F4940, type 4.
+bool LevelElementPlayerSpawn_IsMet(LevelElement* element)
 {
-    return LevelElement4_shared(element, nullptr);
+    return LevelElementPlayerSpawn_FindPlayer(element, nullptr);
 }
 
-// 0x82A6DD90. Returns the word at 0x34.
-int32_t LevelElement4_Value(LevelElement* element)
+// 0x82A6DD90, type 4. Returns the word at 0x34.
+int32_t LevelElementPlayerSpawn_Value(LevelElement* element)
 {
-    return static_cast<LevelElement4*>(element)->spawnId;
+    return static_cast<LevelElementPlayerSpawn*>(element)->spawnId;
 }
 
-// 0x824F59E8
-bool LevelElement21_Applies(LevelElement* element)
+// 0x824F59E8, type 21.
+bool LevelElementCompetitorSpawn_Applies(LevelElement* element)
 {
-    return static_cast<LevelElement21*>(element)->firstAsset != 0;
+    return static_cast<LevelElementCompetitorSpawn*>(element)->firstAsset != 0;
 }
 
-// 0x824F59F8
-bool LevelElement21_IsMet(LevelElement*)
+// 0x824F59F8, type 21.
+bool LevelElementCompetitorSpawn_IsMet(LevelElement*)
 {
-    return WorldHook4_util_82353878();
+    return SlaveParty_IsHosting();
 }
 
-// 0x824F5A00. The playerValue of the local object in the second map of objectsByClass whose aiNumber matches, or -1.
-int32_t LevelElement21_Value(LevelElement* element)
+// 0x824F5A00, type 21. The playerValue of the local object in the second map of objectsByClass whose aiNumber matches,
+// or -1.
+int32_t LevelElementCompetitorSpawn_Value(LevelElement* element)
 {
-    const auto* self = static_cast<const LevelElement21*>(element);
+    const auto* self = static_cast<const LevelElementCompetitorSpawn*>(element);
     for (auto& [key, object] : g_slaveParty->netObjects->objectsByClass.at(1))
     {
-        if (NetObj_IsLocal(object) && static_cast<uint8_t>(PlayerFields(object)->isAi()->vf14()) &&
+        if (NetObj_IsLocal(object) && static_cast<uint8_t>(PlayerFields(object)->isAi()->GetLocalValue()) &&
             object->aiNumber == self->spawnId)
             return object->playerValue;
     }
@@ -1559,9 +1590,9 @@ int32_t LevelElement21_Value(LevelElement* element)
 }
 
 // 0x8238B430. Adds the element's box to the group, with an AABB phantom over it.
-void LevelElement39_Run_helper(LevelElement* element, EnclosedArea* group)
+void EnclosedArea_AddBox(LevelElement* element, EnclosedArea* group)
 {
-    const auto* self = static_cast<const LevelElement39*>(element);
+    const auto* self = static_cast<const LevelElementEnclosedAreaBox*>(element);
     auto* box = static_cast<EnclosedAreaBox*>(InlineArray_Push(&group->boxes));
     InlineArray_Init(&box->occupants, sizeof(EnclosedAreaOccupant), 0, 0); // 8 bytes on the Xbox
     box->areaId = self->areaId;
@@ -1570,7 +1601,7 @@ void LevelElement39_Run_helper(LevelElement* element, EnclosedArea* group)
     const Vec4 halfSize = {self->halfSize[0], self->halfSize[1], self->halfSize[2], 0.0f};
     const float angles[3] = {element->anglesAndScale[0], element->anglesAndScale[1], element->anglesAndScale[2]};
     const Vec4 facing = Vec3_Normalize(
-        Common_util_82234CA8(angles, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, kVecUnitZ.w}));
+        Vector3_RotateByEulerXYZ(angles, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, kVecUnitZ.w}));
     box->facing = facing;
     box->position = position;
     box->planeDistance = facing.x * position.x + facing.y * position.y + facing.z * position.z;
@@ -1587,10 +1618,10 @@ void LevelElement39_Run_helper(LevelElement* element, EnclosedArea* group)
     box->surfaceKind = self->surfaceKind;
 }
 
-// 0x823645F0. Adds the box to every group of the element's areaId, or to a new group when there is none.
-void LevelElement39_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823645F0, type 39. Adds the box to every group of the element's areaId, or to a new group when there is none.
+void LevelElementEnclosedAreaBox_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    const auto* self = static_cast<const LevelElement39*>(element);
+    const auto* self = static_cast<const LevelElementEnclosedAreaBox*>(element);
     InlineArray& groups = world->enclosedAreas;
     bool found = false;
     auto* const end = InlineArray_End<EnclosedArea>(groups);
@@ -1598,7 +1629,7 @@ void LevelElement39_Run(LevelElement* element, GameWorld* world, uint32_t)
     {
         if (group->areaId == self->areaId)
         {
-            LevelElement39_Run_helper(element, group);
+            EnclosedArea_AddBox(element, group);
             found = true;
         }
     }
@@ -1611,17 +1642,17 @@ void LevelElement39_Run(LevelElement* element, GameWorld* world, uint32_t)
     InlineArray_Init(&group->members, sizeof(Entity*), 0, 0); // 4 bytes on the Xbox
     InlineArray_Init(&group->boxes, sizeof(EnclosedAreaBox), 0, 0);
     group->surfaceKind = self->surfaceKind;
-    LevelElement39_Run_helper(element, group);
+    EnclosedArea_AddBox(element, group);
 }
 
-// 0x823642B8. Makes an avatar at the element.
-void LevelElement5_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823642B8, type 5. Makes an avatar at the element.
+void LevelElementAvatar_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement5*>(element);
+    auto* self = static_cast<LevelElementAvatar*>(element);
     AvatarParams params;
-    Common_util_822B9B40(&params);
+    AvatarParams_InitDefaults(&params);
     String_Printf(params.definitionName, sizeof(params.definitionName), "objDefId_%s", ObjectType_Name(kAvatarType));
-    Common_util_82366440(&params, element, world);
+    AvatarParams_SetFromElement(&params, element, world);
     if (self->modelId)
     {
         params.modelId = self->modelId;
@@ -1634,13 +1665,13 @@ void LevelElement5_Run(LevelElement* element, GameWorld* world, uint32_t)
         params.animationEventsId = self->animationEventsId;
 
     Object* object = CreateFromParams(&params);
-    HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, object);
+    HudIndicators_AddForElement(element, world, self->indicatorName, object);
     if (element->sitsOnBase || self->placesByBase)
-        Common_util_82549510(object);
+        Entity_PlaceByBase(object);
 }
 
 // 0x82333B58. The drone action's index, or -1.
-int32_t String_CompareNoCase_wrapper(const char* name)
+int32_t DroneAction_FindByName(const char* name)
 {
     for (int32_t i = 0; i < static_cast<int32_t>(std::size(kDroneActionNames)); ++i)
     {
@@ -1652,7 +1683,7 @@ int32_t String_CompareNoCase_wrapper(const char* name)
 
 // 0x823A3060. Spawns the actor; with an action, sets its droneKind and spawnEffects (when the block is there) and sends
 // it the drone action toward the destination.
-Object* EntityAvatarShowDownTownPoliceSpawner_util_823A3060(
+Object* World_SpawnActorWithDroneAction(
     GameWorld* world, const Vec4* position, const float* angles, float scale, const AssetId* asset,
     const AssetId* strategyAsset, int32_t tag, int32_t action, uint16_t droneIdleKind, const Vec4* destination,
     const float* destinationAngles, const uint8_t* droneEffects, int32_t more, uint16_t elementId, uint32_t gameRef,
@@ -1675,12 +1706,12 @@ Object* EntityAvatarShowDownTownPoliceSpawner_util_823A3060(
     message.angles[2] = destinationAngles[2];
     message.world = world;
     message.hasMorePoints = more;
-    reinterpret_cast<WorldActorObject*>(object)->vf3(&message);
+    reinterpret_cast<WorldActorObject*>(object)->HandleMessage(&message);
     return object;
 }
 
 // 0x823641F0. Sends the actor the drone action toward each element of the chain from id, in turn.
-void LevelElement6_Run_helper(Object* object, LevelElementLists* lists, uint16_t id, uint16_t action)
+void LevelElementActor_SendDroneActions(Object* object, LevelElementLists* lists, uint16_t id, uint16_t action)
 {
     WorldMessageDroneAction message;
     WorldMessage_Init(&message, kObjMsgActorSetDroneAction);
@@ -1693,16 +1724,16 @@ void LevelElement6_Run_helper(Object* object, LevelElementLists* lists, uint16_t
         message.angles[2] = element->anglesAndScale[2];
         message.action = action;
         message.hasMorePoints = element->linkedElementId != 0;
-        reinterpret_cast<WorldActorObject*>(object)->vf3(&message);
+        reinterpret_cast<WorldActorObject*>(object)->HandleMessage(&message);
         id = element->linkedElementId;
     }
 }
 
-// 0x82363F28. Spawns the actor (or a random one of randomActorAssets's list) and sends it its drone action toward the
-// linkedElementId element, whose own chain follows.
-void LevelElement6_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x82363F28, type 6. Spawns the actor (or a random one of randomActorAssets's list) and sends it its drone action
+// toward the linkedElementId element, whose own chain follows.
+void LevelElementActor_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* const self = static_cast<LevelElement6*>(element);
+    auto* const self = static_cast<LevelElementActor*>(element);
     LevelElementLists* const lists = Elements(world);
     AssetId asset = self->actorAsset;
     if (self->randomActorAssets)
@@ -1731,8 +1762,8 @@ void LevelElement6_Run(LevelElement* element, GameWorld* world, uint32_t)
     float destinationAngles[3];
     if (destinationId)
     {
-        Common_util_823936E0(lists, destinationId, &destination);
-        Common_util_82393740(lists, destinationId, destinationAngles);
+        LevelElements_GetPosition(lists, destinationId, &destination);
+        LevelElements_GetAngles(lists, destinationId, destinationAngles);
     }
     else
     {
@@ -1742,27 +1773,27 @@ void LevelElement6_Run(LevelElement* element, GameWorld* world, uint32_t)
         destinationAngles[2] = 0.0f;
     }
 
-    const int32_t found = String_CompareNoCase_wrapper(self->droneActionName);
+    const int32_t found = DroneAction_FindByName(self->droneActionName);
     const auto action = static_cast<uint16_t>(found == -1 ? 0 : found);
     const bool chain = action && element->linkedElementId && next(element->linkedElementId) != 0;
 
     const Vec4 position = {element->position[0], element->position[1], element->position[2], 0.0f};
-    Object* const object = EntityAvatarShowDownTownPoliceSpawner_util_823A3060(
+    Object* const object = World_SpawnActorWithDroneAction(
         world, &position, element->anglesAndScale, element->anglesAndScale[3], &asset, self->strategyAsset ? &self->strategyAsset : nullptr,
         ObjType_FindByName(self->objectTypeName), action, static_cast<uint16_t>(self->droneIdleKind), &destination,
         destinationAngles, self->droneEffects, chain, element->id, element->gameRef, element->staysAfterGame, element->typeBits);
     if (!object)
         return;
     reinterpret_cast<Entity*>(object)->wantedShapeId = self->searchShapeId;
-    HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, object);
+    HudIndicators_AddForElement(element, world, self->indicatorName, object);
     if (element->sitsOnBase || self->placesByBase)
-        Common_util_82549510(object);
+        Entity_PlaceByBase(object);
     if (chain)
-        LevelElement6_Run_helper(object, lists, next(element->linkedElementId), action);
+        LevelElementActor_SendDroneActions(object, lists, next(element->linkedElementId), action);
 }
 
-// 0x82364D30. Spawns the element's effect, endless, at its position with w 0 and y turned by its angles.
-void LevelElement30_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x82364D30, type 30. Spawns the element's effect, endless, at its position with w 0 and y turned by its angles.
+void LevelElementEffect_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
     constexpr float kNoDuration = -1.0f; // flt_820FF2E8
     auto* const id = reinterpret_cast<AssetId*>(element + 1); // 0x34
@@ -1792,11 +1823,11 @@ void LevelElement30_Run(LevelElement* element, GameWorld* world, uint32_t)
                  0, 0);
 }
 
-// 0x823651E0. Alone, plays its cue at the element. Otherwise the chain from it, up to the first repeat (which makes
-// the path a loop), becomes the audio path of its id; the cue then plays along it.
-void LevelElement7_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823651E0, type 7. Alone, plays its cue at the element. Otherwise the chain from it, up to the first repeat (which
+// makes the path a loop), becomes the audio path of its id; the cue then plays along it.
+void LevelElementSound_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* const self = static_cast<LevelElement7*>(element);
+    auto* const self = static_cast<LevelElementSound*>(element);
     const Vec4 position{self->position[0], self->position[1], self->position[2], 0.0f};
     if (!element->linkedElementId)
     {
@@ -1824,7 +1855,7 @@ void LevelElement7_Run(LevelElement* element, GameWorld* world, uint32_t)
     if (!sceneSfxCreatePath(world, element->id, self->sliderName, loop))
         return;
 
-    j_R1_Audio_AudioPathManager_c_GetManager(world->audioWorkspace)
+    Audio_GetPathManager(world->audioWorkspace)
         ->AddAudioNodeSimple(element->id, &position.x, self->pathValue);
     visited.insert(element->id);
     for (const LevelElement* node = LevelElements_FindById(lists, element->linkedElementId); node;
@@ -1832,9 +1863,9 @@ void LevelElement7_Run(LevelElement* element, GameWorld* world, uint32_t)
     {
         if (visited.contains(node->id))
             break;
-        const auto* const point = static_cast<const LevelElement7*>(node);
+        const auto* const point = static_cast<const LevelElementSound*>(node);
         const Vec4 at{point->position[0], point->position[1], point->position[2], 0.0f};
-        j_R1_Audio_AudioPathManager_c_GetManager(world->audioWorkspace)
+        Audio_GetPathManager(world->audioWorkspace)
             ->AddAudioNodeSimple(element->id, &at.x, point->pathValue);
         visited.insert(node->id);
     }
@@ -1842,10 +1873,10 @@ void LevelElement7_Run(LevelElement* element, GameWorld* world, uint32_t)
         sceneSfxPlayOnPath(world, element->id, &self->cue);
 }
 
-// 0x82364E58. Adds a cylinder shape, or a polygon from the chain of type-1 elements linkedElementId starts.
-void LevelElement8_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x82364E58, type 8. Adds a cylinder shape, or a polygon from the chain of type-1 elements linkedElementId starts.
+void LevelElementShape_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement8*>(element);
+    auto* self = static_cast<LevelElementShape*>(element);
     if (element->gameRef)
         return;
 
@@ -1853,7 +1884,7 @@ void LevelElement8_Run(LevelElement* element, GameWorld* world, uint32_t)
     if (g_isOnline && element->groupElementId)
     {
         LevelElement* owner = LevelElements_FindById(Elements(world), element->groupElementId);
-        const int32_t slot = LevelElementType_int32_t(world, owner);
+        const int32_t slot = LevelElementGroup_GetAppliedValue(world, owner);
         if (slot >= 0 && !NetPlayer_FindBySlot(slot))
             return;
     }
@@ -1902,17 +1933,17 @@ void LevelElement8_Run(LevelElement* element, GameWorld* world, uint32_t)
     }
     if (closed)
     {
-        LevelElement8_Run_helper(&world->levelShapes, self->shapeId, self->shapeFlags, element->id, points, self->unk89,
+        LevelShapes_AddPolygon(&world->levelShapes, self->shapeId, self->shapeFlags, element->id, points, self->unk89,
                                  self->cameraMode, self->cameraDistanceKind, self->heightOrHalfHeight, self->unk87, self->unk88, objectType,
                                  self->unk89, self->amount);
     }
     Mem_Free(points);
 }
 
-// 0x823644D8. Makes an entitySceneControlFx at the element.
-void LevelElement9_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823644D8, type 9. Makes an entitySceneControlFx at the element.
+void LevelElementSceneControlFx_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement9*>(element);
+    auto* self = static_cast<LevelElementSceneControlFx*>(element);
     if (!self->effect)
         return;
 
@@ -1938,10 +1969,10 @@ void LevelElement9_Run(LevelElement* element, GameWorld* world, uint32_t)
     CreateFromParams(&params);
 }
 
-// 0x823650D8. Adds a box shape.
-void LevelElement13_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823650D8, type 13. Adds a box shape.
+void LevelElementBoxShape_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement8*>(element);
+    auto* self = static_cast<LevelElementShape*>(element);
     if (element->gameRef)
         return;
 
@@ -1957,15 +1988,15 @@ void LevelElement13_Run(LevelElement* element, GameWorld* world, uint32_t)
     shape->center = position;
 }
 
-// 0x82364398. Makes the element's object and ties it to a player.
-void LevelElement14_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x82364398, type 14. Makes the element's object and ties it to a player.
+void LevelElementObject_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement14*>(element);
+    auto* self = static_cast<LevelElementObject*>(element);
     if (!self->objectAsset || !AssetExists(self->objectAsset))
         return;
 
     auto* params = static_cast<AvatarParams*>(Asset_AllocCopy(&self->objectAsset));
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     Object* object = CreateFromParams(params);
     if (!object)
     {
@@ -1973,13 +2004,13 @@ void LevelElement14_Run(LevelElement* element, GameWorld* world, uint32_t)
         return;
     }
 
-    HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, object);
+    HudIndicators_AddForElement(element, world, self->indicatorName, object);
     int32_t value = 0;
     bool tie = true;
     if (element->groupElementId)
     {
         LevelElement* owner = LevelElements_FindById(Elements(world), element->groupElementId);
-        value = LevelElementType_int32_t(world, owner);
+        value = LevelElementGroup_GetAppliedValue(world, owner);
     }
     else if (element->isNetworked)
     {
@@ -1993,14 +2024,14 @@ void LevelElement14_Run(LevelElement* element, GameWorld* world, uint32_t)
         reinterpret_cast<Entity*>(object)->onlineOwner = Session_FindPlayerByValue(value);
 
     if (element->sitsOnBase || self->placesByBase)
-        Common_util_82549510(object);
+        Entity_PlaceByBase(object);
     Mem_Free(params);
 }
 
-// 0x823646A8
-void LevelElement15_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x823646A8, type 15.
+void LevelElementTargetCylinder_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement15*>(element);
+    auto* self = static_cast<LevelElementTargetCylinder*>(element);
     auto* target = static_cast<Entity*>(world->background);
     if (!target)
         return;
@@ -2012,18 +2043,18 @@ void LevelElement15_Run(LevelElement* element, GameWorld* world, uint32_t)
     shape.base = LoadPoint(element->position);
     shape.axis = Vec4{0.0f, self->height, 0.0f, 0.0f};
     shape.radius = self->radius;
-    Common_util_823A0968(&world->targets, target, 3, 0, 0, &shape, 1, 1);
+    TargetBox_Create(&world->targets, target, 3, 0, 0, &shape, 1, 1);
 }
 
-// 0x824F3528. Places the element's object.
-void LevelElement18_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3528, type 18. Places the element's object.
+void LevelElementCollectable_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement18*>(element);
+    auto* self = static_cast<LevelElementCollectable*>(element);
     const Vec4 position = LoadPoint(element->position);
-    Object* object = LevelElement18_util(world, &self->objectAsset, &position, element->anglesAndScale, self->collectableId, element->id,
+    Object* object = Collectable_CreateAtSavedPlace(world, &self->objectAsset, &position, element->anglesAndScale, self->collectableId, element->id,
                                          element->linkedElementId, element->gameRef, element->staysAfterGame, element->sitsOnBase);
     if (object && element->sitsOnBase)
-        Common_util_82549510(object);
+        Entity_PlaceByBase(object);
 }
 
 namespace
@@ -2043,9 +2074,9 @@ constexpr float kGateDepth = 8.0f; // 0x820FED64
 } // namespace
 
 // 0x825497B0. Makes the gate: with pointKind clear from the "gate_params" asset, with 1 as a scaled avatar.
-Object* UsesStr_gate_params(LevelElement* element, GameWorld* world, uint32_t)
+Object* LevelElementCheckpoint_CreateGate(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* const self = static_cast<LevelElement22*>(element);
+    auto* const self = static_cast<LevelElementCheckpoint*>(element);
     Object* object = nullptr;
     if (self->pointKind == 0)
     {
@@ -2056,7 +2087,7 @@ Object* UsesStr_gate_params(LevelElement* element, GameWorld* world, uint32_t)
         {
             GateParams params;
             std::memcpy(&params, copy, sizeof(params));
-            Common_util_82366440(&params, element, world);
+            AvatarParams_SetFromElement(&params, element, world);
             params.isRectangle = self->gateShape == 2;
             params.radius = self->halfWidth;
             params.halfHeight = self->halfHeight;
@@ -2067,24 +2098,24 @@ Object* UsesStr_gate_params(LevelElement* element, GameWorld* world, uint32_t)
     else if (self->pointKind == 1)
     {
         Vec4 scale = LoadPoint(element->position);
-        object = UsesStr_gate_params_helper(world, &scale, element->anglesAndScale, element->anglesAndScale[3], element->gameRef,
+        object = LevelElementCheckpoint_CreateGateAvatar(world, &scale, element->anglesAndScale, element->anglesAndScale[3], element->gameRef,
                                             element->staysAfterGame);
         if (self->gateShape == 1)
             scale = Vec4{self->halfWidth, self->halfHeight, self->halfWidth, 0.0f};
         else if (self->gateShape == 2)
             scale = Vec4{self->halfWidth, kGateDepth, self->halfHeight, 0.0f};
-        Common_util_821B8AD0(reinterpret_cast<Entity*>(object), &scale, 0);
+        Entity_SetScaleVector(reinterpret_cast<Entity*>(object), &scale, 0);
     }
     return object;
 }
 
 // 0x82549958. An avatar at the position, its angles, gameRef and staysAfterGame set, marked in its gridEntry's
 // skipsAutoUpdate and keepsGridBox.
-Object* UsesStr_gate_params_helper(GameWorld* world, const Vec4* position, const float* angles, float angle,
+Object* LevelElementCheckpoint_CreateGateAvatar(GameWorld* world, const Vec4* position, const float* angles, float angle,
                                    uint32_t gameRef, uint8_t staysAfterGame)
 {
     AvatarParams params;
-    Common_util_822B9B40(&params);
+    AvatarParams_InitDefaults(&params);
     String_Printf(params.definitionName, sizeof(params.definitionName), "objDefId_%s", ObjectType_Name(kAvatarType));
     params.position[0] = position->x;
     params.position[1] = position->y;
@@ -2106,12 +2137,12 @@ Object* UsesStr_gate_params_helper(GameWorld* world, const Vec4* position, const
     return object;
 }
 
-// 0x824F3EE0
-void LevelElement22_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
+// 0x824F3EE0, type 22.
+void LevelElementCheckpoint_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
 {
-    const int32_t kind = static_cast<LevelElement22*>(element)->gateShape;
+    const int32_t kind = static_cast<LevelElementCheckpoint*>(element)->gateShape;
     if (kind == 1 || kind == 2)
-        UsesStr_gate_params(element, world, onRequest);
+        LevelElementCheckpoint_CreateGate(element, world, onRequest);
 }
 
 // 0x825100C8. Sets point index of the polyline; past the first, the point before gets the direction and distance on
@@ -2140,9 +2171,9 @@ void Polyline_SetPoint(LevelPole* polyline, int32_t index, const Vec4* position,
     before.directionAndLength.w = lengthSq * inverse;
 }
 
-// 0x824F32C8. Makes a polyline through the chain of elements from this one; the last in the chain isn't a point,
-// but its position is kept. Chains of fewer than three make nothing.
-void LevelElement19_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F32C8, type 19. Makes a polyline through the chain of elements from this one; the last in the chain isn't a
+// point, but its position is kept. Chains of fewer than three make nothing.
+void LevelElementPole_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
     const auto position = [](const LevelElement* e) {
         return Vec4{e->position[0], e->position[1], e->position[2], 0.0f};
@@ -2159,13 +2190,13 @@ void LevelElement19_Run(LevelElement* element, GameWorld* world, uint32_t)
     if (points <= 1)
         return;
 
-    auto* const self = static_cast<LevelElement19*>(element);
+    auto* const self = static_cast<LevelElementPole*>(element);
     auto* const polyline =
         static_cast<LevelPole*>(InlineArray_PushZeroed(&world->level->poles));
     polyline->points = static_cast<LevelPolePoint*>(
         Mem_AllocZeroed(static_cast<uint32_t>(sizeof(LevelPolePoint) * points)));
-    polyline->unk3C = self->unk35 == 0;
-    polyline->unk34 = std::fabs(self->unk3C);
+    polyline->hasTopState = self->hasNoTopState == 0;
+    polyline->maxRoundAngle = std::fabs(self->maxRoundAngle);
     polyline->radius = self->radius;
     polyline->kind = self->kind;
     polyline->pointCapacity = points;
@@ -2211,11 +2242,11 @@ void LevelElement19_Run(LevelElement* element, GameWorld* world, uint32_t)
     }
 }
 
-// 0x824F5308. Without a player value, spawns its three objects and the blueprint's vehicle, which keeps them.
-// The Xbox runs Common_util_82549510 on the first object without checking one was made.
-void LevelElement21_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F5308, type 21. Without a player value, spawns its three objects and the blueprint's vehicle, which keeps them.
+// The Xbox runs Entity_PlaceByBase on the first object without checking one was made.
+void LevelElementCompetitorSpawn_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement21*>(element);
+    auto* self = static_cast<LevelElementCompetitorSpawn*>(element);
     if (self->spawnId != -1 || !self->blueprint)
         return;
 
@@ -2234,7 +2265,7 @@ void LevelElement21_Run(LevelElement* element, GameWorld* world, uint32_t)
 
     Object* const first = spawnObject(&self->firstAsset, &self->firstStrategyAsset);
     if (first)
-        Common_util_82549510(first);
+        Entity_PlaceByBase(first);
     keep(first);
     Object* const second = spawnObject(&self->secondAsset, &self->secondStrategyAsset);
     keep(second);
@@ -2251,19 +2282,19 @@ void LevelElement21_Run(LevelElement* element, GameWorld* world, uint32_t)
     spawn.driver = static_cast<int32_t>(Caff_Address(first)); // the spawner keeps them as 32-bit addresses
     spawn.secondRider = static_cast<int32_t>(Caff_Address(second));
     spawn.passenger = static_cast<int32_t>(Caff_Address(third));
-    if (Entity* const vehicle = Common_util_8254CEF0(&spawn))
+    if (Entity* const vehicle = BlueprintSpawner_Spawn(&spawn))
         vehicle->spawnBlueprintId = spawn.blueprintId;
 }
 
-// 0x824F5AE0. Makes the element's block into a vehicle at its position and angles.
-void LevelElement23_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
+// 0x824F5AE0, type 23. Makes the element's block into a vehicle at its position and angles.
+void LevelElementVehicleBlock_Run(LevelElement* element, GameWorld* world, uint32_t onRequest)
 {
-    auto* self = static_cast<LevelElement23*>(element);
+    auto* self = static_cast<LevelElementVehicleBlock*>(element);
     if ((self->onlyOnRequest && !onRequest) || !self->blockAsset)
         return;
 
     VehicleBlock* const block = VehicleBlock_CreateFromAsset(&self->blockAsset, nullptr, world, element->typeBits, 0);
-    HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, reinterpret_cast<Object*>(block));
+    HudIndicators_AddForElement(element, world, self->indicatorName, reinterpret_cast<Object*>(block));
     if (!block)
         return;
 
@@ -2276,7 +2307,7 @@ void LevelElement23_Run(LevelElement* element, GameWorld* world, uint32_t onRequ
     spawn.isCentred = 1;
     spawn.gameRef = static_cast<int32_t>(element->gameRef);
     spawn.staysAfterGame = element->staysAfterGame != 0;
-    FnTable82100A40_util_8254CD78(&spawn);
+    SingleBlockSpawner_Spawn(&spawn);
 }
 
 namespace
@@ -2296,7 +2327,7 @@ Vec4 NormalizeOrUnitX(const Vec4& v)
                 v.z == 0.0f ? kVecUnitX.z : out.z, v.w == 0.0f ? kVecUnitX.w : out.w};
 }
 
-// The params Common_util_8253D138 fills past the avatar's.
+// The params World_CreateRope fills past the avatar's.
 struct RopeSpanParams : AvatarParams
 {
     uint8_t unk1C0[0x25C - 0x1C0];
@@ -2306,9 +2337,9 @@ struct RopeSpanParams : AvatarParams
     uint32_t endKind;     // 0x270
     uint32_t startAttach; // 0x274, the start's point, as a 32-bit address
     uint32_t endAttach;   // 0x278, the end's
-    uint32_t unk27C;      // 0x27C
+    uint32_t limitsActiveCount;      // 0x27C
     uint8_t unk280[4];
-    uint32_t unk284;   // 0x284
+    uint32_t limitsLastActive;   // 0x284
 };
 
 // The point's place in the world: by its entity's rotation and position, or by body's.
@@ -2337,7 +2368,7 @@ RopeAttachPoint* CopyPoint(const RopeAttachPoint& point)
 } // namespace
 
 // 0x8253D7B8
-void Common_util_8253D7B8(RopeAttachPoint* point, Entity* entity, const Vec4* position, const Vec4* direction,
+void RopeAttachPoint_Init(RopeAttachPoint* point, Entity* entity, const Vec4* position, const Vec4* direction,
                           const Vec4* direction2, float coneLimit)
 {
     std::memset(point, 0, 0x40);
@@ -2357,7 +2388,7 @@ void Common_util_8253D7B8(RopeAttachPoint* point, Entity* entity, const Vec4* po
 }
 
 // 0x8253D138
-Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4* start, const Vec4* end,
+Object* World_CreateRope(GameWorld* world, const AssetId* asset, const Vec4* start, const Vec4* end,
                              float length, bool startIsMagnet, RopeAttachPoint* startPoint, bool endIsMagnet,
                              RopeAttachPoint* endPoint, int32_t measuresLength, int32_t placesByBody)
 {
@@ -2393,15 +2424,15 @@ Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4*
     }
     Vec4 rotation;
     Quaternion_FromTwoVectors(&rotation, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, kVecUnitZ.w}, direction);
-    Common_util_822B9CE8(params, &rotation);
+    AvatarParams_SetAnglesFromQuat(params, &rotation);
     params->endPosition[0] = to.x;
     params->endPosition[1] = to.y;
     params->endPosition[2] = to.z;
     params->ropeLength = measuresLength ? std::sqrt(deltaSq) : length;
     params->startKind = startIsMagnet;
     params->endKind = endIsMagnet;
-    params->unk27C = 0;
-    params->unk284 = 0;
+    params->limitsActiveCount = 0;
+    params->limitsLastActive = 0;
     Object* const object = Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(params)), params, nullptr);
     if (startCopy)
         Mem_Free(startCopy);
@@ -2411,11 +2442,11 @@ Object* Common_util_8253D138(GameWorld* world, const AssetId* asset, const Vec4*
     return object;
 }
 
-// 0x824F4CA0. Joins the element to its linkedElementId element with the ropeAsset object, as long as the gap plus
-// extraLength; an end with 1 is held on the avatar, turned by the element's angles.
-void LevelElement27_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4CA0, type 27. Joins the element to its linkedElementId element with the ropeAsset object, as long as the gap
+// plus extraLength; an end with 1 is held on the avatar, turned by the element's angles.
+void LevelElementRope_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* const self = static_cast<LevelElement27*>(element);
+    auto* const self = static_cast<LevelElementRope*>(element);
     const Vec4 position = {self->position[0], self->position[1], self->position[2], 0.0f};
     if (!self->linkedElementId)
         return;
@@ -2436,9 +2467,9 @@ void LevelElement27_Run(LevelElement* element, GameWorld* world, uint32_t)
     Vec4 start = position;
     if (self->startKind == 1)
     {
-        const Vec4 direction = cameraModeGame_util_8221EEB8(zero, self->anglesAndScale[0], self->anglesAndScale[1], 1.0f);
-        const Vec4 direction2 = cameraModeGame_util_8221EEB8(zero, self->anglesAndScale[0] + kQuarterTurn, self->anglesAndScale[1], 1.0f);
-        Common_util_8253D7B8(&startRecord, avatar, &position, &direction, &direction2, 0.6f);
+        const Vec4 direction = Vector3_MoveAlongAngles(zero, self->anglesAndScale[0], self->anglesAndScale[1], 1.0f);
+        const Vec4 direction2 = Vector3_MoveAlongAngles(zero, self->anglesAndScale[0] + kQuarterTurn, self->anglesAndScale[1], 1.0f);
+        RopeAttachPoint_Init(&startRecord, avatar, &position, &direction, &direction2, 0.6f);
         startPoint = &startRecord;
         start = zero;
     }
@@ -2447,23 +2478,23 @@ void LevelElement27_Run(LevelElement* element, GameWorld* world, uint32_t)
     Vec4 end = otherPosition;
     if (self->endKind == 1)
     {
-        const Vec4 direction = cameraModeGame_util_8221EEB8(zero, other->anglesAndScale[0], other->anglesAndScale[1], 1.0f);
+        const Vec4 direction = Vector3_MoveAlongAngles(zero, other->anglesAndScale[0], other->anglesAndScale[1], 1.0f);
         const Vec4 direction2 =
-            cameraModeGame_util_8221EEB8(zero, other->anglesAndScale[0] + kQuarterTurn, other->anglesAndScale[1], 1.0f);
-        Common_util_8253D7B8(&endRecord, avatar, &otherPosition, &direction, &direction2, 0.6f);
+            Vector3_MoveAlongAngles(zero, other->anglesAndScale[0] + kQuarterTurn, other->anglesAndScale[1], 1.0f);
+        RopeAttachPoint_Init(&endRecord, avatar, &otherPosition, &direction, &direction2, 0.6f);
         endPoint = &endRecord;
         end = zero;
     }
-    Common_util_8253D138(world, &self->ropeAsset, &start, &end, length, self->startKind == 2, startPoint, self->endKind == 2,
+    World_CreateRope(world, &self->ropeAsset, &start, &end, length, self->startKind == 2, startPoint, self->endKind == 2,
                          endPoint, 0, 0);
 }
 
-// 0x824F6148. Adds a water point at the element, turned by its angles and a quarter turn back about x, then spawns
+// 0x824F6148, type 31. Adds a pusher at the element, turned by its angles and a quarter turn back about x, then spawns
 // effect there along y turned by the angles.
-void LevelElement31_Run(LevelElement* element, GameWorld* world, uint32_t)
+void LevelElementPusher_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
     constexpr float kNoDuration = -1.0f;
-    auto* const self = static_cast<LevelElement31*>(element);
+    auto* const self = static_cast<LevelElementPusher*>(element);
     const Vec4 position = {self->position[0], self->position[1], self->position[2], 0.0f};
     const Vec4 up = {kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w};
     const Vec4 direction = Vector3_RotateByEuler(self->anglesAndScale, up);
@@ -2472,7 +2503,7 @@ void LevelElement31_Run(LevelElement* element, GameWorld* world, uint32_t)
     Math_SinCos(-0.78539819f, &s, &c);
     const Vec4 tilt = {s, 0.0f, 0.0f, c};
     const Vec4 rotation = Quat_Multiply(Quat_Normalize(Quat_FromEuler(self->anglesAndScale)), tilt);
-    Common_util_82536018(world->level, self->unk34, self->strength, self->length, self->nearRadius, self->farRadius, nullptr,
+    LevelPusher_Create(world->level, self->unk34, self->strength, self->length, self->nearRadius, self->farRadius, nullptr,
                          nullptr, position, rotation, 1, 1, 0);
 
     if (!self->effect)
@@ -2496,11 +2527,11 @@ void LevelElement31_Run(LevelElement* element, GameWorld* world, uint32_t)
                  kNoDuration, 0, 0);
 }
 
-// 0x824F3B38. Makes a props object; other classes are dropped.
-void LevelElement24_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3B38, type 24. Makes a props object; other classes are dropped.
+void LevelElementProp_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement24*>(element);
-    auto* params = static_cast<Element24Params*>(Asset_AllocCopy(&self->propAsset));
+    auto* self = static_cast<LevelElementProp*>(element);
+    auto* params = static_cast<LevelElementPropParams*>(Asset_AllocCopy(&self->propAsset));
     if (!params)
         return;
 
@@ -2508,23 +2539,23 @@ void LevelElement24_Run(LevelElement* element, GameWorld* world, uint32_t)
     {
         if (type != kPropsType)
             continue;
-        Common_util_82366440(params, element, world);
+        AvatarParams_SetFromElement(params, element, world);
         params->leftoverKind = 2;
         params->leftoverAsset = self->leftoverAsset;
         params->destroyedStayTime = self->destroyedStayTime;
         params->leftoverCount = static_cast<uint8_t>(self->leftoverCount);
         params->looseBlockCount = self->looseBlockCount;
         Object* object = CreateFromParams(params);
-        HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, object);
+        HudIndicators_AddForElement(element, world, self->indicatorName, object);
         break;
     }
     Mem_Free(params);
 }
 
-// 0x824F4F70. Places each object of the list, spread over a half circle when there are several.
-void LevelElement25_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4F70, type 25. Places each object of the list, spread over a half circle when there are several.
+void LevelElementCollectableArc_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement25*>(element);
+    auto* self = static_cast<LevelElementCollectableArc*>(element);
     if (!self->objectAssets)
         return;
 
@@ -2543,14 +2574,14 @@ void LevelElement25_Run(LevelElement* element, GameWorld* world, uint32_t)
         {
             const float angle = static_cast<float>(index) / static_cast<float>(count - 1) * kPi - kHalfPi;
             Vec4 offset{};
-            offset.x = Math_Sin_8221C130(angle) * self->radius;
-            offset.y = Math_Cos_8221C298(angle) * self->radius;
+            offset.x = Math_PolynomialSin(angle) * self->radius;
+            offset.y = Math_PolynomialCos(angle) * self->radius;
             offset.z = 0.0f;
             const Vec4 turned = Vector3_RotateByEuler(element->anglesAndScale, offset);
             position = Vec4{turned.x + position.x, turned.y + position.y, turned.z + position.z,
                             turned.w + position.w};
         }
-        LevelElement18_util(world, id, &position, element->anglesAndScale, 0, element->id, element->linkedElementId, element->gameRef,
+        Collectable_CreateAtSavedPlace(world, id, &position, element->anglesAndScale, 0, element->id, element->linkedElementId, element->gameRef,
                             element->staysAfterGame, 0);
         ++index;
     }
@@ -2558,15 +2589,15 @@ void LevelElement25_Run(LevelElement* element, GameWorld* world, uint32_t)
         Asset_Release(const_cast<AssetId*>(first));
 }
 
-// 0x824F4B08
-void LevelElement28_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4B08, type 28.
+void LevelElementPortal_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement28*>(element);
-    auto* params = static_cast<Element28Params*>(Asset_AllocCopy(&self->portalAsset));
+    auto* self = static_cast<LevelElementPortal*>(element);
+    auto* params = static_cast<LevelElementPortalParams*>(Asset_AllocCopy(&self->portalAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     params->level = self->level;
     params->openingCutscene = self->openingCutscene;
     params->unk20C = self->unk8C;
@@ -2577,17 +2608,17 @@ void LevelElement28_Run(LevelElement* element, GameWorld* world, uint32_t)
     Mem_Free(params);
 }
 
-// 0x824F3230
-void LevelElement33_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3230, type 33.
+void LevelElementBoltHead_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement33*>(element);
+    auto* self = static_cast<LevelElementBoltHead*>(element);
     if (!self->boltHeadAsset)
         return;
-    auto* params = static_cast<Element33Params*>(Asset_AllocCopy(&self->boltHeadAsset));
+    auto* params = static_cast<LevelElementBoltHeadParams*>(Asset_AllocCopy(&self->boltHeadAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     params->boltHeadId = self->boltHeadId;
     if (!(self->waitTime <= 0.0f))
         params->waitTime = self->waitTime;
@@ -2596,13 +2627,13 @@ void LevelElement33_Run(LevelElement* element, GameWorld* world, uint32_t)
     Mem_Free(params);
 }
 
-// 0x824F3CE8. Adds the named indicator at the element for each local player still playing.
-void LevelElement34_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3CE8, type 34. Adds the named indicator at the element for each local player still playing.
+void LevelElementIndicator_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement34*>(element);
+    auto* self = static_cast<LevelElementIndicator*>(element);
     WorldLevel* level = world->level;
     const Vec4 position = LoadPoint(element->position);
-    const int32_t indicator = WorldChallenges_FindSortedName_wrapper(self->indicatorName);
+    const int32_t indicator = HudIndicators_FindTypeByName(self->indicatorName);
     const uint32_t gameRef = element->gameRef;
     if (!level->gameIndicators)
         return;
@@ -2619,17 +2650,17 @@ void LevelElement34_Run(LevelElement* element, GameWorld* world, uint32_t)
     }
 }
 
-// 0x824F60B8
-void LevelElement35_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F60B8, type 35.
+void LevelElementWeightSwitch_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement35*>(element);
+    auto* self = static_cast<LevelElementWeightSwitch*>(element);
     if (!self->switchAsset)
         return;
-    auto* params = static_cast<Element35Params*>(Asset_AllocCopy(&self->switchAsset));
+    auto* params = static_cast<LevelElementWeightSwitchParams*>(Asset_AllocCopy(&self->switchAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     params->switchId = self->switchId;
     if (!(self->requiredWeight <= 0.0f))
         params->requiredWeight = static_cast<int32_t>(self->requiredWeight);
@@ -2654,15 +2685,15 @@ bool FlagSet(uint32_t flag)
 } // namespace
 
 // 0x82549B78. With a scene frame recorded, moves the position and rotation out of the task's frame entry (0x6000 with
-// id 0) into g_unknownWorldState's playerTransform; false, changing nothing, without either.
-bool Common_util_82549B78(const GameWorld* world, const WorldPendingTask* task, Vec4* position,
+// id 0) into g_leftLevel's playerTransform; false, changing nothing, without either.
+bool WorldPendingTask_MoveToPlayerFrame(const GameWorld* world, const WorldPendingTask* task, Vec4* position,
                           Vec4* rotation)
 {
-    if (!Common_util_825481D8(&world->assetId) || !g_unknownWorldState.hasPlayerTransform)
+    if (!Level_IsShowdownTown(&world->assetId) || !g_leftLevel.hasPlayerTransform)
         return false;
-    const WorldPendingTask_0C* frame = nullptr;
-    auto* const end = InlineArray_End<const WorldPendingTask_0C>(task->placements);
-    for (auto* entry = InlineArray_Begin<const WorldPendingTask_0C>(task->placements); entry < end; ++entry)
+    const WorldPendingTaskPlacement* frame = nullptr;
+    auto* const end = InlineArray_End<const WorldPendingTaskPlacement>(task->placements);
+    for (auto* entry = InlineArray_Begin<const WorldPendingTaskPlacement>(task->placements); entry < end; ++entry)
     {
         if (!(entry->elementIdAndKind & 0x1FFF) && (entry->elementIdAndKind & 0xE000) == 0x6000)
         {
@@ -2673,7 +2704,7 @@ bool Common_util_82549B78(const GameWorld* world, const WorldPendingTask* task, 
     if (!frame)
         return false;
 
-    const Matrix44& scene = g_unknownWorldState.playerTransform;
+    const Matrix44& scene = g_leftLevel.playerTransform;
     const Vec4 sceneRotation = Quat_Normalize(Quat_FromMatrix(scene));
     Matrix44 from = Matrix44_RotationQuaternion(Quaternion_Decompress32(&frame->rotation));
     from.r[3] = Vec4{frame->position[0], frame->position[1], frame->position[2], 1.0f};
@@ -2696,18 +2727,18 @@ bool Common_util_82549B78(const GameWorld* world, const WorldPendingTask* task, 
 
 namespace
 {
-// The params LevelElement18_util_helper reads past the avatar's.
-struct Element18Params : AvatarParams
+// Type 18's params, what Collectable_CreateOrQueue reads past the avatar's.
+struct LevelElementCollectableParams : AvatarParams
 {
     int32_t kind;   // 0x1C0, the kind: 1 a collectable, 3 made at once, any other queued on the world slot
     uint32_t index; // 0x1C4
     uint8_t unk1C8[4];
-    uint32_t places; // 0x1CC, the queued items World_util_82393060 hands over
+    uint32_t places; // 0x1CC, the queued items World_RunElementLists hands over
 };
 } // namespace
 
 // 0x82542050. Makes or queues the asset's object, where the world's pending task left the element if it did.
-Object* LevelElement18_util(GameWorld* world, const AssetId* id, const Vec4* position, const float* angles,
+Object* Collectable_CreateAtSavedPlace(GameWorld* world, const AssetId* id, const Vec4* position, const float* angles,
                             uint32_t collectableId, uint16_t elementId, uint16_t linkedElementId, uint32_t gameRef, uint8_t staysAfterGame,
                             uint8_t placesByBase)
 {
@@ -2716,9 +2747,9 @@ Object* LevelElement18_util(GameWorld* world, const AssetId* id, const Vec4* pos
     int32_t placed = 0;
     if (const WorldPendingTask* const task = world->pendingTask)
     {
-        const WorldPendingTask_0C* found = nullptr;
-        auto* const end = InlineArray_End<const WorldPendingTask_0C>(task->placements);
-        for (auto* entry = InlineArray_Begin<const WorldPendingTask_0C>(task->placements); entry < end; ++entry)
+        const WorldPendingTaskPlacement* found = nullptr;
+        auto* const end = InlineArray_End<const WorldPendingTaskPlacement>(task->placements);
+        for (auto* entry = InlineArray_Begin<const WorldPendingTaskPlacement>(task->placements); entry < end; ++entry)
         {
             if (elementId == (entry->elementIdAndKind & 0x1FFF) && !(entry->elementIdAndKind & 0xE000))
             {
@@ -2733,23 +2764,23 @@ Object* LevelElement18_util(GameWorld* world, const AssetId* id, const Vec4* pos
             placed = 1;
         }
     }
-    return LevelElement18_util_helper(world, id, &at, turn, collectableId, elementId, linkedElementId, gameRef, staysAfterGame, placesByBase, placed);
+    return Collectable_CreateOrQueue(world, id, &at, turn, collectableId, elementId, linkedElementId, gameRef, staysAfterGame, placesByBase, placed);
 }
 
 // 0x82542280. Kind 3 params make their object now; a collectable the player has is skipped, and any other kind is
-// queued for World_util_82393060.
-Object* LevelElement18_util_helper(GameWorld* world, const AssetId* id, const Vec4* position,
+// queued for World_RunElementLists.
+Object* Collectable_CreateOrQueue(GameWorld* world, const AssetId* id, const Vec4* position,
                                    const float* angles, uint32_t collectableId, uint16_t elementId, uint16_t linkedElementId,
                                    uint32_t gameRef, uint32_t staysAfterGame, uint32_t placesByBase, int32_t placed)
 {
     if (!*id)
         return nullptr;
-    auto* const params = static_cast<Element18Params*>(Asset_AllocCopy(id));
+    auto* const params = static_cast<LevelElementCollectableParams*>(Asset_AllocCopy(id));
     if (!params)
         return nullptr;
     Object* object = nullptr;
     const int32_t kind = params->kind;
-    if (!Collectable_util_824ABED0(g_session.players[0], kind, static_cast<int32_t>(collectableId), world->levelNumber))
+    if (!Player_HasCollectable(g_session.players[0], kind, static_cast<int32_t>(collectableId), world->levelNumber))
     {
         if (kind == 3)
         {
@@ -2770,7 +2801,7 @@ Object* LevelElement18_util_helper(GameWorld* world, const AssetId* id, const Ve
         }
         else
         {
-            LevelElement18_util_helper_82510510(world->level->queuedCollectables, id, kind, static_cast<uint16_t>(collectableId),
+            CollectableQueue_Add(world->level->queuedCollectables, id, kind, static_cast<uint16_t>(collectableId),
                                                 position, elementId, gameRef, staysAfterGame, placesByBase, placed);
         }
     }
@@ -2780,7 +2811,7 @@ Object* LevelElement18_util_helper(GameWorld* world, const AssetId* id, const Ve
 
 // 0x82510510. Adds an item at the position to the queue's entry for the asset, making the entry if there's room
 // among the eight; kind 2 numbers the items in order, others take the collectableId.
-CollectablePlacement* LevelElement18_util_helper_82510510(CollectableQueue* queue,
+CollectablePlacement* CollectableQueue_Add(CollectableQueue* queue,
                                                                    const AssetId* id, int32_t kind, uint16_t collectableId,
                                                                    const Vec4* position, uint16_t elementId,
                                                                    uint32_t gameRef, uint32_t staysAfterGame, uint32_t placesByBase,
@@ -2814,11 +2845,11 @@ CollectablePlacement* LevelElement18_util_helper_82510510(CollectableQueue* queu
     return item;
 }
 
-// 0x824F35B8. Once neededFlagName is set and while unlockFlagName isn't, makes the object where the world's pending
-// task left it, then a second one from riderAsset while its flag isn't set.
-void LevelElement36_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F35B8, type 36. Once neededFlagName is set and while unlockFlagName isn't, makes the object where the world's
+// pending task left it, then a second one from riderAsset while its flag isn't set.
+void LevelElementComponentCrate_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement36*>(element);
+    auto* self = static_cast<LevelElementComponentCrate*>(element);
     if (!self->crateAsset)
         return;
     const uint32_t needed = FlagIndex(self->neededFlagName);
@@ -2829,16 +2860,16 @@ void LevelElement36_Run(LevelElement* element, GameWorld* world, uint32_t)
         return;
     if (!AssetExists(self->crateAsset))
         return;
-    auto* params = static_cast<Element36Params*>(Asset_AllocCopy(&self->crateAsset));
+    auto* params = static_cast<LevelElementComponentCrateParams*>(Asset_AllocCopy(&self->crateAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     if (WorldPendingTask* const task = world->pendingTask)
     {
-        const WorldPendingTask_0C* found = nullptr;
-        auto* const end = InlineArray_End<const WorldPendingTask_0C>(task->placements);
-        for (auto* entry = InlineArray_Begin<const WorldPendingTask_0C>(task->placements); entry < end; ++entry)
+        const WorldPendingTaskPlacement* found = nullptr;
+        auto* const end = InlineArray_End<const WorldPendingTaskPlacement>(task->placements);
+        for (auto* entry = InlineArray_Begin<const WorldPendingTaskPlacement>(task->placements); entry < end; ++entry)
         {
             if (element->id == (entry->elementIdAndKind & 0x1FFF) && !(entry->elementIdAndKind & 0xE000))
             {
@@ -2852,11 +2883,11 @@ void LevelElement36_Run(LevelElement* element, GameWorld* world, uint32_t)
             Vec4 position{found->position[0], found->position[1], found->position[2], 0.0f};
             Vec4 rotation = Quaternion_Decompress32(&found->rotation);
             if (found->ageAndInFrame & 0x8000)
-                Common_util_82549B78(world, task, &position, &rotation);
+                WorldPendingTask_MoveToPlayerFrame(world, task, &position, &rotation);
             params->position[0] = position.x;
             params->position[1] = position.y;
             params->position[2] = position.z;
-            Common_util_822B9CE8(params, &rotation);
+            AvatarParams_SetAnglesFromQuat(params, &rotation);
         }
     }
     if (self->unk38)
@@ -2870,29 +2901,29 @@ void LevelElement36_Run(LevelElement* element, GameWorld* world, uint32_t)
     if (object)
     {
         if (element->sitsOnBase)
-            Common_util_82549510(object);
-        HudIndicators_AddForLocalPlayers_82549450(element, world, self->indicatorName, object);
+            Entity_PlaceByBase(object);
+        HudIndicators_AddForElement(element, world, self->indicatorName, object);
         auto* const entity = reinterpret_cast<Entity*>(object);
         if (self->usesTint)
         {
-            Common_util_822B0CC0(entity, 15, 0, false);
-            Common_util_822B0CC0(entity, 16, 2, false);
+            Entity_SetModelValue(entity, 15, 0, false);
+            Entity_SetModelValue(entity, 16, 2, false);
             if (self->setsModelValue17)
-                Common_util_822B0CC0(entity, 17, 1, false);
+                Entity_SetModelValue(entity, 17, 1, false);
         }
         else if (self->modelVariation <= 2)
         {
-            Common_util_822B0CC0(entity, 15, static_cast<uint8_t>(self->modelVariation + 1), false);
+            Entity_SetModelValue(entity, 15, static_cast<uint8_t>(self->modelVariation + 1), false);
         }
         else
         {
-            Common_util_822B0CC0(entity, 16, 1, false);
+            Entity_SetModelValue(entity, 16, 1, false);
         }
 
         const uint32_t secondDone = self->riderAsset ? FlagIndex(self->riderLeftFlagName) : 0;
         if (self->riderAsset && !(secondDone && FlagSet(secondDone)))
         {
-            if (auto* const second = static_cast<Element36Params2*>(Asset_AllocCopy(&self->riderAsset)))
+            if (auto* const second = static_cast<LevelElementComponentCrateRiderParams*>(Asset_AllocCopy(&self->riderAsset)))
             {
                 second->position[0] = element->position[0];
                 second->position[1] = element->position[1];
@@ -2911,29 +2942,29 @@ void LevelElement36_Run(LevelElement* element, GameWorld* world, uint32_t)
     Mem_Free(params);
 }
 
-// 0x824F6040
-void LevelElement37_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F6040, type 37.
+void LevelElementWarpPad_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement37*>(element);
+    auto* self = static_cast<LevelElementWarpPad*>(element);
     if (!self->objectAsset)
         return;
-    auto* params = static_cast<Element37Params*>(Asset_AllocCopy(&self->objectAsset));
+    auto* params = static_cast<LevelElementWarpPadParams*>(Asset_AllocCopy(&self->objectAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
-    params->unk1C0 = self->unk38;
+    AvatarParams_SetFromElement(params, element, world);
+    params->padId = self->padId;
     params->unk1C4 = self->unk3C;
     CreateFromParams(params);
     Mem_Free(params);
 }
 
-// 0x824F3BF8. Adds an entry at the element to the level's 0x471C array.
-void LevelElement38_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3BF8, type 38. Adds an entry at the element to the level's 0x471C array.
+void LevelElementDialogEvent_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement38*>(element);
+    auto* self = static_cast<LevelElementDialogEvent*>(element);
     const Vec4 position = LoadPoint(element->position);
-    auto* entry = static_cast<Element38Entry*>(InlineArray_Push(&world->level->dialogEvents));
+    auto* entry = static_cast<LevelElementDialogEventEntry*>(InlineArray_Push(&world->level->dialogEvents));
     entry->interval = self->interval;
     entry->gameRef = element->gameRef;
     entry->eventDuration = self->lifeTime;
@@ -2944,17 +2975,17 @@ void LevelElement38_Run(LevelElement* element, GameWorld* world, uint32_t)
     entry->position = position;
 }
 
-// 0x824F5138
-void LevelElement40_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F5138, type 40.
+void LevelElementTightrope_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement40*>(element);
+    auto* self = static_cast<LevelElementTightrope*>(element);
     if (!element->linkedElementId)
         return;
     LevelElement* target = LevelElements_FindById(Elements(world), element->linkedElementId);
     if (!target)
         return;
 
-    LevelElement40_Run_helper(&world->level->vehicleParams, self->hasNoTube, &self->tubeTexture, LoadPoint(element->position),
+    LevelTubes_Add(&world->level->vehicleParams, self->hasNoTube, &self->tubeTexture, LoadPoint(element->position),
                               LoadPoint(target->position));
 }
 
@@ -2991,7 +3022,7 @@ void Quaternion_FromTwoVectors(Vec4* out, const Vec4& from, const Vec4& to)
 
 // 0x82531E80. Adds a fixed capsule of radius 0.5 from one point to the other, with a tube over it unless noTube is
 // set.
-void LevelElement40_Run_helper(LevelTubes* block, uint32_t noTube, const AssetId* texture,
+void LevelTubes_Add(LevelTubes* block, uint32_t noTube, const AssetId* texture,
                                const Vec4& from, const Vec4& to)
 {
     constexpr uint32_t kFilterInfo = 23;
@@ -3025,22 +3056,22 @@ void LevelElement40_Run_helper(LevelTubes* block, uint32_t noTube, const AssetId
     info.materialAndLimits[2] = 0.0f;
     info.shape = shape;
     info.materialAndLimits[3] = 1.0f;
-    info.unkB5 = 2;
+    info.contactShapeKeyCount = 2;
     info.rotation = rotation;
     void* const bodyMemory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kBodySize, kBodyMemoryClass);
     static_cast<HavokReferencedObject*>(bodyMemory)->memSizeAndFlags = kBodySize;
     entry->body = hkpRigidBody_ctorWithCinfo(bodyMemory, &info);
     HavokEntity_SetUserData(entry->body, block->world->background);
-    Common_util_8238E8E8(&block->world->physics, entry->body, 0);
+    WorldPhysics_AddBody(&block->world->physics, entry->body, 0);
     hkReferencedObject_removeReference(shape);
 }
 
-// 0x824F3DD0. Adds a cylinder at the element to the world's 0x668 array.
-void LevelElement41_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3DD0, type 41. Adds a cylinder at the element to the world's 0x668 array.
+void LevelElementCylinderVolume_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement41*>(element);
+    auto* self = static_cast<LevelElementCylinderVolume*>(element);
     const Vec4 position = LoadPoint(element->position);
-    auto* entry = static_cast<Element41Entry*>(InlineArray_Push(&world->cylinders.cylinders));
+    auto* entry = static_cast<LevelElementCylinderVolumeEntry*>(InlineArray_Push(&world->cylinders.cylinders));
     entry->height = self->height;
     entry->radius = self->radius;
     entry->radiusSquared = self->radius * self->radius;
@@ -3053,10 +3084,10 @@ void LevelElement41_Run(LevelElement* element, GameWorld* world, uint32_t)
     entry->center = Vec4{position.x, self->height * 0.5f + position.y, position.z, 0.0f};
 }
 
-// 0x824F3F00. Makes a "jinjo_house" and tints it with the element's colour.
-void LevelElement42_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3F00, type 42. Makes a "jinjo_house" and tints it with the element's colour.
+void LevelElementJinjoHouse_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement42*>(element);
+    auto* self = static_cast<LevelElementJinjoHouse*>(element);
     AssetId id;
     if (!NamedAssets_Find("jinjo_house", &id))
         return;
@@ -3064,7 +3095,7 @@ void LevelElement42_Run(LevelElement* element, GameWorld* world, uint32_t)
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     std::memcpy(params->tagName, self->tagName, sizeof(params->tagName));
     auto* const house = reinterpret_cast<Entity*>(CreateFromParams(params));
     if (house && house->model)
@@ -3076,35 +3107,35 @@ void LevelElement42_Run(LevelElement* element, GameWorld* world, uint32_t)
     Mem_Free(params);
 }
 
-// 0x824F3FE8. Makes a "jinjo_lockup".
-void LevelElement43_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F3FE8, type 43. Makes a "jinjo_lockup".
+void LevelElementJinjoLockup_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement43*>(element);
+    auto* self = static_cast<LevelElementJinjoLockup*>(element);
     AssetId id;
     if (!NamedAssets_Find("jinjo_lockup", &id))
         return;
-    auto* params = static_cast<Element43Params*>(Asset_AllocCopy(&id));
+    auto* params = static_cast<LevelElementJinjoLockupParams*>(Asset_AllocCopy(&id));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     std::memcpy(params->tagName, self->tagName, sizeof(params->tagName));
     params->lockupDialog = self->lockupDialog;
     CreateFromParams(params);
     Mem_Free(params);
 }
 
-// 0x824F4070
-void LevelElement44_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4070, type 44.
+void LevelElementTaggedObject_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement44*>(element);
+    auto* self = static_cast<LevelElementTaggedObject*>(element);
     if (!self->objectAsset)
         return;
     auto* params = static_cast<AvatarParams*>(Asset_AllocCopy(&self->objectAsset));
     if (!params)
         return;
 
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     std::memcpy(params->tagName, self->tagName, sizeof(params->tagName));
     CreateFromParams(params);
     Mem_Free(params);
@@ -3119,22 +3150,22 @@ void LevelElement45_Run(LevelElement* element, GameWorld* world, uint32_t)
 
     auto* params = static_cast<Element45Params*>(Asset_AllocCopy(&self->objectAsset));
     params->unk2FC = self->unk3C;
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     CreateFromParams(params);
     Mem_Free(params);
 }
 
-// 0x824F39E8. Adds an entry for the element's facing box to the level's 0x4734 array; its grid entry is filled
-// in by GameCallback3_helper.
-void LevelElement11_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F39E8, type 11. Adds an entry for the element's facing box to the level's 0x4734 array; its grid entry is filled
+// in by TownsfolkSpots_AddToGrid.
+void LevelElementTownsfolkSpot_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
-    auto* self = static_cast<LevelElement11*>(element);
+    auto* self = static_cast<LevelElementTownsfolkSpot*>(element);
     InlineArray& entries = world->level->townsfolkSpots.spots;
 
     LevelTownsfolkSpot entry{};
-    const Vec4 facing = Common_util_82208AE8(Vec4{}, element->anglesAndScale[1], 1.0f);
-    const Vec4 side = WorldHook7_util(facing, kQuarterTurn);
+    const Vec4 facing = Vector3_MoveAlongYaw(Vec4{}, element->anglesAndScale[1], 1.0f);
+    const Vec4 side = Vector3_RotateAboutY(facing, kQuarterTurn);
     entry.kind = self->kind;
     entry.position = Vec4{element->position[0], element->position[1], element->position[2], 0.0f};
     entry.facing = facing;
@@ -3148,7 +3179,7 @@ void LevelElement11_Run(LevelElement* element, GameWorld* world, uint32_t)
 }
 
 // 0x82514D38. Puts each entry's unit box in the world's grid; kinds 5 and up keep the previous entry's centre.
-void GameCallback3_helper(TownsfolkSpots* block)
+void TownsfolkSpots_AddToGrid(TownsfolkSpots* block)
 {
     const Vec4 kHalfExtent{1.0f, 1.0f, 1.0f, 0.0f};
     ObjectGrid* const grid = &block->world->objectGrid;
@@ -3163,18 +3194,18 @@ void GameCallback3_helper(TownsfolkSpots* block)
             centre = Add(entry->position, entry->halfDepth);
         entry->center = centre;
         ObjectGridEntry* const gridEntry = &entry->gridEntry;
-        avatar_util_82395EC8(gridEntry, entry);
+        ObjectGridEntry_Init(gridEntry, entry);
         gridEntry->typeBits |= 0x200;
         gridEntry->min = Sub(entry->position, kHalfExtent);
         gridEntry->max = Add(entry->position, kHalfExtent);
         gridEntry->skipsAutoUpdate = 1;
-        Common_util_8222B950(grid, gridEntry);
+        ObjectGrid_UpdateEntry(grid, gridEntry);
     }
     block->isInGrid = 1;
 }
 
 // 0x82515580. Moves the entry's locator to its model's frame, then takes the entry's position and facing from it.
-void WorldHook4_util_helper_82515580(TownsfolkSpots* block, LevelTownsfolkSpot* entry)
+void TownsfolkSpots_PlaceSpotByLocator(TownsfolkSpots* block, LevelTownsfolkSpot* entry)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
     Effect* const locator = entry->locator;
@@ -3182,23 +3213,23 @@ void WorldHook4_util_helper_82515580(TownsfolkSpots* block, LevelTownsfolkSpot* 
     {
         ModelInstance* const model = follow->model;
         Matrix44 m = *Matrix4_GetIdentity();
-        if (Common_util_82210708(reinterpret_cast<void**>(model)) > 1)
+        if (ModelInstance_GetBoneCount(reinterpret_cast<void**>(model)) > 1)
         {
             const auto* bones = static_cast<const EntityBones*>(model->boneSlots[block->world->frameIndex]);
-            Class82004438_util_82211A40(&m, bones, 1);
+            EntityBones_GetMatrix(&m, bones, 1);
         }
         locator->transformChanged = 1;
         locator->transform = Matrix44_Multiply(m, *follow->frame);
-        Common_util_82220E40(locator->instance, block->world, true);
+        EffectInstance_UpdatePlacement(locator->instance, block->world, true);
     }
     entry->position = locator->placedPosition;
     entry->facing = locator->placedAxis;
     entry->halfDepth = Scale(entry->facing, entry->depth * 0.5f);
-    entry->halfWidth = Scale(WorldHook7_util(entry->facing, kQuarterTurn), entry->width * 0.5f);
+    entry->halfWidth = Scale(Vector3_RotateAboutY(entry->facing, kQuarterTurn), entry->width * 0.5f);
 }
 
 // 0x821EC0A0. Refreshes the entry: kind 1 its half extents, kind 2 its locator, and kinds 2 and 5 up its grid box.
-void WorldHook4_util_821EC0A0(TownsfolkSpots* block, LevelTownsfolkSpot* entry)
+void TownsfolkSpots_UpdateSpot(TownsfolkSpots* block, LevelTownsfolkSpot* entry)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
     const Vec4 kHalfExtent{1.0f, 1.0f, 1.0f, 0.0f};
@@ -3208,22 +3239,22 @@ void WorldHook4_util_821EC0A0(TownsfolkSpots* block, LevelTownsfolkSpot* entry)
     if (kind == 1)
     {
         entry->halfDepth = Scale(entry->facing, entry->depth * 0.5f);
-        entry->halfWidth = Scale(WorldHook7_util(entry->facing, kQuarterTurn), entry->width * 0.5f);
+        entry->halfWidth = Scale(Vector3_RotateAboutY(entry->facing, kQuarterTurn), entry->width * 0.5f);
         return;
     }
     if (kind == 2)
-        WorldHook4_util_helper_82515580(block, entry);
+        TownsfolkSpots_PlaceSpotByLocator(block, entry);
     entry->gridEntry.min = Sub(entry->position, kHalfExtent);
     entry->gridEntry.max = Add(entry->position, kHalfExtent);
-    Common_util_8222B950(&block->world->objectGrid, &entry->gridEntry);
+    ObjectGrid_UpdateEntry(&block->world->objectGrid, &entry->gridEntry);
 }
 
 // 0x8221C7A8. The entry's box: its yawed footprint, from the floor at its position up to its height.
-void UsesStr_timeofdaysettings_helper(const Element47Entry* entry, Vec4* min, Vec4* max)
+void LevelElementFillerRegionEntry_GetBounds(const LevelElementFillerRegionEntry* entry, Vec4* min, Vec4* max)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
-    const Vec4 facing = Common_util_82208AE8(Vec4{}, entry->angles[1], 1.0f);
-    const Vec4 side = WorldHook7_util(facing, kQuarterTurn);
+    const Vec4 facing = Vector3_MoveAlongYaw(Vec4{}, entry->angles[1], 1.0f);
+    const Vec4 side = Vector3_RotateAboutY(facing, kQuarterTurn);
     Vec4 depth = Scale(facing, entry->depth * 0.5f);
     Vec4 width = Scale(side, entry->width * 0.5f);
     for (Vec4* half : {&depth, &width})
@@ -3243,7 +3274,7 @@ void UsesStr_timeofdaysettings_helper(const Element47Entry* entry, Vec4* min, Ve
 
 // 0x82510658. Takes the level's time of day settings, scales each entry's maxCount by them and puts the entries in
 // the world's grid. The Xbox doesn't check that the asset loaded.
-void UsesStr_timeofdaysettings(LevelFillers* block)
+void LevelFillers_ApplyTimeOfDaySettings(LevelFillers* block)
 {
     struct TimeOfDaySettings
     {
@@ -3266,22 +3297,22 @@ void UsesStr_timeofdaysettings(LevelFillers* block)
     }
 
     ObjectGrid* const grid = &block->world->objectGrid;
-    auto* entry = reinterpret_cast<Element47Entry*>(block->regions.data);
-    auto* const end = reinterpret_cast<Element47Entry*>(block->regions.end);
+    auto* entry = reinterpret_cast<LevelElementFillerRegionEntry*>(block->regions.data);
+    auto* const end = reinterpret_cast<LevelElementFillerRegionEntry*>(block->regions.end);
     for (; entry < end; ++entry)
     {
         const float scaled = static_cast<float>(entry->maxCount) * block->countScale;
         entry->maxCount = static_cast<int32_t>(static_cast<float>(static_cast<int64_t>(scaled)));
         Vec4 min;
         Vec4 max;
-        UsesStr_timeofdaysettings_helper(entry, &min, &max);
+        LevelElementFillerRegionEntry_GetBounds(entry, &min, &max);
         ObjectGridEntry* const gridEntry = &entry->gridEntry;
-        avatar_util_82395EC8(gridEntry, entry);
+        ObjectGridEntry_Init(gridEntry, entry);
         gridEntry->typeBits |= 0x400;
         gridEntry->min = min;
         gridEntry->max = max;
         gridEntry->skipsAutoUpdate = 1;
-        Common_util_8222B950(grid, gridEntry);
+        ObjectGrid_UpdateEntry(grid, gridEntry);
     }
     block->isInGrid = 1;
 }
@@ -3331,18 +3362,18 @@ bool Aabb_ContainsPointMinMax(const float* point, const float* min, const float*
 }
 
 // 0x82204F20. The navigation position at the point, raised by 30 first; out of range gives cell -1.
-PathEnginePosition Common_util_82204F20(const NavigationSetup* setup, const Vec4& point)
+PathEnginePosition NavigationSetup_FindPositionBelow(const NavigationSetup* setup, const Vec4& point)
 {
     constexpr int32_t kRange = 1500000;
     int32_t coords[3] = {ToIntSaturated(point.x), ToIntSaturated(point.y), ToIntSaturated(point.z)};
     coords[2] += 30;
     if (AbsWrapped(coords[0]) >= kRange || AbsWrapped(coords[1]) >= kRange)
         return PathEnginePosition{0, 0, -1};
-    return PathEngineMesh_vf18(setup->mesh, coords);
+    return PathEngineMesh_GetPositionBelow(setup->mesh, coords);
 }
 
 // 0x8236E830. The corners of the box with half sides a and b about the origin, as navigation pairs.
-void entityMindHuman_util_8236E830(const Vec4* a, const Vec4* b, int32_t* corners)
+void Navigation_GetBoxCorners(const Vec4* a, const Vec4* b, int32_t* corners)
 {
     const Vec4 minusA{-a->x, -a->y, -a->z, -a->w};
     const Vec4 points[4] = {Sub(minusA, *b), Add(minusA, *b), Add(*a, *b), Sub(*a, *b)};
@@ -3355,19 +3386,19 @@ void entityMindHuman_util_8236E830(const Vec4* a, const Vec4* b, int32_t* corner
 }
 
 // 0x8236E348. The game point at a navigation position, at the mesh's height there; w repeats z.
-Vec4 entityMindHuman_util_8236E348(const NavigationSetup* setup, const PathEnginePosition* position)
+Vec4 NavigationSetup_ToWorldPosition(const NavigationSetup* setup, const PathEnginePosition* position)
 {
     constexpr float kScale = 0.01f; // flt_821051C0
-    const float height = PathEngineMesh_vf31(setup->mesh, position);
+    const float height = PathEngineMesh_GetHeightAt(setup->mesh, position);
     const float x = static_cast<float>(position->x);
     const float y = static_cast<float>(position->y);
     return Vec4{y * kScale, height * kScale, x * kScale, x * kScale};
 }
 
 // 0x821F47C0. The local entity's position with the block's usesPlayerPosition set, else its camera's if it has one.
-bool WorldHook4_util_821F47C0(const LevelFillers* block, Vec4* out)
+bool LevelFillers_GetViewerPosition(const LevelFillers* block, Vec4* out)
 {
-    const Entity* const entity = Common_util_821F4D38(block->world);
+    const Entity* const entity = World_GetLocalPlayerActor(block->world);
     if (!entity)
         return false;
     if (block->usesPlayerPosition)
@@ -3383,7 +3414,7 @@ bool WorldHook4_util_821F47C0(const LevelFillers* block, Vec4* out)
 
 // 0x82510D08. Whether the point is in the entry's turned box, grown by the margin on each side. The Xbox's last
 // matrix row comes from a vector register it doesn't set here; taken as (0, 0, 0, 1).
-bool Common_util_82510D08(const Element47Entry* entry, const Vec4& margin, const Vec4& point)
+bool LevelElementFillerRegionEntry_ContainsPoint(const LevelElementFillerRegionEntry* entry, const Vec4& margin, const Vec4& point)
 {
     float sa;
     float ca;
@@ -3410,33 +3441,33 @@ bool Common_util_82510D08(const Element47Entry* entry, const Vec4& margin, const
 
 // 0x82510A18. A free navigation spot in the entry's box, trying 5 times; out is the point there, just above the
 // entry's height.
-bool WorldHook4_util_helper_82510A18(LevelFillers* block, const Element47Entry* entry, Vec4* out)
+bool LevelFillers_FindFreePlace(LevelFillers* block, const LevelElementFillerRegionEntry* entry, Vec4* out)
 {
     constexpr int32_t kAttempts = 5;
     constexpr int32_t kSearchRange = 300;
     const NavigationSetup* const setup = block->world->navigation.setup;
     if (!setup)
         return false;
-    const PathEnginePosition centre = Common_util_82204F20(setup, ToNavigation(entry->position));
+    const PathEnginePosition centre = NavigationSetup_FindPositionBelow(setup, ToNavigation(entry->position));
     if (centre.cell <= -1)
         return false;
 
     PathEngineContext* const context = setup->contexts[0];
-    const Vec4 facing = Common_util_82208AE8(Vec4{}, entry->angles[1], 1.0f);
+    const Vec4 facing = Vector3_MoveAlongYaw(Vec4{}, entry->angles[1], 1.0f);
     const Vec4 depth = Scale(facing, entry->depth * 0.5f);
-    const Vec4 side = WorldHook7_util(facing, kHalfPi);
+    const Vec4 side = Vector3_RotateAboutY(facing, kHalfPi);
     const Vec4 width = Scale(side, entry->width * 0.5f);
     int32_t corners[8];
-    entityMindHuman_util_8236E830(&depth, &width, corners);
+    Navigation_GetBoxCorners(&depth, &width, corners);
     for (int32_t attempt = 0; attempt < kAttempts; ++attempt)
     {
-        PathEnginePosition position = PathEngineMesh_vf28(setup->mesh, context, &centre, corners, 0);
+        PathEnginePosition position = PathEngineMesh_GetRandomPositionInQuad(setup->mesh, context, &centre, corners, 0);
         if (position.cell <= -1)
             continue;
-        position = PathEngineMesh_vf63(setup->mesh, setup->shapes[2], context, &position, kSearchRange);
+        position = PathEngineMesh_FindClosestFreePosition(setup->mesh, setup->shapes[2], context, &position, kSearchRange);
         if (position.cell > -1)
         {
-            *out = entityMindHuman_util_8236E348(setup, &position);
+            *out = NavigationSetup_ToWorldPosition(setup, &position);
             out->y = entry->position.y + 0.1f;
             return true;
         }
@@ -3446,7 +3477,7 @@ bool WorldHook4_util_helper_82510A18(LevelFillers* block, const Element47Entry* 
 
 // 0x82510858. Places a random id from the entry's list at a free spot in its box with a random yaw, while the
 // block is under its limit. An empty list returns without releasing the asset, as on the Xbox.
-bool WorldHook4_util_82510858(LevelFillers* block, Element47Entry* entry, int32_t unk)
+bool LevelFillers_QueueRandomFiller(LevelFillers* block, LevelElementFillerRegionEntry* entry, int32_t unk)
 {
     constexpr float kTwoPi = 6.28318548f; // flt_8210987C
     if (block->placedFillers.count >= static_cast<uint32_t>(block->maxFillers) || !entry->fillerListId)
@@ -3463,7 +3494,7 @@ bool WorldHook4_util_82510858(LevelFillers* block, Element47Entry* entry, int32_
     Asset_Release(const_cast<uint32_t*>(ids));
 
     Vec4 position;
-    if (!WorldHook4_util_helper_82510A18(block, entry, &position))
+    if (!LevelFillers_FindFreePlace(block, entry, &position))
         return false;
     FillerPlacement placed{};
     placed.assetId = id;
@@ -3475,30 +3506,30 @@ bool WorldHook4_util_82510858(LevelFillers* block, Element47Entry* entry, int32_
     placed.unk30 = unk;
     std::memcpy(InlineArray_Push(&block->queuedFillers), &placed, block->queuedFillers.elementSize);
     ++entry->placedCount;
-    block->unk48 = 0;
+    block->stepsSinceQueued = 0;
     return true;
 }
 
 // 0x82510780. Marks the entries whose box holds the position, the local entity's when null, and fills those up
 // to their limit, trying twice that many times.
-void Common_util_82510780(LevelFillers* block, const Vec4* position)
+void LevelFillers_FillRegionsAround(LevelFillers* block, const Vec4* position)
 {
     Vec4 point;
     if (position)
         point = *position;
-    else if (!WorldHook4_util_821F47C0(block, &point))
+    else if (!LevelFillers_GetViewerPosition(block, &point))
         return;
 
-    auto* const end = InlineArray_End<Element47Entry>(block->regions);
-    for (auto* entry = InlineArray_Begin<Element47Entry>(block->regions); entry < end; ++entry)
+    auto* const end = InlineArray_End<LevelElementFillerRegionEntry>(block->regions);
+    for (auto* entry = InlineArray_Begin<LevelElementFillerRegionEntry>(block->regions); entry < end; ++entry)
     {
         const float margin = entry->fillMargin;
-        entry->playerInside = Common_util_82510D08(entry, Vec4{margin, margin, margin, margin}, point);
+        entry->playerInside = LevelElementFillerRegionEntry_ContainsPoint(entry, Vec4{margin, margin, margin, margin}, point);
         if (!entry->playerInside || entry->placedCount >= entry->maxCount)
             continue;
         for (int32_t tries = entry->maxCount * 2; tries > 0; --tries)
         {
-            WorldHook4_util_82510858(block, entry, 1);
+            LevelFillers_QueueRandomFiller(block, entry, 1);
             if (entry->placedCount >= entry->maxCount)
                 break;
         }
@@ -3507,20 +3538,20 @@ void Common_util_82510780(LevelFillers* block, const Vec4* position)
 
 // 0x821BD8F8. Spawns the queued fillers while the block is under its limit, dropping each from the queue; one with
 // something within 2 of the point 2 above it is taken off its entry's count instead.
-void WorldHook7_helper_821BD8F8(LevelFillers* fillers)
+void LevelFillers_SpawnQueued(LevelFillers* fillers)
 {
     constexpr float kClearance = 2.0f; // flt_820FF0B0
     constexpr uint32_t kOverlapMask = 4;
     for (auto* placed = InlineArray_Begin<FillerPlacement>(fillers->queuedFillers);
          placed < InlineArray_End<FillerPlacement>(fillers->queuedFillers);
-         InlineArray_Remove_822ED9F0(&fillers->queuedFillers, placed))
+         InlineArray_RemoveUnordered(&fillers->queuedFillers, placed))
     {
         if (fillers->placedFillers.count >= static_cast<uint32_t>(fillers->maxFillers))
             break;
         Vec4 point = placed->position;
         point.y += kClearance;
-        WorldQuery* const query = Common_util_8223A330(fillers->world->queries);
-        const int32_t blocked = WorldHook7_util_82241D38(query, &point, kClearance, kOverlapMask, 0, 1);
+        WorldQuery* const query = WorldQueries_ClaimQuery(fillers->world->queries);
+        const int32_t blocked = WorldQuery_SphereOverlap(query, &point, kClearance, kOverlapMask, 0, 1);
         query->ignored.end = query->ignored.data;
         query->ignored.count = 0;
         query->world->objectGrid.slotsInUse[query->slot] = 0;
@@ -3537,13 +3568,13 @@ void WorldHook7_helper_821BD8F8(LevelFillers* fillers)
     }
 }
 
-// 0x824F51D0. Adds an entry at the element to the level's 0x4784 array.
-void LevelElement47_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F51D0, type 47. Adds an entry at the element to the level's 0x4784 array.
+void LevelElementFillerRegion_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement47*>(element);
+    auto* self = static_cast<LevelElementFillerRegion*>(element);
     InlineArray& entries = world->level->fillers.regions;
-    Element47Entry entry{};
-    entry.dialogIndex = self->unk34;
+    LevelElementFillerRegionEntry entry{};
+    entry.dialogIndex = self->dialogIndex;
     entry.position = LoadPoint(element->position);
     entry.angles[0] = 0.0f;
     entry.angles[1] = element->anglesAndScale[1];
@@ -3560,16 +3591,16 @@ void LevelElement47_Run(LevelElement* element, GameWorld* world, uint32_t)
     std::memcpy(InlineArray_Push(&entries), &entry, entries.elementSize);
 }
 
-// 0x824F4F00
-void LevelElement48_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4F00, type 48.
+void LevelElementCourseAvatar_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement48*>(element);
-    if (self->isDisabled || !self->objectAsset)
+    auto* self = static_cast<LevelElementCourseAvatar*>(element);
+    if (self->checkpointBits || !self->objectAsset)
         return;
 
     auto* params = static_cast<AvatarParams*>(Asset_AllocCopy(&self->objectAsset));
     params->modelVariant = self->modelVariant;
-    Common_util_82366440(params, element, world);
+    AvatarParams_SetFromElement(params, element, world);
     CreateFromParams(params);
     Mem_Free(params);
 }
@@ -3590,7 +3621,7 @@ constexpr int32_t kShopCounter = 57;
 } // namespace
 
 // 0x82554198. Whether the first player can afford an item they haven't bought; flag bits go from the low bit up.
-bool UsesStr_commonshop_jolly()
+bool JollyShop_HasAffordableItem()
 {
     Profile* player = g_session.players[0];
     const auto have = static_cast<uint32_t>(player->counters[kShopCounter]);
@@ -3618,17 +3649,17 @@ bool UsesStr_commonshop_jolly()
     return found;
 }
 
-// 0x824F4BA0. Makes the object here or, by chance, at an element further along the linkedElementId chain.
-void LevelElement49_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x824F4BA0, type 49. Makes the object here or, by chance, at an element further along the linkedElementId chain.
+void LevelElementChanceObject_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement49*>(element);
+    auto* self = static_cast<LevelElementChanceObject*>(element);
     if (!self->objectAsset)
         return;
     auto* params = static_cast<AvatarParams*>(Asset_AllocCopy(&self->objectAsset));
     if (!params)
         return;
 
-    if (!self->needsAffordableItem || UsesStr_commonshop_jolly())
+    if (!self->needsAffordableItem || JollyShop_HasAffordableItem())
     {
         LevelElementLists* lists = Elements(world);
         float roll = RandomUnit();
@@ -3647,7 +3678,7 @@ void LevelElement49_Run(LevelElement* element, GameWorld* world, uint32_t)
         }
         if (place)
         {
-            Common_util_82366440(params, LevelElements_FindById(lists, id), world);
+            AvatarParams_SetFromElement(params, LevelElements_FindById(lists, id), world);
             CreateFromParams(params);
         }
     }
@@ -3664,7 +3695,7 @@ bool PathEnginePosition_Equals(const PathEnginePosition* a, const PathEnginePosi
 
 // 0x82397228. Adds an off-mesh connection from one point to the other to the job's list; when the mesh holds its
 // connections already, the one between the two end points is looked up instead.
-void LevelElement50_Run_helper(WorldNavigation* job, uint32_t kind, float penalty, uint32_t unk2, const Vec4& from,
+void WorldNavigation_AddLink(WorldNavigation* job, uint32_t kind, float penalty, uint32_t gameRef, const Vec4& from,
                                const Vec4& to)
 {
     constexpr float kNavigationScale = 100.0f; // flt_82000AD8
@@ -3674,24 +3705,24 @@ void LevelElement50_Run_helper(WorldNavigation* job, uint32_t kind, float penalt
     link.connectionIndex = -1;
     link.kind = kind;
     link.penalty = static_cast<int32_t>(penalty * kNavigationScale);
-    link.unk2C = unk2;
+    link.gameRef = gameRef;
     NavigationSetup* const setup = job->meshOwner->setup;
-    const PathEnginePosition start = Common_util_82204F20(setup, ToNavigation(from));
-    const PathEnginePosition end = Common_util_82204F20(setup, ToNavigation(to));
+    const PathEnginePosition start = NavigationSetup_FindPositionBelow(setup, ToNavigation(from));
+    const PathEnginePosition end = NavigationSetup_FindPositionBelow(setup, ToNavigation(to));
     if (start.cell <= -1 || end.cell <= -1)
         return;
     PathEngineMesh* const mesh = setup->mesh;
     if (job->meshOwner->isPreprocessed)
     {
-        const int32_t count = PathEngineMesh_vf42(mesh);
+        const int32_t count = PathEngineMesh_GetConnectionCount(mesh);
         for (int32_t i = 0; i < count; ++i)
         {
             int32_t first = 0;
             int32_t second = 0;
             int32_t cost = 0;
-            PathEngineMesh_vf43(mesh, i, &first, &second, &cost);
-            const PathEnginePosition a = PathEngineMesh_vf41(mesh, first);
-            const PathEnginePosition b = PathEngineMesh_vf41(mesh, second);
+            PathEngineMesh_GetConnection(mesh, i, &first, &second, &cost);
+            const PathEnginePosition a = PathEngineMesh_GetEndPoint(mesh, first);
+            const PathEnginePosition b = PathEngineMesh_GetEndPoint(mesh, second);
             if (PathEnginePosition_Equals(&a, &start) && PathEnginePosition_Equals(&b, &end))
             {
                 link.connectionIndex = i;
@@ -3705,10 +3736,10 @@ void LevelElement50_Run_helper(WorldNavigation* job, uint32_t kind, float penalt
     {
         int32_t first = -1;
         int32_t second = -1;
-        const int32_t count = PathEngineMesh_vf40(mesh);
+        const int32_t count = PathEngineMesh_GetEndPointCount(mesh);
         for (int32_t i = 0; i < count; ++i)
         {
-            const PathEnginePosition point = PathEngineMesh_vf41(mesh, i);
+            const PathEnginePosition point = PathEngineMesh_GetEndPoint(mesh, i);
             if (PathEnginePosition_Equals(&point, &start))
                 first = i;
             else if (PathEnginePosition_Equals(&point, &end))
@@ -3717,29 +3748,30 @@ void LevelElement50_Run_helper(WorldNavigation* job, uint32_t kind, float penalt
                 break;
         }
         if (first < 0)
-            first = PathEngineMesh_vf38(mesh, &start);
+            first = PathEngineMesh_AddEndPoint(mesh, &start);
         if (second < 0)
-            second = PathEngineMesh_vf38(mesh, &end);
-        link.connectionIndex = PathEngineMesh_vf39(mesh, first, second, link.penalty);
+            second = PathEngineMesh_AddEndPoint(mesh, &end);
+        link.connectionIndex = PathEngineMesh_AddConnection(mesh, first, second, link.penalty);
         if (link.connectionIndex < 0)
             return;
     }
     std::memcpy(InlineArray_Push(&job->links), &link, job->links.elementSize);
 }
 
-// 0x82364C30. Links the element and its linkedElementId element both ways, each from the side with linksOnward set.
-void LevelElement50_Run(LevelElement* element, GameWorld* world, uint32_t)
+// 0x82364C30, type 50. Links the element and its linkedElementId element both ways, each from the side with linksOnward
+// set.
+void LevelElementNavigationLink_Run(LevelElement* element, GameWorld* world, uint32_t)
 {
-    auto* self = static_cast<LevelElement50*>(element);
+    auto* self = static_cast<LevelElementNavigationLink*>(element);
     if (!element->linkedElementId)
         return;
 
-    auto* other = static_cast<LevelElement50*>(LevelElements_FindById(Elements(world), element->linkedElementId));
+    auto* other = static_cast<LevelElementNavigationLink*>(LevelElements_FindById(Elements(world), element->linkedElementId));
     // The positions are loaded with w from v77, zero.
     const Vec4 here{element->position[0], element->position[1], element->position[2], 0.0f};
     const Vec4 there{other->position[0], other->position[1], other->position[2], 0.0f};
     if (self->linksOnward)
-        LevelElement50_Run_helper(&world->navigation, self->linkKind, self->linkPenalty, element->gameRef, here, there);
+        WorldNavigation_AddLink(&world->navigation, self->linkKind, self->linkPenalty, element->gameRef, here, there);
     if (other->linksOnward)
-        LevelElement50_Run_helper(&world->navigation, other->linkKind, other->linkPenalty, other->gameRef, there, here);
+        WorldNavigation_AddLink(&world->navigation, other->linkKind, other->linkPenalty, other->gameRef, there, here);
 }

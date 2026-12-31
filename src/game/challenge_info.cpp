@@ -47,7 +47,7 @@ int32_t CreateScene(void* object, void** instance, Args... args)
 }
 
 // The first type 1 record, or null at a type 0 record that ends the list.
-const ChallengeGameRecord* FindType1(const ChallengeGameRecord* record)
+const ChallengeGameRecord* FindChallengeRecord(const ChallengeGameRecord* record)
 {
     for (; record; record = reinterpret_cast<const ChallengeGameRecord*>(
                        reinterpret_cast<const uint8_t*>(record) + record->size))
@@ -73,12 +73,12 @@ bool FirstHasFlag(int32_t flag)
 void LocalizeText(void* element, char16_t* text)
 {
     std::string key = std::string(kSection) + "_";
-    for (const char16_t* c = Common_util_82A257D0(element); *c; ++c)
+    for (const char16_t* c = XuiTextElement_GetText(element); *c; ++c)
         key += static_cast<char>(*c);
     if (key.size() > kKeySize - 1)
         key.resize(kKeySize - 1);
     GameText_GetIngame(key.c_str(), text, kTextSize, 1);
-    Common_util_82A25780(element, text);
+    XuiTextElement_SetText(element, text);
     text[0] = 0;
 }
 
@@ -90,25 +90,25 @@ void ShowRatings(const ChallengeGameRecord* records, bool skip, void* const* ico
     int32_t rated = -1;
     if (!skip)
     {
-        if (FirstHasFlag(WorldChallenges_FindNormalFlag(records)))
+        if (FirstHasFlag(WorldChallenges_FindNotesFlag(records)))
         {
             rated = 0;
-            Common_util_821E81A0(icons[0], 1.0f);
+            XuiElementSetOpacity(icons[0], 1.0f);
         }
-        if (FirstHasFlag(Common_util_823E93A0(records)))
+        if (FirstHasFlag(WorldChallenges_FindJiggyFlag(records)))
         {
             rated = 1;
-            Common_util_821E81A0(icons[1], 1.0f);
+            XuiElementSetOpacity(icons[1], 1.0f);
         }
-        if (FirstHasFlag(Common_util_823E9420(records)))
+        if (FirstHasFlag(WorldChallenges_FindTrophyFlag(records)))
         {
             rated = 2;
-            Common_util_821E81A0(icons[2], 1.0f);
+            XuiElementSetOpacity(icons[2], 1.0f);
         }
-        const int32_t counter = rated > -1 ? WorldChallenges_FindGameCounter(FindType1(records)->bestResultCounterName) : 0;
+        const int32_t counter = rated > -1 ? WorldChallenges_FindGameCounter(FindChallengeRecord(records)->bestResultCounterName) : 0;
         if (counter)
         {
-            const ChallengeGameRecord* const record = FindType1(records);
+            const ChallengeGameRecord* const record = FindChallengeRecord(records);
             const auto value = static_cast<uint32_t>(g_session.players[0]->counters[counter]);
             char16_t score[kScoreSize] = {};
             if (record->rankMode == kRankByTime)
@@ -125,7 +125,7 @@ void ShowRatings(const ChallengeGameRecord* records, bool skip, void* const* ico
             {
                 WString_Printf(score, kScoreSize, u"%u", value);
             }
-            Common_util_82A25780(best, score);
+            XuiTextElement_SetText(best, score);
         }
     }
     for (int32_t i = 0; i < kRatings; ++i)
@@ -180,12 +180,12 @@ int32_t ChallengeInfo::OnInit(const void* data)
     LocalizeText(bestTimeTitleText, text.get());
     LocalizeText(bestTimeText, text.get());
     const auto* const records = static_cast<const ChallengeGameRecord*>(Asset_Get(params->gameRecords, 1));
-    GameText_GetChallenge(FindType1(records)->worldNameKey, worldName, kNameSize, 1);
-    GameText_GetChallenge(FindType1(records)->nameKey, gameName, kNameSize, 1);
-    GameText_GetChallenge(FindType1(records)->styleKey, gameStyle, kNameSize, 1);
-    Common_util_82A25780(worldNameText, worldName);
-    Common_util_82A25780(gameNameText, gameName);
-    Common_util_82A25780(gameStyleText, gameStyle);
+    GameText_GetChallenge(FindChallengeRecord(records)->worldNameKey, worldName, kNameSize, 1);
+    GameText_GetChallenge(FindChallengeRecord(records)->nameKey, gameName, kNameSize, 1);
+    GameText_GetChallenge(FindChallengeRecord(records)->styleKey, gameStyle, kNameSize, 1);
+    XuiTextElement_SetText(worldNameText, worldName);
+    XuiTextElement_SetText(gameNameText, gameName);
+    XuiTextElement_SetText(gameStyleText, gameStyle);
     void* const icons[kRatings] = {notesIcon, jiggyIcon, timeTrophyIcon};
     void* const ratings[kRatings] = {ratingNotesIcon, ratingJiggyIcon, ratingTimeTrophyIcon};
     ShowRatings(records, params->skipsRatings != 0, icons, bestTimeText, ratings);
@@ -196,14 +196,14 @@ int32_t ChallengeInfo::OnInit(const void* data)
 
 // 0x825AB958. Keeps the box over its entity, inside the 90% safe area, fading in while it's on screen and out while
 // it isn't.
-void ChallengeInfo::vf6(float frameTime)
+void ChallengeInfo::Update(float frameTime)
 {
     if (!entity)
         return;
     XuiSend_XM_GET_BOUNDS(infoBox, &halfWidth, &halfHeight);
     halfWidth *= 0.5f;
     halfHeight *= 0.5f;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     Vec4 point = entity->position;
     point.y += body->entity->modelScale * body->height * body->entity->scaleY + extraHeight;
     float screen[4] = {};
@@ -236,12 +236,12 @@ void ChallengeInfo::vf6(float frameTime)
             fade = 0.0f;
     }
     opacity = fade;
-    Common_util_821E81A0(object, fade);
+    XuiElementSetOpacity(object, fade);
 }
 
-void* ChallengeInfo::vf21()
+void* ChallengeInfo::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825ABB38
@@ -267,8 +267,8 @@ int32_t ChallengeInfoDLC::OnInit(const void* data)
     XuiElementGetChildById(object, u"RatingTTIcon1", &dlcRatingTimeTrophyIcon);
     ChallengeInfoDLC_c_LocalizeTexts(this);
     const auto* const records = static_cast<const ChallengeGameRecord*>(Asset_Get(params->dlcRecords, 1));
-    GameText_GetChallenge(FindType1(records)->styleKey, gameStyle, kNameSize, 1);
-    Common_util_82A25780(dlcGameStyleText, gameStyle);
+    GameText_GetChallenge(FindChallengeRecord(records)->styleKey, gameStyle, kNameSize, 1);
+    XuiTextElement_SetText(dlcGameStyleText, gameStyle);
     void* const icons[kRatings] = {dlcNotesIcon, dlcJiggyIcon, dlcTimeTrophyIcon};
     void* const ratings[kRatings] = {dlcRatingNotesIcon, dlcRatingJiggyIcon, dlcRatingTimeTrophyIcon};
     ShowRatings(records, params->skipsRatings != 0, icons, dlcBestTimeText, ratings);

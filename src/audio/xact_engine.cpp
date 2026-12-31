@@ -268,13 +268,13 @@ int32_t Engine::Initialize(const XactRuntimeParams* params)
 
     // The game has XAudio up already, and this then only counts another user of it.
     const XAudioEngineInit init = {kSubmixStages, 0, 0, 0, nullptr, nullptr};
-    const int32_t result = R1_Audio_util_8264BBF0(&init);
+    const int32_t result = XAudioInitialize(&init);
     if (result < 0)
         return result;
     const int32_t registered = RegisterFrameCallback(OnFrame, this, &frameCallback);
     if (registered < 0)
     {
-        Common_util_8264BD00();
+        XAudioShutDown();
         return registered;
     }
     initialized = true;
@@ -310,7 +310,7 @@ int32_t Engine::ShutDown()
         categories.clear();
         variables.clear();
     }
-    Common_util_8264BD00();
+    XAudioShutDown();
     return kOk;
 }
 

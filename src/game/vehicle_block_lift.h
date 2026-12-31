@@ -33,8 +33,8 @@ struct VehicleBlockAircushion : VehicleBlock
     float springFriction;    // 0x4B0, their friction
     float goDownTime;        // 0x4B4, how long it takes to go down
     float fillTime;          // 0x4B8, and to fill
-    int32_t onCompression;   // 0x4BC, their unk40
-    int32_t onExtension;     // 0x4C0, and their unk44
+    int32_t onCompression;   // 0x4BC, their actsWhenShorter
+    int32_t onExtension;     // 0x4C0, and their actsWhenLonger
     uint32_t fillState;      // 0x4C4, 0 while it fills, 1 while it goes down, 2 full and 3 flat
     float fillStateTimeLeft; // 0x4CC, how long either still takes
     int32_t touchCountIndex; // 0x4D0, which of the vehicle's three counts of touching springs is its own, or -1
@@ -47,8 +47,8 @@ struct VehicleBlockAircushion : VehicleBlock
 struct VehicleBlockBalloonParams : VehicleBlockParams
 {
     float lift;                   // 0x3C0, the block's
-    uint8_t wingEntry[0x4C];      // 0x3C4, likewise; the block sets its last field
-    Entity_1390_Record sounds[4]; // 0x410, its sounds
+    uint8_t thrusterEntry[0x4C];      // 0x3C4, likewise; the block sets its last field
+    BlockSoundRecord sounds[4]; // 0x410, its sounds
     float fillTime;               // 0x510, how long it takes to fill
     float emptyTime;              // 0x514, and to empty
 };
@@ -57,7 +57,7 @@ static_assert(sizeof(VehicleBlockBalloonParams) == 0x518);
 // A balloon, 1632 bytes on the Xbox.
 struct VehicleBlockBalloon : VehicleBlock
 {
-    alignas(16) Vec4 unk480;     // 0x480
+    alignas(16) Vec4 forceOffset;     // 0x480
     float lift;                  // 0x490, how much it lifts
     float liftShare;             // 0x494, how hard it was last asked to
     int32_t switchState;         // 0x498, set while it's switched on
@@ -66,16 +66,16 @@ struct VehicleBlockBalloon : VehicleBlock
     float changeRate;            // 0x4A4, how fast it changes now
     float fullness;              // 0x4A8, how full it is, 0 to 1
     int32_t balloonBone;         // 0x4AC, its bone, 255 for none
-    alignas(16) Vec4 forcePoint; // 0x4B0, what the vehicle's flight gave last: vehicleBlockBalloon_util's outs
+    alignas(16) Vec4 forcePoint; // 0x4B0, what the vehicle's flight gave last: Vehicle_RequestBlockForce's outs
     Vec4 pointForce;             // 0x4C0, a force where it is
     Vec4 bodyForce;              // 0x4D0, a force on the whole vehicle
     Vec4 torque;                 // 0x4E0, a torque
-    VehicleWingEntry wingEntry;  // 0x4F0, what it adds to the vehicle's physics
-    Entity_1390_Handle* fillSoundHandle;     // 0x53C, as it fills
-    Entity_1390_Handle* emptySoundHandle;    // 0x540, as it empties
-    Entity_1390_Handle* fullSoundHandle;     // 0x544, once it's full
-    Entity_1390_Handle* stayFullSoundHandle; // 0x548, while it stays so
-    Entity_1390_Record sounds[4];            // 0x54C
+    VehicleThrusterEntry thrusterEntry;  // 0x4F0, what it adds to the vehicle's physics
+    BlockSoundHandle* fillSoundHandle;     // 0x53C, as it fills
+    BlockSoundHandle* emptySoundHandle;    // 0x540, as it empties
+    BlockSoundHandle* fullSoundHandle;     // 0x544, once it's full
+    BlockSoundHandle* stayFullSoundHandle; // 0x548, while it stays so
+    BlockSoundRecord sounds[4];            // 0x54C
     float endEmptyRate;                      // 0x64C, how fast it empties at its end
     int32_t isEdited;                        // 0x650, set while it's being edited
     float fuel;                              // 0x654, the fuel it holds
@@ -87,14 +87,14 @@ void vehicleBlockAircushion_GetSize(ObjectSizes* sizes);                        
 int32_t vehicleBlockAircushion_Init(Object* object, const ObjCreateParams* params); // 0x825FEE80
 void vehicleBlockAircushion_HandleMessage(Object* object, void* message);           // 0x825FEF58
 void vehicleBlockAircushion_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x825FF008
-void vehicleBlockAircushion_InitClass_callback_825FF240(VehicleBlock* block, Entity* vehicle,
-                                                        GameWorld* world); // 0x825FF240, slot 9
-void vehicleBlockAircushion_InitClass_callback_825FF2A8(VehicleBlock* block, Entity* vehicle,
-                                                        float dt); // 0x825FF2A8, slot 8
-void vehicleBlockAircushion_InitClass_callback_825FF688(VehicleBlock* block, Entity* vehicle,
-                                                        GameWorld* world); // 0x825FF688, slot 10
-void vehicleBlockAircushion_InitClass_callback_825FF6F8(VehicleBlock* block,
-                                                        VehiclePhysicsLists* lists); // 0x825FF6F8, slot 15
+void vehicleBlockAircushion_EnterWorld(VehicleBlock* block, Entity* vehicle,
+                                                        GameWorld* world); // 0x825FF240
+void vehicleBlockAircushion_SecondUpdate(VehicleBlock* block, Entity* vehicle,
+                                                        float dt); // 0x825FF2A8
+void vehicleBlockAircushion_LeaveWorld(VehicleBlock* block, Entity* vehicle,
+                                                        GameWorld* world); // 0x825FF688
+void vehicleBlockAircushion_AddToPhysicsLists(VehicleBlock* block,
+                                                        VehiclePhysicsLists* lists); // 0x825FF6F8
 
 const ObjectClass* VehicleBlockBalloon_GetClass();                               // 0x82600F98
 void vehicleBlockBalloon_InitClass(VehicleBlockTable* table);                    // 0x82600FE0
@@ -106,14 +106,14 @@ int32_t vehicleBlockBalloon_AttachToVehicle(VehicleBlock* block, Entity* vehicle
 void vehicleBlockBalloon_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                            GameWorld* world);                    // 0x82601378
 void vehicleBlockBalloon_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x82601450
-void vehicleBlockBalloon_InitClass_callback_82602038(VehicleBlock* block, Entity* vehicle,
-                                                     float dt); // 0x82602038, slot 8
-void vehicleBlockBalloon_InitClass_callback_82602328(VehicleBlock* block, Entity* vehicle); // 0x82602328
-void vehicleBlock_Slot14_wrapper_826023D8(VehicleBlock* block, Entity* vehicle);            // 0x826023D8
-void vehicleBlockBalloon_InitClass_callback_826023E8(VehicleBlock* block, Entity* vehicle,
-                                                     int32_t index); // 0x826023E8, slot 18
-void vehicleBlockBalloon_SetVolumeSlider(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void vehicleBlockBalloon_SecondUpdate(VehicleBlock* block, Entity* vehicle,
+                                                     float dt); // 0x82602038
+void vehicleBlockBalloon_AddShapes(VehicleBlock* block, Entity* vehicle); // 0x82602328
+void vehicleBlockBalloon_OnDriverLeft(VehicleBlock* block, Entity* vehicle);            // 0x826023D8
+void vehicleBlockBalloon_Fire(VehicleBlock* block, Entity* vehicle,
+                                                     int32_t index); // 0x826023E8
+void vehicleBlockBalloon_SetVolumeSlider(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                          Vec4* position); // 0x82602470
-void vehicleBlockBalloon_SetDeflateSliders(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void vehicleBlockBalloon_SetDeflateSliders(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                            Vec4* position);         // 0x826024F8
-void vehicleBlockBalloon_shared(VehicleBlockBalloon* block); // 0x82602620, stops its sounds
+void vehicleBlockBalloon_StopSounds(VehicleBlockBalloon* block); // 0x82602620, stops its sounds

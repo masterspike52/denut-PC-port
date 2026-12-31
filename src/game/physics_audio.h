@@ -13,7 +13,7 @@ struct Object;
 struct GameWorld;
 
 // What PhysicsAudio_Update reads of a body in water. On the Xbox it's handed the block these sit in, an entity's
-// 0x600 or an Entity_758's 0x180, and reads it at 0x10, 0x14, 0x18 and 0x24.
+// 0x600 or an MovingPart's 0x180, and reads it at 0x10, 0x14, 0x18 and 0x24.
 struct PhysicsWaterState
 {
     bool hasBuoyancyAction; // 0x10, whether it has its buoyancy action
@@ -25,14 +25,14 @@ struct PhysicsWaterState
 
 // The g_physicsSounds entry for a touch at the point: the entity's own, the second one inside its box, or the
 // object's answer when it's "findbymsg". -1 for none.
-int32_t PhysicsObject_util(Entity* entity, const CollisionSounds* sounds, Object* part, const Vec4& position,
+int32_t PhysicsAudio_FindSoundAtPoint(Entity* entity, const CollisionSounds* sounds, Object* part, const Vec4& position,
                            const Vec4& rotation, const Vec4& point); // 0x821C4550
 
 // Whether the sounds are held silent: replay event 59, loading, a cutscene, or just attached.
-bool vehicleBlockWheel_util(const CollisionSounds* sounds, const Entity* entity); // 0x822A6C38
+bool CollisionSounds_IsSilenced(const CollisionSounds* sounds, const Entity* entity); // 0x822A6C38
 
 // Starts the entry's looping cue and sets how many slots of each kind the sounds use.
-void avatar_util_822A66B0(CollisionSounds* sounds, GameWorld* world, int32_t slots,
+void CollisionSounds_StartConstantSound(CollisionSounds* sounds, GameWorld* world, int32_t slots,
                           const Vec4& position); // 0x822A66B0
 
 // One step of an entity's collision sounds, from the contacts' records begin to end.

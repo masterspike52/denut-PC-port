@@ -94,14 +94,14 @@ PathEngineRootInterface* PathEngine_InitialiseAndObtainRootInterface(void* error
 }
 
 // 0x82BC8000
-void Level_Destroy_helper_82BC8000()
+void PathEngine_Shutdown()
 {
     const std::lock_guard guard(Lock());
     g_root.reset();
 }
 
 // 0x821E3080. A convex clockwise outline around the origin, or null.
-PathEngineShape* PathEngineRootInterface_vf8(PathEngineRootInterface* root, int32_t count, const int32_t* coords)
+PathEngineShape* PathEngineRootInterface_NewShape(PathEngineRootInterface* root, int32_t count, const int32_t* coords)
 {
     if (count < 3)
     {
@@ -136,7 +136,7 @@ PathEngineShape* PathEngineRootInterface_vf8(PathEngineRootInterface* root, int3
 }
 
 // 0x82BCB0C0
-PathEngineMesh* PathEngineRootInterface_vf9(PathEngineRootInterface* root, const char* format, const uint8_t* data,
+PathEngineMesh* PathEngineRootInterface_LoadMesh(PathEngineRootInterface* root, const char* format, const uint8_t* data,
                                                int32_t size, const char* const*)
 {
     auto mesh = std::make_shared<MeshData>();
@@ -149,43 +149,43 @@ PathEngineMesh* PathEngineRootInterface_vf9(PathEngineRootInterface* root, const
 }
 
 // 0x82BC83B8
-void PathEngineRootInterface_vf15(PathEngineRootInterface* root, uint32_t seed)
+void PathEngineRootInterface_SeedRandom(PathEngineRootInterface* root, uint32_t seed)
 {
     root->Seed(seed);
 }
 
 // 0x82BCAAB0
-bool PathEngineRootInterface_vf16(PathEngineRootInterface*, const uint8_t* data, int32_t size)
+bool PathEngineRootInterface_IsCollisionDataValid(PathEngineRootInterface*, const uint8_t* data, int32_t size)
 {
     return IsPreprocess(data, size, "collisionPreprocess", kCollisionVersion);
 }
 
 // 0x82BCAB58
-bool PathEngineRootInterface_vf17(PathEngineRootInterface*, const uint8_t* data, int32_t size)
+bool PathEngineRootInterface_IsPathDataValid(PathEngineRootInterface*, const uint8_t* data, int32_t size)
 {
     return IsPreprocess(data, size, "pathfindPreprocess", kPathfindVersion);
 }
 
 // 0x82BD2F20
-void PathEngineMesh_vf0(PathEngineMesh* mesh)
+void PathEngineMesh_Destroy(PathEngineMesh* mesh)
 {
     mesh->Destroy();
 }
 
 // 0x82205008. On the highest ground at or below the point's z.
-PathEnginePosition PathEngineMesh_vf18(PathEngineMesh* mesh, const int32_t* point)
+PathEnginePosition PathEngineMesh_GetPositionBelow(PathEngineMesh* mesh, const int32_t* point)
 {
     return ToPosition(mesh->data->PlaceBelow({point[0], point[1]}, point[2]));
 }
 
 // 0x821B5668
-PathEnginePosition PathEngineMesh_vf20(PathEngineMesh* mesh, const int32_t* point, int32_t horizontal, int32_t vertical)
+PathEnginePosition PathEngineMesh_GetPositionNear(PathEngineMesh* mesh, const int32_t* point, int32_t horizontal, int32_t vertical)
 {
     return ToPosition(mesh->data->PlaceNear({point[0], point[1]}, point[2], horizontal, vertical));
 }
 
 // 0x82BDC700. A random crossable position in the square around this one that's joined to it.
-PathEnginePosition PathEngineMesh_vf27(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* position,
+PathEnginePosition PathEngineMesh_GetRandomPositionInSquare(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* position,
                                       int32_t distance, int32_t maxTries)
 {
     if (!OnMesh(mesh, *position))
@@ -215,7 +215,7 @@ PathEnginePosition PathEngineMesh_vf27(PathEngineMesh* mesh, PathEngineContext* 
 }
 
 // 0x82BDC950. Likewise in the parallelogram of the four corners, which are given from the centre.
-PathEnginePosition PathEngineMesh_vf28(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* centre,
+PathEnginePosition PathEngineMesh_GetRandomPositionInQuad(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* centre,
                                       const int32_t* corners, int32_t maxTries)
 {
     if (!OnMesh(mesh, *centre))
@@ -253,13 +253,13 @@ PathEnginePosition PathEngineMesh_vf28(PathEngineMesh* mesh, PathEngineContext* 
 }
 
 // 0x82BDCC40
-float PathEngineMesh_vf31(PathEngineMesh* mesh, const PathEnginePosition* position)
+float PathEngineMesh_GetHeightAt(PathEngineMesh* mesh, const PathEnginePosition* position)
 {
     return mesh->data->HeightAt(ToPlace(*position));
 }
 
 // 0x82BD96B0. Makes the context's agents obstacles of the mesh itself, and its costs the mesh's.
-void PathEngineMesh_vf35(PathEngineMesh* mesh, PathEngineContext* context)
+void PathEngineMesh_BurnInContext(PathEngineMesh* mesh, PathEngineContext* context)
 {
     if (!context)
         return;
@@ -276,7 +276,7 @@ void PathEngineMesh_vf35(PathEngineMesh* mesh, PathEngineContext* context)
 }
 
 // 0x82BD6F08
-int32_t PathEngineMesh_vf38(PathEngineMesh* mesh, const PathEnginePosition* position)
+int32_t PathEngineMesh_AddEndPoint(PathEngineMesh* mesh, const PathEnginePosition* position)
 {
     const std::lock_guard guard(Lock());
     mesh->endPoints.push_back(*position);
@@ -284,7 +284,7 @@ int32_t PathEngineMesh_vf38(PathEngineMesh* mesh, const PathEnginePosition* posi
 }
 
 // 0x82BD1E40
-int32_t PathEngineMesh_vf39(PathEngineMesh* mesh, int32_t from, int32_t to, int32_t penalty)
+int32_t PathEngineMesh_AddConnection(PathEngineMesh* mesh, int32_t from, int32_t to, int32_t penalty)
 {
     const std::lock_guard guard(Lock());
     mesh->connections.push_back({from, to, penalty});
@@ -292,28 +292,28 @@ int32_t PathEngineMesh_vf39(PathEngineMesh* mesh, int32_t from, int32_t to, int3
 }
 
 // 0x82BD30C0
-int32_t PathEngineMesh_vf40(PathEngineMesh* mesh)
+int32_t PathEngineMesh_GetEndPointCount(PathEngineMesh* mesh)
 {
     const std::lock_guard guard(Lock());
     return static_cast<int32_t>(mesh->endPoints.size());
 }
 
 // 0x82BD4428
-PathEnginePosition PathEngineMesh_vf41(PathEngineMesh* mesh, int32_t index)
+PathEnginePosition PathEngineMesh_GetEndPoint(PathEngineMesh* mesh, int32_t index)
 {
     const std::lock_guard guard(Lock());
     return mesh->endPoints[index];
 }
 
 // 0x82BD3110
-int32_t PathEngineMesh_vf42(PathEngineMesh* mesh)
+int32_t PathEngineMesh_GetConnectionCount(PathEngineMesh* mesh)
 {
     const std::lock_guard guard(Lock());
     return static_cast<int32_t>(mesh->connections.size());
 }
 
 // 0x82BD3160
-void PathEngineMesh_vf43(PathEngineMesh* mesh, int32_t index, int32_t* from, int32_t* to, int32_t* penalty)
+void PathEngineMesh_GetConnection(PathEngineMesh* mesh, int32_t index, int32_t* from, int32_t* to, int32_t* penalty)
 {
     const std::lock_guard guard(Lock());
     const Connection& connection = mesh->connections[index];
@@ -323,33 +323,33 @@ void PathEngineMesh_vf43(PathEngineMesh* mesh, int32_t index, int32_t* from, int
 }
 
 // 0x82BD6F60. The attributes are options, which the game doesn't use.
-void PathEngineMesh_vf45(PathEngineMesh* mesh, PathEngineShape* shape, int32_t)
+void PathEngineMesh_BuildCollision(PathEngineMesh* mesh, PathEngineShape* shape, int32_t)
 {
     const std::lock_guard guard(Lock());
     mesh->Shape(*shape->outline);
 }
 
 // 0x82BD7058
-void PathEngineMesh_vf46(PathEngineMesh* mesh, PathEngineShape* shape, int32_t)
+void PathEngineMesh_BuildPathGraph(PathEngineMesh* mesh, PathEngineShape* shape, int32_t)
 {
     const std::lock_guard guard(Lock());
     mesh->Shape(*shape->outline, true);
 }
 
 // 0x82BD1E98. The Xbox lets go of what it only needs for making preprocesses; nothing is kept for that here.
-void PathEngineMesh_vf49(PathEngineMesh*)
+void PathEngineMesh_ReleaseBuildData(PathEngineMesh*)
 {
 }
 
 // 0x82BD73D0
-uint8_t PathEngineMesh_vf50(PathEngineMesh* mesh, PathEngineShape* shape)
+uint8_t PathEngineMesh_HasCollisionFor(PathEngineMesh* mesh, PathEngineShape* shape)
 {
     const std::lock_guard guard(Lock());
     return shape && mesh->FindShape(*shape->outline) ? 1 : 0;
 }
 
 // 0x82BD7448
-uint8_t PathEngineMesh_vf51(PathEngineMesh* mesh, PathEngineShape* shape)
+uint8_t PathEngineMesh_HasPathGraphFor(PathEngineMesh* mesh, PathEngineShape* shape)
 {
     const std::lock_guard guard(Lock());
     const std::shared_ptr<ShapeData> data = shape ? mesh->FindShape(*shape->outline) : nullptr;
@@ -357,7 +357,7 @@ uint8_t PathEngineMesh_vf51(PathEngineMesh* mesh, PathEngineShape* shape)
 }
 
 // 0x82BDF330. Expanding the obstacles takes milliseconds, so the block isn't needed.
-void PathEngineMesh_vf54(PathEngineMesh* mesh, PathEngineShape* shape, const uint8_t*, int32_t)
+void PathEngineMesh_LoadCollision(PathEngineMesh* mesh, PathEngineShape* shape, const uint8_t*, int32_t)
 {
     if (!shape)
         return;
@@ -366,7 +366,7 @@ void PathEngineMesh_vf54(PathEngineMesh* mesh, PathEngineShape* shape, const uin
 }
 
 // 0x82BDE980. A block that isn't this mesh's or shape's is made anew.
-void PathEngineMesh_vf55(PathEngineMesh* mesh, PathEngineShape* shape, const uint8_t* data, int32_t size)
+void PathEngineMesh_LoadPathGraph(PathEngineMesh* mesh, PathEngineShape* shape, const uint8_t* data, int32_t size)
 {
     if (!shape)
         return;
@@ -377,25 +377,25 @@ void PathEngineMesh_vf55(PathEngineMesh* mesh, PathEngineShape* shape, const uin
 }
 
 // 0x82243FA8
-PathEngineAgent* PathEngineMesh_vf56(PathEngineMesh* mesh, PathEngineShape* shape, const PathEnginePosition* position)
+PathEngineAgent* PathEngineMesh_NewAgent(PathEngineMesh* mesh, PathEngineShape* shape, const PathEnginePosition* position)
 {
     return shape ? new PathEngineAgent(mesh, shape, *position) : nullptr;
 }
 
 // 0x82BD74C0
-PathEngineContext* PathEngineMesh_vf57(PathEngineMesh* mesh)
+PathEngineContext* PathEngineMesh_NewContext(PathEngineMesh* mesh)
 {
     return new PathEngineContext(mesh);
 }
 
 // 0x82BD1F10
-PathEngineObstacleSet* PathEngineMesh_vf58(PathEngineMesh*)
+PathEngineObstacleSet* PathEngineMesh_NewObstacleSet(PathEngineMesh*)
 {
     return new PathEngineObstacleSet;
 }
 
 // 0x82BD7530. The nearest place the shape fits at, in the square of that half size.
-PathEnginePosition PathEngineMesh_vf63(PathEngineMesh* mesh, PathEngineShape* shape, PathEngineContext* context,
+PathEnginePosition PathEngineMesh_FindClosestFreePosition(PathEngineMesh* mesh, PathEngineShape* shape, PathEngineContext* context,
                                       const PathEnginePosition* position, int32_t maxDistance)
 {
     if (!shape)
@@ -404,31 +404,31 @@ PathEnginePosition PathEngineMesh_vf63(PathEngineMesh* mesh, PathEngineShape* sh
 }
 
 // 0x82205448. Whether the surface there can't be crossed.
-uint8_t PathEngineMesh_vf89(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* position)
+uint8_t PathEngineMesh_IsImpassableAt(PathEngineMesh* mesh, PathEngineContext* context, const PathEnginePosition* position)
 {
     const std::lock_guard guard(Lock());
     return Impassable(mesh, context, ToPlace(*position)) ? 1 : 0;
 }
 
 // 0x821D6A98
-void PathEngineShape_vf0(PathEngineShape* shape)
+void PathEngineShape_Destroy(PathEngineShape* shape)
 {
     shape->Destroy();
 }
 
-void Unknown15Object_vf0(void* object)
+void PathEngineObject_Destroy(void* object)
 {
     static_cast<PathEngineObject*>(object)->Destroy();
 }
 
 // 0x82BE51D0
-void PathEngineContext_vf0(PathEngineContext* context)
+void PathEngineContext_Destroy(PathEngineContext* context)
 {
     context->Destroy();
 }
 
 // 0x82BE4098
-void PathEngineContext_vf1(PathEngineContext* context, PathEngineAgent* agent)
+void PathEngineContext_AddAgent(PathEngineContext* context, PathEngineAgent* agent)
 {
     const std::lock_guard guard(Lock());
     if (!agent || std::find(context->agents.begin(), context->agents.end(), agent) != context->agents.end())
@@ -438,7 +438,7 @@ void PathEngineContext_vf1(PathEngineContext* context, PathEngineAgent* agent)
 }
 
 // 0x82BE40E8
-void PathEngineContext_vf2(PathEngineContext* context, PathEngineAgent* agent)
+void PathEngineContext_RemoveAgent(PathEngineContext* context, PathEngineAgent* agent)
 {
     const std::lock_guard guard(Lock());
     if (!agent)
@@ -448,21 +448,21 @@ void PathEngineContext_vf2(PathEngineContext* context, PathEngineAgent* agent)
 }
 
 // 0x82BE4138
-int32_t PathEngineContext_vf3(PathEngineContext* context)
+int32_t PathEngineContext_GetAgentCount(PathEngineContext* context)
 {
     const std::lock_guard guard(Lock());
     return static_cast<int32_t>(context->agents.size());
 }
 
 // 0x82BE41A0
-PathEngineAgent* PathEngineContext_vf4(PathEngineContext* context, int32_t index)
+PathEngineAgent* PathEngineContext_GetAgent(PathEngineContext* context, int32_t index)
 {
     const std::lock_guard guard(Lock());
     return context->agents[index];
 }
 
 // 0x82BE4B90
-void PathEngineContext_vf6(PathEngineContext* context, PathEngineObstacleSet* set)
+void PathEngineContext_AddObstacleSet(PathEngineContext* context, PathEngineObstacleSet* set)
 {
     const std::lock_guard guard(Lock());
     if (!set || std::find(context->sets.begin(), context->sets.end(), set) != context->sets.end())
@@ -472,7 +472,7 @@ void PathEngineContext_vf6(PathEngineContext* context, PathEngineObstacleSet* se
 }
 
 // 0x82BE4C48
-void PathEngineContext_vf7(PathEngineContext* context, PathEngineObstacleSet* set)
+void PathEngineContext_RemoveObstacleSet(PathEngineContext* context, PathEngineObstacleSet* set)
 {
     const std::lock_guard guard(Lock());
     if (!set)
@@ -482,21 +482,21 @@ void PathEngineContext_vf7(PathEngineContext* context, PathEngineObstacleSet* se
 }
 
 // 0x82BE4CB0
-int32_t PathEngineContext_vf8(PathEngineContext* context)
+int32_t PathEngineContext_GetObstacleSetCount(PathEngineContext* context)
 {
     const std::lock_guard guard(Lock());
     return static_cast<int32_t>(context->sets.size());
 }
 
 // 0x82BE4D08
-PathEngineObstacleSet* PathEngineContext_vf9(PathEngineContext* context, int32_t index)
+PathEngineObstacleSet* PathEngineContext_GetObstacleSet(PathEngineContext* context, int32_t index)
 {
     const std::lock_guard guard(Lock());
     return context->sets[index];
 }
 
 // 0x82BE5228. Makes what the shape's queries need of the context's costs ahead of them.
-void PathEngineContext_vf11(PathEngineContext* context, PathEngineShape* shape)
+void PathEngineContext_PrepareCostsForShape(PathEngineContext* context, PathEngineShape* shape)
 {
     if (!shape)
         return;
@@ -505,7 +505,7 @@ void PathEngineContext_vf11(PathEngineContext* context, PathEngineShape* shape)
 }
 
 // 0x82BE4660
-void PathEngineContext_vf12(PathEngineContext* context, int32_t index, float cost)
+void PathEngineContext_SetSurfaceCost(PathEngineContext* context, int32_t index, float cost)
 {
     const std::lock_guard guard(Lock());
     if (index < 0)
@@ -517,7 +517,7 @@ void PathEngineContext_vf12(PathEngineContext* context, int32_t index, float cos
 }
 
 // 0x82BE4720. The least x and y, then the greatest.
-void PathEngineContext_vf14(PathEngineContext* context, const int32_t* bounds)
+void PathEngineContext_SetBounds(PathEngineContext* context, const int32_t* bounds)
 {
     const std::lock_guard guard(Lock());
     std::copy_n(bounds, 4, context->bounds);
@@ -525,14 +525,14 @@ void PathEngineContext_vf14(PathEngineContext* context, const int32_t* bounds)
 }
 
 // 0x82BE4790
-void PathEngineContext_vf15(PathEngineContext* context)
+void PathEngineContext_ClearBounds(PathEngineContext* context)
 {
     const std::lock_guard guard(Lock());
     context->bounded = false;
 }
 
 // 0x82BE47E8. A connection's penalty in this context, -1 to close it.
-void PathEngineContext_vf16(PathEngineContext* context, int32_t value, int32_t penalty)
+void PathEngineContext_SetConnectionPenalty(PathEngineContext* context, int32_t value, int32_t penalty)
 {
     const std::lock_guard guard(Lock());
     const std::vector<Connection>& connections = context->mesh->connections;
@@ -545,13 +545,13 @@ void PathEngineContext_vf16(PathEngineContext* context, int32_t value, int32_t p
 }
 
 // 0x82BE6A28
-void PathEngineObstacleSet_vf0(PathEngineObstacleSet* set)
+void PathEngineObstacleSet_Destroy(PathEngineObstacleSet* set)
 {
     set->Destroy();
 }
 
 // 0x821DE798
-void PathEngineObstacleSet_vf1(PathEngineObstacleSet* set, PathEngineAgent* agent)
+void PathEngineObstacleSet_AddAgent(PathEngineObstacleSet* set, PathEngineAgent* agent)
 {
     const std::lock_guard guard(Lock());
     if (!agent || std::find(set->agents.begin(), set->agents.end(), agent) != set->agents.end())
@@ -561,7 +561,7 @@ void PathEngineObstacleSet_vf1(PathEngineObstacleSet* set, PathEngineAgent* agen
 }
 
 // 0x821DF000
-void PathEngineObstacleSet_vf2(PathEngineObstacleSet* set, PathEngineAgent* agent)
+void PathEngineObstacleSet_RemoveAgent(PathEngineObstacleSet* set, PathEngineAgent* agent)
 {
     const std::lock_guard guard(Lock());
     if (!agent)
@@ -571,44 +571,44 @@ void PathEngineObstacleSet_vf2(PathEngineObstacleSet* set, PathEngineAgent* agen
 }
 
 // 0x8220D8A0
-bool PathEngineObstacleSet_vf5(PathEngineObstacleSet* set, PathEngineAgent* agent)
+bool PathEngineObstacleSet_HasAgent(PathEngineObstacleSet* set, PathEngineAgent* agent)
 {
     const std::lock_guard guard(Lock());
     return std::find(set->agents.begin(), set->agents.end(), agent) != set->agents.end();
 }
 
 // 0x821D6A30
-void PathEngineAgent_vf0(PathEngineAgent* agent)
+void PathEngineAgent_Destroy(PathEngineAgent* agent)
 {
     agent->Destroy();
 }
 
 // 0x829F49F8
-void* PathEngineAgent_vf2(PathEngineAgent* agent)
+void* PathEngineAgent_GetShape(PathEngineAgent* agent)
 {
     return agent->shape;
 }
 
 // 0x821D6CB8
-void PathEngineAgent_vf3(PathEngineAgent* agent, void* userData)
+void PathEngineAgent_SetUserData(PathEngineAgent* agent, void* userData)
 {
     agent->userData = userData;
 }
 
 // 0x8224A3B0
-PathEnginePosition PathEngineAgent_vf5(PathEngineAgent* agent)
+PathEnginePosition PathEngineAgent_GetPosition(PathEngineAgent* agent)
 {
     return agent->Position();
 }
 
 // 0x82205570
-void PathEngineAgent_vf6(PathEngineAgent* agent, const PathEnginePosition* position)
+void PathEngineAgent_MoveTo(PathEngineAgent* agent, const PathEnginePosition* position)
 {
     agent->Move(*position);
 }
 
 // 0x82BE5488. Whether something else is in its way at the position.
-uint8_t PathEngineAgent_vf9(PathEngineAgent* agent, PathEngineContext* context, const PathEnginePosition* position)
+uint8_t PathEngineAgent_IsBlockedAt(PathEngineAgent* agent, PathEngineContext* context, const PathEnginePosition* position)
 {
     if (!OnMesh(agent->mesh, *position))
         return 1;
@@ -616,33 +616,33 @@ uint8_t PathEngineAgent_vf9(PathEngineAgent* agent, PathEngineContext* context, 
 }
 
 // 0x82BE5708
-void* PathEngineAgent_vf16(PathEngineAgent* agent, PathEngineContext* context, const int32_t* target)
+void* PathEngineAgent_FindPath(PathEngineAgent* agent, PathEngineContext* context, const int32_t* target)
 {
     return FindPath(agent, context, target, nullptr);
 }
 
 // 0x82BE5780
-void* PathEngineAgent_vf17(PathEngineAgent* agent, PathEngineContext* context, const int32_t* target,
+void* PathEngineAgent_FindPathWithAbort(PathEngineAgent* agent, PathEngineContext* context, const int32_t* target,
                             PathQueryCallback* callback)
 {
     return FindPath(agent, context, target, callback);
 }
 
 // 0x82BE5800
-void* PathEngineAgent_vf18(PathEngineAgent* agent, PathEngineContext* context, const int32_t* awayFrom, int32_t distance)
+void* PathEngineAgent_FindPathAway(PathEngineAgent* agent, PathEngineContext* context, const int32_t* awayFrom, int32_t distance)
 {
     return FindPathAway(agent, context, awayFrom, distance, nullptr);
 }
 
 // 0x82BE5880
-void* PathEngineAgent_vf19(PathEngineAgent* agent, PathEngineContext* context, const int32_t* awayFrom, int32_t distance,
+void* PathEngineAgent_FindPathAwayWithAbort(PathEngineAgent* agent, PathEngineContext* context, const int32_t* awayFrom, int32_t distance,
                             PathQueryCallback* callback)
 {
     return FindPathAway(agent, context, awayFrom, distance, callback);
 }
 
 // 0x82BE52F0. Gives something other than null when it ran into something; the game doesn't look into it.
-void* PathEngineAgent_vf20(PathEngineAgent* agent, void* path, float distance, PathEngineContext* context)
+void* PathEngineAgent_AdvanceAlongPath(PathEngineAgent* agent, void* path, float distance, PathEngineContext* context)
 {
     if (!path)
         return nullptr;
@@ -653,7 +653,7 @@ void* PathEngineAgent_vf20(PathEngineAgent* agent, void* path, float distance, P
 }
 
 // 0x82BE5A10. The heading at the start, a section's length, and the turn ratio to try first and the one after it.
-void* PathEngineAgent_vf22(PathEngineAgent* agent, void* path, PathEngineContext* context, int32_t headingX, int32_t headingY,
+void* PathEngineAgent_NewCurvedPath(PathEngineAgent* agent, void* path, PathEngineContext* context, int32_t headingX, int32_t headingY,
                             int32_t sections, float firstTurnRatio, float secondTurnRatio)
 {
     if (!path)
@@ -663,25 +663,25 @@ void* PathEngineAgent_vf22(PathEngineAgent* agent, void* path, PathEngineContext
 }
 
 // 0x82BCC700
-void PathEnginePath_vf0(void* path)
+void PathEnginePath_Destroy(void* path)
 {
     static_cast<PathEnginePath*>(path)->Destroy();
 }
 
 // 0x82200A50
-int32_t PathEnginePath_vf1(void* path)
+int32_t PathEnginePath_GetPointCount(void* path)
 {
     return static_cast<PathEnginePath*>(path)->path.Count();
 }
 
 // 0x821E7C30
-PathEnginePosition PathEnginePath_vf2(void* path, int32_t index)
+PathEnginePosition PathEnginePath_GetPoint(void* path, int32_t index)
 {
     return ToPosition(static_cast<PathEnginePath*>(path)->path.At(index).place);
 }
 
 // 0x82BCB998
-int32_t PathEnginePath_vf3(void* path, int32_t index)
+int32_t PathEnginePath_GetConnectionFrom(void* path, int32_t index)
 {
     return static_cast<PathEnginePath*>(path)->path.At(index).connection;
 }

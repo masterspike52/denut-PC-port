@@ -212,7 +212,7 @@ int32_t ReadProtocolFile(const Locator& locator, void** data, uint32_t* size)
         result = ReadStream(stream, data, size);
         stream->Release();
     }
-    protocol->vf1();
+    protocol->Release();
     return result;
 }
 
@@ -348,12 +348,12 @@ int32_t XuiResourceRegisterProtocol(AssetManagerProtocol* protocol, void* oldPro
 {
     if (!protocol)
         return kXuiErrorArgument;
-    if (!protocol->vf3())
+    if (!protocol->CanRegister())
         return kXuiErrorUnexpected;
     const char16_t* const name = protocol->GetName();
     if (!name || !*name)
         return kXuiErrorUnexpected;
-    const int32_t result = protocol->vf4();
+    const int32_t result = protocol->OnRegister();
     if (result < 0)
         return result;
 
@@ -374,19 +374,19 @@ int32_t XuiResourceRegisterProtocol(AssetManagerProtocol* protocol, void* oldPro
     if (oldProtocol)
         std::memcpy(oldProtocol, &old, sizeof(old));
     else if (old)
-        old->vf1();
+        old->Release();
     return kXuiOk;
 }
 
 // 0x82A2BB80
-int32_t Display_ApplyPendingMode_helper(const char16_t* protocol)
+int32_t XuiResource_UnregisterProtocol(const char16_t* protocol)
 {
     const std::scoped_lock lock(g_resourceLock);
     for (size_t i = 0; i < g_protocols.size(); ++i)
     {
         if (g_protocols[i].name != protocol)
             continue;
-        g_protocols[i].protocol->vf1();
+        g_protocols[i].protocol->Release();
         g_protocols.erase(g_protocols.begin() + static_cast<ptrdiff_t>(i));
         break;
     }
@@ -398,7 +398,7 @@ void XuiResource_Uninit()
 {
     const std::scoped_lock lock(g_resourceLock);
     for (const Protocol& known : g_protocols)
-        known.protocol->vf1();
+        known.protocol->Release();
     g_protocols.clear();
 }
 

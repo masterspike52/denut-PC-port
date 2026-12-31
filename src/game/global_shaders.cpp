@@ -243,65 +243,65 @@ constexpr D3DVertexElement Element(uint16_t offset, uint32_t type, uint8_t usage
 constexpr D3DVertexElement kEnd = {0xFF, 0, 0xFFFFFFFF, 0, 0, 0, 0}; // D3DDECL_END
 
 // 0x82D9B4B8 to 0x82D9B9EC, in address order; the 82D9B7AC table comes before the 82D9B7E8 one.
-constexpr D3DVertexElement kDecl00[] = {Element(0, kFloat3, kPosition), kEnd};
-constexpr D3DVertexElement kDecl01[] = {Element(0, kFloat4, kPosition), kEnd};
-constexpr D3DVertexElement kDecl02[] = {Element(0, kFloat2, kPosition), Element(8, kColor, kColorUsage),
+constexpr D3DVertexElement kPositionElements[] = {Element(0, kFloat3, kPosition), kEnd};
+constexpr D3DVertexElement kPosition4Elements[] = {Element(0, kFloat4, kPosition), kEnd};
+constexpr D3DVertexElement kPosition2ColourTextureElements[] = {Element(0, kFloat2, kPosition), Element(8, kColor, kColorUsage),
                                         Element(12, kFloat2, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl03[] = {Element(0, kFloat2, kPosition), Element(8, kColor, kColorUsage), kEnd};
-constexpr D3DVertexElement kDecl04[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl05[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPosition2ColourElements[] = {Element(0, kFloat2, kPosition), Element(8, kColor, kColorUsage), kEnd};
+constexpr D3DVertexElement kPositionTextureElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord), kEnd};
+constexpr D3DVertexElement kPositionTextureX2Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
                                         Element(20, kFloat2, kTexCoord, 1), kEnd};
-constexpr D3DVertexElement kDecl06[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPositionTextureX3Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
                                         Element(20, kFloat2, kTexCoord, 1), Element(28, kFloat2, kTexCoord, 2),
                                         kEnd};
-constexpr D3DVertexElement kDecl07[] = {Element(0, kFloat2, kPosition), Element(8, kFloat3, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl08[] = {Element(0, 0x2A2087, kPosition), Element(4, kHalf2, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl09[] = {Element(0, kFloat3, kPosition), Element(12, kColor, kColorUsage), kEnd};
-constexpr D3DVertexElement kDecl10[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPosition2Texture3Elements[] = {Element(0, kFloat2, kPosition), Element(8, kFloat3, kTexCoord), kEnd};
+constexpr D3DVertexElement kPackedPositionTextureElements[] = {Element(0, 0x2A2087, kPosition), Element(4, kHalf2, kTexCoord), kEnd};
+constexpr D3DVertexElement kPositionColourElements[] = {Element(0, kFloat3, kPosition), Element(12, kColor, kColorUsage), kEnd};
+constexpr D3DVertexElement kPosition2TextureX2Elements[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
                                         Element(16, kFloat2, kTexCoord, 1), kEnd};
-constexpr D3DVertexElement kDecl11[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPosition2TextureX4Elements[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
                                         Element(16, kFloat2, kTexCoord, 1), Element(24, kFloat2, kTexCoord, 2),
                                         Element(32, kFloat2, kTexCoord, 3), kEnd};
-constexpr D3DVertexElement kDecl12[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPosition2TextureColourX2Elements[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord),
                                         Element(16, kColor, kColorUsage), Element(20, kColor, kColorUsage, 1), kEnd};
-constexpr D3DVertexElement kDecl13[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kPosition, 1),
+constexpr D3DVertexElement kPositionX4Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kPosition, 1),
                                         Element(24, kFloat3, kPosition, 2), Element(36, kFloat3, kPosition, 3), kEnd};
-constexpr D3DVertexElement kDecl14[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kPosition, 1),
+constexpr D3DVertexElement kPositionX3Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kPosition, 1),
                                         Element(24, kFloat3, kPosition, 2), kEnd};
-constexpr D3DVertexElement kDecl15[] = {Element(0, kFloat4, kPosition),        Element(16, kColor, kColorUsage),
+constexpr D3DVertexElement kPosition4ColourTextureX4Elements[] = {Element(0, kFloat4, kPosition),        Element(16, kColor, kColorUsage),
                                         Element(20, kFloat2, kTexCoord),       Element(28, kFloat2, kTexCoord, 1),
                                         Element(36, kFloat2, kTexCoord, 2),    Element(44, kFloat2, kTexCoord, 3),
                                         kEnd};
-constexpr D3DVertexElement kDecl18[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPositionTextureColourX2Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
                                         Element(20, kColor, kColorUsage), Element(24, kColor, kColorUsage, 1), kEnd};
-constexpr D3DVertexElement kDecl16[] = {Element(0, kFloat4, kPosition),        Element(16, kColor, kColorUsage),
+constexpr D3DVertexElement kPosition4ColourTextureX2Texture3X2Elements[] = {Element(0, kFloat4, kPosition),        Element(16, kColor, kColorUsage),
                                         Element(20, kFloat2, kTexCoord),       Element(28, kFloat2, kTexCoord, 1),
                                         Element(36, kFloat3, kTexCoord, 2),    Element(48, kFloat3, kTexCoord, 3),
                                         kEnd};
-constexpr D3DVertexElement kDecl17[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPositionTextureColourElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
                                         Element(20, kColor, kColorUsage), kEnd};
-constexpr D3DVertexElement kDecl19[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
+constexpr D3DVertexElement kPositionTextureX2ColourElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat2, kTexCoord),
                                         Element(20, kFloat2, kTexCoord, 1), Element(28, kColor, kColorUsage), kEnd};
-constexpr D3DVertexElement kDecl20[] = {Element(0, kHalf2, kPosition),        Element(4, kHalf2, kTexCoord),
+constexpr D3DVertexElement kHalfPackedPositionColourElements[] = {Element(0, kHalf2, kPosition),        Element(4, kHalf2, kTexCoord),
                                         Element(8, 0x2A2187, kPosition, 1),   Element(12, 0x2A2187, kPosition, 2),
                                         Element(16, 0x2A2187, kPosition, 3),  Element(20, kHalf4, kPosition, 4),
                                         Element(28, kColor, kColorUsage),     kEnd};
-constexpr D3DVertexElement kDecl21[] = {Element(0, kFloat3, kPosition), Element(12, kFloat1, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl22[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord), kEnd};
-constexpr D3DVertexElement kDecl23[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kTexCoord),
+constexpr D3DVertexElement kPositionTexture1Elements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat1, kTexCoord), kEnd};
+constexpr D3DVertexElement kPosition2TextureElements[] = {Element(0, kFloat2, kPosition), Element(8, kFloat2, kTexCoord), kEnd};
+constexpr D3DVertexElement kPositionTexture3ColourElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kTexCoord),
                                         Element(24, kColor, kColorUsage), kEnd};
-constexpr D3DVertexElement kDecl24[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kNormal), kEnd};
-constexpr D3DVertexElement kDecl25[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kNormal),
+constexpr D3DVertexElement kPositionNormalElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kNormal), kEnd};
+constexpr D3DVertexElement kPositionNormalTextureElements[] = {Element(0, kFloat3, kPosition), Element(12, kFloat3, kNormal),
                                         Element(24, kFloat2, kTexCoord), kEnd};
 } // namespace
 
 VertexDeclarationEntry g_vertexDeclarations[kVertexDeclarationCount] = { // 0x82D9B9F0
-    {kDecl00, nullptr}, {kDecl01, nullptr}, {kDecl02, nullptr}, {kDecl03, nullptr}, {kDecl04, nullptr},
-    {kDecl05, nullptr}, {kDecl06, nullptr}, {kDecl07, nullptr}, {kDecl08, nullptr}, {kDecl09, nullptr},
-    {kDecl10, nullptr}, {kDecl11, nullptr}, {kDecl12, nullptr}, {kDecl13, nullptr}, {kDecl14, nullptr},
-    {kDecl15, nullptr}, {kDecl16, nullptr}, {kDecl17, nullptr}, {kDecl18, nullptr}, {kDecl19, nullptr},
-    {kDecl20, nullptr}, {kDecl21, nullptr}, {kDecl22, nullptr}, {kDecl23, nullptr}, {kDecl24, nullptr},
-    {kDecl25, nullptr},
+    {kPositionElements, nullptr}, {kPosition4Elements, nullptr}, {kPosition2ColourTextureElements, nullptr}, {kPosition2ColourElements, nullptr}, {kPositionTextureElements, nullptr},
+    {kPositionTextureX2Elements, nullptr}, {kPositionTextureX3Elements, nullptr}, {kPosition2Texture3Elements, nullptr}, {kPackedPositionTextureElements, nullptr}, {kPositionColourElements, nullptr},
+    {kPosition2TextureX2Elements, nullptr}, {kPosition2TextureX4Elements, nullptr}, {kPosition2TextureColourX2Elements, nullptr}, {kPositionX4Elements, nullptr}, {kPositionX3Elements, nullptr},
+    {kPosition4ColourTextureX4Elements, nullptr}, {kPosition4ColourTextureX2Texture3X2Elements, nullptr}, {kPositionTextureColourElements, nullptr}, {kPositionTextureColourX2Elements, nullptr}, {kPositionTextureX2ColourElements, nullptr},
+    {kHalfPackedPositionColourElements, nullptr}, {kPositionTexture1Elements, nullptr}, {kPosition2TextureElements, nullptr}, {kPositionTexture3ColourElements, nullptr}, {kPositionNormalElements, nullptr},
+    {kPositionNormalTextureElements, nullptr},
 };
 
 D3DVertexDeclaration*& g_positionDecl = g_vertexDeclarations[0].declaration;                  // 0x82D9B9F4

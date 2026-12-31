@@ -133,7 +133,7 @@ using EncodeMagnitudeFn = void (*)(uint8_t* out, double magnitude);
 
 uint32_t Pack(const float* v, WriteDirectionFn writeDirection, EncodeMagnitudeFn encode, uint32_t exponentBits)
 {
-    const float length = Math_Sqrt_wrapper_829FBB18(v);
+    const float length = Vector3_Length(v);
     if (Float_NearlyEqual(length, 0.0f, 0.1f))
         return 0;
     const float scale = 1.0f / length;

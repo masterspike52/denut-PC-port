@@ -12,19 +12,19 @@ namespace
 {
 constexpr int32_t kSystemUiSaving = 4;
 constexpr int32_t kSavingBit = 4; // set in g_systemUIBlockers by system UI state 4
-constexpr uint32_t kSaveFlag200 = 0x200;
+constexpr uint32_t kForceSelectorFlag = 0x200;
 
 void FinishRequest(SaveRequest& request)
 {
     Profile* profile = request.profile;
-    if (profile && Player_Owner(profile))
+    if (profile && Profile_GetContentDevice(profile))
     {
         if (request.changesSaveDevice)
         {
-            SaveQueue_util_822877E8(profile, Player_Owner(profile));
-            SaveQueue_util_822878B8(profile, 1);
+            Profile_SetSaveDevice(profile, Profile_GetContentDevice(profile));
+            Profile_SetSaveDeviceReady(profile, 1);
         }
-        SaveQueue_util(profile, 1);
+        Profile_SetContentDeviceReady(profile, 1);
     }
     for (int i = 0; i < 64; ++i)
     {
@@ -41,31 +41,31 @@ void FinishRequest(SaveRequest& request)
     g_isSaveRequestRunning = 0;
 }
 
-// Inlined: gives the request's first free callback slot UsesStr_storage_cancelsavedevice and the argument.
+// Inlined: gives the request's first free callback slot Storage_OnDeviceSelectorClosed and the argument.
 void AddCallback(SaveRequest& request, void* arg)
 {
     for (int i = 0; i < 64; ++i)
     {
         if (!request.callbacks[i])
         {
-            request.callbacks[i] = UsesStr_storage_cancelsavedevice;
+            request.callbacks[i] = Storage_OnDeviceSelectorClosed;
             request.callbackArgs[i] = arg;
             return;
         }
     }
 }
 
-// Inlined in SaveQueue_Update and Player_util_822F5EC0: starts the request through system UI state 4.
+// Inlined in SaveQueue_Update and SaveQueue_RequestSave: starts the request through system UI state 4.
 void StartRequest(SaveRequest& request)
 {
     request.isStarted = 1;
-    g_saveJob.contentFlags = request.forceSelector ? kSaveFlag200 : 0;
+    g_saveJob.contentFlags = request.forceSelector ? kForceSelectorFlag : 0;
     g_saveJob.requestedBytes = 0;
     g_saveJob.contentType = 1;
     Profile* profile = request.profile;
     dword_82E187F8 = 0;
     g_isSaveRequestRunning = 1;
-    g_saveJob.deviceOut = &profile->unkE1[7]; // 0xE8 into the profile
+    g_saveJob.deviceOut = &profile->contentDevice;
     g_saveJob.profile = profile;
     g_saveJob.overlapped = {};
     if (g_systemUIState != kSystemUiSaving)
@@ -104,7 +104,7 @@ void SaveQueue_Update()
 
 // 0x822F5EC0. Adds the request's callback to the profile's queued save, or queues one and starts it when
 // nothing is under way.
-void Player_util_822F5EC0(Profile* profile, int32_t forceSelector, PlayerSaveRequest* request, int32_t changesSaveDevice)
+void SaveQueue_RequestSave(Profile* profile, int32_t forceSelector, PlayerSaveRequest* request, int32_t changesSaveDevice)
 {
     for (SaveRequest& queued : g_saveRequests)
     {
@@ -129,11 +129,11 @@ void Player_util_822F5EC0(Profile* profile, int32_t forceSelector, PlayerSaveReq
     free->isQueued = 1;
     if (changesSaveDevice)
     {
-        SaveQueue_util_822878B8(profile, 0);
-        SaveQueue_util_822877E8(profile, 0);
+        Profile_SetSaveDeviceReady(profile, 0);
+        Profile_SetSaveDevice(profile, 0);
     }
-    SaveQueue_util(profile, 0);
-    Player_SetStorageDeviceId(profile, 0);
+    Profile_SetContentDeviceReady(profile, 0);
+    Profile_SetContentDevice(profile, 0);
     free->profile = profile;
     free->forceSelector = forceSelector;
     free->changesSaveDevice = changesSaveDevice;

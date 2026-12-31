@@ -26,7 +26,7 @@ const int32_t g_swirlCancelsWeight = 0; // 0x82E294D4
 void ApplyForceAt(void* body, float deltaTime, const Vec4& force, const Vec4& point)
 {
     hkpEntity_Activate(body);
-    HavokMotion_Vf21(HavokEntity_Motion(body), deltaTime, &force, &point);
+    HavokMotion_ApplyPointForce(HavokEntity_Motion(body), deltaTime, &force, &point);
 }
 } // namespace
 
@@ -56,8 +56,8 @@ void BasketballHoopAction::ApplyAction(const HavokStepInfo* step)
         const Vec4 position = HavokEntity_Position(body);
         time += step->deltaTime;
         const float angle = time / period;
-        const float along = Math_Cos_8221C298(angle) * strength;
-        const float across = Math_Sin_8221C130(angle) * strength;
+        const float along = Math_PolynomialCos(angle) * strength;
+        const float across = Math_PolynomialSin(angle) * strength;
 
         ApplyForceAt(body, step->deltaTime, Vec4_Scaled(kUnitY, along),
                      Vec4_AddScaled(position, Quat_Rotate(rotation, kUnitZ), forceOffset));
@@ -66,7 +66,7 @@ void BasketballHoopAction::ApplyAction(const HavokStepInfo* step)
         if (g_swirlCancelsWeight)
         {
             const Vec4 lift = Vec4_Scaled(gravity, -hkpRigidBody_getMass(HavokEntity_Motion(body)));
-            Common_util_82256130(body, step->deltaTime, &lift);
+            HavokRigidBody_ApplyForce(body, step->deltaTime, &lift);
         }
     }
 }
@@ -94,7 +94,7 @@ void HavokActionFloatAtHeight::ApplyAction(const HavokStepInfo* step)
     const float lift = (speed - HavokRigidBody_LinearVelocity(body).y) * inverseTime * mass;
     const Vec4 gravity = HavokWorld_Gravity(HavokEntity_World(body));
     const Vec4 force = Vec4_AddScaled(Vec4_Scaled(kUnitY, lift), gravity, -mass);
-    Common_util_82256130(body, step->deltaTime, &force);
+    HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
 }
 
 BasketballHoopAction* BasketballHoopAction_New()

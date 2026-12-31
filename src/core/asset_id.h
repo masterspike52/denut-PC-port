@@ -122,10 +122,10 @@ inline uint32_t AssetId_GetType(AssetId id)
 }
 
 const AssetTypeInfo* AssetType_Get(uint32_t type);           // 0x82BF3CA0
-AssetId* Common_util_82BF3C38(AssetId* id, uint32_t type);   // 0x82BF3C38
+AssetId* AssetId_SetType(AssetId* id, uint32_t type);   // 0x82BF3C38
 float AssetType_SumOfVersions();                             // 0x82BF3D40
 float AssetType_GetVersion(uint32_t type);                   // 0x82BF3EA8
-float BundleDatabase_util_82BF3E08(const char* typeName);    // 0x82BF3E08, the version of the named type
+float AssetType_GetVersionByName(const char* typeName);    // 0x82BF3E08, the version of the named type
 uint32_t AssetType_FromName(const char* name);               // 0x82BF3CB8
 void AssetId_ReadNameToken(const char** cursor, char* out);  // 0x82BF3C48
 AssetId AssetId_FromName(const char* name, char terminator); // 0x82BF3EE0

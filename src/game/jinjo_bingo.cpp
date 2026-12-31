@@ -144,7 +144,7 @@ void MarkDone(void* square)
         return;
     BingoSquare* const found = BingoSquare_FromHandle(square);
     found->state = kDone;
-    UsesStr_tex_jinjobingo_background_s(found);
+    BingoSquare_ShowAsFree(found);
 }
 
 void PlayPrizeCue(JinjoBingo* scene)
@@ -153,13 +153,13 @@ void PlayPrizeCue(JinjoBingo* scene)
         return;
     const GameWorld* const world = World(scene);
     Audio_PlayCueHash(&scene->prizeCue, world->audioWorkspace, 1.0f);
-    Common_util_822617F0(nullptr, &scene->prizeCue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, &scene->prizeCue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
 }
 
 // Each finished line notes progress flag 6 of set 4.
 void NoteLineDone()
 {
-    Common_util_824AC2D8(g_session.players[0], 4, 6, false);
+    Player_SetProgressFlag(g_session.players[0], 4, 6, false);
     g_hasNewProgress = 1;
 }
 
@@ -169,12 +169,12 @@ void DropHeld(JinjoBingo* scene)
     Audio_PlayCueFromTable(g_frontendSounds, kTokenCue);
     if (scene->heldTokenSource == kHeldFromSquare)
     {
-        XuiSend_XM_2001(scene->heldTokenSquare);
+        XuiControl_Check(scene->heldTokenSquare);
     }
     else if (scene->heldTokenSource == kHeldFromPile)
     {
         ++scene->tokens[scene->heldTokenColour].count;
-        JinjoBingo_shared_825D2AB0(scene);
+        JinjoBingo_ClearHeldToken(scene);
     }
 }
 
@@ -182,7 +182,7 @@ void ClearPreview(JinjoBingo* scene)
 {
     DialogSceneView* const view = scene->prizeView;
     view->model = nullptr;
-    Common_util_823B1100(view->target);
+    XuiClassDynamicTexture_Clear(view->target);
 }
 
 void GoTo(XuiNavigateData* data, void* target)
@@ -207,14 +207,14 @@ void LoadTexture(const char16_t* nameFormat, const char16_t* pathFormat, const c
         return;
     char16_t path[kPathSize] = {};
     WString_Printf(path, kPathSize, pathFormat, colour);
-    Common_util_8254B058(static_cast<const TextureRecord*>(*asset), path, texture, 0);
+    XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(*asset), path, texture, 0);
 }
 
 void ReleaseTexture(void*& asset, void* texture)
 {
     if (!asset)
         return;
-    Common_util_82A53258(texture, 1);
+    XuiTextureCache_Release(texture, 1);
     Asset_Release(asset);
     asset = nullptr;
 }
@@ -263,7 +263,7 @@ int32_t JinjoBingo_c_CreateInstance(void* object, void** instance)
 
 JinjoBingo::JinjoBingo() : UIScene(kJinjoBingoScene)
 {
-    JinjoBingo_shared_825D2AB0(this);
+    JinjoBingo_ClearHeldToken(this);
 }
 
 // 0x825D12F0 is JinjoBingo's deleting dtor: UIScene's dtor, then Mem_Free.
@@ -276,7 +276,7 @@ int32_t JinjoBingo::ProcessMessage(XuiMessage* message)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
         if (notify->kind == kNotifyFocus)
-            return UsesStr_jinjobingo_mysteryprize(this, notify->source);
+            return JinjoBingo_OnFocusMoved(this, notify->source);
         if (notify->kind == kNotifySquare)
         {
             void* const source = notify->source;
@@ -284,14 +284,14 @@ int32_t JinjoBingo::ProcessMessage(XuiMessage* message)
             const BingoSquare* const square = BingoSquare_FromHandle(source);
             if (data->state)
             {
-                JinjoBingo_c_vf1_helper_825D2410(this, source);
+                JinjoBingo_OnTokenPlaced(this, source);
             }
             else
             {
                 heldTokenSource = kHeldFromSquare;
                 heldTokenColour = square->colour;
                 heldTokenSquare = source;
-                UsesStr_tex_jinjotoken_s(this);
+                JinjoBingo_PickUpToken(this);
             }
             JinjoBingo_c_UpdateButtonPrompts(this, nullptr);
             return 0;
@@ -318,7 +318,7 @@ int32_t JinjoBingo::OnInit(const void*)
         if (crossTextureAsset)
         {
             WString_Printf(crossTexturePath, kNameSize, u"tex://%s", u"jinjobingo_cross");
-            Common_util_8254B058(static_cast<const TextureRecord*>(crossTextureAsset), crossTexturePath, &crossTexture, 0);
+            XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(crossTextureAsset), crossTexturePath, &crossTexture, 0);
         }
     }
 
@@ -351,7 +351,7 @@ int32_t JinjoBingo::OnInit(const void*)
             WString_Printf(text, kPathSize, u"box%i", ++number);
             void*& handle = squares[row][column];
             XuiElementGetChildById(object, text, &handle);
-            const char16_t* const label = XuiSendOuter_XM_2015(handle);
+            const char16_t* const label = XuiControl_GetOuterText(handle);
             int32_t colour = 0;
             while (WString_Compare(label, kTokenColourNames[colour]))
             {
@@ -367,18 +367,18 @@ int32_t JinjoBingo::OnInit(const void*)
             square->number = squareNumber;
             square->state = colour == kFree ? kDone : Player_IsProgressFlagSet(first, 3, squareNumber - 1);
             XuiSend_XM_CONTROL_SET_ENABLE(square->object, 0);
-            XuiSend_XM_2001_82A2FEF8(square->object, square->state);
+            XuiControl_SetChecked(square->object, square->state);
         }
     }
 
     XuiElementGetChildById(object, u"backButton", &backButton);
     XuiElementGetChildById(object, u"blockPreview", &blockPreview);
-    DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(blockPreview);
+    XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(blockPreview);
     for (int32_t row = 0; row < kBingoRows; ++row)
     {
         JinjoBingoPrize& prize = prizes[row];
         AssetId block = 0;
-        UsesStr_unlockable_blocksets_825546E8(FlagIndex(settings->rowPrizeFlagNames[row]), &block, nullptr);
+        Unlockables_GetFirstBlockOfSet(FlagIndex(settings->rowPrizeFlagNames[row]), &block, nullptr);
         if (!block)
         {
             prize.model = nullptr;
@@ -394,37 +394,37 @@ int32_t JinjoBingo::OnInit(const void*)
     prizeAngles[1] = 0.0f;
     prizeAngles[2] = 0.0f;
     prizeAngles[0] = kPrizePitch;
-    prizeView = Common_util_823B5160(texture, nullptr, nullptr, 0.0f, nullptr, nullptr);
+    prizeView = DialogSceneView_Create(texture, nullptr, nullptr, 0.0f, nullptr, nullptr);
 
     XuiElementGetChildById(object, u"columnPrizeNameText", &columnPrizeNameText);
     XuiElementGetChildById(object, u"rowPrizeValue", &rowPrizeValue);
     XuiElementGetChildById(object, u"columnPrizeText", &columnPrizeText);
     GameText_GetIngame("jinjobingo_columnprize", text, kPathSize, 1);
-    Common_util_82A25780(columnPrizeText, text);
+    XuiTextElement_SetText(columnPrizeText, text);
     XuiElementGetChildById(object, u"rowPrizeText", &rowPrizeText);
     GameText_GetIngame("jinjobingo_rowprize", text, kPathSize, 1);
-    Common_util_82A25780(rowPrizeText, text);
+    XuiTextElement_SetText(rowPrizeText, text);
     XuiElementGetChildById(object, u"titleText", &titleText);
     GameText_GetIngame("jinjobingo_title", text, kPathSize, 1);
-    Common_util_82A25780(titleText, text);
+    XuiTextElement_SetText(titleText, text);
     XuiElementGetChildById(object, u"XuiText1", &acceptText);
-    Common_util_82A25780(acceptText, u"");
+    XuiTextElement_SetText(acceptText, u"");
     XuiElementGetChildById(object, u"XuiText2", &cancelText);
-    Common_util_82A25780(cancelText, u"");
+    XuiTextElement_SetText(cancelText, u"");
 
     JinjoBingo_c_UpdateTokenCountText(this, kAllColours);
     usesSceneStacks = 1;
-    j_XuiElementSetUserFocus(object, userIndex);
+    XuiElement_FocusForUser(object, userIndex);
     isLeaving = 0;
     if (!FlagSet(kGreetedFlag))
-        JinjoBingo_util_825D5E70(this, &settings->greetingDialog);
+        UIScene_QueueDialog(this, &settings->greetingDialog);
     const GameWorld* const world = World(this);
     prizeCue = world->objectHolder ? world->objectHolder->prizeCue : 0;
     return 1;
 }
 
 // 0x825D1AD0. Only the jinjos' token assets are released; the seventh entry's background is released on its own.
-void JinjoBingo::vf5()
+void JinjoBingo::OnDestroy()
 {
     for (int32_t colour = 0; colour < kJinjos; ++colour)
     {
@@ -455,7 +455,7 @@ void JinjoBingo::vf5()
 
 // 0x825D1C38. Back drops the held token, or else hides the scene and plays the leaving dialog; a pile with
 // tokens left hands one over.
-int32_t JinjoBingo::vf13(void* source, int32_t, uint8_t)
+int32_t JinjoBingo::OnPressing(void* source, int32_t, uint8_t)
 {
     if (source == backButton)
     {
@@ -473,7 +473,7 @@ int32_t JinjoBingo::vf13(void* source, int32_t, uint8_t)
             usesSceneStacks = 0;
             UIScene_UnregisterFocus(this);
             if (dialog && *dialog)
-                JinjoBingo_util_825D5E70(this, dialog);
+                UIScene_QueueDialog(this, dialog);
         }
         isLeaving = 1;
         return 0;
@@ -494,7 +494,7 @@ int32_t JinjoBingo::vf13(void* source, int32_t, uint8_t)
         DropHeld(this);
     heldTokenColour = static_cast<int32_t>(colour);
     heldTokenSource = kHeldFromPile;
-    UsesStr_tex_jinjotoken_s(this);
+    JinjoBingo_PickUpToken(this);
     return 1;
 }
 
@@ -558,7 +558,7 @@ int32_t JinjoBingo_c_HandleNavigate(JinjoBingo* scene, XuiNavigateData* data, in
 }
 
 // 0x825D2020. Rows past the seventh hide their prize as a silhouette until they're finished.
-int32_t UsesStr_jinjobingo_mysteryprize(JinjoBingo* scene, void* control)
+int32_t JinjoBingo_OnFocusMoved(JinjoBingo* scene, void* control)
 {
     if (scene->hadSelectionChange)
         Audio_PlayCueFromTable(g_frontendSounds, kMoveCue);
@@ -568,7 +568,7 @@ int32_t UsesStr_jinjobingo_mysteryprize(JinjoBingo* scene, void* control)
     if (!JinjoBingo_c_FindSquare(scene, control, &row, &column))
     {
         ClearPreview(scene);
-        Common_util_82A25780(scene->columnPrizeNameText, u"");
+        XuiTextElement_SetText(scene->columnPrizeNameText, u"");
         return 0;
     }
     const JinjoBingoPrize& prize = scene->prizes[row];
@@ -577,7 +577,7 @@ int32_t UsesStr_jinjobingo_mysteryprize(JinjoBingo* scene, void* control)
     if (prize.model)
     {
         const Vec4 centre{};
-        WorldHook4_util_823B5200(scene->prizeView, prize.model, kNoAngles, nullptr, &centre, prize.modelRadius);
+        DialogSceneView_SetModel(scene->prizeView, prize.model, kNoAngles, nullptr, &centre, prize.modelRadius);
         const bool shown = row <= kPrizeRowsShown || RowDone(scene, row);
         scene->prizeView->drawsSilhouette = !shown;
         if (shown)
@@ -594,16 +594,16 @@ int32_t UsesStr_jinjobingo_mysteryprize(JinjoBingo* scene, void* control)
     {
         ClearPreview(scene);
     }
-    Common_util_82A25780(scene->columnPrizeNameText, name);
+    XuiTextElement_SetText(scene->columnPrizeNameText, name);
     char16_t notes[kNameSize];
     GameText_GetIngame("jinjobingo_notes", notes, kNameSize, 1);
     WString_Printf(text, kNameSize, u"%i %s", scene->settings->columnNotes[column], notes);
-    Common_util_82A25780(scene->rowPrizeValue, text);
+    XuiTextElement_SetText(scene->rowPrizeValue, text);
     return 0;
 }
 
 // 0x825D21F8. The first frame sets the squares up and marks the lines already finished, without their prizes.
-void JinjoBingo::vf6(float frameTime)
+void JinjoBingo::Update(float frameTime)
 {
     char16_t path[256] = {};
     DialogSceneView* const view = prizeView;
@@ -624,9 +624,9 @@ void JinjoBingo::vf6(float frameTime)
                     continue;
                 WString_Printf(path, 256, u"tex://jinjotoken%s", kTokenColourNames[square->colour]);
                 if (square->isVisualSetUp)
-                    Common_util_82A25808(square->tokenPlacedImage, path);
+                    XuiImageElement_SetImagePath(square->tokenPlacedImage, path);
                 if (square->isVisualSetUp)
-                    Common_util_82A25808(square->tokenOverlayImage, u"");
+                    XuiImageElement_SetImagePath(square->tokenOverlayImage, u"");
             }
         }
         for (uint8_t row = 0; row < kBingoRows; ++row)
@@ -634,21 +634,21 @@ void JinjoBingo::vf6(float frameTime)
         for (uint8_t column = 0; column < kBingoRows; ++column)
             JinjoBingo_c_CheckCompletedLines(this, kBingoRows - 1, column);
         areSquaresSetUp = 1;
-        JinjoBingo_shared_825D2AB0(this);
+        JinjoBingo_ClearHeldToken(this);
     }
     if (isLeaving == 1 && !RingQueue_Count(World(this)->level->dialogQueue))
         IngameView_HideFullViewport(g_app->layoutStack, ScenePlayer(this));
 }
 
 // 0x825D2410. The pile's count goes to the first player's counter, noting the time when it changed.
-void JinjoBingo_c_vf1_helper_825D2410(JinjoBingo* scene, void* square)
+void JinjoBingo_OnTokenPlaced(JinjoBingo* scene, void* square)
 {
     Profile* const first = g_session.players[0];
     if (!FlagSet(kPlacedFlag))
     {
         Player_SetFlag(first, 0, kPickedUpFlag, true);
         Player_SetFlag(first, 0, kPlacedFlag, true);
-        JinjoBingo_util_825D5E70(scene, &scene->settings->firstPlacedDialog);
+        UIScene_QueueDialog(scene, &scene->settings->firstPlacedDialog);
     }
     int32_t& counter = g_session.players[0]->counters[kTokenCounters + scene->heldTokenColour];
     const int32_t left = scene->tokens[scene->heldTokenColour].count;
@@ -662,16 +662,16 @@ void JinjoBingo_c_vf1_helper_825D2410(JinjoBingo* scene, void* square)
     if (JinjoBingo_c_FindSquare(scene, square, &row, &column))
         JinjoBingo_c_CheckCompletedLines(scene, row, column);
     Audio_PlayCueFromTable(g_frontendSounds, kPlaceCue);
-    JinjoBingo_shared_825D2AB0(scene);
+    JinjoBingo_ClearHeldToken(scene);
 }
 
 // 0x825D2500. The other squares show the cross over them.
-void UsesStr_tex_jinjotoken_s(JinjoBingo* scene)
+void JinjoBingo_PickUpToken(JinjoBingo* scene)
 {
     if (!FlagSet(kPickedUpFlag))
     {
         Player_SetFlag(g_session.players[0], 0, kGreetedFlag, true);
-        JinjoBingo_util_825D5E70(scene, &scene->settings->firstPickUpDialog);
+        UIScene_QueueDialog(scene, &scene->settings->firstPickUpDialog);
     }
     Audio_PlayCueFromTable(g_frontendSounds, kTokenCue);
     char16_t path[kPathSize] = {};
@@ -689,9 +689,9 @@ void UsesStr_tex_jinjotoken_s(JinjoBingo* scene)
             const bool takes = !square->state && square->colour == scene->heldTokenColour;
             XuiSend_XM_CONTROL_SET_ENABLE(square->object, takes);
             if (square->isVisualSetUp)
-                Common_util_82A25808(square->tokenOverImage, path);
+                XuiImageElement_SetImagePath(square->tokenOverImage, path);
             if (square->isVisualSetUp)
-                Common_util_82A25808(square->tokenOverlayImage, takes ? u"" : scene->crossTexturePath);
+                XuiImageElement_SetImagePath(square->tokenOverlayImage, takes ? u"" : scene->crossTexturePath);
         }
     }
     for (int32_t colour = 0; colour < kJinjos; ++colour)
@@ -699,7 +699,7 @@ void UsesStr_tex_jinjotoken_s(JinjoBingo* scene)
     JinjoBingo_c_UpdateButtonPrompts(scene, nullptr);
 }
 
-// 0x825D26E8. A finished column pays its notes, a finished row unlocks its block set; both only once vf6 set
+// 0x825D26E8. A finished column pays its notes, a finished row unlocks its block set; both only once Update set
 // the squares up.
 void JinjoBingo_c_CheckCompletedLines(JinjoBingo* scene, uint8_t row, uint8_t column)
 {
@@ -716,7 +716,7 @@ void JinjoBingo_c_CheckCompletedLines(JinjoBingo* scene, uint8_t row, uint8_t co
             const int32_t notes = scene->settings->columnNotes[column];
             if (notes)
             {
-                JinjoBingo_util_825D5E70(scene, &scene->settings->columnPrizeDialog);
+                UIScene_QueueDialog(scene, &scene->settings->columnPrizeDialog);
                 Player_AwardAchievement(first, kLineAchievement);
                 Player_AddNotes(first, notes, 0, 0);
                 PlayPrizeCue(scene);
@@ -738,7 +738,7 @@ void JinjoBingo_c_CheckCompletedLines(JinjoBingo* scene, uint8_t row, uint8_t co
         {
             Unlockables_UnlockBlockSet(&World(scene)->level->display->unlockedBlocks, flag, 1);
             PlayPrizeCue(scene);
-            JinjoBingo_util_825D5E70(scene, &scene->settings->rowPrizeDialog);
+            UIScene_QueueDialog(scene, &scene->settings->rowPrizeDialog);
             Player_AwardAchievement(first, kLineAchievement);
         }
     }
@@ -765,7 +765,7 @@ bool JinjoBingo_c_FindSquare(const JinjoBingo* scene, void* control, uint8_t* ro
 }
 
 // 0x825D2AB0. Squares holding a token are checked, and each pile is checked while it has any.
-void JinjoBingo_shared_825D2AB0(JinjoBingo* scene)
+void JinjoBingo_ClearHeldToken(JinjoBingo* scene)
 {
     scene->heldTokenSource = kHeldNone;
     scene->heldTokenColour = 0;
@@ -780,9 +780,9 @@ void JinjoBingo_shared_825D2AB0(JinjoBingo* scene)
             void* const handle = scene->squares[row][column];
             BingoSquare* const square = BingoSquare_FromHandle(handle);
             if (square->isVisualSetUp)
-                Common_util_82A25808(square->tokenOverImage, u"");
+                XuiImageElement_SetImagePath(square->tokenOverImage, u"");
             if (square->isVisualSetUp)
-                Common_util_82A25808(square->tokenOverlayImage, u"");
+                XuiImageElement_SetImagePath(square->tokenOverlayImage, u"");
             XuiControl_XuiMessage(handle, square->state == kHolding);
         }
     }
@@ -800,7 +800,7 @@ void JinjoBingo_c_UpdateTokenCountText(JinjoBingo* scene, int32_t colour)
     for (int32_t i = start; i < end; ++i)
     {
         WString_Printf(text, kNameSize, u"x %i", scene->tokens[i].count);
-        Common_util_82A25780(scene->tokens[i].countText, text);
+        XuiTextElement_SetText(scene->tokens[i].countText, text);
     }
 }
 
@@ -812,7 +812,7 @@ int32_t JinjoBingo_c_UpdateButtonPrompts(JinjoBingo* scene, void* control)
     {
         XuiMessage message{};
         XuiCurrentItemData data{};
-        XuiMsgInit_XM_2007_825D0EF0(&message, &data);
+        XuiMessage_InitGetCurrentItem(&message, &data);
         XuiSendMessage(scene->object, &message);
         control = data.control;
     }
@@ -820,10 +820,10 @@ int32_t JinjoBingo_c_UpdateButtonPrompts(JinjoBingo* scene, void* control)
     const uint32_t colour = XuiControlIsEnabled(control) ? kTextEnabled : kTextDisabled;
     const bool held = scene->heldTokenSource != kHeldNone;
     GameText_GetButtonMenu(held ? "JinjoBingo_placetoken" : "JinjoBingo_pickuptoken", text, kPathSize, 1);
-    Common_util_82A25780(scene->acceptText, text);
+    XuiTextElement_SetText(scene->acceptText, text);
     XuiElement_SetTextColor(&scene->acceptText, colour);
     GameText_GetButtonMenu(held ? "JinjoBingo_droptoken" : "back", text, kPathSize, 1);
-    Common_util_82A25780(scene->cancelText, text);
+    XuiTextElement_SetText(scene->cancelText, text);
     return 1;
 }
 
@@ -850,11 +850,11 @@ void JinjoBingo_c_RegisterClasses()
 }
 
 // 0x825D2FC8. Makes the message the parent's notify 6, with the square's number and state as its data.
-void BingoSquare_vf1_helper_825D2FC8(XuiMessage* message, XuiNotifyData* notify, BingoSquareNotify* data,
+void BingoSquare_InitNotifyMessage(XuiMessage* message, XuiNotifyData* notify, BingoSquareNotify* data,
                                      void* source, uint8_t number, int32_t state)
 {
     XuiMsgInit_XM_NOTIFY(message, notify, source);
-    memset_wrapper_825D2F80(notify, data);
+    XuiNotify_AttachItemCheckData(notify, data);
     data->number = number;
     data->state = state;
 }
@@ -869,7 +869,7 @@ void BingoSquare::operator delete(void* block)
     Mem_Free(block);
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t BingoSquare::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -896,9 +896,9 @@ int32_t BingoSquare_SetPlacedState(BingoSquare* square, int32_t state, int32_t* 
     {
         if (state)
         {
-            Common_util_824AC2D8(first, 3, square->number - 1, true);
+            Player_SetProgressFlag(first, 3, square->number - 1, true);
         }
-        else if (XuiSend_XM_2000(square->object) && !square->state)
+        else if (XuiControl_IsChecked(square->object) && !square->state)
         {
             const uint32_t bit = kProgressSetSizes[1] + kProgressSetSizes[2] + square->number - 1;
             uint8_t& bits = first->progressFlags->data[bit >> 3];
@@ -916,7 +916,7 @@ int32_t BingoSquare_SetPlacedState(BingoSquare* square, int32_t state, int32_t* 
         XuiMessage message{};
         XuiNotifyData notify{};
         BingoSquareNotify data{};
-        BingoSquare_vf1_helper_825D2FC8(&message, &notify, &data, square->object, square->number, state);
+        BingoSquare_InitNotifyMessage(&message, &notify, &data, square->object, square->number, state);
         XuiSendMessage(parent, &message);
         *handled = message.isHandled;
     }
@@ -936,27 +936,27 @@ void BingoSquare_SetupVisual(BingoSquare* square)
     XuiElementGetChildById(visual, u"tokenOverlayImage", &square->tokenOverlayImage);
     char16_t path[kPathSize] = {};
     WString_Printf(path, kPathSize, u"tex://jinjobingo_background%s", kSquareColourNames[square->colour]);
-    Common_util_82A25808(square->backgroundImage, path);
+    XuiImageElement_SetImagePath(square->backgroundImage, path);
     WString_Printf(path, kPathSize, u"tex://jinjobingo_activebackground%s", kSquareColourNames[square->colour]);
-    Common_util_82A25808(square->activeBackgroundImage, path);
+    XuiImageElement_SetImagePath(square->activeBackgroundImage, path);
     if (square->colour != kFree)
     {
         char16_t number[kNameSize];
         WString_Printf(number, kNameSize, u"%i", square->number);
-        Common_util_82A25780(square->squareNumberText, number);
+        XuiTextElement_SetText(square->squareNumberText, number);
     }
     square->isVisualSetUp = 1;
 }
 
 // 0x825D33A8
-void UsesStr_tex_jinjobingo_background_s(BingoSquare* square)
+void BingoSquare_ShowAsFree(BingoSquare* square)
 {
     char16_t path[kPathSize] = {};
     WString_Printf(path, kPathSize, u"tex://jinjobingo_background%s", kSquareColourNames[kFree]);
-    Common_util_82A25808(square->backgroundImage, path);
+    XuiImageElement_SetImagePath(square->backgroundImage, path);
     WString_Printf(path, kPathSize, u"tex://jinjobingo_activebackground%s", kSquareColourNames[kFree]);
-    Common_util_82A25808(square->activeBackgroundImage, path);
-    Common_util_82A25780(square->squareNumberText, u"");
+    XuiImageElement_SetImagePath(square->activeBackgroundImage, path);
+    XuiTextElement_SetText(square->squareNumberText, u"");
     if (square->isVisualSetUp)
-        Common_util_82A25808(square->tokenPlacedImage, u"");
+        XuiImageElement_SetImagePath(square->tokenPlacedImage, u"");
 }

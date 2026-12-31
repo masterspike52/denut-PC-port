@@ -29,14 +29,14 @@ const ObjectClass* EntityAvatarSphereDock_GetClass();                           
 void EntityAvatarSphereDock_GetSize(ObjectSizes* sizes);                            // 0x82429618
 int32_t EntityAvatarSphereDock_Init(Object* object, const ObjCreateParams* params); // 0x82429630
 void EntityAvatarSphereDock_Destroy(Object* object);                                // 0x824299D8
-void EntityAvatarSphereDock_Slot5(Entity* entity, GameWorld* world);                // 0x82429A40
+void EntityAvatarSphereDock_Step(Entity* entity, GameWorld* world);                // 0x82429A40
 void EntityAvatarSphereDock_HandleMessage(Object* object, void* message);           // 0x82429D48
-void EntityAvatarSphereDock_Slot6(Entity* entity, GameWorld* world);                // 0x8242A1D0
-WorldDrawEntry* EntityAvatarSphereDock_Slot12(Entity* entity, void* const* localPlayers,
+void EntityAvatarSphereDock_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x8242A1D0
+WorldDrawEntry* EntityAvatarSphereDock_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                            WorldDrawList* list); // 0x8242A738
 
 void EntityAvatarSphereDock_SetState(Entity* entity, uint32_t state);    // 0x8242A838
 void EntityAvatarSphereDock_CreateModelInstance(Entity* entity);         // 0x8242AAC8, the ball's
-void EntityAvatarSphereDock_util_8242AD98(Entity* entity);               // 0x8242AD98, finds where the ball goes
+void EntityAvatarSphereDock_FindGlobePlace(Entity* entity);               // 0x8242AD98, finds where the ball goes
 // Takes the body out of the action, and the action out of its world with its last; 1 if it had the body.
-int32_t UsesStr_Magnetic_attract_to_action_helper(HavokArrayAction* action, void* body); // 0x823A94F0
+int32_t HavokArrayAction_RemoveBody(HavokArrayAction* action, void* body); // 0x823A94F0

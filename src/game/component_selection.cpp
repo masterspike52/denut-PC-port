@@ -32,7 +32,7 @@ constexpr uint8_t kSharedSlot = 255;
 constexpr int32_t kKeySize = 64;
 constexpr int32_t kTextSize = 2048;
 constexpr int32_t kEntryCapacity = 32;
-constexpr int32_t kBarButtons = 2048; // the bar Common_util_825553C8 opens with only B
+constexpr int32_t kBarButtons = 2048; // the bar ButtonBar_Open opens with only B
 constexpr uint32_t kMessageNotify = 14;
 constexpr int32_t kNotifyFocusMoved = 4;
 constexpr uint32_t kListKey = 0x5800;
@@ -97,7 +97,7 @@ void SetButtonEntries(ComponentSelection_ListComponents* list, uint32_t buttons,
 void* ChildOfItem(void* list, int32_t item, const char16_t* id)
 {
     void* visual = nullptr;
-    XuiControlGetVisual(XuiSend_XM_2009(list, item), &visual);
+    XuiControlGetVisual(XuiList_GetItemControl(list, item), &visual);
     void* child = nullptr;
     XuiElementGetChildById(visual, id, &child);
     return child;
@@ -175,7 +175,7 @@ ComponentSelection::~ComponentSelection()
 {
     if (iconAsset)
     {
-        Common_util_82A53258(iconTexture, 1);
+        XuiTextureCache_Release(iconTexture, 1);
         Asset_Release(iconAsset);
         iconAsset = nullptr;
     }
@@ -201,8 +201,8 @@ int32_t ComponentSelection::OnInit(const void* data)
 
     Profile* const owner = Owner(this);
     hiddenButtonBar = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-    ComponentSelection_util_82555430(hiddenButtonBar, 0);
-    buttonBar = Common_util_825553C8(owner, kBarButtons, 0);
+    ButtonBar_SetShown(hiddenButtonBar, 0);
+    buttonBar = ButtonBar_Open(owner, kBarButtons, 0);
     if (FullButtonMenu* const menu = Frontend_FullButtonMenu_c_FromHandle(App_FindScene(g_app, buttonBar)))
     {
         FullButtonMenu_SetLabel(menu, "back", &menu->buttons[9], &menu->labels[14], &menu->labelHidden[8]);
@@ -216,9 +216,9 @@ int32_t ComponentSelection::OnInit(const void* data)
     const Entity* const ride = avatar ? avatar->ride : nullptr;
     if (ride)
     {
-        for (const Entity_1220* part = ride->parts; part < ride->partsEnd; ++part)
+        for (const VehiclePart* part = ride->parts; part < ride->partsEnd; ++part)
         {
-            const Entity_C40* const seat = part->block;
+            const VehicleSeat* const seat = part->block;
             if (seat->firstRider == avatar || seat->secondRider == avatar || seat->thirdRider == avatar)
             {
                 canAssign = (seat->firstPoint ? seat->flags & 1 : 0) == 0;
@@ -228,19 +228,19 @@ int32_t ComponentSelection::OnInit(const void* data)
     }
 
     std::string key = std::string(kTitleSection) + "_";
-    for (const char16_t* c = Common_util_82A257D0(titleText); *c; ++c)
+    for (const char16_t* c = XuiTextElement_GetText(titleText); *c; ++c)
         key += static_cast<char>(*c);
     if (key.size() > kKeySize - 1)
         key.resize(kKeySize - 1);
     auto title = std::make_unique<char16_t[]>(kTextSize);
     LocTextReader_Get(&locText, key.c_str(), title.get(), kTextSize, 1);
-    Common_util_82A25780(titleText, title.get());
+    XuiTextElement_SetText(titleText, title.get());
 
     for (int32_t slot = 0; slot < 3; ++slot)
     {
         const AssetId icon = listInstance->assignedIcons[slot];
         if (canAssign)
-            ComponentSelection_util_825529E0(Owner(this), kButtons[slot], &icon,
+            IngameView_SetFaceButtonAsset(Owner(this), kButtons[slot], &icon,
                                              static_cast<int32_t>(listInstance->assignedEntries[slot]));
     }
     ComponentSelection_RefreshSelectedInfo(this);
@@ -248,11 +248,11 @@ int32_t ComponentSelection::OnInit(const void* data)
 }
 
 // 0x8255F468. Closes its bar, shows the one it hid, and leaves the pause scene with no child to close.
-void ComponentSelection::vf5()
+void ComponentSelection::OnDestroy()
 {
     const uint32_t bar = buttonBar;
     App_CloseScene(g_app, &bar, 1);
-    ComponentSelection_util_82555430(hiddenButtonBar, 1);
+    ButtonBar_SetShown(hiddenButtonBar, 1);
     if (g_pauseScene != kNoScene)
     {
         if (auto* const pause = static_cast<Pause*>(App_FindSceneInstance(g_app->sceneTable, g_pauseScene)))
@@ -261,18 +261,18 @@ void ComponentSelection::vf5()
 }
 
 // 0x8255F4F0
-void ComponentSelection::vf6(float frameTime)
+void ComponentSelection::Update(float frameTime)
 {
     ComponentSelection_UpdateVisibleItems(listInstance, frameTime);
 }
 
 // 0x8255F4F8. Back goes back; A, B and X toggle the button on the current component.
-int32_t ComponentSelection::vf13(void* source, int32_t, uint8_t user)
+int32_t ComponentSelection::OnPressing(void* source, int32_t, uint8_t user)
 {
     if (source == backButton)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kBackSound);
-        ChallengeSelect_util(this);
+        UIScene_GoBack(this);
         return 0;
     }
     uint32_t button = 0;
@@ -285,12 +285,12 @@ int32_t ComponentSelection::vf13(void* source, int32_t, uint8_t user)
     else
         return 0;
 
-    ComponentSelection_ToggleAssignment(listInstance, XuiSend_XM_2007(componentList), button);
+    ComponentSelection_ToggleAssignment(listInstance, XuiList_GetCurrentItem(componentList), button);
     const int32_t slot = ButtonSlot(button);
     const AssetId icon = listInstance->assignedIcons[slot];
     if (canAssign)
-        ComponentSelection_util_825529E0(Owner(this), button, &icon, static_cast<int32_t>(listInstance->assignedEntries[slot]));
-    listInstance->vf18(kListKey, user);
+        IngameView_SetFaceButtonAsset(Owner(this), button, &icon, static_cast<int32_t>(listInstance->assignedEntries[slot]));
+    listInstance->OnKeyUp(kListKey, user);
     Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
     ComponentSelection_UpdateAssignPrompts(this);
     return 0;
@@ -301,15 +301,15 @@ void ComponentSelection_RefreshSelectedInfo(ComponentSelection* scene)
 {
     ComponentSelection_ListComponents* const list = scene->listInstance;
     // The Xbox reads the entry before the first with no current item.
-    const int32_t index = XuiSend_XM_2007(list->object);
+    const int32_t index = XuiList_GetCurrentItem(list->object);
     if (index < 0)
         return;
     const ComponentEntry* const entry = list->Entry(index);
     VehicleBlock* const block = entry->block;
-    Common_util_82A25780(scene->titleText, block->name);
+    XuiTextElement_SetText(scene->titleText, block->name);
     if (!block->icon)
     {
-        Class82155C60_util_82A256B0(scene->titleIcon, u"");
+        XuiFigure_SetTexture(scene->titleIcon, u"");
         return;
     }
 
@@ -318,12 +318,12 @@ void ComponentSelection_RefreshSelectedInfo(ComponentSelection* scene)
     scene->iconAsset = Asset_Get(&block->icon, 0);
     auto path = std::make_unique<char16_t[]>(kTextSize);
     WString_Printf(path.get(), kTextSize, u"tex://0x%diconf%d", block->icon, entry->blockEntry);
-    Common_util_8254B058(static_cast<const TextureRecord*>(scene->iconAsset), path.get(), &scene->iconTexture,
+    XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(scene->iconAsset), path.get(), &scene->iconTexture,
                          static_cast<int32_t>(entry->blockEntry));
-    Class82155C60_util_82A256B0(scene->titleIcon, path.get());
+    XuiFigure_SetTexture(scene->titleIcon, path.get());
     if (old)
     {
-        Common_util_82A53258(oldTexture, 1);
+        XuiTextureCache_Release(oldTexture, 1);
         Asset_Release(old);
     }
     ComponentSelection_UpdateAssignPrompts(scene);
@@ -332,15 +332,15 @@ void ComponentSelection_RefreshSelectedInfo(ComponentSelection* scene)
 // 0x8255F790. A, B and X offer to take the current component off their button, or to put it on.
 void ComponentSelection_UpdateAssignPrompts(ComponentSelection* scene)
 {
-    const int32_t index = XuiSend_XM_2007(scene->listInstance->object);
+    const int32_t index = XuiList_GetCurrentItem(scene->listInstance->object);
     if (index < 0)
         return;
     const auto label = [&](uint32_t button) {
         return scene->listInstance->Entry(index)->assignedButtons & button ? "removeassignment" : "assigncomponent";
     };
-    Class8214D060_util_82555490(scene->buttonBar, label(kButtonA));
-    Class8214D060_util_82555500(scene->buttonBar, label(kButtonB));
-    Class8214D060_util_82555570(scene->buttonBar, label(kButtonX));
+    ButtonBar_SetALabel(scene->buttonBar, label(kButtonA));
+    ButtonBar_SetBLabel(scene->buttonBar, label(kButtonB));
+    ButtonBar_SetXLabel(scene->buttonBar, label(kButtonX));
 }
 
 ComponentEntry* ComponentSelection_ListComponents::Entry(int32_t index) const
@@ -373,10 +373,10 @@ ComponentSelection_ListComponents::~ComponentSelection_ListComponents()
     }
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ComponentSelection_ListComponents::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x8255F910. The ride's blocks and those of the entities riding with it, sorted by name.
@@ -387,11 +387,11 @@ int32_t ComponentSelection_PopulateList(ComponentSelection_ListComponents* list,
         return 0;
     if (Entity* const ride = avatar->ride)
     {
-        for (const Entity_1498* block = ride->blocks; block < ride->blocksEnd; ++block)
+        for (const VehicleBlockEntry* block = ride->blocks; block < ride->blocksEnd; ++block)
             ComponentSelection_AddComponentEntries(list, block->block, ride);
         for (Entity** other = ride->attached; other < ride->attachedEnd; ++other)
         {
-            for (const Entity_1498* block = (*other)->blocks; block < (*other)->blocksEnd; ++block)
+            for (const VehicleBlockEntry* block = (*other)->blocks; block < (*other)->blocksEnd; ++block)
                 ComponentSelection_AddComponentEntries(list, block->block, ride);
         }
         Array* const entries = list->entries;
@@ -402,7 +402,7 @@ int32_t ComponentSelection_PopulateList(ComponentSelection_ListComponents* list,
     }
     if (list->itemCount <= 0)
         return 0;
-    Common_util_823B2130(list, list->itemCount);
+    XuiClassList_InsertItemsAtTop(list, list->itemCount);
     return 1;
 }
 
@@ -435,10 +435,10 @@ void ComponentSelection_AddComponentEntries(ComponentSelection_ListComponents* l
         *entry = ComponentEntry{};
         entry->block = block;
         entry->blockEntry = static_cast<uint32_t>(i);
-        entry->assignedButtons = ComponentSelection_util_825D8778(ride, &block->asset, entry->blockEntry);
+        entry->assignedButtons = Vehicle_GetButtonsOfAsset(ride, &block->asset, entry->blockEntry);
         SetButtonEntries(list, entry->assignedButtons, block->icon, entry->blockEntry);
         void* const asset = Asset_Get(&block->asset, 0);
-        entry->model = ComponentSelection_util(static_cast<const ObjCreateParams*>(asset), 1, &entry->modelCentre,
+        entry->model = vehicleBlock_CreateDisplayModel(static_cast<const ObjCreateParams*>(asset), 1, &entry->modelCentre,
                                                &entry->modelRadius, 1);
         entry->modelView = nullptr;
         Asset_Release(asset);
@@ -447,7 +447,7 @@ void ComponentSelection_AddComponentEntries(ComponentSelection_ListComponents* l
 }
 
 // 0x8255FBD0. Tilts the preview and names the component.
-int32_t ComponentSelection_ListComponents::vf10(int32_t index, GameListItem* item)
+int32_t ComponentSelection_ListComponents::FillItem(int32_t index, GameListItem* item)
 {
     auto text = std::make_unique<char16_t[]>(kTextSize);
     ComponentEntry* const entry = Entry(index);
@@ -459,8 +459,8 @@ int32_t ComponentSelection_ListComponents::vf10(int32_t index, GameListItem* ite
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t ComponentSelection_ListComponents::vf12()
+// 0x82CC58A8, shared
+int32_t ComponentSelection_ListComponents::GetItemCount()
 {
     return itemCount;
 }
@@ -479,7 +479,7 @@ void ComponentSelection_ToggleAssignment(ComponentSelection_ListComponents* list
     ComponentEntry* const entry = list->Entry(index);
     if (entry->assignedButtons & button)
     {
-        entityStateDriveVehicle_util_825D8230(ride, &entry->block->asset, button, entry->blockEntry);
+        Vehicle_UnassignButtons(ride, &entry->block->asset, button, entry->blockEntry);
         entry->assignedButtons &= ~button;
         SetButtonEntries(list, button, 0, 0);
         return;
@@ -491,13 +491,13 @@ void ComponentSelection_ToggleAssignment(ComponentSelection_ListComponents* list
         if (other->assignedButtons & button)
         {
             other->assignedButtons &= ~button;
-            entityStateDriveVehicle_util_825D8230(ride, &other->block->asset, button, other->blockEntry);
+            Vehicle_UnassignButtons(ride, &other->block->asset, button, other->blockEntry);
             SetButtonEntries(list, button, 0, other->blockEntry);
             break;
         }
     }
     entry->assignedButtons |= button;
-    entityStateDriveVehicle_util_825D8088(ride, &entry->block->asset, button, entry->blockEntry, 0);
+    Vehicle_AssignButtons(ride, &entry->block->asset, button, entry->blockEntry, 0);
     SetButtonEntries(list, button, entry->block->icon, entry->blockEntry);
 }
 
@@ -505,9 +505,9 @@ void ComponentSelection_ToggleAssignment(ComponentSelection_ListComponents* list
 // two entries it is, for blocks with more than one.
 void ComponentSelection_SetupItemVisual(ComponentSelection_ListComponents* list, ComponentEntry* entry)
 {
-    if (!XuiSend_XM_2009(list->object, entry->itemIndex))
+    if (!XuiList_GetItemControl(list->object, entry->itemIndex))
         return;
-    DialogSceneView_A0* const texture =
+    XuiClassDynamicTexture* const texture =
         XuiClass_DynamicTexture_c_FromHandle(ChildOfItem(list->object, entry->itemIndex, u"blockPreview"));
     if (entry->modelView)
     {
@@ -515,7 +515,7 @@ void ComponentSelection_SetupItemVisual(ComponentSelection_ListComponents* list,
         entry->modelView = nullptr;
     }
     if (entry->model)
-        entry->modelView = Common_util_823B5160(texture, entry->model, entry->modelAngles, entry->modelRadius, nullptr, &entry->modelCentre);
+        entry->modelView = DialogSceneView_Create(texture, entry->model, entry->modelAngles, entry->modelRadius, nullptr, &entry->modelCentre);
 
     XuiCpp_InstanceFromHandle(ChildOfItem(list->object, entry->itemIndex, u"aButton"), &entry->itemButtons[0]);
     XuiCpp_InstanceFromHandle(ChildOfItem(list->object, entry->itemIndex, u"bButton"), &entry->itemButtons[1]);
@@ -532,9 +532,9 @@ void ComponentSelection_SetupItemVisual(ComponentSelection_ListComponents* list,
 // 0x82560040. Sets up the items that came into view, spins the previews and draws the visible ones.
 void ComponentSelection_UpdateVisibleItems(ComponentSelection_ListComponents* list, float frameTime)
 {
-    const int32_t top = MatchSearch_util_82570D48(list->object);
-    const auto shown = static_cast<int32_t>(XuiSend_XM_2012_82A2FBE8(list->object));
-    const int32_t count = list->vf12();
+    const int32_t top = XuiList_GetTopItem(list->object);
+    const auto shown = static_cast<int32_t>(XuiList_GetInViewCount(list->object));
+    const int32_t count = list->GetItemCount();
     int32_t last = shown + top - 1;
     if (last >= count - 1)
         last = count - 1;
@@ -568,7 +568,7 @@ void ComponentSelection_UpdateVisibleItems(ComponentSelection_ListComponents* li
         ShowInstance(button, (entry->assignedButtons & kButtonB) != 0);
         XuiCpp_InstanceFromHandle(ChildOfItem(list->object, entry->itemIndex, u"xButton"), &button);
         ShowInstance(button, (entry->assignedButtons & kButtonX) != 0);
-        DialogSceneView_A0* const texture =
+        XuiClassDynamicTexture* const texture =
             XuiClass_DynamicTexture_c_FromHandle(ChildOfItem(list->object, entry->itemIndex, u"blockPreview"));
         // The Xbox writes the turn through the camera unchecked.
         if (entry->modelView)

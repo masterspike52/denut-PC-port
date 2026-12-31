@@ -42,7 +42,7 @@ constexpr float kStreamOldMax = 0x1.19693Ap+8f; // 281.41104
 // Inlined into both Polls: within 0.001 of the type's current version, or in the old window.
 bool IsLoadableVersion(float version, const char* typeName, float oldMin, float oldMax)
 {
-    const float current = BundleDatabase_util_82BF3E08(typeName);
+    const float current = AssetType_GetVersionByName(typeName);
     if (version >= current - 0.001f && version <= current + 0.001f)
         return true;
     return version >= oldMin && version <= oldMax;
@@ -342,7 +342,7 @@ void BundleDatabase::AddAsset(const AssetKey*, IoFile*, uintptr_t)
 {
 }
 
-void BundleDatabase::vf15(const AssetKey*)
+void BundleDatabase::RemoveAsset(const AssetKey*)
 {
 }
 
@@ -351,38 +351,38 @@ void BundleDatabase::AddIfMissing(const AssetKey*, IoFile*)
 }
 
 // 0x826B9BC8
-bool BundleDatabase::vf17()
+bool BundleDatabase::SupportsReaders()
 {
     return false;
 }
 
 // 0x826B9BC8
-AssetFileReader* BundleDatabase::vf18(IoFile*, void*, int32_t)
+AssetFileReader* BundleDatabase::CreateReader(IoFile*, void*, int32_t)
 {
     return nullptr;
 }
 
-void BundleDatabase::vf19(AssetFileReader*)
+void BundleDatabase::DestroyReader(AssetFileReader*)
 {
 }
 
 // 0x826B9BC8
-AssetDatabaseTask* BundleDatabase::vf20(const AssetKey*, uintptr_t, uint32_t, IoFile**)
+AssetDatabaseTask* BundleDatabase::CreateAddTask(const AssetKey*, uintptr_t, uint32_t, IoFile**)
 {
     return nullptr;
 }
 
-void BundleDatabase::vf21(AssetDatabaseTask*)
+void BundleDatabase::DestroyAddTask(AssetDatabaseTask*)
 {
 }
 
 // 0x826B9BC8
-AssetDatabaseTask* BundleDatabase::vf22(const AssetKey*, IoFile**)
+AssetDatabaseTask* BundleDatabase::CreateRemoveTask(const AssetKey*, IoFile**)
 {
     return nullptr;
 }
 
-void BundleDatabase::vf23(AssetDatabaseTask*)
+void BundleDatabase::DestroyRemoveTask(AssetDatabaseTask*)
 {
 }
 
@@ -427,7 +427,7 @@ void BundleDatabase_Activate(AssetDatabase* database)
 }
 
 // 0x822901F0. The assets array keeps its stale handles.
-void UsesStr_aid_bundle_banjox_common_helper(AssetDatabase* database)
+void BundleDatabase_Deactivate(AssetDatabase* database)
 {
     auto* bundle = static_cast<BundleDatabase*>(database);
     if (bundle->assets)
@@ -443,11 +443,11 @@ void UsesStr_aid_bundle_banjox_common_helper(AssetDatabase* database)
     }
     const AssetId* dependencies = DependenciesOf(bundle->header);
     for (uint32_t i = 0; i < bundle->header->dependencyCount; ++i)
-        UsesStr_aid_bundle_banjox_common(&dependencies[i]);
+        BundleDatabase_DeactivateById(&dependencies[i]);
 }
 
 // 0x8228BD58. Banjox_common and ids that aren't bundles are left alone.
-void UsesStr_aid_bundle_banjox_common(const AssetId* id)
+void BundleDatabase_DeactivateById(const AssetId* id)
 {
     static const AssetId kCommonBundle = AssetId_FromName("aid_bundle_banjox_common", 0);
     if (AssetId_GetType(*id) != AssetType_Bundle || Movie_SameAsset(&kCommonBundle, id))
@@ -457,13 +457,13 @@ void UsesStr_aid_bundle_banjox_common(const AssetId* id)
         if (!Movie_SameAsset(id, &g_bundleSlots[slot]))
             continue;
         if (AssetDatabase* database = FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)))
-            UsesStr_aid_bundle_banjox_common_helper(database);
+            BundleDatabase_Deactivate(database);
     }
 }
 
 // 0x822903D8. Drops the streamed texture mips of the bundle's loaded models, each model once until it's
 // reacquired; with deep, those of the bundles it depends on too, but not theirs.
-void World_util_822903D8(AssetDatabase* database, bool deep)
+void BundleDatabase_DropMips(AssetDatabase* database, bool deep)
 {
     auto* bundle = static_cast<BundleDatabase*>(database);
     if (bundle->assets)
@@ -476,7 +476,7 @@ void World_util_822903D8(AssetDatabase* database, bool deep)
                 continue;
             if (!g_modelsWithoutMips.count(model))
             {
-                World_util_helper_822D7AE0(model);
+                ModelAsset_DropMips(model);
                 g_modelsWithoutMips.insert(model);
             }
             LoadingScreen_KeepAlive();
@@ -486,12 +486,12 @@ void World_util_822903D8(AssetDatabase* database, bool deep)
     {
         const AssetId* dependencies = DependenciesOf(bundle->header);
         for (uint32_t i = 0; i < bundle->header->dependencyCount; ++i)
-            World_util_helper_8228C1E8(&dependencies[i], false);
+            BundleDatabase_DropMipsById(&dependencies[i], false);
     }
 }
 
-// 0x822902A0. Gets back the texture mips World_util_822903D8 dropped; with deep, for the bundles it depends on too.
-void World_util_822902A0(AssetDatabase* database, bool deep)
+// 0x822902A0. Gets back the texture mips BundleDatabase_DropMips dropped; with deep, for the bundles it depends on too.
+void BundleDatabase_RestoreMips(AssetDatabase* database, bool deep)
 {
     auto* bundle = static_cast<BundleDatabase*>(database);
     if (bundle->assets)
@@ -504,7 +504,7 @@ void World_util_822902A0(AssetDatabase* database, bool deep)
                 continue;
             if (g_modelsWithoutMips.find(model) != g_modelsWithoutMips.end())
             {
-                World_util_822D7BA0(model);
+                ModelAsset_RestoreMips(model);
                 g_modelsWithoutMips.erase(model);
             }
             LoadingScreen_KeepAlive();
@@ -514,31 +514,31 @@ void World_util_822902A0(AssetDatabase* database, bool deep)
     {
         const AssetId* dependencies = DependenciesOf(bundle->header);
         for (uint32_t i = 0; i < bundle->header->dependencyCount; ++i)
-            World_util_helper_8228C158(&dependencies[i], false);
+            BundleDatabase_RestoreMipsById(&dependencies[i], false);
     }
 }
 
 // 0x8228C158. Ids that aren't bundles are left alone.
-void World_util_helper_8228C158(const AssetId* id, bool deep)
+void BundleDatabase_RestoreMipsById(const AssetId* id, bool deep)
 {
     if (AssetId_GetType(*id) != AssetType_Bundle)
         return;
     for (int slot = 0; slot < kBundleSlotCount; ++slot)
     {
         if (Movie_SameAsset(id, &g_bundleSlots[slot]))
-            World_util_822902A0(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), deep);
+            BundleDatabase_RestoreMips(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), deep);
     }
 }
 
 // 0x8228C1E8. Ids that aren't bundles are left alone.
-void World_util_helper_8228C1E8(const AssetId* id, bool deep)
+void BundleDatabase_DropMipsById(const AssetId* id, bool deep)
 {
     if (AssetId_GetType(*id) != AssetType_Bundle)
         return;
     for (int slot = 0; slot < kBundleSlotCount; ++slot)
     {
         if (Movie_SameAsset(id, &g_bundleSlots[slot]))
-            World_util_822903D8(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), deep);
+            BundleDatabase_DropMips(FileManager_FindDatabase(g_fileManager, static_cast<uint8_t>(slot)), deep);
     }
 }
 
@@ -845,7 +845,7 @@ void StreamBundleDatabase::AddAsset(const AssetKey*, IoFile*, uintptr_t)
 {
 }
 
-void StreamBundleDatabase::vf15(const AssetKey*)
+void StreamBundleDatabase::RemoveAsset(const AssetKey*)
 {
 }
 
@@ -854,41 +854,41 @@ void StreamBundleDatabase::AddIfMissing(const AssetKey*, IoFile*)
 }
 
 // 0x826B9BD0
-bool StreamBundleDatabase::vf17()
+bool StreamBundleDatabase::SupportsReaders()
 {
     return true;
 }
 
 // 0x822955C8. A priority of -1 uses the database's own.
-AssetFileReader* StreamBundleDatabase::vf18(IoFile* file_, void*, int32_t priority_)
+AssetFileReader* StreamBundleDatabase::CreateReader(IoFile* file_, void*, int32_t priority_)
 {
     return new StreamBundleReader(this, file_, priority_ == -1 ? priority : priority_);
 }
 
 // 0x82295678
-void StreamBundleDatabase::vf19(AssetFileReader* object)
+void StreamBundleDatabase::DestroyReader(AssetFileReader* object)
 {
     delete object->file;
     delete object;
 }
 
 // 0x826B9BC8
-AssetDatabaseTask* StreamBundleDatabase::vf20(const AssetKey*, uintptr_t, uint32_t, IoFile**)
+AssetDatabaseTask* StreamBundleDatabase::CreateAddTask(const AssetKey*, uintptr_t, uint32_t, IoFile**)
 {
     return nullptr;
 }
 
-void StreamBundleDatabase::vf21(AssetDatabaseTask*)
+void StreamBundleDatabase::DestroyAddTask(AssetDatabaseTask*)
 {
 }
 
 // 0x826B9BC8
-AssetDatabaseTask* StreamBundleDatabase::vf22(const AssetKey*, IoFile**)
+AssetDatabaseTask* StreamBundleDatabase::CreateRemoveTask(const AssetKey*, IoFile**)
 {
     return nullptr;
 }
 
-void StreamBundleDatabase::vf23(AssetDatabaseTask*)
+void StreamBundleDatabase::DestroyRemoveTask(AssetDatabaseTask*)
 {
 }
 

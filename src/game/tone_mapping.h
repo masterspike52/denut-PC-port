@@ -12,9 +12,9 @@ extern float g_luminanceAdaptRate;
 extern float g_luminancePower;
 extern float g_neutralExposure;
 extern float g_exposureStrength;
-extern int32_t g_secondToneSwitch;
-extern float flt_82DF087C;
-extern float flt_82DF0880;
+extern int32_t g_marksGlow;
+extern float g_glowThreshold;
+extern float g_glowAmount;
 extern int32_t g_usesToneShares;
 extern float g_toneShares[10];
 extern float g_adaptedLuminance;      // the adapted luminance

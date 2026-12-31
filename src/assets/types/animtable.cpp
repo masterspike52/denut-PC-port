@@ -18,7 +18,7 @@ void VisitRow(Codec& c, uint32_t at)
     c.F32("playFadeTime", at + 0x50);
     c.F32("layerFadeTime", at + 0x54);
     c.I8("playMode", at + 0x58);
-    c.I8("unk59", at + 0x59);
+    c.I8("endMode", at + 0x59);
     c.I8("blendMode", at + 0x5A);
     c.I8("slot", at + 0x5B);
 }

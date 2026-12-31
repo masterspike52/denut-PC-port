@@ -37,9 +37,9 @@ const ObjectClass* EntityAvatarWeightSwitch_GetClass();                         
 void EntityAvatarWeightSwitch_GetSize(ObjectSizes* sizes);                            // 0x8242FB58
 int32_t EntityAvatarWeightSwitch_Init(Object* object, const ObjCreateParams* params); // 0x8242FC00
 void EntityAvatarWeightSwitch_Destroy(Object* object);                                // 0x8242FDB0
-void EntityAvatarWeightSwitch_Slot5(Entity* entity, GameWorld* world);                // 0x8242FE80
-void EntityAvatarWeightSwitch_Slot6(Entity* entity, GameWorld* world);                // 0x82430088
+void EntityAvatarWeightSwitch_Step(Entity* entity, GameWorld* world);                // 0x8242FE80
+void EntityAvatarWeightSwitch_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82430088
 void EntityAvatarWeightSwitch_HandleMessage(Object* object, void* message);           // 0x82430228
 void EntityAvatarWeightSwitch_OnButtonPressed(Entity* entity);                        // 0x82430938
 // Puts the phantom's box over where the switch was put.
-void EntityAvatarWeightSwitch_util(Entity* entity); // 0x82430A28
+void EntityAvatarWeightSwitch_PlacePhantom(Entity* entity); // 0x82430A28

@@ -326,7 +326,7 @@ std::vector<PathPoint> Search::Run(const Place& start, PathQueryCallback* callba
     closed.assign(static_cast<size_t>(Goal(0)) + kSides + goals.size(), uint8_t{0});
     nodes.push_back({start, -1, -1, -1, 0, true});
     int32_t current = 0;
-    int32_t checkIn = callback ? callback->vf1() : 0;
+    int32_t checkIn = callback ? callback->DesiredCallBackFrequency() : 0;
     while (true)
     {
         if (nodes[current].state >= Goal(0))
@@ -334,9 +334,9 @@ std::vector<PathPoint> Search::Run(const Place& start, PathQueryCallback* callba
         // Out of time, wherever it is serves as the goal.
         if (callback && --checkIn == 0)
         {
-            if (callback->vf2())
+            if (callback->Abort())
                 return PathTo(current);
-            checkIn = callback->vf1();
+            checkIn = callback->DesiredCallBackFrequency();
         }
         Expand(current);
         while (true)

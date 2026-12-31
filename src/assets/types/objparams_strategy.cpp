@@ -20,7 +20,7 @@ void VisitStrategy(Codec& c, uint32_t at)
     c.Text("targetTypeName", at + 0x228, 0x40);
     c.U32("maxTargetPursuers", at + 0x268);
     c.F32("searchRadius", at + 0x26C);
-    c.F32("unk270", at + 0x270);
+    c.F32("engageRange", at + 0x270);
     c.F32("startHealth", at + 0x274);
 }
 
@@ -61,7 +61,7 @@ void VisitFatOaf(Codec& c, uint32_t at)
     c.Aid("actionParamsAsset", at + 0x278);
     c.F32("driveSpeed", at + 0x27C);
     c.F32("blockStartDelay", at + 0x280);
-    c.F32("unk284", at + 0x284);
+    c.F32("chameleonSpeedShare", at + 0x284);
     c.F32("minWaitTime", at + 0x288);
     c.F32("maxWaitTime", at + 0x28C);
     c.F32("minSuckTime", at + 0x290);
@@ -121,7 +121,7 @@ void VisitGruntbotExploder(Codec& c, uint32_t at)
     c.F32("emergeTime", at + 0x38C);
     c.Aid("armedCue", at + 0x390);
     c.I32("explodesOutsideShape", at + 0x394);
-    c.I32("unk398", at + 0x398);
+    c.I32("skipsCountOutsideShape", at + 0x398);
 }
 
 void VisitGruntbotGoalkeeper(Codec& c, uint32_t at)
@@ -424,7 +424,7 @@ void VisitTownsfolk(Codec& c, uint32_t at)
     c.F32("meetingEndChance", at + 0x2BC);
     c.F32("meetingWaitTime", at + 0x2C0);
     c.F32("maxListenDelay", at + 0x2C4);
-    c.F32("unk2C8", at + 0x2C8);
+    c.F32("listenTurnTime", at + 0x2C8);
     c.F32("meetingDistance", at + 0x2CC);
     c.F32("meetingRadius", at + 0x2D0);
     c.Aids("dialogs", at + 0x2D4, 6);

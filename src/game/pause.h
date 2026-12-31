@@ -27,11 +27,11 @@ struct Pause : UIScene
     Pause(); // 0x8258B948
     int32_t ProcessMessage(XuiMessage* message) override; // 0x8258B6C0
     int32_t OnInit(const void* data) override;            // 0x8258C010
-    void vf5() override;                                  // 0x8258BE08
-    void vf6(float frameTime) override;                   // 0x8258C7C0
+    void OnDestroy() override;                                  // 0x8258BE08
+    void Update(float frameTime) override;                   // 0x8258C7C0
     void OnTransitionIn() override;                       // 0x8258C7E8
     void OnTransitionOut(bool unk) override;              // 0x8258C8A8
-    int32_t vf13(void* source, int32_t key, uint8_t user) override; // 0x8258C948
+    int32_t OnPressing(void* source, int32_t key, uint8_t user) override; // 0x8258C948
 
     uint8_t unkB1[0xF];
     void* toolBarListControl = nullptr;     // 0xC0, "toolBarList"
@@ -110,8 +110,9 @@ struct Pause : UIScene
     float savingBoxTime = 0.0f;      // 0x210, the "saving" box's time left before the result shows
 
     // Not the Xbox's.
-    int32_t wantsGraphics = 0; // set once the display page's graphics button is pressed; the next update opens them
-    int32_t showsGraphics = 0; // set while the game information page lists the graphics options
+    int32_t wantsGraphics = 0; // set once a button of the display page is pressed; the next update opens its options
+    int32_t showsGraphics = 0; // set while the game information page lists the port's options
+    GraphicsPage optionsPage = GraphicsPage::Options; // the page that button opens
 };
 
 // The "Pause_ToolBarList" list (vtable 0x82155C00), 32 bytes on the Xbox: the pages' icons.
@@ -119,8 +120,8 @@ struct Pause_ToolBarList : XuiClassList
 {
     ~Pause_ToolBarList() override; // 0x8258D348, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8258D3A8
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8258D3A8
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
 };
@@ -130,8 +131,8 @@ struct Pause_GameSettingsMenuList : XuiClassList
 {
     ~Pause_GameSettingsMenuList() override; // 0x8258E8A0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8258E8F8
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8258E8F8
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     uint8_t unk20[0x28];
@@ -142,8 +143,8 @@ struct Pause_PhotosAndVideosMenuList : XuiClassList
 {
     ~Pause_PhotosAndVideosMenuList() override; // 0x8258FAD0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8258FB28
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8258FB28
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     uint8_t unk20[0x28];
@@ -170,8 +171,8 @@ struct Pause_PlayerList : XuiClassList
     Pause_PlayerList();           // 0x8258FC10
     ~Pause_PlayerList() override; // 0x8258FCC0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8258FD28
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8258FD28
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
     // A press on the row: 0x5803 shows the gamercard, 0x5840 mutes or unmutes; whether it took the key.
     virtual int32_t HandleItemAction(int32_t index, int32_t key, uint8_t user); // 0x825907F8
 
@@ -217,65 +218,65 @@ ControlSettings* ControlSettings_FromHandle(void* object);                      
 void Pause_RegisterClasses();                                                        // 0x8258D418
 
 // Shows the jiggy, note, Trophy Thomas token and Jinjo counts.
-void Class82155C60_vf4_helper(Pause* scene); // 0x8258CC08
+void Pause_ShowCollectedCounts(Pause* scene); // 0x8258CC08
 // Opens ComponentSelection as its child and navigates there.
-void UsesStr_pause_confirmrestartjiggygame_helper_8258CE08(Pause* scene); // 0x8258CE08
+void Pause_OpenComponentSelection(Pause* scene); // 0x8258CE08
 // Notify 4: the toolbar's move turns the page; the page's lists click as they move.
-int32_t Class82155C60_vf1_helper(Pause* scene, void* source, const int32_t* data); // 0x8258CEC8
+int32_t Pause_OnSelectionChanged(Pause* scene, void* source, const int32_t* data); // 0x8258CEC8
 void Pause_SetPage(Pause* scene, int32_t page);  // 0x8258D038, leaves the page shown and opens this one
 void Pause_HideCurrentPage(Pause* scene);        // 0x8258D188
 // The button bar's A, B, X and Y labels; a null one is left as it is.
-void Class82155C60_util_8258D2D8(Pause* scene, const char* a, const char* b, const char* x, const char* y); // 0x8258D2D8
+void Pause_SetButtonPrompts(Pause* scene, const char* a, const char* b, const char* x, const char* y); // 0x8258D2D8
 void Pause_ShowAudioSettings(Pause* scene);      // 0x8258D6D8
 // A on the audio page starts or ends moving the focused slider.
-int32_t Class82155C60_vf13_helper(Pause* scene, void* source); // 0x8258D7A8
+int32_t Pause_HandleAudioPagePress(Pause* scene, void* source); // 0x8258D7A8
 void Pause_ShowToggleOptions(Pause* scene);      // 0x8258D898
 void Pause_ShowDisplaySettings(Pause* scene);    // 0x8258D968
 // A on the display page starts or ends moving the focused slider.
-int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source); // 0x8258DA40
+int32_t Pause_HandleDisplayPagePress(Pause* scene, void* source); // 0x8258DA40
 // The port's own lists are pages of this scene too.
-void Pause_ShowGameInformation(Pause* scene, GraphicsPage page = GraphicsPage::Options); // 0x8258DB30
+void Pause_ShowGameInformation(Pause* scene, GraphicsPage page); // 0x8258DB30
 void Pause_ShowGameSettingsMenu(Pause* scene);   // 0x8258DC38
 // A on the game settings page: components, vehicles, or a box asking to restart or leave.
-int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_t user); // 0x8258E008
-bool UsesStr_pause_confirmrestartjiggygame_callback(void* data, Profile* owner);          // 0x8258E498, restart
-bool Group8258E568(void* data, Profile* owner); // 0x8258E568, a box's no: forgets the box
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E580(void* data, Profile* owner); // 0x8258E580, quit
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E610(void* data, Profile* owner); // 0x8258E610, to SDT
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E650(void* data, Profile* owner); // 0x8258E650, to title
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E680(void* data, Profile* owner); // 0x8258E680, leave
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E7A0(void* data, Profile* owner); // 0x8258E7A0
+int32_t Pause_HandleGameSettingsPagePress(Pause* scene, void* source, uint8_t user); // 0x8258E008
+bool Pause_OnRestartJiggyGameConfirmed(void* data, Profile* owner);          // 0x8258E498, restart
+bool Pause_OnMessageBoxDismissed(void* data, Profile* owner); // 0x8258E568, a box's no: forgets the box
+bool Pause_OnQuitJiggyGameConfirmed(void* data, Profile* owner); // 0x8258E580, quit
+bool Pause_OnReturnToShowdownTownConfirmed(void* data, Profile* owner); // 0x8258E610, to SDT
+bool Pause_OnReturnToTitleConfirmed(void* data, Profile* owner); // 0x8258E650, to title
+bool Pause_OnLeaveMatchConfirmed(void* data, Profile* owner); // 0x8258E680, leave
+bool Pause_OnLeaveMatchCancelled(void* data, Profile* owner); // 0x8258E7A0
 // The vehicle pick's choice: the player gets the blueprint unless its avatar is busy.
-int32_t UsesStr_pause_confirmrestartjiggygame_callback_8258E7D8(void* data, const uint32_t* blueprint, uint32_t,
+int32_t Pause_OnVehiclePicked(void* data, const uint32_t* blueprint, uint32_t,
                                                                 int32_t); // 0x8258E7D8
 // Leaves the map page: hides the map and drops the indicator icons it made.
-void Class82155C60_shared_helper_8258E9E0(Pause* scene); // 0x8258E9E0
+void Pause_HideMap(Pause* scene); // 0x8258E9E0
 void Pause_ShowPhotosAndVideosMenu(Pause* scene);         // 0x8258EAB0
 // A on the photos and videos page: a photo, the album, a replay save or the cinema; X picks the storage.
-int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source); // 0x8258EC48
-void UsesStr_Input_Replay_Name_callback(void* data);           // 0x8258F368, the photo album closed
-void UsesStr_Input_Replay_Name_8258F3F0(void* data);           // 0x8258F3F0, the replay album closed
+int32_t Pause_HandlePhotosPagePress(Pause* scene, void* source); // 0x8258EC48
+void Pause_OnPhotoAlbumClosed(void* data);           // 0x8258F368, the photo album closed
+void Pause_OnReplayAlbumClosed(void* data);           // 0x8258F3F0, the replay album closed
 void Pause_UpdateReplaySaveStatus(Pause* scene, float frameTime); // 0x8258F558
 void Pause_OnReplaySaveComplete(bool succeeded, void* data);      // 0x8258F688
-void UsesStr_Input_Replay_Name_callback_8258F6A0();               // 0x8258F6A0, photo mode ended: back to pausing
+void Pause_OnPhotoModeExit();               // 0x8258F6A0, photo mode ended: back to pausing
 void Pause_OnReplayNameEntered(bool success, void* data);         // 0x8258F7C8
 void Pause_ShowPhotosPrivilegeError(Pause* scene); // 0x8258F968
 void Pause_ShowNoProfileMessage(Pause* scene);     // 0x8258F9E0
 void Pause_ShowNoStorageMessage(Pause* scene);     // 0x8258FA58
 
 // Rebuilds the rows; whether the list was refilled rather than updated in place.
-bool Class82155C60_shared_8258FF60(Pause_PlayerList* list); // 0x8258FF60
+bool Pause_PlayerList_Refresh(Pause_PlayerList* list); // 0x8258FF60
 void Pause_PlayerList_SetVoiceIcon(Pause_PlayerList* list, int32_t index, GameListItem* item); // 0x82590440
 // Adds a row for a player of the UI manager's party, or of the game.
-void Class82155C60_shared_helper_825904E0(std::vector<PausePlayerListEntry>* entries,
+void Pause_PlayerList_AddPartyPlayer(std::vector<PausePlayerListEntry>* entries,
                                           MultiplayerObject* player); // 0x825904E0
-void Class82155C60_shared_helper_82590608(std::vector<PausePlayerListEntry>* entries,
+void Pause_PlayerList_AddGamePlayer(std::vector<PausePlayerListEntry>* entries,
                                           MultiplayerObject* player); // 0x82590608
-int32_t Class82155C60_shared_82590740(MultiplayerObject* player); // 0x82590740, its voice icon
+int32_t NetPlayer_GetVoiceIcon(MultiplayerObject* player); // 0x82590740, its voice icon
 void Pause_PlayerList_GetButtonPrompts(Pause_PlayerList* list, uint8_t user, const char** a, const char** b,
                                        const char** x, const char** y); // 0x825909A8
 
 // Opens the frontend's vehicle pick for the player, its choice going to the slot's avatar.
 void FrontendLoadVehicleDisplay_Open(Profile* player, uint8_t slot, const AssetId* blueprint); // 0x8255A188
 // Whether the build page may be offered: the world allows it and no blueprint save holds a block.
-bool Group8255B710(GameWorld* world); // 0x8255B710
+bool World_CanBuildVehicle(GameWorld* world); // 0x8255B710

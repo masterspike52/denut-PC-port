@@ -64,7 +64,7 @@ class EffectSystem;
 struct ParticleManager;
 struct ParticleEmitter;
 
-// What an effect runs, Mem_Alloc'd; vf1 sets a parameter to a word, a float's bits or a pointer to a block
+// What an effect runs, Mem_Alloc'd; SetParameter sets one to a word, a float's bits or a pointer to a block
 // (cutscene events pass 5 with 0, 0 with 0, 20 with a float; replay events 68 to 71 others).
 class EffectInstance
 {
@@ -72,9 +72,9 @@ public:
     static void* operator new(size_t size) noexcept { return Mem_Alloc(static_cast<uint32_t>(size)); }
     static void operator delete(void* block) { Mem_Free(block); }
 
-    virtual void vf0(float time, uint32_t viewport) {} // draws it, for the kinds that draw their own
+    virtual void Draw(float time, uint32_t viewport) {} // draws it, for the kinds that draw their own
     // 0 sets the effect's isActive (and returns 1), 1 its strength, 18 and 19 set and clear shownInViewport[value].
-    virtual int32_t vf1(int32_t param, uintptr_t value); // 0x82317638
+    virtual int32_t SetParameter(int32_t param, uintptr_t value); // 0x82317638
     virtual ~EffectInstance() = default;
 
     Effect* ownerEffect; // 0x04, the effect it belongs to
@@ -97,13 +97,13 @@ struct Effect
     float extentZ; // 0x58, FxFuel's z radius
     uint8_t unk5C[4];
     Matrix44 transform;  // 0x60, the transform ModelLights_SetTransform copies in
-    Vec4 placedPosition; // 0xA0, a locator's origin: position carried through the frames Common_util_82220E40 applies
+    Vec4 placedPosition; // 0xA0, a locator's origin: position carried through the frames EffectInstance_UpdatePlacement applies
     Vec4 placedAxis;     // 0xB0, its axis (axis carried through), scaled by Dialog_GetSideOnCamLocatorPos
     Vec4 placedXAxis;    // 0xC0, xAxis carried through
     Vec4 placedYAxis;    // 0xD0, and yAxis
     uint8_t skipsPlacement; // 0xE0
     uint8_t unkE1;
-    uint8_t wasPlaced;        // 0xE2, cleared each update, set when Common_util_82220E40 places it
+    uint8_t wasPlaced;        // 0xE2, cleared each update, set when EffectInstance_UpdatePlacement places it
     uint8_t transformChanged; // 0xE3, set when transform changes
     const Matrix44* followedFrame; // 0xE4, a frame to follow in place of transform, or null
     uint32_t segmentCount; // 0xE8, FxFuel's segment count
@@ -114,7 +114,7 @@ struct Effect
     void* const* boneBuffers;        // 0xFC, a model instance's bone slots, picked by the world's frameIndex
     uint8_t unk100[0x10];
     char name[0x80]; // 0x110, its name, which the LocatorList finds match
-    int32_t isActive;          // 0x190, set by Common_util_821DDB40 and cleared by Common_util_821DA768
+    int32_t isActive;          // 0x190, set by Effect_Activate and cleared by Effect_Deactivate
     float strength;            // 0x194
     float firstViewportAlpha;  // 0x198, 1 at first
     float secondViewportAlpha; // 0x19C, 1 at first
@@ -156,15 +156,15 @@ public:
     virtual ~EffectSystem() = default;
     // Makes the effect's instance from its asset; id and extra are EffectManager_CreateEffect's colour and
     // followedParticle.
-    virtual EffectInstance* vf1(void* asset, Effect* effect, float time, const AssetId* id, void* extra) = 0;
-    virtual bool vf2(Effect* effect) = 0; // removes the effect's instance
-    virtual void vf3(GameWorld* world, float time) = 0; // each frame
-    virtual void vf4(float time, float step, GameWorld* world) {}
-    virtual int32_t vf5(uint32_t viewport) { return 0; } // whether it has anything to draw for the viewport
-    virtual void vf6(float time, uint32_t viewport) = 0; // draw passes
-    virtual void vf7(float time, uint32_t viewport) = 0;
-    virtual void vf8(float time, uint32_t viewport) = 0;
-    virtual void vf9(float time) {} // every 10 time units
+    virtual EffectInstance* CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void* extra) = 0;
+    virtual bool RemoveInstance(Effect* effect) = 0; // removes the effect's instance
+    virtual void Update(GameWorld* world, float time) = 0; // each frame
+    virtual void StepAfterPhysics(float time, float step, GameWorld* world) {}
+    virtual int32_t HasAnythingToDraw(uint32_t viewport) { return 0; } // whether it has anything to draw for the viewport
+    virtual void DrawEarly(float time, uint32_t viewport) = 0; // draw passes
+    virtual void DrawMiddle(float time, uint32_t viewport) = 0;
+    virtual void DrawLate(float time, uint32_t viewport) = 0;
+    virtual void ReleaseUnused(float time) {} // every 10 time units
 
     EffectManager* manager; // 0x04
 };
@@ -180,7 +180,7 @@ public:
     };
 
     explicit EffectRenderer(EffectManager* manager) : EffectSystem(manager), firstNode(nullptr) {}
-    bool vf2(Effect* effect) override; // 0x8232BE50, shared by eight systems
+    bool RemoveInstance(Effect* effect) override; // 0x8232BE50, shared by eight systems
 
     Node* firstNode; // 0x08
 };
@@ -192,11 +192,11 @@ class EffectGroupSystem final : public EffectRenderer // 0x82114D1C
 public:
     using EffectRenderer::EffectRenderer;
     ~EffectGroupSystem() override; // 0x8232BDD8, its deleting form 0x8232BD80
-    EffectInstance* vf1(void*, Effect*, float, const AssetId*, void*) override { return nullptr; }
-    void vf3(GameWorld* world, float time) override; // 0x8232BF00
-    void vf6(float, uint32_t) override {}
-    void vf7(float, uint32_t) override {}
-    void vf8(float, uint32_t) override {}
+    EffectInstance* CreateInstance(void*, Effect*, float, const AssetId*, void*) override { return nullptr; }
+    void Update(GameWorld* world, float time) override; // 0x8232BF00
+    void DrawEarly(float, uint32_t) override {}
+    void DrawMiddle(float, uint32_t) override {}
+    void DrawLate(float, uint32_t) override {}
 };
 
 // An effect group's instance; parameter 5 makes its emitter. 28 bytes on the Xbox.
@@ -205,7 +205,7 @@ class EffectGroupInstance final : public EffectInstance // 0x82114D44
 public:
     EffectGroupInstance(Effect* effect, ParticleManager* emitters, AssetId id, float time);
     ~EffectGroupInstance() override;                      // 0x8232BFA0, its deleting form 0x8232BF48
-    int32_t vf1(int32_t param, uintptr_t value) override; // 0x8232C368
+    int32_t SetParameter(int32_t param, uintptr_t value) override; // 0x8232C368
     void Update();                                        // 0x8232C078
 
     float creationTime;               // 0x08, the time it was made
@@ -228,27 +228,27 @@ struct EffectManager
     EffectList particleEffects;   // 0x24
     EffectSystem* systems[0x15];  // 0x2C to 0x7C
     uint32_t nextEffectId;        // 0x80, the next effect's id
-    float lastCleanupTime; // 0x84, the time of the last vf9 round
+    float lastCleanupTime; // 0x84, when the systems last released what's unused
 };
 constexpr size_t kEffectGroupSystem = 16; // systems' EffectGroupSystem, at 0x6C
 
-void Game_RenderFrame_helper_82220A30(EffectManager* manager, GameWorld* world, float time); // 0x82220A30
+void EffectManager_Update(EffectManager* manager, GameWorld* world, float time); // 0x82220A30
 // The manager's draws for world passes 0, 1 and 2.
-void Game_RenderFrame_helper_822117F8(EffectManager* manager, GameWorld* world, float time,
+void EffectManager_DrawFirstPass(EffectManager* manager, GameWorld* world, float time,
                                       int32_t viewport);                                         // 0x822117F8
-void Game_RenderFrame_helper_82234D90(EffectManager* manager, float time, int32_t viewport);    // 0x82234D90
-void Game_RenderFrame_helper_821D4E48(EffectManager* manager, float time, int32_t viewport);    // 0x821D4E48
-void Game_RenderFrame_helper_8223C178(EffectManager* manager, float time, int32_t viewport);    // 0x8223C178
-void Game_RenderFrame_helper_821F50C8(EffectManager* manager, float time, int32_t viewport);    // 0x821F50C8
-void Common_util_82220E40(EffectInstance* handle, GameWorld* world, bool evenIfInactive); // 0x82220E40, places it
+void EffectManager_DrawSecondPass(EffectManager* manager, float time, int32_t viewport);    // 0x82234D90
+void EffectManager_DrawSceneParticles(EffectManager* manager, float time, int32_t viewport);    // 0x821D4E48
+void EffectManager_DrawOverSceneCopy(EffectManager* manager, float time, int32_t viewport);    // 0x8223C178
+void EffectManager_DrawThirdPass(EffectManager* manager, float time, int32_t viewport);    // 0x821F50C8
+void EffectInstance_UpdatePlacement(EffectInstance* handle, GameWorld* world, bool evenIfInactive); // 0x82220E40, places it
 void EffectManager_DestroyEffectArray(EffectManager* manager, Effect** effects, uint32_t count);     // 0x823184D0
-bool Common_util_821ED860(EffectManager* manager, Effect* effect);                                   // 0x821ED860
+bool EffectManager_RemoveEffect(EffectManager* manager, Effect* effect);                                   // 0x821ED860
 bool EffectList_RemoveEffect(Effect* effect, EffectList* list);                                     // 0x82318B68
-void Level_Destroy_helper_823176F8(EffectManager* manager); // 0x823176F8, deletes its systems and frees its effects
+void EffectManager_Destroy(EffectManager* manager); // 0x823176F8, deletes its systems and frees its effects
 void EffectList_DestroyMatchingFlags(uint32_t flags, EffectList* list);                             // 0x82319570
 // Destroys the effects with any of the flags on the world manager's firstPassEffects, secondPassEffects and
 // particleEffects lists.
-void WorldHook2_util_823ACDD0(GameWorld* world, uint32_t flags); // 0x823ACDD0
+void World_DestroyEffectsWithFlags(GameWorld* world, uint32_t flags); // 0x823ACDD0
 // Spawns the effect, or effect group, the id names; the Xbox's r8 and r10 are unused.
 Effect* Effect_Spawn(EffectManager* manager, const AssetId* id, void* params, bool heldBySpawner, int32_t flags,
                      const AssetId* colour, float time, float duration, EffectRemoveCallback callback,
@@ -265,12 +265,12 @@ Effect* Effect_Alloc(const void* params, uint32_t flags, float time, float durat
 Effect* EffectManager_CreateEffect(EffectManager* manager, void* asset, int32_t skipsAssetRelease, void* params, bool heldByModel, bool heldBySpawner,
                                    int32_t flags, float time, void* followedParticle, const AssetId* colour, float duration,
                                    EffectRemoveCallback callback, void* context); // 0x82318588
-struct ModelChunk32Entry;
+struct ModelEffectDesc;
 // An effect of one of the 18 named types ("null" to "electricbolt"), made by its system; null past type 17 or without
 // an instance. Only "cao" takes the asset; "electricbolt" pairs its ends by modelInstance and reads modelEntry.
 Effect* EffectManager_CreateEffectOfType(EffectManager* manager, uint32_t type, void* asset, void* params, bool heldByModel,
                                          bool heldBySpawner, int32_t flags, float time, void* modelInstance,
-                                         const ModelChunk32Entry* modelEntry); // 0x82318C88
+                                         const ModelEffectDesc* modelEntry); // 0x82318C88
 // An effect group from the id's particle script, last on the manager's particleEffects; the Xbox's r9 and r10 are
 // unused.
 Effect* EffectManager_CreateGroup(EffectManager* manager, const AssetId* id, const void* params, bool heldByModel, bool heldBySpawner,

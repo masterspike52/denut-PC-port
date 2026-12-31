@@ -43,7 +43,7 @@ int32_t IoFile::Compare(const IoFile* other) const
 }
 
 // 0x824E3AD0
-void IoFile::vf2(IoFile*)
+void IoFile::OnOpenQueued(IoFile*)
 {
 }
 

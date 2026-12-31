@@ -30,10 +30,10 @@ public:
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;
 
-    void vf0() override // QueryInterface
+    void QueryInterface() override // QueryInterface
     {
     }
-    void vf1() override // AddRef
+    void AddRef() override // AddRef
     {
         ++references;
     }

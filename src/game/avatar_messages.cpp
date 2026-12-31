@@ -87,7 +87,7 @@ constexpr uint32_t kSpawnPosition = 1;
 constexpr uint32_t kSpawnAngles = 4;
 constexpr uint32_t kSpawnAttach = 8;
 constexpr uint32_t kSpawnScale = 0x40;
-constexpr uint32_t kEmitterFlag8 = 8; // ParticleEmitter::flags
+constexpr uint32_t kEmitterFlagEndWhenDone = 8; // ParticleEmitter::flags
 // ParticleSpawnAttach::mode.
 constexpr uint32_t kAttachKinds = 0;
 constexpr uint32_t kAttachNode = 1;
@@ -95,7 +95,7 @@ constexpr uint32_t kAttachBone = 2;
 
 struct MessageWord : WorldMessage // the ones with one word, 8 bytes on the Xbox
 {
-    int32_t unk04;
+    int32_t value;
 };
 struct MessageFloat : WorldMessage // likewise
 {
@@ -218,7 +218,7 @@ void PlayEventCue(Entity* entity, const AnimMixEvent* event, size_t slot, size_t
 void SetNamedEffects(Entity* entity, const char* name, const float* strength)
 {
     constexpr int32_t kParamOff = 0;
-    constexpr int32_t kParamOn = 5;
+    constexpr int32_t kParamRestart = 5;
     constexpr int32_t kParamStrength = 0x14;
     ModelInstance* const model = Model(entity);
     for (Effect* effect = LocatorList_FindByName(&model->effects, name); effect;
@@ -226,15 +226,15 @@ void SetNamedEffects(Entity* entity, const char* name, const float* strength)
     {
         if (!strength)
         {
-            effect->instance->vf1(kParamOff, 0);
+            effect->instance->SetParameter(kParamOff, 0);
             continue;
         }
-        effect->instance->vf1(kParamOn, 0);
+        effect->instance->SetParameter(kParamRestart, 0);
         if (*strength != 1.0f)
         {
             uint32_t bits;
             std::memcpy(&bits, strength, sizeof(bits));
-            effect->instance->vf1(kParamStrength, bits);
+            effect->instance->SetParameter(kParamStrength, bits);
         }
     }
 }
@@ -242,14 +242,14 @@ void SetNamedEffects(Entity* entity, const char* name, const float* strength)
 // Events 0xC, 0x11, 0x22 and 0x23: particles attached as set in g_particleSpawnAttach, and a sound.
 void SpawnAttachedParticles(Entity* entity, const AnimMixEvent* event)
 {
-    ParticleSpawnParams* const params = avatar_HandleMessage_helper_8229B7C0(
+    ParticleSpawnParams* const params = avatar_FillAttachedSpawnParams(
         entity, &g_particleSpawnAttach, EventValue<int32_t>(event, 0x1C), EventValue<int32_t>(event, 0x20));
     if (ParticleManager_SpawnFromAsset(&entity->world->particles, EventAsset(event, 0x10), params) != -1)
     {
         const float time = EventValue<int32_t>(event, 0x18)
-                               ? (event->endTime - event->startTime) * GetF32_8_wrapper_wrapper(entity, 0)
+                               ? (event->endTime - event->startTime) * Actor_GetAnimSlotDuration(entity, 0)
                                : -2.0f;
-        avatar_util_823A93D8(entity->world, time);
+        World_EndLastEmitterWhenDone(entity->world, time);
     }
     if (*EventAsset(event, 0x2C))
         PlayEventCue(entity, event, 0x28, 0x2C);
@@ -274,18 +274,18 @@ void PlayRumble(Entity* entity, const AnimMixEvent* event)
         pad = static_cast<uint32_t>(entity->padIndex);
     }
     if (entity->netObject ? NetObj_IsLocal(entity->netObject) : entity->isLocal != 0)
-        avatar_util_821CB3B0(asset, &entity->position, scale, pad);
+        RumbleEffects_Play(asset, &entity->position, scale, pad);
 }
 
 // Event 0x31: the texture at a node of its model, and the screen's fade.
 void ShowNodeTexture(Entity* entity, const AnimMixEvent* event)
 {
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(entity, EventValue<uint16_t>(event, 0x14));
+    const ModelNode* const node = avatar_FindModelNodeById(entity, EventValue<uint16_t>(event, 0x14));
     if (!node)
         return;
     GameWorld* const world = entity->world;
     Vec4 position;
-    Common_util_821EE470(node, &entity->transform, static_cast<const EntityBones*>(Model(entity)->boneSlots[world->frameIndex]),
+    ModelNode_GetPosition(node, &entity->transform, static_cast<const EntityBones*>(Model(entity)->boneSlots[world->frameIndex]),
                          &position);
     new NodeTextureEffect(world, EventAsset(event, 0x10), position);
     new ScreenBlurEffect(world, 0.3f, 0.425f, false);
@@ -295,7 +295,7 @@ void ShowNodeTexture(Entity* entity, const AnimMixEvent* event)
 class PhysicsEntryHook final : public AnimBoneHook
 {
 public:
-    void vf0(const ModelAsset_10_54* graph, uint32_t bone, void* context, const Matrix44* parent,
+    void PlaceBone(const RenderGraph* graph, uint32_t bone, void* context, const Matrix44* parent,
              const Matrix44* local, Matrix44* out) const override; // 0x82348920
 };
 const PhysicsEntryHook kPhysicsEntryHook{}; // 0x82D9E5D8
@@ -305,7 +305,7 @@ void RestoreBreakable(GameWorld* world, void* body, const HavokAsset* asset)
 {
     if (!HavokEntity_HasProperty(body, kPropertyBreakable))
         return;
-    avatar_util_8233D0A0(world->physics.breakOffParts, world->physics.breakOffUtil, world, body);
+    BreakOffPartsRegistry_RestoreBody(world->physics.breakOffParts, world->physics.breakOffUtil, world, body);
     void* const shape = const_cast<void*>(HavokEntity_Shape(body));
     if (HavokShape_Type(shape) == kMoppShape)
         HavokMoppShape_RestoreCode(shape, Caff_Pointer(asset->mainObject));
@@ -334,7 +334,7 @@ void ShowHitLevelBoundary(Entity* entity)
     else
         direction = Vec4{-normal.y, normal.x, 0.0f, 0.0f};
     direction = Vec3_Normalize(direction);
-    avatar_util_82300200(entity->world, list, false, &normal, &direction, &position, kSize, kSize, kValue);
+    DecalBatch_AddFacingQuad(entity->world, list, false, &normal, &direction, &position, kSize, kSize, kValue);
 }
 
 // Message 46.
@@ -342,14 +342,14 @@ void MoveToPosition(Entity* entity, const ActorMoveToMessage* message)
 {
     constexpr uint32_t kPlaced = 4; // bodyFlags
     constexpr float kSettleTime = 0.5f;
-    Common_util_821CD310(entity, &message->position, message->angles);
+    Entity_SetPositionAndAngles(entity, &message->position, message->angles);
     entity->velocity = message->velocity;
     entity->angularVelocity = kZero;
     entity->bodyFlags |= kPlaced;
     for (EntityNode* node = entity->node.firstChild; node; node = node->nextSibling)
     {
         Entity* const child = Entity_FromNode(node);
-        Common_util_82217AC8(child);
+        Entity_UpdateTransform(child);
         child->bodyFlags |= kPlaced;
         child->wantedPosition = child->position;
     }
@@ -365,7 +365,7 @@ void MoveToPosition(Entity* entity, const ActorMoveToMessage* message)
         return;
     }
     entity->area = nullptr;
-    Common_util_8238B2E8(&entity->world->enclosedAreas, entity);
+    EnclosedAreas_RemoveEntity(&entity->world->enclosedAreas, entity);
 }
 
 // Message 56.
@@ -373,25 +373,25 @@ void SceneInsert(Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kHiddenAtStart = 0x8000; // typeBits
     entity->world = world;
-    avatar_util_8229ED40(entity);
+    avatar_CreateWorldPhysics(entity);
     if (entity->model && !SkipsPhysicsParts(entity))
     {
-        avatar_HandleMessage_helper_822AE098(entity, Model(entity), nullptr, 0);
-        avatar_HandleMessage_helper_82349870(&entity->movingPartList);
+        avatar_CreateAttachmentBodies(entity, Model(entity), nullptr, 0);
+        avatar_LinkMovingParts(&entity->movingPartList);
     }
-    avatar_HandleMessage_helper_822A9590(entity);
-    avatar_HandleMessage_helper_822BA188(entity, world);
+    avatar_CreateRagdoll(entity);
+    avatar_JoinNavigation(entity, world);
     if (!entity->node.parent)
         AppendChild(&world->entityRootNode, &entity->node);
     if (entity->model)
         avatar_Show(entity, world);
     if (const WorldEnvironment* const environment = world->environment)
-        entity->environmentIndex = avatar_util_823533A0(environment->lightBoxes->boxes, entity->position, 2, 1, 0, 1.0f);
-    if (!entity->keepsGridBox && avatar_HandleMessage_helper_822B9E30(entity))
-        Common_util_8222B950(&world->objectGrid, &entity->gridEntry);
+        entity->environmentIndex = SortedBoxes_Add(environment->lightBoxes->boxes, entity->position, 2, 1, 0, 1.0f);
+    if (!entity->keepsGridBox && avatar_UpdateGridBox(entity))
+        ObjectGrid_UpdateEntry(&world->objectGrid, &entity->gridEntry);
     if (entity->attachment && entity->attachment->parent)
-        avatar_util_8229C1C8(entity);
-    Common_util_82223698(entity, kCalloutSceneInsert, nullptr);
+        Entity_JoinAttachmentParent(entity);
+    Entity_RunCallouts(entity, kCalloutSceneInsert, nullptr);
     if (entity->typeBits & kHiddenAtStart)
     {
         const auto game = static_cast<uint32_t>(world->level->gameRef);
@@ -401,7 +401,7 @@ void SceneInsert(Entity* entity, GameWorld* world)
             entity->isHiddenAtStart = 1;
         }
     }
-    avatar_HandleMessage_helper_825170A0(entity);
+    avatar_JoinLevelScript(entity);
 }
 
 // Message 57.
@@ -428,15 +428,15 @@ void DeleteShapeReferences(Entity* entity, const WorldMessageRange* message)
     if (entity->collisionFlags & 1)
     {
         if (entity->collisionInfo.listener)
-            avatar_HandleMessage_helper_822A21D0(entity->collisionInfo.listener, entity->rigidBody, begin, end);
-        for (const Entity_4A4* it = InlineArray_Begin<Entity_4A4>(entity->bodyListeners);
-             it < InlineArray_End<Entity_4A4>(entity->bodyListeners); ++it)
-            avatar_HandleMessage_helper_822A21D0(it->listener, it->body, begin, end);
+            CollisionInfoListener_ForgetBrokenOffParts(entity->collisionInfo.listener, entity->rigidBody, begin, end);
+        for (const EntityBodyListener* it = InlineArray_Begin<EntityBodyListener>(entity->bodyListeners);
+             it < InlineArray_End<EntityBodyListener>(entity->bodyListeners); ++it)
+            CollisionInfoListener_ForgetBrokenOffParts(it->listener, it->body, begin, end);
     }
-    for (const Entity_758* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
+    for (const MovingPart* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
     {
         if (part->worldState == 1 && part->collisionInfo.listener)
-            avatar_HandleMessage_helper_822A21D0(part->collisionInfo.listener, part->body, begin, end);
+            CollisionInfoListener_ForgetBrokenOffParts(part->collisionInfo.listener, part->body, begin, end);
     }
 }
 
@@ -446,11 +446,11 @@ void RigidBodyRemoved(Entity* entity, void* body)
     if (entity->collisionFlags & 1)
     {
         CollisionInfo_RemoveContactsWith(&entity->collisionInfo, body, entity->rigidBody);
-        for (const Entity_4A4* it = InlineArray_Begin<Entity_4A4>(entity->bodyListeners);
-             it < InlineArray_End<Entity_4A4>(entity->bodyListeners); ++it)
-            CollisionInfoListener_RemoveRecordsForEntity(it->listener, body);
+        for (const EntityBodyListener* it = InlineArray_Begin<EntityBodyListener>(entity->bodyListeners);
+             it < InlineArray_End<EntityBodyListener>(entity->bodyListeners); ++it)
+            CollisionInfoListener_RemoveRecordsForBody(it->listener, body);
     }
-    for (Entity_758* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
+    for (MovingPart* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
     {
         if (part->worldState == 1)
             CollisionInfo_RemoveContactsWith(&part->collisionInfo, body, part->body);
@@ -460,8 +460,8 @@ void RigidBodyRemoved(Entity* entity, void* body)
 // Message 120: the entity lets go of the one leaving, or of the world when that's itself.
 void AvatarRemoved(Entity* entity, const void* removed)
 {
-    avatar_HandleMessage_helper_822A0600(entity, static_cast<const Entity*>(removed));
-    for (Entity_758* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
+    Entity_ForgetContactsWith(entity, static_cast<const Entity*>(removed));
+    for (MovingPart* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
     {
         if (part->worldState != 1)
             continue;
@@ -472,8 +472,8 @@ void AvatarRemoved(Entity* entity, const void* removed)
             if (contact->otherEntity != removed)
                 continue;
             const ptrdiff_t index = contact - InlineArray_Begin<CollisionContact>(info->contacts);
-            InlineArray_Remove_822ED9F0(&info->records, info->records.data + index * info->records.elementSize);
-            InlineArray_Remove_822ED9F0(&info->contacts, contact);
+            InlineArray_RemoveUnordered(&info->records, info->records.data + index * info->records.elementSize);
+            InlineArray_RemoveUnordered(&info->contacts, contact);
             --contact;
             --end;
         }
@@ -490,42 +490,42 @@ void AvatarRemoved(Entity* entity, const void* removed)
             continue;
         ParticleEmitter* const emitter = world->particles.tables[(fx->emitterHandle >> 8) & 0xFF]->entries[fx->emitterHandle & 0xFF];
         emitter->spawnInterval = -1.0f;
-        emitter->flags |= kEmitterFlag8;
+        emitter->flags |= kEmitterFlagEndWhenDone;
     }
     entity->attachedEffects.count = 0;
     entity->attachedEffects.end = entity->attachedEffects.data;
-    avatar_util_8222B7D0(&world->objectGrid, &entity->gridEntry, &entity->gridEntry.minCode, &entity->gridEntry.maxCode);
+    ObjectGrid_RemoveEntry(&world->objectGrid, &entity->gridEntry, &entity->gridEntry.minCode, &entity->gridEntry.maxCode);
     for (EntitySound& sound : entity->soundSlots)
-        Common_util_8239F790(&sound.handle, true, 0);
-    avatar_util_82B48C00(entity, world->audioWorkspace);
+        AudioEmitter_Release(&sound.handle, true, 0);
+    Audio_StopEntitySoundsInWorkspace(entity, world->audioWorkspace);
     if (entity->targetBox)
     {
-        Common_util_823A0A78(&world->targets, entity->targetBox);
+        TargetBox_Destroy(&world->targets, entity->targetBox);
         entity->targetBox = nullptr;
     }
-    Common_util_8229EDF8(entity);
+    Entity_RemoveFromPhysics(entity);
     if (entity->model && entity->world)
-        Banjobg_util(Model(entity), entity->world);
+        ModelInstance_RemoveLights(Model(entity), entity->world);
     if (const WorldEnvironment* const environment = entity->world->environment)
     {
         if (entity->environmentIndex >= 0)
-            avatar_util_822EDF50(environment->lightBoxes->boxes, entity->environmentIndex);
+            SortedBoxes_Remove(environment->lightBoxes->boxes, entity->environmentIndex);
         entity->environmentIndex = -1;
     }
     if (entity->navigation)
     {
-        avatar_util_823975A8(entity->navigation);
+        Navigation_Free(entity->navigation);
         entity->navigation = nullptr;
     }
-    Common_util_8229C0B8(entity, 0);
+    Entity_LeaveParent(entity, 0);
     if (entity->avoidsRider)
     {
-        Common_util_8238EB90(&entity->world->physics, entity->riderPhantom, 1);
+        WorldPhysics_RemovePhantom(&entity->world->physics, entity->riderPhantom, 1);
         hkReferencedObject_removeReference(entity->riderPhantom);
         entity->riderPhantom = nullptr;
         entity->avoidsRider = 0;
     }
-    avatar_HandleMessage_helper_82516F98(entity);
+    avatar_LeaveLevelScript(entity);
 }
 
 // Message 128.
@@ -533,7 +533,7 @@ void SceneEnd(Entity* entity)
 {
     constexpr uint8_t kEnded = 4; // sceneState
     GameWorld* const world = entity->world;
-    avatar_HandleMessage_helper_822D9590(entity, &world->textureGrid);
+    Entity_UnregisterStreamedTextures(entity, &world->textureGrid);
     if (!entity->removalLink.prev)
     {
         AppendWorldLink(&world->leavingObjects, &entity->removalLink);
@@ -543,7 +543,7 @@ void SceneEnd(Entity* entity)
     }
     if (entity->targetBox)
     {
-        Common_util_823A0A78(&world->targets, entity->targetBox);
+        TargetBox_Destroy(&world->targets, entity->targetBox);
         entity->targetBox = nullptr;
     }
     entity->sceneState = kEnded;
@@ -564,15 +564,15 @@ void LightingUpdated(Entity* entity)
 } // namespace
 
 // 0x82348920
-void PhysicsEntryHook::vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent,
+void PhysicsEntryHook::PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent,
                            const Matrix44* local, Matrix44* out) const
 {
-    const auto* const entry = static_cast<const Entity_758*>(context);
+    const auto* const entry = static_cast<const MovingPart*>(context);
     *out = Matrix44_Multiply(Matrix44_Multiply(entry->boneFrame, *local), *parent);
 }
 
 // 0x8229B7C0
-ParticleSpawnParams* avatar_HandleMessage_helper_8229B7C0(Entity* entity, const ParticleSpawnAttach* attach,
+ParticleSpawnParams* avatar_FillAttachedSpawnParams(Entity* entity, const ParticleSpawnAttach* attach,
                                                           int32_t scaled, int32_t angles)
 {
     static ParticleSpawnParams params; // g_attachedFxSpawnParams
@@ -581,7 +581,7 @@ ParticleSpawnParams* avatar_HandleMessage_helper_8229B7C0(Entity* entity, const 
     params.flags = kSpawnPosition | kSpawnAttach;
     if (angles)
     {
-        Common_util_82217FD0(entity, params.angles);
+        Entity_GetWorldAngles(entity, params.angles);
         params.flags |= kSpawnAngles;
     }
     params.flags |= kSpawnScale;
@@ -590,7 +590,7 @@ ParticleSpawnParams* avatar_HandleMessage_helper_8229B7C0(Entity* entity, const 
 }
 
 // 0x822623A8. The event types by animEvent number; the others do nothing here.
-void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessage* message)
+void avatar_RunAnimationEvent(Entity* entity, const StateAnimationEventMessage* message)
 {
     const AnimMixEvent* const event = message->event;
     const bool starts = message->phase == kAnimEventStart;
@@ -639,7 +639,7 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
     case 0x15:
     {
         const float scale = EventScale(entity, event, 0x28);
-        CameraEffect* const shake = avatar_util_822BD5B0(static_cast<uint8_t>(EventValue<uint32_t>(event, 0x10)));
+        CameraEffect* const shake = CameraEffects_Add(static_cast<uint8_t>(EventValue<uint32_t>(event, 0x10)));
         shake->offset = EventValue<float>(event, 0x14) * scale;
         shake->decay = EventValue<float>(event, 0x18);
         if (EventValue<int32_t>(event, 0x1C))
@@ -668,14 +668,14 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
         break;
     case 0x1D:
         if (AudioEmitter_IsPlaying(SlotSound(entity, EventValue<int32_t>(event, 0x10))))
-            Common_util_8239F790(SlotSound(entity, EventValue<int32_t>(event, 0x10)), true, 0);
+            AudioEmitter_Release(SlotSound(entity, EventValue<int32_t>(event, 0x10)), true, 0);
         break;
     case 0x20:
         ParticleManager_SpawnFromAsset(&entity->world->particles, EventAsset(event, 0x10), nullptr);
         break;
     case 0x21:
         if (starts)
-            entity->unk2F8 = 0.0f;
+            entity->motionBlurTime = 0.0f;
         if (message->phase == kAnimEventRun)
         {
             const bool swap = EventValue<int32_t>(event, 0x14) != 0;
@@ -683,12 +683,12 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
             uint8_t old = 0;
             if (swap)
             {
-                old = Common_util_822B0D58(entity, index);
-                Common_util_822B0CC0(entity, index, EventValue<uint8_t>(event, 0x19), false);
+                old = Entity_GetModelValue(entity, index);
+                Entity_SetModelValue(entity, index, EventValue<uint8_t>(event, 0x19), false);
             }
-            avatar_util_823A5B18(entity, EventValue<float>(event, 0x10), &entity->unk2F8);
+            Entity_SpawnMotionBlur(entity, EventValue<float>(event, 0x10), &entity->motionBlurTime);
             if (swap)
-                Common_util_822B0CC0(entity, index, old, false);
+                Entity_SetModelValue(entity, index, old, false);
         }
         break;
     case 0x25:
@@ -699,12 +699,12 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
         if (*EventAsset(event, 0x14))
         {
             Audio_PlayCueHash(EventAsset(event, 0x14), entity->world->audioWorkspace, 1.0f);
-            Common_util_822617F0(nullptr, EventAsset(event, 0x14), nullptr, nullptr, entity->world->audioWorkspace, false,
+            LevelScript_RecordCue(nullptr, EventAsset(event, 0x14), nullptr, nullptr, entity->world->audioWorkspace, false,
                                  nullptr, 1.0f);
         }
         break;
     case 0x2C:
-        Common_util_822B0CC0(entity, static_cast<uint8_t>(EventValue<uint32_t>(event, 0x10)),
+        Entity_SetModelValue(entity, static_cast<uint8_t>(EventValue<uint32_t>(event, 0x10)),
                              static_cast<uint8_t>(EventValue<uint32_t>(event, 0x14)), false);
         break;
     case 0x2E:
@@ -714,9 +714,9 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
         if (turned)
         {
             params.flags = kSpawnAngles;
-            Common_util_82217FD0(entity, params.angles);
+            Entity_GetWorldAngles(entity, params.angles);
         }
-        Common_util_82223698(entity, Common_util_82223760(EventText(event, 0x10)), turned ? &params : nullptr);
+        Entity_RunCallouts(entity, AvatarCallout_FindId(EventText(event, 0x10)), turned ? &params : nullptr);
         break;
     }
     case 0x2F:
@@ -741,25 +741,25 @@ void avatar_HandleMessage_helper(Entity* entity, const StateAnimationEventMessag
 }
 
 // 0x822A9590
-void avatar_HandleMessage_helper_822A9590(Entity* entity)
+void avatar_CreateRagdoll(Entity* entity)
 {
     constexpr uint32_t kNoRoot = 0xFFFF;
     if (!entity->ragdollId)
         return;
-    entity->ragdollHolder = UsesStr_PART_s(Model(entity), &entity->ragdollId);
-    const uint8_t flags[2] = {static_cast<uint8_t>(entity->unk7BC == 0), 1};
-    Entity_7B0* const bodies = avatar_HandleMessage_helper_82370620(entity, entity->ragdollHolder, flags);
+    entity->ragdollHolder = Ragdoll_LoadFromAsset(Model(entity), &entity->ragdollId);
+    const uint8_t flags[2] = {static_cast<uint8_t>(entity->hasFreeRagdollRoot == 0), 1};
+    EntityRagdoll* const bodies = Ragdoll_CreateBodies(entity, entity->ragdollHolder, flags);
     entity->ragdoll = bodies;
     void* const physics = entity->world->physics.havokWorld;
     for (int32_t i = static_cast<int32_t>(bodies->ragdoll->entryCount) - 1; i >= 0; --i)
         hkpWorld_AddEntity(physics, bodies->bodies[i].rigidBody, 1);
     hkpPoweredChainMapper_AddConstraintsToWorld(physics, bodies->poweredChain);
     EntityAnimSlots* const slots = entity->animSlots;
-    avatar_util_822A96A8(entity, slots, slots->rootIndex == kNoRoot ? nullptr : slots->nodes[slots->rootIndex]);
+    Entity_CreateRagdollNode(entity, slots, slots->rootIndex == kNoRoot ? nullptr : slots->nodes[slots->rootIndex]);
 }
 
 // 0x822B9E30
-bool avatar_HandleMessage_helper_822B9E30(Entity* entity)
+bool avatar_UpdateGridBox(Entity* entity)
 {
     Vec4 low;
     Vec4 high;
@@ -778,10 +778,10 @@ bool avatar_HandleMessage_helper_822B9E30(Entity* entity)
 }
 
 // 0x82349870
-void avatar_HandleMessage_helper_82349870(InlineArray* entries)
+void avatar_LinkMovingParts(InlineArray* entries)
 {
-    Entity_758* const end = InlineArray_End<Entity_758>(*entries);
-    for (Entity_758* entry = InlineArray_Begin<Entity_758>(*entries); entry < end; ++entry)
+    MovingPart* const end = InlineArray_End<MovingPart>(*entries);
+    for (MovingPart* entry = InlineArray_Begin<MovingPart>(*entries); entry < end; ++entry)
     {
         if (entry->body)
             hkpWorldObject_AddProperty(entry->body, kPropertyPhysicsEntry, reinterpret_cast<uintptr_t>(entry));
@@ -792,18 +792,18 @@ void avatar_HandleMessage_helper_82349870(InlineArray* entries)
         {
             attachment->animPlayer = AnimPlayer_Create(attachment->instance);
             attachment->animSlots = EntityAnimSlots_Create(attachment->animPlayer, 1);
-            Common_util_826CB8B8(attachment->animPlayer, attachment->animSlots, 0.0f, kPlayerQueueFlags);
+            AnimPlayer_PlayBorrowed(attachment->animPlayer, attachment->animSlots, 0.0f, kPlayerQueueFlags);
         }
-        Common_util_826CA058(attachment->animPlayer, static_cast<uint16_t>(entry->bone), &kPhysicsEntryHook, entry);
+        AnimPlayer_HookBone(attachment->animPlayer, static_cast<uint16_t>(entry->bone), &kPhysicsEntryHook, entry);
     }
 }
 
 // 0x822ADB18
-void avatar_HandleMessage_helper_822ADB18(Entity* entity)
+void avatar_RestoreBrokenBodies(Entity* entity)
 {
     if (entity->rigidBody)
         RestoreBreakable(entity->world, entity->rigidBody, entity->havokAsset);
-    for (const Entity_744* part = entity->bodyParts; part < entity->bodyPartsEnd; ++part)
+    for (const EntityBodyPart* part = entity->bodyParts; part < entity->bodyPartsEnd; ++part)
     {
         if (part->body)
             RestoreBreakable(entity->world, part->body, static_cast<const HavokAsset*>(part->asset));
@@ -811,7 +811,7 @@ void avatar_HandleMessage_helper_822ADB18(Entity* entity)
 }
 
 // 0x825170A0. While recording, a keyframe of its handle; in a replay, its body is held still.
-void avatar_HandleMessage_helper_825170A0(Entity* entity)
+void avatar_JoinLevelScript(Entity* entity)
 {
     LevelScript* const script = Level_CurrentScript();
     if (!script)
@@ -829,7 +829,7 @@ void avatar_HandleMessage_helper_825170A0(Entity* entity)
 }
 
 // 0x82516F98
-void avatar_HandleMessage_helper_82516F98(Entity* entity)
+void avatar_LeaveLevelScript(Entity* entity)
 {
     constexpr uint32_t kPoolStaying = 4;
     LevelScript* const script = Level_CurrentScript();
@@ -864,7 +864,7 @@ QuadList* Decals_GetHitLevelBoundaryBatch(GameWorld* world)
     constexpr int32_t kKind = 1;
     constexpr uint32_t kSlots = 1;
     if (!world->quadLists)
-        world->quadLists = Group82301128();
+        world->quadLists = WorldQuadLists_Create();
     else
     {
         for (QuadList* list = world->quadLists->quadLists; list; list = list->next)
@@ -882,16 +882,16 @@ QuadList* Decals_GetHitLevelBoundaryBatch(GameWorld* world)
 }
 
 // 0x822ADEE0. Clones each of the asset's systems, unless the asset has a chunk 5 to make them from.
-void avatar_util_helper_822ADEE0(Entity* entity)
+void avatar_ClonePhysicsSystems(Entity* entity)
 {
-    constexpr uint32_t kChunk5 = 5;
+    constexpr uint32_t kChunkRagdoll = 5;
     HavokAsset* const asset = entity->havokAsset;
     if (!asset || (!asset->physicsData && !asset->physicsSystem))
         return;
     const auto* const chunks = reinterpret_cast<const HavokAssetChunk*>(Caff_Pointer(asset->chunkTable));
     for (uint32_t i = 0; i < asset->chunkCount; ++i)
     {
-        if (chunks[i].type != kChunk5)
+        if (chunks[i].type != kChunkRagdoll)
             continue;
         if (chunks[i].data)
             return;
@@ -905,7 +905,7 @@ void avatar_util_helper_822ADEE0(Entity* entity)
         {
             auto** const slot = static_cast<HavokReferencedObject**>(InlineArray_Push(&entity->physicsSystemList));
             HavokReferencedObject* const system = PhysicsSystem_Clone(systems[i]);
-            UsesStr_activation_table(entity, entity->rigidBody, asset, Model(entity), system, entity->transform, nullptr, 0,
+            Entity_AddPhysicsSystem(entity, entity->rigidBody, asset, Model(entity), system, entity->transform, nullptr, 0,
                                      0, 0);
             *slot = system;
         }
@@ -916,44 +916,44 @@ void avatar_util_helper_822ADEE0(Entity* entity)
         HavokReferencedObject* const system =
             PhysicsSystem_Clone(reinterpret_cast<HavokReferencedObject*>(Caff_Pointer(asset->physicsSystem)));
         const auto* const chunk = static_cast<const HavokPhysicsChunk*>(HavokAsset_FindPhysicsChunk(asset));
-        UsesStr_activation_table(entity, entity->rigidBody, asset, Model(entity), system, entity->transform, nullptr,
+        Entity_AddPhysicsSystem(entity, entity->rigidBody, asset, Model(entity), system, entity->transform, nullptr,
                                  chunk->partKeys, chunk->indices, chunk->indexCount);
         *slot = system;
     }
 }
 
 // 0x8229ED40. Its physics as it joins a world: its bodies, the probe of one that has it, its systems.
-void avatar_util_8229ED40(Entity* entity)
+void avatar_CreateWorldPhysics(Entity* entity)
 {
-    avatar_util_helper_822AB560(entity);
+    avatar_CreateRigidBody(entity);
     if (void* const body = entity->rigidBody)
     {
         if (entity->makesProbe)
-            avatar_util_822AD410(entity, body, entity->unk608 != 0, entity->probeDragLevel);
-        RigidBodyPhysics_822AD790(entity, body);
+            Entity_MakeProbe(entity, body, entity->sinks != 0, entity->probeDragLevel);
+        Entity_StartProbe(entity, body);
     }
     if (entity->model && !SkipsPhysicsParts(entity))
-        avatar_util_helper_822ADEE0(entity);
+        avatar_ClonePhysicsSystems(entity);
 }
 
 // 0x8229C1C8. The script's handles are told before and after.
-void avatar_util_8229C1C8(Entity* entity)
+void Entity_JoinAttachmentParent(Entity* entity)
 {
-    Entity_1A0* const link = entity->attachment;
+    EntityAttachment* const link = entity->attachment;
     if (!link)
         return;
     Entity* const parent = link->parent;
-    entityStateDriveVehicle_util_8252FDE0(entity, true);
-    entityStateDriveVehicle_util_8252FDE0(parent, true);
+    LevelScript_RecordTransform(entity, true);
+    LevelScript_RecordTransform(parent, true);
     link->attachMode = link->parentedAttachMode;
-    avatar_util_helper_8229C530(entity, link->parent);
-    entityStateDriveVehicle_util_8252FDE0(entity, false);
-    entityStateDriveVehicle_util_8252FDE0(link->parent, true);
+    Entity_MoveUnderParent(entity, link->parent);
+    LevelScript_RecordTransform(entity, false);
+    LevelScript_RecordTransform(link->parent, true);
     link->parent = nullptr;
 }
 
 // 0x8229C530
-void avatar_util_helper_8229C530(Entity* entity, Entity* parent)
+void Entity_MoveUnderParent(Entity* entity, Entity* parent)
 {
     EntityNode* const children = entity->node.firstChild;
     entity->node.firstChild = nullptr;
@@ -964,20 +964,20 @@ void avatar_util_helper_8229C530(Entity* entity, Entity* parent)
     entity->hasTransform = 0;
     entity->translation = kZero;
     entity->wantedPosition = kZero;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
     entity->hasTransform = 0;
     entity->rotation = kIdentityRotation;
     entity->wantedRotation = kIdentityRotation;
-    Common_util_82217AC8(entity);
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
+    Entity_UpdateTransform(entity);
 }
 
 // 0x8229C788. One attached by a bone or point only has its transform built again.
-void Common_util_helper_8229C788(Entity* entity, Entity* parent)
+void Entity_DetachFromParentNode(Entity* entity, Entity* parent)
 {
-    const int32_t mode = Common_util_82217A50(entity);
+    const int32_t mode = Entity_GetParentKind(entity);
     if (mode == 1)
-        Common_util_82217AC8(entity);
+        Entity_UpdateTransform(entity);
     if (mode != 2)
         return;
     EntityNode* const children = entity->node.firstChild;
@@ -993,34 +993,34 @@ void Common_util_helper_8229C788(Entity* entity, Entity* parent)
 }
 
 // 0x8229C690
-void Common_util_helper_8229C690(Entity* entity, const Vec4* position, const float* angles, float scale)
+void Entity_PlaceWithScale(Entity* entity, const Vec4* position, const float* angles, float scale)
 {
-    Common_util_82224670(entity, angles, 0);
+    Entity_SetAngles(entity, angles, 0);
     entity->translation =
-        Common_util_82217A50(entity) ? TransformPoint(*position, entity->attachment->inverseParentFrame) : *position;
+        Entity_GetParentKind(entity) ? TransformPoint(*position, entity->attachment->inverseParentFrame) : *position;
     entity->hasTransform = 0;
     entity->wantedPosition = entity->translation;
-    Common_util_82217AC8(entity);
-    Common_util_822BA900(entity, scale, 0);
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
+    Entity_SetScale(entity, scale, 0);
+    Entity_UpdateTransform(entity);
 }
 
 // 0x8229C0B8
-void Common_util_8229C0B8(Entity* entity, int32_t stop)
+void Entity_LeaveParent(Entity* entity, int32_t stop)
 {
-    Entity* const parent = Common_util_822179F0(entity);
+    Entity* const parent = Entity_GetParent(entity);
     if (!parent)
         return;
     const Matrix44& frame = entity->attachment->parentFrame;
     const float length = std::sqrt(frame.r[0].x * frame.r[0].x + frame.r[1].x * frame.r[1].x +
                                    frame.r[2].x * frame.r[2].x);
     const Vec4 position = entity->position;
-    Common_util_helper_8229C788(entity, parent);
+    Entity_DetachFromParentNode(entity, parent);
     Mem_Free(entity->attachment);
     entity->attachment = nullptr;
     float angles[3];
-    Common_util_82217FD0(parent, angles);
-    Common_util_helper_8229C690(entity, &position, angles, length / parent->modelScale * entity->scaleZ);
+    Entity_GetWorldAngles(parent, angles);
+    Entity_PlaceWithScale(entity, &position, angles, length / parent->modelScale * entity->scaleZ);
     if (stop)
         entity->velocity = kZero;
 }
@@ -1058,7 +1058,7 @@ void avatar_HandleMessage(Object* object, void* data)
         static_cast<WorldMessageWorld*>(data)->world = entity->world;
         break;
     case kObjMsgAvatarAnimationEvent:
-        avatar_HandleMessage_helper(entity, static_cast<const StateAnimationEventMessage*>(data));
+        avatar_RunAnimationEvent(entity, static_cast<const StateAnimationEventMessage*>(data));
         break;
     case kObjMsgAvatarAnimationEventKillAnim:
     {
@@ -1067,40 +1067,40 @@ void avatar_HandleMessage(Object* object, void* data)
             break;
         AudioEmitterHandle* const sound = SlotSound(entity, EventValue<int32_t>(event, 0x10));
         if (AudioEmitter_IsPlaying(sound))
-            Common_util_8239F790(sound, true, 0);
+            AudioEmitter_Release(sound, true, 0);
         break;
     }
     case kMsgAvatarSetAnim:
     {
         const auto* const message = static_cast<const WorldMessageSetAnim*>(data);
-        EntityAnimSlots* const slots = avatar_util(entity, message->slot + 1);
+        EntityAnimSlots* const slots = Entity_GetOrCreateAnimSlots(entity, message->slot + 1);
         AnimRef ref;
         AnimRef_Init(&ref, &message->animation);
-        avatar_util_82249C80(slots, message->slot, Animation_Create(&ref, 0.0f, 1.0f, 0), &message->mixParams);
+        EntityAnimSlots_PlayAnimation(slots, message->slot, Animation_Create(&ref, 0.0f, 1.0f, 0), &message->mixParams);
         break;
     }
     case kMsgAvatarSetPos:
     {
         const Vec4 position = static_cast<const WorldMessageSetPos*>(data)->position;
         entity->translation =
-            Common_util_82217A50(entity) ? TransformPoint(position, entity->attachment->inverseParentFrame) : position;
+            Entity_GetParentKind(entity) ? TransformPoint(position, entity->attachment->inverseParentFrame) : position;
         entity->hasTransform = 0;
         entity->wantedPosition = entity->translation;
-        Common_util_82217AC8(entity);
+        Entity_UpdateTransform(entity);
         break;
     }
     case kMsgAvatarSetRot:
-        Common_util_82224670(entity, static_cast<const WorldMessageSetRot*>(data)->angles, 0);
+        Entity_SetAngles(entity, static_cast<const WorldMessageSetRot*>(data)->angles, 0);
         break;
     case kObjMsgAvatarEscapedBackground:
         if (!g_isOnline || !entity->netObject)
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
         break;
     case kObjMsgAvatarFlip:
     {
         auto* const flip = static_cast<WorldMessageFlip*>(data);
-        if (avatar_util_822A98D0(entity, flip->body, flip->unk0C, &flip->flipperPosition, &flip->rotation, flip->unk08,
-                                 flip->unk10))
+        if (avatar_StartFlip(entity, flip->body, flip->flipsUpright, &flip->flipperPosition, &flip->rotation, flip->isForced,
+                                 flip->ignoresUpVector))
             ++flip->wasFlipped;
         break;
     }
@@ -1133,18 +1133,18 @@ void avatar_HandleMessage(Object* object, void* data)
         MoveToPosition(entity, static_cast<const ActorMoveToMessage*>(data));
         break;
     case kMsgAvatarPhysicalListRemove:
-        Common_util_823A5D68(entity, true);
+        Entity_RemoveFromPhysicalList(entity, true);
         break;
     case kMsgAvatarPhysicalListReturn:
-        Common_util_823A5E70(entity, static_cast<const MessageWord*>(data)->unk04);
+        Entity_ReturnToPhysicalList(entity, static_cast<const MessageWord*>(data)->value);
         break;
     case kMsgAvatarPhysicalListReturnDefault:
-        Common_util_823A5E70(entity, entity->savedQueryMask);
+        Entity_ReturnToPhysicalList(entity, entity->savedQueryMask);
         break;
     case kMsgAvatarRequestCameraCylinder:
     {
         auto* const cylinder = static_cast<MessageCameraCylinder*>(data);
-        Common_util_821E37E8(entity, cylinder->cylinder);
+        Entity_GetTargetShape(entity, cylinder->cylinder);
         cylinder->handled = 1;
         break;
     }
@@ -1156,7 +1156,7 @@ void avatar_HandleMessage(Object* object, void* data)
         break;
     case kMsgAvatarSetEnclosedArea:
     {
-        const int32_t id = static_cast<const MessageWord*>(data)->unk04;
+        const int32_t id = static_cast<const MessageWord*>(data)->value;
         entity->area = nullptr;
         if (id)
         {
@@ -1173,28 +1173,28 @@ void avatar_HandleMessage(Object* object, void* data)
     case kObjMsgAvatarSetGlow:
     {
         const auto* const glow = static_cast<const MessageGlow*>(data);
-        Common_util_8229D7C8(entity, glow->isOn, glow->colour, glow->strength, glow->seconds, kGlowScale, glow->once,
+        Entity_SetTintAndGlow(entity, glow->isOn, glow->colour, glow->strength, glow->seconds, kGlowScale, glow->once,
                              glow->pulses);
         break;
     }
     case kMsgAvatarVisibleListRemove:
-        Common_util_823A5D18(entity);
+        Entity_RemoveFromVisibleList(entity);
         break;
     case kMsgAvatarVisibleListReturn:
-        Common_util_823A5E00(entity);
+        Entity_ReturnToVisibleList(entity);
         break;
     case kVehicleMsgSceneReplayCreateFunctional:
-        static_cast<MessageWord*>(data)->unk04 = kReplayKindAvatar;
+        static_cast<MessageWord*>(data)->value = kReplayKindAvatar;
         break;
     case kObjMsgAvatarResetBreakable:
-        avatar_HandleMessage_helper_822ADB18(entity);
+        avatar_RestoreBrokenBodies(entity);
         break;
     case kObjMsgSceneAvatarRemoved:
         AvatarRemoved(entity, static_cast<const WorldMessageAvatarInserted*>(data)->object);
         break;
     case kObjMsgSceneBegin:
         entity->sceneState = kBegun;
-        avatar_HandleMessage_helper_822D9400(entity);
+        Entity_RegisterStreamedTextures(entity);
         break;
     case kObjMsgSceneCutsceneAlloc:
         if (entity->typeBits & kHidesInCutscenes)
@@ -1219,19 +1219,19 @@ void avatar_HandleMessage(Object* object, void* data)
         break;
     case kMsgSceneMoveToPositionHavok:
         if (static_cast<const MessageEntity*>(data)->entity == entity)
-            avatar_util_82217618(entity);
+            avatar_RejectTouchingBodies(entity);
         break;
     case kObjMsgScenePrepare:
         if (entity->animPlayer)
             AnimPlayer_Step(entity->animPlayer, 0.0f);
-        avatar_util_8221AB58(entity, entity->world);
+        Entity_PoseModel(entity, entity->world);
         break;
     case kObjMsgSceneRigidBodyRemoved:
         RigidBodyRemoved(entity, static_cast<const WorldMessageRigidBody*>(data)->body);
         break;
     case kObjMsgSceneStackDemotion:
-        Common_util_82211560(&entity->collisionInfo.sounds);
-        avatar_util_822A26A0(&entity->collisionInfo.effects, entity->world);
+        CollisionSounds_Reset(&entity->collisionInfo.sounds);
+        CollisionEffects_RemoveAll(&entity->collisionInfo.effects, entity->world);
         break;
     case kObjMsgSceneLightingUpdated:
         LightingUpdated(entity);
@@ -1264,7 +1264,7 @@ void avatar_HandleMessage(Object* object, void* data)
         static_cast<WorldMessageSkittleState*>(data)->state = 0;
         break;
     case kObjMsgObjectGetGameRef:
-        static_cast<MessageWord*>(data)->unk04 = static_cast<int32_t>(entity->gameRef);
+        static_cast<MessageWord*>(data)->value = static_cast<int32_t>(entity->gameRef);
         break;
     case kObjMsgObjectGetCreatorPlayerId:
     {
@@ -1304,11 +1304,11 @@ void avatar_HandleMessage(Object* object, void* data)
         }
         break;
     case kObjMsgBanjoChallengeCollectedObject:
-        if (static_cast<const WorldMessageCollectedObject*>(data)->unk10)
+        if (static_cast<const WorldMessageCollectedObject*>(data)->vanishes)
             new EntityBreakUpEffect(entity->world, entity, 1, 0, nullptr, nullptr, nullptr, nullptr);
         break;
     case kObjMsgBanjoChallengeCanCheckObjectsDistance:
-        static_cast<MessageWord*>(data)->unk04 = 1;
+        static_cast<MessageWord*>(data)->value = 1;
         break;
     case kVehicleMsgCanBeBung:
     {

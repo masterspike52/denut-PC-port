@@ -101,18 +101,18 @@ const AssetId* SwappedAsset(const AssetId* id)
 void AddAttachmentAsset(Entity* entity, ModelInstanceAttachment* attachment, const AssetId& id, const Matrix44& frame,
                         bool scaled)
 {
-    constexpr uint32_t kChunk5 = 5;
+    constexpr uint32_t kChunkRagdoll = 5;
     constexpr uint32_t kPropertyAsset = 0x2012; // the id the body came from
     constexpr uint32_t kAttachmentPlacedAlone = 0x80000000;
     auto* const asset = static_cast<HavokAsset*>(Asset_Get(&id, 0));
-    if ((!asset->physicsData && !asset->mainObject) || FindChunk<uint8_t>(asset, kChunk5))
+    if ((!asset->physicsData && !asset->mainObject) || FindChunk<uint8_t>(asset, kChunkRagdoll))
     {
         Asset_Release(asset);
         return;
     }
 
     const Matrix44 placed = Matrix44_Multiply(frame, entity->transform);
-    auto* const entry = static_cast<Entity_744*>(InlineArray_Push(&entity->bodyPartList));
+    auto* const entry = static_cast<EntityBodyPart*>(InlineArray_Push(&entity->bodyPartList));
     entry->attachment = attachment;
     entry->body = nullptr;
     if (asset->mainObject)
@@ -129,7 +129,7 @@ void AddAttachmentAsset(Entity* entity, ModelInstanceAttachment* attachment, con
         HavokReferencedObject* const body =
             RigidBody_CreateFixed(static_cast<const HavokReferencedObject*>(shape), entity, entity->friction,
                                   entity->restitution, placed.r[3], Quat_Normalize(Quat_FromMatrix(turned)));
-        entry->body = reinterpret_cast<Entity_758_D4*>(body);
+        entry->body = reinterpret_cast<HavokRigidBody*>(body);
         if (InReplay())
             HavokEntity_SetFilterInfo(body, kFilterReplay);
         hkpWorldObject_AddProperty(body, kPropertyAsset,
@@ -146,7 +146,7 @@ void AddAttachmentAsset(Entity* entity, ModelInstanceAttachment* attachment, con
         {
             auto** const slot = static_cast<HavokReferencedObject**>(InlineArray_Push(&entity->physicsSystemList));
             HavokReferencedObject* const system = PhysicsSystem_Clone(systems[i]);
-            UsesStr_activation_table(entity, entry->body, asset, attachment->instance, system, placed, attachment, 0, 0,
+            Entity_AddPhysicsSystem(entity, entry->body, asset, attachment->instance, system, placed, attachment, 0, 0,
                                      0);
             *slot = system;
         }
@@ -157,7 +157,7 @@ void AddAttachmentAsset(Entity* entity, ModelInstanceAttachment* attachment, con
         auto** const slot = static_cast<HavokReferencedObject**>(InlineArray_Push(&entity->physicsSystemList));
         HavokReferencedObject* const system = PhysicsSystem_Clone(CaffAt<HavokReferencedObject>(asset->physicsSystem));
         const auto* const chunk = static_cast<const HavokPhysicsChunk*>(HavokAsset_FindPhysicsChunk(asset));
-        UsesStr_activation_table(entity, entry->body, asset, attachment->instance, system, placed, attachment,
+        Entity_AddPhysicsSystem(entity, entry->body, asset, attachment->instance, system, placed, attachment,
                                  chunk->partKeys, chunk->indices, chunk->indexCount);
         *slot = system;
     }
@@ -170,12 +170,12 @@ bool AssetMassProperties(HavokAsset* asset, float mass, HavokMassProperties* out
     *out = HavokMassProperties{};
     if (asset->loaderKind == kAssetShapes)
     {
-        Common_util_822D6C98(Common_util_82257208(asset), out, mass);
+        HavokShapesChunk_GetMassProperties(HavokAsset_FindShapesChunk(asset), out, mass);
         return true;
     }
     if (asset->loaderKind == kAssetPackfile)
     {
-        Common_util_822D71C0(HavokAsset_FindPackfileChunk(asset), out, mass);
+        HavokPackfileChunk_GetMassProperties(HavokAsset_FindPackfileChunk(asset), out, mass);
         return true;
     }
     if (asset->loaderKind != kAssetMesh)
@@ -207,7 +207,7 @@ void CreateBodyFromAsset(Entity* entity, HavokAsset* asset)
         asset->loaderKind == kAssetMeshChunk
             ? static_cast<HavokReferencedObject*>(
                   HavokAsset_LoadMeshChunkShape(asset, HavokAsset_FindMeshChunk(asset)))
-            : actorBody_util_822D6608(asset, Vec4{entity->scaleX, entity->scaleY, entity->scaleZ, entity->scaleW});
+            : HavokAsset_GetScaledShape(asset, Vec4{entity->scaleX, entity->scaleY, entity->scaleZ, entity->scaleW});
     if (!shape)
         return;
     entity->havokAssetKind = asset->loaderKind;
@@ -234,13 +234,13 @@ void CreateBodyFromAsset(Entity* entity, HavokAsset* asset)
 
 void CreateBodyFromReplay(Entity* entity)
 {
-    constexpr int32_t kReplayKind17 = 17;
+    constexpr int32_t kReplayKindActor = 17;
     constexpr float kMargin = 0.05f;
     constexpr float kCapsuleMass = 30.0f;
     constexpr int32_t kCapsuleSize = 64;
     constexpr int32_t kShapeMemoryClass = 39;
-    const ReplayObject* const object = FnTable821007C8_util_82519A50(Level_CurrentScript(), entity);
-    if (!object || object->kind != kReplayKind17)
+    const ReplayObject* const object = ReplayObjects_FindByKey(Level_CurrentScript(), entity);
+    if (!object || object->kind != kReplayKindActor)
         return;
     const float height = object->bodyHeight;
     const float radius = object->bodyRadius;
@@ -250,14 +250,14 @@ void CreateBodyFromReplay(Entity* entity)
     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kCapsuleSize;
     HavokReferencedObject* const shape = hkpCapsuleShape_ctor(memory, top, bottom, radius - kMargin);
     HavokMassProperties mass{};
-    Rope_util_829D67F8(&top, &bottom, radius - kMargin, kCapsuleMass, &mass);
+    hkpInertiaTensorComputer_computeCapsule(&top, &bottom, radius - kMargin, kCapsuleMass, &mass);
     HavokReferencedObject* const body = CreateMovingBody(entity, shape, &mass);
     HavokReferencedObject_RemoveReference(shape);
     entity->shape = shape;
     entity->rigidBody = body;
 }
 
-void MakeFixed(const Entity* entity, Entity_758_D4* body)
+void MakeFixed(const Entity* entity, HavokRigidBody* body)
 {
     const uint8_t motion = HavokEntity_MotionType(body);
     if (motion != kMotionFixed && motion != kMotionKeyframed)
@@ -265,13 +265,13 @@ void MakeFixed(const Entity* entity, Entity_758_D4* body)
         hkpRigidBody_SetMotionType(body, kMotionFixed, 1, 0);
         HavokEntity_SetQuality(body, 1);
     }
-    Background_util_8233C740(entity->world->physics.breakOffUtil, body);
+    HavokBreakOffUtil_StopWatching(entity->world->physics.breakOffUtil, body);
     HavokEntity_SetFilterInfo(body, 1);
 }
 } // namespace
 
 // 0x822AB560
-void avatar_util_helper_822AB560(Entity* entity)
+void avatar_CreateRigidBody(Entity* entity)
 {
     constexpr uint32_t kBodyInWorld = 1; // bodyFlags
     constexpr uint32_t kBodyFromAsset = 8;
@@ -284,10 +284,10 @@ void avatar_util_helper_822AB560(Entity* entity)
     void* const body = entity->rigidBody;
     if (body && (entity->bodyFlags & kBodyInWorld))
     {
-        Common_util_8296B108(body, &entity->position, &entity->rotation);
+        hkpRigidBody_setPositionAndRotation(body, &entity->position, &entity->rotation);
         if (HavokEntity_MotionType(body) != kMotionFixed)
-            Common_util_8225FD98(body, entity->velocity, entity->angularVelocity);
-        Common_util_8238E8E8(&entity->world->physics, body, (~entity->bodyFlags >> 9) & 1);
+            HavokRigidBody_SetVelocities(body, entity->velocity, entity->angularVelocity);
+        WorldPhysics_AddBody(&entity->world->physics, body, (~entity->bodyFlags >> 9) & 1);
         if ((entity->typeBits & kEntityHeldFixed) && ++entity->fixedCount == 1)
         {
             entity->newMotionType = kMotionFixed;
@@ -295,11 +295,11 @@ void avatar_util_helper_822AB560(Entity* entity)
             entity->laterMotionType = HavokEntity_MotionType(body);
         }
     }
-    avatar_util_822ACA40(entity);
+    avatar_UpdateCollisionFilter(entity);
 }
 
 // 0x822AE098
-void avatar_HandleMessage_helper_822AE098(Entity* entity, ModelInstance* model, const AssetId* id, int32_t depth)
+void avatar_CreateAttachmentBodies(Entity* entity, ModelInstance* model, const AssetId* id, int32_t depth)
 {
     constexpr uint32_t kChunkAttachments = 7;
     constexpr uint32_t kHavokAssetType = 5;
@@ -331,7 +331,7 @@ void avatar_HandleMessage_helper_822AE098(Entity* entity, ModelInstance* model, 
                     if (FileManager_Contains(&key, kAssetDatabaseAny))
                         AddAttachmentAsset(entity, attachment, entries[j].asset, attachment->firstFrame[j], true);
                     // The Xbox passes the first entry's id here for every frame.
-                    avatar_HandleMessage_helper_822AE098(entity, attachment->instance, &entries[0].asset, depth + 1);
+                    avatar_CreateAttachmentBodies(entity, attachment->instance, &entries[0].asset, depth + 1);
                 }
             }
             if (id)
@@ -351,7 +351,7 @@ void avatar_HandleMessage_helper_822AE098(Entity* entity, ModelInstance* model, 
         if (own->assetId)
         {
             AssetId havokId = own->assetId;
-            Common_util_82BF3C38(&havokId, kHavokAssetType);
+            AssetId_SetType(&havokId, kHavokAssetType);
             const AssetKey key(havokId);
             if (FileManager_Contains(&key, kAssetDatabaseAny))
             {
@@ -360,19 +360,19 @@ void avatar_HandleMessage_helper_822AE098(Entity* entity, ModelInstance* model, 
                     AddAttachmentAsset(entity, attachment, havokId, attachment->firstFrame[j], false);
             }
         }
-        avatar_HandleMessage_helper_822AE098(entity, own, nullptr, depth + 1);
+        avatar_CreateAttachmentBodies(entity, own, nullptr, depth + 1);
     }
 }
 
 // 0x822ADDD0
 void avatar_MakeAllBodiesFixed(Entity* entity)
 {
-    for (Entity_744* entry = entity->bodyParts; entry < entity->bodyPartsEnd; ++entry)
+    for (EntityBodyPart* entry = entity->bodyParts; entry < entity->bodyPartsEnd; ++entry)
     {
         if (entry->body)
             MakeFixed(entity, entry->body);
     }
-    for (Entity_758* entry = entity->movingParts; entry < entity->movingPartsEnd; ++entry)
+    for (MovingPart* entry = entity->movingParts; entry < entity->movingPartsEnd; ++entry)
     {
         if (entry->body)
             MakeFixed(entity, entry->body);

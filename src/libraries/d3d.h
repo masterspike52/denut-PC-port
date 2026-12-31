@@ -19,7 +19,7 @@ struct D3DSurface;
 struct D3DVertexDeclaration;
 struct D3DVertexShader;
 struct D3DXVector2;
-struct ModelAsset_10_54;
+struct RenderGraph;
 struct RenderCommandBuffer;
 
 // The device. Its fields are its register shadows, with Xbox offsets.
@@ -40,7 +40,7 @@ struct D3DDevice
     float vertexConstant5[4];        // 0x7D0, vertex shader constant 5
     float vertexConstant6[4];        // 0x7E0, vertex shader constant 6
     float vertexConstant7[4];        // 0x7F0, vertex shader constant 7
-    float vertexConstant8[4];   // 0x800, a shader constant Game_util_callback_helper_822E9190 writes
+    float vertexConstant8[4];   // 0x800, a shader constant Render_DrawTextureAtDepth writes
     float unk810[15][4];
     float vertexConstant24[4]; // 0x900, vertex shader constant 24; dirtyVertexConstants bit 57 covers 24 to 27
     float vertexConstant25[4]; // 0x910, vertex shader constant 25
@@ -65,7 +65,7 @@ struct D3DDevice
     uint32_t vertexConstants203To204[8]; // 0x1430, as memory export streams; dirtyVertexConstants bits 13 and 12
     float unk1450[49][4];
     uint32_t vertexConstants254To255[2][4]; // 0x1760, as memory export streams; dirtyVertexConstants bit 0
-    float pixelConstant0[4];  // 0x1780, pixel constant 0; Game_util_82257990 writes (0, 0, 0, g_transitionFade) here
+    float pixelConstant0[4];  // 0x1780, pixel constant 0; Transitions_Draw writes (0, 0, 0, g_transitionFade) here
     float pixelConstant1[4];  // 0x1790, pixel shader constant 1; dirtyPixelConstants bit 63 covers constants 0 to 3
     float pixelConstant2[4];  // 0x17A0, pixel shader constant 2
     float pixelConstant3[4];  // 0x17B0, pixel shader constant 3
@@ -123,7 +123,7 @@ struct D3DDevice
     uint32_t unk28B4;   // 0x28B4
     uint8_t unk28B8[0x24];
     uint32_t colourWriteMasks; // 0x28DC
-    float blendFactor[4];      // 0x28E0, a colour (r, g, b, a) Class82114D90_vf8_helper_826355E8 packs
+    float blendFactor[4];      // 0x28E0, a colour (r, g, b, a) D3DDevice_GetBlendFactor packs
     uint8_t unk28F0[0x10];
     uint32_t stencilMasks; // 0x2900; the Xbox writes its low three bytes one at a time, each with dirtyStates bit 28
     float alphaReference;  // 0x2904
@@ -145,10 +145,10 @@ struct D3DDevice
     uint32_t unk29CC;
     float pointScaleX;      // 0x29D0; dirtyMiscStates bit 31
     uint8_t unk29D4[0x7C];
-    float slopeDepthBias;     // 0x2A50; nonzero, it keeps rasterMode bit 11 on through Game_util
-    float depthBias;          // 0x2A54, Game_util's value; dirtyMiscStates bit 44
+    float slopeDepthBias;     // 0x2A50; nonzero, it keeps rasterMode bit 11 on through D3DDevice_SetDepthBias
+    float depthBias;          // 0x2A54, D3DDevice_SetDepthBias's value; dirtyMiscStates bit 44
     float backSlopeDepthBias; // 0x2A58; likewise for rasterMode bit 12
-    float backDepthBias;      // 0x2A5C, Game_util's value again; dirtyMiscStates bit 42
+    float backDepthBias;      // 0x2A5C, D3DDevice_SetDepthBias's value again; dirtyMiscStates bit 42
     uint8_t unk2A60[0x28];
     uint32_t ownerThreadId;   // 0x2A88; IntroMovie_Start clears it
     uint8_t unk2A8C[0x10];
@@ -168,7 +168,7 @@ struct D3DDevice
     uint32_t depthEnabled;     // 0x2E6C
     uint32_t stencilEnabled;   // 0x2E70; from here on the fields are where 64-bit pointers put them
     void* indexBuffer;     // 0x309C, the index buffer
-    D3DSurface* renderTarget;  // 0x30A0, render target 0; Game_util_821D7858 reads its size
+    D3DSurface* renderTarget;  // 0x30A0, render target 0; App_DrawScenes reads its size
     D3DSurface* renderTarget1; // 0x30A4, render target 1
     D3DSurface* renderTarget2; // 0x30A8, render target 2
     void* depthStencilSurface;     // 0x30B0, the depth stencil surface
@@ -238,25 +238,25 @@ void D3DDevice_Resolve(D3DDevice* device, uint32_t flags, const void* sourceRect
                        const void* destPoint, uint32_t destLevel, uint32_t destSliceOrFace,
                        const float* clearColor, float clearZ, uint32_t clearStencil,
                        const void* parameters); // 0x821FC7A0
-void D3DDevice_Swap_822554F8(D3DDevice* device, void* frontBuffer, const void* parameters); // 0x822554F8
-void Common_util_82258778(D3DDevice* device, int32_t unk);                                // 0x82258778
-// BeginTiling (reNut's renut_gpu_funcs.toml): stores the tiles, clears them unless asked not to, starts tiling.
-void Game_util_helper_82246798(D3DDevice* device, uint32_t tileCount, const D3DRect* tiles,
+void D3DDevice_Swap(D3DDevice* device, void* frontBuffer, const void* parameters); // 0x822554F8
+void D3DDevice_SynchronizeToPresentationInterval(D3DDevice* device, int32_t unk);                                // 0x82258778
+// Stores the tiles, clears them unless asked not to and starts tiling.
+void D3DDevice_BeginTiling(D3DDevice* device, uint32_t tileCount, const D3DRect* tiles,
                                const Vec4* clearColor); // 0x82246798
-// EndTiling (reNut's renut_gpu_funcs.toml): resolves the tiles into the texture and ends tiling.
-void LoadingScreen_util_helper(D3DDevice* device, D3DTexture* texture, const Vec4* clearColor); // 0x821E17C0
+// Resolves the tiles into the texture and ends tiling.
+void D3DDevice_EndTiling(D3DDevice* device, D3DTexture* texture, const Vec4* clearColor); // 0x821E17C0
 void D3DDevice_SetPredication(D3DDevice* device, uint32_t mask); // 0x821F9A48
 // Given two mask bits per screen tile before each tile's draws, then 0 once they're done.
-void ParticleEmitterObject_util(D3DDevice* device, uint32_t tileMask, uint32_t unk); // 0x826411C0
+void D3DDevice_SetCommandBufferPredication(D3DDevice* device, uint32_t tileMask, uint32_t unk); // 0x826411C0
 
 // Command buffers and fences: the start and end of one; the end gives a negative result when it fails.
-void Game_util_82640818(D3DDevice* device, RenderCommandBuffer* commands, uint32_t flags, const uint64_t* tags,
+void D3DDevice_BeginCommandBuffer(D3DDevice* device, RenderCommandBuffer* commands, uint32_t flags, const uint64_t* tags,
                         const D3DRect* tiles, uint32_t tileCount);                       // 0x82640818
-int32_t Game_util_82640DE8(D3DDevice* device);                                           // 0x82640DE8
-void Game_util_821EFD38(D3DDevice* device, uint32_t flags, uint32_t unk, uint32_t unk2); // 0x821EFD38
-void Game_shared_821F1A78(D3DDevice* device, const void* commands);                      // 0x821F1A78
-void Game_util_821DFFF0(D3DDevice* device);                                              // 0x821DFFF0
-void Game_RenderFrame_helper_82634B90(D3DDevice* device); // 0x82634B90, four command words
+int32_t D3DDevice_EndCommandBuffer(D3DDevice* device);                                           // 0x82640DE8
+void D3DDevice_SetShaderGPRAllocation(D3DDevice* device, uint32_t flags, uint32_t unk, uint32_t unk2); // 0x821EFD38
+void D3DDevice_RunCommandBuffer(D3DDevice* device, const void* commands);                      // 0x821F1A78
+void D3DDevice_KickOff(D3DDevice* device);                                              // 0x821DFFF0
+void D3DDevice_InvalidateConstants(D3DDevice* device); // 0x82634B90, four command words
 void D3D_BlockOnFence(uint32_t fence);                    // 0x8225D1D0
 bool D3DDevice_IsFencePending(uint32_t fence);            // 0x8225D468
 // 0x8225D370; the Xbox passes VdGlobalDevice's device, or VdGlobalXamDevice's in a system process.
@@ -284,30 +284,30 @@ void D3DVertexShader_Bind(D3DVertexShader* shader, D3DVertexDeclaration* declara
 D3DVertexDeclaration* D3DDevice_CreateVertexDeclaration(const void* elements); // 0x826379A0
 
 // Render and sampler states, by the bits they set.
-void D3DDevice_SetStateBits0(D3DDevice* device, uint32_t value);     // 0x821FF1D0
-void D3DDevice_SetStateBits5(D3DDevice* device, uint32_t value);     // 0x821F54F0
-void D3DDevice_SetStateBits8(D3DDevice* device, uint32_t value);     // 0x821FF8D8
-void D3DDevice_SetStateBits16(D3DDevice* device, uint32_t value);    // 0x82235CD8
-void D3DDevice_SetStateBits21(D3DDevice* device, uint32_t value);    // 0x821EE830
-void D3DDevice_SetStateBits24(D3DDevice* device, uint32_t value);    // 0x821EFB00
-void D3DDevice_SetStateBit30(D3DDevice* device, uint32_t value);     // 0x821F96C0
-void D3DDevice_SetStateBit31(D3DDevice* device, uint32_t value);     // 0x821F9748
-void Common_util_8223D118(D3DDevice* device, uint32_t argb);         // 0x8223D118, the blend factor colour
-void Common_util_8225D188(D3DDevice* device, uint32_t value);        // 0x8225D188, a render state's low 6 bits
-void Class8206BFB0_util_821DE438(D3DDevice* device, void* unk);      // 0x821DE438
+void D3DDevice_SetSrcBlend(D3DDevice* device, uint32_t value);     // 0x821FF1D0
+void D3DDevice_SetBlendOp(D3DDevice* device, uint32_t value);     // 0x821F54F0
+void D3DDevice_SetDestBlend(D3DDevice* device, uint32_t value);     // 0x821FF8D8
+void D3DDevice_SetSrcBlendAlpha(D3DDevice* device, uint32_t value);    // 0x82235CD8
+void D3DDevice_SetBlendOpAlpha(D3DDevice* device, uint32_t value);    // 0x821EE830
+void D3DDevice_SetDestBlendAlpha(D3DDevice* device, uint32_t value);    // 0x821EFB00
+void D3DDevice_SetSeparateAlphaBlendEnable(D3DDevice* device, uint32_t value);     // 0x821F96C0
+void D3DDevice_SetAlphaBlendEnable(D3DDevice* device, uint32_t value);     // 0x821F9748
+void D3DDevice_SetBlendFactor(D3DDevice* device, uint32_t argb);         // 0x8223D118, the blend factor colour
+void D3DDevice_SetClipPlaneEnable(D3DDevice* device, uint32_t value);        // 0x8225D188, a render state's low 6 bits
+void D3DDevice_SetIndices(D3DDevice* device, void* unk);      // 0x821DE438
 // The plane into the clip plane at 0x2820 + 16 * index, setting dirtyMiscStates bit 54 - index.
-void XuiDevice_util_826370E8(D3DDevice* device, uint32_t index, const float* plane); // 0x826370E8
+void D3DDevice_SetClipPlane(D3DDevice* device, uint32_t index, const float* plane); // 0x826370E8
 // Keeps the size at 0x2E84 and it times 16 as a 16-bit value at 0x2968, setting dirtyFetchConstants bit 21.
-void Common_util_helper_822371C0(D3DDevice* device, float size); // 0x822371C0
+void D3DDevice_SetPointSizeMax(D3DDevice* device, float size); // 0x822371C0
 void D3DDevice_SetTexture(D3DDevice* device, uint32_t sampler, D3DTexture* texture,
                           uint64_t pendingMask); // 0x821FE558
 void D3DDevice_SetSamplerMinFilter(D3DDevice* device, uint32_t sampler, uint32_t filter); // 0x821FE3D0
 void D3DDevice_SetSamplerMagFilter(D3DDevice* device, uint32_t sampler, uint32_t filter); // 0x821FE308
-void Device_util(D3DDevice* device, uint32_t sampler, uint32_t value);                    // 0x821FE6D8
-void GameFontRenderer_util_82636938(D3DDevice* device, uint32_t sampler, uint32_t value); // 0x82636938
-void Common_util_helper_826367D8(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x826367D8
-void Common_util_helper_826366F8(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x826366F8
-void Common_util_helper_82636B10(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x82636B10
+void D3DDevice_SetSamplerMaxMipLevel(D3DDevice* device, uint32_t sampler, uint32_t value);                    // 0x821FE6D8
+void D3DDevice_SetSamplerMaxAnisotropy(D3DDevice* device, uint32_t sampler, uint32_t value); // 0x82636938
+void D3DDevice_SetSamplerMagFilterZ(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x826367D8
+void D3DDevice_SetSamplerMinFilterZ(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x826366F8
+void D3DDevice_SetSamplerMinMipLevel(D3DDevice* device, uint32_t sampler, uint32_t value);    // 0x82636B10
 // Inlined on the Xbox: flags the first count sampler fetch constants dirty.
 void D3DDevice_DirtySamplerStates(D3DDevice* device, uint32_t count);
 // Port-only: what a place in clip space, times the matrix, changes by back to where the next draws had it a frame ago.
@@ -354,11 +354,11 @@ void D3DDevice_DrawVerticesUP(D3DDevice* device, uint32_t primitiveType, uint32_
 void D3DDevice_DrawIndexedVertices(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex, uint32_t startIndex,
                                    uint32_t indexCount); // 0x8263F358
 // The tessellated form of DrawIndexedVertices.
-void Game_RenderFrame_helper_821FF958(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex,
+void D3DDevice_DrawIndexedTessellatedVertices(D3DDevice* device, uint32_t primitiveType, int32_t baseVertex,
                                       uint32_t startIndex, uint32_t indexCount); // 0x821FF958
 void D3DDevice_SetStreamSource(D3DDevice* device, uint32_t stream, void* buffer, uint32_t offset, uint32_t stride,
                                uint64_t pendingMask); // 0x821F9438
-void Group821DFFF0_82637138(D3DDevice* device, uint32_t index, void* buffer, uint32_t unk);    // 0x82637138
+void D3DDevice_SetVertexFetchConstant(D3DDevice* device, uint32_t index, void* buffer, uint32_t unk);    // 0x82637138
 void D3DDevice_BeginExport(D3DDevice* device, uint32_t index, void* resource, uint32_t flags); // 0x82237FE8
 void D3DDevice_EndExport(D3DDevice* device, uint32_t index, void* resource, uint32_t flags);   // 0x82237D80
 // Port-only: asks for what was exported to be copied to the CPU's memory, for a later lock to read.
@@ -368,7 +368,7 @@ uint32_t D3D_GpuAddress(const void* address); // port-only: the XDK's inline CPU
 // Resources and buffers.
 void D3DResource_AddRef(void* resource);                                 // 0x821D7DB0
 void D3DResource_Release(void* resource);                                // 0x821D7C20
-void D3DResource_Release_wrapper_wrapper(const ModelAsset_10_54* graph); // 0x82BC33F0, releases its resources
+void ModelAsset_ReleaseResources(const RenderGraph* graph); // 0x82BC33F0, releases its resources
 void* D3DResource_Lock(void* resource, uint32_t unk, uint32_t unk2, uint32_t unk3, uint32_t unk4, uint32_t unk5,
                        uint32_t unk6, uint32_t unk7, uint32_t unk8); // 0x8263D060
 void D3DResource_Unlock(void* resource, uint32_t unk, uint32_t unk2); // 0x8263D360
@@ -411,11 +411,11 @@ void D3DTexture_GetLevelDesc(D3DTexture* texture, uint32_t level, D3DSurfaceDesc
 D3DSurface* D3DTexture_GetSurfaceLevel(D3DTexture* texture, uint32_t level); // 0x821D7E28, adds a reference
 void D3DTexture_LockRect(D3DTexture* texture, uint32_t level, D3DLockedRect* locked, const D3DRect* rect,
                          uint32_t flags); // 0x8263EA50
-void Common_util_8263E888(D3DTexture* texture, uint32_t level); // 0x8263E888, unlocks it
-void TextureResource_util(D3DTexture* texture, uint32_t face, uint32_t level, D3DLockedRect* locked,
+void D3DTexture_UnlockRect(D3DTexture* texture, uint32_t level); // 0x8263E888, unlocks it
+void D3DArrayTexture_LockRect(D3DTexture* texture, uint32_t face, uint32_t level, D3DLockedRect* locked,
                           const D3DRect* rect, uint32_t flags); // 0x8263E958, locks a cube texture's face
 // Locks a slice's mip level and gives its data through unk.
-void* World_util_8263E420(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t flags, void** unk,
+void* D3DTexture_LockLevel(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t flags, void** unk,
                           uint32_t* unk2, uint32_t* unk3, uint32_t* unk4); // 0x8263E420
 
 // XGraphics: texture headers and layouts, tiling and copies.
@@ -438,8 +438,8 @@ struct XGTextureDesc // XGTEXTURE_DESC
     uint32_t multiSampleType;
 };
 void D3DTexture_WriteLevel(D3DTexture* texture, uint32_t level, XGTextureDesc* desc); // 0x827E3558, XGGetTextureDesc
-void TextureResource_util_827E3560(D3DTexture* texture, XGTextureDesc* desc); // 0x827E3560, the packed mip tail's
-uint32_t TextureResource_util_827E3D28(uint32_t width, uint32_t height, uint32_t depth, uint32_t level, uint32_t format,
+void XGGetMipTailDesc(D3DTexture* texture, XGTextureDesc* desc); // 0x827E3560, the packed mip tail's
+uint32_t XGGetMipTailLevelOffset(uint32_t width, uint32_t height, uint32_t depth, uint32_t level, uint32_t format,
                                        bool tiled, uint32_t border); // 0x827E3D28, a level's offset in the tail
 uint32_t RenderGraphInstance_MipTailBaseLevel(uint32_t width, uint32_t height,
                                               uint32_t border); // 0x827E3868, the packed mip tail's first level
@@ -453,37 +453,37 @@ void XGSetTextureHeader(uint32_t width, uint32_t height, uint32_t levels, uint32
 void XGSetTextureHeaderEx(uint32_t width, uint32_t height, uint32_t levels, uint32_t usage, uint32_t format,
                           int32_t expBias, uint32_t flags, uint32_t baseOffset, uint32_t mipOffset, uint32_t pitch,
                           D3DTexture* texture, uint32_t* baseSize, uint32_t* mipSize); // 0x827E2D00
-void TextureResource_util_827E2D78(uint32_t edge, uint32_t levels, uint32_t usage, uint32_t format, uint32_t pool,
+void XGSetCubeTextureHeader(uint32_t edge, uint32_t levels, uint32_t usage, uint32_t format, uint32_t pool,
                                    uint32_t baseOffset, uint32_t mipOffset, D3DTexture* texture, uint32_t* baseSize,
                                    uint32_t* mipSize); // 0x827E2D78, a cube texture header (pool unread)
-void XGSetTextureHeaderInternal_wrapper_827E2E48(uint32_t width, uint32_t height, uint32_t depth, uint32_t levels,
+void XGSetVolumeTextureHeader(uint32_t width, uint32_t height, uint32_t depth, uint32_t levels,
                                                  uint32_t usage, uint32_t format, uint32_t pool, uint32_t baseOffset,
                                                  uint32_t mipOffset, D3DTexture* texture, uint32_t* baseSize,
                                                  uint32_t* mipSize); // 0x827E2E48, a volume texture header
-void XGSetTextureHeaderInternal_wrapper(uint32_t width, uint32_t height, uint32_t slices, uint32_t levels,
+void XGSetArrayTextureHeader(uint32_t width, uint32_t height, uint32_t slices, uint32_t levels,
                                         uint32_t usage, uint32_t format, uint32_t pool, uint32_t baseOffset,
                                         uint32_t mipOffset, uint32_t pitch, D3DTexture* texture, uint32_t* baseSize,
                                         uint32_t* mipSize); // 0x827E2DE8, an array texture header
 void XGOffsetBaseTextureAddress(D3DTexture* texture, uint32_t baseAddress, uint32_t mipAddress); // 0x821BF510
 void XGOffsetResourceAddress(void* resource, void* baseAddress); // 0x821B8048, for buffers in assets/d3d_buffer.h
 uint32_t XGAddress2DTiledOffset(uint32_t x, uint32_t y, uint32_t width, uint32_t texelPitch); // 0x822DC370
-void TextureResource_util_827E5428(void* dest, uint32_t rowPitch, const void* point, const void* source,
+void XGUntileSurface(void* dest, uint32_t rowPitch, const void* point, const void* source,
                                    uint32_t width, uint32_t height, const D3DRect* rect,
                                    uint32_t texelPitch); // 0x827E5428, XGUntileSurface
-void TextureResource_util_827E51C8(void* dest, uint32_t width, uint32_t height, const void* point, const void* source,
+void XGTileSurface(void* dest, uint32_t width, uint32_t height, const void* point, const void* source,
                                    uint32_t rowPitch, const D3DRect* rect,
                                    uint32_t texelPitch); // 0x827E51C8, XGTileSurface
-int32_t Class82156DB0_util_827E7260(void* dest, uint32_t rowPitch, uint32_t width, uint32_t height, uint32_t format,
+int32_t XGCopySurface(void* dest, uint32_t rowPitch, uint32_t width, uint32_t height, uint32_t format,
                                     const void* point, const void* source, uint32_t sourcePitch, uint32_t sourceFormat,
                                     const D3DRect* sourceRect, uint32_t flags,
                                     float alphaThreshold); // 0x827E7260, XGCopySurface
 
-// D3DX's ID3DXBuffer; slots 0 and 1 aren't called.
+// D3DX's ID3DXBuffer; QueryInterface and AddRef aren't called.
 class D3DXBuffer
 {
 public:
-    virtual void vf0() = 0;
-    virtual void vf1() = 0;
+    virtual void QueryInterface() = 0;
+    virtual void AddRef() = 0;
     virtual uint32_t Release() = 0;
     virtual void* GetBufferPointer() = 0;
     virtual uint32_t GetBufferSize() = 0;
@@ -495,21 +495,21 @@ int32_t ShaderCompiler_CompileFromMemory(const char* source, uint32_t length, co
                                          D3DXBuffer** errors, void** constants); // 0x82702E90
 
 // D3DX's maths.
-Matrix44* Common_util_826FE018(Matrix44* out, float x, float y, float z);        // 0x826FE018, D3DXMatrixScaling
-Matrix44* Class82121B88_util_826FE130(Matrix44* out, float x, float y, float z); // 0x826FE130, D3DXMatrixTranslation
-Matrix44* Class82121B88_util_826FE200(Matrix44* out, float angle);               // 0x826FE200, D3DXMatrixRotationZ
-D3DXVector2* Class82121B88_util_826FDF70(D3DXVector2* out, const D3DXVector2* v,
+Matrix44* D3DXMatrixScaling(Matrix44* out, float x, float y, float z);        // 0x826FE018, D3DXMatrixScaling
+Matrix44* D3DXMatrixTranslation(Matrix44* out, float x, float y, float z); // 0x826FE130, D3DXMatrixTranslation
+Matrix44* D3DXMatrixRotationZ(Matrix44* out, float angle);               // 0x826FE200, D3DXMatrixRotationZ
+D3DXVector2* D3DXVec2TransformCoord(D3DXVector2* out, const D3DXVector2* v,
                                          const Matrix44* m); // 0x826FDF70, D3DXVec2TransformCoord
-uint16_t* Common_util_826FDEC0(uint16_t* out, const float* in, uint32_t count); // 0x826FDEC0, floats to halves
+uint16_t* D3DXFloat32To16Array(uint16_t* out, const float* in, uint32_t count); // 0x826FDEC0, floats to halves
 // D3DXSHEvalHemisphereLight (order, direction, top, bottom, then the red, green and blue coefficients).
-int32_t WorldEnvironment_util(uint32_t order, const Vec4* direction, Vec4 top, Vec4 bottom, float* red, float* green,
+int32_t D3DXSHEvalHemisphereLight(uint32_t order, const Vec4* direction, Vec4 top, Vec4 bottom, float* red, float* green,
                               float* blue); // 0x8226ABE0
 // D3DXSHEvalDirectionalLight: the coefficients of a light from the direction, of the order squared each.
-void Vehicle_util_helper_82701F28(uint32_t order, const Vec4* direction, float red, float green, float blue,
+void D3DXSHEvalDirectionalLight(uint32_t order, const Vec4* direction, float red, float green, float blue,
                                   float* redOut, float* greenOut, float* blueOut); // 0x82701F28
 
 // D3DX's textures.
-int32_t Group82700178(D3DDevice* device, uint32_t width, uint32_t height, uint32_t levels, uint32_t usage,
+int32_t D3DXCreateTexture(D3DDevice* device, uint32_t width, uint32_t height, uint32_t levels, uint32_t usage,
                       uint32_t format, uint32_t pool, D3DTexture** out); // 0x82700178, D3DXCreateTexture
 struct D3DXImageInfo // D3DXIMAGE_INFO
 {
@@ -521,22 +521,22 @@ struct D3DXImageInfo // D3DXIMAGE_INFO
     uint32_t resourceType;
     uint32_t imageFileFormat;
 };
-int32_t Class82156DB0_util_826FE628(const void* data, uint32_t size,
+int32_t D3DXGetImageInfoFromFileInMemory(const void* data, uint32_t size,
                                     D3DXImageInfo* info); // 0x826FE628, D3DXGetImageInfoFromFileInMemory
 // D3DXCreateTextureFromFileInMemoryEx.
-int32_t Class82156DB0_util_82701740(D3DDevice* device, const void* data, uint32_t size, uint32_t width, uint32_t height,
+int32_t D3DXCreateTextureFromFileInMemoryEx(D3DDevice* device, const void* data, uint32_t size, uint32_t width, uint32_t height,
                                     uint32_t mipLevels, uint32_t usage, uint32_t format, uint32_t pool, uint32_t filter,
                                     uint32_t mipFilter, uint32_t colorKey, D3DXImageInfo* info, void* palette,
                                     D3DTexture** out); // 0x82701740
-int32_t Class82157F48_util_827018E0(D3DDevice* device, const void* data, uint32_t size,
+int32_t D3DXCreateTextureFromFileInMemory(D3DDevice* device, const void* data, uint32_t size,
                                     D3DTexture** out); // 0x827018E0, D3DXCreateTextureFromFileInMemory
-int32_t ScriptCommand_shared_82701950(D3DDevice* device, const void* data, uint32_t size,
+int32_t D3DXCreateVolumeTextureFromFileInMemory(D3DDevice* device, const void* data, uint32_t size,
                                       D3DTexture** out); // 0x82701950, a texture from a file image in memory
 // D3DXCreateVolumeTextureFromFileInMemoryEx, a volume texture from file data.
-int32_t UsesStr_fxFogPixelShader_helper(D3DDevice* device, const void* data, uint32_t size, uint32_t width,
+int32_t D3DXCreateVolumeTextureFromFileInMemoryEx(D3DDevice* device, const void* data, uint32_t size, uint32_t width,
                                         uint32_t height, uint32_t depth, uint32_t mipLevels, uint32_t usage,
                                         uint32_t format, uint32_t pool, uint32_t filter, uint32_t mipFilter,
                                         uint32_t colorKey, void* info, void* palette, void** out); // 0x827017B0
 // D3DXSaveTextureToFileInMemory, in a file format: 1 JPEG, 3 PNG.
-int32_t Class82156DB0_util_82700B38(D3DXBuffer** out, uint32_t format, D3DTexture* texture,
+int32_t D3DXSaveTextureToFileInMemory(D3DXBuffer** out, uint32_t format, D3DTexture* texture,
                                     const void* palette); // 0x82700B38

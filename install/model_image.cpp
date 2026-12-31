@@ -17,7 +17,7 @@ constexpr std::string_view kPartNames[ModelImage::PartCount] = {".data", ".strea
 constexpr uint32_t kWordBytes = 4;
 constexpr uint32_t kChunkBytes = 8;
 constexpr uint32_t kGraphChunk = 30;
-constexpr uint32_t kGraphResources = 0xFC; // ModelAsset_10_54::resources
+constexpr uint32_t kGraphResources = 0xFC; // RenderGraph::resources
 constexpr char kTextureName[8] = "texture"; // what a texture's record starts with
 
 // Where RenderResources has the pointers to its shaders, those to their code, and their count.

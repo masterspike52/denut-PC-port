@@ -13,7 +13,7 @@ struct VehicleBlockAccessoryParams : VehicleBlockParams
     int32_t swings;                 // 0x3C4
     int32_t bothSwing;              // 0x3C8
     int32_t animatesBySpeed;        // 0x3CC
-    Entity_1390_Record sound;       // 0x3D0, its sound
+    BlockSoundRecord sound;       // 0x3D0, its sound
     int32_t drivenModelValue;       // 0x410, the model values it sets while someone drives, -1 for none
     int32_t secondDrivenModelValue; // 0x414
 };
@@ -41,8 +41,8 @@ struct VehicleBlockAccessory : VehicleBlock
     int32_t bones[2];                      // 0x490, its bones, 255 for none
     float boneAngles[2][3];                // 0x498, their angles
     VehicleBlockAccessorySwing springs[2]; // 0x4B0
-    Entity_1390_Handle* soundHandle;       // 0x530
-    Entity_1390_Record sound;              // 0x534
+    BlockSoundHandle* soundHandle;       // 0x530
+    BlockSoundRecord sound;              // 0x534
     alignas(16) Vec4 lastVehicleVelocity;  // 0x580, the vehicle's velocity a step ago
     int32_t drivenModelValue;              // 0x590, both its params'
     int32_t secondDrivenModelValue;        // 0x594
@@ -53,7 +53,7 @@ struct VehicleBlockAccessory : VehicleBlock
 struct VehicleBlockAerialParams : VehicleBlockParams
 {
     int32_t unk3C0;
-    Entity_1390_Record sound; // 0x3C4
+    BlockSoundRecord sound; // 0x3C4
 };
 static_assert(sizeof(VehicleBlockAerialParams) == 0x404);
 
@@ -65,8 +65,8 @@ struct VehicleBlockAerial : VehicleBlock
     float boneAngles[3];                  // 0x488, that one's angles
     alignas(16) Vec4 weightPosition;      // 0x4A0, where its weight is
     Vec4 weightVelocity;                  // 0x4B0, and its velocity
-    Entity_1390_Handle* soundHandle;      // 0x4C0
-    Entity_1390_Record sound;             // 0x4C4
+    BlockSoundHandle* soundHandle;      // 0x4C0
+    BlockSoundRecord sound;             // 0x4C4
     alignas(16) Vec4 lastVehicleVelocity; // 0x510, the vehicle's velocity a step ago
 };
 
@@ -74,19 +74,19 @@ const ObjectClass* VehicleBlockAccessory_GetClass();                            
 void vehicleBlockAccessory_InitClass(VehicleBlockTable* table);                    // 0x825FBB58
 void vehicleBlockAccessory_GetSize(ObjectSizes* sizes);                            // 0x825FBAF8
 int32_t vehicleBlockAccessory_Init(Object* object, const ObjCreateParams* params); // 0x825FBC00
-int32_t vehicleBlockAccessory_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockAccessory_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags); // 0x825FBF30
-void vehicleBlockAccessory_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x825FC068
-void vehicleBlockAccessory_Slot7(VehicleBlock* block, Entity* vehicle, float dt); // 0x821BFC20
-void vehicleBlockAccessory_Slot13(VehicleBlock* block, Entity* vehicle);          // 0x825FC150
-void vehicleBlockAccessory_Slot14(VehicleBlock* block, Entity* vehicle);          // 0x825FC1E8
+void vehicleBlockAccessory_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x825FC068
+void vehicleBlockAccessory_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x821BFC20
+void vehicleBlockAccessory_OnDriverEntered(VehicleBlock* block, Entity* vehicle);          // 0x825FC150
+void vehicleBlockAccessory_OnDriverLeft(VehicleBlock* block, Entity* vehicle);          // 0x825FC1E8
 void vehicleBlockAccessory_PlayTwangSound(VehicleBlockAccessory* block, Entity* vehicle, float speed); // 0x825FC290
-void vehicleBlockAccessory_Slot7_helper(VehicleBlockAccessory* block, Entity* vehicle, float dt);      // 0x825FC368
-void vehicleBlockAccessory_Slot7_helper_825FC9E0(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FC9E0
-void vehicleBlockAccessory_Slot7_helper_825FCF50(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FCF50
-void vehicleBlockAccessory_Slot7_helper_825FD4A8(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FD4A8
+void vehicleBlockAccessory_UpdateSpin(VehicleBlockAccessory* block, Entity* vehicle, float dt);      // 0x825FC368
+void vehicleBlockAccessory_UpdateSwing(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FC9E0
+void vehicleBlockAccessory_UpdateBothSwings(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FCF50
+void vehicleBlockAccessory_UpdateSpeedAnimation(VehicleBlockAccessory* block, Entity* vehicle, float dt); // 0x825FD4A8
 // Has the weight follow the block and gives the angles that point at it.
-void vehicleBlockAccessory_shared(const VehicleBlock* block, VehicleBlockAccessorySwing* swing,
+void vehicleBlockAccessory_StepSwing(const VehicleBlock* block, VehicleBlockAccessorySwing* swing,
                                   const Entity* vehicle, float* angles, float dt); // 0x825FDA28
 
 const ObjectClass* VehicleBlockAerial_GetClass();                                  // 0x825FDF20
@@ -97,8 +97,8 @@ int32_t VehicleBlockAerial_AttachToVehicle(VehicleBlock* block, Entity* vehicle,
 void VehicleBlockAerial_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                           GameWorld* world);                    // 0x825FE108
 void VehicleBlockAerial_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x825FE188
-void vehicleBlock_Slot14_wrapper(VehicleBlock* block, Entity* vehicle);         // 0x825FEC68
+void VehicleBlockAerial_OnDriverLeft(VehicleBlock* block, Entity* vehicle);         // 0x825FEC68
 void VehicleBlockAerial_PlayTwangSound(VehicleBlockAerial* block, Entity* vehicle, float speed); // 0x825FEC78
 // The list's first event of the type that reaches the position, or of any position for null.
-ScriptEventNode* VehicleBlockAerial_GetClass_callback_helper(const ScriptEventList* list, int32_t type,
+ScriptEventNode* ScriptEvents_FindInRange(const ScriptEventList* list, int32_t type,
                                                              const Vec4* position); // 0x82394110

@@ -23,7 +23,7 @@ void VisitBlock(Codec& c, uint32_t at)
     c.Aid("unk128", at + 0x128);
     c.Aid("cellsAsset", at + 0x12C);
     c.Text("paintColourName", at + 0x130, 0x20);
-    c.Text("unlockFlagName", at + 0x150, 0x40);
+    c.Text("seenFlagName", at + 0x150, 0x40);
     c.F32("mass", at + 0x190);
     c.F32("health", at + 0x194);
     c.F32("fuel", at + 0x198);
@@ -33,8 +33,8 @@ void VisitBlock(Codec& c, uint32_t at)
     c.I32("mirrorTurnY", at + 0x214);
     c.I32("mirrorTurnZ", at + 0x218);
     c.I32("ignoresTurn", at + 0x21C);
-    c.I32("hasFixedDrag", at + 0x220);
-    c.I32("unk224", at + 0x224);
+    c.I32("hasFixedUnderwaterWeight", at + 0x220);
+    c.I32("leavesCellFree", at + 0x224);
     c.Text("className", at + 0x228, 0x40);
     c.Text("sub1Name", at + 0x268, 0x40);
     c.Text("sub2Name", at + 0x2A8, 0x40);
@@ -48,15 +48,15 @@ void VisitBlock(Codec& c, uint32_t at)
     c.U32("blockBits", at + 0x3BC);
 }
 
-// The first 0x48 bytes of VehicleWingEntry in game/worlds.h, which the block copies whole.
+// The first 0x48 bytes of VehicleThrusterEntry in game/worlds.h, which the block copies whole.
 void VisitWingEntry(Codec& c, uint32_t at)
 {
-    c.I32("unk00", at);
+    c.I32("canSteer", at);
     c.F32s("surfaceValues", at + 0x04, 5);
     c.F32("topSpeed", at + 0x18);
     c.F32s("forceShares", at + 0x1C, 3);
     c.F32("thrustShare", at + 0x28);
-    c.F32("unk2C", at + 0x2C);
+    c.F32("strength", at + 0x2C);
     c.F32s("position", at + 0x30, 3);
     c.F32s("direction", at + 0x3C, 3);
 }
@@ -66,7 +66,7 @@ void VisitSurfaceEntry(Codec& c, uint32_t at)
 {
     c.U32("flags", at);
     c.F32s("surfaceValues", at + 0x04, 5);
-    c.F32("unk18", at + 0x18);
+    c.F32("liftArea", at + 0x18);
     c.F32s("position", at + 0x1C, 3);
     c.F32s("along", at + 0x28, 3);
     c.F32s("across", at + 0x34, 3);
@@ -84,7 +84,7 @@ void VisitEngineEntry(Codec& c, uint32_t at)
     c.I32("gearCount", at + 0x3C);
 }
 
-// VehicleWheelEntry in game/worlds.h from its flags to its unkD8, by those names.
+// VehicleWheelEntry in game/worlds.h from its flags to its steerRates, by those names.
 void VisitWheelEntry(Codec& c, uint32_t at)
 {
     c.U32("flags", at);
@@ -105,7 +105,7 @@ void VisitWheelEntry(Codec& c, uint32_t at)
     c.F32("relaxationDamping", at + 0x4C);
     c.F32s("steerAngles", at + 0x50, 5);
     c.F32s("steerSpeeds", at + 0x64, 5);
-    c.F32s("unkD8", at + 0x78, 5);
+    c.F32s("steerRates", at + 0x78, 5);
 }
 
 void VisitBlockAccessory(Codec& c, uint32_t at)
@@ -468,7 +468,7 @@ void VisitBlockSeat(Codec& c, uint32_t at)
     c.F32("unk3C4", at + 0x3C4);
     c.F32("ejectSoundTime", at + 0x3C8);
     c.F32("unk3CC", at + 0x3CC);
-    c.I32("unk3D0", at + 0x3D0);
+    c.I32("keepsRiderFromDrowning", at + 0x3D0);
     c.I32("isPassengerSeat", at + 0x3D4);
     c.I32s("modelValues", at + 0x3D8, 8);
     c.I32("takenModelValue", at + 0x3F8);
@@ -568,7 +568,7 @@ void VisitBlockStickyBall(Codec& c, uint32_t at)
 {
     VisitBlock(c, at);
     c.F32("ropeLength", at + 0x3C0);
-    c.F32("unk3C4", at + 0x3C4);
+    c.F32("maxFrictionForce", at + 0x3C4);
     c.F32("motorForce", at + 0x3C8);
     c.F32("unk3CC", at + 0x3CC);
     c.Aid("ropeAsset", at + 0x3D0);
@@ -621,7 +621,7 @@ void VisitBlockWeapon(Codec& c, uint32_t at)
     c.F32("minShotDelay", at + 0x3C8);
     c.F32("maxShotDelay", at + 0x3CC);
     c.F32("ammoPerShot", at + 0x3D0);
-    c.I32("unk3D4", at + 0x3D4);
+    c.I32("skipsPartList", at + 0x3D4);
     c.I32("disabledByEmp", at + 0x3D8);
     c.I32("findsTargets", at + 0x3DC);
     c.F32("targetRange", at + 0x3E0);
@@ -648,8 +648,8 @@ void VisitBlockWeapon(Codec& c, uint32_t at)
     c.F32("aiAngle", at + 0x578);
     c.F32("aiRange", at + 0x57C);
     c.I32("firesAlongY", at + 0x580);
-    c.I32("unk584", at + 0x584);
-    c.I32("unk588", at + 0x588);
+    c.I32("firesWhileFrozen", at + 0x584);
+    c.I32("firesUnderWater", at + 0x588);
     c.I32("fitsFireAnimation", at + 0x58C);
     c.I32("aimsByCrosshair", at + 0x590);
     c.I32("keepsOwnState", at + 0x594);

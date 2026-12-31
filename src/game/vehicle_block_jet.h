@@ -30,12 +30,12 @@ struct VehicleBlockJetEngineParams : VehicleBlockParams
     float unk43C;             // 0x43C, its unk730
     int32_t unk440;           // 0x440, its unk714 in degrees
     float propellerBlur;      // 0x444, the block's
-    uint8_t wingEntry[0x4C];  // 0x448, a VehicleWingEntry as the Xbox lays it out
-    Entity_1390_Record startSound;     // 0x494, its sounds: starting
-    Entity_1390_Record stopSound;      // 0x4D4, stopping
-    Entity_1390_Record runningSound;   // 0x514, running
-    Entity_1390_Record switchOnSound;  // 0x554, switched on
-    Entity_1390_Record switchOffSound; // 0x594, switched off
+    uint8_t thrusterEntry[0x4C];  // 0x448, a VehicleThrusterEntry as the Xbox lays it out
+    BlockSoundRecord startSound;     // 0x494, its sounds: starting
+    BlockSoundRecord stopSound;      // 0x4D4, stopping
+    BlockSoundRecord runningSound;   // 0x514, running
+    BlockSoundRecord switchOnSound;  // 0x554, switched on
+    BlockSoundRecord switchOffSound; // 0x594, switched off
     int32_t showsPushDirection; // 0x5D4 to 0x5E0, the block's
     float unfoldedModelValue;   // 0x5D8
     AssetId groundEffects;      // 0x5DC
@@ -57,15 +57,15 @@ struct VehicleBlockJetEngine : VehicleBlock
     int32_t switchState;     // 0x498, its switch
     int32_t nextSwitchState; // 0x49C, what switchState is about to be
     HavokReferencedObject* bladePhantom; // 0x4A0, a shape phantom over its blades
-    Entity_1390_Handle* switchOnSoundHandle;  // 0x4A4, switched on
-    Entity_1390_Handle* switchOffSoundHandle; // 0x4A8, switched off
-    Entity_1390_Record switchOnSound;         // 0x4AC
-    Entity_1390_Record switchOffSound;        // 0x4EC
+    BlockSoundHandle* switchOnSoundHandle;  // 0x4A4, switched on
+    BlockSoundHandle* switchOffSoundHandle; // 0x4A8, switched off
+    BlockSoundRecord switchOnSound;         // 0x4AC
+    BlockSoundRecord switchOffSound;        // 0x4EC
     float fullThrust;                         // 0x52C, its thrust
     float waterThrustScale;                   // 0x530, which scales that while isInWater is set
     int32_t pushesWithoutFlying;              // 0x534, set, it pushes whether or not the vehicle flies
     int32_t hasAdvancedSettings;              // 0x538, set for one with advanced settings
-    int32_t facesForward;                     // 0x53C, what vehicleBlockJetEngine_util_82611EE0 gave
+    int32_t facesForward;                     // 0x53C, what vehicleBlockJetEngine_GetThrustDirection gave
     float unk540;                             // 0x540
     int32_t runsWhere;                        // 0x544, where it runs: 0 out of water, 1 in it, else both
     int32_t canRunHere;                       // 0x548, set while it's where it runs
@@ -73,7 +73,7 @@ struct VehicleBlockJetEngine : VehicleBlock
     float currentThrust;                      // 0x550, the thrust it gives
     float thrustShare;                        // 0x554, how much of all it has that is, below 0 backwards
     float driverThrustShare;                  // 0x558, a flying vehicle's driver sets how hard it lifts
-    Vec4 unk560;                              // 0x560, zero
+    Vec4 forceOffset;                              // 0x560, zero
     Vec4 localDirection;                      // 0x570, the way it pushes in its own space, z
     Vec4 worldPosition;                       // 0x580, where it is
     Vec4 worldDirection;                      // 0x590, the way it pushes in the world
@@ -84,12 +84,12 @@ struct VehicleBlockJetEngine : VehicleBlock
     Vec4 pointForce;                          // 0x5C0, that force
     Vec4 bodyForce;                           // 0x5D0, the force on the whole vehicle
     Vec4 torque;                              // 0x5E0, the torque, in the vehicle's space
-    Entity_1390_Handle* startSoundHandle;     // 0x5F0, starting
-    Entity_1390_Handle* stopSoundHandle;      // 0x5F4, stopping
-    Entity_1390_Handle* runningSoundHandle;   // 0x5F8, running
-    Entity_1390_Record startSound;            // 0x5FC
-    Entity_1390_Record stopSound;             // 0x63C
-    Entity_1390_Record runningSound;          // 0x67C
+    BlockSoundHandle* startSoundHandle;     // 0x5F0, starting
+    BlockSoundHandle* stopSoundHandle;      // 0x5F4, stopping
+    BlockSoundHandle* runningSoundHandle;   // 0x5F8, running
+    BlockSoundRecord startSound;            // 0x5FC
+    BlockSoundRecord stopSound;             // 0x63C
+    BlockSoundRecord runningSound;          // 0x67C
     float heardThrottle;                      // 0x6BC, the throttle heard while a driver aims by hand, smoothed
     float lastThrottleSlider;                 // 0x6C0, "engine_throttle_prop" as last set
     float lastBankSlider;                     // 0x6C4, "engine_prop_bankangle"
@@ -137,7 +137,7 @@ struct VehicleBlockJetEngine : VehicleBlock
     int32_t stallEffectsRun;                  // 0x770, set while its "stall" effects run
     int32_t showsPushDirection;               // 0x774, set, a model value shows the way it pushes
     int32_t isEdited;                         // 0x778, set while it's edited
-    VehicleWingEntry wingEntry;               // 0x77C, its thrustShare its part of driveSummary.thrustShareSum, or 0
+    VehicleThrusterEntry thrusterEntry;               // 0x77C, its thrustShare its part of driveSummary.thrustShareSum, or 0
     Effect* heatHazes[5];                     // 0x7C8, "heatHazeLocator"; all six end at a null
     Effect* flares[5];                        // 0x7DC, "Flare"
     Effect* rearSmokes[5];                    // 0x7F0, "rearSmoke"
@@ -168,44 +168,44 @@ void vehicleBlockJetEngine_GetSize(ObjectSizes* sizes);                         
 int32_t vehicleBlockJetEngine_Init(Object* object, const ObjCreateParams* params);  // 0x826100F0
 void vehicleBlockJetEngine_Destroy(Object* object);                                 // 0x82610A70
 void vehicleBlockJetEngine_HandleMessage(Object* object, void* message);            // 0x82610AF0
-int32_t vehicleBlockJetEngine_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockJetEngine_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags);               // 0x82610E00
-void vehicleBlockJetEngine_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82611160
-void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt);         // 0x8222E850, slot 7
-void vehicleBlockJetEngine_InitClass_callback(VehicleBlock* block, Entity* vehicle,
-                                              float dt);                            // 0x8223FF30, slot 8
-void vehicleBlockJetEngine_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x826112E0
-void vehicleBlockJetEngine_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82611458
-void vehicleBlockJetEngine_Slot11(VehicleBlock* block, Entity* vehicle); // 0x82611600
-void vehicleBlockJetEngine_Slot13(VehicleBlock* block, Entity* vehicle); // 0x826116B8
-void vehicleBlockJetEngine_Slot14(VehicleBlock* block, Entity* vehicle); // 0x826118A0
-void vehicleBlockJetEngine_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists);     // 0x826119A8
-void vehicleBlockJetEngine_Slot16(VehicleBlock* block, VehiclePhysicsLists* lists);     // 0x82611AE0
-void vehicleBlockJetEngine_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82611B50
-void vehicleBlockJetEngine_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82611B88
+void vehicleBlockJetEngine_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82611160
+void vehicleBlockJetEngine_Update(VehicleBlock* block, Entity* vehicle, float dt);         // 0x8222E850
+void vehicleBlockJetEngine_SecondUpdate(VehicleBlock* block, Entity* vehicle,
+                                              float dt);                            // 0x8223FF30
+void vehicleBlockJetEngine_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x826112E0
+void vehicleBlockJetEngine_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82611458
+void vehicleBlockJetEngine_AddShapes(VehicleBlock* block, Entity* vehicle); // 0x82611600
+void vehicleBlockJetEngine_OnDriverEntered(VehicleBlock* block, Entity* vehicle); // 0x826116B8
+void vehicleBlockJetEngine_OnDriverLeft(VehicleBlock* block, Entity* vehicle); // 0x826118A0
+void vehicleBlockJetEngine_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists);     // 0x826119A8
+void vehicleBlockJetEngine_ReadPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists);     // 0x82611AE0
+void vehicleBlockJetEngine_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82611B50
+void vehicleBlockJetEngine_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82611B88
 
-void vehicleBlockJetEngine_UpdateEngineAnimProps(Entity_1390_Handle* handle, int32_t index,
+void vehicleBlockJetEngine_UpdateEngineAnimProps(BlockSoundHandle* handle, int32_t index,
                                                  VehicleBlock* block, Vec4* position); // 0x82611BB0
 // The way the engine pushes in its own space for the setting; 0 when that's backwards.
-int32_t vehicleBlockJetEngine_util_82611EE0(const VehicleBlockJetEngine* self, Vec4* out, int32_t kind); // 0x82611EE0
+int32_t vehicleBlockJetEngine_GetThrustDirection(const VehicleBlockJetEngine* self, Vec4* out, int32_t kind); // 0x82611EE0
 // Steps its throttle and turns its blades, for the vehicle's pitch, the throttle asked for and how deep it is.
-void UsesStr_stall_helper(VehicleBlockJetEngine* self, Entity* vehicle, float dt, float pitch, float throttle,
+void vehicleBlockJetEngine_UpdateBlades(VehicleBlockJetEngine* self, Entity* vehicle, float dt, float pitch, float throttle,
                           float depth, bool inWater);                                  // 0x82612020
 void vehicleBlockJetEngine_SetPropellerBlurParams(const VehicleBlockJetEngine* self, const Entity* vehicle,
                                                   float blur);                         // 0x82612908
-void UsesStr_stall_helper_826129D8(Entity* vehicle, VehicleBlockJetEngine* self);      // 0x826129D8, plays it stopping
-float UsesStr_stall_helper_82612AB8(VehicleBlockJetEngine* self, float dt, bool inWater); // 0x82612AB8, its thrust
-void UsesStr_propellerBlur_82612C88(Entity* vehicle, VehicleBlockJetEngine* self);     // 0x82612C88, switches it
-void UsesStr_stall_helper_82613268(VehicleBlockJetEngine* self, const GameWorld* world); // 0x82613268
-void vehicleBlockJetEngine_InitClass_callback_helper_82613490(VehicleBlockJetEngine* self,
+void vehicleBlockJetEngine_StopEngineSounds(Entity* vehicle, VehicleBlockJetEngine* self);      // 0x826129D8, plays it stopping
+float vehicleBlockJetEngine_UpdateWaterThrust(VehicleBlockJetEngine* self, float dt, bool inWater); // 0x82612AB8, its thrust
+void vehicleBlockJetEngine_ToggleSwitch(Entity* vehicle, VehicleBlockJetEngine* self);     // 0x82612C88, switches it
+void vehicleBlockJetEngine_UpdateThrustEffects(VehicleBlockJetEngine* self, const GameWorld* world); // 0x82613268
+void vehicleBlockJetEngine_UpdateGroundEffects(VehicleBlockJetEngine* self,
                                                               GameWorld* world); // 0x82613490
-bool vehicleBlockJetEngine_InitClass_callback_helper_82613DC0(const VehicleBlockJetEngine* self, const Vec4& direction,
+bool vehicleBlockJetEngine_IsRayEndUnderWater(const VehicleBlockJetEngine* self, const Vec4& direction,
                                                               const Vec4& start, const Vec4& end); // 0x82613DC0
-void vehicleBlockJetEngine_shared(const VehicleBlockJetEngine* self);                  // 0x82613E90, moves its phantom
-void UsesStr_propellerBlur_helper(Entity* vehicle); // 0x826140F0, switches off its engines and its attached vehicles'
+void vehicleBlockJetEngine_PlaceBladePhantom(const VehicleBlockJetEngine* self);                  // 0x82613E90, moves its phantom
+void Vehicle_SwitchOffJetEngines(Entity* vehicle); // 0x826140F0, switches off its engines and its attached vehicles'
 // How much of its force it may still give for how fast the body turns that way already.
-float vehicleBlockJetEngine_InitClass_callback_helper(const Entity* vehicle, const void* body, const Vec4* direction,
+float Vehicle_GetSpinLimitShare(const Entity* vehicle, const void* body, const Vec4* direction,
                                                       const Vec4* point); // 0x8225D698
 // The float the index-th of the graph's properties is bound to in the instance's data.
-bool UsesStr_stall_helper_82270280(const ModelAsset_10_54* graph, const RenderGraphInstanceData* data, int32_t index,
+bool RenderGraph_GetPropertyFloat(const RenderGraph* graph, const RenderGraphInstanceData* data, int32_t index,
                                    float** out); // 0x82270280

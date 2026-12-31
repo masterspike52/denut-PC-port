@@ -10,7 +10,7 @@ struct Profile;
 using KeyboardCallback = void (*)(bool success, void* data);
 
 // What SystemUI_ShowKeyboard fills for system UI state 2.
-struct Keyboard82DE8370
+struct SystemKeyboardRequest
 {
     Profile* profile;          // 0x00, whose pad index the keyboard is shown to
     uint32_t flags;            // 0x04, flags, always 0
@@ -40,7 +40,7 @@ extern int32_t g_systemUIOpenCount;       // times state 1 has been entered and 
 extern uint8_t g_systemUIPausedGameplay;  // set when entering state 1 paused the game
 extern NotifyNode* g_systemUINotifyNode; // 0x82DE8350
 extern XOverlapped g_keyboardOverlapped; // the keyboard's
-extern Keyboard82DE8370 g_keyboardRequest;
+extern SystemKeyboardRequest g_keyboardRequest;
 
 void SystemUI_OnNotify(const uint32_t* param); // 0x822847B8
 void SystemUI_SetState(int32_t state);         // 0x82284810

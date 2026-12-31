@@ -2,7 +2,7 @@
 #include "memory.hlsli"
 
 // Makes the queued particles on the GPU: each point is a GpuParticleRecord, and its particle goes into the vertices
-// that the draws use. The constants and the four streams are ParticleSystem_vf3_helper_821F88B0's.
+// that the draws use. The constants and the four streams are GpuParticleBuffer_GenerateQueued's.
 
 Texture2D<float4> noise : register(t0);
 SamplerState noiseSampler_point : register(s0);

@@ -121,7 +121,7 @@ HavokVehicleData::HavokVehicleData()
 }
 
 // 0x829E97E0. The top speed is in miles an hour.
-float Vehicle_util_829E97E0(float topSpeed, float wheelRadius, float maxRpm, float topGearRatio)
+float Vehicle_CalculatePrimaryGearRatio(float topSpeed, float wheelRadius, float maxRpm, float topGearRatio)
 {
     const float speed = topSpeed * kMilesToKilometres * kKilometresToMetres;
     const float wheelRpm = speed / wheelRadius * 60.0f * kOneOverTwoPi;
@@ -133,7 +133,7 @@ float Vehicle_util_829E97E0(float topSpeed, float wheelRadius, float maxRpm, flo
 // 0x829E6170. The Xbox leaves timeSinceMaxPedal and isTryingToReverse to clutchDelayLeft as they come, up to Init.
 HavokVehicleInstance::HavokVehicleInstance(void* chassis)
     : HavokUnaryAction(chassis, 0), vehicleData(nullptr), driverInput(nullptr), steering(nullptr), engine(nullptr), transmission(nullptr),
-      brake(nullptr), suspension(nullptr), aerodynamics(nullptr), wheelCollide(nullptr), unk40{}, velocityDamper(nullptr),
+      brake(nullptr), suspension(nullptr), aerodynamics(nullptr), wheelCollide(nullptr), tyreMarks{}, velocityDamper(nullptr),
       wheelInfos{nullptr, 0, kHavokArrayDontDeallocate}, frictionStatus{}, inputStatus(nullptr),
       fixedWheels{nullptr, 0, kHavokArrayDontDeallocate}, timeSinceMaxPedal(0.0f), isTryingToReverse(0), unkB1{}, torque(0.0f), rpm(0.0f),
       mainSteeringAngle(0.0f), wheelSteeringAngles{nullptr, 0, kHavokArrayDontDeallocate}, isReversing(0), gear(0), isDelayed(0), unkCF(0), clutchDelayLeft(0.0f)
@@ -167,7 +167,7 @@ void HavokVehicleInstance::Init()
     ArrayResize<HavokVehicleWheelInfo>(wheelInfos, count);
     HavokVehicleWheelInfo* const infos = ArrayData<HavokVehicleWheelInfo>(wheelInfos);
     for (int32_t i = 0; i < count; ++i)
-        Class820037CC_util(&infos[i]);
+        HavokVehicleWheelInfo_Init(&infos[i]);
 
     ArrayResize<uint8_t>(fixedWheels, count);
     std::fill_n(ArrayData<uint8_t>(fixedWheels), count, static_cast<uint8_t>(0));
@@ -181,25 +181,25 @@ void HavokVehicleInstance::Init()
     gear = 0;
     isDelayed = 0;
     clutchDelayLeft = 0.0f;
-    wheelCollide->Init(static_cast<VehicleInstance82115AAC*>(this));
+    wheelCollide->Init(static_cast<VehicleInstance*>(this));
     wheelCollide->isReady = 1;
 }
 
 // 0x829E6120
-float HavokVehicleInstance::vf12()
+float HavokVehicleInstance::CalcMPH()
 {
     const Vec4& velocity = physics::AsBody(entity)->linearVelocity;
     return std::sqrt(Dot3(velocity, velocity)) * kMetresToMiles;
 }
 
 // 0x829E5DF0
-void HavokVehicleInstance::vf13(void*, HavokVelocityAccumulator* accumulator)
+void HavokVehicleInstance::HandleFixedGroundAccum(void*, HavokVelocityAccumulator* accumulator)
 {
     SetFixed(*accumulator);
 }
 
 // 0x829E5E68
-void Class82115AAC_util_829E5E68(HavokVehicleInstance* instance, const Matrix44* transform)
+void HavokVehicleInstance_PlaceWheelRays(HavokVehicleInstance* instance, const Matrix44* transform)
 {
     const HavokVehicleData* const data = instance->vehicleData;
     HavokVehicleWheelInfo* const infos = ArrayData<HavokVehicleWheelInfo>(instance->wheelInfos);
@@ -217,7 +217,7 @@ void Class82115AAC_util_829E5E68(HavokVehicleInstance* instance, const Matrix44*
 }
 
 // 0x829E5D00
-void Class820037CC_util(HavokVehicleWheelInfo* info)
+void HavokVehicleWheelInfo_Init(HavokVehicleWheelInfo* info)
 {
     info->contactPoint = kZero;                         // qword_82DA49A0
     info->contactNormal = Vec4{0.0f, 1.0f, 0.0f, 1.0f}; // unk_8204F910
@@ -240,7 +240,7 @@ void Class820037CC_util(HavokVehicleWheelInfo* info)
 }
 
 // 0x8296FBA0. motionOffset is the offset from each handle to its motion.
-void Common_util_8296FBA0(const HavokStepInfo* step, void* const* motions, int32_t count, int32_t motionOffset,
+void HavokMotions_BuildVelocityAccumulators(const HavokStepInfo* step, void* const* motions, int32_t count, int32_t motionOffset,
                           HavokVelocityAccumulator* out)
 {
     for (int32_t i = 0; i < count; ++i, ++out)

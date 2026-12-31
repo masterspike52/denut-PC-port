@@ -87,7 +87,7 @@ bool PadState_Push(PadState* state, const PadSample* sample); // 0x821CB628
 void Pad_UpdateStick(ControllerPad* pad, PadSample* sample, float x, float y, int32_t stick); // 0x8236CD10
 bool Pad_ProcessState(ControllerPad* pad, const platform::PadInput* input); // 0x8236CB80
 bool RumbleEffect_Advance(RumbleEffect* effect, float step); // 0x8236C930, true once both motors are done
-void avatar_util_821CB3B0(const uint32_t* asset, const Vec4* position, float strength, uint32_t pad); // 0x821CB3B0
+void RumbleEffects_Play(const uint32_t* asset, const Vec4* position, float strength, uint32_t pad); // 0x821CB3B0
 void RumbleEffect_Apply(RumbleEffect* effect, uint8_t pad);  // 0x8236CA08
 void RumbleEffects_Update();                                 // 0x8226BC78
 void Rumble_Update(int32_t pad);                             // 0x82252640
@@ -100,11 +100,11 @@ bool PadState_PushMerged(PadState* state, uint32_t mask);                // 0x82
 void PadState_GetDpadAxes(const WorldPad* pad, float* axes);             // 0x8236D220
 void PadState_OrButtons(WorldPad* pad, uint32_t buttons);                // 0x8236D298
 void WorldPad_CreateScene(WorldPad** out);                               // 0x8236D330
-void actor_util_helper_8236D438(WorldPad** out);                         // 0x8236D438
-bool actor_util_callback(WorldPad* pad);                                 // 0x8236D540
+void WorldPad_CreateForActor(WorldPad** out);                         // 0x8236D438
+bool WorldPad_UpdateActor(WorldPad* pad);                                 // 0x8236D540
 void WorldPad_CreateForUser(WorldPad** out);                             // 0x8236D618
-Profile* Get32_170(WorldPad* pad);                                       // 0x8236D728
-void Set32_170(WorldPad* pad, Profile* user);                            // 0x8236D730
+Profile* WorldPad_GetProfile(WorldPad* pad);                                       // 0x8236D728
+void WorldPad_BindProfile(WorldPad* pad, Profile* user);                            // 0x8236D730
 Profile* Pad_BoundUserReleasing(WorldPad* pad, uint32_t buttons);        // 0x8236D738
 Profile* Pad_BoundUserPressing(WorldPad* pad, uint32_t buttons);         // 0x8236D768
 void WorldPad_CreateMerged(WorldPad** out);                              // 0x8236D798
@@ -117,4 +117,4 @@ Profile* WorldPad_UserReleasing(WorldPad* pad, uint32_t buttons);        // 0x82
 Profile* WorldPad_UserPressing(WorldPad* pad, uint32_t buttons);         // 0x8236D950
 bool WorldPad_UpdateEmpty(WorldPad* pad);                                // 0x82205A10
 bool PadState_Push_g_connectedPads(WorldPad* pad);                       // 0x82272550
-uint32_t Unreferenced_821B5018(WorldPad* pad);                           // 0x821B5018
+uint32_t WorldPad_IsUserConnected(WorldPad* pad);                           // 0x821B5018

@@ -34,7 +34,7 @@ const char* String_FindLastNoCase(const char* text, const char* sub)
 }
 
 // 0x82333908. Splits the pattern at its first wildcard and anchors the rest at its last match.
-int32_t AssetNameFilter_Matches_helper(const char* text, const char* pattern, uint32_t textLength,
+int32_t String_CompareWildcard(const char* text, const char* pattern, uint32_t textLength,
                                        uint32_t patternLength, char wildcard)
 {
     const char* star = std::strchr(pattern, wildcard);
@@ -57,16 +57,16 @@ int32_t AssetNameFilter_Matches_helper(const char* text, const char* pattern, ui
         if (!found)
             return -1;
         const uint32_t foundOffset = static_cast<uint32_t>(found - text);
-        const int32_t head = AssetNameFilter_Matches_helper(text, pattern, foundOffset, starOffset + 1, wildcard);
-        return AssetNameFilter_Matches_helper(found, rest, textLength - foundOffset,
+        const int32_t head = String_CompareWildcard(text, pattern, foundOffset, starOffset + 1, wildcard);
+        return String_CompareWildcard(found, rest, textLength - foundOffset,
                                               static_cast<uint32_t>(std::strlen(rest)), wildcard) +
                head;
     }
 
     // The wildcard ends the pattern.
-    const int32_t head = AssetNameFilter_Matches_helper(text, pattern, starOffset, starOffset, wildcard);
+    const int32_t head = String_CompareWildcard(text, pattern, starOffset, starOffset, wildcard);
     const char* tail = text + starOffset;
-    return AssetNameFilter_Matches_helper(tail, star, static_cast<uint32_t>(std::strlen(tail)), 1, wildcard) +
+    return String_CompareWildcard(tail, star, static_cast<uint32_t>(std::strlen(tail)), 1, wildcard) +
            head;
 }
 
@@ -103,7 +103,7 @@ bool AssetNameFilter_Matches(const char* name, int32_t count, const char* const*
         const uint32_t tokenLength = static_cast<uint32_t>(std::strlen(token));
         if (index == 1 && partLength != tokenLength)
             return false;
-        if (AssetNameFilter_Matches_helper(part, token, partLength, tokenLength, '*'))
+        if (String_CompareWildcard(part, token, partLength, tokenLength, '*'))
             return false;
     }
     return true;

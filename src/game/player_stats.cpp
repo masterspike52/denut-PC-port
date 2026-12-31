@@ -12,7 +12,7 @@ const float kPlayerStatBounds[31][2] = { // 0x82100658
 };
 
 // 0x823D09D0. The entity's stat: from its stat sheet row while statRow is set, else halfway between the bounds.
-float Common_util_823D09D0(const Entity* entity, uint8_t stat)
+float Entity_GetStat(const Entity* entity, uint8_t stat)
 {
     if (const uint16_t row = entity->statRow)
         return static_cast<const float*>(entity->statLevel->statSheet)[48 * row + stat - 33];
@@ -20,45 +20,45 @@ float Common_util_823D09D0(const Entity* entity, uint8_t stat)
     return (bounds[1] - bounds[0]) * 0.5f + bounds[0];
 }
 
-// 0x82279920. Sets the mind's health and maxHealth to the value and clears regenerationDelay and holdsRegeneration.
+// 0x82279920. Sets the body's health and maxHealth to the value and clears regenerationDelay and holdsRegeneration.
 // With isRecovering set, it also lowers all the invulnerableCounts and clears it.
-void Common_util_82279920(EntityAC8* mind, float value)
+void actorBody_SetFullHealth(ActorBody* body, float value)
 {
-    mind->health = value;
-    mind->maxHealth = value;
-    mind->holdsRegeneration = 0;
-    mind->regenerationDelay = 0.0f;
-    if (mind->isRecovering)
+    body->health = value;
+    body->maxHealth = value;
+    body->holdsRegeneration = 0;
+    body->regenerationDelay = 0.0f;
+    if (body->isRecovering)
     {
-        Common_util_8227B060(mind, 63);
-        mind->isRecovering = 0;
+        actorBody_RemoveInvulnerability(body, 63);
+        body->isRecovering = 0;
     }
 }
 
 // 0x823CEDC8. Sets the upgrade's level (0 speed, 1 stamina, 2 strength) and the stats that follow from it.
-void entityMindPlayer_util_823CEDC8(EntityAC8* mind, uint32_t kind, int32_t level)
+void actorBody_SetGymLevel(ActorBody* actorBody, uint32_t kind, int32_t level)
 {
-    mind->gymLevels[kind] = level;
-    const Entity* const entity = mind->entity;
+    actorBody->gymLevels[kind] = level;
+    const Entity* const entity = actorBody->entity;
     if (kind == 0)
     {
-        const float speed = Common_util_823D09D0(entity, static_cast<uint8_t>(level + 1));
-        mind->runSpeed = speed;
-        mind->baseRunSpeed = speed;
-        mind->swimSpeed = Common_util_823D09D0(entity, static_cast<uint8_t>(level + 9));
-        mind->surfaceSwimSpeed = Common_util_823D09D0(entity, static_cast<uint8_t>(level + 5));
+        const float speed = Entity_GetStat(entity, static_cast<uint8_t>(level + 1));
+        actorBody->runSpeed = speed;
+        actorBody->baseRunSpeed = speed;
+        actorBody->swimSpeed = Entity_GetStat(entity, static_cast<uint8_t>(level + 9));
+        actorBody->surfaceSwimSpeed = Entity_GetStat(entity, static_cast<uint8_t>(level + 5));
     }
     else if (kind == 1)
     {
-        const auto stamina = static_cast<int32_t>(Common_util_823D09D0(entity, static_cast<uint8_t>(level + 14)));
-        Common_util_82279920(mind, static_cast<float>(stamina));
+        const auto stamina = static_cast<int32_t>(Entity_GetStat(entity, static_cast<uint8_t>(level + 14)));
+        actorBody_SetFullHealth(actorBody, static_cast<float>(stamina));
     }
-    else if (kind < 3 && mind->capsule)
+    else if (kind < 3 && actorBody->capsule)
     {
-        const float second = Common_util_823D09D0(entity, static_cast<uint8_t>(2 * level + 19));
-        if (EntityAC8_6F8_180* const body = mind->capsule->carry)
+        const float second = Entity_GetStat(entity, static_cast<uint8_t>(2 * level + 19));
+        if (ActorWrenchCarry* const body = actorBody->capsule->carry)
         {
-            body->fullStrengthMass = Common_util_823D09D0(entity, static_cast<uint8_t>(2 * (level + 9)));
+            body->fullStrengthMass = Entity_GetStat(entity, static_cast<uint8_t>(2 * (level + 9)));
             body->leastStrengthMass = second;
         }
     }

@@ -3,7 +3,7 @@
 
 #include "point_place.hlsli"
 
-// For particles that are drawn as points, with the constants that Common_util_821F9DC8 in gpu_particles.cpp sets.
+// For particles that are drawn as points, with the constants that GpuParticleBuffer_Draw in gpu_particles.cpp sets.
 
 Texture2D<float4> sceneDepths : register(t1);
 SamplerState depthSampler_point : register(s1);

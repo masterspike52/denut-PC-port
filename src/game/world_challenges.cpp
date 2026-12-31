@@ -80,33 +80,33 @@ int32_t ChallengeId_Order(uint32_t id)
 }
 
 // 0x823E9320. The flag named at the type 1 record's 0x158; the Xbox reads through null without that record.
-int32_t WorldChallenges_FindNormalFlag(const ChallengeGameRecord* records)
+int32_t WorldChallenges_FindNotesFlag(const ChallengeGameRecord* records)
 {
     return FindFlag(ChallengeRecord(records)->notesFlagName);
 }
 
 // 0x823E93A0. Likewise for the name at 0x198.
-int32_t Common_util_823E93A0(const ChallengeGameRecord* records)
+int32_t WorldChallenges_FindJiggyFlag(const ChallengeGameRecord* records)
 {
     return FindFlag(ChallengeRecord(records)->jiggyFlagName);
 }
 
 // 0x823E9420. Likewise for the name at 0x1D8.
-int32_t Common_util_823E9420(const ChallengeGameRecord* records)
+int32_t WorldChallenges_FindTrophyFlag(const ChallengeGameRecord* records)
 {
     return FindFlag(ChallengeRecord(records)->trophyFlagName);
 }
 
 // 0x823E94A0. Likewise for the name at 0xD8.
-int32_t entityStrategyNPC_util_823E94A0(const ChallengeGameRecord* records)
+int32_t WorldChallenges_FindSkipIntroFlag(const ChallengeGameRecord* records)
 {
     return FindFlag(ChallengeRecord(records)->skipIntroFlagName);
 }
 
 // 0x823E9520. Likewise for the name at 0x118.
-int32_t Class82159A48_util(const ChallengeGameRecord* records)
+int32_t WorldChallenges_FindVehicleDialogFlag(const ChallengeGameRecord* records)
 {
-    return FindFlag(ChallengeRecord(records)->unk118);
+    return FindFlag(ChallengeRecord(records)->vehicleDialogFlagName);
 }
 
 // 0x824A18C8. Reads the world's "acts_" asset into its acts, challenges and type 3 entries with their names.
@@ -201,9 +201,9 @@ WorldChallenges* WorldChallenges_Create(int32_t index)
                 challenge->leaderboardOrder = ChallengeId_Order(static_cast<uint32_t>(record->challengeId));
                 challenge->scoreKind = record->rankMode;
                 challenge->lowerIsBetter = record->lowerIsBetter;
-                challenge->noteFlag = WorldChallenges_FindNormalFlag(asset);
-                challenge->jiggyFlag = Common_util_823E93A0(asset);
-                challenge->trophyFlag = Common_util_823E9420(asset);
+                challenge->noteFlag = WorldChallenges_FindNotesFlag(asset);
+                challenge->jiggyFlag = WorldChallenges_FindJiggyFlag(asset);
+                challenge->trophyFlag = WorldChallenges_FindTrophyFlag(asset);
                 challenge->bestCounter = WorldChallenges_FindGameCounter(record->bestResultCounterName);
                 challenge->jiggyCount = record->jiggyCount;
                 world->jiggyTotal += challenge->jiggyCount;
@@ -224,7 +224,7 @@ WorldChallenges* WorldChallenges_Create(int32_t index)
                 const ChallengeGameRecord* const record = ChallengeRecord(asset);
                 LocTextReader_Get(reader, record->nameKey, extra->name, 80, 1);
                 extra->actId = act->actId;
-                extra->wonFlag = Common_util_823E93A0(asset);
+                extra->wonFlag = WorldChallenges_FindJiggyFlag(asset);
                 extra->scoreKind = record->rankMode;
                 extra->jinjoCounter = WorldChallenges_FindGameCounter(record->winCounterName);
                 if (asset)
@@ -258,7 +258,7 @@ WorldChallenges* WorldChallenges_Create(int32_t index)
 }
 
 // 0x824A2338. The world, act and challenge whose asset is id; any of the outs may be null.
-bool Class82159308_util_824A2338(const AssetId* id, int32_t* world, int32_t* act, int32_t* challenge)
+bool WorldChallenges_FindChallenge(const AssetId* id, int32_t* world, int32_t* act, int32_t* challenge)
 {
     for (int32_t w = 0; w < 9; ++w)
     {

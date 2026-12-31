@@ -64,7 +64,7 @@ constexpr float kLeastPush = 0.0099999998f;
 constexpr float kQuarterTurn = 1.5707964f;
 constexpr float kTurn = 6.2831855f;
 
-// The settings its editor offers, as vehicleBlockJetEngine_util_82611EE0 takes them.
+// The settings its editor offers, as vehicleBlockJetEngine_GetThrustDirection takes them.
 constexpr int32_t kSettingAutomatic = 0;
 constexpr int32_t kSettingPush = 5;
 constexpr int32_t kSettingPull = 6;
@@ -80,7 +80,7 @@ class JetEngineBoneHook final : public AnimBoneHook
 {
 public:
     // 0x826141C0
-    void vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+    void PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
              Matrix44* out) const override
     {
         Matrix44 move, rotation, own;
@@ -131,14 +131,14 @@ float TurnSpeed(const VehicleBlockJetEngine* self, float share)
 
 float RampSine(float ramp)
 {
-    return Math_Sin_8221C130(ramp * kQuarterTurn);
+    return Math_PolynomialSin(ramp * kQuarterTurn);
 }
 
 void RemoveEffect(const GameWorld* world, Effect*& effect)
 {
     if (!effect)
         return;
-    Common_util_821ED860(world->effectManager, effect);
+    EffectManager_RemoveEffect(world->effectManager, effect);
     effect = nullptr;
 }
 
@@ -147,9 +147,9 @@ void SwitchEffects(Effect* const (&effects)[5], bool on)
     for (Effect* const effect : effects)
     {
         if (effect && on)
-            Common_util_821DDB40(effect);
+            Effect_Activate(effect);
         else if (effect)
-            Common_util_821DA768(effect);
+            Effect_Deactivate(effect);
     }
 }
 
@@ -171,12 +171,12 @@ void FindInstances(Effect* const (&effects)[5], EffectInstance* (&found)[5])
 
 int32_t FindParameter(const VehicleBlockJetEngine* self, const char* name)
 {
-    const ModelAsset_10_54* const graph = self->model->renderGraph->graph;
+    const RenderGraph* const graph = self->model->renderGraph->graph;
     const RenderGraphProperty* property = nullptr;
-    if (!RenderGraphProperties_Find_thunk_wrapper(graph, name, 0, &property))
+    if (!RenderGraph_FindAnimProperty(graph, name, 0, &property))
         return -1;
     int32_t index;
-    UsesStr_NOZZLE_helper(graph, property, &index);
+    RenderGraph_GetAnimPropertyIndex(graph, property, &index);
     return index;
 }
 
@@ -184,7 +184,7 @@ void SetParameter(const VehicleBlockJetEngine* self, int32_t index, float value)
 {
     const RenderGraphInstance* const graph = self->model->renderGraph;
     float* bound = nullptr;
-    if (UsesStr_stall_helper_82270280(graph->graph, graph->graphData, index, &bound) && bound)
+    if (RenderGraph_GetPropertyFloat(graph->graph, graph->graphData, index, &bound) && bound)
         *bound = value;
 }
 
@@ -197,12 +197,12 @@ Vec4 TurnedAxis(const VehicleBlockJetEngine* self)
 // Has the flight step its surfaces only while it's switched on.
 void SwitchSurfaces(const VehicleBlockJetEngine* self, const Entity* vehicle)
 {
-    const auto* const flight = static_cast<const VehicleFlight1064*>(vehicle->controllers[1]);
+    const auto* const flight = static_cast<const VehicleFlight*>(vehicle->controllers[1]);
     if (!flight)
         return;
     for (int32_t i = 0; i < flight->surfaces.size; ++i)
     {
-        VehicleSurface82160ACC* const surface = static_cast<VehicleSurface82160ACC**>(flight->surfaces.data)[i];
+        VehicleFlightSurface* const surface = static_cast<VehicleFlightSurface**>(flight->surfaces.data)[i];
         if (surface->blockId == self->id)
             surface->isEnabled = self->isSwitchedOn != 0;
     }
@@ -215,7 +215,7 @@ bool IsObstructed(const VehicleBlockJetEngine* self, const Entity* vehicle)
     {
     public:
         explicit Collector(const Entity* own) : vehicle(own) {}
-        void vf1(const HavokCdBody*, const HavokCdBody* other) override
+        void AddCdBodyPair(const HavokCdBody*, const HavokCdBody* other) override
         {
             while (const HavokCdBody* const parent = HavokCdBody_Parent(other))
                 other = parent;
@@ -292,15 +292,15 @@ float CoastUnfed(VehicleBlockJetEngine* self, const Entity* vehicle, float dt)
 // Has the throttle follow the vehicle's pitch while its flags ask for that; false leaves it to the driver's.
 bool FollowPitch(VehicleBlockJetEngine* self, const Entity* vehicle, float dt, float pitch, float throttle)
 {
-    constexpr uint32_t kFlag400 = 0x400; // of the vehicle's vehicleState
-    constexpr uint32_t kFlag2000 = 0x2000;
+    constexpr uint32_t kFlagInFlight = 0x400; // of the vehicle's vehicleState
+    constexpr uint32_t kFlagHelicopter = 0x2000;
     constexpr float kLeastPitch = 0.39269909f;
     constexpr float kMostPitch = 1.1780972f;
     constexpr float kStalled = -0.30000001f;
     constexpr float kMostThrottle = 1.5f;
-    if (!(vehicle->vehicleState & kFlag400) || (vehicle->vehicleState & kFlag2000) || !(throttle >= 0.0f))
+    if (!(vehicle->vehicleState & kFlagInFlight) || (vehicle->vehicleState & kFlagHelicopter) || !(throttle >= 0.0f))
         return false;
-    const auto* const flight = static_cast<const VehicleFlight1064*>(vehicle->controllers[1]);
+    const auto* const flight = static_cast<const VehicleFlight*>(vehicle->controllers[1]);
     const float share = flight ? flight->liftToWeight : 0.0f;
     if (share < 1.0f && pitch <= -kLeastPitch)
     {
@@ -379,7 +379,7 @@ void StepNozzles(VehicleBlockJetEngine* self, float dt)
     const float rate = self->wasDriven ? kOpenRate : kCloseRate;
     self->nozzleOpening += std::fmin(rate * dt, 1.0f) * (open - self->nozzleOpening);
     const auto wobbled = [self](float turn) {
-        const float wobble = self->nozzleOpening < kLeastWobble ? 0.0f : Math_Sin_8221C130(turn * kTurn);
+        const float wobble = self->nozzleOpening < kLeastWobble ? 0.0f : Math_PolynomialSin(turn * kTurn);
         return wobble * kWobble + self->nozzleOpening;
     };
     if (self->nozzleParameter != -1)
@@ -392,9 +392,9 @@ void ShowBlades(VehicleBlockJetEngine* self, float first, float second)
 {
     if (self->bladeBone == kNoBone)
         return;
-    Common_util_82211AD0(self, static_cast<uint32_t>(self->bladeBone), kAxisZ, first);
+    vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->bladeBone), kAxisZ, first);
     if (self->secondBladeBone != kNoBone)
-        Common_util_82211AD0(self, static_cast<uint32_t>(self->secondBladeBone), kAxisZ, second);
+        vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->secondBladeBone), kAxisZ, second);
 }
 
 Vec4 Min(const Vec4& a, const Vec4& b)
@@ -415,7 +415,7 @@ bool BlowGround(const VehicleBlockJetEngine* self, GameWorld* world, const Asset
     projectile::Query query(world);
     query.entry->collisionLayers = kLayers;
     query.Ignore(self->vehicle);
-    if (!vehicleBlockJetEngine_InitClass_callback_helper_82394FB8(query.entry, &from, &to, self->groundPhantom))
+    if (!WorldQuery_CastRayInPhantom(query.entry, &from, &to, self->groundPhantom))
         return false;
     const CastHit& hit = query.First(0);
     const AssetId* const id = &ids[hit.surface];
@@ -462,22 +462,22 @@ void vehicleBlockJetEngine_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockJetEngine_Init;
     table->destroy = vehicleBlockJetEngine_Destroy;
     table->handleMessage = vehicleBlockJetEngine_HandleMessage;
-    table->attachToVehicle = vehicleBlockJetEngine_Slot5;
-    table->detachFromVehicle = vehicleBlockJetEngine_Slot6;
-    table->update = UsesStr_stall;
-    table->secondUpdate = vehicleBlockJetEngine_InitClass_callback;
-    table->enterWorld = vehicleBlockJetEngine_Slot9;
-    table->leaveWorld = vehicleBlockJetEngine_Slot10;
-    table->addShapes = vehicleBlockJetEngine_Slot11;
-    table->onMerged = vehicleBlockJetEngine_Slot13;
-    table->onSplit = vehicleBlockJetEngine_Slot14;
-    table->addToPhysicsLists = vehicleBlockJetEngine_Slot15;
-    table->readPhysicsLists = vehicleBlockJetEngine_Slot16;
-    table->fire = vehicleBlockJetEngine_Slot18;
-    table->takeNetPair = vehicleBlockJetEngine_Slot20;
-    table->fillNetPair = vehicleBlockBalloon_callback<VehicleBlockJetEngine>;
+    table->attachToVehicle = vehicleBlockJetEngine_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockJetEngine_DetachFromVehicle;
+    table->update = vehicleBlockJetEngine_Update;
+    table->secondUpdate = vehicleBlockJetEngine_SecondUpdate;
+    table->enterWorld = vehicleBlockJetEngine_EnterWorld;
+    table->leaveWorld = vehicleBlockJetEngine_LeaveWorld;
+    table->addShapes = vehicleBlockJetEngine_AddShapes;
+    table->onDriverEntered = vehicleBlockJetEngine_OnDriverEntered;
+    table->onDriverLeft = vehicleBlockJetEngine_OnDriverLeft;
+    table->addToPhysicsLists = vehicleBlockJetEngine_AddToPhysicsLists;
+    table->readPhysicsLists = vehicleBlockJetEngine_ReadPhysicsLists;
+    table->fire = vehicleBlockJetEngine_Fire;
+    table->takeNetPair = vehicleBlockJetEngine_TakeNetPair;
+    table->fillNetPair = vehicleBlock_FillNetPairFromSwitch<VehicleBlockJetEngine>;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x826100F0
@@ -508,7 +508,7 @@ int32_t vehicleBlockJetEngine_Init(Object* object, const ObjCreateParams* create
     self->switchDelay = kSwitchTime;
     self->hasSwitch = params->hasSwitch;
     self->fuel = params->fuel;
-    self->unk560 = kNowhere;
+    self->forceOffset = kNowhere;
     self->localDirection = kAxisZ;
     self->startSoundHandle = nullptr;
     self->startSound = params->startSound;
@@ -559,10 +559,10 @@ int32_t vehicleBlockJetEngine_Init(Object* object, const ObjCreateParams* create
     self->wasDriven = 0;
     self->isDriven = 0;
     self->restartsSounds = 0;
-    std::memcpy(&self->wingEntry, params->wingEntry, offsetof(VehicleWingEntry, block));
+    std::memcpy(&self->thrusterEntry, params->thrusterEntry, offsetof(VehicleThrusterEntry, block));
     self->unfoldedModelValue = params->unfoldedModelValue;
     if (self->unfoldedModelValue != kNoValue)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(self->unfoldedModelValue), 0);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(self->unfoldedModelValue), 0);
     self->isUnfolded = 0;
     self->wantsUnfolded = 0;
 
@@ -589,8 +589,8 @@ int32_t vehicleBlockJetEngine_Init(Object* object, const ObjCreateParams* create
     if (self->hasSwitch || self->unfoldedModelValue != kNoValue)
     {
         Block_ChangeState(self, kStoppedState, 3);
-        Common_util_8260FDC8(self, 1, 1);
-        Common_util_8260FDC8(self, kSwitchValue, 0);
+        vehicleBlock_SetModelValue(self, 1, 1);
+        vehicleBlock_SetModelValue(self, kSwitchValue, 0);
         const Vec4 back{0.0f, 0.0f, -0.30000001f, 0.0f};
         const Vec4 front{0.0f, 0.0f, 0.30000001f, 0.0f};
         HavokReferencedObject* const shape = hkpCylinderShape_ctor(AllocHavokObject(kCylinderSize, kShapeMemoryClass),
@@ -602,7 +602,7 @@ int32_t vehicleBlockJetEngine_Init(Object* object, const ObjCreateParams* create
         HavokReferencedObject_RemoveReference(shape);
     }
     if (self->showsPushDirection)
-        Common_util_8260FDC8(self, SettingValue(self), 0);
+        vehicleBlock_SetModelValue(self, SettingValue(self), 0);
 
     FindEffects(self, "heatHazeLocator", self->heatHazes);
     FindEffects(self, "Flare", self->flares);
@@ -641,7 +641,7 @@ void vehicleBlockJetEngine_HandleMessage(Object* object, void* message)
         self->restartsSounds = 1;
         break;
     case kVehicleMsgVehicleRemoved:
-        for (Entity_1390_Handle* const sound : {self->startSoundHandle, self->stopSoundHandle, self->runningSoundHandle, self->switchOnSoundHandle, self->switchOffSoundHandle})
+        for (BlockSoundHandle* const sound : {self->startSoundHandle, self->stopSoundHandle, self->runningSoundHandle, self->switchOnSoundHandle, self->switchOffSoundHandle})
             Block_StopSound(self->vehicle, self, sound);
         RemoveEffect(self->vehicle->world, self->groundEffect);
         RemoveEffect(self->vehicle->world, self->lowGroundEffect);
@@ -659,8 +659,8 @@ void vehicleBlockJetEngine_HandleMessage(Object* object, void* message)
         {
             const auto* const setting = static_cast<const VehicleMessageSettingModel*>(message);
             Vec4 direction;
-            const int32_t forward = vehicleBlockJetEngine_util_82611EE0(self, &direction, setting->setting);
-            Common_util_822E8258(&setting->model->objectValues, SettingValue(self), forward ? 1 : 2);
+            const int32_t forward = vehicleBlockJetEngine_GetThrustDirection(self, &direction, setting->setting);
+            ModelObjectValues_Set(&setting->model->objectValues, SettingValue(self), forward ? 1 : 2);
         }
         break;
     case kVehicleMsgTickModelForSetting:
@@ -671,21 +671,21 @@ void vehicleBlockJetEngine_HandleMessage(Object* object, void* message)
             ModelInstance* const model = setting->model;
             Vec4 direction;
             float angle = vehicle->previewPropellerAngle;
-            if (vehicleBlockJetEngine_util_82611EE0(self, &direction, setting->setting))
+            if (vehicleBlockJetEngine_GetThrustDirection(self, &direction, setting->setting))
                 angle = -angle;
             auto* const bones = static_cast<EntityBones*>(model->boneSlots[vehicle->world->frameIndex]);
-            Group82211B58(model, bones, static_cast<uint32_t>(self->bladeBone), kAxisZ, angle);
+            ModelInstance_TurnBone(model, bones, static_cast<uint32_t>(self->bladeBone), kAxisZ, angle);
             if (self->secondBladeBone != kNoBone)
-                Group82211B58(model, bones, static_cast<uint32_t>(self->secondBladeBone), kAxisZ, -angle);
+                ModelInstance_TurnBone(model, bones, static_cast<uint32_t>(self->secondBladeBone), kAxisZ, -angle);
         }
         break;
     case kObjMsgBanjoVehicleBlockBeingEditedChange:
     {
-        const int32_t edited = static_cast<const VehicleMessageInt*>(message)->unk04;
+        const int32_t edited = static_cast<const VehicleMessageInt*>(message)->value;
         if (self->hasSwitch)
             self->onRequests += edited ? 1 : -1;
         if (!edited && self->showsPushDirection)
-            Common_util_8260FDC8(self, SettingValue(self), 0);
+            vehicleBlock_SetModelValue(self, SettingValue(self), 0);
         self->isEdited = edited != 0;
         break;
     }
@@ -703,7 +703,7 @@ void vehicleBlockJetEngine_HandleMessage(Object* object, void* message)
 }
 
 // 0x82610E00. While a replay plays both bones give the pose it recorded.
-int32_t vehicleBlockJetEngine_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockJetEngine_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x4243003;
@@ -716,21 +716,21 @@ int32_t vehicleBlockJetEngine_Slot5(VehicleBlock* block, Entity* vehicle, uint32
         if (self->switchDelay > 0.0f)
             ++vehicle->activeCounts[4];
     }
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags))
         return 0;
     ++(self->pushesWithoutFlying ? vehicle->selfPoweredJetCount : vehicle->engineJetCount);
     vehicle->engineFuelUse += self->consumption;
     vehicle->thirdCapacity += self->fuel;
     vehicle->resourcesLeft[kResourceFuel] = std::fmin(vehicle->resourcesLeft[kResourceFuel] + self->fuel, vehicle->thirdCapacity);
     self->startSoundHandle = Block_MakeSound(vehicle, self->startSound, vehicleBlockJetEngine_UpdateEngineAnimProps);
-    self->stopSoundHandle = Block_MakeSound(vehicle, self->stopSound, MultiRef_callback_825F9878);
+    self->stopSoundHandle = Block_MakeSound(vehicle, self->stopSound, vehicleBlock_PlaceSoundAtVehicle);
     self->runningSoundHandle = Block_MakeSound(vehicle, self->runningSound, vehicleBlockJetEngine_UpdateEngineAnimProps);
     if (vehicle->blockSounds && self->startSoundHandle)
     {
-        if (Entity_1390_Group* const group = self->startSoundHandle->group)
+        if (BlockSoundGroup* const group = self->startSoundHandle->group)
         {
             group->callbackContext = vehicle;
-            group->onSlotEmptied = VehicleBlockEngine_callback;
+            group->onSlotEmptied = Vehicle_RestartEngineSounds;
         }
     }
     const bool replaying = Block_IsReplaying();
@@ -743,8 +743,8 @@ int32_t vehicleBlockJetEngine_Slot5(VehicleBlock* block, Entity* vehicle, uint32
             else
                 Block_HookBone(self, static_cast<uint32_t>(self->bladeBone), kJetEngineBoneHook, &self->bladeAngle);
         }
-        self->switchOnSoundHandle = Block_MakeSound(vehicle, self->switchOnSound, MultiRef_callback_825F9890);
-        self->switchOffSoundHandle = Block_MakeSound(vehicle, self->switchOffSound, MultiRef_callback_825F9890);
+        self->switchOnSoundHandle = Block_MakeSound(vehicle, self->switchOnSound, vehicleBlock_PlaceAndDuckSound);
+        self->switchOffSoundHandle = Block_MakeSound(vehicle, self->switchOffSound, vehicleBlock_PlaceAndDuckSound);
     }
     if (replaying && (self->bladeBone != kNoBone || self->secondBladeBone != kNoBone) && Block_KeepAnimPlayer(self))
     {
@@ -756,7 +756,7 @@ int32_t vehicleBlockJetEngine_Slot5(VehicleBlock* block, Entity* vehicle, uint32
 }
 
 // 0x82611160
-void vehicleBlockJetEngine_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockJetEngine_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Jet(block);
     --(self->pushesWithoutFlying ? vehicle->selfPoweredJetCount : vehicle->engineJetCount);
@@ -769,48 +769,48 @@ void vehicleBlockJetEngine_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld
     Block_DropSound(vehicle, self, self->switchOnSoundHandle);
     Block_DropSound(vehicle, self, self->switchOffSoundHandle);
     if (self->unfoldedModelValue != kNoValue)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(self->unfoldedModelValue), 0);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(self->unfoldedModelValue), 0);
     if (self->hasSwitch && self->switchDelay > 0.0f)
         --vehicle->activeCounts[4];
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8222E850
-void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockJetEngine_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Jet(block);
     GameWorld* const world = vehicle->world;
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     const bool fed = Vehicle_ConsumeResource(vehicle, kResourceUsed, std::fabs(self->thrustShare) * self->consumption * dt);
     if ((!fed && self->isFed) || (self->wasSwitchedOn && IsSwitchedOff(self)))
     {
         self->unfedCoastTime = self->bladeStopTime;
         self->unfedCoastSpeed = TurnSpeed(self, self->bladeSpeedShare);
         self->bladeSpeedShare = 0.0f;
-        vehicleBlockJetEngine_util_82612BC8(self, world, "nofuel", true, true);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "nofuel", true, true);
     }
     self->isFed = fed;
     self->wasSwitchedOn = self->isSwitchedOn;
 
     float depth = 0.0f;
-    const bool inWater = Group82240418(self, vehicle, &depth);
-    const float power = UsesStr_stall_helper_82612AB8(self, dt, inWater);
+    const bool inWater = vehicleBlock_IsInWater(self, vehicle, &depth);
+    const float power = vehicleBlockJetEngine_UpdateWaterThrust(self, dt, inWater);
     Vec4 direction;
-    self->facesForward = vehicleBlockJetEngine_util_82611EE0(self, &direction, static_cast<int32_t>(self->setting));
+    self->facesForward = vehicleBlockJetEngine_GetThrustDirection(self, &direction, static_cast<int32_t>(self->setting));
     const Vec4 turn = kBlockTurns[self->turn];
     const Vec4 position = self->localTransform.r[3];
     self->worldPosition = self->transform.r[3];
     self->worldDirection = Quat_Rotate(vehicle->rotation, Quat_Rotate(turn, Direction(direction)));
     const Vec4 push = Scale(direction, power);
     const bool enabled = !IsSwitchedOff(self) && self->canRunHere && fed;
-    self->thrustShare = vehicleBlockBalloon_util(vehicle, self->id, &self->unk560, &push, &turn, &position, 0, 0,
-                                            self->pushesWithoutFlying ? 0.0f : self->wingEntry.thrustShare, enabled, &self->forcePoint,
+    self->thrustShare = Vehicle_RequestBlockForce(vehicle, self->id, &self->forceOffset, &push, &turn, &position, 0, 0,
+                                            self->pushesWithoutFlying ? 0.0f : self->thrusterEntry.thrustShare, enabled, &self->forcePoint,
                                             &self->pointForce, &self->bodyForce, &self->torque);
     self->currentThrust = self->thrustShare * power;
     self->pointForceLength = Length3(self->pointForce);
     self->bodyForceLength = Length3(self->bodyForce);
     self->torqueLength = Length3(self->torque);
-    if (!Common_util_8223EBF0(vehicle, kDriverPart))
+    if (!Vehicle_CountRiders(vehicle, kDriverPart))
     {
         self->thrustShare = 0.0f;
         self->currentThrust = 0.0f;
@@ -821,17 +821,17 @@ void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt)
         self->thrustShare = self->driverThrustShare;
         self->currentThrust = self->driverThrustShare * power;
     }
-    UsesStr_stall_helper_82613268(self, world);
+    vehicleBlockJetEngine_UpdateThrustEffects(self, world);
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
-    UsesStr_stall_helper(self, vehicle, dt, angles[0], self->thrustShare, depth, inWater);
+    Entity_GetWorldAngles(vehicle, angles);
+    vehicleBlockJetEngine_UpdateBlades(self, vehicle, dt, angles[0], self->thrustShare, depth, inWater);
     if (self->driverThrustShare != 0.0f)
     {
         self->thrustShare = 0.0f;
         self->currentThrust = 0.0f;
     }
     if (self->isEdited && self->showsPushDirection)
-        Common_util_8260FDC8(self, SettingValue(self), vehicle->isPickedUp ? 0 : self->facesForward ? 1 : 2);
+        vehicleBlock_SetModelValue(self, SettingValue(self), vehicle->isPickedUp ? 0 : self->facesForward ? 1 : 2);
 
     if (IsInUse(self, vehicle))
     {
@@ -841,7 +841,7 @@ void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt)
         };
         if (self->restartsSounds)
         {
-            if (self->wasDriven && self->isDriven && Common_util_8223EBF0(vehicle, kDriverPart) > 0)
+            if (self->wasDriven && self->isDriven && Vehicle_CountRiders(vehicle, kDriverPart) > 0)
                 start();
             self->restartsSounds = 0;
         }
@@ -850,11 +850,11 @@ void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt)
             if (self->isDriven)
                 start();
             else
-                UsesStr_stall_helper_826129D8(vehicle, self);
+                vehicleBlockJetEngine_StopEngineSounds(vehicle, self);
             self->wasDriven = self->isDriven;
         }
-        else if (self->isDriven && !Common_util_821D15A0(vehicle, self, self->startSoundHandle) &&
-                 !Common_util_821D15A0(vehicle, self, self->runningSoundHandle))
+        else if (self->isDriven && !Vehicle_IsBlockSoundPlaying(vehicle, self, self->startSoundHandle) &&
+                 !Vehicle_IsBlockSoundPlaying(vehicle, self, self->runningSoundHandle))
         {
             Block_PlayAtBlock(vehicle, self, self->runningSoundHandle);
         }
@@ -863,14 +863,14 @@ void UsesStr_stall(VehicleBlock* block, Entity* vehicle, float dt)
     const bool stalled = self->smoothedThrottle < 0.0f && !IsSwitchedOff(self);
     if (stalled != (self->stallEffectsRun != 0))
     {
-        vehicleBlockJetEngine_util_82612BC8(self, world, "stall", stalled, stalled);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "stall", stalled, stalled);
         self->stallEffectsRun = stalled;
     }
     Block_TakeNetPair(self, vehicle);
 }
 
 // 0x8223FF30. The machine whose vehicle it is gives it the force; its shapes follow its switch.
-void vehicleBlockJetEngine_InitClass_callback(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockJetEngine_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Jet(block);
     void* const body = vehicle->rigidBody;
@@ -878,44 +878,44 @@ void vehicleBlockJetEngine_InitClass_callback(VehicleBlock* block, Entity* vehic
         (vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0))
     {
         const float speedLimit = vehicle->driveSummary.topSpeed;
-        const float wingLimit = vehicle->driveSummary.wingTopSpeed;
+        const float wingLimit = vehicle->driveSummary.thrusterTopSpeed;
         if (self->pointForceLength > 0.0f)
         {
             const Vec4 way = Scale(self->pointForce, 1.0f / self->pointForceLength);
             const float amount =
-                std::fmin(Common_util_8224A180(body, &way, speedLimit, wingLimit),
-                          vehicleBlockJetEngine_InitClass_callback_helper(vehicle, body, &way, &self->forcePoint));
+                std::fmin(RigidBody_GetTopSpeedFade(body, &way, speedLimit, wingLimit),
+                          Vehicle_GetSpinLimitShare(vehicle, body, &way, &self->forcePoint));
             if (amount > 0.0f)
             {
                 const Vec4 point = self->forcePoint;
                 const Vec4 force = Scale(self->pointForce, amount);
                 hkpEntity_Activate(body);
-                HavokMotion_Vf21(HavokEntity_Motion(body), dt, &force, &point);
+                HavokMotion_ApplyPointForce(HavokEntity_Motion(body), dt, &force, &point);
             }
         }
         if (self->bodyForceLength > 0.0f)
         {
             const Vec4 way = Scale(self->bodyForce, 1.0f / self->bodyForceLength);
-            const float amount = Common_util_8224A180(body, &way, speedLimit, wingLimit);
+            const float amount = RigidBody_GetTopSpeedFade(body, &way, speedLimit, wingLimit);
             if (amount > 0.0f)
             {
                 const Vec4 force = Scale(self->bodyForce, amount);
-                Common_util_82256130(body, dt, &force);
+                HavokRigidBody_ApplyForce(body, dt, &force);
             }
         }
         if (self->torqueLength > 0.0f)
         {
             Matrix44 transform;
-            Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+            hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
             const Vec4 own = Direction(self->torque);
             Vec4 torque;
             hkVector4_setRotatedDir(&torque, &transform, &own);
-            Common_util_82257300(body, dt, &torque);
+            HavokRigidBody_ApplyTorque(body, dt, &torque);
         }
     }
-    vehicleBlockJetEngine_InitClass_callback_helper_82613490(self, vehicle->world);
+    vehicleBlockJetEngine_UpdateGroundEffects(self, vehicle->world);
     if (self->bladePhantom)
-        vehicleBlockJetEngine_shared(self);
+        vehicleBlockJetEngine_PlaceBladePhantom(self);
 
     if (self->hasSwitch)
     {
@@ -925,7 +925,7 @@ void vehicleBlockJetEngine_InitClass_callback(VehicleBlock* block, Entity* vehic
             self->onRequests += self->switchState ? 1 : -1;
         }
         if (self->isSwitchedOn ? self->onRequests <= 0 : self->onRequests > 0)
-            UsesStr_propellerBlur_82612C88(vehicle, self);
+            vehicleBlockJetEngine_ToggleSwitch(vehicle, self);
         if (self->switchDelay > 0.0f)
         {
             self->switchDelay = std::fmax(self->switchDelay - vehicle->frameTime, 0.0f);
@@ -940,25 +940,25 @@ void vehicleBlockJetEngine_InitClass_callback(VehicleBlock* block, Entity* vehic
         const uint8_t value = on ? kSwitchValue : static_cast<uint8_t>(self->unfoldedModelValue);
         if (self->wantsUnfolded)
         {
-            Common_util_8260FDC8(self, value, on ? 0 : 1);
+            vehicleBlock_SetModelValue(self, value, on ? 0 : 1);
             self->isUnfolded = 1;
         }
         else if (!IsObstructed(self, vehicle))
         {
-            Common_util_8260FDC8(self, value, on ? 1 : 0);
+            vehicleBlock_SetModelValue(self, value, on ? 1 : 0);
             self->isUnfolded = 0;
         }
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
-// 0x826112E0. It raises the vehicle's byte 0xDED where vehicleBlockJetEngine_Slot10 lowers 0xDD8, as on the Xbox.
-void vehicleBlockJetEngine_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+// 0x826112E0. It raises the vehicle's byte 0xDED where vehicleBlockJetEngine_LeaveWorld lowers 0xDD8, as on the Xbox.
+void vehicleBlockJetEngine_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Jet(block);
     if (self->bladePhantom)
     {
-        vehicleBlockJetEngine_shared(self);
+        vehicleBlockJetEngine_PlaceBladePhantom(self);
         if (world->physics.havokWorld)
             hkpWorld_AddPhantom(world->physics.havokWorld, self->bladePhantom);
     }
@@ -969,11 +969,11 @@ void vehicleBlockJetEngine_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld
     }
     if (std::fabs(TurnedAxis(self).y) > kUpright)
         ++vehicle->activeCounts[2];
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x82611458
-void vehicleBlockJetEngine_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockJetEngine_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Jet(block);
     if (self->bladePhantom && HavokPhantom_World(self->bladePhantom) && world->physics.havokWorld)
@@ -986,42 +986,42 @@ void vehicleBlockJetEngine_Slot10(VehicleBlock* block, Entity* vehicle, GameWorl
         if (void* const physics = HavokPhantom_World(self->groundPhantom))
             hkpWorld_RemovePhantom(physics, self->groundPhantom);
     }
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x82611600
-void vehicleBlockJetEngine_Slot11(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockJetEngine_AddShapes(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Jet(block);
-    vehicleBlock_Slot11(self, vehicle);
-    Vector3_Store(self->wingEntry.position, self->localTransform.r[3]);
-    Vector3_Zero(self->wingEntry.direction);
-    self->wingEntry.block = self;
-    self->wingEntry.unk2C = 0.0f;
+    vehicleBlock_AddShapes(self, vehicle);
+    Vector3_Store(self->thrusterEntry.position, self->localTransform.r[3]);
+    Vector3_Zero(self->thrusterEntry.direction);
+    self->thrusterEntry.block = self;
+    self->thrusterEntry.strength = 0.0f;
 }
 
 // 0x826116B8
-void vehicleBlockJetEngine_Slot13(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockJetEngine_OnDriverEntered(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Jet(block);
-    vehicleBlock_Slot13(self, vehicle);
+    vehicleBlock_OnDriverEntered(self, vehicle);
     self->isDriven = !IsSwitchedOff(self) && vehicle->fuelCapacity > 0.0f && IsInUse(self, vehicle);
     if (!self->isDriven && self->pushesWithoutFlying)
         Block_ChangeState(self, 0, 3);
     const GameWorld* const world = vehicle->world;
     if (self->isDriven && world)
     {
-        vehicleBlockJetEngine_util_82612BC8(self, world, "startup", true, true);
-        vehicleBlockJetEngine_util_82612BC8(self, world, "running", true, false);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "startup", true, true);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "running", true, false);
     }
     self->wantsUnfolded = 1;
 }
 
 // 0x826118A0
-void vehicleBlockJetEngine_Slot14(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockJetEngine_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Jet(block);
-    vehicleBlock_Slot14(self, vehicle);
+    vehicleBlock_OnDriverLeft(self, vehicle);
     self->undrivenCoastTime = self->bladeStopTime;
     self->undrivenCoastSpeed = TurnSpeed(self, self->bladeSpeedShare);
     self->bladeSpeedShare = 0.0f;
@@ -1029,25 +1029,25 @@ void vehicleBlockJetEngine_Slot14(VehicleBlock* block, Entity* vehicle)
     if (const GameWorld* const world = vehicle->world)
     {
         for (const char* const name : {"startup", "running", "nofuel", "stall"})
-            vehicleBlockJetEngine_util_82612BC8(self, world, name, false, false);
+            vehicleBlock_SetNamedEffectsRunning(self, world, name, false, false);
     }
     self->wantsUnfolded = 0;
     if (self->pushesWithoutFlying)
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
 }
 
 // 0x826119A8
-void vehicleBlockJetEngine_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockJetEngine_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     auto* const self = Jet(block);
     Vec4 direction;
-    vehicleBlockJetEngine_util_82611EE0(self, &direction, static_cast<int32_t>(self->setting));
-    Vector3_Store(self->wingEntry.direction, Quat_Rotate(kBlockTurns[self->turn], Direction(direction)));
-    *static_cast<VehicleWingEntry*>(InlineArray_Push(&lists->wings)) = self->wingEntry;
+    vehicleBlockJetEngine_GetThrustDirection(self, &direction, static_cast<int32_t>(self->setting));
+    Vector3_Store(self->thrusterEntry.direction, Quat_Rotate(kBlockTurns[self->turn], Direction(direction)));
+    *static_cast<VehicleThrusterEntry*>(InlineArray_Push(&lists->thrusters)) = self->thrusterEntry;
 }
 
 // 0x82611AE0
-void vehicleBlockJetEngine_Slot16(VehicleBlock* block, VehiclePhysicsLists*)
+void vehicleBlockJetEngine_ReadPhysicsLists(VehicleBlock* block, VehiclePhysicsLists*)
 {
     const auto* const self = Jet(block);
     if (self->hasSwitch)
@@ -1055,7 +1055,7 @@ void vehicleBlockJetEngine_Slot16(VehicleBlock* block, VehiclePhysicsLists*)
 }
 
 // 0x82611B50
-void vehicleBlockJetEngine_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockJetEngine_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Jet(block);
     if (self->hasSwitch && !vehicle->activeCounts[4] && !(vehicle->vehicleFlags & kHitByEmp))
@@ -1063,13 +1063,13 @@ void vehicleBlockJetEngine_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x82611B88
-void vehicleBlockJetEngine_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockJetEngine_TakeNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     Jet(block)->nextSwitchState = pair[0];
 }
 
 // 0x82611BB0
-void vehicleBlockJetEngine_UpdateEngineAnimProps(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockJetEngine_UpdateEngineAnimProps(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                                  Vec4* position)
 {
     constexpr float kLeastBank = 0.19634955f;
@@ -1083,7 +1083,7 @@ void vehicleBlockJetEngine_UpdateEngineAnimProps(Entity_1390_Handle* handle, int
     auto* const self = Jet(block);
     Entity* const vehicle = self->vehicle;
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
     float bank = 0.0f;
     float pitch = 0.0f;
     float throttle = 0.0f;
@@ -1126,7 +1126,7 @@ void vehicleBlockJetEngine_UpdateEngineAnimProps(Entity_1390_Handle* handle, int
 }
 
 // 0x82611EE0. By itself one facing backwards on the vehicle pushes forwards still.
-int32_t vehicleBlockJetEngine_util_82611EE0(const VehicleBlockJetEngine* self, Vec4* out, int32_t kind)
+int32_t vehicleBlockJetEngine_GetThrustDirection(const VehicleBlockJetEngine* self, Vec4* out, int32_t kind)
 {
     if (!self->hasAdvancedSettings)
         kind = kSettingPull;
@@ -1140,14 +1140,14 @@ int32_t vehicleBlockJetEngine_util_82611EE0(const VehicleBlockJetEngine* self, V
 }
 
 // 0x82612020. While the vehicle is edited its blades show the editor's angle in place of their own.
-void UsesStr_stall_helper(VehicleBlockJetEngine* self, Entity* vehicle, float dt, float pitch, float throttle,
+void vehicleBlockJetEngine_UpdateBlades(VehicleBlockJetEngine* self, Entity* vehicle, float dt, float pitch, float throttle,
                           float depth, bool inWater)
 {
     constexpr float kBlurPerAngle = 10.0f;
     constexpr float kLeastBubbleBlur = 2.0f;
     constexpr float kLeastBubbleDepth = 5.0f;
     float turned;
-    if (!Common_util_8223EBF0(vehicle, kDriverPart))
+    if (!Vehicle_CountRiders(vehicle, kDriverPart))
     {
         turned = CoastWithoutDriver(self, vehicle, dt);
         self->unk718 = 0;
@@ -1203,24 +1203,24 @@ void UsesStr_stall_helper(VehicleBlockJetEngine* self, Entity* vehicle, float dt
 void vehicleBlockJetEngine_SetPropellerBlurParams(const VehicleBlockJetEngine* self, const Entity* vehicle, float blur)
 {
     constexpr int32_t kParamBlur = 9;
-    constexpr int32_t kParam10 = 10;
+    constexpr int32_t kParamRadius = 10;
     constexpr char kName[] = "propellerBlur";
     if (!vehicle->world->effectManager)
         return;
     const ModelInstanceEffects* const effects = &self->model->effects;
-    for (EffectInstance* effect = Common_util_82235610(effects, kName); effect;)
+    for (EffectInstance* effect = LocatorList_FindInstanceByName(effects, kName); effect;)
     {
-        effect->vf1(kParamBlur, std::bit_cast<uint32_t>(blur * 0.1f));
-        effect->vf1(kParam10, std::bit_cast<uint32_t>(self->propellerBlur));
+        effect->SetParameter(kParamBlur, std::bit_cast<uint32_t>(blur * 0.1f));
+        effect->SetParameter(kParamRadius, std::bit_cast<uint32_t>(self->propellerBlur));
         const Effect* const next = LocatorList_FindNextByName(effects, kName, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
     }
 }
 
 // 0x826129D8
-void UsesStr_stall_helper_826129D8(Entity* vehicle, VehicleBlockJetEngine* self)
+void vehicleBlockJetEngine_StopEngineSounds(Entity* vehicle, VehicleBlockJetEngine* self)
 {
-    if (self->startSoundHandle && Common_util_821D15A0(vehicle, self, self->startSoundHandle))
+    if (self->startSoundHandle && Vehicle_IsBlockSoundPlaying(vehicle, self, self->startSoundHandle))
     {
         Block_StopSound(vehicle, self, self->startSoundHandle);
         Block_PlayAtBlock(vehicle, self, self->stopSoundHandle);
@@ -1229,7 +1229,7 @@ void UsesStr_stall_helper_826129D8(Entity* vehicle, VehicleBlockJetEngine* self)
 }
 
 // 0x82612AB8. Going into water or out of it counts once it has been there a third of a second.
-float UsesStr_stall_helper_82612AB8(VehicleBlockJetEngine* self, float dt, bool inWater)
+float vehicleBlockJetEngine_UpdateWaterThrust(VehicleBlockJetEngine* self, float dt, bool inWater)
 {
     constexpr float kRate = 3.0f;
     constexpr int32_t kOutOfWater = 0;
@@ -1256,42 +1256,42 @@ float UsesStr_stall_helper_82612AB8(VehicleBlockJetEngine* self, float dt, bool 
 }
 
 // 0x82612C88. It won't unfold into something: then every one on the vehicle is asked off again.
-void UsesStr_propellerBlur_82612C88(Entity* vehicle, VehicleBlockJetEngine* self)
+void vehicleBlockJetEngine_ToggleSwitch(Entity* vehicle, VehicleBlockJetEngine* self)
 {
     constexpr uint32_t kReplaySwitched = 128;
     if (!self->isSwitchedOn && vehicle->editorCount <= 0 && !vehicle->isPickedUp && IsObstructed(self, vehicle))
     {
-        UsesStr_propellerBlur_helper(vehicle);
+        Vehicle_SwitchOffJetEngines(vehicle);
         return;
     }
     self->isSwitchedOn = !self->isSwitchedOn;
-    vehicleBlockStickyBall_util_824DCA88(Common_util_82261A88(), vehicle, kReplaySwitched);
+    PlayerRewinds_AddVehicleFlags(PlayerRewinds_Get(), vehicle, kReplaySwitched);
     SwitchSurfaces(self, vehicle);
     if (self->switchDelay == 0.0f)
         ++vehicle->activeCounts[4];
     self->switchDelay = kSwitchTime;
-    if (!Common_util_8223EBF0(vehicle, kDriverPart) || !self->isSwitchedOn)
-        Common_util_8260FDC8(self, kSwitchValue, static_cast<uint8_t>(self->isSwitchedOn));
+    if (!Vehicle_CountRiders(vehicle, kDriverPart) || !self->isSwitchedOn)
+        vehicleBlock_SetModelValue(self, kSwitchValue, static_cast<uint8_t>(self->isSwitchedOn));
 
     const GameWorld* const world = vehicle->world;
-    Entity_1390_Handle* played;
+    BlockSoundHandle* played;
     if (self->isSwitchedOn)
     {
         self->isDriven =
-            Common_util_8223EBF0(vehicle, kDriverPart) > 0 && vehicle->fuelCapacity > 0.0f && vehicle->engineCount;
-        Common_util_821C95F8(self, 0);
+            Vehicle_CountRiders(vehicle, kDriverPart) > 0 && vehicle->fuelCapacity > 0.0f && vehicle->engineCount;
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kRunningState, 3);
-        vehicleBlockJetEngine_util_82612BC8(self, world, "propellerBlur", true, false);
+        vehicleBlock_SetNamedEffectsRunning(self, world, "propellerBlur", true, false);
         Block_StopSound(vehicle, self, self->switchOffSoundHandle);
         played = self->switchOnSoundHandle;
     }
     else
     {
         self->isDriven = 0;
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kStoppedState, 3);
         for (const char* const name : {"startup", "running", "nofuel", "stall", "propellerBlur"})
-            vehicleBlockJetEngine_util_82612BC8(self, world, name, false, false);
+            vehicleBlock_SetNamedEffectsRunning(self, world, name, false, false);
         Block_StopSound(vehicle, self, self->switchOnSoundHandle);
         played = self->switchOffSoundHandle;
     }
@@ -1300,7 +1300,7 @@ void UsesStr_propellerBlur_82612C88(Entity* vehicle, VehicleBlockJetEngine* self
 }
 
 // 0x82613268. Smokes behind as it pushes, or in front as it brakes; the smoke behind lasts some steps longer.
-void UsesStr_stall_helper_82613268(VehicleBlockJetEngine* self, const GameWorld* world)
+void vehicleBlockJetEngine_UpdateThrustEffects(VehicleBlockJetEngine* self, const GameWorld* world)
 {
     constexpr uint32_t kSmokeSteps = 10;
     constexpr uint32_t kFlareSteps = 30;
@@ -1309,9 +1309,9 @@ void UsesStr_stall_helper_82613268(VehicleBlockJetEngine* self, const GameWorld*
     if (!self->model || !world || !world->effectManager)
         return;
     if (self->wasDriven)
-        Common_util_821DDB40(self->heatHazes[0]);
+        Effect_Activate(self->heatHazes[0]);
     else
-        Common_util_821DA768(self->heatHazes[0]);
+        Effect_Deactivate(self->heatHazes[0]);
 
     if (self->thrustShare > 0.0f && !self->vehicle->isRewinding)
     {
@@ -1319,12 +1319,12 @@ void UsesStr_stall_helper_82613268(VehicleBlockJetEngine* self, const GameWorld*
         for (EffectInstance* const flare : self->flareInstances)
         {
             if (flare && self->stepsSinceForward > kFlareSteps)
-                flare->vf1(kFlareStart, 0);
+                flare->SetParameter(kFlareStart, 0);
         }
         for (EffectInstance* const particles : self->firingInstances)
         {
             if (particles)
-                particles->vf1(kParticlesStart, 0);
+                particles->SetParameter(kParticlesStart, 0);
         }
         SwitchEffects(self->frontSmokes, false);
         self->stepsSinceForward = 0;
@@ -1347,8 +1347,8 @@ void UsesStr_stall_helper_82613268(VehicleBlockJetEngine* self, const GameWorld*
 }
 
 // 0x82613490. What it blows up from the ground behind it; where that finds nothing a second ray looks a little lower.
-// The Xbox then asks vehicleBlockJetEngine_InitClass_callback_helper_82613DC0 about that ray and ignores the answer.
-void vehicleBlockJetEngine_InitClass_callback_helper_82613490(VehicleBlockJetEngine* self, GameWorld* world)
+// The Xbox then asks vehicleBlockJetEngine_IsRayEndUnderWater about that ray and ignores the answer.
+void vehicleBlockJetEngine_UpdateGroundEffects(VehicleBlockJetEngine* self, GameWorld* world)
 {
     constexpr float kRange = 19.1f;
     constexpr float kLowRange = 6.0f;
@@ -1356,8 +1356,8 @@ void vehicleBlockJetEngine_InitClass_callback_helper_82613490(VehicleBlockJetEng
     constexpr float kNear = 13.0f;
     constexpr float kFar = 19.0f;
     constexpr float kBoxMargin = 2.0f;
-    const Entity* const driver = Common_util_82200AA0(self->vehicle);
-    if (!self->groundEffects || !driver || !Common_util_82206CB0(driver))
+    const Entity* const driver = Vehicle_GetDriver(self->vehicle);
+    if (!self->groundEffects || !driver || !Entity_IsLocalHumanPlayer(driver))
     {
         RemoveEffect(world, self->groundEffect);
         RemoveEffect(world, self->lowGroundEffect);
@@ -1388,7 +1388,7 @@ void vehicleBlockJetEngine_InitClass_callback_helper_82613490(VehicleBlockJetEng
     const Vec4 lower = Quat_Rotate(Vec4{axis.x * sine, axis.y * sine, axis.z * sine, cosine}, Direction(way));
     const Vec4 lowEnd = MulAdd(lower, kLowRange, start);
     if (!found && self->thrustShare > kLeastPush && self->lowGroundEffects &&
-        !vehicleBlockJetEngine_InitClass_callback_helper_82613DC0(self, way, start, end))
+        !vehicleBlockJetEngine_IsRayEndUnderWater(self, way, start, end))
         foundLow =
             BlowGround(self, world, self->lowGroundEffects, from, inBox(lowEnd), &self->lowGroundEffect, &self->lowGroundMaterial, &point);
 
@@ -1407,7 +1407,7 @@ void vehicleBlockJetEngine_InitClass_callback_helper_82613490(VehicleBlockJetEng
 }
 
 // 0x82613DC0. Whether the ray going down ends under water.
-bool vehicleBlockJetEngine_InitClass_callback_helper_82613DC0(const VehicleBlockJetEngine* self, const Vec4& direction,
+bool vehicleBlockJetEngine_IsRayEndUnderWater(const VehicleBlockJetEngine* self, const Vec4& direction,
                                                               const Vec4& start, const Vec4& end)
 {
     constexpr float kLeastDown = -0.1f;
@@ -1417,28 +1417,28 @@ bool vehicleBlockJetEngine_InitClass_callback_helper_82613DC0(const VehicleBlock
     if (!(direction.y < kLeastDown) || (world->clock.frameCount & kStepMask) || !world->water)
         return false;
     float height;
-    return Common_util_8221D328(world->water, &end.x, &height, nullptr, 0) && end.y <= height &&
+    return LevelWater_GetHeight(world->water, &end.x, &height, nullptr, 0) && end.y <= height &&
            std::fabs(end.y - start.y) > kLeastFall;
 }
 
 // 0x82613E90
-void vehicleBlockJetEngine_shared(const VehicleBlockJetEngine* self)
+void vehicleBlockJetEngine_PlaceBladePhantom(const VehicleBlockJetEngine* self)
 {
     Matrix44 transform = Matrix44_RotationQuaternion(Quat_Normalize(Quat_FromMatrix(self->transform)));
     transform.r[3] = self->transform.r[3];
-    Common_util_829784F8(self->bladePhantom, &transform);
+    hkpShapePhantom_setTransform(self->bladePhantom, &transform);
 }
 
 // 0x826140F0
-void UsesStr_propellerBlur_helper(Entity* vehicle)
+void Vehicle_SwitchOffJetEngines(Entity* vehicle)
 {
     const auto switchOff = [](Entity* owner) {
-        for (Entity_1498* entry = owner->blocks; entry < owner->blocksEnd; ++entry)
+        for (VehicleBlockEntry* entry = owner->blocks; entry < owner->blocksEnd; ++entry)
         {
             if (entry->block->kind != kJetEngineKind)
                 continue;
             int32_t pair[2] = {0, 0};
-            reinterpret_cast<VehicleBlockClass*>(entry->block)->vf20(owner, pair);
+            reinterpret_cast<VehicleBlockClass*>(entry->block)->TakeNetPair(owner, pair);
         }
     };
     switchOff(vehicle);
@@ -1447,7 +1447,7 @@ void UsesStr_propellerBlur_helper(Entity* vehicle)
 }
 
 // 0x8225D698
-float vehicleBlockJetEngine_InitClass_callback_helper(const Entity* vehicle, const void* body, const Vec4* direction,
+float Vehicle_GetSpinLimitShare(const Entity* vehicle, const void* body, const Vec4* direction,
                                                       const Vec4* point)
 {
     constexpr float kFreeShare = 0.82999998f;
@@ -1467,16 +1467,16 @@ float vehicleBlockJetEngine_InitClass_callback_helper(const Entity* vehicle, con
 }
 
 // 0x82270280. The word at the property's offset in the data is the float's address.
-bool UsesStr_stall_helper_82270280(const ModelAsset_10_54* graph, const RenderGraphInstanceData* data, int32_t index,
+bool RenderGraph_GetPropertyFloat(const RenderGraph* graph, const RenderGraphInstanceData* data, int32_t index,
                                    float** out)
 {
     const auto* const properties = reinterpret_cast<const RenderGraphProperties*>(Caff_Pointer(graph->animProperties));
-    if (!properties || index < 0 || index >= static_cast<int32_t>(AnimPlayer_util_82A038C8(properties)))
+    if (!properties || index < 0 || index >= static_cast<int32_t>(RenderGraphProperties_GetCount(properties)))
         return false;
     const RenderGraphProperty* property;
-    AnimPlayer_util_822702F8(properties, index, &property);
+    RenderGraphProperties_GetAt(properties, index, &property);
     uint32_t offset;
-    ModelRenderGraph_util(property, &offset);
+    RenderGraphProperty_GetValueIfGiven(property, &offset);
     const uint32_t address = *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(data) + offset);
     *out = reinterpret_cast<float*>(Caff_Pointer(address));
     return true;

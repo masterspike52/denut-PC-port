@@ -51,7 +51,7 @@ int16_t SphereId(const uint8_t* entry)
 } // namespace
 
 // 0x823AA0C8
-EntityAC8_460* actorBody_Init_helper_823AA0C8(Entity* entity)
+ActorAttackPoints* actorBody_CreateAttackPoints(Entity* entity)
 {
     const uint8_t* const first = FirstSphere(entity);
     int32_t count = 0;
@@ -61,14 +61,14 @@ EntityAC8_460* actorBody_Init_helper_823AA0C8(Entity* entity)
         return nullptr;
 
     // The items follow in the same block.
-    auto* const points = static_cast<EntityAC8_460*>(
-        Mem_AllocZeroed(static_cast<uint32_t>(sizeof(EntityAC8_460) + count * sizeof(EntityAC8_460::Item))));
+    auto* const points = static_cast<ActorAttackPoints*>(
+        Mem_AllocZeroed(static_cast<uint32_t>(sizeof(ActorAttackPoints) + count * sizeof(ActorAttackPoints::Item))));
     if (!points)
         return nullptr;
-    InlineArray_Init(&points->hits, sizeof(EntityAC8_460_Hit), 0, 0);
+    InlineArray_Init(&points->hits, sizeof(ActorAttackPointHit), 0, 0);
     points->pointCount = count;
-    points->points = reinterpret_cast<EntityAC8_460::Item*>(points + 1);
-    EntityAC8_460::Item* item = points->points;
+    points->points = reinterpret_cast<ActorAttackPoints::Item*>(points + 1);
+    ActorAttackPoints::Item* item = points->points;
     for (const uint8_t* entry = first; entry; entry = NextSphere(entry))
     {
         if (!IsHitPoint(entry))
@@ -83,7 +83,7 @@ EntityAC8_460* actorBody_Init_helper_823AA0C8(Entity* entity)
 }
 
 // 0x823AA230
-void actorBody_util_823AA230(EntityAC8_460* points, Entity* entity, int16_t kind, uint16_t unk0E, float scale)
+void actorBody_StartAttackPoints(ActorAttackPoints* points, Entity* entity, int16_t kind, uint16_t flags, float scale)
 {
     const EntityBones* bones = nullptr;
     if (entity->world && entity->model)
@@ -93,24 +93,24 @@ void actorBody_util_823AA230(EntityAC8_460* points, Entity* entity, int16_t kind
     }
     for (int32_t i = 0; i < points->pointCount; ++i)
     {
-        EntityAC8_460::Item& item = points->points[i];
+        ActorAttackPoints::Item& item = points->points[i];
         if (SphereId(item.modelEntry) != kind)
             continue;
         if (!item.isActive)
         {
             Vec4 position;
-            actor_util_822DD3A8(item.modelEntry, &entity->transform, bones, &position);
+            ModelSphere_GetCentreAndRadius(item.modelEntry, &entity->transform, bones, &position);
             Vector3_Store(item.position, position);
             item.isActive = 1;
             ++points->activeCount;
         }
         item.radiusScale = scale;
-        item.flags = unk0E;
+        item.flags = flags;
     }
 }
 
 // 0x823AA320
-void actorBody_HandleMessage_helper_823AA320(EntityAC8_460* points, void* object)
+void actorBody_ForgetAttackPointHit(ActorAttackPoints* points, void* object)
 {
     if (points->hits.end == points->hits.data)
         return;
@@ -132,43 +132,43 @@ void actorBody_HandleMessage_helper_823AA320(EntityAC8_460* points, void* object
         *static_cast<void**>(Array_Push(&points->deferredRemovals)) = object;
         return;
     }
-    for (auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(points->hits);
-         hit < InlineArray_End<EntityAC8_460_Hit>(points->hits); ++hit)
+    for (auto* hit = InlineArray_Begin<ActorAttackPointHit>(points->hits);
+         hit < InlineArray_End<ActorAttackPointHit>(points->hits); ++hit)
     {
         if (hit->entity == object)
         {
-            InlineArray_Remove_822ED9F0(&points->hits, hit);
+            InlineArray_RemoveUnordered(&points->hits, hit);
             return;
         }
     }
 }
 
 // 0x823AA400
-int32_t actorBody_util_823AA400(EntityAC8_460* points, const Entity* entity, void* object)
+int32_t actorBody_AddAttackPointHit(ActorAttackPoints* points, const Entity* entity, void* object)
 {
     if (entity->world->background == object)
         return 1;
-    for (auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(points->hits);
-         hit < InlineArray_End<EntityAC8_460_Hit>(points->hits); ++hit)
+    for (auto* hit = InlineArray_Begin<ActorAttackPointHit>(points->hits);
+         hit < InlineArray_End<ActorAttackPointHit>(points->hits); ++hit)
     {
         if (hit->entity == object)
             return 1;
     }
-    auto* const hit = static_cast<EntityAC8_460_Hit*>(InlineArray_Push(&points->hits));
+    auto* const hit = static_cast<ActorAttackPointHit*>(InlineArray_Push(&points->hits));
     hit->entity = static_cast<Entity*>(object);
     hit->time = 0.0f;
     return 1;
 }
 
 // 0x8227B290
-void actorBody_util_8227B290(EntityAC8* body, int16_t kind)
+void actorBody_EndAttackPoints(ActorBody* body, int16_t kind)
 {
-    EntityAC8_460* const points = body->attackPoints;
+    ActorAttackPoints* const points = body->attackPoints;
     if (!points)
         return;
     for (int32_t i = 0; i < points->pointCount; ++i)
     {
-        EntityAC8_460::Item& item = points->points[i];
+        ActorAttackPoints::Item& item = points->points[i];
         if (SphereId(item.modelEntry) != kind || !item.isActive)
             continue;
         item.radiusScale = 1.0f;

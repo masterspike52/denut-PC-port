@@ -13,7 +13,7 @@
 struct BuggyNetFieldDescs : AvatarNetFieldDescs
 {
     ~BuggyNetFieldDescs() override; // 0x824B8668; 0x824B8728 deletes
-    void vf1() override;            // 0x823FDC60
+    void AddFields() override;            // 0x823FDC60
 
     NetDefU32_c activation; // 0x568, "Activation", 0 to 15
 };
@@ -24,13 +24,13 @@ class BuggyActivationField : public NetWordField
 {
 public:
     BuggyActivationField() : NetWordField(4) {}
-    void vf3() override;  // 0x824BE9F8
-    void vf11() override; // 0x824BE9F8
+    void OnRemoteChanged() override;  // 0x824BE9F8
+    void OnLocalChanged() override; // 0x824BE9F8
 
     MultiplayerObject* watcher = nullptr; // 0x38, the watcher
     uint32_t lastCount = 0;               // 0x3C, the count last seen
 };
-void BuggyActivationField_vf3_helper(BuggyActivationField* field); // 0x824BFF20
+void BuggyActivationField_FireNewShots(BuggyActivationField* field); // 0x824BFF20
 
 // vtable 0x82142E00, 1104 bytes on the Xbox: a buggy's fields.
 class BuggyNetFields : public AvatarNetFields
@@ -38,7 +38,7 @@ class BuggyNetFields : public AvatarNetFields
 public:
     explicit BuggyNetFields(MultiplayerObject* object) : AvatarNetFields(object) {} // inlined in 0x824C0B98
     ~BuggyNetFields() override; // 0x824B86C8; 0x824B8780 deletes
-    void vf2() override;        // 0x823F32B0
+    void InstallFields() override;        // 0x823F32B0
 
     BuggyActivationField activation; // 0x410, "Activation"
 };
@@ -51,13 +51,13 @@ public:
     explicit EntityAvatarBuggyNetObj(const RemoteObjectParams* params); // a remote one, inlined in 0x824C0B20
     ~EntityAvatarBuggyNetObj();
 
-    void vf0(int32_t flags) override;     // 0x823FDB70
-    MultiplayerObject_vf8 vf8() override; // 0x823FDC28, {0, 24}: it never changes owner
-    uint16_t vf14() override;             // 0x823FDB68, 14
-    bool vf17() override;                 // 0x823FDBD8
-    bool vf19() override;                 // 0x823FDBE0, watches its "Activation"
-    bool vf31() override;                 // 0x826B9BD0, true
-    virtual void vf34(uint32_t shots);    // 0x823FDC40, fires once, however many shots were counted
+    void Destroy(int32_t flags) override;     // 0x823FDB70
+    NetObjOwnershipPermission GetOwnershipPermission() override; // 0x823FDC28, {0, 24}: it never changes owner
+    uint16_t GetClassId() override;             // 0x823FDB68, 14
+    bool CreateLinkedObject() override;   // 0x823FDBD8
+    void OnObjectLinked() override;       // 0x823FDBE0, watches its "Activation"
+    bool ClaimsWhenTouched() override;                 // 0x826B9BD0, true
+    virtual void OnShotsFired(uint32_t shots);    // 0x823FDC40, fires once, however many shots were counted
 };
 
 BuggyNetFields* EntityAvatarBuggyNetObj_Fields(const MultiplayerObject* net); // port-only: a buggy net object's fields

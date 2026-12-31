@@ -36,29 +36,29 @@ private:
 } // namespace
 
 // 0x82C4ECF8. Seeds the shared R250 state with 1, once.
-void R1_Audio_AudioSystem_c_Init_helper_82C4ECF8()
+void R1RandomR250_InitGlobal()
 {
     if (g_r250Ready)
         return;
     g_r250Ready = true;
     g_r250Random.usesLock = 1;
-    R1_Audio_AudioSystem_c_Init_helper_82C4EBF0(1, &g_r250Random);
+    R1RandomR250_Seed(1, &g_r250Random);
     g_r250Random.isSeeded = 1;
 }
 
 // 0x82C4F398. Seeds the shared RANMAR state with 1802 and 9373, once.
-void R1_Audio_AudioSystem_c_Init_helper_82C4F398()
+void R1RandomRanmar_InitGlobal()
 {
     if (g_ranmarReady)
         return;
     g_ranmarReady = true;
     g_ranmarRandom.usesLock = 1;
-    R1_Audio_AudioSystem_c_Init_helper_82C4ED60(1802, 9373, &g_ranmarRandom);
+    R1RandomRanmar_Seed(1802, 9373, &g_ranmarRandom);
     g_ranmarRandom.isSeeded = 1;
 }
 
 // 0x82C4EBF0. Fills the table from the LCG, last entry first, then sets the diagonal bits.
-void R1_Audio_AudioSystem_c_Init_helper_82C4EBF0(int32_t seed, R1RandomR250* state)
+void R1RandomR250_Seed(int32_t seed, R1RandomR250* state)
 {
     OptionalLock lock(s_r250Lock, state->usesLock != 0);
     state->lcgState = seed;
@@ -84,7 +84,7 @@ void R1_Audio_AudioSystem_c_Init_helper_82C4EBF0(int32_t seed, R1RandomR250* sta
 }
 
 // 0x82C4ED60. Marsaglia and Zaman's seeding, with the seeds first wrapped into 0-31328 and 0-30081.
-void R1_Audio_AudioSystem_c_Init_helper_82C4ED60(int32_t ij, int32_t kl, R1RandomRanmar* state)
+void R1RandomRanmar_Seed(int32_t ij, int32_t kl, R1RandomRanmar* state)
 {
     if (ij < 0)
         ij += 31328 * static_cast<int32_t>(static_cast<uint32_t>(-1 - ij) / 31328u + 1);
@@ -127,7 +127,7 @@ void R1_Audio_AudioSystem_c_Init_helper_82C4ED60(int32_t ij, int32_t kl, R1Rando
 }
 
 // 0x82C4EA58. One R250 step; both indices wrap at 249.
-int32_t Common_util_helper_82C4EA58(R1RandomR250* state)
+int32_t R1RandomR250_Next(R1RandomR250* state)
 {
     OptionalLock lock(s_r250Lock, state->usesLock != 0);
     state->history[state->writeIndex] ^= state->history[state->tapIndex];
@@ -142,19 +142,19 @@ int32_t Common_util_helper_82C4EA58(R1RandomR250* state)
 }
 
 // 0x82C4EB18. A value from low to high inclusive; low when the range is empty or one value.
-int32_t Common_util_helper_82C4EB18(int32_t low, int32_t high, R1RandomR250* state)
+int32_t R1RandomR250_IntInRange(int32_t low, int32_t high, R1RandomR250* state)
 {
     if (high < low)
         return low;
     const int64_t range = static_cast<int64_t>(high) - low + 1;
     if (range == 1)
         return low;
-    const int64_t value = Common_util_helper_82C4EA58(state);
+    const int64_t value = R1RandomR250_Next(state);
     return static_cast<int32_t>(value % range) + low;
 }
 
 // 0x82C4EB90. Uses the thread's own state when it has one; nothing gives a thread one, so the shared state.
-int32_t Common_util_82C4EB90(int32_t low, int32_t high)
+int32_t R1Random_IntInRange(int32_t low, int32_t high)
 {
-    return Common_util_helper_82C4EB18(low, high, &g_r250Random);
+    return R1RandomR250_IntInRange(low, high, &g_r250Random);
 }

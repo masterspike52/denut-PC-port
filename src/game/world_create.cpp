@@ -61,13 +61,13 @@ void ResetToneMapping()
     g_targetLuminance = 0.386f;
     g_adaptsExposure = 0;
     g_neutralExposure = 1.0f;
-    g_secondToneSwitch = 0;
+    g_marksGlow = 0;
     g_exposureStrength = 1.0f;
     g_usesToneShares = 0;
     g_luminanceAdaptRate = 0.1f;
     g_luminancePower = 1.0f;
-    flt_82DF0880 = 1.0f;
-    flt_82DF087C = 1.0f;
+    g_glowAmount = 1.0f;
+    g_glowThreshold = 1.0f;
     for (float& value : g_toneShares)
         value = 0.5f;
     g_adaptedLuminance = 1.0f;
@@ -86,13 +86,13 @@ void InitWater(GameWorld* world)
     water->playerPush = 1.0f;
     water->diffusionPasses = 4;
     water->pushReach = 0.5f;
-    water->unk5C = 15.0f;
-    water->unk60 = 1.0f;
-    water->unk64 = 0.5f;
+    water->evictionStrength = 15.0f;
+    water->evictionDensity = 1.0f;
+    water->normalFlatness = 0.5f;
     water->simHoldTime = 2.0f;
     water->simFadeTime = 2.0f;
     water->densityDrift = 0.02f;
-    water->sheets = Array_Create(static_cast<uint16_t>(sizeof(LevelWaterBody54)), 1);
+    water->sheets = Array_Create(static_cast<uint16_t>(sizeof(LevelWaterSheet)), 1);
     water->pendingLevels = Array_Create(0x1C, 1);
     world->water = water;
 }
@@ -165,11 +165,11 @@ GameWorld* World_Create(const AssetId* id, int32_t state)
     InlineArray_Init(&world->actorGroups.groups, sizeof(WorldActorGroup), 4, 0);
     InlineArray_Init(&world->actorGroups.avoidedEntities, sizeof(Entity*), 4, 0);
     world->cylinders.world = world;
-    InlineArray_Init(&world->cylinders.cylinders, sizeof(Element41Entry), 6, 0);
-    world->unk7C0 = world;
+    InlineArray_Init(&world->cylinders.cylinders, sizeof(LevelElementCylinderVolumeEntry), 6, 0);
+    world->tearDownWorld = world;
 
     auto* const environment = static_cast<WorldEnvironment*>(Mem_AllocZeroed(sizeof(WorldEnvironment)));
-    auto* const lights = static_cast<WorldEnvironment_3B4*>(Mem_Alloc(sizeof(WorldEnvironment_3B4)));
+    auto* const lights = static_cast<WorldEnvironmentLightBoxes*>(Mem_Alloc(sizeof(WorldEnvironmentLightBoxes)));
     lights->environment = environment;
     void* const pool = Mem_Alloc(sizeof(SortedBoxes));
     lights->boxes = pool ? ParticlePool_Init(static_cast<SortedBoxes*>(pool)) : nullptr;
@@ -290,32 +290,32 @@ GameWorld* World_Create(const AssetId* id, int32_t state)
     InitEffects(world);
     ResetToneMapping();
 
-    WorldPartE40_Init(&world->rain);
-    WorldPartE7C_Init(&world->chameleon);
+    WorldRain_Init(&world->rain);
+    ChameleonEffect_Init(&world->chameleon);
     AssetId damage = 0;
     if (NamedAssets_Find("damageTable", &damage))
         world->collisionEffects = Asset_Get(&damage, 0);
-    WorldPartF60_Init(&world->ambientOcclusion);
-    WorldPartFE8_Init(world);
-    WorldPartFF0_Init(world, &world->wind);
+    WorldAmbientOcclusion_Init(&world->ambientOcclusion);
+    VolumetricDecals_Init(world);
+    WorldWind_Init(world, &world->wind);
     FxGhostBlocks_Init(&world->ghostBlocks);
     ModelMembranes_InitResources();
     world->turningParts.world = world;
     InlineArray_Init(&world->turningParts.parts, sizeof(TurningPart), 5, 0);
     InlineArray_Init(&world->turningParts.queuedMotions, sizeof(QueuedPartMotion), 5, 0);
-    world->unk107C = world;
+    world->scatterWorld = world;
     world->unk1094 = 1;
     InlineArray_Init(&world->scatterPatches, sizeof(ScatterPatch), 0, 0);
     world->reverb.world = world;
     world->reverb.zoneReverb = 1;
     world->reverb.defaultReverb = 1;
     InlineArray_Init(&world->reverb.zones, sizeof(ReverbZoneEntry), 0, 0);
-    world->unk15A8 = world;
+    world->pendingTaskWorld = world;
 
     if (g_returnsToFrontend)
     {
         while (g_pendingTasks.next)
-            World_RunPendingTask(static_cast<WorldPendingTask*>(g_pendingTasks.next));
+            WorldPendingTask_Destroy(static_cast<WorldPendingTask*>(g_pendingTasks.next));
         g_returnsToFrontend = 0;
     }
     world->padLists = Array_Create(static_cast<uint16_t>(sizeof(WorldPadList)), 4);

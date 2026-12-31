@@ -39,12 +39,12 @@ constexpr int32_t kCalloutNextTarget = 70;
 constexpr int32_t kNetConnected = 5; // MultiplayerSession::state
 
 constexpr uint32_t kPropertyVehicle = 0x2009;
-constexpr uint32_t kProperty200B = 0x200B;
+constexpr uint32_t kPropertyCollectable = 0x200B;
 constexpr uint32_t kPropertyNoReach = 0x2019;
 constexpr uint32_t kPropertyId = 0x201B;
-constexpr uint32_t kProperty2022 = 0x2022;
-constexpr uint32_t kProperty2024 = 0x2024;
-constexpr uint32_t kProperty2025 = 0x2025;
+constexpr uint32_t kPropertyCoaster = 0x2022;
+constexpr uint32_t kPropertyInContainer = 0x2024;
+constexpr uint32_t kPropertyRopeEnd = 0x2025;
 
 // Entity::bodyFlags.
 constexpr uint32_t kEntityAttachable = 0x10;
@@ -52,7 +52,7 @@ constexpr uint32_t kEntityReachWhenFixed = 0x100;
 
 // Entity::vehicleFlags, a vehicle's.
 constexpr uint32_t kVehicleNoEdit = 0x400;
-constexpr uint32_t kVehicle2000 = 0x2000;
+constexpr uint32_t kVehicleJoinsOnlyAlike = 0x2000;
 
 Vec4 Add(const Vec4& a, const Vec4& b)
 {
@@ -88,7 +88,7 @@ bool OnTeam(const Entity* other, const Profile* player)
 {
     if (!other->usableOnline)
         return false;
-    if (!other->ownerOnlyOnline || Common_util_8226D180() || !other->onlineOwner)
+    if (!other->ownerOnlyOnline || Multiplayer_IsCoopGame() || !other->onlineOwner)
         return true;
     return Multiplayer_IsTeamGame() ? other->onlineOwner->team == player->team : other->onlineOwner == player;
 }
@@ -119,13 +119,13 @@ void Clear(InlineArray* array)
 } // namespace
 
 // 0x823CF190
-int banjoactorBody_Slot9_callback(const void* a, const void* b)
+int ActorReachRecord_CompareAngleFromBest(const void* a, const void* b)
 {
     return Compare(static_cast<const ActorReachRecord*>(a)->angleFromBest, static_cast<const ActorReachRecord*>(b)->angleFromBest);
 }
 
 // 0x823CF1C0
-int banjoactorBody_Slot9_callback_823CF1C0(const void* a, const void* b)
+int ActorReachRecord_CompareVehicles(const void* a, const void* b)
 {
     const auto* const first = static_cast<const ActorReachRecord*>(a);
     const auto* const second = static_cast<const ActorReachRecord*>(b);
@@ -135,13 +135,13 @@ int banjoactorBody_Slot9_callback_823CF1C0(const void* a, const void* b)
 }
 
 // 0x823CF228
-int banjoactorBody_Slot9_callback_823CF228(const void* a, const void* b)
+int ActorReachRecord_CompareTurn(const void* a, const void* b)
 {
     return Compare(static_cast<const ActorReachRecord*>(a)->turnToIt, static_cast<const ActorReachRecord*>(b)->turnToIt);
 }
 
 // 0x823CF258
-float banjoactorBody_Slot9_helper_823CF258(const ActorReachRecord* record, int32_t vehicles, int32_t holding,
+float ActorReachRecord_GetScore(const ActorReachRecord* record, int32_t vehicles, int32_t holding,
                                            int32_t heldId, float range)
 {
     float score = vehicles && !g_isOnline ? static_cast<float>(record->vehicleBlockCount) * 10.0f : 0.0f;
@@ -152,7 +152,7 @@ float banjoactorBody_Slot9_helper_823CF258(const ActorReachRecord* record, int32
     bool fits = false;
     if (!vehicles && !holding)
     {
-        if (record->flags & kActorReach2000)
+        if (record->flags & kActorReachInContainer)
             score *= 1.2f;
     }
     else if (!vehicles)
@@ -171,9 +171,9 @@ float banjoactorBody_Slot9_helper_823CF258(const ActorReachRecord* record, int32
             fits = true;
         }
     }
-    if (record->flags & kActorReachLocalAvatar)
+    if (record->flags & kActorReachBackground)
         score *= 0.8f;
-    if (record->flags & kActorReach800)
+    if (record->flags & kActorReachCoaster)
         score *= 0.8f;
     if (!vehicles && ((holding && !fits) || !(record->flags & kActorReachInView)))
         return 0.0f;
@@ -181,30 +181,30 @@ float banjoactorBody_Slot9_helper_823CF258(const ActorReachRecord* record, int32
 }
 
 // 0x823CF3D8
-void banjoactorBody_util_823CF3D8(Vec4* out, Entity* entity, int32_t* kind)
+void banjoactor_GetReachBox(Vec4* out, Entity* entity, int32_t* kind)
 {
     if (kind)
         *kind = entity->ride ? 2 : entity->carriedBody ? 1 : 0;
     Vec4 low = entity->position;
     Vec4 high = entity->position;
     if (entity->ride)
-        Common_util_82216F80(entity->ride->rigidBody, &low, &high);
+        HavokEntity_GetBox(entity->ride->rigidBody, &low, &high);
     const Vec4 margin = Splat(ReachRange(entity) + kPhantomMargin);
     out[0] = Sub(low, margin);
     out[1] = Add(high, margin);
 }
 
 // 0x823CF4E0
-void banjoactorBody_Slot9_helper_823CF4E0(InlineArray* records, int32_t vehicles, int32_t holding, int32_t heldId,
+void banjoactor_SortReachRecords(InlineArray* records, int32_t vehicles, int32_t holding, int32_t heldId,
                                           float range)
 {
     auto* const begin = InlineArray_Begin<ActorReachRecord>(*records);
     auto* const end = InlineArray_End<ActorReachRecord>(*records);
     const ActorReachRecord* best = begin;
-    float bestScore = banjoactorBody_Slot9_helper_823CF258(begin, vehicles, holding, heldId, range);
+    float bestScore = ActorReachRecord_GetScore(begin, vehicles, holding, heldId, range);
     for (const ActorReachRecord* record = begin + 1; record < end; ++record)
     {
-        const float score = banjoactorBody_Slot9_helper_823CF258(record, vehicles, holding, heldId, range);
+        const float score = ActorReachRecord_GetScore(record, vehicles, holding, heldId, range);
         if (score > bestScore)
         {
             bestScore = score;
@@ -217,11 +217,11 @@ void banjoactorBody_Slot9_helper_823CF4E0(InlineArray* records, int32_t vehicles
         const float turns = WrapAngle(record->turnToIt - bestAngle) * 0.15915494f;
         record->angleFromBest = (turns - std::nearbyint(turns - 0.49999999f)) * kTwoPi;
     }
-    InlineArray_Sort(records, vehicles ? banjoactorBody_Slot9_callback_823CF1C0 : banjoactorBody_Slot9_callback);
+    InlineArray_Sort(records, vehicles ? ActorReachRecord_CompareVehicles : ActorReachRecord_CompareAngleFromBest);
 }
 
 // 0x823CEEA8
-bool banjoactor_util_823CEEA8(Entity* entity, ActorReachRecord* out)
+bool banjoactor_GetPickedReach(Entity* entity, ActorReachRecord* out)
 {
     const auto* const records = InlineArray_Begin<const ActorReachRecord>(entity->reachableBodies);
     if (entity->pickedBody)
@@ -255,7 +255,7 @@ bool banjoactor_util_823CEEA8(Entity* entity, ActorReachRecord* out)
 }
 
 // 0x82274000
-int32_t banjoactor_util_82274000(void* body)
+int32_t HavokEntity_GetBodyId(void* body)
 {
     if (!body || !HavokEntity_HasProperty(body, kPropertyId))
         return -1;
@@ -263,7 +263,7 @@ int32_t banjoactor_util_82274000(void* body)
 }
 
 // 0x823CF6A0
-void banjoactorBody_Slot9_helper_823CF6A0(Entity* entity)
+void banjoactor_PickNextReachable(Entity* entity)
 {
     if (!entity->pickStep)
         return;
@@ -271,9 +271,9 @@ void banjoactorBody_Slot9_helper_823CF6A0(Entity* entity)
     const auto* const records = InlineArray_Begin<const ActorReachRecord>(*array);
     if (!entity->pickedBody && array->end != array->data)
         entity->pickedBody = records->body;
-    InlineArray_Sort(array, banjoactorBody_Slot9_callback_823CF228);
+    InlineArray_Sort(array, ActorReachRecord_CompareTurn);
     ActorReachRecord picked;
-    if (banjoactor_util_823CEEA8(entity, &picked))
+    if (banjoactor_GetPickedReach(entity, &picked))
     {
         const int32_t start = FindRecord(*array, picked.body);
         int32_t index = start;
@@ -287,13 +287,13 @@ void banjoactorBody_Slot9_helper_823CF6A0(Entity* entity)
         entity->pickedBody = records[index].body;
         entity->pickedBodyTime = kCycledTime;
         if (index != start)
-            Common_util_82223698(entity, kCalloutNextTarget, nullptr);
+            Entity_RunCallouts(entity, kCalloutNextTarget, nullptr);
     }
     entity->pickStep = 0;
 }
 
 // 0x82205CC0
-void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
+void banjoactor_UpdateReach(Entity* entity, GameWorld* world)
 {
     if (!entity->reachPhantom)
         return;
@@ -315,15 +315,15 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
     }
     Clear(&entity->reachableBodies);
     Clear(&entity->reachableVehicles);
-    if (!Common_util_822012A8(entity))
+    if (!Entity_IsGroupReleased(entity))
         return;
 
     const bool online = g_isOnline != 0;
-    const EntityAC8* const mind = entity->body;
+    const ActorBody* const actorBody = entity->body;
     void* const held = entity->carriedBody;
-    const int32_t heldId = banjoactor_util_82274000(held);
-    const void* const ledge = mind->ledgeFound ? mind->ledgeBody : nullptr;
-    const void* const ground = mind->contacts[0].isHit ? mind->contacts[0].body : nullptr;
+    const int32_t heldId = HavokEntity_GetBodyId(held);
+    const void* const ledge = actorBody->ledgeFound ? actorBody->ledgeBody : nullptr;
+    const void* const ground = actorBody->contacts[0].isHit ? actorBody->contacts[0].body : nullptr;
     Entity* const ride = entity->ride;
 
     // The box it reaches from: its ride's, or what it holds as if it were where it stands.
@@ -335,13 +335,13 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
         if (online)
             return;
         centre = HavokEntity_CenterOfMass(ride->rigidBody);
-        Common_util_82216F80(ride->rigidBody, &ownLow, &ownHigh);
+        HavokEntity_GetBox(ride->rigidBody, &ownLow, &ownHigh);
     }
     else if (held)
     {
         Vec4 low;
         Vec4 high;
-        Common_util_82216F80(held, &low, &high);
+        HavokEntity_GetBox(held, &low, &high);
         const Vec4 half = Scale(Sub(high, low), 0.5f);
         ownLow = Sub(centre, half);
         ownHigh = Add(centre, half);
@@ -349,7 +349,7 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
 
     Vec4 reach[2];
     int32_t kind;
-    banjoactorBody_util_823CF3D8(reach, entity, &kind);
+    banjoactor_GetReachBox(reach, entity, &kind);
     const Vec4 moved{entity->reachCentre[0] - centre.x, entity->reachCentre[1] - centre.y,
                      entity->reachCentre[2] - centre.z, 0.0f};
     if (entity->reachKind != kind || moved.x * moved.x + moved.y * moved.y + moved.z * moved.z > kMovedSq)
@@ -378,7 +378,7 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
         if (HavokEntity_HasProperty(body, kPropertyVehicle))
         {
             flags = kActorReachFree | kActorReachVehicle;
-            if (Common_util_8223EBF0(other, 1) > 0)
+            if (Vehicle_CountRiders(other, 1) > 0)
             {
                 if (!online)
                     continue;
@@ -389,10 +389,10 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
             if ((other->noEditBlockCount || (other->vehicleFlags & kVehicleNoEdit)) && !online)
                 flags |= kActorReachNoEdit;
         }
-        if (HavokEntity_HasProperty(body, kProperty200B))
-            flags |= kActorReach1000;
-        if (HavokEntity_HasProperty(body, kProperty2025))
-            flags |= kActorReach4000;
+        if (HavokEntity_HasProperty(body, kPropertyCollectable))
+            flags |= kActorReachCollectable;
+        if (HavokEntity_HasProperty(body, kPropertyRopeEnd))
+            flags |= kActorReachRopeEnd;
         if (body == held)
         {
             if (!(flags & kActorReachVehicle))
@@ -415,12 +415,12 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
                 continue;
             flags = (flags & ~static_cast<uint32_t>(kActorReachFree)) | kActorReachFixed;
         }
-        if (!held && body == ground && mind->bodyMode != 3 && mind->bodyMode != 4)
+        if (!held && body == ground && actorBody->bodyMode != 3 && actorBody->bodyMode != 4)
             continue;
 
         Vec4 low;
         Vec4 high;
-        Common_util_82216F80(body, &low, &high);
+        HavokEntity_GetBox(body, &low, &high);
         const Vec4 nearLow = Sub(low, margin);
         const Vec4 nearHigh = Add(high, margin);
         if (!Aabb_Overlaps(&ownLow, &ownHigh, &nearLow, &nearHigh))
@@ -445,7 +445,7 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
                 if (heldVehicle)
                 {
                     Entity* const own = entity->carriedEntity;
-                    if ((own->vehicleFlags ^ other->vehicleFlags) & kVehicle2000)
+                    if ((own->vehicleFlags ^ other->vehicleFlags) & kVehicleJoinsOnlyAlike)
                     {
                         flags |= kActorReachNoEdit;
                     }
@@ -482,12 +482,12 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
             flags |= kActorReachInView;
 
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         float yaw = 0.0f;
         Vector3_ToYaw(&yaw, Sub(middle, entity->position));
         record.body = body;
         record.entity = other;
-        record.bodyId = banjoactor_util_82274000(body);
+        record.bodyId = HavokEntity_GetBodyId(body);
         Vector3_Store(record.boxMin, low);
         Vector3_Store(record.boxMax, high);
         record.angleFromBest = -1.0f;
@@ -495,9 +495,9 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
         record.heightAbove = middle.y - centre.y;
         record.groundDistance = LengthXZ(Sub(centre, middle));
         if (other == world->background)
-            flags |= kActorReachLocalAvatar;
-        if (HavokEntity_HasProperty(body, kProperty2022) && HavokEntity_PropertyValue(body, kProperty2022))
-            flags |= kActorReach800;
+            flags |= kActorReachBackground;
+        if (HavokEntity_HasProperty(body, kPropertyCoaster) && HavokEntity_PropertyValue(body, kPropertyCoaster))
+            flags |= kActorReachCoaster;
         if (flags & kActorReachVehicle)
         {
             VehicleMessageInteractive message{};
@@ -512,9 +512,9 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
             if (!record.blockAnswer && (heldId == -1 || record.bodyId != heldId))
                 flags |= kActorReachNoAttach;
         }
-        else if (HavokEntity_HasProperty(body, kProperty2024))
+        else if (HavokEntity_HasProperty(body, kPropertyInContainer))
         {
-            flags |= kActorReach2000;
+            flags |= kActorReachInContainer;
         }
         record.flags = flags;
         if (!(flags & kActorReachNoAttach))
@@ -523,8 +523,8 @@ void banjoactorBody_Slot9_helper(Entity* entity, GameWorld* world)
             *static_cast<ActorReachRecord*>(InlineArray_Push(&entity->reachableVehicles)) = record;
     }
     if (entity->reachableBodies.end != entity->reachableBodies.data)
-        banjoactorBody_Slot9_helper_823CF4E0(&entity->reachableBodies, 0, held != nullptr, heldId, range);
+        banjoactor_SortReachRecords(&entity->reachableBodies, 0, held != nullptr, heldId, range);
     if (entity->reachableVehicles.end != entity->reachableVehicles.data)
-        banjoactorBody_Slot9_helper_823CF4E0(&entity->reachableVehicles, 1, held != nullptr, heldId, range);
-    banjoactorBody_Slot9_helper_823CF6A0(entity);
+        banjoactor_SortReachRecords(&entity->reachableVehicles, 1, held != nullptr, heldId, range);
+    banjoactor_PickNextReachable(entity);
 }

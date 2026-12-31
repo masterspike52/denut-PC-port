@@ -52,7 +52,7 @@ struct OnlineUserFile
 
     uint32_t unk04 = 0;
     uint32_t totalBytes = 0;     // 0x08, the download results' total bytes; 20 bytes of results start here
-    uint8_t unk0C[0x10];         // 0x0C
+    uint8_t ownerAndCreationTime[0x10];         // 0x0C
     XOverlapped overlapped = {}; // 0x1C
     std::u16string path;         // 0x38, OnlineServices_GetFile matches the name against its end
     std::u16string name;         // 0x54, the name past its fourth backslash; matched whole while it isn't empty
@@ -92,9 +92,9 @@ OnlineServices* OnlineServices_Get();                               // 0x8226C8B
 uint32_t OnlineServices_GetTitleFileState(OnlineServices* online); // 0x8226C908
 uint32_t OnlineServices_GetUserFileState(OnlineServices* online);  // 0x824C3728
 bool OnlineServices_GetFile(OnlineServices* online, const char16_t* name, void** data, uint32_t* size); // 0x824C38E0
-void UsesStr_V_3i_OSInfo(OnlineServices* online);                          // 0x824C2798, steps the state machine
-bool UsesStr_V_3i_OSInfo_helper(OnlineServices* online);                   // 0x824C2D88, starts currentDownload
-void Group824C2EE0(OnlineServices* online, uint32_t step, uint32_t error); // 0x824C2EE0, fails and drops every file
-bool UsesStr_V_3i_OSInfo_helper_824C3408(OnlineServices* online);          // 0x824C3408, starts currentListing
-void UsesStr_V_3i_OSInfo_helper_824C3AB8(OnlineUserFile* file);            // 0x824C3AB8, marks the download done
-bool Group824C3C58(uint32_t player); // 0x824C3C58, signed in to Live with the link up
+void OnlineServices_Update(OnlineServices* online);                          // 0x824C2798, steps the state machine
+bool OnlineServices_StartDownload(OnlineServices* online);                   // 0x824C2D88, starts currentDownload
+void OnlineServices_Fail(OnlineServices* online, uint32_t step, uint32_t error); // 0x824C2EE0, fails and drops every file
+bool OnlineServices_StartListing(OnlineServices* online);          // 0x824C3408, starts currentListing
+void OnlineUserFile_MarkDownloaded(OnlineUserFile* file);            // 0x824C3AB8, marks the download done
+bool OnlineServices_IsSignedInToLive(uint32_t player); // 0x824C3C58, signed in to Live with the link up

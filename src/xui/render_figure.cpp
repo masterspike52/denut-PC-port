@@ -298,7 +298,7 @@ void MakeStroke(XuiFigureShape* shape, float width)
 } // namespace
 
 // 0x82A55BE8 with 0x82A55830. A figure without an area gets a shape that draws nothing.
-int32_t XuiFigure_ObjectProc_helper_82A55BE8(const XuiFigurePoint* points, int32_t count, const float* scale,
+int32_t XuiFigureShape_Create(const XuiFigurePoint* points, int32_t count, const float* scale,
                                              XuiFigureShape** shape)
 {
     if (!SharedContext())
@@ -330,7 +330,7 @@ int32_t XuiFigure_ObjectProc_helper_82A55BE8(const XuiFigurePoint* points, int32
 }
 
 // 0x82A54E18
-void XuiFigure_shared_82A54E18(XuiFigureShape* shape)
+void XuiFigureShape_Destroy(XuiFigureShape* shape)
 {
     delete shape;
 }
@@ -354,7 +354,7 @@ int32_t ComObject_CallVf11(void* dc, const XuiFigureShape* shape)
 }
 
 // 0x82A52CE8 with 0x82A52C10
-int32_t XuiFigure_ObjectProc_helper_82A52CE8(void* dc, XuiFigureShape* shape, float width, int32_t closed)
+int32_t XuiFigureShape_DrawStroke(void* dc, XuiFigureShape* shape, float width, int32_t closed)
 {
     constexpr float kIdentity[2][4] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}};
     constexpr uint32_t kMatrixConstants = 10;

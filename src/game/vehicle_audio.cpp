@@ -63,7 +63,7 @@ float MassAmount(Entity* vehicle)
 void SetSlider(const AudioEmitterHandle& sound, const char* name, float value)
 {
     AudioEmitter_SetSliderValue(sound.emitter, name, value);
-    VehicleEngine_util(sound.emitter, name);
+    LevelScript_RecordCueSlider(sound.emitter, name);
 }
 
 bool IsHeld(const Entity* vehicle)
@@ -75,8 +75,8 @@ bool IsHeld(const Entity* vehicle)
 bool IsHeard(Entity* vehicle)
 {
     constexpr uint8_t kLocalDriver = 2; // in an entity's entityKind
-    const Entity* const rider = Common_util_82200AA0(vehicle);
-    if (!rider || (rider->entityKind != kLocalDriver && !Common_util_82206CB0(rider)))
+    const Entity* const rider = Vehicle_GetDriver(vehicle);
+    if (!rider || (rider->entityKind != kLocalDriver && !Entity_IsLocalHumanPlayer(rider)))
         return false;
     if (vehicle->disabledCount > 0)
         return false;
@@ -89,7 +89,7 @@ void DropLoop(AudioEmitterHandle* sound, const uint32_t** cue, float* sent, cons
 {
     if (!*cue || (wanted && *wanted == **cue))
         return;
-    Common_util_8239F790(sound, true, 0);
+    AudioEmitter_Release(sound, true, 0);
     *sent = 0.0f;
     *cue = nullptr;
 }
@@ -98,7 +98,7 @@ void StartLoop(Entity* vehicle, AudioEmitterHandle* sound, const uint32_t** cue,
 {
     if (*cue || !wanted || !*wanted)
         return;
-    Common_util_82261608(&vehicle->world->audioWorkspace, sound, wanted, vehicle, kLoopingSound, nullptr, nullptr, 1.0f);
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, sound, wanted, vehicle, kLoopingSound, nullptr, nullptr, 1.0f);
     *cue = wanted;
 }
 
@@ -113,7 +113,7 @@ void SendSlider(const AudioEmitterHandle& sound, const char* name, float value, 
 } // namespace
 
 // 0x82234FE0
-void Vehicle_GetClass_callback_helper_82234FE0(Entity* vehicle, float dt)
+void Vehicle_UpdateSounds(Entity* vehicle, float dt)
 {
     constexpr float kBreakUpWait = 0.5f;
     if (vehicle->cutscene)
@@ -124,7 +124,7 @@ void Vehicle_GetClass_callback_helper_82234FE0(Entity* vehicle, float dt)
     else if (vehicle->editingDuck > 0.0f)
         vehicle->editingDuck = std::max(vehicle->editingDuck - dt * 200.0f, 0.0f);
     if (vehicle->blockSounds)
-        entityAvatarBuggy_util_82234E38(vehicle->blockSounds, dt);
+        BlockSounds_Update(vehicle->blockSounds, dt);
     if (vehicle->isBreakUpPlaying && !AudioEmitter_IsPlaying(&vehicle->breakUpEmitter))
         vehicle->isBreakUpPlaying = 0;
     if (held)
@@ -134,10 +134,10 @@ void Vehicle_GetClass_callback_helper_82234FE0(Entity* vehicle, float dt)
     if (vehicle->blockGroups.count > 1 && vehicle->lastGroupCount == 1 && vehicle->breakUpSoundDelay == 0.0f && !held && !vehicle->isBreakUpPlaying)
     {
         const uint32_t* const settings = Settings(vehicle);
-        Common_util_8239F790(&vehicle->breakUpEmitter, true, 0);
-        Common_util_82261608(&vehicle->world->audioWorkspace, &vehicle->breakUpEmitter, settings + kBreakUpCue, vehicle, 0,
+        AudioEmitter_Release(&vehicle->breakUpEmitter, true, 0);
+        AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, &vehicle->breakUpEmitter, settings + kBreakUpCue, vehicle, 0,
                              &vehicle->position, nullptr, 1.0f);
-        Common_util_825E93B8(vehicle, settings + kBreakUpRumble);
+        Vehicle_RumbleDriverPad(vehicle, settings + kBreakUpRumble);
         vehicle->isBreakUpPlaying = 1;
     }
     vehicle->breakUpSoundDelay = RunDown(vehicle->breakUpSoundDelay, vehicle->frameTime);
@@ -158,10 +158,10 @@ void Vehicle_UpdateRoadNoiseAudio(Entity* vehicle, float dt)
     int32_t counts[kSurfaces]{};
     float skids[kSurfaces]{};
     int32_t most = 0;
-    if (IsHeard(vehicle) && IsLocal(vehicle) && Common_util_82201350(vehicle, false))
+    if (IsHeard(vehicle) && IsLocal(vehicle) && Vehicle_GetDriverPad(vehicle, false))
     {
-        const Entity_1498* const end = vehicle->blocksEnd;
-        for (const Entity_1498* entry = vehicle->blocks; entry < end; ++entry)
+        const VehicleBlockEntry* const end = vehicle->blocksEnd;
+        for (const VehicleBlockEntry* entry = vehicle->blocks; entry < end; ++entry)
         {
             if (!(entry->flags & kEntryWheel))
                 continue;
@@ -221,11 +221,11 @@ void Vehicle_PlaySuspensionHitSound(Entity* vehicle)
     constexpr float kLeastHit = 1.001f;
     constexpr float kWait = 0.5f;
     vehicle->suspensionSoundDelay = RunDown(vehicle->suspensionSoundDelay, vehicle->frameTime);
-    if (IsHeard(vehicle) && Common_util_82201350(vehicle, false) && vehicle->suspensionSoundDelay == 0.0f &&
+    if (IsHeard(vehicle) && Vehicle_GetDriverPad(vehicle, false) && vehicle->suspensionSoundDelay == 0.0f &&
         vehicle->hardestSuspensionHit > kLeastHit)
     {
-        Common_util_8239F790(&vehicle->suspensionEmitter, true, 0);
-        Common_util_82261608(&vehicle->world->audioWorkspace, &vehicle->suspensionEmitter, &vehicle->suspensionCue, vehicle, kSoundIndex,
+        AudioEmitter_Release(&vehicle->suspensionEmitter, true, 0);
+        AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, &vehicle->suspensionEmitter, &vehicle->suspensionCue, vehicle, kSoundIndex,
                              nullptr, nullptr, 1.0f);
         SetSlider(vehicle->suspensionEmitter, "suspension_hit", Math_Remap(vehicle->hardestSuspensionHit, 1.0f, 5.0f, 0.0f, 100.0f));
         vehicle->suspensionSoundDelay = kWait;
@@ -235,14 +235,14 @@ void Vehicle_PlaySuspensionHitSound(Entity* vehicle)
 }
 
 // 0x825FA1C8
-bool Group825FA1C8(Entity* vehicle, const VehicleBlock* block)
+bool Vehicle_HasOwnContactSound(Entity* vehicle, const VehicleBlock* block)
 {
     constexpr float kLeastWeight = 1.7f;
     if (vehicle->blockGrid.sizesAreStale)
         VehicleBlockGrid_UpdateBounds(&vehicle->blockGrid);
     if (vehicle->blockGrid.blockCount > 1)
         return true;
-    const bool rolls = reinterpret_cast<const PhysicsSound*>(g_physicsSounds)[block->collisionSoundIndex].unk4C != 0;
+    const bool rolls = reinterpret_cast<const PhysicsSound*>(g_physicsSounds)[block->collisionSoundIndex].usesVehicleSounds != 0;
     return rolls && FilledCells(vehicle) > 1 && block->weight > kLeastWeight;
 }
 
@@ -250,10 +250,10 @@ bool Group825FA1C8(Entity* vehicle, const VehicleBlock* block)
 bool Vehicle_PlayImpactSound(Entity* vehicle, const VehicleBlock* block, float strength, float sharpness,
                              AudioEmitterHandle* sound)
 {
-    if (block && !Group825FA1C8(vehicle, block))
+    if (block && !Vehicle_HasOwnContactSound(vehicle, block))
         return false;
     const float mass = MassAmount(vehicle);
-    Common_util_82261608(&vehicle->world->audioWorkspace, sound, Settings(vehicle) + kImpactCue, vehicle, 0, nullptr, nullptr,
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, sound, Settings(vehicle) + kImpactCue, vehicle, 0, nullptr, nullptr,
                          1.0f);
     SetSlider(*sound, "impact_force", strength * 10000.0f);
     SetSlider(*sound, "mass_amount_vehicle", mass);
@@ -262,20 +262,20 @@ bool Vehicle_PlayImpactSound(Entity* vehicle, const VehicleBlock* block, float s
 }
 
 // 0x825F9A98
-bool UsesStr_mass_amount_vehicle_825F9A98(Entity* vehicle, const VehicleBlock* block,
+bool Vehicle_PlaySlideSound(Entity* vehicle, const VehicleBlock* block,
                                            AudioEmitterHandle* sound)
 {
-    if (block && !Group825FA1C8(vehicle, block))
+    if (block && !Vehicle_HasOwnContactSound(vehicle, block))
         return false;
     const Vec4 position = vehicle->position;
-    Common_util_82261608(&vehicle->world->audioWorkspace, sound, Settings(vehicle) + kSlideCue, vehicle, 0, &position, nullptr,
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, sound, Settings(vehicle) + kSlideCue, vehicle, 0, &position, nullptr,
                          1.0f);
     SetSlider(*sound, "mass_amount_vehicle", MassAmount(vehicle));
     return true;
 }
 
 // 0x8222DBB8
-void UsesStr_vehicle_topple_cubes(Entity* vehicle, const uint32_t** cue, const char** slider, float* value)
+void Vehicle_GetToppleSound(Entity* vehicle, const uint32_t** cue, const char** slider, float* value)
 {
     constexpr uint32_t kUpright = 0x408; // in vehicleState
     constexpr int32_t kMostCubes = 10;
@@ -288,62 +288,62 @@ void UsesStr_vehicle_topple_cubes(Entity* vehicle, const uint32_t** cue, const c
 }
 
 // 0x825FA3A8
-void Vehicle_GetClass_callback_helper_825FA3A8(Entity* vehicle, GameWorld* world)
+void Vehicle_UpdateDialsAndIndicators(Entity* vehicle, GameWorld* world)
 {
     constexpr uint32_t kFramesPerChunk = 30;
     constexpr int32_t kIndicator = 57;
-    App_50* const view = g_app->layoutStack;
-    for (const Entity_18E8* entry = vehicle->riderPads; entry; entry = entry->next)
+    ViewportLayoutStack* const view = g_app->layoutStack;
+    for (const VehicleRiderPad* entry = vehicle->riderPads; entry; entry = entry->next)
     {
         const Entity* const rider = entry->rider;
-        if (!Common_util_82206CB0(rider))
+        if (!Entity_IsLocalHumanPlayer(rider))
             continue;
         Profile* const player = rider->player;
-        const Entity_C40* const seat = rider->seat;
+        const VehicleSeat* const seat = rider->seat;
         if (entry->isDriver || (seat && seat->firstPoint && (seat->flags & 1)))
         {
             const bool mark = vehicle->resourceCameBack[0] != 0;
             vehicle->resourceCameBack[0] = 0;
-            if (auto* const dials = static_cast<VehicleDials*>(Vehicle_util_82256990(view, player)))
+            if (auto* const dials = static_cast<VehicleDials*>(IngameView_GetVehicleDialsScene(view, player)))
             {
                 StatusDial* const fuel = StatusDial_FromHandle(dials->fuelDial);
-                Common_util_82256190(fuel, vehicle->resourcesLeft[0], &fuel->targetNeedle);
-                Common_util_8225F050(fuel, vehicle->fuelCapacity, false);
+                StatusDial_ValueToNeedle(fuel, vehicle->resourcesLeft[0], &fuel->targetNeedle);
+                StatusDial_SetBandForValue(fuel, vehicle->fuelCapacity, false);
                 if (mark)
                     fuel->pulses = 1;
                 StatusDial* const ammo = StatusDial_FromHandle(dials->ammoDial);
-                Common_util_82256190(ammo, vehicle->resourcesLeft[1], &ammo->targetNeedle);
-                Common_util_8225F050(ammo, vehicle->ammoCapacity, false);
+                StatusDial_ValueToNeedle(ammo, vehicle->resourcesLeft[1], &ammo->targetNeedle);
+                StatusDial_SetBandForValue(ammo, vehicle->ammoCapacity, false);
             }
         }
 
         // How much of its rewind the player has recorded.
         float recorded = 0.0f;
-        if (Common_util_821B4CD0())
+        if (Multiplayer_CanRewind())
         {
-            const PlayerRewind& replay = Common_util_82261A88()->entries[player->padIndex];
+            const PlayerRewind& replay = PlayerRewinds_Get()->entries[player->padIndex];
             if (replay.isActive)
             {
-                recorded = std::min(static_cast<float>(Common_util_824DC870(&replay)) /
+                recorded = std::min(static_cast<float>(PlayerRewind_GetRecordCount(&replay)) /
                                         static_cast<float>(kFramesPerChunk * (replay.maxChunks - 1)),
                                     1.0f);
             }
         }
-        if (auto* const rewind = static_cast<RewindDial*>(Common_util_821C7E68(view, player)))
+        if (auto* const rewind = static_cast<RewindDial*>(IngameView_GetRewindDialScene(view, player)))
         {
             StatusDial* const dial = StatusDial_FromHandle(rewind->rewindDial);
-            Common_util_82256190(dial, recorded, &dial->targetNeedle);
+            StatusDial_ValueToNeedle(dial, recorded, &dial->targetNeedle);
         }
     }
 
     int32_t places = 0;
-    if (vehicle->unk1484 && vehicle->seatCount)
+    if (vehicle->canShowIndicators && vehicle->seatCount)
     {
-        places = Vehicle_util_825F6710(vehicle, 2, 1, 4);
+        places = Vehicle_CountPlaces(vehicle, 2, 1, 4);
         if (!places)
-            places = Vehicle_util_825F6710(vehicle, 4, 1, 0);
+            places = Vehicle_CountPlaces(vehicle, 4, 1, 0);
         if (!places)
-            places = Vehicle_util_825F6710(vehicle, 16, 1, 0);
+            places = Vehicle_CountPlaces(vehicle, 16, 1, 0);
     }
     HudIndicatorSet* const indicators = world->level->indicators.levelSet;
     for (uint32_t slot = 0; slot < 2; ++slot)
@@ -353,10 +353,10 @@ void Vehicle_GetClass_callback_helper_825FA3A8(Entity* vehicle, GameWorld* world
             continue;
         const auto pad = static_cast<uint32_t>(player->padIndex);
         const Entity* const entity =
-            vehicle->unk1484 && !player->isAI && pad < std::size(world->players) ? world->players[pad].entity : nullptr;
+            vehicle->canShowIndicators && !player->isAI && pad < std::size(world->players) ? world->players[pad].entity : nullptr;
         bool shown = false;
         if (entity && entity->ride == vehicle)
-            shown = entity == Common_util_82200AA0(vehicle) && IsLocal(vehicle) && vehicle->isSpecospyOut;
+            shown = entity == Vehicle_GetDriver(vehicle) && IsLocal(vehicle) && vehicle->isSpecospyOut;
         else if (entity)
             shown = places > 0;
         if (shown && !vehicle->showsIndicator[slot])

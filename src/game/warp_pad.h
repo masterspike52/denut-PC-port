@@ -27,10 +27,10 @@ public:
     WarpPadEffect(GameWorld* world, Entity* pad, Entity* const* entities, int32_t count,
                   int32_t reverse);                       // 0x8249EF08
     ~WarpPadEffect() override;                            // 0x8249F1E8, its deleting form
-    int32_t vf1(float frameTime, int32_t index) override; // 0x8249F260
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x8249FD38
-    void vf6(void* message) override;                                   // 0x8249FDB8
+    int32_t Update(float frameTime, int32_t index) override; // 0x8249F260
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x8249FD38
+    void HandleMessage(void* message) override;                                   // 0x8249FDB8
 
     static constexpr int kEntries = 32;
     static constexpr int kModels = 256;
@@ -40,9 +40,9 @@ public:
     {
         Entity* entity;          // 0x00, the entity, null once removed
         int32_t isDrivenByActor; // 0x04, its answer to objMsgId_Banjo_Avatar_DrivenByActor; set draws it by its blocks
-        Vec4 slotCentres[2];     // 0x10, per viewport slot: the middle of its box, as vf1 last saw it
+        Vec4 slotCentres[2];     // 0x10, per viewport slot: the middle of its box, as Update last saw it
     };
-    // What vf1 hands its viewport slot's drawing.
+    // What Update hands its viewport slot's drawing.
     struct Values
     {
         ModelDrawEntry models[kModels]; // 0x0000
@@ -56,7 +56,7 @@ public:
     Vec4 targetPoint;      // 0x660, the pad's "warptarget" point
     float duration;        // 0x670, how long it takes, 1
     float time;            // 0x674, the time so far
-    float slotTimes[2];    // 0x678, per viewport slot: time as vf1 last saw it
+    float slotTimes[2];    // 0x678, per viewport slot: time as Update last saw it
     int32_t isReversed;    // 0x680, set to run backwards
     uint8_t pullsToTarget; // 0x684, set to pull the entities onto targetPoint; nothing sets it
     uint8_t isEndHandled;  // 0x685, set once its end has been handled
@@ -76,6 +76,6 @@ void EntityAvatarShowDownTownWarpPad_SetRamp1Enabled(Entity* pad, int32_t enable
 void EntityAvatarShowDownTownWarpPad_SetWarpTargetMode(Entity* pad, uint32_t mode); // 0x824286A8
 void EntityAvatarShowDownTownWarpPad_SetState(Entity* pad, int32_t state);          // 0x82428800
 // Moves each entity warped from this pad onto the pad warped to, keeping where it stands and faces from the pad.
-void WarpPadMenu_util_helper(Entity* pad); // 0x82426B90
+void EntityAvatarShowDownTownWarpPad_MoveWarped(Entity* pad); // 0x82426B90
 // WarpPadEffect's end: a warp out (mode 1) goes on to mode 2; a warp in ends with mode 0, freeing the pad.
-void UsesStr_warptarget_callback(Entity* pad); // 0x82204C30
+void EntityAvatarShowDownTownWarpPad_OnWarpEnd(Entity* pad); // 0x82204C30

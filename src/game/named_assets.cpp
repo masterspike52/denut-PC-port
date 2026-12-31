@@ -172,7 +172,7 @@ bool Level_IsTransition(const AssetId* id)
 }
 
 // 0x825481D8. True for "hubworld" and for the four levels "timeofdaysettings" lists, 0x50 bytes apart.
-bool Common_util_825481D8(const AssetId* id)
+bool Level_IsShowdownTown(const AssetId* id)
 {
     constexpr int kTimeOfDayLevels = 4;
     constexpr size_t kTimeOfDayStride = 0x50;

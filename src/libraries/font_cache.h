@@ -51,21 +51,21 @@ void* FontCache_CreateGlyphCache(uint32_t width, uint32_t height, D3DDevice* dev
 void FontCache_SetGlyphCache(D3DDevice* device, void* cache);                            // 0x82BED010
 void FontCache_Update(void* cache);                                                      // 0x82BEBF40
 const FontCacheFont* FontCache_GetFont(uint32_t index);                                  // 0x82BEB470, null past the last
-const FontCacheFile* FontCache_util_82BEB3C0(uint32_t index);                            // 0x82BEB3C0, null past the last
-uint8_t GameFontRenderer_util_82BEB100(const FontCacheFont* font, char16_t character);   // 0x82BEB100, a key's file
-uint8_t GameFontRenderer_shared(const FontCacheKey* key);                                // 0x82BEB6C0, the file's size
-float GameFontRenderer_util_82BEB618(const FontCacheFont* font);                         // 0x82BEB618, the line height
-const FontCacheGlyph* GameFontRenderer_util_82BEB1B0(void* cache, const FontCacheKey* key); // 0x82BEB1B0, or null
-FontCacheWidths GameFontRenderer_util_82BEB518(const FontCacheKey* key);                 // 0x82BEB518
-void GameFontRenderer_util_82BEC7B8(void* cache, FontCacheKey key);                      // 0x82BEC7B8, asks for a glyph
-int32_t GameFontRenderer_Precache_helper(void* cache, const char16_t* text,
+const FontCacheFile* FontCache_GetFile(uint32_t index);                            // 0x82BEB3C0, null past the last
+uint8_t FontCache_FileOfCharacter(const FontCacheFont* font, char16_t character);   // 0x82BEB100, a key's file
+uint8_t FontCache_GetGlyphHeight(const FontCacheKey* key);                                // 0x82BEB6C0, the file's size
+float FontCache_GetLineHeight(const FontCacheFont* font);                         // 0x82BEB618, the line height
+const FontCacheGlyph* FontCache_FindGlyph(void* cache, const FontCacheKey* key); // 0x82BEB1B0, or null
+FontCacheWidths FontCache_GetGlyphWidths(const FontCacheKey* key);                 // 0x82BEB518
+void FontCache_RequestGlyph(void* cache, FontCacheKey key);                      // 0x82BEC7B8, asks for a glyph
+int32_t FontCache_RequestTextGlyphs(void* cache, const char16_t* text,
                                          const FontCacheFont* font);                     // 0x82BECA88
-void GameFontRenderer_Term_helper_82BED0A0();                                            // 0x82BED0A0
-void GameFontRenderer_Term_helper(void* cache);                                          // 0x82BEC770
-void GameFontRenderer_Term_helper_82BECF58();                                            // 0x82BECF58
+void FontCache_ClearWaitingGlyphs();                                            // 0x82BED0A0
+void FontCache_DestroyGlyphCache(void* cache);                                          // 0x82BEC770
+void FontCache_ClearFonts();                                            // 0x82BECF58
 // Draws the characters: 1 when a glyph isn't ready. A character's shadow colour is its colour's entry in
 // shadowColours, or the first when colours lacks it; scales are for the two files, x then y.
-int32_t GameFontRenderer_util_82BF2EA8(D3DDevice* device, void* cache, const FontCacheFont* font, float darkening,
+int32_t FontCache_DrawCharacters(D3DDevice* device, void* cache, const FontCacheFont* font, float darkening,
                                        const float* filterWeights, float scaleX, float scaleY, float scaleX2, float scaleY2,
                                        const GameFontChar* characters, uint32_t count, const Matrix44* matrix,
                                        const D3DRect* rect, const uint32_t* colours, const uint32_t* shadowColours,

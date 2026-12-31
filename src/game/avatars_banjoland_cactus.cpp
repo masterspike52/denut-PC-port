@@ -33,31 +33,31 @@ constexpr int32_t kTagCactus = 202;       // objTag_BanjoX_Banjoland_Cactus
 constexpr int32_t kCalloutBurstOut = 67;  // avatarCalloutId_BurstOut
 constexpr float kImpactTime = 0.25f;
 
-Entity_AC0BanjolandCactus& Cactus(Entity* entity)
+EntityAvatarBanjolandCactusState& Cactus(Entity* entity)
 {
     return entity->banjolandCactus;
 }
 
-Entity_AC0BanjolandCactusPlatform& Platform(Entity* entity)
+EntityAvatarBanjolandCactusPlatformState& Platform(Entity* entity)
 {
     return entity->banjolandCactusPlatform;
 }
 
 void PlayCue(Entity* entity, GameWorld* world, const uint32_t* cue, const Vec4& position)
 {
-    Common_util_82261608(&world->audioWorkspace, &Cactus(entity).cueEmitter, cue, nullptr, 0, &position, nullptr, 1.0f);
+    AudioEmitter_PlayCue(&world->audioWorkspace, &Cactus(entity).cueEmitter, cue, nullptr, 0, &position, nullptr, 1.0f);
 }
 
 void ChangeCue(Entity* entity, GameWorld* world, const uint32_t* cue, const Vec4& position)
 {
-    Common_util_8239F790(&Cactus(entity).cueEmitter, true, 0);
+    AudioEmitter_Release(&Cactus(entity).cueEmitter, true, 0);
     PlayCue(entity, world, cue, position);
 }
 
 // Its bells ring, and whoever hit it, or rode what did, gets the achievement.
 void ReachTop(Entity* entity, GameWorld* world, const Vec4& position)
 {
-    Entity_AC0BanjolandCactus& own = Cactus(entity);
+    EntityAvatarBanjolandCactusState& own = Cactus(entity);
     own.upTimeLeft = own.upTime;
     own.state = kStateTop;
     own.height = kTop;
@@ -67,13 +67,13 @@ void ReachTop(Entity* entity, GameWorld* world, const Vec4& position)
         const ModelInstanceEffects* const effects = &Model(entity)->effects;
         for (Effect* bell = LocatorList_FindByName(effects, "bellLocator"); bell;
              bell = LocatorList_FindNextByName(effects, "bellLocator", bell))
-            Common_util_821DDB40(bell);
+            Effect_Activate(bell);
     }
     WorldPlayerActor* const end = world->playerActorsEnd;
     for (WorldPlayerActor* entry = world->playerActors; entry < end; ++entry)
     {
         Entity* const player = entry->actor;
-        if (Common_util_82206CB0(player) && (own.lastHitter == player || own.lastHitter == player->ride))
+        if (Entity_IsLocalHumanPlayer(player) && (own.lastHitter == player || own.lastHitter == player->ride))
             Player_AwardAchievement(player->player, kAchievementBell);
     }
 }
@@ -96,8 +96,8 @@ const ObjectClass* EntityAvatarBanjolandCactus_GetClass()
         table.init = EntityAvatarBanjolandCactus_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarBanjolandCactus_HandleMessage;
-        table.step = EntityAvatarBanjolandCactus_Slot5;
-        table.stepAfterPhysics = avatar_Slot6;
+        table.step = EntityAvatarBanjolandCactus_Step;
+        table.stepAfterPhysics = avatar_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -108,7 +108,7 @@ int32_t EntityAvatarBanjolandCactus_Init(Object* object, const ObjCreateParams* 
 {
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarBanjolandCactusParams*>(createParams);
-    Entity_AC0BanjolandCactus& own = Cactus(entity);
+    EntityAvatarBanjolandCactusState& own = Cactus(entity);
     own.upTime = params->upTime;
     own.upTimeLeft = params->upTime;
     own.maxImpact = params->maxImpact;
@@ -117,19 +117,19 @@ int32_t EntityAvatarBanjolandCactus_Init(Object* object, const ObjCreateParams* 
     own.maxSpeed = 1.0f / params->fastestRiseTime;
     own.acceleration = -(own.maxSpeed / params->fastestRiseTime);
     own.modelEffects = Model(entity)->renderGraph->effects;
-    EntityAvatarBanjolandCactus_util(own.modelEffects->emitters, Matrix_Translation_flt_82000C20, &own.height);
+    RenderGraphEmitter_SetUpdate(own.modelEffects->emitters, EntityAvatarBanjolandCactus_ShiftPicture, &own.height);
     own.riseCue = params->riseCue;
     own.fallCue = params->fallCue;
     own.topCue = params->topCue;
     own.cueEmitter = AudioEmitterHandle{nullptr, UINT32_MAX, -1};
-    Common_util_821ED008(own.cueEmitter.emitter, 1.0f);
+    Audio_SetSoundVolume(own.cueEmitter.emitter, 1.0f);
     return 1;
 }
 
 // 0x823F34B0
-void EntityAvatarBanjolandCactus_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandCactus_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandCactus& own = Cactus(entity);
+    EntityAvatarBanjolandCactusState& own = Cactus(entity);
     const Vec4 position = entity->position;
     const float step = entity->frameTime;
     switch (own.state)
@@ -171,7 +171,7 @@ void EntityAvatarBanjolandCactus_Slot5(Entity* entity, GameWorld* world)
     default:
         break;
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x823F3750
@@ -185,7 +185,7 @@ void EntityAvatarBanjolandCactus_HandleMessage(Object* object, void* message)
         hkpWorld_UpdateCollisionFilterOnEntity(HavokEntity_World(entity->rigidBody), entity->rigidBody, 0, 1);
         break;
     case kObjMsgSceneEnd:
-        Common_util_8239F790(&Cactus(entity).cueEmitter, true, 0);
+        AudioEmitter_Release(&Cactus(entity).cueEmitter, true, 0);
         break;
     case kMsgBanjoCactusHit:
     {
@@ -202,7 +202,7 @@ void EntityAvatarBanjolandCactus_HandleMessage(Object* object, void* message)
 // 0x823F37F0
 void EntityAvatarBanjolandCactus_ApplyImpact(Entity* entity, float impact, Entity* who)
 {
-    Entity_AC0BanjolandCactus& own = Cactus(entity);
+    EntityAvatarBanjolandCactusState& own = Cactus(entity);
     if (!(impact > own.minImpact) || own.state != kStateDown)
         return;
     own.upTimeLeft = own.upTime;
@@ -213,7 +213,7 @@ void EntityAvatarBanjolandCactus_ApplyImpact(Entity* entity, float impact, Entit
 }
 
 // 0x823F38A8
-void Matrix_Translation_flt_82000C20(const RenderGraphEmitterDesc*, RenderGraphEffects*, RenderGraphEmitter* emitter,
+void EntityAvatarBanjolandCactus_ShiftPicture(const RenderGraphEmitterDesc*, RenderGraphEffects*, RenderGraphEmitter* emitter,
                                      float, void* context)
 {
     const float height = *static_cast<const float*>(context);
@@ -222,7 +222,7 @@ void Matrix_Translation_flt_82000C20(const RenderGraphEmitterDesc*, RenderGraphE
 }
 
 // 0x82443B20
-void MultiRef_callback_82443B20(ObjectSizes* sizes)
+void avatarSubclass_GetSize(ObjectSizes* sizes)
 {
     sizes->objectSize = sizeof(Entity);
     sizes->paramsSize = sizeof(AvatarParams);
@@ -234,12 +234,12 @@ const ObjectClass* EntityAvatarBanjolandCactusPlatform_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = MultiRef_callback_82443B20;
+        table.getSize = avatarSubclass_GetSize;
         table.init = EntityAvatarBanjolandCactusPlatform_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = avatar_HandleMessage;
-        table.step = EntityAvatarBanjolandCactusPlatform_Slot5;
-        table.stepAfterPhysics = avatar_Slot6;
+        table.step = EntityAvatarBanjolandCactusPlatform_Step;
+        table.stepAfterPhysics = avatar_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -248,7 +248,7 @@ const ObjectClass* EntityAvatarBanjolandCactusPlatform_GetClass()
 // 0x823F3958
 int32_t EntityAvatarBanjolandCactusPlatform_Init(Object* object, const ObjCreateParams*)
 {
-    Entity_AC0BanjolandCactusPlatform& own = Platform(AsEntity(object));
+    EntityAvatarBanjolandCactusPlatformState& own = Platform(AsEntity(object));
     own.hasToldCactus = 0;
     own.hardestImpact = 0.0f;
     own.impactTimeLeft = kImpactTime;
@@ -257,16 +257,16 @@ int32_t EntityAvatarBanjolandCactusPlatform_Init(Object* object, const ObjCreate
 }
 
 // 0x823F3990
-void EntityAvatarBanjolandCactusPlatform_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandCactusPlatform_Step(Entity* entity, GameWorld* world)
 {
     EntityAvatarBanjolandCactusPlatform_UpdateImpact(entity);
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x823F39D8. Keeps the hardest impact of a quarter of a second along its up axis, then sends it to the cactus.
 int32_t EntityAvatarBanjolandCactusPlatform_UpdateImpact(Entity* entity)
 {
-    Entity_AC0BanjolandCactusPlatform& own = Platform(entity);
+    EntityAvatarBanjolandCactusPlatformState& own = Platform(entity);
     const InlineArray& contacts = entity->collisionInfo.contacts;
     if (own.hasToldCactus)
     {
@@ -289,7 +289,7 @@ int32_t EntityAvatarBanjolandCactusPlatform_UpdateImpact(Entity* entity)
             if (!(contact->approachSpeed > 0.0f))
                 continue;
             float angles[3];
-            Common_util_82217FD0(entity, angles);
+            Entity_GetWorldAngles(entity, angles);
             const Vec4 up = Vector3_RotateByEuler(angles, Vec4{0.0f, 1.0f, 0.0f, 0.0f});
             Entity* const other = static_cast<Entity*>(contact->otherEntity);
             const float impact =
@@ -310,8 +310,8 @@ int32_t EntityAvatarBanjolandCactusPlatform_UpdateImpact(Entity* entity)
         hit.hitter = own.hardestHitter;
         if (own.hardestImpact < 100.0f)
             own.hardestImpact = 100.0f;
-        Common_util_82223698(entity, kCalloutBurstOut, nullptr);
-        Common_util_82395100(entity->world, &hit, kTagCactus);
+        Entity_RunCallouts(entity, kCalloutBurstOut, nullptr);
+        World_SendToObjectsOfType(entity->world, &hit, kTagCactus);
         own.hardestImpact = 0.0f;
         own.isMeasuring = 0;
         own.impactTimeLeft = kImpactTime;

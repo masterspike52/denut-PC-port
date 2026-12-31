@@ -16,13 +16,13 @@ class PalaceLogPortrait final : public LinkedWorldObject
 public:
     PalaceLogPortrait(GameWorld* world, Entity* entity, D3DTexture* texture); // 0x823040F0
     ~PalaceLogPortrait() override; // 0x82304448
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x821C2658
-    void vf2(const RenderFrameMessage* message, int32_t slot) override; // 0x823044A0
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage*, int32_t) override {}
-    void vf6(void* message) override; // 0x82304578
+    int32_t Update(float frameTime, int32_t index) override;               // 0x821C2658
+    void PrepareDraw(const RenderFrameMessage* message, int32_t slot) override; // 0x823044A0
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage*, int32_t) override {}
+    void HandleMessage(void* message) override; // 0x82304578
 
-    // What vf1 last saw for a viewport slot, 0x80 bytes on the Xbox.
+    // What Update last saw for a viewport slot, 0x80 bytes on the Xbox.
     struct Values
     {
         ModelDrawEntry modelEntry; // 0x00

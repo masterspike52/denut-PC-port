@@ -24,7 +24,7 @@ struct BundleRequest
 };
 
 // The load's callback: state 2 with the asset's size, or 3 when the load failed.
-void Asset_GetSize_wrapper(IoResult* result, void* request); // 0x8228A720
+void BundleRequest_OnLoaded(IoResult* result, void* request); // 0x8228A720
 
 // Bundle requests waiting to finish; Game_Update drops each one once it's done.
 extern std::set<BundleRequest*> g_pendingBundleSet; // 0x82E1B344

@@ -191,24 +191,24 @@ const char* const kActorBodyStateNames[162] = { // 0x82D9DA38
 
 namespace
 {
-// EntityAC8's virtual table; only the slot the decompiled code calls is known.
-class EntityAC8Class
+// ActorBodyClass's table, seen as a virtual one.
+class ActorBodyVirtualTable
 {
 public:
-    virtual void vf0() = 0;
-    virtual void vf1() = 0;
-    virtual void vf2() = 0;
-    virtual void vf3() = 0;
-    virtual void vf4() = 0;
-    virtual void vf5() = 0;
-    virtual void vf6() = 0;
-    virtual void vf7() = 0;
-    virtual void vf8() = 0;
-    virtual void vf9() = 0;
-    virtual int32_t vf10() = 0; // the state EntityBreakUpEffect_util puts it in, 0 for none
+    virtual void GetSize() = 0;
+    virtual void Init() = 0;
+    virtual void Destroy() = 0;
+    virtual void HandleMessage() = 0;
+    virtual void CreateNetObject() = 0;
+    virtual void Step() = 0;
+    virtual void EndStep() = 0;
+    virtual void Move() = 0;
+    virtual void MoveUncollided() = 0;
+    virtual void LateStep() = 0;
+    virtual int32_t GetStandState() = 0; // the state Vehicle_StandUpRiders puts it in, 0 for none
 };
 
-// The params of an object a state makes: the header, then its EntityAC8 as a 32-bit address.
+// The params of an object a state makes: the header, then its ActorBody as a 32-bit address.
 struct StateObjectParams : ObjCreateParams
 {
     uint32_t body; // 0x98
@@ -245,7 +245,7 @@ float RandomUnit()
     return std::bit_cast<float>((g_randomSeed & 0x7FFFFF) | 0x3F800000) - 1.0f;
 }
 
-Object* MakeStateObject(EntityAC8* ac8, const AssetId* id)
+Object* MakeStateObject(ActorBody* ac8, const AssetId* id)
 {
     auto* const params = static_cast<StateObjectParams*>(Asset_AllocCopy(id));
     params->body = Caff_Address(ac8);
@@ -256,7 +256,7 @@ Object* MakeStateObject(EntityAC8* ac8, const AssetId* id)
 } // namespace
 
 // 0x821C5540
-const EntityAC8_State* Common_util_821C5540(const EntityAC8_States* states, int32_t state)
+const ActorBodyStateEntry* actorBody_FindState(const ActorBodyStateTable* states, int32_t state)
 {
     if (!states)
         return nullptr;
@@ -264,16 +264,16 @@ const EntityAC8_State* Common_util_821C5540(const EntityAC8_States* states, int3
 }
 
 // 0x822495A8
-int32_t Common_util_822495A8(EntityAC8* ac8, int32_t state)
+int32_t actorBody_ChangeState(ActorBody* ac8, int32_t state)
 {
     if (!ac8->states.states)
         return 0;
-    const EntityAC8_State* const entry = Common_util_821C5540(&ac8->states, state);
-    return entry ? Common_util_helper_8227C7F8(ac8, entry, state) : 0;
+    const ActorBodyStateEntry* const entry = actorBody_FindState(&ac8->states, state);
+    return entry ? actorBody_EnterState(ac8, entry, state) : 0;
 }
 
 // 0x8227C7F8
-int32_t Common_util_helper_8227C7F8(EntityAC8* ac8, const EntityAC8_State* entry, int32_t state)
+int32_t actorBody_EnterState(ActorBody* ac8, const ActorBodyStateEntry* entry, int32_t state)
 {
     ac8->isChangingState = 1;
     if (ac8->move)
@@ -289,7 +289,7 @@ int32_t Common_util_helper_8227C7F8(EntityAC8* ac8, const EntityAC8_State* entry
     ac8->state = 0;
     ac8->stateEntry = nullptr;
     if (entry->animationName[0])
-        entityStateDriveVehicle_util_82265BD0(ac8->entity, entry->animationName, ac8->hasAnimationSuffix ? ac8->animationSuffix : nullptr);
+        Entity_PlayAnimByName(ac8->entity, entry->animationName, ac8->hasAnimationSuffix ? ac8->animationSuffix : nullptr);
     ac8->stateEntry = entry;
     ac8->state = state;
     ac8->currentAttack = nullptr;
@@ -300,20 +300,20 @@ int32_t Common_util_helper_8227C7F8(EntityAC8* ac8, const EntityAC8_State* entry
 
     Entity* const entity = ac8->entity;
     if (IsLocal(entity) && entity->netObject)
-        ActorNetObj_util(entity->netObject, state);
-    entityStateDriveBuggy_util(entity);
+        ActorNetObj_SetState(entity->netObject, state);
+    LevelScript_MarkTransformUnsent(entity);
     ac8->isChangingState = 0;
     return 1;
 }
 
 // 0x821C57B0
-const EntityAnimEntry* Common_util_helper_821C57B0(const EntityAnimSet* set, const char* name)
+const EntityAnimEntry* EntityAnimSet_Find(const EntityAnimSet* set, const char* name)
 {
     return FindSorted<EntityAnimEntry>(set->entries, set->count, name);
 }
 
 // 0x8229BE40. Names come from 64-byte fields, so the part before the '?' always fits the buffer.
-const EntityAnimEntry* Common_util_8229BE40(Entity* entity, const char* name, const char* suffix)
+const EntityAnimEntry* Entity_PickAnim(Entity* entity, const char* name, const char* suffix)
 {
     const EntityAnimSet* const set = entity->animSet;
     if (!set || !name)
@@ -322,11 +322,11 @@ const EntityAnimEntry* Common_util_8229BE40(Entity* entity, const char* name, co
     if (suffix)
     {
         String_Printf(buffer, sizeof(buffer), "%s_%s", name, suffix);
-        return Common_util_helper_821C57B0(set, buffer);
+        return EntityAnimSet_Find(set, buffer);
     }
     const char* const mark = std::strchr(name, '?');
     if (!mark)
-        return Common_util_helper_821C57B0(set, name);
+        return EntityAnimSet_Find(set, name);
 
     const size_t length = std::min(static_cast<size_t>(mark - name), sizeof(buffer) - 1);
     std::memcpy(buffer, name, length);
@@ -334,14 +334,14 @@ const EntityAnimEntry* Common_util_8229BE40(Entity* entity, const char* name, co
     const size_t room = sizeof(buffer) - length;
     *number = 0;
     String_AppendInt(number, room, 1);
-    if (!Common_util_helper_821C57B0(set, buffer))
+    if (!EntityAnimSet_Find(set, buffer))
         return nullptr;
     int32_t count = 0;
     do
     {
         *number = 0;
         String_AppendInt(number, room, ++count + 1);
-    } while (Common_util_helper_821C57B0(set, buffer));
+    } while (EntityAnimSet_Find(set, buffer));
 
     const EntityAnimEntry* picked;
     for (;;)
@@ -349,7 +349,7 @@ const EntityAnimEntry* Common_util_8229BE40(Entity* entity, const char* name, co
         const int32_t index = static_cast<int32_t>(RandomUnit() * static_cast<float>(count));
         *number = 0;
         String_AppendInt(number, room, index + 1);
-        picked = Common_util_helper_821C57B0(set, buffer);
+        picked = EntityAnimSet_Find(set, buffer);
         if (entity->lastAnimVariant != picked || count == 1)
             break;
     }
@@ -358,7 +358,7 @@ const EntityAnimEntry* Common_util_8229BE40(Entity* entity, const char* name, co
 }
 
 // 0x821C5848. The Xbox hands the mix the entry's address as animEntry; only its low 32 bits fit here.
-int32_t Common_util_821C5848(Entity* entity, const EntityAnimEntry* entry)
+int32_t Entity_PlayAnimEntry(Entity* entity, const EntityAnimEntry* entry)
 {
     const float weight = entity->hasAnimWeight ? entity->animWeight : -1.0f;
     AnimMixParams params;
@@ -367,7 +367,7 @@ int32_t Common_util_821C5848(Entity* entity, const EntityAnimEntry* entry)
     params.layerFade = entry->layerFadeTime;
     params.startTime = entity->keepsAnimTime ? -1.0f : entry->startTime;
     params.wrapMode = entry->playMode;
-    params.endMode = static_cast<uint32_t>(entry->unk59);
+    params.endMode = static_cast<uint32_t>(entry->endMode);
     params.playFade = weight < 0.0f ? entry->playFadeTime : weight;
     params.eventsId = entry->events;
     params.animEntry = Caff_Address(entry);
@@ -381,51 +381,51 @@ int32_t Common_util_821C5848(Entity* entity, const EntityAnimEntry* entry)
 }
 
 // 0x82265BD0
-const EntityAnimEntry* entityStateDriveVehicle_util_82265BD0(Entity* entity, const char* name, const char* suffix)
+const EntityAnimEntry* Entity_PlayAnimByName(Entity* entity, const char* name, const char* suffix)
 {
     if (!entity->animSet)
         return nullptr;
-    const EntityAnimEntry* const entry = Common_util_8229BE40(entity, name, suffix);
+    const EntityAnimEntry* const entry = Entity_PickAnim(entity, name, suffix);
     if (entry)
-        Common_util_821C5848(entity, entry);
+        Entity_PlayAnimEntry(entity, entry);
     return entry;
 }
 
 // 0x8227EFD8. A value the linked object doesn't take yet stays in pendingState until the next change replaces it.
-void ActorNetObj_util(MultiplayerObject* object, int32_t state)
+void ActorNetObj_SetState(MultiplayerObject* object, int32_t state)
 {
     Object* const linked = object->linkedObject;
     if (object->pendingState)
-        object->pendingState->vf4(1);
-    ActorNetObjVDTStateDefault* const value = static_cast<ActorNetObj*>(object)->vf36(state);
+        object->pendingState->Destroy(1);
+    ActorNetObjVDTStateDefault* const value = static_cast<ActorNetObj*>(object)->CreateStateSyncData(state);
     object->pendingState = value;
-    if (!value->vf5(reinterpret_cast<Entity*>(linked)))
+    if (!value->TakeStateFrom(reinterpret_cast<Entity*>(linked)))
         return;
     NetField_SetRefPtr(&static_cast<ActorNetFields*>(object->fields)->state, value);
     object->pendingState = nullptr;
 }
 
 // 0x825F6630
-int32_t EntityBreakUpEffect_util(Entity* vehicle)
+int32_t Vehicle_StandUpRiders(Entity* vehicle)
 {
     int32_t found = 0;
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         const Entity* const rider = part->block->firstRider;
         if (!rider)
             continue;
-        EntityAC8* const ac8 = rider->body;
+        ActorBody* const ac8 = rider->body;
         if (!ac8->state)
             continue;
-        if (const int32_t state = reinterpret_cast<EntityAC8Class*>(ac8)->vf10())
-            Common_util_822495A8(ac8, state);
+        if (const int32_t state = reinterpret_cast<ActorBodyVirtualTable*>(ac8)->GetStandState())
+            actorBody_ChangeState(ac8, state);
         found = 1;
     }
     return found;
 }
 
 // 0x825424C8. The end of the level's entities is read once, as on the Xbox.
-void Common_util_825424C8(GameWorld* world, Entity* except, const Profile* player)
+void World_RemoveLocalVehicles(GameWorld* world, Entity* except, const Profile* player)
 {
     WorldLevel* const level = world->level;
     if (!level)
@@ -440,8 +440,8 @@ void Common_util_825424C8(GameWorld* world, Entity* except, const Profile* playe
                 continue;
             if (!IsLocal(entity) || (player && entity->ownerPlayer != player))
                 continue;
-            EntityBreakUpEffect_util(entity);
-            Common_util_82384340(entity, 0);
+            Vehicle_StandUpRiders(entity);
+            Entity_RemoveWithChildren(entity, 0);
         }
     }
     for (uint32_t i = 0; i < 2; ++i)

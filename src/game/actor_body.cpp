@@ -41,14 +41,14 @@ namespace
 constexpr float kTwoPi = 6.2831855f;
 constexpr float kThawTime = 1.5f;     // how long it takes to freeze and to thaw
 constexpr float kFrozenValue = 0.9f;  // the frost on its model once it's frozen
-constexpr int32_t kNoBone = 255;      // EntityAC8::spinBone
+constexpr int32_t kNoBone = 255;      // ActorBody::spinBone
 constexpr int kModelBoundsSlot = 5;   // ModelChunks 0x14
 constexpr int kModelBonesSlot = 6;    // ModelChunks 0x18
 constexpr int kModelSphereSlot = 10;  // ModelChunks 0x28
 constexpr uint32_t kSphereTarget = 2; // an entry's flag: the body is a target
-constexpr uint32_t kFlagGroup63 = 63;
+constexpr uint32_t kAllCounters = 63;
 constexpr uint32_t kHumanProperty = 0x200D; // the Havok property of an actor's body
-constexpr uint32_t kAssetStateSize = sizeof(EntityAC8_State);
+constexpr uint32_t kAssetStateSize = sizeof(ActorBodyStateEntry);
 static_assert(kAssetStateSize == 0x88);
 constexpr Vec4 kZero{0.0f, 0.0f, 0.0f, 0.0f};
 constexpr Vec4 kIdentityRotation{0.0f, 0.0f, 0.0f, 1.0f};
@@ -65,7 +65,7 @@ const float kBoneSpinAxes[13][3] = {{0.0f, 1.0f, 0.0f},      {1.0f, 0.0f, 0.0f},
 class BodySpinHook final : public AnimBoneHook
 {
 public:
-    void vf0(const ModelAsset_10_54* graph, uint32_t bone, void* context, const Matrix44* parent,
+    void PlaceBone(const RenderGraph* graph, uint32_t bone, void* context, const Matrix44* parent,
              const Matrix44* local, Matrix44* out) const override; // 0x821CF560
 };
 const BodySpinHook kBodySpinHook{}; // 0x82D9E134
@@ -97,7 +97,7 @@ const ActorPartClass* PartClass(const Object* part)
     return static_cast<const ActorPartClass*>(part->objectClass);
 }
 
-void DestroyParts(EntityAC8* body)
+void DestroyParts(ActorBody* body)
 {
     if (body->move)
     {
@@ -113,24 +113,24 @@ void DestroyParts(EntityAC8* body)
     body->state = 0;
 }
 
-void ReleaseStates(EntityAC8* body)
+void ReleaseStates(ActorBody* body)
 {
     if (!body->states.states)
         return;
-    Asset_Release(const_cast<EntityAC8_State*>(body->states.states));
+    Asset_Release(const_cast<ActorBodyStateEntry*>(body->states.states));
     body->states.states = nullptr;
     body->states.count = 0;
     body->stateEntry = nullptr;
 }
 
 // Ends the effect flag 31 shows.
-void KillDizzyEffect(EntityAC8* body)
+void KillDizzyEffect(ActorBody* body)
 {
     if (!body->dizzyEffect)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgEffectKill);
-    body->dizzyEffect->vf6(&message);
+    body->dizzyEffect->HandleMessage(&message);
     body->dizzyEffect = nullptr;
 }
 
@@ -152,7 +152,7 @@ void ForgetBody(CastHit* hit, const void* rigidBody)
 
 void ShowFrost(Entity* entity, const GameWorld* world, float value)
 {
-    actorBody_util_8227AD48(entity, world->objectHolder->iceOverlay, world->objectHolder->iceNormalMap, value);
+    Entity_SetModelOverlay(entity, world->objectHolder->iceOverlay, world->objectHolder->iceNormalMap, value);
 }
 
 // The Xbox reads through an entity without animation slots.
@@ -163,7 +163,7 @@ void SetAnimSpeed(Entity* entity, float speed)
         Avatar_SetAnimLayerSpeed(entity, i, speed);
 }
 
-void StopFrozenEffect(EntityAC8* body)
+void StopFrozenEffect(ActorBody* body)
 {
     if (!body->frozenEffect)
         return;
@@ -171,15 +171,15 @@ void StopFrozenEffect(EntityAC8* body)
     body->frozenEffect = nullptr;
 }
 
-int32_t StateIfAny(const EntityAC8* body, int32_t state)
+int32_t StateIfAny(const ActorBody* body, int32_t state)
 {
-    return body->states.states && Common_util_821C5540(&body->states, state) ? state : 0;
+    return body->states.states && actorBody_FindState(&body->states, state) ? state : 0;
 }
 
 // With a target in its mind and no flag 97 the body's alert state, else the other one.
-int32_t AlertState(const EntityAC8* body, int32_t alert, int32_t other)
+int32_t AlertState(const ActorBody* body, int32_t alert, int32_t other)
 {
-    const Entity_AC4* const mind = body->entity->mind;
+    const ActorMind* const mind = body->entity->mind;
     if (!mind || !mind->facesJumpPoint || !StateIfAny(body, alert) || Flag(body, kActorBodyFlagSupressAlert))
         return other;
     return alert;
@@ -187,13 +187,13 @@ int32_t AlertState(const EntityAC8* body, int32_t alert, int32_t other)
 } // namespace
 
 // 0x821CF560
-void BodySpinHook::vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+void BodySpinHook::PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
                        Matrix44* out) const
 {
-    const auto* const body = static_cast<const EntityAC8*>(context);
+    const auto* const body = static_cast<const ActorBody*>(context);
     float sine;
     float cosine;
-    Common_util_82209700(&sine, &cosine, body->spinAngle);
+    Math_SinCosWrapped(&sine, &cosine, body->spinAngle);
     const Vec4 axis{body->spinAxis[0], body->spinAxis[1], body->spinAxis[2], 0.0f};
     const Matrix44 turn = Matrix44_RotationNormal(axis, sine, cosine);
     Matrix44 place;
@@ -223,35 +223,35 @@ void actorBody_InitClass(ActorBodyClass* table)
     table->destroy = actorBody_Destroy;
     table->handleMessage = actorBody_HandleMessage;
     table->createNetObject = nullptr;
-    table->step = actorBody_Slot5;
-    table->endStep = actorBody_Slot6;
+    table->step = actorBody_Step;
+    table->endStep = actorBody_EndStep;
     table->move = ObjectClass_ReturnOne;
     table->moveUncollided = ObjectClass_ReturnOne;
-    table->lateStep = actorBody_Slot9;
-    table->getStandState = actorBody_Slot10;
-    table->getWalkState = actorBody_Slot11;
-    table->getStunnedState = actorBody_Slot12;
-    table->getDizzyState = actorBody_Slot13;
-    table->getCheerState = actorBody_Slot14;
-    table->getCringeState = actorBody_Slot15;
-    table->getShuffleState = actorBody_Slot16;
-    table->getKnockDownState = actorBody_Slot17;
-    table->getDroneWaitState = actorBody_Slot18;
-    table->getDroneCheerState = actorBody_Slot19;
-    table->getBurstFromWallState = actorBody_Slot20;
+    table->lateStep = actorBody_LateStep;
+    table->getStandState = actorBody_GetStandState;
+    table->getWalkState = actorBody_GetWalkState;
+    table->getStunnedState = actorBody_GetStunnedState;
+    table->getDizzyState = actorBody_GetDizzyState;
+    table->getCheerState = actorBody_GetCheerState;
+    table->getCringeState = actorBody_GetCringeState;
+    table->getShuffleState = actorBody_GetShuffleState;
+    table->getKnockDownState = actorBody_GetKnockDownState;
+    table->getDroneWaitState = actorBody_GetDroneWaitState;
+    table->getDroneCheerState = actorBody_GetDroneCheerState;
+    table->getBurstFromWallState = actorBody_GetBurstFromWallState;
 }
 
 // 0x822797C0
 void actorBody_GetSize(ObjectSizes* sizes)
 {
-    sizes->objectSize = sizeof(EntityAC8);
+    sizes->objectSize = sizeof(ActorBody);
     sizes->paramsSize = sizeof(ActorBodyParams);
 }
 
 // 0x8227BBF8
 int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     const auto* const params = static_cast<const ActorBodyParams*>(createParams);
     Entity* const entity = reinterpret_cast<Entity*>(Caff_Pointer(params->entity));
     body->entity = entity;
@@ -262,7 +262,7 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
     body->unk71C = params->unk1CC;
     body->unk720 = 2;
     body->physicsKind = params->physicsKind;
-    actorBody_Init_helper_8227C0F8(body);
+    actorBody_InitCapsuleBounds(body);
 
     body->cameraModeOverride = 0;
     body->cameraMode = 1;
@@ -291,7 +291,7 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
     body->rightStickByCamera = 0;
     body->eventParticles = params->eventParticles;
     body->underwaterEventParticles = params->underwaterEventParticles;
-    actorBody_Init_helper_8227C638(body, params);
+    actorBody_LoadStates(body, params);
 
     body->reachPastRadius = params->reachPastRadius;
     body->unk84 = params->unk174;
@@ -308,10 +308,10 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
     body->freezePhase = 0;
     body->thawSpeed = 1.0f;
     body->animationSpeedBefore = -1.0f;
-    body->unk454 = 1;
+    body->hasRecoveredFromHit = 1;
     if (params->hitReactionsAsset)
-        body->hitReactions = static_cast<EntityAC8_440*>(Asset_Get(&params->hitReactionsAsset, 0));
-    body->attackPoints = actorBody_Init_helper_823AA0C8(entity);
+        body->hitReactions = static_cast<ActorHitReactions*>(Asset_Get(&params->hitReactionsAsset, 0));
+    body->attackPoints = actorBody_CreateAttackPoints(entity);
     Vector3_Store(body->lastFloorPosition, entity->position);
     body->facedPosition = kZero;
     for (int i = 0; i < 6; i += 2)
@@ -326,10 +326,10 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
     body->unk6A8 = params->unk1C8;
     body->fxObjectType = params->fxObjectType[0] ? ObjType_FindByName(params->fxObjectType) : entity->tag;
     body->counterHoldTime = params->counterHoldTime;
-    actorBody_Init_helper_8227CB68(body, params);
+    actorBody_InitSpinningBone(body, params);
     if (body->physicsKind == 1)
     {
-        actorBody_Init_helper(body, params);
+        actorBody_CreateMover(body, params);
         body->radius = params->radius;
         body->height = params->radius * 2.0f;
     }
@@ -342,7 +342,7 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* createParams)
 }
 
 // 0x8227C0F8
-void actorBody_Init_helper_8227C0F8(EntityAC8* body)
+void actorBody_InitCapsuleBounds(ActorBody* body)
 {
     Entity* const entity = body->entity;
     const uint8_t* const bounds = ModelChunk(entity, kModelBoundsSlot);
@@ -365,14 +365,14 @@ void actorBody_Init_helper_8227C0F8(EntityAC8* body)
 }
 
 // 0x8227C638
-void actorBody_Init_helper_8227C638(EntityAC8* body, const ActorBodyParams* params)
+void actorBody_LoadStates(ActorBody* body, const ActorBodyParams* params)
 {
     if (params->statesAsset)
     {
         DestroyParts(body);
         ReleaseStates(body);
         void* const data = Asset_Get(&params->statesAsset, 0);
-        body->states.states = static_cast<const EntityAC8_State*>(data);
+        body->states.states = static_cast<const ActorBodyStateEntry*>(data);
         if (data)
             body->states.count = Asset_GetSize(data) / kAssetStateSize;
     }
@@ -383,7 +383,7 @@ void actorBody_Init_helper_8227C638(EntityAC8* body, const ActorBodyParams* para
 }
 
 // 0x8227CB68. The Xbox reads through a model that isn't there.
-void actorBody_Init_helper_8227CB68(EntityAC8* body, const ActorBodyParams* params)
+void actorBody_InitSpinningBone(ActorBody* body, const ActorBodyParams* params)
 {
     if (!params->spinAxis)
     {
@@ -401,14 +401,14 @@ void actorBody_Init_helper_8227CB68(EntityAC8* body, const ActorBodyParams* para
     if (body->spinBone == kNoBone)
         return;
     if (AnimPlayer* const player = PlayerOf(body->entity))
-        Common_util_826CA058(player, static_cast<uint16_t>(body->spinBone), &kBodySpinHook, body);
+        AnimPlayer_HookBone(player, static_cast<uint16_t>(body->spinBone), &kBodySpinHook, body);
 }
 
 // 0x8227BF60
 void actorBody_Destroy(Object* object)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
-    if (EntityAC8_6F8* const physics = body->capsule)
+    auto* const body = static_cast<ActorBody*>(object);
+    if (ActorCapsule* const physics = body->capsule)
     {
         if (physics->carry)
         {
@@ -418,7 +418,7 @@ void actorBody_Destroy(Object* object)
         Mem_Free(physics);
         body->capsule = nullptr;
     }
-    if (EntityAC8_460* const points = body->attackPoints)
+    if (ActorAttackPoints* const points = body->attackPoints)
     {
         points->points = nullptr;
         points->pointCount = 0;
@@ -442,13 +442,13 @@ void actorBody_Destroy(Object* object)
         if (AnimPlayer* const player = PlayerOf(body->entity))
         {
             if (player->hookCount)
-                Common_util_826CA230(player, static_cast<uint16_t>(body->spinBone));
+                AnimPlayer_UnhookBone(player, static_cast<uint16_t>(body->spinBone));
             body->spinBone = kNoBone;
         }
     }
     if (body->physicsKind == 1)
     {
-        actorBody_Destroy_helper(body);
+        actorBody_ReleaseRigidBody(body);
         Mem_Free(body->mover);
         body->mover = nullptr;
     }
@@ -459,18 +459,18 @@ void actorBody_Destroy(Object* object)
 // 0x82227060
 void actorBody_HandleMessage(Object* object, void* data)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     if (body->stateObject)
         body->stateObject->objectClass->handleMessage(body->stateObject, data);
     if (body->move)
         body->move->objectClass->handleMessage(body->move, data);
 
     Entity* const entity = body->entity;
-    EntityAC8_6F8* const physics = body->capsule;
+    ActorCapsule* const physics = body->capsule;
     switch (static_cast<const WorldMessage*>(data)->type)
     {
     case kObjMsgAvatarAnimationEvent:
-        actorBody_HandleMessage_helper_82262FF0(body, static_cast<const StateAnimationEventMessage*>(data));
+        actorBody_HandleAnimationEvent(body, static_cast<const StateAnimationEventMessage*>(data));
         break;
     case kObjMsgAvatarMoveToPosition:
     {
@@ -483,13 +483,13 @@ void actorBody_HandleMessage(Object* object, void* data)
             physics->turn = kIdentityRotation;
         }
         if (body->regeneratesHealth)
-            Common_util_82279920(body, body->maxHealth);
-        actor_util_8227C768(body);
+            actorBody_SetFullHealth(body, body->maxHealth);
+        actorBody_DropStateAndMove(body);
         entity->animWeight = 0.0f;
         entity->hasAnimWeight = 1;
-        if (const int32_t state = ClassState28(body))
-            Common_util_822495A8(body, state);
-        Common_util_821CD310(entity, &message->position, message->angles);
+        if (const int32_t state = actorState_GetStandState(body))
+            actorBody_ChangeState(body, state);
+        Entity_SetPositionAndAngles(entity, &message->position, message->angles);
         if (message->movesResetPlace)
         {
             Vector3_Store(entity->placedPosition, message->position);
@@ -498,24 +498,24 @@ void actorBody_HandleMessage(Object* object, void* data)
         break;
     }
     case kObjMsgAvatarSceneInsert:
-        actorBody_HandleMessage_helper_8227C298(body);
+        actorBody_OnSceneInsert(body);
         break;
     case kObjMsgActorNoLongerInvulnerable:
         if (body->attackPoints)
-            actorBody_HandleMessage_helper_823AA320(body->attackPoints, static_cast<const StateEntityMessage*>(data)->entity);
+            actorBody_ForgetAttackPointHit(body->attackPoints, static_cast<const StateEntityMessage*>(data)->entity);
         break;
     case kObjMsgActorReset:
     {
         const Vec4 position{entity->placedPosition[0], entity->placedPosition[1], entity->placedPosition[2], 0.0f};
         float angles[3];
         std::memcpy(angles, entity->placedAngles, sizeof(angles));
-        Common_util_821CD310(entity, &position, angles);
+        Entity_SetPositionAndAngles(entity, &position, angles);
         body->stunnedCount = 0;
         body->attackingCount = 0;
-        Common_util_82279920(body, body->maxHealth);
+        actorBody_SetFullHealth(body, body->maxHealth);
         ClearFlag(body, kActorBodyFlagIsDying);
         if (body->startState)
-            Common_util_822495A8(body, body->startState);
+            actorBody_ChangeState(body, body->startState);
         break;
     }
     case kObjMsgActorSetNoAttackTimer:
@@ -523,7 +523,7 @@ void actorBody_HandleMessage(Object* object, void* data)
         break;
     case kObjMsgSceneAvatarInserted:
         if (body->attackPoints && body->attackPoints->activeCount > 0)
-            actorBody_util_823AA400(body->attackPoints, entity,
+            actorBody_AddAttackPointHit(body->attackPoints, entity,
                                     static_cast<const WorldMessageAvatarInserted*>(data)->object);
         break;
     case kObjMsgSceneAvatarRemoved:
@@ -541,7 +541,7 @@ void actorBody_HandleMessage(Object* object, void* data)
                 hit.entity = nullptr;
         }
         if (body->attackPoints)
-            actorBody_HandleMessage_helper_823AA320(body->attackPoints, removed);
+            actorBody_ForgetAttackPointHit(body->attackPoints, removed);
         ClearIf(body->blamedEntity, removed);
         ClearIf(body->attackingActor, removed);
         ClearIf(body->flipper, removed);
@@ -550,11 +550,11 @@ void actorBody_HandleMessage(Object* object, void* data)
             physics->ground.entity = nullptr;
         if (removed == entity && physics)
         {
-            Common_util_82343030(physics);
-            Common_util_82343030(physics);
+            EntityBodyHuman_StopCarrying(physics);
+            EntityBodyHuman_StopCarrying(physics);
             if (physics->characterBody)
             {
-                Common_util_8238E990(&message->world->physics, message->world, physics->characterBody->rigidBody, 1);
+                WorldPhysics_RemoveBody(&message->world->physics, message->world, physics->characterBody->rigidBody, 1);
                 HavokReferencedObject_RemoveReference(physics->characterBody);
                 physics->characterBody = nullptr;
             }
@@ -577,13 +577,13 @@ void actorBody_HandleMessage(Object* object, void* data)
         break;
     }
     if (body->physicsKind == 1)
-        actorBody_HandleMessage_helper(body, data);
+        actorBody_HandleMoverMessage(body, data);
 }
 
 // 0x82227D40
-void actorBody_Slot5(Object* object, Entity* entity, GameWorld* world, WorldPad* pad)
+void actorBody_Step(Object* object, Entity* entity, GameWorld* world, WorldPad* pad)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     if (!Flag(body, kActorBodyFlagIsDizzy))
         KillDizzyEffect(body);
     else if (!body->dizzyEffect && body->dizzyEffectTexture)
@@ -599,14 +599,14 @@ void actorBody_Slot5(Object* object, Entity* entity, GameWorld* world, WorldPad*
                  effect = LocatorList_FindNextByName(effects, "damaged", effect))
             {
                 if (body->damageEffectsShown)
-                    Common_util_821DDB40(effect);
+                    Effect_Activate(effect);
                 else
-                    Common_util_821DA768(effect);
+                    Effect_Deactivate(effect);
             }
         }
     }
     if (body->physicsKind == 1)
-        actorBody_Slot5_helper(body);
+        actorBody_PlayImpactCallout(body);
     else if (!body->physicsKind && body->capsule)
         body->capsule->trigger = Sample(pad).rightTrigger;
     if (body->stateObject)
@@ -616,35 +616,35 @@ void actorBody_Slot5(Object* object, Entity* entity, GameWorld* world, WorldPad*
 }
 
 // 0x822100E8
-void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
+void actorBody_EndStep(Object* object, Entity* entity, GameWorld* world)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     Entity* const own = body->entity;
     float turn[3];
-    if (Common_util_82214750(own, turn))
+    if (Entity_GetRootTurn(own, turn))
     {
         float angles[3];
-        Common_util_82217FD0(own, angles);
+        Entity_GetWorldAngles(own, angles);
         for (int i = 0; i < 3; ++i)
             turn[i] += angles[i];
-        Common_util_82224670(own, turn, 0);
+        Entity_SetAngles(own, turn, 0);
     }
     const ModelInstance* const model = Model(entity);
     if (model && model->asset && entity->targetBox)
     {
         TargetShape shape;
         Vec4 velocity;
-        if (const Entity* const parent = Common_util_822179F0(entity))
+        if (const Entity* const parent = Entity_GetParent(entity))
         {
             velocity = parent->velocity;
-            Common_util_821E37E8(parent, &shape);
+            Entity_GetTargetShape(parent, &shape);
         }
         else
         {
             velocity = own->velocity;
-            actorBody_util_82235430(body, &shape);
+            actorBody_GetTargetShape(body, &shape);
         }
-        Common_util_8222BC70(entity->targetBox, &shape, &velocity);
+        TargetBox_SetShape(entity->targetBox, &shape, &velocity);
     }
 
     const float ownStep = own->frameTime;
@@ -652,13 +652,13 @@ void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
     {
         body->invulnerableReleaseDelay = CountDown(body->invulnerableReleaseDelay, ownStep);
         if (body->invulnerableReleaseDelay == 0.0f)
-            Common_util_8227B060(body, kFlagGroup63);
+            actorBody_RemoveInvulnerability(body, kAllCounters);
     }
     body->recentHitTime -= entity->frameTime;
     if (body->recentHitTime < 0.0f)
         body->recentHitCount = 0;
-    actorBody_Slot6_helper(body, entity, world);
-    actorBody_util_82227B68(body, entity);
+    actorBody_UpdateFreezing(body, entity, world);
+    actorBody_UpdateIsUnderwater(body, entity);
     if (Flag(body, kActorBodyFlagIsOnTheFloor))
         Vector3_Store(body->lastFloorPosition, entity->position);
 
@@ -671,7 +671,7 @@ void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
             body->counterHoldTimeLeft = CountDown(body->counterHoldTimeLeft, ownStep);
         if (body->counterHoldTimeLeft == 0.0f)
         {
-            Common_util_8227B060(body, kFlagGroup63);
+            actorBody_RemoveInvulnerability(body, kAllCounters);
             body->holdsCounters = 0;
         }
     }
@@ -710,7 +710,7 @@ void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
         body->health = std::min(entity->frameTime * rate + body->health, body->maxHealth);
         if (body->isRecovering && body->health == body->maxHealth)
         {
-            Common_util_8227B060(body, kFlagGroup63);
+            actorBody_RemoveInvulnerability(body, kAllCounters);
             body->isRecovering = 0;
         }
     }
@@ -718,9 +718,9 @@ void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
 }
 
 // 0x82205C50
-void actorBody_Slot9(Object* object, Entity* entity, GameWorld* world)
+void actorBody_LateStep(Object* object, Entity* entity, GameWorld* world)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     if (body->move)
         PartClass(body->move)->lateStep(body->move, body, entity, world);
     if (body->stateObject)
@@ -728,72 +728,72 @@ void actorBody_Slot9(Object* object, Entity* entity, GameWorld* world)
 }
 
 // 0x8227C960
-int32_t actorBody_Slot10(Object* object)
+int32_t actorBody_GetStandState(Object* object)
 {
-    return AlertState(static_cast<const EntityAC8*>(object), 119, 118);
+    return AlertState(static_cast<const ActorBody*>(object), 119, 118);
 }
 
 // 0x8227C9E8
-int32_t actorBody_Slot11(Object* object)
+int32_t actorBody_GetWalkState(Object* object)
 {
-    return AlertState(static_cast<const EntityAC8*>(object), 147, 146);
+    return AlertState(static_cast<const ActorBody*>(object), 147, 146);
 }
 
 // 0x8227CA70
-int32_t actorBody_Slot12(Object*)
+int32_t actorBody_GetStunnedState(Object*)
 {
     return 121;
 }
 
 // 0x8227CA78
-int32_t actorBody_Slot13(Object*)
+int32_t actorBody_GetDizzyState(Object*)
 {
     return 30;
 }
 
 // 0x8227CA80
-int32_t actorBody_Slot14(Object* object)
+int32_t actorBody_GetCheerState(Object* object)
 {
-    return StateIfAny(static_cast<const EntityAC8*>(object), 16);
+    return StateIfAny(static_cast<const ActorBody*>(object), 16);
 }
 
 // 0x8227CAC8
-int32_t actorBody_Slot15(Object* object)
+int32_t actorBody_GetCringeState(Object* object)
 {
-    return StateIfAny(static_cast<const EntityAC8*>(object), 23);
+    return StateIfAny(static_cast<const ActorBody*>(object), 23);
 }
 
 // 0x8227CB10
-int32_t actorBody_Slot16(Object* object)
+int32_t actorBody_GetShuffleState(Object* object)
 {
-    return StateIfAny(static_cast<const EntityAC8*>(object), 111);
+    return StateIfAny(static_cast<const ActorBody*>(object), 111);
 }
 
 // 0x8227CB60
-int32_t actorBody_Slot17(Object*)
+int32_t actorBody_GetKnockDownState(Object*)
 {
     return 89;
 }
 
 // 0x826E0D08
-int32_t actorBody_Slot18(Object*)
+int32_t actorBody_GetDroneWaitState(Object*)
 {
     return 42;
 }
 
 // 0x8227CB58
-int32_t actorBody_Slot19(Object*)
+int32_t actorBody_GetDroneCheerState(Object*)
 {
     return 41;
 }
 
-int32_t actorBody_Slot20(Object*)
+int32_t actorBody_GetBurstFromWallState(Object*)
 {
     return 13;
 }
 
 // 0x82235430
-int32_t actorBody_util_82235430(const EntityAC8* body, TargetShape* shape)
+int32_t actorBody_GetTargetShape(const ActorBody* body, TargetShape* shape)
 {
     const Entity* const entity = body->entity;
     const float scale = entity->modelScale * entity->scaleZ;
@@ -808,7 +808,7 @@ int32_t actorBody_util_82235430(const EntityAC8* body, TargetShape* shape)
 }
 
 // 0x82227B68
-void actorBody_util_82227B68(EntityAC8* body, Entity* entity)
+void actorBody_UpdateIsUnderwater(ActorBody* body, Entity* entity)
 {
     if (!body->checksDeepWater && !body->waterWatchCount)
         return;
@@ -833,7 +833,7 @@ void actorBody_util_82227B68(EntityAC8* body, Entity* entity)
 }
 
 // 0x8227AD48
-void actorBody_util_8227AD48(Entity* entity, const void* overlay, const void* normalMap, float value)
+void Entity_SetModelOverlay(Entity* entity, const void* overlay, const void* normalMap, float value)
 {
     D3DTexture* overlayTexture;
     D3DTexture* normalTexture;
@@ -848,7 +848,7 @@ void actorBody_util_8227AD48(Entity* entity, const void* overlay, const void* no
 }
 
 // 0x8227ADC8
-void actorBody_util_8227ADC8(EntityAC8* body, int32_t state)
+void actorBody_SetFreezePhase(ActorBody* body, int32_t state)
 {
     Entity* const entity = body->entity;
     body->freezePhase = state;
@@ -869,7 +869,7 @@ void actorBody_util_8227ADC8(EntityAC8* body, int32_t state)
         else
         {
             const Animation* const animation = PrimaryAnimation(entity);
-            body->animationSpeedBefore = animation ? GetF32_8_wrapper(&animation->clip) : 1.0f;
+            body->animationSpeedBefore = animation ? AnimClip_GetSpeed(&animation->clip) : 1.0f;
         }
         break;
     case 3:
@@ -883,7 +883,7 @@ void actorBody_util_8227ADC8(EntityAC8* body, int32_t state)
 }
 
 // 0x82206948
-void actorBody_Slot6_helper(EntityAC8* body, Entity* entity, GameWorld* world)
+void actorBody_UpdateFreezing(ActorBody* body, Entity* entity, GameWorld* world)
 {
     const float step = entity->frameTime;
     switch (body->freezePhase)
@@ -905,13 +905,13 @@ void actorBody_Slot6_helper(EntityAC8* body, Entity* entity, GameWorld* world)
         ShowFrost(entity, world, kFrozenValue);
         body->frozenEffect->timeLeft = body->frozenTimeLeft + kThawTime;
         if (body->frozenTimeLeft <= 0.0f)
-            actorBody_util_8227ADC8(body, 3);
+            actorBody_SetFreezePhase(body, 3);
         break;
     case 3:
         body->thawTimeLeft = CountDown(body->thawTimeLeft, step);
         ShowFrost(entity, world, Math_Remap(body->thawTimeLeft, 0.0f, kThawTime, 0.0f, kFrozenValue));
         if (body->thawTimeLeft <= 0.0f)
-            actorBody_util_8227ADC8(body, 0);
+            actorBody_SetFreezePhase(body, 0);
         break;
     default:
         break;
@@ -920,7 +920,7 @@ void actorBody_Slot6_helper(EntityAC8* body, Entity* entity, GameWorld* world)
 }
 
 // 0x8227C298
-void actorBody_HandleMessage_helper_8227C298(EntityAC8* body)
+void actorBody_OnSceneInsert(ActorBody* body)
 {
     Entity* const entity = body->entity;
     if (body->scaleVariation > 0.0f)
@@ -928,7 +928,7 @@ void actorBody_HandleMessage_helper_8227C298(EntityAC8* body)
         const float vary = body->scaleVariation / entity->modelScale;
         const float by = (vary - -vary) * Random() + -vary + 1.0f;
         const Vec4 scale{entity->scaleX * by, entity->scaleY * by, entity->scaleZ * by, entity->scaleW * by};
-        Common_util_821B8AD0(entity, &scale, 0);
+        Entity_SetScaleVector(entity, &scale, 0);
     }
     const WorldTypeSettings& types = entity->world->typeSettings;
     for (int32_t i = 0; i < types.noAttackTimeCount; ++i)
@@ -940,7 +940,7 @@ void actorBody_HandleMessage_helper_8227C298(EntityAC8* body)
         }
     }
     if (body->hasTargetBox)
-        Common_util_82279710(body);
+        actorBody_AddTargetBox(body);
     if (entity->rigidBody)
         hkpWorldObject_AddProperty(entity->rigidBody, kHumanProperty, 1);
     if (body->capsule)
@@ -949,7 +949,7 @@ void actorBody_HandleMessage_helper_8227C298(EntityAC8* body)
         actorBody_CreateCapsuleRigidBody(entity->world, body->capsule, &position);
     }
     entity->wantedPosition = entity->position;
-    Common_util_822145F8(body);
+    actorBody_KeepFacing(body);
 
     uint32_t flags = 0;
     if (const uint8_t* const spheres = ModelChunk(entity, kModelSphereSlot))
@@ -966,23 +966,23 @@ void actorBody_HandleMessage_helper_8227C298(EntityAC8* body)
         }
     }
     if (flags & kSphereTarget)
-        Common_util_82279710(body);
+        actorBody_AddTargetBox(body);
     if (body->insertState)
-        Common_util_822495A8(body, body->insertState);
+        actorBody_ChangeState(body, body->insertState);
 }
 
 // 0x82279710
-TargetBox* Common_util_82279710(EntityAC8* body)
+TargetBox* actorBody_AddTargetBox(ActorBody* body)
 {
     TargetShape shape;
-    actorBody_util_82235430(body, &shape);
+    actorBody_GetTargetShape(body, &shape);
     Entity* const entity = body->entity;
-    return Common_util_823A0968(&entity->world->targets, entity, 0, entity->unkBE2[1], body->targetFlags, &shape, 1,
+    return TargetBox_Create(&entity->world->targets, entity, 0, entity->unkBE2[1], body->targetFlags, &shape, 1,
                                 entity->targetKind);
 }
 
 // 0x8227C768
-void actor_util_8227C768(EntityAC8* body)
+void actorBody_DropStateAndMove(ActorBody* body)
 {
     DestroyParts(body);
     body->previousBodyMode = body->bodyMode;
@@ -992,8 +992,8 @@ void actor_util_8227C768(EntityAC8* body)
 }
 
 // 0x821CD310
-void Common_util_821CD310(Entity* entity, const Vec4* position, const float* angles)
+void Entity_SetPositionAndAngles(Entity* entity, const Vec4* position, const float* angles)
 {
-    Common_util_82224670(entity, angles, 1);
+    Entity_SetAngles(entity, angles, 1);
     PlaceAt(entity, *position);
 }

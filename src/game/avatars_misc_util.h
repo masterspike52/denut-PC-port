@@ -54,7 +54,7 @@ inline void SendTo(Entity* entity, void* message)
 inline Entity* SpawnAt(GameWorld* world, const AssetId* asset, const Vec4& position,
                        const float* angles = kNoAngles)
 {
-    return AsEntity(Common_util_82384028(world, asset, &position, angles, 1.0f, 0, 0, 0));
+    return AsEntity(World_CreateObjectAt(world, asset, &position, angles, 1.0f, 0, 0, 0));
 }
 
 inline LevelShape* ShapeById(const LevelShapes& shapes, uint16_t id)
@@ -82,7 +82,7 @@ inline HavokReferencedObject* NewPhantom(const Vec4& min, const Vec4& max, uint3
 inline void FreePhantom(GameWorld* world, HavokReferencedObject* phantom)
 {
     if (HavokPhantom_World(phantom))
-        Common_util_8238EB90(&world->physics, phantom, 1);
+        WorldPhysics_RemovePhantom(&world->physics, phantom, 1);
     hkReferencedObject_removeReference(phantom);
 }
 
@@ -119,7 +119,7 @@ inline void PullTo(Entity* entity, const Vec4& position, const Vec4& rotation)
     entity->movesToTarget = 1;
     entity->turnsToTarget = 1;
     entity->targetLinearDamping = 0.94f;
-    entity->unk5E4 = 0.7f;
+    entity->targetLinearSmoothing = 0.7f;
     entity->targetLinearPeriod = 1.0f;
     entity->targetAngularDamping = 0.94f;
     entity->targetTorqueSmoothing = 0.7f;
@@ -145,9 +145,9 @@ inline bool HasEffects(const Entity* entity)
 inline void SetEffects(Entity* entity, const char* name, int32_t value)
 {
     const ModelInstanceEffects* const effects = &Model(entity)->effects;
-    for (EffectInstance* effect = Common_util_82235610(effects, name); effect;)
+    for (EffectInstance* effect = LocatorList_FindInstanceByName(effects, name); effect;)
     {
-        effect->vf1(0, static_cast<uintptr_t>(value));
+        effect->SetParameter(0, static_cast<uintptr_t>(value));
         const Effect* const next = LocatorList_FindNextByName(effects, name, effect->ownerEffect);
         effect = next ? next->instance : nullptr;
     }
@@ -161,9 +161,9 @@ inline void ShowLocators(Entity* entity, const char* name, bool shown)
          locator = LocatorList_FindNextByName(effects, name, locator))
     {
         if (shown)
-            Common_util_821DDB40(locator);
+            Effect_Activate(locator);
         else
-            Common_util_821DA768(locator);
+            Effect_Deactivate(locator);
     }
 }
 } // namespace avatars_misc

@@ -25,8 +25,8 @@ namespace
 constexpr int32_t kStateDrop = 43;
 constexpr int32_t kWrenchMissed = 1;
 constexpr int32_t kWrenchTurns = 2;
-constexpr int32_t kCallout68 = 68; // as it takes hold
-constexpr int32_t kCallout69 = 69; // as it lets go
+constexpr int32_t kCalloutCarryEffectLoop = 68; // as it takes hold
+constexpr int32_t kCalloutCarryEffectStop = 69; // as it lets go
 constexpr float kDegree = 0.017453292f;
 constexpr float kTurn = 6.2831855f;
 constexpr float kOverTurn = 0.15915494f;
@@ -86,14 +86,14 @@ float FullAngle(float angle)
 // Asks the rumble of the entity's player for at least these levels.
 void Rumble(const Entity* entity, float first, float second)
 {
-    if (!Common_util_82206CB0(entity) || !Common_util_822012A8(entity))
+    if (!Entity_IsLocalHumanPlayer(entity) || !Entity_IsGroupReleased(entity))
         return;
     RumbleMotors& pad = g_rumbleMotors[entity->player->padIndex];
     pad.requestedLevels[0] = std::max(pad.requestedLevels[0], first);
     pad.requestedLevels[1] = std::max(pad.requestedLevels[1], second);
 }
 
-bool IsSwimming(const EntityAC8* body)
+bool IsSwimming(const ActorBody* body)
 {
     return body->bodyMode >= 3 && body->bodyMode <= 4;
 }
@@ -121,7 +121,7 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateWrenchIt*>(object);
     const auto* const own = static_cast<const EntityStateWrenchItParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     String_CopyTruncated(self->firstAnimation, sizeof(self->firstAnimation), own->firstAnimation);
     String_CopyTruncated(self->secondAnimation, sizeof(self->secondAnimation), own->secondAnimation);
@@ -129,8 +129,8 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
     self->releaseButtons = own->releaseButtons;
     self->ignoresStick = 0;
     self->isOver = 0;
-    self->hasSteering = Common_util_82540DF0(&self->steering, &own->steering);
-    Common_util_825410B0(&self->steeredSpeed, body);
+    self->hasSteering = StickSteering_LoadAsset(&self->steering, &own->steering);
+    SteeredSpeed_Init(&self->steeredSpeed, body);
     if (!IsSwimming(body))
         self->fallState = kStateDrop;
     else if (body->capsule)
@@ -140,14 +140,14 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
     body->rightStickByCamera = 0;
     PutStepAssist(body, true);
 
-    self->boltHead = static_cast<Entity*>(entity->talkTarget);
+    self->boltHead = static_cast<Entity*>(entity->nearBoltHead);
     WorldMessageBoltHeadLockOn message;
     WorldMessage_Init(&message, kObjMsgBanjoBoltHeadLockOn);
     message.turner = self;
     Send(self->boltHead, &message);
     if (message.canBeTurned)
     {
-        entityStateDriveVehicle_util_82265BD0(entity, self->playsFirstAnimation ? self->firstAnimation : self->secondAnimation,
+        Entity_PlayAnimByName(entity, self->playsFirstAnimation ? self->firstAnimation : self->secondAnimation,
                                               body->hasAnimationSuffix ? body->animationSuffix : nullptr);
         self->phase = kWrenchTurns;
         self->holdsBoltHead = 1;
@@ -160,8 +160,8 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
             self->standRotation = message.standRotation;
         }
         self->lightning = new GravityGunBeam(entity->world, entity, self->boltHead, 0, 1, 0, true, nullptr, false);
-        Common_util_82223698(entity, kCallout68, nullptr);
-        if (EntityAC8_800* const carried = body->buddy)
+        Entity_RunCallouts(entity, kCalloutCarryEffectLoop, nullptr);
+        if (BuddyCarryAnimSet* const carried = body->buddy)
         {
             if (!carried->holdCount)
             {
@@ -177,7 +177,7 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
         self->phase = kWrenchMissed;
     }
     if (self->hasStandPosition)
-        Common_util_82279770(body, &self->standPosition, &self->standRotation);
+        ActorBody_SetCameraPlacement(body, &self->standPosition, &self->standRotation);
     ++entity->world->scriptRequests.holdCount;
     return 1;
 }
@@ -186,7 +186,7 @@ int32_t entityStateWrenchIt_Init(Object* object, const ObjCreateParams* params)
 void entityStateWrenchIt_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateWrenchIt*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     --entity->world->scriptRequests.holdCount;
     if (self->holdsBoltHead)
@@ -202,7 +202,7 @@ void entityStateWrenchIt_Destroy(Object* object)
     {
         GravityGunBeam_Stop(self->lightning);
         self->lightning = nullptr;
-        Common_util_82223698(entity, kCallout69, nullptr);
+        Entity_RunCallouts(entity, kCalloutCarryEffectStop, nullptr);
     }
     if (self->holdsCarried)
     {
@@ -219,14 +219,14 @@ void entityStateWrenchIt_Destroy(Object* object)
 }
 
 // 0x8247B0E0. Lets go and goes on to the state after.
-void entityStateWrenchIt_shared(EntityStateWrenchIt* self, EntityAC8* body)
+void entityStateWrenchIt_LetGo(EntityStateWrenchIt* self, ActorBody* body)
 {
     Entity* const entity = body->entity;
     if (self->lightning)
     {
         GravityGunBeam_Stop(self->lightning);
         self->lightning = nullptr;
-        Common_util_82223698(entity, kCallout69, nullptr);
+        Entity_RunCallouts(entity, kCalloutCarryEffectStop, nullptr);
     }
     if (self->holdsCarried)
     {
@@ -256,7 +256,7 @@ void entityStateWrenchIt_HandleMessage(Object* object, void* message)
         if (self->holdsBoltHead)
         {
             self->holdsBoltHead = 0;
-            entityStateWrenchIt_shared(self, self->body);
+            entityStateWrenchIt_LetGo(self, self->body);
         }
     }
     else
@@ -266,7 +266,7 @@ void entityStateWrenchIt_HandleMessage(Object* object, void* message)
 }
 
 // 0x8247B708. Tells the bolt head how far it has turned; false once that's over.
-bool entityStateWrenchIt_Slot5_helper_8247B708(EntityStateWrenchIt* self, float turned, int32_t step)
+bool entityStateWrenchIt_SendProgress(EntityStateWrenchIt* self, float turned, int32_t step)
 {
     WorldMessageBoltHeadProgress message;
     WorldMessage_Init(&message, kObjMsgBanjoBoltHeadProgress);
@@ -278,7 +278,7 @@ bool entityStateWrenchIt_Slot5_helper_8247B708(EntityStateWrenchIt* self, float 
 }
 
 // 0x8247B158. Turns one that goes a step at a time; true once that's over.
-bool entityStateWrenchIt_Slot5_helper_8247B158(EntityStateWrenchIt* self, const WorldPad* pad, EntityAC8* body,
+bool entityStateWrenchIt_TurnInSteps(EntityStateWrenchIt* self, const WorldPad* pad, ActorBody* body,
                                                Entity* entity)
 {
     constexpr float kBetweenSteps = 0.4f;
@@ -287,7 +287,7 @@ bool entityStateWrenchIt_Slot5_helper_8247B158(EntityStateWrenchIt* self, const 
     if (self->stepDelay != 0.0f)
         self->stepDelay = CountDown(self->stepDelay, entity->frameTime);
     float stick[2];
-    Common_util_82230888(body->entity, pad, stick, 0);
+    Entity_GetStick(body->entity, pad, stick, 0);
     if (self->stepDelay > 0.0f)
         return false;
     if (std::fabs(stick[0]) >= kStickOut)
@@ -312,14 +312,14 @@ bool entityStateWrenchIt_Slot5_helper_8247B158(EntityStateWrenchIt* self, const 
 }
 
 // 0x8247B370. Turns it with the stick going round, and never ends it.
-bool entityStateWrenchIt_Slot5_helper_8247B370(EntityStateWrenchIt* self, const WorldPad* pad, Entity* entity)
+bool entityStateWrenchIt_TurnByStick(EntityStateWrenchIt* self, const WorldPad* pad, Entity* entity)
 {
     float stick[2];
-    Common_util_82230888(entity, pad, stick, 0);
+    Entity_GetStick(entity, pad, stick, 0);
     if (std::sqrt(stick[0] * stick[0] + stick[1] * stick[1]) < kStickOut)
     {
         ForgetStick(self);
-        entityStateWrenchIt_Slot5_helper_8247B708(self, 0.0f, 0);
+        entityStateWrenchIt_SendProgress(self, 0.0f, 0);
         return false;
     }
     const bool idle = stick[0] == 0.0f && stick[1] == 0.0f;
@@ -357,7 +357,7 @@ bool entityStateWrenchIt_Slot5_helper_8247B370(EntityStateWrenchIt* self, const 
                 self->lastStickAngle = angle;
                 if (past == forward && wasPast != forward)
                 {
-                    entityStateWrenchIt_Slot5_helper_8247B708(self, 1.0f, 1);
+                    entityStateWrenchIt_SendProgress(self, 1.0f, 1);
                     ++self->fullTurns;
                 }
             }
@@ -377,13 +377,13 @@ bool entityStateWrenchIt_Slot5_helper_8247B370(EntityStateWrenchIt* self, const 
         turned = kTurn - turned;
     else if (!self->turnDirection)
         turned = 0.0f;
-    if (!entityStateWrenchIt_Slot5_helper_8247B708(self, turned * kOverTurn, 0))
+    if (!entityStateWrenchIt_SendProgress(self, turned * kOverTurn, 0))
         ForgetStick(self);
     return false;
 }
 
 // 0x8247B028
-bool entityStateWrenchIt_Slot5_helper(EntityStateWrenchIt* self, const WorldPad* pad, EntityAC8* body,
+bool entityStateWrenchIt_UpdateTurning(EntityStateWrenchIt* self, const WorldPad* pad, ActorBody* body,
                                       Entity* entity)
 {
     if (self->holdsBoltHead && !(Sample(pad).pressed & self->releaseButtons))
@@ -396,22 +396,22 @@ bool entityStateWrenchIt_Slot5_helper(EntityStateWrenchIt* self, const WorldPad*
         }
         else if (self->turnsInSteps)
         {
-            over = entityStateWrenchIt_Slot5_helper_8247B158(self, pad, body, entity);
+            over = entityStateWrenchIt_TurnInSteps(self, pad, body, entity);
         }
         else if (!self->ignoresStick)
         {
-            over = entityStateWrenchIt_Slot5_helper_8247B370(self, pad, entity);
+            over = entityStateWrenchIt_TurnByStick(self, pad, entity);
         }
         if (!over)
             return false;
         self->holdsBoltHead = 0;
     }
-    entityStateWrenchIt_shared(self, body);
+    entityStateWrenchIt_LetGo(self, body);
     return true;
 }
 
 // 0x8247ADB8
-void entityStateWrenchIt_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateWrenchIt_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateWrenchIt*>(object);
     constexpr float kFurthest = 10.0f;
@@ -420,7 +420,7 @@ void entityStateWrenchIt_Slot5(Object* object, EntityAC8* body, Entity* entity, 
     constexpr int32_t kIndicatorBoltHead = 110;
     constexpr int32_t kIndicatorStick = 111;
     self->runTime += entity->frameTime;
-    if (!IsSwimming(body) && self->fallState && Common_util_821E8B38(self->body, 1.0f))
+    if (!IsSwimming(body) && self->fallState && actorBody_IsOverDrop(self->body, 1.0f))
     {
         self->nextState = self->fallState;
         return;
@@ -429,14 +429,14 @@ void entityStateWrenchIt_Slot5(Object* object, EntityAC8* body, Entity* entity, 
     {
         if (Length3(Minus(entity->position, self->boltHead->position)) > kFurthest)
         {
-            entityStateWrenchIt_shared(self, body);
+            entityStateWrenchIt_LetGo(self, body);
             return;
         }
-        Common_util_823D06F8(entity, kIndicatorBoltHead, reinterpret_cast<Object*>(self->boltHead), nullptr, 0);
+        Entity_ShowIndicator(entity, kIndicatorBoltHead, reinterpret_cast<Object*>(self->boltHead), nullptr, 0);
         const Entity* const own = body->entity;
         Vec4 above = entity->position;
         above.y += own->modelScale * body->height * own->scaleY + kIndicatorHeight;
-        Common_util_823D06F8(entity, kIndicatorStick, nullptr, &above, 0);
+        Entity_ShowIndicator(entity, kIndicatorStick, nullptr, &above, 0);
     }
     if (self->phase == kWrenchMissed)
     {
@@ -445,16 +445,16 @@ void entityStateWrenchIt_Slot5(Object* object, EntityAC8* body, Entity* entity, 
     }
     if (self->phase == kWrenchTurns)
     {
-        if (Common_util_82230320(self, self->playsFirstAnimation ? self->firstAnimation : self->secondAnimation))
+        if (actorState_PlayAnimOnLoopEnd(self, self->playsFirstAnimation ? self->firstAnimation : self->secondAnimation))
             self->playsFirstAnimation ^= 1;
-        entityStateWrenchIt_Slot5_helper(self, pad, body, entity);
+        entityStateWrenchIt_UpdateTurning(self, pad, body, entity);
     }
     if (self->boltHead)
     {
         const Vec4 point = self->boltHead->position;
-        Common_util_823A28E0(body, &point);
+        actorBody_TurnToPoint(body, &point);
     }
-    self->turnedAngle = Common_util_823665E0(self->turnedAngle, self->targetAngle, kTurnSpeed, entity->frameTime);
+    self->turnedAngle = Angle_StepToward(self->turnedAngle, self->targetAngle, kTurnSpeed, entity->frameTime);
 }
 
 // 0x8247A8E0
@@ -463,7 +463,7 @@ const ObjectClass* EntityStateWrenchIt_GetClass()
     static const ActorPartClass objectClass = {{entityStateWrenchIt_GetSize, entityStateWrenchIt_Init,
                                                 entityStateWrenchIt_Destroy, entityStateWrenchIt_HandleMessage,
                                                 nullptr},
-                                               entityStateWrenchIt_Slot5,
+                                               entityStateWrenchIt_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }

@@ -39,7 +39,7 @@ struct CommonShopHeader
 {
     int32_t unk00;
     int32_t unk04;
-    int32_t shopkeeper;         // 0x08, the shopkeeper, as Class8215F948_util gives it
+    int32_t shopkeeper;         // 0x08, the shopkeeper, as DialogCharacter_IndexFromName gives it
     AssetId tooFewNotesDialog;  // 0x0C, the dialog for too few notes
     AssetId timeBoughtDialog;   // 0x10, the dialog once time is bought
     AssetId timeDeclinedDialog; // 0x14, the dialog once time is turned down
@@ -139,7 +139,7 @@ struct CommonShopValueItem
     int32_t unk00;
     int32_t unk04;
     char textKey[44]; // 0x08, the text key
-    uint32_t unk34;   // 0x34, type 9's set to buy time; type 11's level, type 14's script
+    uint32_t actionArgument;   // 0x34, type 9's set to buy time; type 11's level, type 14's script
     uint8_t unk38[0x2C];
     uint32_t addedSeconds;  // 0x64, type 9's seconds added
 };
@@ -181,9 +181,9 @@ struct CommonShop_MenuList : XuiClassList
 {
     CommonShop_MenuList();
     ~CommonShop_MenuList() override;                     // 0x825CECC0, its deleting form
-    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825CF340
-    int32_t vf12() override;                                       // 0x825CF688
+    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825CF340
+    int32_t GetItemCount() override;                                       // 0x825CF688
 
     LocTextReader locText{};                        // 0x1C, the header's loctext
     const CommonShopRecord* items[kCommonShopMaxItems]; // 0x40, the items listed
@@ -203,9 +203,9 @@ struct CommonShop : UIScene
     CommonShop();                                                   // 0x825CD270
     int32_t ProcessMessage(XuiMessage* message) override;           // 0x825CD170
     int32_t OnInit(const void* data) override;                      // 0x825CD478, data is the shop asset's id
-    void vf5() override;                                            // 0x825CD318
-    void vf6(float frameTime) override;                             // 0x825CD770
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825CDA48
+    void OnDestroy() override;                                            // 0x825CD318
+    void Update(float frameTime) override;                             // 0x825CD770
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825CDA48
 
     uint8_t unkB1[0xF];
     void* shopMenuList = nullptr;    // 0xC0, "shopMenuList"
@@ -223,7 +223,7 @@ struct CommonShop : UIScene
     CommonShop_MenuList* menuList;           // 0x1E0, the shopMenuList's instance
     const CommonShopRecord* shopAsset = nullptr; // 0x1E4, the shop asset
     const CommonShopHeader* header;        // 0x1E8, its header
-    int32_t needsFraming = 0;        // 0x1EC, set while WorldHook7_helper_825CEA60 has yet to frame the shopkeeper
+    int32_t needsFraming = 0;        // 0x1EC, set while CommonShop_FrameShopkeeper has yet to frame the shopkeeper
     int32_t closesAfterPurchase = 0; // 0x1F0, set once a purchase closes the shop
     int32_t requirementsMet;         // 0x1F4, set while every requirement is met
     AssetId shopkeeperDialogActor;   // 0x1F8, the shopkeeper's dialog actor asset
@@ -255,25 +255,25 @@ int32_t CommonShop_CreateInstance(void* object, void** instance);          // 0x
 int32_t CommonShop_MenuList_CreateInstance(void* object, void** instance); // 0x825CD198
 void CommonShop_SetState(CommonShop* scene, int32_t state);               // 0x825CDBD0
 // Queues the dialog into itemDialog.
-void Class8215F948_util_825CDF78(CommonShop* scene, const AssetId* dialog); // 0x825CDF78
+void CommonShop_QueueItemDialog(CommonShop* scene, const AssetId* dialog); // 0x825CDF78
 // Buys the selected item.
-void UsesStr_commonshop_paid(CommonShop* scene);                          // 0x825CDFF8
+void CommonShop_BuySelectedItem(CommonShop* scene);                          // 0x825CDFF8
 void CommonShop_SetTimeText(CommonShop* scene, uint32_t seconds);          // 0x825CE5A0
 // Plays the type 10 dialog for the times bought and closes the shop.
-void Class8215F948_vf6_helper(CommonShop* scene);                          // 0x825CE648
+void CommonShop_CloseWithTimeDialog(CommonShop* scene);                          // 0x825CE648
 // The A button's label for the item.
-const char* UsesStr_paybribe_825CE708(CommonShop* scene, int32_t index);  // 0x825CE708
+const char* CommonShop_GetItemButtonLabel(CommonShop* scene, int32_t index);  // 0x825CE708
 void CommonShop_ShowRandomMenu(CommonShop* scene);                         // 0x825CE8B8
-void Group825CE990(CommonShop* scene, const char* menu);                   // 0x825CE990, null for the first
+void CommonShop_OpenMenu(CommonShop* scene, const char* menu);                   // 0x825CE990, null for the first
 // The list's focus notify: labels the item and plays its focus dialog.
-int32_t Class8215F948_vf1_helper(CommonShop* scene, const int32_t* data);  // 0x825CEB60
+int32_t CommonShop_OnItemFocused(CommonShop* scene, const int32_t* data);  // 0x825CEB60
 int32_t CommonShop_CheckRequirements(CommonShop* scene, const CommonShopRecord* asset); // 0x825CED38
-void UsesStr_paybribe_helper_825CEEB0(CommonShop* scene, const AssetId* dialog, int32_t* id); // 0x825CEEB0
+void CommonShop_QueueDialogHidingBackground(CommonShop* scene, const AssetId* dialog, int32_t* id); // 0x825CEEB0
 // Shows a menu not in used[0..count), at random, and adds it to used.
-void Class8215F948_util_helper(CommonShop_MenuList* list, const int32_t* count, int32_t* used); // 0x825CEF50
+void CommonShop_MenuList_PushUnusedRandomMenu(CommonShop_MenuList* list, const int32_t* count, int32_t* used); // 0x825CEF50
 void CommonShop_MenuList_PushMenuByName(CommonShop_MenuList* list, const char* name); // 0x825CF0D8
 void CommonShop_MenuList_ShowMenu(CommonShop_MenuList* list, const CommonShopMenu* menu); // 0x825CF210
 void CommonShop_MenuList_RemoveItem(CommonShop_MenuList* list, int32_t index); // 0x825CF5C0
 // Whether the item is listed.
-int32_t Class8215F948_util_helper_825CF6B0(const CommonShopRecord* item);  // 0x825CF6B0
+int32_t CommonShop_IsItemListed(const CommonShopRecord* item);  // 0x825CF6B0
 void CommonShop_RegisterClasses();                                         // 0x825CF898

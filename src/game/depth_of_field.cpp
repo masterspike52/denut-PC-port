@@ -21,7 +21,7 @@ constexpr uint64_t kSampler2 = 1ull << 29;
 constexpr uint64_t kSampler3 = 1ull << 28;
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     const uint64_t dirty = (1ull << 63) >> (sampler + 32);
     uint32_t& fetch = device->fetchConstants[sampler][0];
@@ -32,7 +32,7 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
 }
 
 // depthStencil's bit 1 follows depthEnabled only while depthStencilSurface is set.
-void Set2E6C(D3DDevice* device, uint32_t value)
+void SetDepthTest(D3DDevice* device, uint32_t value)
 {
     device->depthEnabled = value;
     device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? value : 0) & 1) << 1);
@@ -62,7 +62,7 @@ uint32_t Truncate(float value)
 } // namespace
 
 // 0x822EA820. One triangle over the target with UVs uvMin at clip 0 and uvMax at clip 2.
-void Game_shared_helper_822EA820(const float* uvMin, const float* uvMax, D3DDevice* device)
+void DepthOfField_DrawBlurTriangle(const float* uvMin, const float* uvMax, D3DDevice* device)
 {
     SetUnitToClip(device);
     if (auto* const vertices = static_cast<float*>(D3DDevice_BeginVertices(device, kTriangleList, 3, 16)))
@@ -75,7 +75,7 @@ void Game_shared_helper_822EA820(const float* uvMin, const float* uvMax, D3DDevi
 }
 
 // 0x822EA0B8
-D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture* scene, float* uvMin, float* uvMax)
+D3DTexture* DepthOfField_BlurScene(D3DTexture* out, D3DDevice* device, D3DTexture* scene, float* uvMin, float* uvMax)
 {
     const uint32_t x = Truncate(device->viewport[0]);
     const uint32_t y = Truncate(device->viewport[1]);
@@ -91,8 +91,8 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
     D3DDevice_SetRenderTarget(device, 0, g_downscaledTargets[1]);
     D3DDevice_SetDepthStencilSurface(device, nullptr);
     D3DDevice_DiscardTargets(device, 1); // port only
-    Set2E6C(device, 0);
-    D3DDevice_SetStateBit31(device, 0);
+    SetDepthTest(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     device->rasterMode &= ~7u;
@@ -104,7 +104,7 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
     device->dirtyFetchConstants |= kSampler0;
     D3DDevice_SetSamplerMinFilter(device, 0, 1);
     D3DDevice_SetSamplerMagFilter(device, 0, 1);
-    SetFetchBits10And13(device, 0, 2, 2);
+    SetSamplerAddressModes(device, 0, 2, 2);
     device->vertexDeclaration = g_position2TextureDecl;
     device->dirtyStates |= 0x80000;
 
@@ -122,7 +122,7 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
     uvMin[1] = static_cast<float>(y) / screenHeight;
     uvMax[0] = (width * 2.0f + static_cast<float>(x)) / screenWidth;
     uvMax[1] = (height * 2.0f + static_cast<float>(y)) / screenHeight;
-    Game_shared_helper_822EA820(uvMin, uvMax, device);
+    DepthOfField_DrawBlurTriangle(uvMin, uvMax, device);
     PostProcess_LargeBufferTexture(out, quarterWidth, quarterHeight, kFormatA8R8G8B8, 0, nullptr);
     D3DDevice_Resolve(device, 0, nullptr, out, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
 
@@ -130,7 +130,7 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
     D3DDevice_SetPixelShader(device, g_quickBlurOffsetPixelShader);
     const float zero[2] = {0.0f, 0.0f};
     const float two[2] = {2.0f, 2.0f};
-    Game_shared_helper_822EA820(zero, two, device);
+    DepthOfField_DrawBlurTriangle(zero, two, device);
     D3DDevice_Resolve(device, 0, nullptr, out, nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
 
     D3DDevice_SetRenderTarget(device, 0, target);
@@ -146,7 +146,7 @@ D3DTexture* Game_shared_822EA0B8(D3DTexture* out, D3DDevice* device, D3DTexture*
 
 // 0x822EA540. Constant 192 holds the inverse spans of g_depthOfFieldRanges's two ranges and their far ends, 193 the
 // projection's depth terms; 194 repeats 192 with the strength, which fades from g_depthOfFieldFadeStart on.
-void Game_shared_822EA540(int32_t viewport, D3DDevice* device, D3DTexture* scene, D3DTexture* depth,
+void DepthOfField_SetRenderState(int32_t viewport, D3DDevice* device, D3DTexture* scene, D3DTexture* depth,
                           D3DTexture* blurred)
 {
     const ViewportView& slot = g_viewportViews[viewport];
@@ -180,14 +180,14 @@ void Game_shared_822EA540(int32_t viewport, D3DDevice* device, D3DTexture* scene
     D3DDevice_SetTexture(device, 0, scene, kSampler0);
     D3DDevice_SetSamplerMinFilter(device, 0, 0);
     D3DDevice_SetSamplerMagFilter(device, 0, 0);
-    SetFetchBits10And13(device, 0, 2, 2);
+    SetSamplerAddressModes(device, 0, 2, 2);
     D3DDevice_SetTexture(device, 1, depth, kSampler1);
     D3DDevice_SetSamplerMinFilter(device, 1, 0);
     D3DDevice_SetSamplerMagFilter(device, 1, 0);
-    SetFetchBits10And13(device, 1, 2, 2);
+    SetSamplerAddressModes(device, 1, 2, 2);
     D3DDevice_SetTexture(device, 2, blurred, kSampler2);
 
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil |= 0x70;
@@ -198,7 +198,7 @@ void Game_shared_822EA540(int32_t viewport, D3DDevice* device, D3DTexture* scene
 }
 
 // 0x8225C078
-void Game_shared_8225C078(const float* uvMin, const float* uvMax, D3DDevice* device)
+void DepthOfField_DrawScreenTriangle(const float* uvMin, const float* uvMax, D3DDevice* device)
 {
     SetUnitToClip(device);
     D3DDevice* const global = g_device;
@@ -215,7 +215,7 @@ void Game_shared_8225C078(const float* uvMin, const float* uvMax, D3DDevice* dev
 }
 
 // 0x822EA950. Unbinds samplers 2 and 3 and puts back the usual blend and depth state.
-void Game_shared_822EA950(D3DDevice* device)
+void DepthOfField_RestoreRenderState(D3DDevice* device)
 {
     D3DDevice_SetTexture(device, 2, nullptr, kSampler2);
     D3DDevice_SetTexture(device, 3, nullptr, kSampler3);
@@ -229,7 +229,7 @@ void Game_shared_822EA950(D3DDevice* device)
 }
 
 // 0x8226D880
-Vec4 Game_shared_8226D880()
+Vec4 Fog_GetDepthFactors()
 {
     const Camera* const camera = g_currentCamera;
     const float nearPlane = camera->nearPlane;
@@ -248,7 +248,7 @@ Vec4 Game_shared_8226D880()
 }
 
 // 0x8225CB70. g_depthTexture's memory seen as a one-level A8R8G8B8 texture.
-D3DTexture* Game_util_8225CB70(D3DTexture* out)
+D3DTexture* Render_GetDepthTextureAsColour(D3DTexture* out)
 {
     D3DSurfaceDesc desc;
     D3DTexture_GetLevelDesc(&g_depthTexture, 0, &desc);
@@ -259,22 +259,22 @@ D3DTexture* Game_util_8225CB70(D3DTexture* out)
 }
 
 // 0x8223CE38
-void Game_RenderFrame_helper_8223CE38(int32_t viewport, D3DTexture* texture, D3DTexture* texture2)
+void DepthOfField_DrawWithFog(int32_t viewport, D3DTexture* texture, D3DTexture* texture2)
 {
     D3DDevice* const device = g_device;
-    Game_util_821EFD38(device, 0, 16, 0x70);
+    D3DDevice_SetShaderGPRAllocation(device, 0, 16, 0x70);
     D3DTexture blurred;
     float uvMin[2];
     float uvMax[2];
-    Game_shared_822EA0B8(&blurred, device, texture, uvMin, uvMax);
+    DepthOfField_BlurScene(&blurred, device, texture, uvMin, uvMax);
     D3DDevice_SetPixelShader(device, g_depthOfFieldFogPixelShader);
-    Game_shared_822EA540(viewport, device, texture, texture2, &blurred);
+    DepthOfField_SetRenderState(viewport, device, texture, texture2, &blurred);
     const Vec4 colour = g_environmentConstants.fogColor;
-    const Vec4 factors = Game_shared_8226D880();
+    const Vec4 factors = Fog_GetDepthFactors();
     const float start = g_environmentConstants.fogAmount;
     const float end = g_environmentConstants.desaturation;
     D3DTexture depthView;
-    Game_util_8225CB70(&depthView);
+    Render_GetDepthTextureAsColour(&depthView);
     D3DDevice_SetTexture(g_device, 3, &depthView, kSampler3);
     for (const uint32_t shift : {10u, 13u, 16u})
     {
@@ -297,23 +297,23 @@ void Game_RenderFrame_helper_8223CE38(int32_t viewport, D3DTexture* texture, D3D
     device->pixelConstant197[2] = colour.z;
     device->pixelConstant197[3] = colour.w;
     device->dirtyPixelConstants |= 0x4000;
-    Game_shared_8225C078(uvMin, uvMax, device);
-    Game_shared_822EA950(device);
-    Game_util_821EFD38(g_device, 0, 32, 0x60);
+    DepthOfField_DrawScreenTriangle(uvMin, uvMax, device);
+    DepthOfField_RestoreRenderState(device);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 0x60);
 }
 
 // 0x822EA008
-void Game_RenderFrame_helper_822EA008(int32_t viewport, D3DTexture* texture, D3DTexture* texture2)
+void DepthOfField_Draw(int32_t viewport, D3DTexture* texture, D3DTexture* texture2)
 {
     D3DDevice* const device = g_device;
-    Game_util_821EFD38(device, 0, 16, 0x70);
+    D3DDevice_SetShaderGPRAllocation(device, 0, 16, 0x70);
     D3DTexture blurred;
     float uvMin[2];
     float uvMax[2];
-    Game_shared_822EA0B8(&blurred, device, texture, uvMin, uvMax);
+    DepthOfField_BlurScene(&blurred, device, texture, uvMin, uvMax);
     D3DDevice_SetPixelShader(device, g_depthOfFieldPixelShader);
-    Game_shared_822EA540(viewport, device, texture, texture2, &blurred);
-    Game_shared_8225C078(uvMin, uvMax, device);
-    Game_shared_822EA950(device);
-    Game_util_821EFD38(g_device, 0, 32, 0x60);
+    DepthOfField_SetRenderState(viewport, device, texture, texture2, &blurred);
+    DepthOfField_DrawScreenTriangle(uvMin, uvMax, device);
+    DepthOfField_RestoreRenderState(device);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 0x60);
 }

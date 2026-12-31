@@ -1,6 +1,6 @@
 #include "assets/record_types.h"
 
-// Emitter scripts: the records World_util_82325940 (game/particles.cpp) runs, each a ParticleScriptRecord and more.
+// Emitter scripts: the records ParticleManager_RunEmitterScript (game/particles.cpp) runs, each a ParticleScriptRecord and more.
 namespace assets
 {
 namespace
@@ -29,9 +29,9 @@ void VisitDraw25D(Codec& c, uint32_t at)
     c.I32("litByVelocity", at + 0x2C);
     c.I32("additive", at + 0x30);
     c.I32("sortsParticles", at + 0x34);
-    c.U32("normalMappedColour", at + 0x38);
-    c.F32("unk3C", at + 0x3C);
-    c.F32("unk40", at + 0x40);
+    c.U32("highlightColour", at + 0x38);
+    c.F32("highlightPower", at + 0x3C);
+    c.F32("displacementReach", at + 0x40);
     c.U32("secondColour", at + 0x44);
     c.I32("usesSpatialTexture", at + 0x48);
     c.F32("spatialSize", at + 0x4C);

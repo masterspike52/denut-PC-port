@@ -28,4 +28,4 @@ extern class HuffmanTree* g_networkEnumHuffman;
 
 void Live_LoadNetworkEnumAsset(const AssetId* id);    // 0x82358B70, adds the asset's records
 uint32_t NetworkEnum_FindIndex(const AssetId* id);    // 0x82358D90, the Xbox traps on an unknown id
-bool Common_util_helper_82358CD0(const AssetId* id);  // 0x82358CD0, the id's hasNetObj; false for an unknown id
+bool NetworkEnum_HasNetObj(const AssetId* id);  // 0x82358CD0, the id's hasNetObj; false for an unknown id

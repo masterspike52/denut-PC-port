@@ -29,18 +29,18 @@ constexpr int32_t kMsgGetContainerVehicle = 199;       // objMsgId_Banjo_Avatar_
 constexpr int32_t kMsgJiggyDisintegrate = 268;         // objMsgId_Banjo_Jiggy_Disintegrate
 constexpr int32_t kMsgShowdownTownGetJinjoStatus = 282; // objMsgId_Banjo_ShowdownTown_GetJinjoStatus
 constexpr int32_t kMsgShowdownTownGetSpeedLimit = 284; // objMsgId_Banjo_ShowdownTown_GetSpeedLimit
-constexpr uint32_t kChaseProperty = 0x2017;            // on the buggy's body while it's after its target
-constexpr uint32_t kProperty2018 = 0x2018;             // on a buggy's body
-constexpr uint32_t kProperty2024 = 0x2024;
+constexpr uint32_t kPropertyDrivenFast = 0x2017;            // on the buggy's body while it's after its target
+constexpr uint32_t kPropertyBuggy = 0x2018;             // on a buggy's body
+constexpr uint32_t kPropertyInContainer = 0x2024;
 constexpr int32_t kPhysicsEntity = 54; // object type of a buggy
 constexpr int32_t kFirstJinjoTag = 137;
 constexpr int32_t kLastJinjoTag = 141;
-constexpr int32_t kTag327 = 327;
+constexpr int32_t kJiggyTag = 327;
 constexpr int32_t kFirstCrime = 1741; // the flag ids crimes are known by
-constexpr int32_t kCrimeTag327 = 1747;
+constexpr int32_t kCrimeCarryingJiggy = 1747;
 constexpr int32_t kLastCrime = 1748;
-constexpr uint32_t kEntityFlag400000 = 0x400000;
-constexpr uint32_t kEntityFlag20 = 0x20;
+constexpr uint32_t kDrawnWhenTiny = 0x400000;
+constexpr uint32_t kSeeThrough = 0x20;
 
 struct PoliceStrategy : BanjoActorStrategy // 496 bytes on the Xbox
 {
@@ -52,7 +52,7 @@ struct PoliceStrategy : BanjoActorStrategy // 496 bytes on the Xbox
     float watchBoxSize;            // 0x18C, the size of watchBox
     float speedLimit;              // 0x190, the town's speed limit
     float ramStrength;             // 0x194, its buggy's ramStrength while it chases
-    int32_t chasePropertySteps;    // 0x198, the steps kChaseProperty has been on
+    int32_t chasePropertySteps;    // 0x198, the steps kPropertyDrivenFast has been on
     int32_t buggyEffectOver;       // 0x19C, set once its buggy's effect is over
     float fadeInTimeLeft;          // 0x1A0, how long it still fades in
     float fadeInTime;              // 0x1A4, of this
@@ -114,7 +114,7 @@ TargetBox* Target(const Entity* entity)
 void StopSiren(PoliceStrategy* self)
 {
     if (AudioEmitter_IsPlaying(&self->sirenSound))
-        Common_util_8239F790(&self->sirenSound, true, 0);
+        AudioEmitter_Release(&self->sirenSound, true, 0);
 }
 } // namespace
 
@@ -144,15 +144,15 @@ static int32_t entityStrategyPolice_Init(Object* object, const ObjCreateParams* 
     self->unk1D4 = params->unk2AC;
     self->buggyBadge = params->buggyBadge;
     self->showsBuggyBadge = 0;
-    entity->drawFlags |= kEntityFlag400000;
-    Common_util_8227B178(entity->body, 63);
+    entity->drawFlags |= kDrawnWhenTiny;
+    actorBody_AddInvulnerability(entity->body, 63);
     return 1;
 }
 
 // 0x8248EAA0
 static void entityStrategyPolice_Destroy(Object* object)
 {
-    Common_util_8227B060(Self(object)->entity->body, 63);
+    actorBody_RemoveInvulnerability(Self(object)->entity->body, 63);
 }
 
 // Port-only: puts the badge over it while its buggy is damaged and the player is within 50 metres.
@@ -161,7 +161,7 @@ static void UpdateBadge(PoliceStrategy* self)
     constexpr float kBadgeDistanceSq = 2500.0f; // flt_82D9EFAC
     Entity* const entity = self->entity->body->entity;
     GameWorld* const world = entity->world;
-    const Entity* const player = Common_util_821F4D38(world);
+    const Entity* const player = World_GetLocalPlayerActor(world);
     const Entity* const buggy = entity->buggy;
     if (!self->buggyBadge || !buggy || !player)
         return;
@@ -171,23 +171,23 @@ static void UpdateBadge(PoliceStrategy* self)
     if (shown && !self->showsBuggyBadge)
     {
         self->showsBuggyBadge = 1;
-        Common_util_82556318(badges, reinterpret_cast<Object*>(entity), &self->buggyBadge);
+        ObjectHealthBadges_AddIconInAllViewports(badges, reinterpret_cast<Object*>(entity), &self->buggyBadge);
     }
     else if (!shown && self->showsBuggyBadge)
     {
-        Common_util_825564F8(badges, reinterpret_cast<Object*>(entity));
+        ObjectHealthBadges_Remove(badges, reinterpret_cast<Object*>(entity));
         self->showsBuggyBadge = 0;
     }
 }
 
 // 0x8248EAB0
-static void entityStrategyPolice_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyPolice_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     PoliceStrategy* const self = Self(object);
     TargetBox* const target = world->level->policeTarget;
     UpdateBadge(self);
-    Common_util_8227E238(mind, target, 0);
+    actorMind_SetTarget(mind, target, 0);
 
     bool ready = true; // the target isn't an actor that is down or dizzy
     bool close = false;
@@ -195,7 +195,7 @@ static void entityStrategyPolice_Slot5(Object* object, Entity_AC4* mind, EntityA
     {
         if (!target->kind)
         {
-            const EntityAC8* const targetBody = target->entity->body;
+            const ActorBody* const targetBody = target->entity->body;
             ready = !Flag(targetBody, kActorBodyFlagIsInKnockDown) && !Flag(targetBody, kActorBodyFlagIsDizzy);
         }
         close = DistanceSq(entity->position, target->shape.base) < self->engageRange * self->engageRange;
@@ -243,7 +243,7 @@ static void entityStrategyPolice_Slot5(Object* object, Entity_AC4* mind, EntityA
             break;
         }
         SetAlpha(entity, Math_Remap(self->fadeInTimeLeft, self->fadeInTime, 0.0f, 0.0f, 1.0f));
-        entity->drawFlags |= kEntityFlag20;
+        entity->drawFlags |= kSeeThrough;
         break;
     case kActorStrategyApproach:
         if (!close)
@@ -266,16 +266,16 @@ static void entityStrategyPolice_Slot5(Object* object, Entity_AC4* mind, EntityA
     default:
         break;
     }
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
 }
 
 // 0x8248FA30. Reports the crimes of what is in its box: a jinjo's, and a type 327's to the player.
-static void entityStrategyPolice_Slot6_helper(PoliceStrategy* self, Entity* entity)
+static void entityStrategyPolice_WatchForCrimes(PoliceStrategy* self, Entity* entity)
 {
-    Entity* const player = Common_util_821F4D38(entity->world);
+    Entity* const player = World_GetLocalPlayerActor(entity->world);
     if (!player)
         return;
-    Common_util_821F4F80(&self->watchBox, nullptr, nullptr);
+    EntityPhantom_Update(&self->watchBox, nullptr, nullptr);
     for (Entity** it = InlineArray_Begin<Entity*>(self->watchBox.entities);
          it < InlineArray_End<Entity*>(self->watchBox.entities); ++it)
     {
@@ -288,14 +288,14 @@ static void entityStrategyPolice_Slot6_helper(PoliceStrategy* self, Entity* enti
             WorldMessage_Init(&status, kMsgShowdownTownGetJinjoStatus);
             Send(other, &status);
             if (status.hasAnswered && status.status == 3)
-                EntityAvatarBuggyPolice_util(kFirstCrime, player, nullptr, entity, box);
+                Entity_ReportCrime(kFirstCrime, player, nullptr, entity, box);
         }
-        else if (other->tag == kTag327)
+        else if (other->tag == kJiggyTag)
         {
-            if ((other->isHeld || (rigidBody && HavokEntity_HasProperty(rigidBody, kProperty2024))) && player->targetBox)
-                EntityAvatarBuggyPolice_util(kCrimeTag327, player, nullptr, entity, player->targetBox);
+            if ((other->isHeld || (rigidBody && HavokEntity_HasProperty(rigidBody, kPropertyInContainer))) && player->targetBox)
+                Entity_ReportCrime(kCrimeCarryingJiggy, player, nullptr, entity, player->targetBox);
         }
-        else if (other != player && rigidBody && HavokEntity_HasProperty(rigidBody, kProperty2018))
+        else if (other != player && rigidBody && HavokEntity_HasProperty(rigidBody, kPropertyBuggy))
         {
             // The officer it helps has lost the target, so it lets go of it too.
             const Entity* const driver = other->driver;
@@ -306,7 +306,7 @@ static void entityStrategyPolice_Slot6_helper(PoliceStrategy* self, Entity* enti
 }
 
 // 0x8248FC98. What its buggy ran into: the target ends the chase, a buggy nearer to the target has it wait.
-static void entityStrategyPolice_Slot6_helper_8248FC98(PoliceStrategy* self)
+static void entityStrategyPolice_CheckChaseContacts(PoliceStrategy* self)
 {
     Entity* const buggy = self->entity->buggy;
     if (!Target(self->entity) || !buggy)
@@ -342,7 +342,7 @@ static void entityStrategyPolice_Slot6_helper_8248FC98(PoliceStrategy* self)
 }
 
 // 0x8248FE10. A buggy it ran into that goes the same way has it wait.
-static void entityStrategyPolice_Slot6_helper_8248FE10(PoliceStrategy* self)
+static void entityStrategyPolice_CheckPatrolContacts(PoliceStrategy* self)
 {
     Entity* const buggy = self->entity->buggy;
     if (!buggy)
@@ -360,46 +360,46 @@ static void entityStrategyPolice_Slot6_helper_8248FE10(PoliceStrategy* self)
 }
 
 // 0x8248EEE0
-static void entityStrategyPolice_Slot6(Object* object, Entity_AC4*, EntityAC8*, Entity* entity, GameWorld*)
+static void entityStrategyPolice_LateStep(Object* object, ActorMind*, ActorBody*, Entity* entity, GameWorld*)
 {
     PoliceStrategy* const self = Self(object);
     if (!entity->buggy)
     {
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
         return;
     }
     void* const rigidBody = entity->buggy->rigidBody;
-    entityStrategyPolice_Slot6_helper(self, entity);
+    entityStrategyPolice_WatchForCrimes(self, entity);
     if (self->currentStrategy == kActorStrategyApproach)
     {
-        if (!HavokEntity_PropertyValue(rigidBody, kChaseProperty))
-            hkpWorldObject_AddProperty(rigidBody, kChaseProperty, 1);
-        entityStrategyPolice_Slot6_helper_8248FC98(self);
+        if (!HavokEntity_PropertyValue(rigidBody, kPropertyDrivenFast))
+            hkpWorldObject_AddProperty(rigidBody, kPropertyDrivenFast, 1);
+        entityStrategyPolice_CheckChaseContacts(self);
     }
     else if (self->currentStrategy == kActorStrategyFar)
     {
-        entityStrategyPolice_Slot6_helper_8248FE10(self);
+        entityStrategyPolice_CheckPatrolContacts(self);
     }
     // The property stays on for three steps.
-    if (HavokEntity_PropertyValue(rigidBody, kChaseProperty) && ++self->chasePropertySteps > 2)
+    if (HavokEntity_PropertyValue(rigidBody, kPropertyDrivenFast) && ++self->chasePropertySteps > 2)
     {
         uint64_t removed = 0;
-        hkpWorldObject_RemoveProperty(&removed, rigidBody, kChaseProperty);
+        hkpWorldObject_RemoveProperty(&removed, rigidBody, kPropertyDrivenFast);
         self->chasePropertySteps = 0;
     }
 }
 
 // 0x8248F980. Sets up the box it watches, its middle half a box ahead.
-static void entityStrategyPolice_HandleMessage_helper(PoliceStrategy* self)
+static void entityStrategyPolice_SetUpWatchBox(PoliceStrategy* self)
 {
     const float size = self->watchBoxSize;
     const Vec4 offset{0.0f, 0.0f, size * 0.5f, 0.0f};
-    Common_util_823A7450(&self->watchBox, self->entity, size * 2.0f, size, size, &offset, nullptr, 0, 2);
-    Common_util_823A7500(&self->watchBox);
+    EntityPhantom_SetUpBox(&self->watchBox, self->entity, size * 2.0f, size, size, &offset, nullptr, 0, 2);
+    EntityPhantom_AddToWorld(&self->watchBox);
 }
 
 // 0x8248FFF0. Whether it takes notice of the crime: its own report, or one it sees or hears.
-static bool entityStrategyPolice_HandleMessage_helper_8248FFF0(const PoliceStrategy* self,
+static bool entityStrategyPolice_CanNoticeCrime(const PoliceStrategy* self,
                                                               const WorldMessageRespondToCrime* crime)
 {
     constexpr float kHalfView = 1.4835299f; // flt_82109EE4, 85 degrees
@@ -412,7 +412,7 @@ static bool entityStrategyPolice_HandleMessage_helper_8248FFF0(const PoliceStrat
     if (distanceSq > radiusSq)
         return false;
     // The way there isn't normalized, so past a metre or so anything ahead of it is in view.
-    return Dot3(entity_mind::Forward(entity), delta) >= Math_Cos_8221C298(kHalfView) || distanceSq < radiusSq * 0.5f;
+    return Dot3(entity_mind::Forward(entity), delta) >= Math_PolynomialCos(kHalfView) || distanceSq < radiusSq * 0.5f;
 }
 
 // 0x8248EFD0
@@ -427,11 +427,11 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
     {
         const Vec4 position = entity->position;
         const Vec4 rotation = entity->rotation;
-        Object* const created = Common_util_82384248(entity->world, &self->buggyAsset, &position, &rotation);
+        Object* const created = World_CreateObjectWithRotation(entity->world, &self->buggyAsset, &position, &rotation);
         entity->buggy = reinterpret_cast<Entity*>(created);
         if (created)
             Buggy(entity)->intendedDriver = entity;
-        entityStrategyPolice_HandleMessage_helper(self);
+        entityStrategyPolice_SetUpWatchBox(self);
 
         SpeedLimitMessage limit;
         WorldMessage_Init(&limit, kMsgShowdownTownGetSpeedLimit);
@@ -443,14 +443,14 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&self->watchBox, removed);
+        EntityPhantom_DropEntity(&self->watchBox, removed);
         if (static_cast<const void*>(self->helpedOfficer) == removed)
         {
             self->helpedOfficer = nullptr;
             ClearFlag(entity->body, kActorBodyFlagIsHelpingOfficerInTrouble);
         }
         if (static_cast<const void*>(entity) == removed)
-            Common_util_823A75A0(&self->watchBox);
+            EntityPhantom_TearDown(&self->watchBox);
         break;
     }
     case kObjMsgSceneBegin:
@@ -461,7 +461,7 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
         StopSiren(self);
         if (entity->buggy)
         {
-            Common_util_82384340(entity->buggy, 0);
+            Entity_RemoveWithChildren(entity->buggy, 0);
             entity->buggy = nullptr;
         }
         break;
@@ -471,8 +471,8 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
         if (!target || static_cast<const WorldMessageTargetRemoved*>(message)->target != target)
             break;
         DropTarget(entity->mind);
-        if (const Entity* const player = Common_util_821F4D38(entity->world))
-            Common_util_8227E238(entity->mind, Target(player), 0);
+        if (const Entity* const player = World_GetLocalPlayerActor(entity->world))
+            actorMind_SetTarget(entity->mind, Target(player), 0);
         break;
     }
     case kObjMsgEffectGenerateDone:
@@ -485,7 +485,7 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
     case kMsgBanjoActorRespondToCrime:
     {
         auto* const crime = static_cast<WorldMessageRespondToCrime*>(message);
-        if (!entityStrategyPolice_HandleMessage_helper_8248FFF0(self, crime))
+        if (!entityStrategyPolice_CanNoticeCrime(self, crime))
             break;
         self->helpedOfficer = nullptr;
         ClearFlag(entity->body, kActorBodyFlagIsHelpingOfficerInTrouble);
@@ -515,13 +515,13 @@ static void entityStrategyPolice_HandleMessage(Object* object, void* message)
 }
 
 // 0x82490168. Turns its buggy's light and siren on or off.
-static void entityStrategyPolice_Slot7_helper(PoliceStrategy* self, Entity* buggy, int32_t on)
+static void entityStrategyPolice_SetSiren(PoliceStrategy* self, Entity* buggy, int32_t on)
 {
     constexpr int32_t kSirenIndex = 4;
     if (on == self->hasSirenOn)
         return;
     if (buggy)
-        Common_util_822E8258(&gruntbot::Model(buggy)->objectValues, 0, on ? 1 : 0);
+        ModelObjectValues_Set(&gruntbot::Model(buggy)->objectValues, 0, on ? 1 : 0);
     if (!on)
     {
         self->helpedOfficer = nullptr;
@@ -529,14 +529,14 @@ static void entityStrategyPolice_Slot7_helper(PoliceStrategy* self, Entity* bugg
     }
     else if (buggy && self->sirenCue && !AudioEmitter_IsPlaying(&self->sirenSound))
     {
-        Common_util_82261608(&buggy->world->audioWorkspace, &self->sirenSound, &self->sirenCue, buggy, kSirenIndex, nullptr, nullptr,
+        AudioEmitter_PlayCue(&buggy->world->audioWorkspace, &self->sirenSound, &self->sirenCue, buggy, kSirenIndex, nullptr, nullptr,
                              1.0f);
     }
     self->hasSirenOn = on;
 }
 
 // 0x82490250. A free place by the end of the segment it's on, or of the next once it's near.
-static Vec4 entityStrategyPolice_Slot7_helper_82490250(const Entity_AC4* mind, Entity* entity)
+static Vec4 entityStrategyPolice_FindPatrolPoint(const ActorMind* mind, Entity* entity)
 {
     constexpr float kNearSq = 100.0f;
     constexpr float kRoom = 8.0f;
@@ -546,14 +546,14 @@ static Vec4 entityStrategyPolice_Slot7_helper_82490250(const Entity_AC4* mind, E
     if (segment->next && DistanceSq(entity->position, point) < kNearSq)
         point = segment->next->endPoint->position;
     Vec4 found;
-    const bool free = entityMindHuman_util_823A6678(
+    const bool free = MindNavigation_FindFreePlace(
         entity, nullptr, &point, MindNavigation_Context(entity->world->navigation.setup, entity), kRoom, kRoom, 0.0f,
         nullptr, 0, kMask, 1, &found);
     return free ? found : point;
 }
 
 // Port-only: puts it on the segment of its path whose end is nearest.
-static void JoinNearestSegment(const Entity_AC4* mind, const Entity* entity)
+static void JoinNearestSegment(const ActorMind* mind, const Entity* entity)
 {
     const WorldPath* const path = mind->path;
     WorldPathSegment** const begin = InlineArray_Begin<WorldPathSegment*>(path->segments);
@@ -581,10 +581,10 @@ static void JoinNearestSegment(const Entity_AC4* mind, const Entity* entity)
 }
 
 // 0x8248F388
-static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyPolice_OnEnter(Object* object, int32_t state, int32_t old)
 {
     PoliceStrategy* const self = Self(object);
-    Entity_AC4* const mind = Mind(self);
+    ActorMind* const mind = Mind(self);
     Entity* const entity = mind->entity;
     AvatarBuggy* const buggy = Buggy(entity);
     const TargetBox* const target = mind->target;
@@ -594,9 +594,9 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
     case kActorStrategyFar:
         if (self->patrolTimeLeft <= 0.0f)
             self->patrolTimeLeft = RandomBetween(self->minPatrolTime, self->maxPatrolTime);
-        SetDestination(mind, entityStrategyPolice_Slot7_helper_82490250(mind, entity));
+        SetDestination(mind, entityStrategyPolice_FindPatrolPoint(mind, entity));
         PlayAction(mind, "patrol");
-        entityStrategyPolice_Slot7_helper(self, buggy, 0);
+        entityStrategyPolice_SetSiren(self, buggy, 0);
         if (buggy)
             buggy->checksStuck = 1;
         break;
@@ -604,13 +604,13 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
         if (mind->path)
             JoinNearestSegment(mind, entity);
         PlayAction(mind, "returntopatrol");
-        entityStrategyPolice_Slot7_helper(self, buggy, 0);
+        entityStrategyPolice_SetSiren(self, buggy, 0);
         if (buggy)
             buggy->checksStuck = 1;
         break;
     case kActorStrategyWait:
         PlayAction(mind, "wait");
-        entityStrategyPolice_Slot7_helper(self, buggy, 0);
+        entityStrategyPolice_SetSiren(self, buggy, 0);
         break;
     case kActorStrategyEmerge:
         PlayAction(mind, "emerge");
@@ -618,7 +618,7 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
         self->buggyEffectOver = 0;
         self->fadeInTime = 1.5f;
         self->fadeInTimeLeft = 1.5f;
-        entityStrategyPolice_Slot7_helper(self, buggy, 0);
+        entityStrategyPolice_SetSiren(self, buggy, 0);
         break;
     case kActorStrategyApproach:
         if (target)
@@ -626,7 +626,7 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
             PlayAction(mind, sergeant ? "approachsergeant" : "approach");
             if (sergeant && buggy && buggy->canFire)
                 buggy->wantsToFire = 1;
-            entityStrategyPolice_Slot7_helper(self, buggy, 1);
+            entityStrategyPolice_SetSiren(self, buggy, 1);
         }
         if (buggy)
             buggy->ramStrength = self->ramStrength;
@@ -639,7 +639,7 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
             PlayAction(mind, "approachwaitnoreverse");
             break;
         }
-        entityStrategyPolice_Slot7_helper(self, buggy, 1);
+        entityStrategyPolice_SetSiren(self, buggy, 1);
         PlayAction(mind, "approachwait");
         break;
     case kActorStrategyAttackKnockDown:
@@ -647,19 +647,19 @@ static void entityStrategyPolice_Slot7(Object* object, int32_t state, int32_t ol
         break;
     case kActorStrategyCelebrate:
         PlayAction(mind, "celebrate");
-        entityStrategyPolice_Slot7_helper(self, buggy, 1);
+        entityStrategyPolice_SetSiren(self, buggy, 1);
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x8248F8D0
-static void entityStrategyPolice_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyPolice_OnLeave(Object* object, int32_t old, int32_t)
 {
     PoliceStrategy* const self = Self(object);
     Entity* const entity = self->entity;
@@ -695,9 +695,9 @@ const ObjectClass* EntityStrategyPolice_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyPolice_GetSize, entityStrategyPolice_Init, entityStrategyPolice_Destroy,
          entityStrategyPolice_HandleMessage, nullptr},
-        entityStrategyPolice_Slot5,
-        entityStrategyPolice_Slot6,
-        entityStrategyPolice_Slot7,
-        entityStrategyPolice_Slot8};
+        entityStrategyPolice_Step,
+        entityStrategyPolice_LateStep,
+        entityStrategyPolice_OnEnter,
+        entityStrategyPolice_OnLeave};
     return &objectClass;
 }

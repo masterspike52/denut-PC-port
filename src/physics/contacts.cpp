@@ -263,7 +263,7 @@ void World::OfferPoint(Contact& contact, int32_t index, const HavokCdBody* leafA
     added.constraint = &contact;
     ForListeners(contact, [&added](HavokCollisionListener* listener, RigidBody* body) {
         added.callbackBody = body;
-        listener->vf0(&added);
+        listener->contactPointAddedCallback(&added);
     });
     if (added.isRejected == kRejected)
     {
@@ -281,7 +281,7 @@ void World::OfferPoint(Contact& contact, int32_t index, const HavokCdBody* leafA
     confirmed.type = kAddedType;
     ForListeners(contact, [&confirmed](HavokCollisionListener* listener, RigidBody* body) {
         confirmed.callbackBody = body;
-        listener->vf1(&confirmed);
+        listener->contactPointConfirmedCallback(&confirmed);
     });
     contact.stepsToProcess = 0;
 }
@@ -294,7 +294,7 @@ void World::RemovePoint(Contact& contact, int32_t index)
     HavokContactPointRemovedEvent removed{id, &contact.properties[index], contact.bodyA, contact.bodyB, nullptr};
     ForListeners(contact, [&removed](HavokCollisionListener* listener, RigidBody* body) {
         removed.callbackBody = body;
-        listener->vf2(&removed);
+        listener->contactPointRemovedCallback(&removed);
     });
     m_freeIds.push_back(id);
 }
@@ -329,7 +329,7 @@ void World::ProcessContact(Contact& contact)
     event.contactConstraint = &contact;
     ForListeners(contact, [](HavokCollisionListener* listener, RigidBody* body) {
         event.callbackBody = body;
-        listener->vf3(&event);
+        listener->contactProcessCallback(&event);
     });
 }
 
@@ -399,7 +399,7 @@ void World::LimitImpulses(Contact& contact, const JPH::Body& body1, const JPH::B
 } // namespace physics
 
 // 0x82968AD8
-void* CollisionInfoListener_vf1_helper(const HavokContactPointConfirmedEvent* event)
+void* HavokContact_GetConstraint(const HavokContactPointConfirmedEvent* event)
 {
     return Owner(*event->properties);
 }

@@ -102,13 +102,13 @@ int32_t XuiFreeResources(void* resources, uint32_t resourceBits)
     {
         XuiMessage message{};
         uint32_t bits = 0;
-        XuiObject_XuiMessage_82A661E0(&message, kXmDiscardResources);
+        XuiMessage_Init(&message, kXmDiscardResources);
         XuiObject_XuiMessageSetData(&message, &bits, sizeof(bits));
         bits = resourceBits;
         XuiBroadcastMessage(resources, &message);
     }
     if ((resourceBits & 1) != 0)
-        XuiFreeResources_helper_82A532E0(0);
+        XuiTextureCache_FreeUnused(0);
     if ((resourceBits & 4) != 0)
         XuiText_ReleaseFontCache();
     return kXuiOk;
@@ -156,7 +156,7 @@ int32_t CXuiModule::RunFrame(float milliseconds)
 }
 
 // 0x823B6C40
-int32_t CXuiModule::RunFrame_823B6C40()
+int32_t CXuiModule::RunFrameForElapsedTime()
 {
     const int64_t now = platform::QueryCounter();
     const double seconds = static_cast<double>(now - lastFrameCounter) / static_cast<double>(counterFrequency);
@@ -169,37 +169,37 @@ int32_t CXuiModule::ProcessInput()
 {
     platform::Keystroke keystroke{};
     if (platform::GetKeystroke(platform::kAnyUser, platform::kAnyUser, &keystroke) == 0)
-        Common_util_82A26C68(&keystroke);
+        XuiInput_SendKeystroke(&keystroke);
     return kXuiOk;
 }
 
 // 0x823B6DB8
 int32_t CXuiModule::Render()
 {
-    const int32_t result = Game_util_821CB380(deviceContext, 0xFF000000);
+    const int32_t result = XuiRender_Begin(deviceContext, 0xFF000000);
     if (result < 0)
         return result;
     XuiMessage message{};
     XuiRenderData data{};
-    XuiMsgInit_XM_0(&message, &data, deviceContext, 0xFFFFFFFF, 1);
+    XuiMessage_InitRender(&message, &data, deviceContext, 0xFFFFFFFF, 1);
     XuiSendMessage(canvas, &message);
-    CXuiModule_util(deviceContext);
-    CXuiModule_Render_helper_82A52E38(deviceContext);
+    XuiRender_End(deviceContext);
+    XuiRender_Present(deviceContext);
     return kXuiOk;
 }
 
 // 0x823B6D50. Draws the elements that draw into textures of their own.
 int32_t CXuiModule::RenderWithoutPresent()
 {
-    const int32_t result = CXuiModule_RenderWithoutPresent_helper_82A52DA8(deviceContext, 0xFF000000);
+    const int32_t result = XuiRender_BeginWithoutPresent(deviceContext, 0xFF000000);
     if (result < 0)
         return result;
     XuiMessage message{};
     XuiRenderData data{};
-    XuiMsgInit_XM_0(&message, &data, deviceContext, 0xFFFFFFFF, 1);
+    XuiMessage_InitRender(&message, &data, deviceContext, 0xFFFFFFFF, 1);
     message.id = kXmPreRender;
     XuiSendMessage(canvas, &message);
-    CXuiModule_util(deviceContext);
+    XuiRender_End(deviceContext);
     return kXuiOk;
 }
 

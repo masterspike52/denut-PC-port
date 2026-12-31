@@ -55,22 +55,22 @@ static_assert(sizeof(EntityAvatarBanjolandCactusParams) == 0x1DC);
 const ObjectClass* EntityAvatarBanjolandCactus_GetClass();                               // 0x823F3348
 void EntityAvatarBanjolandCactus_GetSize(ObjectSizes* sizes);                            // 0x823F3330
 int32_t EntityAvatarBanjolandCactus_Init(Object* object, const ObjCreateParams* params); // 0x823F33D8
-void EntityAvatarBanjolandCactus_Slot5(Entity* entity, GameWorld* world);                // 0x823F34B0
+void EntityAvatarBanjolandCactus_Step(Entity* entity, GameWorld* world);                // 0x823F34B0
 void EntityAvatarBanjolandCactus_HandleMessage(Object* object, void* message);           // 0x823F3750
 void EntityAvatarBanjolandCactus_ApplyImpact(Entity* entity, float impact, Entity* who); // 0x823F37F0
 // The step of its model's emitter: moves it up by the float at context.
-void Matrix_Translation_flt_82000C20(const RenderGraphEmitterDesc* desc, RenderGraphEffects* effects,
+void EntityAvatarBanjolandCactus_ShiftPicture(const RenderGraphEmitterDesc* desc, RenderGraphEffects* effects,
                                      RenderGraphEmitter* emitter, float dt, void* context); // 0x823F38A8
 
 // Type 45: what the cactus is hit through. It has only the avatar's params.
-void MultiRef_callback_82443B20(ObjectSizes* sizes); // 0x82443B20, three classes'
+void avatarSubclass_GetSize(ObjectSizes* sizes); // 0x82443B20, three classes'
 const ObjectClass* EntityAvatarBanjolandCactusPlatform_GetClass();                               // 0x823F38C8
 int32_t EntityAvatarBanjolandCactusPlatform_Init(Object* object, const ObjCreateParams* params); // 0x823F3958
-void EntityAvatarBanjolandCactusPlatform_Slot5(Entity* entity, GameWorld* world);                // 0x823F3990
+void EntityAvatarBanjolandCactusPlatform_Step(Entity* entity, GameWorld* world);                // 0x823F3990
 int32_t EntityAvatarBanjolandCactusPlatform_UpdateImpact(Entity* entity);                        // 0x823F39D8
 
 // The step after the physics of every class deriving from props.
-void MultiRef_callback_823F3CE8(Entity* entity, GameWorld* world); // 0x823F3CE8
+void propsSubclass_StepAfterPhysics(Entity* entity, GameWorld* world); // 0x823F3CE8
 
 // Type 46: an information point.
 using EntityAvatarBanjolandInfoPointParams = BanjolandPropsParams;
@@ -78,10 +78,10 @@ using EntityAvatarBanjolandInfoPointParams = BanjolandPropsParams;
 const ObjectClass* EntityAvatarBanjolandInfoPoint_GetClass();                               // 0x822603D0
 void EntityAvatarBanjolandInfoPoint_GetSize(ObjectSizes* sizes);                            // 0x823F3F00
 int32_t EntityAvatarBanjolandInfoPoint_Init(Object* object, const ObjCreateParams* params); // 0x823F3F18
-void EntityAvatarBanjolandInfoPoint_Slot5(Entity* entity, GameWorld* world);                // 0x823F3F68
+void EntityAvatarBanjolandInfoPoint_Step(Entity* entity, GameWorld* world);                // 0x823F3F68
 void EntityAvatarBanjolandInfoPoint_HandleMessage(Object* object, void* message);           // 0x823F3FF0
 // The place and rotation of the level element its linkedElementId names; 0 without one.
-int32_t EntityAvatarBanjolandInfoPoint_GetClass_callback_helper(Entity* entity, Vec4* position,
+int32_t EntityAvatarBanjolandInfoPoint_GetCameraPlace(Entity* entity, Vec4* position,
                                                                 Vec4* rotation); // 0x823F4120
 
 // A light of the Christmas tree, whose model's emitter runs along it.
@@ -118,7 +118,7 @@ static_assert(sizeof(EntityAvatarBanjolandLoggoParams) == 0x210);
 const ObjectClass* EntityAvatarBanjolandLoggo_GetClass();                               // 0x823F45F8
 void EntityAvatarBanjolandLoggo_GetSize(ObjectSizes* sizes);                            // 0x823F45E0
 int32_t EntityAvatarBanjolandLoggo_Init(Object* object, const ObjCreateParams* params); // 0x823F4688
-void EntityAvatarBanjolandLoggo_Slot6(Entity* entity, GameWorld* world);                // 0x823F46F8
+void EntityAvatarBanjolandLoggo_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F46F8
 void EntityAvatarBanjolandLoggo_HandleMessage(Object* object, void* message);           // 0x823F4A28
 
 // Type 48: one of the mansion's four pieces, which goes in its place once the ones it joins are there.
@@ -134,18 +134,18 @@ static_assert(sizeof(EntityAvatarBanjolandMansionPieceParams) == 0x1E0);
 const ObjectClass* EntityAvatarBanjolandMansionPiece_GetClass();                               // 0x823F4B30
 void EntityAvatarBanjolandMansionPiece_GetSize(ObjectSizes* sizes);                            // 0x823F4B18
 int32_t EntityAvatarBanjolandMansionPiece_Init(Object* object, const ObjCreateParams* params); // 0x823F4BC0
-void EntityAvatarBanjolandMansionPiece_Slot6(Entity* entity, GameWorld* world);                // 0x823F50F0
+void EntityAvatarBanjolandMansionPiece_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F50F0
 void EntityAvatarBanjolandMansionPiece_HandleMessage(Object* object, void* message);           // 0x823F5490
 // Queues its dialog when no other is; 1 also when it has none.
 int32_t EntityAvatarBanjolandMansionPiece_TryStartDialog(Entity* entity); // 0x823F5A48
 // Whether nothing but it and pieces already in place is in the box where it goes.
-bool EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5B08(Entity* entity); // 0x823F5B08
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5C78(const BanjolandMansionFrame* frame,
+bool EntityAvatarBanjolandMansionPiece_IsPlaceClear(Entity* entity); // 0x823F5B08
+void BanjolandMansionFrame_GetWorldPosition(const BanjolandMansionFrame* frame,
                                                                          Vec4* out); // 0x823F5C78, in the world
 // Fills in the other piece's side of the join from its model.
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5DD0(Entity* entity,
+void EntityAvatarBanjolandMansionPiece_SetOtherJoinFrame(Entity* entity,
                                                                          BanjolandMansionJoin* join); // 0x823F5DD0
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F6330(Entity* entity); // 0x823F6330, and its own
+void EntityAvatarBanjolandMansionPiece_SetOwnJoinFrames(Entity* entity); // 0x823F6330, and its own
 
 // A "fixedDustLocator" of a Targetzan, 160 bytes on the Xbox.
 struct BanjolandTargetzanDust
@@ -176,8 +176,8 @@ const ObjectClass* EntityAvatarBanjolandTargetzan_GetClass();                   
 void EntityAvatarBanjolandTargetzan_GetSize(ObjectSizes* sizes);                            // 0x823F6888
 int32_t EntityAvatarBanjolandTargetzan_Init(Object* object, const ObjCreateParams* params); // 0x823F6930
 void EntityAvatarBanjolandTargetzan_Destroy(Object* object);                                // 0x823F6A10
-void EntityAvatarBanjolandTargetzan_Slot5(Entity* entity, GameWorld* world);                // 0x823F6A48
-void EntityAvatarBanjolandTargetzan_Slot6(Entity* entity, GameWorld* world);                // 0x823F6BD0
+void EntityAvatarBanjolandTargetzan_Step(Entity* entity, GameWorld* world);                // 0x823F6A48
+void EntityAvatarBanjolandTargetzan_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F6BD0
 void EntityAvatarBanjolandTargetzan_HandleMessage(Object* object, void* message);           // 0x823F6F30
 int32_t EntityAvatarBanjolandTargetzan_SetState(Entity* entity, uint32_t state, float dt);  // 0x823F7130
 void EntityAvatarBanjolandTargetzan_CollectDustLocators(Entity* entity);                    // 0x823F73F0
@@ -185,9 +185,9 @@ int32_t EntityAvatarBanjolandTargetzan_GetMouthLocator(Entity* entity, Vec4* pos
                                                        Vec4* direction); // 0x823F7508, 0 without one
 void EntityAvatarBanjolandTargetzan_SpawnAtMouth(Entity* entity);        // 0x823F75E0
 // Flies what it spat out of its mouth, turning, growing and changing colour; lets go of it at the end.
-void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* entity, float dt); // 0x823F76F8
+void EntityAvatarBanjolandTargetzan_StepGrowingSpat(Entity* entity, float dt); // 0x823F76F8
 // Holds the player's camera at the level element its linkedElementId names.
-void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F7ED8(Entity* entity); // 0x823F7ED8
+void EntityAvatarBanjolandTargetzan_ForcePlayerCamera(Entity* entity); // 0x823F7ED8
 
 // Clanker's eye, which follows the nearest object of one type, blinks and talks.
 struct EntityPropsBanjolandClankerEyeParams : BanjolandPropsParams
@@ -206,17 +206,17 @@ static_assert(sizeof(EntityPropsBanjolandClankerEyeParams) == 0x308);
 const ObjectClass* EntityPropsBanjolandClankerEye_GetClass();                               // 0x8243EE00
 void EntityPropsBanjolandClankerEye_GetSize(ObjectSizes* sizes);                            // 0x8243EDE8
 int32_t EntityPropsBanjolandClankerEye_Init(Object* object, const ObjCreateParams* params); // 0x8243EE90
-void EntityPropsBanjolandClankerEye_Slot5(Entity* entity, GameWorld* world);                // 0x8243EF60
+void EntityPropsBanjolandClankerEye_Step(Entity* entity, GameWorld* world);                // 0x8243EF60
 void EntityPropsBanjolandClankerEye_HandleMessage(Object* object, void* message);           // 0x8243F220
-void UsesStr_blink_helper(Entity* entity); // 0x8243F420, finds what the eyes watch and turns this one to it
+void EntityPropsBanjolandClankerEye_WatchTarget(Entity* entity); // 0x8243F420, finds what the eyes watch and turns this one to it
 // Queues the dialog, not while it keeps quiet unless forced; whether it's done, which it is without one.
-int32_t UsesStr_blink_helper_8243F698(Entity* entity, const AssetId* dialog, int32_t force); // 0x8243F698
-void EntityPropsBanjolandClankerEye_util(Entity* entity); // 0x8243F7D8, puts it with the other eye
+int32_t EntityPropsBanjolandClankerEye_QueueDialog(Entity* entity, const AssetId* dialog, int32_t force); // 0x8243F698
+void EntityPropsBanjolandClankerEye_PairWithOtherEye(Entity* entity); // 0x8243F7D8, puts it with the other eye
 // The nearest entity of the type (any for 0) within 50 of the point, or of entity, whose way from there is within
 // 1.5 of the yaw; also gives its yaw and distance.
-Entity* UsesStr_blink_helper_8239DA30(GameWorld* world, Entity* entity, float yaw, float* yawOut,
+Entity* World_FindNearestEntityAlongYaw(GameWorld* world, Entity* entity, float yaw, float* yawOut,
                                       float* distanceOut, int32_t type, const Vec4* point); // 0x8239DA30
-int32_t UsesStr_blink_callback(void* entry, void* context); // 0x8239DF00
+int32_t WatchQuery_KeepNearest(void* entry, void* context); // 0x8239DF00
 
 // A security camera, which a bolt head turns off.
 struct EntityPropsBanjolandSecurityCameraParams : BanjolandPropsParams
@@ -227,7 +227,7 @@ struct EntityPropsBanjolandSecurityCameraParams : BanjolandPropsParams
     float unk2CC;           // 0x2CC
     float turnOnBlinkTime;  // 0x2D0, how long its light blinks at as it goes on
     float onBlinkTime;      // 0x2D4, and once it's on
-    AssetId unk2D8;         // 0x2D8
+    AssetId buttonTexture;         // 0x2D8
     float unk2DC;           // 0x2DC
     float boltHeadWaitTime; // 0x2E0, what it registers with its bolt head
     AssetId placedAsset;    // 0x2E4, what it puts where it is
@@ -238,7 +238,7 @@ const ObjectClass* EntityPropsBanjolandSecurityCamera_GetClass();               
 void EntityPropsBanjolandSecurityCamera_GetSize(ObjectSizes* sizes);                            // 0x8243F8C0
 int32_t EntityPropsBanjolandSecurityCamera_Init(Object* object, const ObjCreateParams* params); // 0x8243F968
 void EntityPropsBanjolandSecurityCamera_Destroy(Object* object);                                // 0x8243FA80
-void EntityPropsBanjolandSecurityCamera_Slot5(Entity* entity, GameWorld* world);                // 0x8243FAC0
+void EntityPropsBanjolandSecurityCamera_Step(Entity* entity, GameWorld* world);                // 0x8243FAC0
 void EntityPropsBanjolandSecurityCamera_HandleMessage(Object* object, void* message);           // 0x8243FCF0
 // 0 when it's in the state already.
 int32_t EntityPropsBanjolandSecurityCamera_SetState(Entity* entity, int32_t state); // 0x8243FF18

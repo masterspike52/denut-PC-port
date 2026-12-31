@@ -167,10 +167,10 @@ uint32_t FindBone(const ModelInstance* model, const char* name)
     std::snprintf(joint, sizeof(joint), "havokJoint_%s", name);
     const auto* const skeleton = CaffAt<const Skeleton>(model->renderGraph->graph->skeleton);
     const RenderGraphProperty* property;
-    if (!RenderGraphProperties_Find_thunk(CaffAt<const RenderGraphProperties>(skeleton->boneProperties), joint, 0, &property))
+    if (!RenderGraphProperties_FindByName(CaffAt<const RenderGraphProperties>(skeleton->boneProperties), joint, 0, &property))
         return kNoBone;
     uint32_t bone;
-    AnimPlayer_util_82A03910(property, &bone);
+    RenderGraphProperty_GetValue(property, &bone);
     return bone;
 }
 
@@ -210,7 +210,7 @@ void AddSprings(void* world, void* body)
 } // namespace
 
 // 0x822AF040
-void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, ModelInstance* model,
+void Entity_AddPhysicsSystem(Entity* entity, void* body, HavokAsset* asset, ModelInstance* model,
                               HavokReferencedObject* system, const Matrix44& transform,
                               ModelInstanceAttachment* attachment, uint32_t keys, uint32_t indices,
                               uint32_t indexCount)
@@ -251,10 +251,10 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
 
         uint32_t bone = FindBone(model, HavokEntity_Name(own));
         const Matrix44 inverse = Matrix_Inverse(transform);
-        const HavokPhysicsChunk_20* record = nullptr;
+        const HavokBodyRecord* record = nullptr;
         const int32_t recordIndex = CaffAt<const int32_t>(PhysicsChunk(asset)->bodyRecordIndices)[i];
         if (recordIndex > -1 && PhysicsChunk(asset)->bodyRecords)
-            record = CaffAt<const HavokPhysicsChunk_20>(PhysicsChunk(asset)->bodyRecords) + recordIndex;
+            record = CaffAt<const HavokBodyRecord>(PhysicsChunk(asset)->bodyRecords) + recordIndex;
         int32_t hasBone = 1;
         if (bone == kNoBone)
         {
@@ -273,7 +273,7 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
             else if (std::strcmp(record->buoyancy, "sink") != 0)
                 sinks = record->buoyancy[0] == '\0';
         }
-        UsesStr_activation_table_helper_82349358(entity, own, body, bone, model->boneSlots, attachment, hasBone, inverse,
+        Entity_AddMovingPart(entity, own, body, bone, model->boneSlots, attachment, hasBone, inverse,
                                                  scale, sinks, record ? record->sound : "",
                                                  record ? record->effect : "");
         entity->followsModelRadius = attachment == nullptr;
@@ -298,7 +298,7 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
         const Matrix44 at = HavokRigidBody_Transform(own);
         Matrix44 local;
         hkTransform_setMulInverseMul(&local, &placed, &at);
-        Class82115548_util(own, &local);
+        hkpRigidBody_setTransform(own, &local);
     }
     if (breakable)
     {
@@ -310,7 +310,7 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
         const HavokArray bodyArray{bodies, bodyCount, bodyCount | kHavokArrayDontDeallocate};
         const HavokArray impulseArray{impulses.data(), bodyCount, bodyCount | kHavokArrayDontDeallocate};
         const HavokArray keyArray{partKeys.data(), bodyCount, bodyCount | kHavokArrayDontDeallocate};
-        UsesStr_activation_table_helper(physics->breakOffParts, physics->breakOffUtil, body, &bodyArray, &impulseArray, &keyArray,
+        BreakOffPartsRegistry_AddParts(physics->breakOffParts, physics->breakOffUtil, body, &bodyArray, &impulseArray, &keyArray,
                                         reinterpret_cast<int32_t*>(Caff_Pointer(indices)),
                                         static_cast<int32_t>(indexCount));
         hkpWorldObject_AddProperty(body, kPropertyBreaks, 1);
@@ -334,7 +334,7 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
         const int32_t sound = FindInteractSound(name);
         if (sound == -1)
             continue;
-        auto* const swing = static_cast<Entity_490*>(InlineArray_PushZeroed(&entity->swings));
+        auto* const swing = static_cast<EntitySwing*>(InlineArray_PushZeroed(&entity->swings));
         swing->constraint = constraints[i];
         swing->sound.soundEntry = sound;
         swing->sound.swingEmitter = AudioEmitterHandle{nullptr, 0xFFFFFFFF, -1};
@@ -343,44 +343,44 @@ void UsesStr_activation_table(Entity* entity, void* body, HavokAsset* asset, Mod
 }
 
 // 0x82349358
-Entity_758* UsesStr_activation_table_helper_82349358(Entity* entity, void* body, void* entityBody, uint32_t bone,
+MovingPart* Entity_AddMovingPart(Entity* entity, void* body, void* entityBody, uint32_t bone,
                                                      void** bones, ModelInstanceAttachment* attachment, int32_t hasBone,
                                                      const Matrix44& matrix, const Vec4& scale, int32_t sinks,
                                                      const char* sound, const char* effect)
 {
     constexpr uint32_t kScriptedAvatar = 122;
-    auto* const entry = static_cast<Entity_758*>(InlineArray_PushZeroed(&entity->movingPartList));
+    auto* const entry = static_cast<MovingPart*>(InlineArray_PushZeroed(&entity->movingPartList));
     entry->bone = bone;
-    entry->body = static_cast<Entity_758_D4*>(body);
+    entry->body = static_cast<HavokRigidBody*>(body);
     entry->entity = entity;
     entry->boneSets = bones;
     entry->hasBone = hasBone;
     entry->offsetMatrix = matrix;
     entry->attachment = attachment;
-    entry->spareBody = static_cast<Entity_758_D4*>(entityBody);
+    entry->spareBody = static_cast<HavokRigidBody*>(entityBody);
     entry->scale = scale;
-    entry->unk3E0 = sinks;
+    entry->sinks = sinks;
     entry->probeDragLevel = 3;
     entry->attachmentNameId = attachment ? AssetId_FromName(attachment->name, 0) : 0;
     if (ScriptIgnoresHandles() && static_cast<uint32_t>(entity->type) == kScriptedAvatar)
         entry->worldState = 2;
     // The Xbox also asks for the body's mass here and drops it.
-    UsesStr_activation_table_helper_82349D58(entry);
-    UsesStr_activation_table_helper_82349E98(entry, scale);
+    MovingPart_CreateNavigation(entry);
+    MovingPart_PlaceNavigationAgent(entry, scale);
     CollisionInfo_Init(&entry->collisionInfo, sound, effect, entity->collisionInfo.damageScale, entity->world);
     return entry;
 }
 
 // 0x82349D58
-void UsesStr_activation_table_helper_82349D58(Entity_758* entry)
+void MovingPart_CreateNavigation(MovingPart* entry)
 {
     entry->navigation = nullptr;
     if (!entry->entity->world->navigation.setup || HavokEntity_HasProperty(entry->body, kPropertyHinged))
         return;
     if (HavokEntity_HasProperty(entry->body, kPropertyBreakablePart) && entry->bone != 1)
         return;
-    entry->navigation = static_cast<Entity_758_F8*>(Mem_AllocZeroed(sizeof(Entity_758_F8)));
-    auto* const navigation = static_cast<Entity_9B0*>(Mem_AllocZeroed(sizeof(Entity_9B0)));
+    entry->navigation = static_cast<MovingPartNavigation*>(Mem_AllocZeroed(sizeof(MovingPartNavigation)));
+    auto* const navigation = static_cast<Navigation*>(Mem_AllocZeroed(sizeof(Navigation)));
     navigation->holder = static_cast<NavigationHolder*>(Mem_AllocZeroed(sizeof(NavigationHolder)));
     navigation->holder->kind = 1;
     navigation->findQueryIndex = -1;
@@ -389,15 +389,15 @@ void UsesStr_activation_table_helper_82349D58(Entity_758* entry)
 }
 
 // 0x82349E98
-Entity_9B0* UsesStr_activation_table_helper_82349E98(Entity_758* entry, const Vec4& scale)
+Navigation* MovingPart_PlaceNavigationAgent(MovingPart* entry, const Vec4& scale)
 {
-    Entity_758_F8* const place = entry->navigation;
-    Entity_9B0* const navigation = place ? place->navigation : nullptr;
+    MovingPartNavigation* const place = entry->navigation;
+    Navigation* const navigation = place ? place->navigation : nullptr;
     GameWorld* const world = entry->entity->world;
     const NavigationSetup* const setup = world->navigation.setup;
     if (!place || !navigation || !setup)
         return navigation;
-    UsesStr_activation_table_helper_8234A370(entry);
+    MovingPart_UpdateNavigationBox(entry);
     place->keepsAgentStill = HavokEntity_HasProperty(entry->body, kPropertyBreakablePart);
     int32_t centreZ = 0;
     int32_t centreX = 0;
@@ -408,7 +408,7 @@ Entity_9B0* UsesStr_activation_table_helper_82349E98(Entity_758* entry, const Ve
     {
         set = 2;
         float angles[3];
-        if (!UsesStr_activation_table_helper_8234A1F0(entry, &position, angles))
+        if (!MovingPart_GetPositionAndAngles(entry, &position, angles))
             return navigation;
         if (const ModelChunks* const chunks = AttachmentChunks(entry->attachment))
         {
@@ -421,16 +421,16 @@ Entity_9B0* UsesStr_activation_table_helper_82349E98(Entity_758* entry, const Ve
     {
         set = 1;
         Vec4 corners[8] = {};
-        avatar_util_8234A438(entry, corners, &position);
-        shape = avatar_util_82202930(corners, &centreZ, &centreX);
+        MovingPart_GetBoxCorners(entry, corners, &position);
+        shape = PathEngineShape_NewFromCorners(corners, &centreZ, &centreX);
     }
     if (shape)
-        Common_util_821B5998(world, navigation, centreZ, centreX, shape, setup->obstacleSets[set], position);
+        Navigation_PlaceAgent(world, navigation, centreZ, centreX, shape, setup->obstacleSets[set], position);
     return navigation;
 }
 
 // 0x8234A1F0
-bool UsesStr_activation_table_helper_8234A1F0(const Entity_758* entry, Vec4* position, float* angles)
+bool MovingPart_GetPositionAndAngles(const MovingPart* entry, Vec4* position, float* angles)
 {
     if (!entry->body)
         return false;
@@ -443,7 +443,7 @@ bool UsesStr_activation_table_helper_8234A1F0(const Entity_758* entry, Vec4* pos
 }
 
 // 0x8234A370
-bool UsesStr_activation_table_helper_8234A370(Entity_758* entry)
+bool MovingPart_UpdateNavigationBox(MovingPart* entry)
 {
     if (!entry->body)
         return false;
@@ -461,7 +461,7 @@ bool UsesStr_activation_table_helper_8234A370(Entity_758* entry)
 }
 
 // 0x82349C98. An action still queued for removal just leaves the queue.
-HavokReferencedObject* avatar_util_helper_82349C98(Entity_758* entry)
+HavokReferencedObject* MovingPart_GetOrCreateActuator(MovingPart* entry)
 {
     if (entry->actuator)
         return entry->actuator;

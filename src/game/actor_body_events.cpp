@@ -35,10 +35,10 @@ constexpr uint32_t kSpawnPosition = 1; // ParticleSpawnParams::flags's flags
 constexpr uint32_t kSpawnAngles = 4;
 constexpr uint32_t kSpawnAttach = 8;
 constexpr uint32_t kSpawnScale = 0x40;
-constexpr uint32_t kEmitterFlag8 = 8; // ParticleEmitter::flags
+constexpr uint32_t kEmitterFlagEndWhenDone = 8; // ParticleEmitter::flags
 constexpr uint16_t kParticleNode = 5;
 constexpr int16_t kFootBone = 18; // the right one's; the left one's is next
-constexpr int32_t kEffectParam21 = 21;
+constexpr int32_t kFootPrintStepParam = 21;
 constexpr float kDegrees = 0.017453292f;
 
 // The callouts for each surface, by SurfaceType_GetName's order.
@@ -142,7 +142,7 @@ bool FxEmitter_FindFootstepSplash(AssetId* out, const char* tag)
 }
 
 // 0x82262FF0
-int32_t actorBody_HandleMessage_helper_82262FF0(EntityAC8* body, const StateAnimationEventMessage* message)
+int32_t actorBody_HandleAnimationEvent(ActorBody* body, const StateAnimationEventMessage* message)
 {
     const AnimMixEvent* const event = message->event;
     Entity* const entity = body->entity;
@@ -151,11 +151,11 @@ int32_t actorBody_HandleMessage_helper_82262FF0(EntityAC8* body, const StateAnim
     case 2:
         if (message->phase)
         {
-            actorBody_util_8227B290(body, EventValue<int16_t>(event, 0x10));
+            actorBody_EndAttackPoints(body, EventValue<int16_t>(event, 0x10));
         }
         else if (body->attackPoints)
         {
-            actorBody_util_823AA230(body->attackPoints, entity, EventValue<int16_t>(event, 0x10),
+            actorBody_StartAttackPoints(body->attackPoints, entity, EventValue<int16_t>(event, 0x10),
                                     EventValue<uint16_t>(event, 0x12), EventValue<float>(event, 0x14));
             body->attackPointHits = 0;
         }
@@ -165,33 +165,33 @@ int32_t actorBody_HandleMessage_helper_82262FF0(EntityAC8* body, const StateAnim
         break;
     case 7:
         if (message->phase)
-            Common_util_8227B060(body, EventValue<uint32_t>(event, 0x10));
+            actorBody_RemoveInvulnerability(body, EventValue<uint32_t>(event, 0x10));
         else
-            Common_util_8227B178(body, EventValue<uint32_t>(event, 0x10));
+            actorBody_AddInvulnerability(body, EventValue<uint32_t>(event, 0x10));
         break;
     case 9:
     {
         const TargetBox* const target = entity->mind ? entity->mind->secondTarget : nullptr;
-        const float angle = target ? Common_util_822BA7F0(entity, target) : 0.0f;
-        actorBody_HandleMessage_helper_82279228(body, static_cast<int32_t>(EventValue<float>(event, 0x10)), angle);
+        const float angle = target ? avatar_YawDeltaToTarget(entity, target) : 0.0f;
+        actorBody_PushAtAngle(body, static_cast<int32_t>(EventValue<float>(event, 0x10)), angle);
         break;
     }
     case 10:
-        actorBody_HandleMessage_helper_82279228(body, static_cast<int32_t>(EventValue<float>(event, 0x10)),
+        actorBody_PushAtAngle(body, static_cast<int32_t>(EventValue<float>(event, 0x10)),
                                                 EventValue<float>(event, 0x14) * kDegrees);
         break;
     case 0xD:
-        actorBody_HandleMessage_helper_82278F50(body, message, event);
+        actorBody_SetFlagForAnimEvent(body, message, event);
         break;
     case 0xE:
     case 0xF:
-        actorBody_HandleMessage_helper_822794F0(body);
+        actorBody_PlaySurfaceCallout(body);
         break;
     case 0x12:
-        actorBody_HandleMessage_helper_82279000(body, message, event);
+        actorBody_SpawnEventParticles(body, message, event);
         break;
     case 0x24:
-        UsesStr_dust(body, event);
+        actorBody_PlayKickedUpFx(body, event);
         break;
     case 0x29:
     {
@@ -211,9 +211,9 @@ int32_t actorBody_HandleMessage_helper_82262FF0(EntityAC8* body, const StateAnim
         if (turned)
         {
             params.flags = kSpawnAngles;
-            Common_util_82217FD0(entity, params.angles);
+            Entity_GetWorldAngles(entity, params.angles);
         }
-        Common_util_82223698(entity, Common_util_82223760(EventString(event, 0x10)), turned ? &params : nullptr);
+        Entity_RunCallouts(entity, AvatarCallout_FindId(EventString(event, 0x10)), turned ? &params : nullptr);
         break;
     }
     default:
@@ -223,14 +223,14 @@ int32_t actorBody_HandleMessage_helper_82262FF0(EntityAC8* body, const StateAnim
 }
 
 // 0x82278F50
-void actorBody_HandleMessage_helper_82278F50(EntityAC8* body, const StateAnimationEventMessage* message,
+void actorBody_SetFlagForAnimEvent(ActorBody* body, const StateAnimationEventMessage* message,
                                              const AnimMixEvent* event)
 {
     PutFlag(body, static_cast<uint32_t>(FlagByName(EventString(event, 0x10))), !message->phase);
 }
 
 // 0x82279000
-void actorBody_HandleMessage_helper_82279000(EntityAC8* body, const StateAnimationEventMessage* message,
+void actorBody_SpawnEventParticles(ActorBody* body, const StateAnimationEventMessage* message,
                                              const AnimMixEvent* event)
 {
     if (message->phase)
@@ -246,7 +246,7 @@ void actorBody_HandleMessage_helper_82279000(EntityAC8* body, const StateAnimati
         return;
     if (!*asset)
         return;
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(entity, kParticleNode);
+    const ModelNode* const node = avatar_FindModelNodeById(entity, kParticleNode);
     if (!node)
         return;
 
@@ -255,8 +255,8 @@ void actorBody_HandleMessage_helper_82279000(EntityAC8* body, const StateAnimati
     g_particleSpawnAttach.attachPoint.id = kParticleNode;
     ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     Vec4 position;
-    Common_util_821EE470(node, &entity->transform, BoneSlot(entity), &position);
-    actorBody_util(node, &entity->transform, BoneSlot(entity), params.angles);
+    ModelNode_GetPosition(node, &entity->transform, BoneSlot(entity), &position);
+    ModelNode_GetAngles(node, &entity->transform, BoneSlot(entity), params.angles);
     SetPosition(&params, position);
     params.attach = &g_particleSpawnAttach;
     params.flags |= kSpawnAngles | kSpawnAttach;
@@ -264,20 +264,20 @@ void actorBody_HandleMessage_helper_82279000(EntityAC8* body, const StateAnimati
     if (static_cast<int16_t>(handle) == -1)
         return;
     ParticleEmitter* const emitter = world->particles.tables[(handle >> 8) & 0xFF]->entries[handle & 0xFF];
-    emitter->flags |= kEmitterFlag8;
+    emitter->flags |= kEmitterFlagEndWhenDone;
     if (event->endTime != 0.0f)
-        emitter->timeLeft = (event->endTime - event->startTime) * GetF32_8_wrapper_wrapper(entity, message->index);
+        emitter->timeLeft = (event->endTime - event->startTime) * Actor_GetAnimSlotDuration(entity, message->index);
 }
 
 // 0x82279228
-void actorBody_HandleMessage_helper_82279228(EntityAC8* body, int32_t distance, float angle)
+void actorBody_PushAtAngle(ActorBody* body, int32_t distance, float angle)
 {
     Entity* const entity = body->entity;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     if (distance == 0)
         distance = 40;
-    const Vec4 push = Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[1] + angle,
+    const Vec4 push = Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angles[1] + angle,
                                            static_cast<float>(distance));
     const Vec4 velocity{entity->velocity.x + push.x, entity->velocity.y + push.y, entity->velocity.z + push.z,
                         entity->velocity.w + push.w};
@@ -285,16 +285,16 @@ void actorBody_HandleMessage_helper_82279228(EntityAC8* body, int32_t distance, 
 }
 
 // 0x822794F0
-void actorBody_HandleMessage_helper_822794F0(EntityAC8* body)
+void actorBody_PlaySurfaceCallout(ActorBody* body)
 {
     ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     SetPosition(&params, body->entity->position);
-    if (!Common_util_82223698(body->entity, SurfaceCallout(kSurfaceCallouts, body->floorSurface), &params))
-        Common_util_82223698(body->entity, kSurfaceCallouts[0], &params);
+    if (!Entity_RunCallouts(body->entity, SurfaceCallout(kSurfaceCallouts, body->floorSurface), &params))
+        Entity_RunCallouts(body->entity, kSurfaceCallouts[0], &params);
 }
 
 // 0x82262CC0
-void actorBody_PlayFootstepFx(EntityAC8* body, const AnimMixEvent* event)
+void actorBody_PlayFootstepFx(ActorBody* body, const AnimMixEvent* event)
 {
     Entity* const entity = body->entity;
     const bool right = EventValue<int32_t>(event, 0x10) != 0;
@@ -304,9 +304,9 @@ void actorBody_PlayFootstepFx(EntityAC8* body, const AnimMixEvent* event)
 
     ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     Vec4 position = entity->position;
-    const int32_t bone = Common_util_82219C48(entity, right ? kFootBone : kFootBone + 1);
+    const int32_t bone = Entity_GetSkeletonBoneIndex(entity, right ? kFootBone : kFootBone + 1);
     if (bone != -1)
-        Common_util_82220750(entity, static_cast<uint16_t>(bone), &position);
+        Entity_GetBonePosition(entity, static_cast<uint16_t>(bone), &position);
 
     const CastHit& water = body->contacts[2];
     int32_t callout;
@@ -326,45 +326,45 @@ void actorBody_PlayFootstepFx(EntityAC8* body, const AnimMixEvent* event)
         AssetId splash = 0;
         if (FxEmitter_FindFootstepSplash(&splash, TagSuffix(entity->tag)))
             avatar_PlayAttachedFx(entity, &splash, -1, 8, &params);
-        entityStateJump_util_825419E0(entity, 0, 1, false);
+        Entity_AddRipplesAndWetCamera(entity, 0, 1, false);
     }
     params.scale = scale;
     params.flags |= kSpawnScale;
-    if (!Common_util_82223698(entity, callout, &params))
-        Common_util_82223698(entity, fallback, &params);
+    if (!Entity_RunCallouts(entity, callout, &params))
+        Entity_RunCallouts(entity, fallback, &params);
 
     const auto* const model = reinterpret_cast<const ModelInstance*>(entity->model);
     if (!model || !entity->world->effectManager)
         return;
     if (const Effect* const print = LocatorList_FindByName(&model->effects, right ? "RightFootPrint" : "LeftFootPrint"))
-        print->instance->vf1(kEffectParam21, 0);
+        print->instance->SetParameter(kFootPrintStepParam, 0);
 }
 
 // 0x82279300
-void UsesStr_dust(EntityAC8* body, const AnimMixEvent* event)
+void actorBody_PlayKickedUpFx(ActorBody* body, const AnimMixEvent* event)
 {
     if (!(Random() <= EventValue<float>(event, 0x1C)))
         return;
     Entity* const entity = body->entity;
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(entity, EventValue<uint16_t>(event, 0x14));
+    const ModelNode* const node = avatar_FindModelNodeById(entity, EventValue<uint16_t>(event, 0x14));
     if (!node)
         return;
     ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     Vec4 position;
-    Common_util_821EE470(node, &entity->transform, BoneSlot(entity), &position);
-    actorBody_util(node, &entity->transform, BoneSlot(entity), params.angles);
+    ModelNode_GetPosition(node, &entity->transform, BoneSlot(entity), &position);
+    ModelNode_GetAngles(node, &entity->transform, BoneSlot(entity), params.angles);
     SetPosition(&params, position);
     params.scale = EventValue<int32_t>(event, 0x20) ? entity->scaleX * entity->modelScale : entity->scaleZ;
     params.flags |= kSpawnAngles | kSpawnScale;
     const uint32_t kind = EventValue<uint32_t>(event, 0x18);
     if (kind == 0 || kind == 2)
-        UsesStr_dust_helper(body, &params, "dust");
+        actorBody_SpawnKickedUpParticles(body, &params, "dust");
     if (kind == 1 || kind == 2)
-        UsesStr_dust_helper(body, &params, "bits");
+        actorBody_SpawnKickedUpParticles(body, &params, "bits");
 }
 
 // 0x822795A8
-void UsesStr_dust_helper(EntityAC8* body, ParticleSpawnParams* params, const char* name)
+void actorBody_SpawnKickedUpParticles(ActorBody* body, ParticleSpawnParams* params, const char* name)
 {
     const uint8_t surface = static_cast<uint8_t>(body->floorSurface);
     AssetId asset = 0;
@@ -372,5 +372,5 @@ void UsesStr_dust_helper(EntityAC8* body, ParticleSpawnParams* params, const cha
         return;
     GameWorld* const world = body->entity->world;
     if (ParticleManager_SpawnFromAsset(&world->particles, &asset, params) != -1)
-        avatar_util_823A93D8(world, -2.0f);
+        World_EndLastEmitterWhenDone(world, -2.0f);
 }

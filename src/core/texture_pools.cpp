@@ -168,12 +168,12 @@ void* TexturePool_Alloc(TexturePool* pool, uint32_t size)
     uint32_t index = BlockIndex(pool, block, size2);
     for (; level > wanted; --level)
     {
-        Presence_Set(pool->levels[level].bitmap, index);
+        BitArray_Set(pool->levels[level].bitmap, index);
         size2 >>= 1;
         index *= 2;
         TexturePool_PushFree(&pool->levels[level - 1], reinterpret_cast<uint8_t*>(block) + size2);
     }
-    Presence_Set(pool->levels[wanted].bitmap, index);
+    BitArray_Set(pool->levels[wanted].bitmap, index);
     pool->bytesInUse += blockSize;
     return block;
 }
@@ -189,14 +189,14 @@ void TexturePool_Free(TexturePool* pool, void* block)
         blockSize = kMinBlockSize;
         level = 0;
         uint32_t index = static_cast<uint32_t>(address - pool->base) >> 12;
-        while (level < pool->levelCount && !Presence_Test(pool->levels[level].bitmap, index))
+        while (level < pool->levelCount && !BitArray_Test(pool->levels[level].bitmap, index))
         {
             ++level;
             blockSize *= 2;
             index >>= 1;
         }
         TexturePoolLevel& current = pool->levels[level];
-        Presence_Clear(current.bitmap, index);
+        BitArray_Clear(current.bitmap, index);
 
         uint32_t buddyIndex;
         uint8_t* buddy;
@@ -213,7 +213,7 @@ void TexturePool_Free(TexturePool* pool, void* block)
             buddy = address + blockSize;
             merged = address;
         }
-        if (level == pool->levelCount - 1 || Presence_Test(current.bitmap, buddyIndex))
+        if (level == pool->levelCount - 1 || BitArray_Test(current.bitmap, buddyIndex))
             break;
 
         // The buddy is free: take it off its list and free the pair as one block.

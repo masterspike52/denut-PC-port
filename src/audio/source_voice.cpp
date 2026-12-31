@@ -658,7 +658,7 @@ void PausePcmVoice(void* voice, bool paused)
 } // namespace audio
 
 // 0x82231668. Only source voices have a volume, and a movie without sound has no voice.
-int32_t Object_util(void* voice, float volume)
+int32_t XAudioSourceVoice_SetVolume(void* voice, float volume)
 {
     if (!voice)
         return audio::kOk;

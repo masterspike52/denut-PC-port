@@ -167,11 +167,11 @@ Animation::~Animation()
 }
 
 // 0x826CA788 is the deleting form: the destructor and Mem_Free.
-// 0x82274570, AnimClipNode_shared.
+// 0x82274570
 AnimClipNode::~AnimClipNode()
 {
     float* floats = nullptr;
-    AnimClipNode_shared_helper(&clip, &floats);
+    AnimClip_GetSwitchValues(&clip, &floats);
     if (floats)
         AnimFree(floats, 4);
     if (scratchBlock)
@@ -180,7 +180,7 @@ AnimClipNode::~AnimClipNode()
 }
 
 // 0x82274AB8
-void AnimClipNode_shared_helper(const AnimClip* clip, float** out)
+void AnimClip_GetSwitchValues(const AnimClip* clip, float** out)
 {
     *out = clip->switchValues;
 }
@@ -189,9 +189,9 @@ void AnimClipNode_shared_helper(const AnimClip* clip, float** out)
 void AnimClipNode_InitPose(Pose* pose, const AnimAsset* asset)
 {
     Pose_ctor(pose, nullptr);
-    AnimNode_SetField2E(pose, asset->boneCount);
-    AnimNode_SetField2A(pose, asset->floatChannelCount);
-    AnimNode_SetField2C(pose, asset->extraChannelCount);
+    Pose_SetBoneCount(pose, asset->boneCount);
+    Pose_SetFloatChannelCount(pose, asset->floatChannelCount);
+    Pose_SetExtraChannelCount(pose, asset->extraChannelCount);
     if (asset->depthRemap)
     {
         const auto* const skeleton = CaffAt<const Skeleton>(asset->skeleton);
@@ -208,7 +208,7 @@ void AnimClipNode_InitPose(Pose* pose, const AnimAsset* asset)
         const uint32_t size = 2 * (deepest + 2);
         auto* const remap = static_cast<uint16_t*>(AnimAlloc(size, 0));
         std::memcpy(remap, CaffAt<const uint16_t>(asset->depthRemap), size);
-        AnimNode_SetField8C(pose, remap);
+        Pose_SetDepthEnds(pose, remap);
         Pose_SetDepth(pose, Pose_DepthCount(pose) - 1u);
     }
     RootTransform* transform;
@@ -232,14 +232,14 @@ void AnimClipNode_InitClip(AnimClipNode* node, const AnimAsset* asset, const Ani
     node->eventCursor.asset = nullptr;
     clip->rootEndRotation[3] = 1.0f;
     AnimClip_ctor(clip, asset);
-    NetMessage_vf18_thisadj(clip, mode);
+    AnimClip_SetWrapMode(clip, mode);
     if (events)
         AnimEventCursor_Init(&node->eventCursor, events);
     AnimClipNode_SetSpeed(node, speed);
     AnimClipNode_SetTime(node, time, false);
     AnimClip_SetTarget(clip, &node->clipPose);
-    if (Object_GetU16E0(clip))
-        Set32_9C(clip, static_cast<float*>(AnimAlloc(AnimClip_DefaultAlloc(clip), 0)));
+    if (AnimClip_GetSwitchCount(clip))
+        AnimClip_SetSwitchValues(clip, static_cast<float*>(AnimAlloc(AnimClip_DefaultAlloc(clip), 0)));
     if (const uint32_t size = AnimClip_ScratchSize(clip))
     {
         node->scratchBlock = AnimAlloc(size, 0);
@@ -255,9 +255,9 @@ void AnimClip_ctor(AnimClip* clip, const AnimAsset* asset)
     Pose_ctor(pose, CaffAt<const Skeleton>(asset->skeleton));
     if (!clip->asset->skeleton)
     {
-        AnimNode_SetField2E(pose, clip->asset->boneCount);
-        AnimNode_SetField2A(pose, clip->asset->floatChannelCount);
-        AnimNode_SetField2C(pose, std::min<uint16_t>(clip->asset->extraChannelCount, 16));
+        Pose_SetBoneCount(pose, clip->asset->boneCount);
+        Pose_SetFloatChannelCount(pose, clip->asset->floatChannelCount);
+        Pose_SetExtraChannelCount(pose, std::min<uint16_t>(clip->asset->extraChannelCount, 16));
     }
     clip->blockScratch[0] = nullptr;
     clip->blockScratch[1] = nullptr;
@@ -266,7 +266,7 @@ void AnimClip_ctor(AnimClip* clip, const AnimAsset* asset)
     clip->switchValues = nullptr;
     clip->blendsKeys = 1;
     if (clip->asset->depthRemap)
-        AnimNode_SetField8C(pose, CaffAt<uint16_t>(clip->asset->depthRemap));
+        Pose_SetDepthEnds(pose, CaffAt<uint16_t>(clip->asset->depthRemap));
     AnimClip_SetTarget(clip, pose);
     AnimPlayhead_Reset(&clip->playhead);
     clip->targetPose->rootParent = pose->rootParent; // the identity Pose_ctor hung it from (0x82062F60)
@@ -303,7 +303,7 @@ void AnimPlayhead_Reset(AnimPlayhead* playhead)
     playhead->wrapMode = 0;
     playhead->timePerSecond = 1.0f;
     playhead->timePerSecond = Math_Fabs(1.0f);
-    AnimPlayhead_SetLength(playhead, 1.0f, 1.0f);
+    AnimPlayhead_SetSpeed(playhead, 1.0f, 1.0f);
     playhead->laps = 0;
     playhead->addedKeys = 0;
     playhead->time = 0.0f;
@@ -348,13 +348,13 @@ void AnimClip_ComputeEndRootMotion(AnimClip* clip)
 }
 
 // 0x829FA1A0
-void Set32_B8(AnimClip* clip, int32_t blend)
+void AnimClip_SetBlendsKeys(AnimClip* clip, int32_t blend)
 {
     clip->blendsKeys = blend;
 }
 
 // 0x829FA280. The root record's first three floats.
-void WorldHook4_util_helper_829FA280(const AnimClip* clip, float* x, float* y, float* z)
+void AnimClip_GetRootStartPosition(const AnimClip* clip, float* x, float* y, float* z)
 {
     const AnimRootRecord* const record = RootRecord(clip);
     *x = record->startPosition[0];
@@ -386,67 +386,67 @@ uint32_t AnimClip_DefaultAlloc(const AnimClip* clip)
 }
 
 // 0x829FA1B0
-void Set32_9C(AnimClip* clip, float* floats)
+void AnimClip_SetSwitchValues(AnimClip* clip, float* floats)
 {
     clip->switchValues = floats;
 }
 
 // 0x829FA1A8
-int32_t Get32_BC(const AnimClip* clip)
+int32_t AnimClip_IsMirrored(const AnimClip* clip)
 {
     return clip->isMirrored;
 }
 
 // 0x82A515F8. The Xbox folds this getter with an XUI one.
-int32_t XuiDC_vf37(const AnimClip* clip)
+int32_t AnimClip_GetBlendsKeys(const AnimClip* clip)
 {
     return clip->blendsKeys;
 }
 
 // 0x82204A80
-uint16_t Object_GetU16E0(const AnimClip* clip)
+uint16_t AnimClip_GetSwitchCount(const AnimClip* clip)
 {
     return clip->switchCount;
 }
 
 // 0x82214920
-void AnimClip_GetField94(const AnimClip* clip, Pose** out)
+void AnimClip_GetTargetPose(const AnimClip* clip, Pose** out)
 {
     *out = clip->targetPose;
 }
 
 // 0x821E3D58
-int16_t GetS16_16_wrapper(const AnimClip* clip)
+int16_t AnimClip_GetLaps(const AnimClip* clip)
 {
-    return GetS16_16(&clip->playhead);
+    return AnimPlayhead_GetLaps(&clip->playhead);
 }
 
 // 0x82B6D848
-int16_t GetS16_16(const AnimPlayhead* playhead)
+int16_t AnimPlayhead_GetLaps(const AnimPlayhead* playhead)
 {
     return playhead->laps;
 }
 
 // 0x82B6D878
-float GetF32_4(const AnimPlayhead* playhead)
+float AnimPlayhead_GetPreviousTime(const AnimPlayhead* playhead)
 {
     return playhead->previousTime;
 }
 
 // 0x8220FCF8
-uint16_t AnimPlayhead_GetU16_14(const AnimPlayhead* playhead)
+uint16_t AnimPlayhead_GetAddedKeyCount(const AnimPlayhead* playhead)
 {
     return playhead->addedKeys;
 }
 
 // 0x8223CDC0
-uint16_t AnimClip_FindKeys_helper_8223CDC0(const AnimClip* clip)
+uint16_t AnimClip_GetRootMotionKeyCount(const AnimClip* clip)
 {
     return clip->asset->rootRecord ? clip->asset->keyCount : 0;
 }
 
 // 0x822218B8
-uint16_t AnimClip_GetRootKeyCount(const AnimClip* clip)
+uint16_t AnimClip_GetKeyCount(const AnimClip* clip)
 {
     return clip->asset->keyCount;
 }
@@ -470,7 +470,7 @@ float AnimClip_LerpKey(float t, float a, float b)
 }
 
 // 0x829FA528
-float AnimClip_LerpKey_829FA528(float, float a)
+float AnimClip_HoldKey(float, float a)
 {
     return a;
 }
@@ -479,15 +479,15 @@ float AnimClip_LerpKey_829FA528(float, float a)
 // The keys left over past the last whole step blend over what remains.
 void AnimClip_FindKeys(const AnimClip* clip, float* t, uint32_t* keys, int32_t root)
 {
-    const uint16_t count = root ? AnimClip_FindKeys_helper_8223CDC0(clip) : AnimClip_GetRootKeyCount(clip);
+    const uint16_t count = root ? AnimClip_GetRootMotionKeyCount(clip) : AnimClip_GetKeyCount(clip);
     keys[3] = 0;
     keys[2] = 0;
     keys[1] = 0;
     keys[0] = 0;
     const AnimPlayhead* const playhead = &clip->playhead;
     float rate = clip->asset->keyRate;
-    if (AnimPlayhead_GetU16_14(playhead))
-        rate = Math_Reciprocal(static_cast<float>(AnimPlayhead_GetU16_14(playhead) + 1)) * rate;
+    if (AnimPlayhead_GetAddedKeyCount(playhead))
+        rate = Math_Reciprocal(static_cast<float>(AnimPlayhead_GetAddedKeyCount(playhead) + 1)) * rate;
     const int32_t last = count - 1;
     const auto lastF = static_cast<float>(last);
     const auto keyCount = static_cast<int16_t>(static_cast<int64_t>(Math_Ceil(lastF * rate + 1.0f)));
@@ -511,7 +511,7 @@ void AnimClip_FindKeys(const AnimClip* clip, float* t, uint32_t* keys, int32_t r
     const uint16_t wrapped = playhead->wrapMode ? lastKey : 1;
     if (clip->blendsKeys == 1)
         keys[2] = keys[1] == lastKey ? wrapped : keys[1] + 1;
-    if (const uint16_t added = AnimPlayhead_GetU16_14(playhead))
+    if (const uint16_t added = AnimPlayhead_GetAddedKeyCount(playhead))
     {
         const auto limit = static_cast<uint32_t>(static_cast<int64_t>(Math_Ceil(clip->asset->keyRate * lastF)));
         for (uint32_t i = 0; i < 4; ++i)
@@ -571,17 +571,17 @@ void AnimClip_Evaluate(AnimClip* clip)
 {
     const uint8_t* inRange = nullptr;
     Pose* pose;
-    AnimClip_GetField94(clip, &pose);
+    AnimClip_GetTargetPose(clip, &pose);
     uint8_t* buffer;
     Pose_GetBuffer(pose, &buffer);
     float* channels;
-    AnimClip_Evaluate_helper_82209DB8(pose, &channels);
+    Pose_GetChannelValues(pose, &channels);
     uint8_t* bonePresence;
     Pose_BonePresence(pose, &bonePresence);
     uint8_t* channelPresence;
     Pose_ChannelPresence(pose, &channelPresence);
     uint16_t limit;
-    AnimClip_Evaluate_helper(pose, &limit, &inRange);
+    Pose_GetBonesInRange(pose, &limit, &inRange);
     float t;
     uint32_t keys[4];
     AnimClip_FindKeys(clip, &t, keys, 0);
@@ -594,16 +594,16 @@ void AnimClip_Evaluate(AnimClip* clip)
                              static_cast<uint16_t>(clip->extraChannelCount + clip->floatChannelCount), clip->blockScratch[1]);
     if (const AnimBlock* const block = Block(asset, 2); block->header)
         AnimClip_DecodeBlock(clip, t, block, clip->switchValues, nullptr, keys, nullptr, 1, clip->switchCount, clip->blockScratch[2]);
-    if (Get32_BC(clip) == 1)
+    if (AnimClip_IsMirrored(clip) == 1)
         Pose_Mirror(pose);
 }
 
 // 0x82209D50. With a depth remap the bones within the depth are a prefix; without, each bone says.
-void AnimClip_Evaluate_helper(Pose* pose, uint16_t* limit, const uint8_t** inRange)
+void Pose_GetBonesInRange(Pose* pose, uint16_t* limit, const uint8_t** inRange)
 {
     if (pose->depthEnds)
     {
-        const uint16_t within = AnimNode_GetField28(pose);
+        const uint16_t within = Pose_GetDepthBoneCount(pose);
         *limit = pose->boneCount;
         if (within < *limit)
             *limit = within;
@@ -618,13 +618,13 @@ void AnimClip_Evaluate_helper(Pose* pose, uint16_t* limit, const uint8_t** inRan
 }
 
 // 0x82209D48
-uint16_t AnimNode_GetField28(const Pose* pose)
+uint16_t Pose_GetDepthBoneCount(const Pose* pose)
 {
     return pose->depthBoneCount;
 }
 
 // 0x82209DB8
-void AnimClip_Evaluate_helper_82209DB8(const Pose* pose, float** out)
+void Pose_GetChannelValues(const Pose* pose, float** out)
 {
     uint8_t* buffer;
     Pose_GetBuffer(pose, &buffer);
@@ -689,7 +689,7 @@ void AnimClip_DecodeUncompressed(const AnimClip* clip, float t, const void* head
 {
     const auto* const keyData = static_cast<const AnimUncompressedHeader*>(header);
     const uint32_t total = static_cast<uint32_t>(count) * valuesPer;
-    const int32_t mode = XuiDC_vf37(clip);
+    const int32_t mode = AnimClip_GetBlendsKeys(clip);
     if (mode != 0 && mode != 1)
         return;
     const float* const data = CaffAt<const float>(keyData->keys);
@@ -703,12 +703,12 @@ void AnimClip_DecodeUncompressed(const AnimClip* clip, float t, const void* head
     else
     {
         for (uint32_t i = 0; i < total; ++i)
-            out[i] = AnimClip_LerpKey_829FA528(t, a[i]);
+            out[i] = AnimClip_HoldKey(t, a[i]);
     }
     if (presence)
     {
         for (uint32_t i = 0; i < total; ++i)
-            Presence_Set(presence, i);
+            BitArray_Set(presence, i);
     }
 }
 
@@ -720,21 +720,21 @@ void AnimClip_DecodeQuatUncompressed(const AnimClip* clip, float t, const void* 
     if (presence)
     {
         for (uint32_t i = 0; i < count; ++i)
-            Presence_Set(presence, i);
+            BitArray_Set(presence, i);
     }
     const auto* const keyData = static_cast<const AnimUncompressedHeader*>(header);
-    const int32_t mode = XuiDC_vf37(clip);
+    const int32_t mode = AnimClip_GetBlendsKeys(clip);
     if (mode == 0)
-        AnimClip_DecodeQuatUncompressed_helper_829FAAA0(keyData, out, keys, count, valuesPer);
+        AnimClip_DecodeQuatUncompressedHeld(keyData, out, keys, count, valuesPer);
     else if (mode == 1)
-        AnimClip_DecodeQuatUncompressed_helper_829FABB0(keyData, out, keys, t, count, valuesPer);
+        AnimClip_DecodeQuatUncompressedBlended(keyData, out, keys, t, count, valuesPer);
     // Other modes run a loop over keys the Xbox never sets up; nothing picks one, so it's left out with its helper
     // 0x829FA530, which makes a rotation's w positive.
 }
 
 // 0x829FAAA0. The Xbox reads the scale's w one float past each bone, which is the next bone's first value; the last
 // bone's is left 0 here.
-void AnimClip_DecodeQuatUncompressed_helper_829FAAA0(const AnimUncompressedHeader* header, float* out,
+void AnimClip_DecodeQuatUncompressedHeld(const AnimUncompressedHeader* header, float* out,
                                                      const uint32_t* keys, uint16_t count, uint16_t valuesPer)
 {
     const float* src = CaffAt<const float>(header->keys) + header->floatsPerKey * keys[1];
@@ -757,7 +757,7 @@ void AnimClip_DecodeQuatUncompressed_helper_829FAAA0(const AnimUncompressedHeade
 }
 
 // 0x829FABB0. Blends the rotations the short way and renormalises them; the rest blends straight.
-void AnimClip_DecodeQuatUncompressed_helper_829FABB0(const AnimUncompressedHeader* header, float* out,
+void AnimClip_DecodeQuatUncompressedBlended(const AnimUncompressedHeader* header, float* out,
                                                      const uint32_t* keys, float t, uint16_t count,
                                                      uint16_t valuesPer)
 {
@@ -795,27 +795,27 @@ void AnimClip_DecodeQuatBitstream(const AnimClip* clip, float t, const void* hea
 {
     AnimBitstreamDecoder decoder;
     BitstreamDecode_Init(&decoder);
-    AnimBitstream_SetU16_38(&decoder, count);
-    SetF32_30(&decoder, t);
-    AnimBitstream_SetU16_3A(&decoder, count);
-    AnimBitstream_SetField50(&decoder, 12);
+    AnimBitstream_SetItemCount(&decoder, count);
+    AnimBitstream_SetBlend(&decoder, t);
+    AnimBitstream_SetCallbackItemCount(&decoder, count);
+    AnimBitstream_SetFloatsPerItem(&decoder, 12);
     decoder.itemsAreBones = 1;
     decoder.outOfRangeFloats = kBoneDefaults;
     decoder.outOfRangeFloatCount = 12;
     decoder.inRange = inRange;
-    AnimBitstream_SetField54(&decoder, static_cast<AnimBitstreamCache*>(scratch));
+    AnimBitstream_SetCache(&decoder, static_cast<AnimBitstreamCache*>(scratch));
     decoder.subset = clip->boneSubset;
-    const int32_t mode = XuiDC_vf37(clip);
+    const int32_t mode = AnimClip_GetBlendsKeys(clip);
     if (mode == 0)
     {
         decoder.afterCallbacks = kBoneAfterHeld;
-        AnimBitstream_SetByte37(&decoder, 2);
+        AnimBitstream_SetKeyMask(&decoder, 2);
     }
     else if (mode == 1)
     {
         decoder.valueBlends = kBoneBlends;
         decoder.afterCallbacks = kBoneAfterLerp;
-        AnimBitstream_SetByte37(&decoder, 6);
+        AnimBitstream_SetKeyMask(&decoder, 6);
     }
     const auto* const keyData = static_cast<const AnimBitstreamHeader*>(header);
     Bitstream_DecodeKeys(&decoder, keyData, out, keys);
@@ -829,15 +829,15 @@ void AnimClip_DecodeBitstream(const AnimClip* clip, float t, const void* header,
 {
     AnimBitstreamDecoder decoder;
     BitstreamDecode_Init(&decoder);
-    AnimBitstream_SetU16_38(&decoder, count);
-    SetF32_30(&decoder, t);
-    AnimBitstream_SetU16_3A(&decoder, count);
+    AnimBitstream_SetItemCount(&decoder, count);
+    AnimBitstream_SetBlend(&decoder, t);
+    AnimBitstream_SetCallbackItemCount(&decoder, count);
     decoder.inRange = inRange;
-    AnimBitstream_SetField54(&decoder, static_cast<AnimBitstreamCache*>(scratch));
-    if (XuiDC_vf37(clip) == 1)
+    AnimBitstream_SetCache(&decoder, static_cast<AnimBitstreamCache*>(scratch));
+    if (AnimClip_GetBlendsKeys(clip) == 1)
     {
-        AnimBitstream_SetField24(&decoder, FnTable82D7BDD0_3);
-        AnimBitstream_SetByte37(&decoder, 6);
+        AnimBitstream_SetDefaultBlend(&decoder, AnimBitstream_LerpValue);
+        AnimBitstream_SetKeyMask(&decoder, 6);
     }
     const auto* const keyData = static_cast<const AnimBitstreamHeader*>(header);
     Bitstream_DecodeKeys(&decoder, keyData, out, keys);
@@ -890,15 +890,15 @@ void AnimClip_DecodeVariable(const AnimClip* clip, float t, const void* header, 
 {
     AnimVariableDecoder decoder;
     AnimClip_VariableDecodeInit(&decoder);
-    AnimClip_shared_82B6DC28(&decoder, count);
+    AnimVariableDecoder_SetItemCount(&decoder, count);
     decoder.blend = t;
     decoder.cursors = static_cast<uint32_t*>(scratch);
     decoder.floatsPerItem = valuesPer;
-    const int32_t mode = XuiDC_vf37(clip);
+    const int32_t mode = AnimClip_GetBlendsKeys(clip);
     if (mode == 0 || mode == 1)
         decoder.blendsKeys = static_cast<uint32_t>(mode);
     const auto* const keyData = static_cast<const AnimVariableHeader*>(header);
-    AnimClip_shared_82B6DC40(&decoder, keyData, out, keys);
+    AnimClip_VariableDecode(&decoder, keyData, out, keys);
     if (presence)
         AnimClip_VariablePresence(&decoder, keyData, presence, 0);
 }
@@ -910,7 +910,7 @@ void AnimClip_DecodeQuatVariable(const AnimClip* clip, float t, const void* head
 {
     AnimVariableDecoder decoder;
     AnimClip_VariableDecodeInit(&decoder);
-    AnimClip_shared_82B6DC28(&decoder, count);
+    AnimVariableDecoder_SetItemCount(&decoder, count);
     // 0x82B6DC20
     decoder.blend = t;
     decoder.outOfRangeFloats = kBoneDefaults;
@@ -922,11 +922,11 @@ void AnimClip_DecodeQuatVariable(const AnimClip* clip, float t, const void* head
     decoder.floatsPerItem = 12;
     // 0x82B6DBF8
     decoder.subset = clip->boneSubset;
-    const int32_t mode = XuiDC_vf37(clip);
+    const int32_t mode = AnimClip_GetBlendsKeys(clip);
     if (mode == 0 || mode == 1)
         decoder.blendsKeys = static_cast<uint32_t>(mode);
     const auto* const keyData = static_cast<const AnimVariableHeader*>(header);
-    AnimClip_shared_82B6DC40(&decoder, keyData, out, keys);
+    AnimClip_VariableDecode(&decoder, keyData, out, keys);
     if (presence)
         AnimClip_VariablePresence(&decoder, keyData, presence, 1);
 }
@@ -946,7 +946,7 @@ void AnimClip_VariableDecodeInit(AnimVariableDecoder* decoder)
 }
 
 // 0x82B6DC28
-void AnimClip_shared_82B6DC28(AnimVariableDecoder* decoder, uint32_t count)
+void AnimVariableDecoder_SetItemCount(AnimVariableDecoder* decoder, uint32_t count)
 {
     decoder->itemCount = count;
 }
@@ -1004,7 +1004,7 @@ void VariableSparse(const AnimVariableRecord* record, uint32_t* cursor, uint32_t
 
 // 0x82B6DC40. Bones decode their rotation's x, y and z first, then w as 1 (blended and rebuilt when blending), and
 // skip the translation's w. The last blend fraction found carries over, as on the Xbox.
-void AnimClip_shared_82B6DC40(AnimVariableDecoder* decoder, const AnimVariableHeader* header, float* out,
+void AnimClip_VariableDecode(AnimVariableDecoder* decoder, const AnimVariableHeader* header, float* out,
                               const uint32_t* keys)
 {
     const uint32_t key = keys[1];
@@ -1099,7 +1099,7 @@ void AnimClip_shared_82B6DC40(AnimVariableDecoder* decoder, const AnimVariableHe
             if (rotates)
             {
                 if (blending)
-                    AnimClip_shared_helper(out, next, blend);
+                    AnimClip_BlendRotationKeys(out, next, blend);
                 else if (out[3] < 0.0f)
                     out[3] = -out[3];
             }
@@ -1164,9 +1164,9 @@ void AnimClip_VariablePresence(const AnimVariableDecoder* decoder, const AnimVar
             for (uint32_t v = 0; v < header->valuesPerItem; ++v, ++bit, kindBit += 2)
             {
                 if (VariableKind(header, kindBit) >= 2)
-                    Presence_Set(presence, bit);
+                    BitArray_Set(presence, bit);
                 else
-                    Presence_Clear(presence, bit);
+                    BitArray_Clear(presence, bit);
             }
             continue;
         }
@@ -1182,14 +1182,14 @@ void AnimClip_VariablePresence(const AnimVariableDecoder* decoder, const AnimVar
             }
         }
         if (animated)
-            Presence_Set(presence, i);
+            BitArray_Set(presence, i);
         else if (!subset)
-            Presence_Clear(presence, i);
+            BitArray_Clear(presence, i);
     }
 }
 
 // 0x82B6E508. Rebuilds both rotations' w, blends the short way and renormalises.
-void AnimClip_shared_helper(float* q, const float* next, float t)
+void AnimClip_BlendRotationKeys(float* q, const float* next, float t)
 {
     auto rebuild = [](const float* v) {
         const float rest = 1.0f - (v[0] * v[0] + (v[2] * v[2] + v[1] * v[1]));
@@ -1198,7 +1198,7 @@ void AnimClip_shared_helper(float* q, const float* next, float t)
     const Vec4 a{q[0], q[1], q[2], rebuild(q)};
     const Vec4 b{next[0], next[1], next[2], rebuild(next)};
     Vec4 blended;
-    AnimClip_shared_helper_829FBD28(&a, &b, &blended, t);
+    Quaternion_BlendShortWay(&a, &b, &blended, t);
     Quaternion_Normalize(&blended, &blended);
     q[0] = blended.x;
     q[1] = blended.y;
@@ -1207,7 +1207,7 @@ void AnimClip_shared_helper(float* q, const float* next, float t)
 }
 
 // 0x829FBD28. Not normalised.
-void AnimClip_shared_helper_829FBD28(const Vec4* a, const Vec4* b, Vec4* out, float t)
+void Quaternion_BlendShortWay(const Vec4* a, const Vec4* b, Vec4* out, float t)
 {
     const float dot = b->z * a->z + (a->x * b->x + (b->y * a->y + b->w * a->w));
     const float s = dot < 0.0f ? -t : t;
@@ -1241,43 +1241,43 @@ void BitstreamDecode_Init(AnimBitstreamDecoder* decoder)
 }
 
 // 0x82209FC0
-void AnimBitstream_SetU16_38(AnimBitstreamDecoder* decoder, uint16_t count)
+void AnimBitstream_SetItemCount(AnimBitstreamDecoder* decoder, uint16_t count)
 {
     decoder->itemCount = count;
 }
 
 // 0x82209FC8
-void AnimBitstream_SetU16_3A(AnimBitstreamDecoder* decoder, uint16_t count)
+void AnimBitstream_SetCallbackItemCount(AnimBitstreamDecoder* decoder, uint16_t count)
 {
     decoder->callbackItemCount = count;
 }
 
 // 0x82209D38
-void AnimBitstream_SetField50(AnimBitstreamDecoder* decoder, uint32_t value)
+void AnimBitstream_SetFloatsPerItem(AnimBitstreamDecoder* decoder, uint32_t value)
 {
     decoder->floatsPerItem = value;
 }
 
 // 0x82209FB0
-void AnimBitstream_SetField54(AnimBitstreamDecoder* decoder, AnimBitstreamCache* cache)
+void AnimBitstream_SetCache(AnimBitstreamDecoder* decoder, AnimBitstreamCache* cache)
 {
     decoder->cache = cache;
 }
 
 // 0x8222F080
-void AnimBitstream_SetField24(AnimBitstreamDecoder* decoder, AnimBitstreamValue blend)
+void AnimBitstream_SetDefaultBlend(AnimBitstreamDecoder* decoder, AnimBitstreamValue blend)
 {
     decoder->defaultBlend = blend;
 }
 
 // 0x829FC5E8
-void SetF32_30(AnimBitstreamDecoder* decoder, float t)
+void AnimBitstream_SetBlend(AnimBitstreamDecoder* decoder, float t)
 {
     decoder->blend = t;
 }
 
 // 0x82209FB8
-void AnimBitstream_SetByte37(AnimBitstreamDecoder* decoder, uint8_t mode)
+void AnimBitstream_SetKeyMask(AnimBitstreamDecoder* decoder, uint8_t mode)
 {
     decoder->keyMask = mode;
 }
@@ -1472,12 +1472,12 @@ void AfterTranslation(float*, const float*, float, uint8_t, uint16_t* outIndex)
 }
 
 // The direct path's callbacks for a bone's values (0x82D7BDD0, 0x82D7BE60 and 0x82D7BE90).
-const AnimBitstreamValue kBoneBlends[12] = {FnTable82D7BDD0_0, FnTable82D7BDD0_0, FnTable82D7BDD0_0,
-                                            FnTable82D7BDD0_3, FnTable82D7BDD0_3, FnTable82D7BDD0_3,
-                                            FnTable82D7BDD0_3, FnTable82D7BDD0_3, FnTable82D7BDD0_3};
+const AnimBitstreamValue kBoneBlends[12] = {AnimBitstream_GetBothKeyValues, AnimBitstream_GetBothKeyValues, AnimBitstream_GetBothKeyValues,
+                                            AnimBitstream_LerpValue, AnimBitstream_LerpValue, AnimBitstream_LerpValue,
+                                            AnimBitstream_LerpValue, AnimBitstream_LerpValue, AnimBitstream_LerpValue};
 const AnimBitstreamAfter kBoneAfterHeld[12] = {nullptr, nullptr, AfterRotationHeld,
                                                nullptr, nullptr, AfterTranslation};
-const AnimBitstreamAfter kBoneAfterLerp[12] = {nullptr, nullptr, AnimClip_DecodeQuatUncompressed_helper_829FA5D0,
+const AnimBitstreamAfter kBoneAfterLerp[12] = {nullptr, nullptr, AnimBitstream_FinishBlendedRotation,
                                                nullptr, nullptr, AfterTranslation};
 
 } // namespace
@@ -1727,7 +1727,7 @@ void AnimClip_BitstreamFindKeysDirect(AnimBitstreamDecoder* decoder, const AnimB
 }
 
 // 0x829FC5F0
-void AnimClip_BitstreamDecodeDirect_helper_829FC5F0(AnimBitstreamDecoder* decoder, uint8_t width, bool skip)
+void AnimClip_BitstreamReadValue(AnimBitstreamDecoder* decoder, uint8_t width, bool skip)
 {
     for (uint32_t i = 0; i < 4; ++i)
     {
@@ -1743,7 +1743,7 @@ void AnimClip_BitstreamDecodeDirect_helper_829FC5F0(AnimBitstreamDecoder* decode
 }
 
 // 0x829FC778. A group of three values: constants and defaults go to both outputs, the rest through the blends.
-void AnimClip_BitstreamDecodeDirect_helper(const AnimBitstreamHeader* header, AnimBitstreamDecoder* decoder,
+void AnimClip_BitstreamDecodeGroup(const AnimBitstreamHeader* header, AnimBitstreamDecoder* decoder,
                                            float* out, float* next, uint16_t* outIndex, uint16_t* value, bool after,
                                            bool skip)
 {
@@ -1771,7 +1771,7 @@ void AnimClip_BitstreamDecodeDirect_helper(const AnimBitstreamHeader* header, An
             }
             else
             {
-                AnimClip_BitstreamDecodeDirect_helper_829FC5F0(decoder, NextWidth(header, decoder), skip);
+                AnimClip_BitstreamReadValue(decoder, NextWidth(header, decoder), skip);
                 if (!skip)
                 {
                     AnimBitstreamValue blend = decoder->valueBlends ? decoder->valueBlends[v] : nullptr;
@@ -1829,7 +1829,7 @@ void AnimClip_BitstreamDecodeDirect(const AnimBitstreamHeader* header, float* ou
             }
         };
         const auto group = [&] {
-            AnimClip_BitstreamDecodeDirect_helper(header, decoder, out, next, &outIndex, &value, after, skip);
+            AnimClip_BitstreamDecodeGroup(header, decoder, out, next, &outIndex, &value, after, skip);
         };
         for (uint32_t v = 0; v < header->valuesPerItem; v += 9, ++decoder->controlCursor)
         {
@@ -1882,7 +1882,7 @@ void AnimClip_BitstreamDecodeDirectBones(const AnimBitstreamHeader* header, cons
     const float t = decoder->blend;
     float weights[4];
     // 0x829FD788 loads the Xbox's vector masks and scales, which plain floats don't need.
-    AnimClip_BitstreamDecodeDirectBones_helper_829FD878(t, weights);
+    AnimClip_GetCatmullRomWeights(t, weights);
     // 0x829FD628
     BitReader readers[4] = {BitReader(data + header->bytesPerKey * keys[0]), BitReader(data + header->bytesPerKey * keys[1]),
                             BitReader(data + header->bytesPerKey * keys[2]), BitReader(data + header->bytesPerKey * keys[3])};
@@ -1933,7 +1933,7 @@ void AnimClip_BitstreamDecodeDirectBones(const AnimBitstreamHeader* header, cons
 }
 
 // 0x829FD878. The weights of four keys on the curve through them (Catmull-Rom), from the constants at 0x820011E0.
-void AnimClip_BitstreamDecodeDirectBones_helper_829FD878(float t, float* weights)
+void AnimClip_GetCatmullRomWeights(float t, float* weights)
 {
     const float t2 = t * t;
     const float t3 = t * t2;
@@ -1944,14 +1944,14 @@ void AnimClip_BitstreamDecodeDirectBones_helper_829FD878(float t, float* weights
 }
 
 // 0x829FB080. The two middle keys' values, left apart for the rotation's blend.
-void FnTable82D7BDD0_0(const uint32_t* values, float, float scale, float base, float* out, float* next)
+void AnimBitstream_GetBothKeyValues(const uint32_t* values, float, float scale, float base, float* out, float* next)
 {
     *out = (static_cast<float>(values[1]) + base) * scale;
     *next = (static_cast<float>(values[2]) + base) * scale;
 }
 
 // 0x829FB0C8
-void FnTable82D7BDD0_3(const uint32_t* values, float t, float scale, float base, float* out, float*)
+void AnimBitstream_LerpValue(const uint32_t* values, float t, float scale, float base, float* out, float*)
 {
     const auto a = static_cast<float>(values[1]);
     const auto b = static_cast<float>(values[2]);
@@ -1959,7 +1959,7 @@ void FnTable82D7BDD0_3(const uint32_t* values, float t, float scale, float base,
 }
 
 // 0x829FA5D0. The rotation's w; keyed ones blend with the next key's.
-void AnimClip_DecodeQuatUncompressed_helper_829FA5D0(float* out, const float* next, float t, uint8_t control,
+void AnimBitstream_FinishBlendedRotation(float* out, const float* next, float t, uint8_t control,
                                                      uint16_t* outIndex)
 {
     if (!(control & 0xE0))
@@ -2092,7 +2092,7 @@ void AnimClip_BitstreamInterpolateOther(AnimBitstreamDecoder* decoder, const uin
     for (uint32_t k = 0; k < 4; ++k)
         slots[k] = CacheSlot(cache, keys[k]);
     float weights[4];
-    AnimClip_BitstreamDecodeDirectBones_helper_829FD878(decoder->blend, weights);
+    AnimClip_GetCatmullRomWeights(decoder->blend, weights);
     for (uint32_t i = 0; i < decoder->itemCount; ++i, out += floats)
     {
         if (decoder->inRange && !decoder->inRange[i])
@@ -2113,7 +2113,7 @@ void AnimClip_BitstreamInterpolateOtherBones(AnimBitstreamDecoder* decoder, cons
     for (uint32_t k = 0; k < 4; ++k)
         slots[k] = CacheSlot(cache, keys[k]);
     float weights[4];
-    AnimClip_BitstreamDecodeDirectBones_helper_829FD878(decoder->blend, weights);
+    AnimClip_GetCatmullRomWeights(decoder->blend, weights);
     std::memset(out, 0, cache->slotBytes);
     for (uint32_t i = 0; i < decoder->itemCount; ++i, out += 12)
     {
@@ -2224,9 +2224,9 @@ void Bitstream_Presence(const AnimBitstreamDecoder* decoder, const AnimBitstream
                 }
             }
             if (present)
-                Presence_Set(presence, i);
+                BitArray_Set(presence, i);
             else if (!subset)
-                Presence_Clear(presence, i);
+                BitArray_Clear(presence, i);
         }
         return;
     }
@@ -2277,7 +2277,7 @@ void Bitstream_Presence(const AnimBitstreamDecoder* decoder, const AnimBitstream
 void AnimClip_UpdateRootMotion(AnimClip* clip)
 {
     Pose* pose;
-    AnimClip_GetField94(clip, &pose);
+    AnimClip_GetTargetPose(clip, &pose);
     const AnimRootRecord* const record = RootRecord(clip);
     const uint16_t keyCount = record ? clip->asset->keyCount : 0;
     if (keyCount)
@@ -2286,12 +2286,12 @@ void AnimClip_UpdateRootMotion(AnimClip* clip)
         RootTransform* motion;
         Pose_GetRootTransform(pose, &transform);
         Pose_GetRootMotion(pose, &motion);
-        int32_t laps = GetS16_16_wrapper(clip);
+        int32_t laps = AnimClip_GetLaps(clip);
         const int32_t ends = clip->playhead.wrapMode;
-        const int32_t mode = XuiDC_vf37(clip);
+        const int32_t mode = AnimClip_GetBlendsKeys(clip);
         const float* const keys = CaffAt<const float>(record->keys);
         const uint32_t perKey = AnimClip_RootValuesPerKey(clip);
-        const auto mirror = static_cast<uint8_t>(Get32_BC(clip));
+        const auto mirror = static_cast<uint8_t>(AnimClip_IsMirrored(clip));
         if (ends == 1 || ends == 2)
             laps = 0;
         if (mode != 0 && mode != 1)
@@ -2302,7 +2302,7 @@ void AnimClip_UpdateRootMotion(AnimClip* clip)
         const float* a = keys + perKey * k[1];
         const float* b = mode == 1 ? keys + perKey * k[2] : a;
         auto sample = [&](float va, float vb) {
-            return mode == 1 ? AnimClip_LerpKey(t, va, vb) : AnimClip_LerpKey_829FA528(t, va);
+            return mode == 1 ? AnimClip_LerpKey(t, va, vb) : AnimClip_HoldKey(t, va);
         };
         float tx = 0.0f;
         float ty = 0.0f;
@@ -2335,15 +2335,15 @@ void AnimClip_UpdateRootMotion(AnimClip* clip)
             }
             else
             {
-                Common_util_829FBD00(&q);
+                Quaternion_SetIdentity(&q);
             }
             if (mirror)
             {
                 q.y = -q.y;
                 q.z = -q.z;
             }
-            AnimClip_util(&prev, motion->rotation[0], motion->rotation[1], motion->rotation[2], motion->rotationW);
-            AnimClip_util(&end, clip->rootEndRotation[0], clip->rootEndRotation[1], clip->rootEndRotation[2], clip->rootEndRotation[3]);
+            Vector4_Set(&prev, motion->rotation[0], motion->rotation[1], motion->rotation[2], motion->rotationW);
+            Vector4_Set(&end, clip->rootEndRotation[0], clip->rootEndRotation[1], clip->rootEndRotation[2], clip->rootEndRotation[3]);
             AnimClip_RootRotationDelta(&delta, &q, &prev, &end, laps, mirror, &pose->rootTurn);
             transform->rotation[0] = delta.x;
             transform->rotation[1] = delta.y;
@@ -2426,7 +2426,7 @@ void AnimClip_RootRotationDelta(Vec4* out, const Vec4* q, const Vec4* prev, cons
     Vec4 inverse;
     if (Quaternion_LengthSquared(prev) <= 0.0f)
     {
-        Common_util_829FBD00(&inverse);
+        Quaternion_SetIdentity(&inverse);
     }
     else
     {
@@ -2439,7 +2439,7 @@ void AnimClip_RootRotationDelta(Vec4* out, const Vec4* q, const Vec4* prev, cons
     {
         Vec4 turn{end->x, mirror ? -end->y : end->y, mirror ? -end->z : end->z, end->w};
         if (Quaternion_LengthSquared(&turn) <= 0.0f)
-            Common_util_829FBD00(&turn);
+            Quaternion_SetIdentity(&turn);
         else
             Quaternion_Normalize(&turn, &turn);
         if (laps < 0)
@@ -2454,7 +2454,7 @@ void AnimClip_RootRotationDelta(Vec4* out, const Vec4* q, const Vec4* prev, cons
     Quaternion_Multiply(out, &accumInverse, out);
     Quaternion_Multiply(accum, out, out);
     if (Quaternion_LengthSquared(out) <= 0.0f)
-        Common_util_829FBD00(out);
+        Quaternion_SetIdentity(out);
     else
         Quaternion_Normalize(out, out);
 }
@@ -2480,7 +2480,7 @@ void Quaternion_Normalize(const Vec4* q, Vec4* out)
         *out = *q;
         return;
     }
-    const float scale = Math_Sqrt_flt_82000C1C(lengthSq);
+    const float scale = Math_InverseSqrt(lengthSq);
     *out = Vec4{q->x * scale, q->y * scale, q->z * scale, q->w * scale};
 }
 
@@ -2513,9 +2513,9 @@ void Euler_ToQuaternion(uint32_t order, float a, float b, float c, Vec4* out)
     const float wrappedJ = Quaternion_WrapAngle(halfJ);
     const float wrappedK = Quaternion_WrapAngle(halfK);
     float si, ci, sj, cj, sk, ck;
-    Euler_util(wrappedI, &si, &ci);
-    Euler_util(wrappedJ, &sj, &cj);
-    Euler_util(wrappedK, &sk, &ck);
+    Math_SinCosReducedByPi(wrappedI, &si, &ci);
+    Math_SinCosReducedByPi(wrappedJ, &sj, &cj);
+    Math_SinCosReducedByPi(wrappedK, &sk, &ck);
     const float cc = ck * ci;
     const float sc = sk * ci;
     const float cs = ck * si;
@@ -2573,7 +2573,7 @@ void AnimEventCursor_Init(AnimEventCursor* cursor, const AnimEventAsset* events)
 }
 
 // 0x82C68748
-void memcpy_wrapper_82C68748(AnimEventCursor* cursor, const AnimPlayhead* playhead)
+void AnimEventCursor_SetPlayhead(AnimEventCursor* cursor, const AnimPlayhead* playhead)
 {
     std::memcpy(&cursor->playhead, playhead, sizeof(AnimPlayhead));
 }
@@ -2588,8 +2588,8 @@ bool AnimEventCursor_Collect(AnimEventCursor* cursor, AnimEventRecord* records, 
     const auto* const events = CaffAt<const AnimEvent>(cursor->asset->events);
     const AnimPlayhead* const playhead = &cursor->playhead;
     const float time = AnimPlayhead_GetTime(playhead);
-    const float prev = GetF32_4(playhead);
-    const auto laps = static_cast<float>(GetS16_16(playhead));
+    const float prev = AnimPlayhead_GetPreviousTime(playhead);
+    const auto laps = static_cast<float>(AnimPlayhead_GetLaps(playhead));
     const int32_t ends = playhead->wrapMode;
     const bool backwards = playhead->timePerSecond < 0.0f;
     auto scan = [&](float from, float to, bool back) {
@@ -2663,15 +2663,15 @@ bool AnimEvents_Scan(AnimEventRecord* records, uint32_t capacity, uint32_t* coun
 // 0x82215318. Moves the playhead and the root, then hands the source the events crossed, last first.
 void AnimClipNode::Advance(float dt)
 {
-    AnimPlayhead_Advance(&clip, dt);
+    AnimClip_Advance(&clip, dt);
     AnimClip_UpdateRootMotion(&clip);
     if (!eventCursor.asset)
         return;
-    memcpy_wrapper_82C68748(&eventCursor, &clip.playhead);
+    AnimEventCursor_SetPlayhead(&eventCursor, &clip.playhead);
     AnimEventRecord records[50];
     uint32_t count = 50;
     AnimEventCursor_Collect(&eventCursor, records, &count);
     const auto* const events = CaffAt<const AnimEvent>(eventCursor.asset->events);
     for (int32_t i = static_cast<int32_t>(count) - 1; i >= 0; --i)
-        source->vf1(&eventCursor, &records[i], &events[records[i].eventIndex]);
+        source->OnEventCrossed(&eventCursor, &records[i], &events[records[i].eventIndex]);
 }

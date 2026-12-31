@@ -9,4 +9,4 @@ struct ModelInstance;
 void Replay_UnregisterAvatar(LevelScript* script, Entity* avatar);       // 0x82528F70
 void ReplayObjects_RemoveForAvatar(LevelScript* script, Entity* avatar); // 0x825186A8
 // Removes the handles of the model's effects, and of the models attached to it.
-void avatar_shared_helper_8252F718(LevelScript* script, const ModelInstance* model); // 0x8252F718
+void Replay_UnregisterModelEffects(LevelScript* script, const ModelInstance* model); // 0x8252F718

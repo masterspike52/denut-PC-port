@@ -130,12 +130,12 @@ void Random_PointInBox(Vec4* out, int32_t edge, const Vec4* size)
 }
 
 // 0x82368780. A point in the disc on the xz plane, stretched by size.
-void World_util_82368780(Vec4* out, int32_t edge, const float* size)
+void Random_PointInEllipseXZ(Vec4* out, int32_t edge, const float* size)
 {
     const float distance = edge ? 1.0f : RandomUnit();
     const float angle = Random_AngleInRange(-kPi, kPi);
     // The Xbox's base is v77, the zero vector.
-    *out = Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angle, distance);
+    *out = Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angle, distance);
     out->x = out->x * size[0];
     out->z = size[1] * out->z;
 }
@@ -174,11 +174,11 @@ void Random_PointInRectXZ(Vec4* out, int32_t edge, const float* size)
 
 // 0x82368970. A direction at a random angle from a to b, then x replaced by a point along size.x and y and z
 // scaled by size, or by a random part of it off the edge.
-void World_util_82368970(Vec4* out, int32_t edge, const Vec4* size, float a, float b)
+void Random_PointInCylinderAlongX(Vec4* out, int32_t edge, const Vec4* size, float a, float b)
 {
     const float angle = Random_AngleInRange(a, b);
     // The Xbox's base is v77, the zero vector.
-    *out = cameraModeGame_util_8221EEB8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angle, 0.0f, 1.0f);
+    *out = Vector3_MoveAlongAngles(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, angle, 0.0f, 1.0f);
     out->x = RandomBetween(size->x * -0.5f, size->x * 0.5f);
     const float y = edge ? size->y : RandomUnit() * size->y;
     out->y = y * out->y;
@@ -191,7 +191,7 @@ void Random_PointInDisc(Vec4* out, const Vec4* centre, float radius)
 {
     const float distance = RandomUnit() * radius;
     const float angle = RandomUnit() * kTwoPi;
-    *out = Add(Common_util_82208AE8(Vec4{}, angle, distance), *centre);
+    *out = Add(Vector3_MoveAlongYaw(Vec4{}, angle, distance), *centre);
 }
 
 // 0x82369CB8. A point within radius of the centre.
@@ -200,7 +200,7 @@ void Random_PointInSphere(Vec4* out, const Vec4* centre, float radius)
     const float distance = RandomUnit() * radius;
     const float yaw = RandomUnit() * kTwoPi;
     const float pitch = RandomUnit() * kPi - kHalfPi;
-    *out = Add(cameraModeGame_util_8221EEB8(Vec4{}, pitch, yaw, distance), *centre);
+    *out = Add(Vector3_MoveAlongAngles(Vec4{}, pitch, yaw, distance), *centre);
 }
 
 // 0x82369DA8. A point within radius of the centre, on the side of pitches 0 to pi/2.
@@ -209,5 +209,5 @@ void Random_PointInHemisphere(Vec4* out, const Vec4* centre, float radius)
     const float distance = RandomUnit() * radius;
     const float yaw = RandomUnit() * kTwoPi;
     const float pitch = RandomUnit() * kHalfPi;
-    *out = Add(cameraModeGame_util_8221EEB8(Vec4{}, pitch, yaw, distance), *centre);
+    *out = Add(Vector3_MoveAlongAngles(Vec4{}, pitch, yaw, distance), *centre);
 }

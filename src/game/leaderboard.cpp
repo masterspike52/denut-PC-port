@@ -68,7 +68,7 @@ constexpr uint32_t kReplayMagic = 0xBEEF;
 constexpr int32_t kTextSize = 256;
 constexpr uint32_t kGamertagSize = 16;
 constexpr int32_t kSelectSound = 0; // frontend sound 0
-constexpr int32_t kSound5 = 5;      // frontend sound 5, when it can't
+constexpr int32_t kCantSound = 5;      // frontend sound 5, when it can't
 
 Profile* PadProfile(const Leaderboard* board)
 {
@@ -84,7 +84,7 @@ void DeleteAllItems(XuiClassList* list)
 {
     const int32_t count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 } // namespace
 
@@ -122,23 +122,23 @@ LeaderboardSelectionList::LeaderboardSelectionList()
 // 0x82563EA8 is the deleting form: the base's destructor, then Mem_Free.
 LeaderboardSelectionList::~LeaderboardSelectionList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t LeaderboardSelectionList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82564080. A header shows its act and is disabled; a challenge shows its name once its act's flag is set,
 // else "???".
-int32_t LeaderboardSelectionList::vf10(int32_t index, GameListItem* item)
+int32_t LeaderboardSelectionList::FillItem(int32_t index, GameListItem* item)
 {
     LeaderboardSelectionEntry& entry = entries[index];
     const int32_t act = entry.act;
     if (entry.isHeader)
     {
         ListItem_SetText(item, 0, actNames[act]);
-        Common_util_823B2730(item, 0);
-        Class8214D590_util(object, index, 0);
+        ListItem_SetEnabled(item, 0);
+        XuiList_SetItemEnabled(object, index, 0);
         entry.unk04 = 0;
         return 1;
     }
@@ -160,7 +160,7 @@ int32_t LeaderboardSelectionList::vf10(int32_t index, GameListItem* item)
 }
 
 // 0x82564278
-int32_t LeaderboardSelectionList::vf12()
+int32_t LeaderboardSelectionList::GetItemCount()
 {
     return entryCount;
 }
@@ -170,7 +170,7 @@ void LeaderboardSelectionList_Rebuild(LeaderboardSelectionList* list)
 {
     DeleteAllItems(list);
     LeaderboardSelectionList_BuildEntries(list);
-    Common_util_82570CA0(list->object, 1);
+    XuiList_SetCurrentItem(list->object, 1);
 }
 
 // 0x82563F68. Each act's header, then its challenges; the Xbox doesn't check them against the 80 entries.
@@ -193,7 +193,7 @@ void LeaderboardSelectionList_BuildEntries(LeaderboardSelectionList* list)
             entry.challenge = i;
         }
     }
-    Common_util_823B2130(list, list->entryCount);
+    XuiClassList_InsertItemsAtTop(list, list->entryCount);
 }
 
 // 0x825641C8
@@ -228,12 +228,12 @@ int32_t Leaderboard_CreateInstance(void* object, void** instance)
     return 0;
 }
 
-// 0x82564280. Outside a party game it becomes the open leaderboard. The Xbox asks for unk32F0 before
+// 0x82564280. Outside a party game it becomes the open leaderboard. The Xbox asks for itemControlCount before
 // CreateInstance gives the list its object.
 Leaderboard::Leaderboard()
 {
     rowCount = 0;
-    unk32F0 = 0;
+    itemControlCount = 0;
     state = 0;
     readMode = kReadTop;
     noEntriesText = nullptr;
@@ -248,7 +248,7 @@ Leaderboard::Leaderboard()
     if (!g_isOnline)
     {
         NamedAssets_Find("leaderboards_replayicon", &replayIcon);
-        unk32F0 = XuiSend_XM_2012(object);
+        itemControlCount = XuiList_CountItemControls(object);
         g_openLeaderboard = this;
     }
 }
@@ -260,15 +260,15 @@ Leaderboard::~Leaderboard()
         g_openLeaderboard = nullptr;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t Leaderboard::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82564448. The rank, gamertag and score, and the replay icon on a row with one; a row that loads more says so.
 // The Xbox lets the text run to 2048 characters in its 256.
-int32_t Leaderboard::vf10(int32_t index, GameListItem* item)
+int32_t Leaderboard::FillItem(int32_t index, GameListItem* item)
 {
     const LeaderboardRow& row = rows[index];
     char16_t text[kTextSize] = {};
@@ -302,12 +302,12 @@ int32_t Leaderboard::vf10(int32_t index, GameListItem* item)
     if (row.hasReplay)
         ListItem_SetImageAsset(item, 3, &replayIcon);
     else
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 3);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 3);
     return 1;
 }
 
 // 0x82564938
-int32_t Leaderboard::vf12()
+int32_t Leaderboard::GetItemCount()
 {
     return rowCount;
 }
@@ -339,16 +339,16 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
     XuiSend_XM_CONTROL_SET_ENABLE(board->object, 0);
     if (board->buttonBarScene != kNoScene)
     {
-        Class8214D060_util_82555490(board->buttonBarScene, "");
-        Class8214D060_util_82555500(board->buttonBarScene, "cancel");
-        Class8214D060_util_82555570(board->buttonBarScene, "");
-        Class8214D060_util_825555E0(board->buttonBarScene, "");
+        ButtonBar_SetALabel(board->buttonBarScene, "");
+        ButtonBar_SetBLabel(board->buttonBarScene, "cancel");
+        ButtonBar_SetXLabel(board->buttonBarScene, "");
+        ButtonBar_SetYLabel(board->buttonBarScene, "");
     }
 
-    StatsReadQueue* const reads = Common_util_8226C0B8();
+    StatsReadQueue* const reads = StatsReadQueue_GetInstance();
     if (mode == kReadTop)
     {
-        board->topReadId = Class8214D060_util_824E60C0(reads, view, kPageRows, static_cast<uint32_t>(start),
+        board->topReadId = StatsReadQueue_AddReadFromRank(reads, view, kPageRows, static_cast<uint32_t>(start),
                                                      Leaderboard_OnReadComplete);
         board->topReadRunning = 1;
         board->aroundReadRunning = 0;
@@ -358,9 +358,9 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
     if (mode == kReadAround)
     {
         if (select == kSelectPlayer)
-            board->aroundReadId = Class8214D060_util_helper_824E6158(reads, view, kPageRows, PadProfile(board)->xuid);
+            board->aroundReadId = StatsReadQueue_AddReadAroundXuid(reads, view, kPageRows, PadProfile(board)->xuid);
         else
-            board->aroundReadId = Class8214D060_util_824E60C0(reads, view, kPageRows, static_cast<uint32_t>(start),
+            board->aroundReadId = StatsReadQueue_AddReadFromRank(reads, view, kPageRows, static_cast<uint32_t>(start),
                                                          Leaderboard_OnReadComplete);
         board->aroundReadRunning = 1;
         board->topReadRunning = 0;
@@ -373,7 +373,7 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
     Profile* const player = PadProfile(board);
     void* handle = reinterpret_cast<void*>(static_cast<intptr_t>(-1));
     uint32_t size = 0;
-    if (Class82125114_util_82A03EF8(static_cast<uint32_t>(board->pad), 0, kPageRows, &size, &handle) != 0)
+    if (XFriendsCreateEnumerator(static_cast<uint32_t>(board->pad), 0, kPageRows, &size, &handle) != 0)
     {
         if (board->progressBoxScene != kNoScene)
             App_CloseScene(g_app, &board->progressBoxScene, 1);
@@ -385,7 +385,7 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
 
     void* const buffer = Mem_Alloc(size);
     uint32_t found = 0;
-    XamEnumerate_thunk(handle, buffer, size, &found, nullptr);
+    XamEnumerate(handle, buffer, size, &found, nullptr);
     uint64_t xuids[kPageRows] = {};
     const auto* const friends = static_cast<const XOnlineFriend*>(buffer);
     for (uint32_t i = 0; i < found; ++i)
@@ -394,7 +394,7 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
 
     if (found)
     {
-        board->friendsReadId = Class8214D060_util_helper_824E5F08(reads, view, found, xuids);
+        board->friendsReadId = StatsReadQueue_AddReadByXuids(reads, view, found, xuids);
         board->friendsReadRunning = 1;
     }
     else
@@ -402,7 +402,7 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
         board->friendsRowCount = 0;
         board->friendsReadRunning = 0;
     }
-    board->aroundReadId = Class8214D060_util_helper_824E6158(reads, view, 1, player->xuid);
+    board->aroundReadId = StatsReadQueue_AddReadAroundXuid(reads, view, 1, player->xuid);
     board->topReadRunning = 0;
     board->aroundReadRunning = 1;
 }
@@ -411,11 +411,11 @@ void Leaderboard_BeginRead(Leaderboard* board, uint32_t mode, int32_t start, uin
 // replay starts with 0xBEEF, the extra data's size and the replay's, then the extra data.
 void Leaderboard_UpdateReplayDownload(Leaderboard* board)
 {
-    ReplayDownloader* const download = Network_util_824E6CC8();
+    ReplayDownloader* const download = ReplayDownloader_GetInstance();
     const bool done = download->transfer == nullptr;
     const auto* const replay = done ? static_cast<const uint32_t*>(download->buffer) : nullptr;
     const uint32_t size = done ? download->bufferSize : 0;
-    const int32_t progress = download->transfer ? Group826C60D8(download->transfer) : 0;
+    const int32_t progress = download->transfer ? ReplayTransfer_GetProgress(download->transfer) : 0;
 
     if (board->progressBoxScene != kNoScene)
     {
@@ -427,7 +427,7 @@ void Leaderboard_UpdateReplayDownload(Leaderboard* board)
         }
         void* instance = nullptr;
         XuiCpp_InstanceFromHandle(object, &instance);
-        AudioSettings_util_82A25868(static_cast<ProgressBox*>(instance)->progressSlider, progress);
+        XuiSliderSetValue(static_cast<ProgressBox*>(instance)->progressSlider, progress);
     }
     if (!done)
         return;
@@ -444,7 +444,7 @@ void Leaderboard_UpdateReplayDownload(Leaderboard* board)
         {
             const GameWorld* const world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
             played = Replay_StartPlayback(world, data, replay[2], extra, extraSize,
-                                          Level_LoadScene_g_unknownWorldState, nullptr, nullptr);
+                                          Level_ReturnToLeftLevel, nullptr, nullptr);
         }
         if (!played)
             Leaderboard_ShowErrorMessage(board, "replays_playreplayfailed");
@@ -468,7 +468,7 @@ void Leaderboard_ApplyResults(Leaderboard* board, int32_t count, bool more)
         DeleteAllItems(board);
         char16_t text[kTextSize] = {};
         GameText_GetFrontEnd("leaderboards_noentries", text, kTextSize, 1);
-        Common_util_82A25780(board->noEntriesText, text);
+        XuiTextElement_SetText(board->noEntriesText, text);
         XuiElementSetShow(board->noEntriesText, 1);
         board->rowCount = 0;
         Leaderboard_UpdatePrompts(board);
@@ -493,8 +493,8 @@ void Leaderboard_ApplyResults(Leaderboard* board, int32_t count, bool more)
         ++board->rowCount;
     }
     DeleteAllItems(board);
-    Common_util_823B2130(board, board->rowCount);
-    j_XuiElementSetUserFocus(board->object, kAnyUser);
+    XuiClassList_InsertItemsAtTop(board, board->rowCount);
+    XuiElement_FocusForUser(board->object, kAnyUser);
     XuiSend_XM_CONTROL_SET_ENABLE(board->object, 1);
 
     // Row 1 has the page's second rank, or its first after a row that loads the page before.
@@ -502,12 +502,12 @@ void Leaderboard_ApplyResults(Leaderboard* board, int32_t count, bool more)
     switch (board->rowSelect)
     {
     case kSelectRankAtBottom:
-        XuiList_util(board->object, rankRow - static_cast<int32_t>(XuiSend_XM_2012(board->object)) + 1);
-        Common_util_82570CA0(board->object, rankRow);
+        XuiList_SetTopItem(board->object, rankRow - static_cast<int32_t>(XuiList_CountItemControls(board->object)) + 1);
+        XuiList_SetCurrentItem(board->object, rankRow);
         break;
     case kSelectRankAtTop:
-        XuiList_util(board->object, rankRow);
-        Common_util_82570CA0(board->object, rankRow);
+        XuiList_SetTopItem(board->object, rankRow);
+        XuiList_SetCurrentItem(board->object, rankRow);
         break;
     case kSelectPlayer:
     {
@@ -525,12 +525,12 @@ void Leaderboard_ApplyResults(Leaderboard* board, int32_t count, bool more)
         }
         if (found != -1)
         {
-            XuiList_util(board->object, found);
-            Common_util_82570CA0(board->object, found);
+            XuiList_SetTopItem(board->object, found);
+            XuiList_SetCurrentItem(board->object, found);
         }
         else
         {
-            Common_util_82570CA0(board->object, 0);
+            XuiList_SetCurrentItem(board->object, 0);
         }
         break;
     }
@@ -547,7 +547,7 @@ void Leaderboard_ProcessReadResults(StatsReadTask* task, int32_t id, bool succes
 {
     Leaderboard* const board = g_openLeaderboard;
     const uint32_t viewId = success && task->specCount ? task->specList[0].viewId : 0;
-    const XUserStatsView* const view = success ? MultiplayerPrompts_util_826C4F60(task, viewId) : nullptr;
+    const XUserStatsView* const view = success ? StatsReadTask_FindView(task, viewId) : nullptr;
     const uint32_t count = view ? view->rowCount : 0;
 
     LeaderboardRow* rows = board->readRows;
@@ -585,7 +585,7 @@ void Leaderboard_ProcessReadResults(StatsReadTask* task, int32_t id, bool succes
     for (uint32_t i = 0; i < count; ++i)
     {
         LeaderboardRow& row = rows[i];
-        const XUserStatsView* const found = MultiplayerPrompts_util_826C4F60(task, viewId);
+        const XUserStatsView* const found = StatsReadTask_FindView(task, viewId);
         if (found && i < found->rowCount)
         {
             const XUserStatsRow& stats = found->rows[i];
@@ -600,7 +600,7 @@ void Leaderboard_ProcessReadResults(StatsReadTask* task, int32_t id, bool succes
             row.score = kInvertedScoreBase - row.score;
         row.timeMs = 0u - static_cast<uint32_t>(rating);
         row.isOwnRow = row.xuid == board->playerXuid ? 1 : 0;
-        const XUserData* const replaySize = MultiplayerPrompts_util_826C4EB0(task, viewId, i, kAttachmentSizeColumn);
+        const XUserData* const replaySize = StatsReadTask_FindColumnValue(task, viewId, i, kAttachmentSizeColumn);
         if (replaySize && replaySize->type == kInt32Data)
             row.replaySize = replaySize->payload.asInt32;
         row.hasReplay = row.replaySize > 0 && row.rank <= kTopTen && board->allowsReplays ? 1 : 0;
@@ -611,7 +611,7 @@ void Leaderboard_ProcessReadResults(StatsReadTask* task, int32_t id, bool succes
     if (mode != kReadFriends && count)
     {
         const uint32_t last = board->readRows[count - 1].rank;
-        const XUserStatsView* const found = MultiplayerPrompts_util_826C4F60(task, viewId);
+        const XUserStatsView* const found = StatsReadTask_FindView(task, viewId);
         more = last < (found ? found->totalRows : 0);
     }
     if (mode != kReadFriends)
@@ -688,7 +688,7 @@ void Leaderboard_SelectRowOrLoadPage(Leaderboard* board, int32_t index)
 void Leaderboard_UpdatePrompts(Leaderboard* board)
 {
     char16_t text[kTextSize] = {};
-    const int32_t current = XuiSend_XM_2007(board->object);
+    const int32_t current = XuiList_GetCurrentItem(board->object);
     const char* filter = nullptr;
     switch (board->readMode)
     {
@@ -708,18 +708,18 @@ void Leaderboard_UpdatePrompts(Leaderboard* board)
         break;
     }
     if (filter && board->buttonBarScene != kNoScene)
-        Class8214D060_util_82555570(board->buttonBarScene, filter);
+        ButtonBar_SetXLabel(board->buttonBarScene, filter);
 
     if (board->buttonBarScene != kNoScene)
     {
-        Class8214D060_util_82555490(board->buttonBarScene, board->rowCount > 0 ? "mpfrontend_gamercard" : "");
-        Class8214D060_util_82555500(board->buttonBarScene, "back");
+        ButtonBar_SetALabel(board->buttonBarScene, board->rowCount > 0 ? "mpfrontend_gamercard" : "");
+        ButtonBar_SetBLabel(board->buttonBarScene, "back");
         const bool replay = current >= 0 && board->rows[current].hasReplay;
-        Class8214D060_util_825555E0(board->buttonBarScene, replay ? "replay" : "");
+        ButtonBar_SetYLabel(board->buttonBarScene, replay ? "replay" : "");
     }
     if (board->filterText)
     {
-        Common_util_82A25780(board->filterText, text);
+        XuiTextElement_SetText(board->filterText, text);
         XuiElementSetShow(board->filterText, 1);
     }
 }
@@ -730,13 +730,13 @@ void Leaderboard_ShowSelectedGamerCard(Leaderboard* board, uint32_t user)
 {
     if (!board->rowCount)
         return;
-    const int32_t current = XuiSend_XM_2007(board->object);
+    const int32_t current = XuiList_GetCurrentItem(board->object);
     Profile* const profile = Profile_FindLocal(static_cast<int32_t>(user));
-    int32_t sound = kSound5;
+    int32_t sound = kCantSound;
     if (profile && !g_isSignOutPending && !profile->profileViewingPrivilege)
     {
         Profile* const pad = PadProfile(board);
-        if (pad && pad->multiplayerPrivilege && XamShowGamerCardUIForXUID_thunk(user, board->rows[current].xuid) == 0)
+        if (pad && pad->multiplayerPrivilege && XamShowGamerCardUIForXUID(user, board->rows[current].xuid) == 0)
             sound = kSelectSound;
         else
             Leaderboard_ShowErrorMessage(board, "leaderboards_notconnected");
@@ -748,7 +748,7 @@ void Leaderboard_ShowSelectedGamerCard(Leaderboard* board, uint32_t user)
 // The Xbox doesn't check for a current row.
 void Leaderboard_DownloadSelectedReplay(Leaderboard* board)
 {
-    const int32_t current = XuiSend_XM_2007(board->object);
+    const int32_t current = XuiList_GetCurrentItem(board->object);
     if (!board->rowCount)
         return;
     const LeaderboardRow& row = board->rows[current];
@@ -759,18 +759,18 @@ void Leaderboard_DownloadSelectedReplay(Leaderboard* board)
         Leaderboard_ShowErrorMessage(board, "replays_privilegeerror");
     if (!row.hasReplay || board->isDownloading || barred)
     {
-        Audio_PlayCueFromTable(g_frontendSounds, kSound5);
+        Audio_PlayCueFromTable(g_frontendSounds, kCantSound);
         return;
     }
 
     char16_t text[kTextSize] = {};
     GameText_GetFrontEnd("replays_downloading", text, kTextSize, 1);
-    ReplayDownloader* const download = Network_util_824E6CC8();
+    ReplayDownloader* const download = ReplayDownloader_GetInstance();
     download->requestedLeaderboardId = static_cast<uint32_t>(BoardChallenge(board).leaderboardOrder);
     download->requestedSize = static_cast<uint32_t>(row.replaySize);
     download->requestedXuid = row.xuid;
     if (!download->transfer)
-        ReplaySaving_util_824E6B98(download);
+        ReplayDownloader_StartRequested(download);
 
     const ProgressBoxParams params = {text, "cancel", Leaderboard_OnReplayDownloadCancel, board};
     board->progressBoxScene = App_OpenScene(g_app, kProgressBoxScene, &params,
@@ -784,7 +784,7 @@ bool Leaderboard_OnErrorBoxClosed(void* data, Profile*)
     auto* const board = static_cast<Leaderboard*>(data);
     board->state = kStateErrorClosed;
     if (board->buttonBarScene != kNoScene)
-        ComponentSelection_util_82555430(board->buttonBarScene, 1);
+        ButtonBar_SetShown(board->buttonBarScene, 1);
     return true;
 }
 
@@ -796,7 +796,7 @@ void Leaderboard_ShowErrorMessage(Leaderboard* board, const char* key)
     GameText_GetFrontEnd(key, text, kTextSize, 1);
     MessageBox_ShowOneButton(owner, g_uiWorld, text, "ok", Leaderboard_OnErrorBoxClosed, board);
     if (board->buttonBarScene != kNoScene)
-        ComponentSelection_util_82555430(board->buttonBarScene, 0);
+        ButtonBar_SetShown(board->buttonBarScene, 0);
     board->state = kStateError;
 }
 
@@ -806,7 +806,7 @@ bool Leaderboard_OnReplayDownloadCancel(void* data, Profile*)
     auto* const board = static_cast<Leaderboard*>(data);
     board->progressBoxScene = kNoScene;
     board->isDownloading = 0;
-    ReplayDownloader* const download = Network_util_824E6CC8();
+    ReplayDownloader* const download = ReplayDownloader_GetInstance();
     ReplayTransfer* const running = download->transfer;
     if (!running)
         return true;

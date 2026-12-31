@@ -12,8 +12,8 @@ using namespace entity_strategy;
 
 namespace
 {
-constexpr int32_t kBlockKind8 = 8;
-constexpr uint32_t kBlockPaired = 0x10000;     // in Entity_1498::flags
+constexpr int32_t kJetEngineKind = 8;
+constexpr uint32_t kBlockPaired = 0x10000;     // in VehicleBlockEntry::flags
 constexpr uint32_t kVehicleWheelsOnGround = 8; // in a vehicle's vehicleState
 constexpr uint32_t kTargetKinds = 0x10;        // the box kinds it goes for
 constexpr int32_t kTargetType = 197;           // the object type
@@ -74,12 +74,12 @@ NineBallStrategy* Self(Object* object)
 // Whether the vehicle's first block of kind 8 that pairs says it's on.
 int32_t Block8On(const Entity* vehicle)
 {
-    for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
-        if (!(it->flags & kBlockPaired) || it->block->kind != kBlockKind8)
+        if (!(it->flags & kBlockPaired) || it->block->kind != kJetEngineKind)
             continue;
         int32_t pair[2] = {0, 0};
-        reinterpret_cast<VehicleBlockClass*>(it->block)->vf21(const_cast<Entity*>(vehicle), pair);
+        reinterpret_cast<VehicleBlockClass*>(it->block)->FillNetPair(const_cast<Entity*>(vehicle), pair);
         return pair[0];
     }
     return 0;
@@ -115,14 +115,14 @@ static int32_t entityStrategyNineBall_Init(Object* object, const ObjCreateParams
     self->middleSpeedChallenge = params->middleSpeedChallenge;
     self->lastSpeedChallenge = params->lastSpeedChallenge;
     self->turnRange = params->turnRange;
-    Common_util_8253BCE8(&self->weapon, params->weaponTimes);
+    StrategyWeapon_Init(&self->weapon, params->weaponTimes);
     self->targets = Array_Create(sizeof(StrategyTarget), 1);
     self->sideOffset = -90.0f;
     return 1;
 }
 
 // 0x8248AA18
-static void Mem_Free_thunk_8248AA18(Object* object)
+static void entityStrategyNineBall_Destroy(Object* object)
 {
     Mem_Free(Self(object)->targets);
 }
@@ -130,11 +130,11 @@ static void Mem_Free_thunk_8248AA18(Object* object)
 float entity_strategy::TurnVehicle(Entity* vehicle, const VehicleTurn& turn, float lead)
 {
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
     Vec4 up;
-    Common_util_82257258(vehicle, &up);
+    Entity_GetUpAxis(vehicle, &up);
     Vec4 right;
-    Common_util_822BA6C0(vehicle, &right);
+    Entity_GetSideAxis(vehicle, &right);
     const bool useAxes = up.y < 0.8f;
     *turn.useAxes = useAxes;
     if (useAxes)
@@ -164,7 +164,7 @@ float entity_strategy::TurnVehicle(Entity* vehicle, const VehicleTurn& turn, flo
     const float yaw = ClampUnit(left[1]);
     const float roll = ClampUnit(left[2]);
     turn.wanted[2] = std::clamp(yaw * -1.3f, -1.2f, 1.2f);
-    Entity_156C* const action = Action(vehicle);
+    SpecospyActionBase* const action = Action(vehicle);
     action->worldYaw = yaw;
     action->pitch = pitch;
     action->yaw = useAxes ? roll : 0.0f;
@@ -173,14 +173,14 @@ float entity_strategy::TurnVehicle(Entity* vehicle, const VehicleTurn& turn, flo
 }
 
 // 0x8248B488. Turns the vehicle to the angles in wantedAngles.
-static void entityStrategyNineBall_Slot5_helper(const Entity_AC4*, NineBallStrategy* self)
+static void entityStrategyNineBall_TurnToWantedAngles(const ActorMind*, NineBallStrategy* self)
 {
     if (Entity* const vehicle = self->entity->ride)
         TurnVehicle(vehicle, {self->wantedAngles, self->previousAngles, &self->hasPreviousAngles, &self->anglesFromAxes}, 0.2f);
 }
 
 // Has it fly after its target.
-static void StepAttack(NineBallStrategy* self, Entity_AC4* mind, Entity* entity, Entity* vehicle)
+static void StepAttack(NineBallStrategy* self, ActorMind* mind, Entity* entity, Entity* vehicle)
 {
     constexpr float kHigh = 100.0f;
     constexpr float kFar = 250.0f;
@@ -222,7 +222,7 @@ static void StepAttack(NineBallStrategy* self, Entity_AC4* mind, Entity* entity,
 
     if (!HasGoals(Mind(self)))
     {
-        ActorGoal* const goal = Common_util_8225B318(Mind(self), kActorGoalDriveToDestination);
+        ActorGoal* const goal = actorMind_AppendGoal(Mind(self), kActorGoalDriveToDestination);
         ActorGoal_Param<int32_t>(goal, 0x1C) = high;
         ActorGoal_Param<float>(goal, 0x18) = 0.0f;
         ActorGoal_Param<float>(goal, 0x20) = 150.0f;
@@ -232,7 +232,7 @@ static void StepAttack(NineBallStrategy* self, Entity_AC4* mind, Entity* entity,
     {
         self->leavePathDelay = 1.0f;
         self->leavePoint = aim;
-        Common_util_8227E2C0(mind, nullptr);
+        actorMind_SetPath(mind, nullptr);
     }
 
     self->smoothedSpeed += (std::sqrt(Dot3(entity->velocity, entity->velocity)) - self->smoothedSpeed) *
@@ -251,17 +251,17 @@ static void StepAttack(NineBallStrategy* self, Entity_AC4* mind, Entity* entity,
     {
         if (wanted)
         {
-            entityStrategyNineBall_util_825D8BF0(vehicle, kBlockKind8);
-            Common_util_825DC3A0(vehicle, 1);
+            Vehicle_TapBlocks(vehicle, kJetEngineKind);
+            Vehicle_SetControllersOff(vehicle, 1);
             vehicle->wantsSpecospyAction = 1;
-            Common_util_825E9890(vehicle, self->actionParams);
-            Common_util_8227E078(mind, nullptr);
+            Vehicle_SetSpecospyParams(vehicle, self->actionParams);
+            actorMind_ClearGoals(mind, nullptr);
         }
         else if (!wheelsOffGround)
         {
-            entityStrategyNineBall_util_825D8BF0(vehicle, kBlockKind8);
-            Common_util_8227E078(mind, nullptr);
-            Common_util_825DC3A0(vehicle, 0);
+            Vehicle_TapBlocks(vehicle, kJetEngineKind);
+            actorMind_ClearGoals(mind, nullptr);
+            Vehicle_SetControllersOff(vehicle, 0);
             vehicle->wantsSpecospyAction = 0;
         }
     }
@@ -299,25 +299,25 @@ static void StepAttack(NineBallStrategy* self, Entity_AC4* mind, Entity* entity,
         float pitch;
         Vector3_ToPitchYaw(&pitch, &self->wantedAngles[1], Sub(look, position));
         self->wantedAngles[0] = std::clamp(pitch, -kSteepest, kSteepest);
-        entityStrategyNineBall_Slot5_helper(mind, self);
+        entityStrategyNineBall_TurnToWantedAngles(mind, self);
     }
     mind->driveSpeed = self->flySpeed;
     mind->destinations[mind->destinationIndex] = aim;
     mind->unk180[mind->destinationIndex] = 0.0f;
     SetOnlyTarget(&self->targets, mind->target);
-    Common_util_8253BD70(self, &self->weapon, self->targets);
+    StrategyWeapon_FireAtTargets(self, &self->weapon, self->targets);
 }
 
 // 0x8248AA30
-static void entityStrategyNineBall_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyNineBall_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                          GameWorld* world)
 {
     NineBallStrategy* const self = Self(object);
     Entity* const vehicle = entity->ride;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
-    entityStrategyNineBall_util(entity, vehicle->position, angles);
+    Entity_GetWorldAngles(vehicle, angles);
+    Entity_RecordPastPosition(entity, vehicle->position, angles);
     vehicle->hasUnlimitedFuel = 1;
     vehicle->hasUnlimitedAmmo = 1;
     if (self->currentStrategy == kActorStrategyAttackFromVehicle)
@@ -329,35 +329,35 @@ static void entityStrategyNineBall_Slot5(Object* object, Entity_AC4* mind, Entit
         if (!mind->target)
         {
             float distance = 0.0f;
-            TargetBox* const found = Common_util_8239E058(&entity->world->targets, entity, kReach, &distance,
+            TargetBox* const found = TargetSearch_FindNearest(&entity->world->targets, entity, kReach, &distance,
                                                                kTargetKinds, 0, 0, -1, kTargetType);
             if (!found)
                 return;
-            Common_util_8227E238(mind, found, 0);
+            actorMind_SetTarget(mind, found, 0);
         }
         actorStrategy_SetState(self, kActorStrategyAttackFromVehicle);
     }
 }
 
 // 0x8248B1F0. Looks for the floor 50 below and the ceiling 10 above.
-static void entityStrategyNineBall_Slot6(Object* object, Entity_AC4*, EntityAC8*, Entity* entity,
+static void entityStrategyNineBall_LateStep(Object* object, ActorMind*, ActorBody*, Entity* entity,
                                          GameWorld* world)
 {
     NineBallStrategy* const self = Self(object);
     Entity* const vehicle = entity->ride;
     if (!vehicle)
         return;
-    entityStrategyNineBall_util_8253BB78(vehicle);
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    Vehicle_UpdateStrategyGrip(vehicle);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = entity;
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = vehicle;
     const Vec4 from = entity->position;
     Vec4 to = from;
     to.y -= 50.0f;
-    self->floorHeight = Common_util_82241C30(query, &from, &to, kFloorMask, 1, 0) ? to.y : -1000000.0f;
+    self->floorHeight = WorldQuery_CastRay(query, &from, &to, kFloorMask, 1, 0) ? to.y : -1000000.0f;
     to = from;
     to.y += 10.0f;
-    const int32_t above = Common_util_82241C30(query, &from, &to, kFloorMask, 0, 0);
+    const int32_t above = WorldQuery_CastRay(query, &from, &to, kFloorMask, 0, 0);
     query->ignored.count = 0;
     query->ignored.end = query->ignored.data;
     query->world->objectGrid.slotsInUse[query->slot] = 0;
@@ -376,17 +376,17 @@ static void entityStrategyNineBall_HandleMessage(Object* object, void* message)
         if (self->isTarget)
             EnsureTargetBox(self->entity);
         if (vehicle)
-            Common_util_8253BC60(vehicle, 0);
+            Vehicle_SetUpForStrategy(vehicle, 0);
     }
     else if (type == kObjMsgBanjoSceneVehicleBreakUp &&
              vehicle == static_cast<const WorldMessageObject*>(message)->object)
     {
-        Common_util_8253BC60(vehicle, 0);
+        Vehicle_SetUpForStrategy(vehicle, 0);
     }
 }
 
 // 0x8248B3C8
-static void entityStrategyNineBall_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyNineBall_OnEnter(Object* object, int32_t state, int32_t old)
 {
     constexpr uint32_t kTopBit = 0x80000000;
     NineBallStrategy* const self = Self(object);
@@ -405,13 +405,13 @@ static void entityStrategyNineBall_Slot7(Object* object, int32_t state, int32_t 
         break;
     }
     case kActorStrategyFar:
-        Common_util_825E9890(entity->ride, self->actionParams);
+        Vehicle_SetSpecospyParams(entity->ride, self->actionParams);
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -420,11 +420,11 @@ static void entityStrategyNineBall_Slot7(Object* object, int32_t state, int32_t 
 const ObjectClass* EntityStrategyNineBall_GetClass()
 {
     static const ActorStrategyClass objectClass = {
-        {entityStrategyNineBall_GetSize, entityStrategyNineBall_Init, Mem_Free_thunk_8248AA18,
+        {entityStrategyNineBall_GetSize, entityStrategyNineBall_Init, entityStrategyNineBall_Destroy,
          entityStrategyNineBall_HandleMessage, nullptr},
-        entityStrategyNineBall_Slot5,
-        entityStrategyNineBall_Slot6,
-        entityStrategyNineBall_Slot7,
-        entityStrategyFortress_Slot8};
+        entityStrategyNineBall_Step,
+        entityStrategyNineBall_LateStep,
+        entityStrategyNineBall_OnEnter,
+        entityStrategyFortress_OnLeave};
     return &objectClass;
 }

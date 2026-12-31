@@ -6,19 +6,19 @@
 
 struct Array;
 
-// What the service's listeners hold: each is told when a content task completes and on each notification.
+// What the service's listeners hold: each is told when a download and when an upload finishes.
 class ContentTaskListener
 {
 public:
-    virtual bool vf0(uint32_t* task, int32_t result, uint32_t unk) = 0; // true keeps the task open
-    virtual bool vf1(uint32_t* task, int32_t result, uint32_t unk) = 0;
+    virtual bool OnDownloadFinished(uint32_t* task, int32_t result, uint32_t unk) = 0; // true keeps the task open
+    virtual bool OnUploadFinished(uint32_t* task, int32_t result, uint32_t unk) = 0;
 };
 
 // Base vtable 0x82168554, shared by every task handler: ContentService_RegisterTask's handler gets the result.
 class ContentTaskHandler
 {
 public:
-    virtual void vf0(int32_t result, void* unk) = 0;
+    virtual void OnTaskFinished(int32_t result, void* unk) = 0;
 };
 
 // ContentService::runningTasks's values, 12 bytes on the Xbox.
@@ -62,11 +62,11 @@ extern uint8_t g_contentServiceCreated; // set once ContentService_Get has made 
 
 ContentService* ContentService_Get();             // 0x821BCE18, made on first use
 bool ContentService_Start(ContentService* service); // 0x824A2A80
-int32_t ContentService_OnTaskComplete(uint32_t* task, int32_t result, uint32_t unk); // 0x824A2F40
-int32_t ContentService_NotifyListeners(uint32_t* task, int32_t result, uint32_t unk); // 0x824A2FD8
+int32_t ContentService_OnDownloadFinished(uint32_t* task, int32_t result, uint32_t unk); // 0x824A2F40
+int32_t ContentService_OnUploadFinished(uint32_t* task, int32_t result, uint32_t unk); // 0x824A2FD8
 bool ContentService_RegisterTask(ContentService* service, uint32_t task, ContentTaskHandler* handler,
                                  void* userData);                       // 0x824A2BB0
 bool ContentService_CancelTask(ContentService* service, uint32_t task); // 0x824A2C20
 void ContentService_AbortPendingTasks(ContentService* service);           // 0x824A2D18
-void ContentService_Update_helper_824A2DF8(ContentService* service);      // 0x824A2DF8
+void ContentService_RetireFinishedTask(ContentService* service);      // 0x824A2DF8
 void ContentService_Update(ContentService* service);                      // 0x821C8850

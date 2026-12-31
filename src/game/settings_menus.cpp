@@ -32,6 +32,7 @@ constexpr int32_t kFakePauseScreenScene = 80;
 constexpr const char* kFakePauseSection = "pause"; // off_82D8C054[0]
 constexpr uint8_t kSharedSlot = 255;
 constexpr int32_t kTextSize = 256;
+constexpr const char16_t* kGameButton = u"gameSettingsButton";
 constexpr const char16_t* kGraphicsButton = u"graphicsButton";
 
 constexpr uint32_t kMessageNotify = 14;
@@ -41,7 +42,7 @@ constexpr int32_t kNotifySliderMoved = 11;
 constexpr int32_t kSelectSound = 0; // frontend sound 0
 constexpr int32_t kMoveSound = 2;   // frontend sound 2
 
-// AudioSettings_util's kinds.
+// VolumeSlider_SetTextAndIcon's kinds.
 constexpr int32_t kSliderMusic = 0;
 constexpr int32_t kSliderSfx = 1;
 constexpr int32_t kSliderSpeech = 2;
@@ -55,11 +56,7 @@ constexpr int32_t kCounterSpeechVolume = 244;
 constexpr int32_t kCounterSfxVolume = 245;
 constexpr int32_t kCounterMusicVolume = 246;
 
-// Set 0's flags: the big font was chosen, and its value.
-constexpr uint32_t kFlagBigFontChosen = 0x419;
-constexpr uint32_t kFlagBigFont = 0x41A;
-
-// The speaker EntityAvatarShowDownTownLOGsPalace_util gives the speech slider, its talk set and long page cue.
+// The speaker LoadedDialogActor_CreateForObjectType gives the speech slider, its talk set and long page cue.
 constexpr int32_t kSpeechSliderSpeaker = 9;
 constexpr int32_t kSpeechSliderSet = 2;
 constexpr int32_t kLongPageCue = 2;
@@ -145,7 +142,7 @@ AudioSettings::AudioSettings() : UIScene(kAudioSettingsScene)
     skipsDisabledControls = 1;
 }
 
-// 0x8255DDD0. A focus move relabels the bar; a slider's move goes to UsesStr_Speech.
+// 0x8255DDD0. A focus move relabels the bar; a slider's move goes to AudioSettings_OnSliderMoved.
 int32_t AudioSettings::ProcessMessage(XuiMessage* message)
 {
     if (message->id == kMessageNotify)
@@ -154,13 +151,13 @@ int32_t AudioSettings::ProcessMessage(XuiMessage* message)
         if (notify->kind == kNotifyFocusMoved)
         {
             if (buttonBarScene != kNoScene)
-                UsesStr_changesfxvolume(this);
+                AudioSettings_UpdateButtonBar(this);
             PlaySound(kMoveSound);
             message->isHandled = 1;
             return 0;
         }
         if (notify->kind == kNotifySliderMoved)
-            return UsesStr_Speech(this, notify->source, static_cast<const int32_t*>(notify->payload), &message->isHandled);
+            return AudioSettings_OnSliderMoved(this, notify->source, static_cast<const int32_t*>(notify->payload), &message->isHandled);
     }
     return UIScene::ProcessMessage(message);
 }
@@ -174,31 +171,31 @@ int32_t AudioSettings::OnInit(const void* data)
     XuiElementGetChildById(object, u"speechVolumeSlider", &speechVolumeSlider);
     XuiElementGetChildById(object, u"sfxVolumeSlider", &sfxVolumeSlider);
     XuiElementGetChildById(object, u"musicVolumeSlider", &musicVolumeSlider);
-    AudioSettings_util(&speechVolumeSlider, kSliderSpeech);
-    AudioSettings_util(&sfxVolumeSlider, kSliderSfx);
-    AudioSettings_util(&musicVolumeSlider, kSliderMusic);
-    AudioSettings_util_82A25868(sfxVolumeSlider, static_cast<int32_t>(g_sfxVolume * 100.0f));
-    AudioSettings_util_82A25868(speechVolumeSlider, static_cast<int32_t>(g_speechVolume * 100.0f));
-    AudioSettings_util_82A25868(musicVolumeSlider, static_cast<int32_t>(g_musicVolume * 100.0f));
+    VolumeSlider_SetTextAndIcon(&speechVolumeSlider, kSliderSpeech);
+    VolumeSlider_SetTextAndIcon(&sfxVolumeSlider, kSliderSfx);
+    VolumeSlider_SetTextAndIcon(&musicVolumeSlider, kSliderMusic);
+    XuiSliderSetValue(sfxVolumeSlider, static_cast<int32_t>(g_sfxVolume * 100.0f));
+    XuiSliderSetValue(speechVolumeSlider, static_cast<int32_t>(g_speechVolume * 100.0f));
+    XuiSliderSetValue(musicVolumeSlider, static_cast<int32_t>(g_musicVolume * 100.0f));
     XuiElementSetShow(speechVolumeSlider, 1);
     XuiElementSetShow(sfxVolumeSlider, 1);
     XuiElementSetShow(musicVolumeSlider, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(speechVolumeSlider, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(sfxVolumeSlider, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(musicVolumeSlider, 0);
-    j_XuiElementSetUserFocus(speechVolumeSlider, userIndex);
-    UsesStr_changesfxvolume(this);
-    speechSpeaker = EntityAvatarShowDownTownLOGsPalace_util(kSpeechSliderSpeaker);
+    XuiElement_FocusForUser(speechVolumeSlider, userIndex);
+    AudioSettings_UpdateButtonBar(this);
+    speechSpeaker = LoadedDialogActor_CreateForObjectType(kSpeechSliderSpeaker);
     speechCue = nullptr;
     return 1;
 }
 
 // 0x8255DFF8. Lets the icons and the speaker go, and stops its line.
-void AudioSettings::vf5()
+void AudioSettings::OnDestroy()
 {
-    AudioSettings_util_8254B348(kSliderSpeech);
-    AudioSettings_util_8254B348(kSliderSfx);
-    AudioSettings_util_8254B348(kSliderMusic);
+    VolumeSlider_ReleaseIcon(kSliderSpeech);
+    VolumeSlider_ReleaseIcon(kSliderSfx);
+    VolumeSlider_ReleaseIcon(kSliderMusic);
     if (speechSpeaker)
     {
         if (--speechSpeaker->referenceCount == 0)
@@ -216,13 +213,13 @@ void AudioSettings::vf5()
 }
 
 // The vtable holds ReturnZero itself here.
-int32_t AudioSettings::vf13(void*, int32_t, uint8_t)
+int32_t AudioSettings::OnPressing(void*, int32_t, uint8_t)
 {
     return 0;
 }
 
 // 0x8255E078
-void UsesStr_sfxVolumeSlider(AudioSettings* scene, int32_t editing)
+void AudioSettings_SetMovingSlider(AudioSettings* scene, int32_t editing)
 {
     scene->isMovingSlider = editing;
     if (editing)
@@ -231,7 +228,7 @@ void UsesStr_sfxVolumeSlider(AudioSettings* scene, int32_t editing)
         XuiSend_XM_CONTROL_SET_ENABLE(scene->movingSlider, 1);
         XuiElement_SetNavUpDown(scene->movingSlider, u"", u"");
         PlaySound(kSelectSound);
-        UsesStr_changesfxvolume(scene);
+        AudioSettings_UpdateButtonBar(scene);
         return;
     }
 
@@ -250,11 +247,11 @@ void UsesStr_sfxVolumeSlider(AudioSettings* scene, int32_t editing)
         Audio_StopCue(scene->speechCue, 1);
         scene->speechCue = nullptr;
     }
-    UsesStr_changesfxvolume(scene);
+    AudioSettings_UpdateButtonBar(scene);
 }
 
 // 0x8255E1B0
-void UsesStr_changesfxvolume(AudioSettings* scene)
+void AudioSettings_UpdateButtonBar(AudioSettings* scene)
 {
     void* const focus = XuiElementGetUserFocus(scene->userIndex);
     const uint32_t bar = scene->buttonBarScene;
@@ -263,25 +260,25 @@ void UsesStr_changesfxvolume(AudioSettings* scene)
     const char* back = "";
     if (scene->isMovingSlider)
     {
-        Class8214D060_util_82555490(bar, "confirm");
+        ButtonBar_SetALabel(bar, "confirm");
     }
     else
     {
         if (focus == scene->sfxVolumeSlider)
-            Class8214D060_util_82555490(bar, "changesfxvolume");
+            ButtonBar_SetALabel(bar, "changesfxvolume");
         else if (focus == scene->speechVolumeSlider)
-            Class8214D060_util_82555490(bar, "changespeechvolume");
+            ButtonBar_SetALabel(bar, "changespeechvolume");
         else if (focus == scene->musicVolumeSlider)
-            Class8214D060_util_82555490(bar, "changemusicvolume");
+            ButtonBar_SetALabel(bar, "changemusicvolume");
         back = scene->backLabel;
     }
-    Class8214D060_util_82555500(scene->buttonBarScene, back);
-    Class8214D060_util_82555570(scene->buttonBarScene, "");
-    Class8214D060_util_825555E0(scene->buttonBarScene, "");
+    ButtonBar_SetBLabel(scene->buttonBarScene, back);
+    ButtonBar_SetXLabel(scene->buttonBarScene, "");
+    ButtonBar_SetYLabel(scene->buttonBarScene, "");
 }
 
 // 0x8255E290. The speech slider also plays a line while it moves; the sfx one a sound.
-int32_t UsesStr_Speech(AudioSettings* scene, void* source, const int32_t* data, int32_t* handled)
+int32_t AudioSettings_OnSliderMoved(AudioSettings* scene, void* source, const int32_t* data, int32_t* handled)
 {
     Profile* const owner = Owner(scene);
     if (!scene->isMovingSlider)
@@ -296,7 +293,7 @@ int32_t UsesStr_Speech(AudioSettings* scene, void* source, const int32_t* data, 
         if (g_audioReady)
         {
             g_speechVolume = static_cast<float>(value) * 0.01f;
-            Group82B48CB0("Speech", g_speechVolume, 0.0f);
+            Audio_FadeCategory("Speech", g_speechVolume, 0.0f);
         }
         KeepValue(owner, kCounterSpeechVolume, value);
         if (scene->speechCue && !AudioEmitter_IsHandlePlaying(scene->speechCue))
@@ -314,7 +311,7 @@ int32_t UsesStr_Speech(AudioSettings* scene, void* source, const int32_t* data, 
         if (g_audioReady)
         {
             g_sfxVolume = static_cast<float>(value) * 0.01f;
-            Group82B48CB0("Sfx", g_sfxVolume, 0.0f);
+            Audio_FadeCategory("Sfx", g_sfxVolume, 0.0f);
         }
         KeepValue(owner, kCounterSfxVolume, value);
         PlaySound(kMoveSound);
@@ -324,7 +321,7 @@ int32_t UsesStr_Speech(AudioSettings* scene, void* source, const int32_t* data, 
         if (g_audioReady)
         {
             g_musicVolume = static_cast<float>(value) * 0.01f;
-            Group82B48CB0("Music", g_musicVolume, 0.0f);
+            Audio_FadeCategory("Music", g_musicVolume, 0.0f);
         }
         KeepValue(owner, kCounterMusicVolume, value);
     }
@@ -346,14 +343,14 @@ int32_t ControlSettings_CreateInstance(void* object, void** instance)
 // 0x82560528 is the deleting form: the base's destructor, then Mem_Free.
 ControlSettings::~ControlSettings() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ControlSettings::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82560580. The row's text, its icon in column 1, and its tick.
-int32_t ControlSettings::vf10(int32_t index, GameListItem* item)
+int32_t ControlSettings::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const ControlSettingsRow& row = kControlSettingsRows[index];
@@ -362,32 +359,32 @@ int32_t ControlSettings::vf10(int32_t index, GameListItem* item)
     AssetId icon = 0;
     if (NamedAssets_Find(row.icon, &icon))
         ListItem_SetImageAsset(item, 1, &icon);
-    UsesStr_tick(this, index);
+    ControlSettings_UpdateTick(this, index);
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t ControlSettings::vf12()
+// 0x82CC58A8, shared
+int32_t ControlSettings::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x82560628
-void Class82155C60_util(ControlSettings* list)
+void ControlSettings_ToggleSelected(ControlSettings* list)
 {
-    const int32_t index = XuiSend_XM_2007(list->object);
+    const int32_t index = XuiList_GetCurrentItem(list->object);
     Profile* const profile = list->playerSlot == kSharedSlot ? g_session.players[0] : Profile_FindLocal(list->playerSlot);
     const uint32_t flag = kControlSettingsRows[index].flag;
     if (FlagSet(profile->globalFlags, flag))
         Player_ClearProgressBit(profile, 1, flag);
     else
         Player_SetFlag(profile, 1, flag, true);
-    UsesStr_tick(list, index);
+    ControlSettings_UpdateTick(list, index);
     PlaySound(kSelectSound);
 }
 
 // 0x825606F8
-void UsesStr_tick(ControlSettings* list, int32_t index)
+void ControlSettings_UpdateTick(ControlSettings* list, int32_t index)
 {
     const Profile* const profile =
         list->playerSlot == kSharedSlot ? g_session.players[0] : Profile_FindLocal(list->playerSlot);
@@ -396,7 +393,7 @@ void UsesStr_tick(ControlSettings* list, int32_t index)
     if (row.invert)
         on = !on;
     void* visual = nullptr;
-    XuiControlGetVisual(XuiSend_XM_2009(list->object, index), &visual);
+    XuiControlGetVisual(XuiList_GetItemControl(list->object, index), &visual);
     void* tick = nullptr;
     XuiElementGetChildById(visual, u"tick", &tick);
     XuiElementSetShow(tick, on);
@@ -423,21 +420,21 @@ void MoveDown(void* element, float distance)
     XuiElement_SetPositionFromHandle(element, &position);
 }
 
-// The display page's icon on the button, where the sliders have theirs; a button has no place for one.
-void AddGraphicsIcon(DisplaySettingsScene* scene, float height)
+// An icon on the button, where the sliders have theirs; a button has no place for one.
+void AddIcon(OptionsButton* button, const char* name, float height)
 {
     constexpr float kSize = 0.9f; // these are parts of the button's height
     constexpr float kLeft = 0.05f;
     constexpr float kRaised = 0.1f;
     constexpr uint32_t kFitCentred = 0x10;
     AssetId id = 0;
-    if (!NamedAssets_Find("pausemenudisplaysettings", &id))
+    if (!NamedAssets_Find(name, &id))
         return;
-    scene->graphicsIcon = Asset_Get(&id, 0);
+    button->icon = Asset_Get(&id, 0);
     void* image = nullptr;
-    if (!scene->graphicsIcon || XuiCreateObject(u"XuiImage", &image) < 0 || !image)
+    if (!button->icon || XuiCreateObject(u"XuiImage", &image) < 0 || !image)
         return;
-    XuiElementAddChild(scene->graphicsButton, image);
+    XuiElementAddChild(button->button, image);
     const float side = height * kSize;
     const Vec4 position{height * kLeft, (height - side) * 0.5f - height * kRaised, 0.0f, 0.0f};
     XuiElement_SetPositionFromHandle(image, &position);
@@ -450,13 +447,13 @@ void AddGraphicsIcon(DisplaySettingsScene* scene, float height)
     XuiObjectSetProperty(image, property, 0, &value);
     XUIElementPropVal_Clear(&value);
     char16_t path[64];
-    WString_Printf(path, std::size(path), u"%s%X#", u"dbtexture://", Caff_Address(scene->graphicsIcon));
-    Common_util_82A25808(image, path);
+    WString_Printf(path, std::size(path), u"%s%X#", u"dbtexture://", Caff_Address(button->icon));
+    XuiImageElement_SetImagePath(image, path);
 }
 
-// The button goes under the last option, as big as a slider. All of them move closer together, to take little more
-// room than the options did.
-void AddGraphicsButton(DisplaySettingsScene* scene)
+// As big as the contrast slider and level with it.
+void AddButton(DisplaySettingsScene* scene, OptionsButton* added, const char16_t* id, GraphicsPage page,
+               const char* icon, float y)
 {
     void* parent = nullptr;
     void* button = nullptr;
@@ -464,48 +461,49 @@ void AddGraphicsButton(DisplaySettingsScene* scene)
     if (!parent || XuiCreateObject(u"XuiButton", &button) < 0 || !button)
         return;
     XuiElementAddChild(parent, button);
-    SetStringProperty(button, u"Id", kGraphicsButton);
+    SetStringProperty(button, u"Id", id);
     SetStringProperty(button, u"Visual", u"list_pause_menu_item");
-    scene->graphicsButton = button;
+    added->button = button;
 
-    void* const rows[] = {scene->brightnessSlider, scene->contrastSlider, scene->bigFontButton};
-    const int32_t rowCount = scene->hidesBigFont ? 2 : 3;
+    float width = 0.0f;
+    float height = 0.0f;
+    XuiElementGetBounds(scene->contrastSlider, &width, &height);
+    Vec4 position{};
+    XuiElementGetPosition(scene->contrastSlider, &position);
+    position.y = y;
+    XuiElement_SetPositionFromHandle(button, &position);
+    XuiElementSetBounds(button, width, height);
+    XuiControlSetText_Inline(button, GraphicsOptions_Title(page));
+    AddIcon(added, icon, height);
+}
+
+// The buttons go under the sliders, the first in the big font option's place. All rows move closer together, to
+// take little more room than the options did.
+void AddOptionsButtons(DisplaySettingsScene* scene)
+{
+    constexpr float kOldRows = 3.0f;
     float width = 0.0f;
     float height = 0.0f;
     XuiElementGetBounds(scene->contrastSlider, &width, &height);
     Vec4 first{};
+    Vec4 second{};
     Vec4 last{};
-    XuiElementGetPosition(rows[0], &first);
-    XuiElementGetPosition(rows[rowCount - 1], &last);
+    XuiElementGetPosition(scene->brightnessSlider, &first);
+    XuiElementGetPosition(scene->contrastSlider, &second);
+    XuiElementGetPosition(scene->bigFontButton, &last);
     const float top = first.y - height * 0.5f;
-    const float apart = (last.y - first.y + height) / static_cast<float>(rowCount);
-    for (int32_t i = 0; i < rowCount; ++i)
-    {
-        Vec4 position{};
-        XuiElementGetPosition(rows[i], &position);
-        const float down = top + static_cast<float>(i) * apart - position.y;
-        MoveDown(rows[i], down);
-        for (void* const part : {scene->tick, scene->tickBox})
-        {
-            void* partParent = nullptr;
-            XuiElementGetParent(part, &partParent);
-            if (rows[i] == scene->bigFontButton && partParent && partParent != scene->bigFontButton)
-                MoveDown(part, down);
-        }
-    }
-    Vec4 position{};
-    XuiElementGetPosition(scene->contrastSlider, &position);
-    position.y = top + static_cast<float>(rowCount) * apart;
-    XuiElement_SetPositionFromHandle(button, &position);
-    XuiElementSetBounds(button, width, height);
-    XuiControlSetText_Inline(button, u"GRAPHICS");
-    AddGraphicsIcon(scene, height);
+    const float apart = (last.y - first.y + height) / kOldRows;
+    MoveDown(scene->brightnessSlider, top - first.y);
+    MoveDown(scene->contrastSlider, top + apart - second.y);
+    AddButton(scene, &scene->gameButton, kGameButton, GraphicsPage::Game, "pausemenugamesettings", top + 2.0f * apart);
+    AddButton(scene, &scene->graphicsButton, kGraphicsButton, GraphicsPage::Options, "pausemenudisplaysettings",
+              top + 3.0f * apart);
 
-    XuiElement_SetNavUpDown(button, scene->hidesBigFont ? u"displayContrastSlider" : u"useBigFontButton", u"");
-    if (scene->hidesBigFont)
-        XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider", kGraphicsButton);
-    else
-        XuiElement_SetNavUpDown(scene->bigFontButton, u"displayContrastSlider", kGraphicsButton);
+    XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider", kGameButton);
+    if (scene->gameButton.button)
+        XuiElement_SetNavUpDown(scene->gameButton.button, u"displayContrastSlider", kGraphicsButton);
+    if (scene->graphicsButton.button)
+        XuiElement_SetNavUpDown(scene->graphicsButton.button, kGameButton, u"");
 }
 } // namespace
 
@@ -548,100 +546,73 @@ int32_t DisplaySettingsScene::ProcessMessage(XuiMessage* message)
     return UIScene::ProcessMessage(message);
 }
 
-// 0x82560958. Sets the sliders from the gamma levels and, unless hidden, the big font toggle from the profile.
+// 0x82560958. Sets the sliders from the gamma levels. The Xbox has the big font toggle here in the main menu.
 int32_t DisplaySettingsScene::OnInit(const void* data)
 {
     const auto* const params = static_cast<const SettingsParams*>(data);
     buttonBarScene = params->buttonBarScene;
     backLabel = params->backLabel;
-    hidesBigFont = params->hidesBigFont;
     XuiElementGetChildById(object, u"displayBrightnessSlider", &brightnessSlider);
     XuiElementGetChildById(object, u"displayContrastSlider", &contrastSlider);
     XuiElementGetChildById(object, u"useBigFontButton", &bigFontButton);
     XuiElementGetChildById(object, u"tickBox", &tickBox);
     XuiElementGetChildById(object, u"tick", &tick);
     XuiElementGetChildById(object, u"aButton", &aButton);
-    AudioSettings_util(&brightnessSlider, kSliderBrightness);
-    AudioSettings_util(&contrastSlider, kSliderContrast);
-    const Profile* const owner = Owner(this);
+    VolumeSlider_SetTextAndIcon(&brightnessSlider, kSliderBrightness);
+    VolumeSlider_SetTextAndIcon(&contrastSlider, kSliderContrast);
+    XuiElementSetShow(bigFontButton, 0);
+    XuiElementSetShow(tick, 0);
+    XuiElementSetShow(tickBox, 0);
 
-    if (hidesBigFont)
-    {
-        XuiElementSetShow(bigFontButton, 0);
-        XuiElementSetShow(tick, 0);
-        XuiElementSetShow(tickBox, 0);
-    }
-    else
-    {
-        LocTextReader reader{};
-        const AssetId id = AssetId_FromName("aid_loctext_banjoxdlc_tu15", 0);
-        char16_t text[kTextSize] = {};
-        LocTextReader_Open(&reader, &id, "tu15");
-        LocTextReader_Get(&reader, "usebigfont", text, kTextSize, 1);
-        XuiElementSetShow(bigFontButton, 1);
-        XuiElementSetShow(tickBox, 1);
-        XuiControlSetText_Inline(bigFontButton, text);
-        // Until it's chosen, the big font is on for a standard definition display.
-        if (owner && FlagSet(owner->flags, kFlagBigFontChosen))
-            isBigFontOn = FlagSet(owner->flags, kFlagBigFont);
-        else
-            isBigFontOn = g_displaySettings.hiDef == 0;
-        XuiElementSetShow(tick, isBigFontOn);
-    }
-
-    AudioSettings_util_82A25868(brightnessSlider, DisplaySliderValue(g_displayBrightness));
-    AudioSettings_util_82A25868(contrastSlider, DisplaySliderValue(g_displayContrast));
+    XuiSliderSetValue(brightnessSlider, DisplaySliderValue(g_displayBrightness));
+    XuiSliderSetValue(contrastSlider, DisplaySliderValue(g_displayContrast));
     XuiElementSetShow(brightnessSlider, 1);
     XuiElementSetShow(contrastSlider, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(brightnessSlider, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(contrastSlider, 0);
-    AddGraphicsButton(this);
-    const bool startsOnGraphics = params->startsOnGraphics && graphicsButton;
-    j_XuiElementSetUserFocus(startsOnGraphics ? graphicsButton : brightnessSlider, userIndex);
+    AddOptionsButtons(this);
+    void* const startButton = params->startPage == GraphicsPage::Game ? gameButton.button : graphicsButton.button;
+    XuiElement_FocusForUser(params->startsOnButton && startButton ? startButton : brightnessSlider, userIndex);
     XuiSend_XM_CONTROL_SET_ENABLE(aButton, 1);
     DisplaySettings_UpdateButtonPrompts(this);
     return 1;
 }
 
 // 0x82560C28
-void DisplaySettingsScene::vf5()
+void DisplaySettingsScene::OnDestroy()
 {
-    AudioSettings_util_8254B348(kSliderBrightness);
-    AudioSettings_util_8254B348(kSliderContrast);
-    if (graphicsIcon)
+    VolumeSlider_ReleaseIcon(kSliderBrightness);
+    VolumeSlider_ReleaseIcon(kSliderContrast);
+    for (OptionsButton* const each : {&gameButton, &graphicsButton})
     {
-        Asset_Release(graphicsIcon);
-        graphicsIcon = nullptr;
+        if (each->icon)
+            Asset_Release(each->icon);
+        each->icon = nullptr;
     }
 }
 
-void* DisplaySettingsScene::vf16(void* target, void* from)
+void* DisplaySettingsScene::OnNavigate(void* target, void* from)
 {
-    return graphicsButton && target == graphicsButton && from == brightnessSlider ? contrastSlider : target;
+    const bool isButton = target && (target == gameButton.button || target == graphicsButton.button);
+    return isButton && from == brightnessSlider ? contrastSlider : target;
 }
 
-bool DisplaySettings_IsGraphicsPress(const DisplaySettingsScene* scene, const void* source, const void* aButton)
+bool DisplaySettings_IsOptionsPress(const DisplaySettingsScene* scene, const void* source, const void* aButton,
+                                    GraphicsPage* page)
 {
-    if (!scene || !scene->graphicsButton || scene->isMovingSlider)
+    if (!scene || scene->isMovingSlider)
         return false;
-    return source == scene->graphicsButton ||
-           (source == aButton && XuiElementGetUserFocus(scene->userIndex) == scene->graphicsButton);
+    const void* const pressed = source == aButton ? XuiElementGetUserFocus(scene->userIndex) : source;
+    if (!pressed || (pressed != scene->gameButton.button && pressed != scene->graphicsButton.button))
+        return false;
+    *page = pressed == scene->gameButton.button ? GraphicsPage::Game : GraphicsPage::Options;
+    return true;
 }
 
-// 0x82560D38
-int32_t DisplaySettingsScene::vf13(void* source, int32_t, uint8_t)
+// 0x82560D38. The Xbox toggles the big font here; all presses go on to the scene it's in.
+int32_t DisplaySettingsScene::OnPressing(void*, int32_t, uint8_t)
 {
-    if (source != bigFontButton)
-        return 0;
-    Profile* const owner = Owner(this);
-    isBigFontOn = !isBigFontOn;
-    if (isBigFontOn)
-        Player_SetFlag(owner, 0, kFlagBigFont, true);
-    else
-        Player_ClearProgressBit(owner, 0, kFlagBigFont);
-    Player_SetFlag(owner, 0, kFlagBigFontChosen, true);
-    XuiElementSetShow(tick, isBigFontOn);
-    return 1;
+    return 0;
 }
 
 // 0x82560C58
@@ -659,8 +630,7 @@ void DisplaySettings_SetSliderEditing(DisplaySettingsScene* scene, int32_t editi
         if (scene->movingSlider == scene->brightnessSlider)
             XuiElement_SetNavUpDown(scene->brightnessSlider, u"", u"displayContrastSlider");
         else if (scene->movingSlider == scene->contrastSlider)
-            XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider",
-                                    scene->hidesBigFont && scene->graphicsButton ? kGraphicsButton : u"useBigFontButton");
+            XuiElement_SetNavUpDown(scene->contrastSlider, u"displayBrightnessSlider", kGameButton);
         XuiSend_XM_CONTROL_SET_ENABLE(scene->brightnessSlider, 0);
         XuiSend_XM_CONTROL_SET_ENABLE(scene->contrastSlider, 0);
     }
@@ -677,19 +647,17 @@ void DisplaySettings_UpdateButtonPrompts(DisplaySettingsScene* scene)
         return;
     if (scene->isMovingSlider)
     {
-        Class8214D060_util_82555490(bar, "confirm");
-        Class8214D060_util_82555500(scene->buttonBarScene, "");
+        ButtonBar_SetALabel(bar, "confirm");
+        ButtonBar_SetBLabel(scene->buttonBarScene, "");
         return;
     }
     if (focus == scene->brightnessSlider)
-        Class8214D060_util_82555490(bar, "changedisplaybrightness");
+        ButtonBar_SetALabel(bar, "changedisplaybrightness");
     else if (focus == scene->contrastSlider)
-        Class8214D060_util_82555490(bar, "changedisplaycontrast");
-    else if (focus == scene->bigFontButton)
-        Class8214D060_util_82555490(bar, "toggleoption");
-    else if (scene->graphicsButton && focus == scene->graphicsButton)
-        Class8214D060_util_82555490(bar, "select");
-    Class8214D060_util_82555500(scene->buttonBarScene, scene->backLabel);
+        ButtonBar_SetALabel(bar, "changedisplaycontrast");
+    else if (focus && (focus == scene->gameButton.button || focus == scene->graphicsButton.button))
+        ButtonBar_SetALabel(bar, "select");
+    ButtonBar_SetBLabel(scene->buttonBarScene, scene->backLabel);
 }
 
 // 0x82560EB0. The gamma follows the slider and the player keeps its value.
@@ -759,18 +727,18 @@ int32_t FakePauseScreen::OnInit(const void*)
     constexpr int32_t kCaptionSize = 2048;
     XuiElementGetChildById(object, u"fakePauseCaption", &captionText);
     std::string key = std::string(kFakePauseSection) + "_";
-    for (const char16_t* c = Common_util_82A257D0(captionText); *c; ++c)
+    for (const char16_t* c = XuiTextElement_GetText(captionText); *c; ++c)
         key += static_cast<char>(*c);
     if (key.size() > kKeySize - 1)
         key.resize(kKeySize - 1);
     auto caption = std::make_unique<char16_t[]>(kCaptionSize);
     LocTextReader_Get(&frontendText, key.c_str(), caption.get(), kCaptionSize, 1);
-    Common_util_82A25780(captionText, caption.get());
+    XuiTextElement_SetText(captionText, caption.get());
     return 1;
 }
 
 // 0x825610C8
-void FakePauseScreen::vf5()
+void FakePauseScreen::OnDestroy()
 {
     if (frontendText.data)
     {

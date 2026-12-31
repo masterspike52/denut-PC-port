@@ -109,7 +109,7 @@ int32_t XuiVisual_ProcessMessage(void*, XuiMessage* message, void* instance)
         message->isHandled = 1;
         return kXuiOk;
     }
-    case kXm8:
+    case kXmParentSize:
     {
         const auto* const data = static_cast<const XuiSizeData*>(message->payload);
         XuiVisual_ResizeTo(visual, data->newWidth, data->newHeight);
@@ -122,7 +122,7 @@ int32_t XuiVisual_ProcessMessage(void*, XuiMessage* message, void* instance)
         return GiveString(visual->visualPrefix, message);
     case kXmSetVisualPrefix:
         return SetString(&visual->visualPrefix, message);
-    case kXm2048:
+    case kXmGetTabStopControl:
         static_cast<XuiNavigateData*>(message->payload)->isStopped = 1;
         message->isHandled = 1;
         return kXuiOk;
@@ -136,15 +136,15 @@ void* FirstControl(const XuiGroupData* group)
 {
     XuiMessage message{};
     XuiNavigateData data{};
-    XuiMsgInit_XM_2048(&message, &data, 2, group->object);
+    XuiMessage_InitGetTabStopControl(&message, &data, 2, group->object);
     XuiSendMessage(group->object, &message);
     return message.isHandled && !data.isStopped ? data.target : nullptr;
 }
 
 // 0x82A2E110
-bool XuiGroup_ObjectProc_helper_82A2E110(const XuiGroupData* group)
+bool XuiGroup_ContainsLastFocus(const XuiGroupData* group)
 {
-    return XuiHandleIsValid(group->lastFocus) && XuiElementIsDescendant_thunk(group->object, group->lastFocus);
+    return XuiHandleIsValid(group->lastFocus) && XuiElement_HasDescendant(group->object, group->lastFocus);
 }
 
 int32_t SetFocus(XuiGroupData* group, XuiMessage* message)
@@ -155,16 +155,16 @@ int32_t SetFocus(XuiGroupData* group, XuiMessage* message)
     XuiMessage notify{};
     XuiNotifyData notifyData{};
     void* previous = nullptr;
-    XuiMsgInit_XM_NOTIFY_2(&notify, &notifyData, &previous, outer, focus->otherElement);
+    XuiMessage_InitSetFocusNotify(&notify, &notifyData, &previous, outer, focus->otherElement);
     void* parent = nullptr;
     XuiElementGetParent(outer, &parent);
     XuiBubbleMessage(parent, &notify);
-    if (!XuiGroup_ObjectProc_helper_82A2E110(group))
+    if (!XuiGroup_ContainsLastFocus(group))
         group->lastFocus = nullptr;
-    else if (j_XuiElementSetUserFocus(group->lastFocus, focus->user) >= 0)
+    else if (XuiElement_FocusForUser(group->lastFocus, focus->user) >= 0)
         return kXuiOk;
     if (void* const first = FirstControl(group))
-        j_XuiElementSetUserFocus(first, focus->user);
+        XuiElement_FocusForUser(first, focus->user);
     return kXuiOk;
 }
 } // namespace
@@ -229,7 +229,7 @@ const char16_t* AskForString(void* element, uint32_t id)
 {
     XuiMessage message{};
     const char16_t* string = nullptr;
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiObject_XuiMessageSetData(&message, &string, sizeof(string));
     return XuiBubbleMessage(XuiGetOuter(element), &message) < 0 ? nullptr : string;
 }
@@ -238,7 +238,7 @@ int32_t SendString(void* element, uint32_t id, const char16_t* text)
 {
     XuiMessage message{};
     const char16_t* string = nullptr;
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     XuiObject_XuiMessageSetData(&message, &string, sizeof(string));
     string = text;
     return XuiSendMessage(XuiGetOuter(element), &message);

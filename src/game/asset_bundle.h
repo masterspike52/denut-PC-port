@@ -30,10 +30,10 @@ bool Bundle_IsSpecial(const AssetId* id); // 0x8228BEE8
 // False when the bundle was already loaded; true when it took a new slot, or found none free.
 bool BundleSlots_Acquire(BundleOwner* owner, const AssetId* id, uint8_t* slot, bool dependency); // 0x8228B930
 int32_t BundleSlots_Release(const AssetId* id); // 0x8228BCD8
-void BundleSlots_UnloadUnused(); // port-only: inlined in World_OnLeaving_helper and Level_Destroy
-bool World_OnLeaving_helper_8228C0A8(BundleOwner* owner); // 0x8228C0A8
-void World_OnLeaving_helper(BundleOwner* owner);          // 0x8228BE30
-bool World_OnActivated_helper(BundleOwner* owner);        // 0x8228BFF8
+void BundleSlots_UnloadUnused(); // port-only: inlined in BundleOwner_UnloadSpecialBundles and Level_Destroy
+bool BundleOwner_DropTextureMips(BundleOwner* owner); // 0x8228C0A8
+void BundleOwner_UnloadSpecialBundles(BundleOwner* owner);          // 0x8228BE30
+bool BundleOwner_RestoreTextureMips(BundleOwner* owner);        // 0x8228BFF8
 
 // The Xbox leaves a status or leftover r3 in r3, but no caller reads it.
 void AssetBundle_Load(BundleOwner* owner, const AssetId* id, bool activate, bool fromStorage,

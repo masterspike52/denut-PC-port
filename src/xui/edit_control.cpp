@@ -195,7 +195,7 @@ void ShowScrollEnd(XuiEditScrollEnd* end, int32_t state)
 }
 
 // 0x82A2E618
-void XuiEdit_shared_82A2E618(XuiEditData* edit)
+void XuiEdit_UpdateShownText(XuiEditData* edit)
 {
     if (!edit->hasText)
         return;
@@ -207,7 +207,7 @@ void XuiEdit_shared_82A2E618(XuiEditData* edit)
 }
 
 // 0x82A3A510. Places the caret, takes the text from the first line shown and shows whether there's more.
-int32_t XuiEdit_shared_82A3A510(XuiEditData* edit)
+int32_t XuiEdit_UpdateView(XuiEditData* edit)
 {
     void* const font = edit->textElement ? XuiTextPresenter_GetFont(edit->textElement) : nullptr;
     if (!font)
@@ -217,7 +217,7 @@ int32_t XuiEdit_shared_82A3A510(XuiEditData* edit)
         Vec4 position{};
         XuiElementGetPosition(edit->caret, &position);
         float rect[4] = {};
-        XuiEdit_util_82A50220(font, edit->hasText ? edit->shown.c_str() : nullptr, edit->caretOffset, edit->textStyle,
+        XuiFont_MeasureText(font, edit->hasText ? edit->shown.c_str() : nullptr, edit->caretOffset, edit->textStyle,
                               edit->lineSpacing, rect);
         position.x = rect[2];
         XuiElement_SetPositionFromHandle(edit->caret, &position);
@@ -230,13 +230,13 @@ int32_t XuiEdit_shared_82A3A510(XuiEditData* edit)
             && edit->firstCharacter != edit->lineStarts[edit->firstLine])
         {
             edit->firstCharacter = edit->lineStarts[edit->firstLine];
-            XuiEdit_shared_82A2E618(edit);
+            XuiEdit_UpdateShownText(edit);
         }
         return 0;
     }
 
     float rect[4] = {0.0f, 0.0f, edit->viewWidth, edit->viewHeight};
-    XuiEdit_util_82A50220(font, edit->hasText ? edit->shown.c_str() : nullptr, -1, edit->textStyle, edit->lineSpacing, rect);
+    XuiFont_MeasureText(font, edit->hasText ? edit->shown.c_str() : nullptr, -1, edit->textStyle, edit->lineSpacing, rect);
     const bool moreRight = rect[2] > edit->viewWidth;
     const bool moreLeft = edit->firstCharacter != 0;
     XuiElementSetShow(edit->scrollLeft.element, moreLeft || moreRight);
@@ -249,24 +249,24 @@ int32_t XuiEdit_shared_82A3A510(XuiEditData* edit)
 }
 
 // 0x82A34DB0
-void XuiEdit_shared_helper(XuiEditData* edit, void* font)
+void XuiEdit_BreakLines(XuiEditData* edit, void* font)
 {
     XuiFree(edit->lineStarts);
     edit->lineStarts = nullptr;
     edit->lineCount = 0;
     const float rect[4] = {0.0f, 0.0f, edit->viewWidth, edit->viewHeight};
-    XuiEdit_util_82A503A0(font, edit->text.c_str(), -1, edit->textStyle, edit->lineSpacing, 1, rect, &edit->lineCount,
+    XuiFont_FindLineStarts(font, edit->text.c_str(), -1, edit->textStyle, edit->lineSpacing, 1, rect, &edit->lineCount,
                           &edit->lineStarts);
 }
 
 // 0x82A3A830. Measures the text again for the presenter's font and size.
-void XuiEdit_shared_82A3A830(XuiEditData* edit)
+void XuiEdit_MeasureText(XuiEditData* edit)
 {
     void* const font = edit->textElement ? XuiTextPresenter_GetFont(edit->textElement) : nullptr;
     if (font)
     {
         edit->textStyle = XuiTextPresenter_GetTextStyle(edit->textElement);
-        edit->lineSpacing = XuiObject_XuiGetInstance_wrapper_82A24B90(edit->textElement);
+        edit->lineSpacing = XuiTextPresenter_GetLineSpacing(edit->textElement);
         XuiFont_GetLineHeight(font, &edit->fontLineHeight);
         edit->lineHeight = edit->lineSpacing + edit->fontLineHeight;
         XuiElementGetBounds(edit->textElement, &edit->viewWidth, &edit->viewHeight);
@@ -279,9 +279,9 @@ void XuiEdit_shared_82A3A830(XuiEditData* edit)
         edit->fontLineHeight = 0;
         edit->lineSpacing = 0;
     }
-    XuiEdit_shared_82A2E618(edit);
+    XuiEdit_UpdateShownText(edit);
     if (edit->hasText && font)
-        XuiEdit_shared_helper(edit, font);
+        XuiEdit_BreakLines(edit, font);
 
     edit->maxScroll = 0.0f;
     if (edit->lineHeight)
@@ -296,7 +296,7 @@ void XuiEdit_shared_82A3A830(XuiEditData* edit)
     if (edit->hasText && font)
     {
         float rect[4] = {0.0f, 0.0f, edit->viewWidth, edit->viewHeight};
-        XuiEdit_util_82A50220(font, edit->text.c_str(), -1, edit->textStyle, edit->lineSpacing, rect);
+        XuiFont_MeasureText(font, edit->text.c_str(), -1, edit->textStyle, edit->lineSpacing, rect);
         edit->textWidth = rect[2] - rect[0];
         edit->textHeight = rect[3] - rect[1];
     }
@@ -308,7 +308,7 @@ void XuiEdit_shared_82A3A830(XuiEditData* edit)
         XuiElementSetShow(edit->scrollLeft.element, 0);
         XuiElementSetShow(edit->scrollRight.element, 0);
     }
-    XuiEdit_shared_82A3A510(edit);
+    XuiEdit_UpdateView(edit);
     if (IsMultiline(edit) && edit->maxScroll > 0.0f)
     {
         edit->scrollDown.hasShownScrolling = true;
@@ -364,7 +364,7 @@ int32_t XuiEditData_SetMultiline(XuiEditData* edit, int32_t multiline)
     else
         edit->flags &= ~kEditMultiline;
     XuiTextPresenter_SetTextStyle(edit->textElement, style | (multiline ? kManyLines : kCutOneLine));
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3D300
@@ -380,7 +380,7 @@ int32_t XuiEditData_SetSmoothScroll(XuiEditData* edit, int32_t smooth)
     {
         edit->flags &= ~kEditSmoothScroll;
     }
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3D368
@@ -388,7 +388,7 @@ int32_t XuiEditData_SetPasswordChar(XuiEditData* edit, const char16_t* text)
 {
     const char16_t first[2] = {text ? *text : u'\0', u'\0'};
     const int32_t result = XuiClass_XuiCopyString(&edit->passwordChar, text ? first : nullptr);
-    return result < 0 ? result : XuiEdit_shared_82A3A510(edit);
+    return result < 0 ? result : XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3D3D8
@@ -399,7 +399,7 @@ int32_t XuiEditData_SetTextLimit(XuiEditData* edit, uint32_t limit)
         edit->text.resize(limit);
     if (limit < CaretOf(edit))
         edit->caretOffset = static_cast<int32_t>(limit) - edit->firstCharacter;
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A2D3E0. Characters, and ranges of them with a '-' between.
@@ -471,56 +471,56 @@ int32_t XuiEditData_SetText(XuiEditData* edit, const char16_t* text)
     edit->caretOffset = 0;
     edit->firstLine = 0;
     edit->firstCharacter = 0;
-    XuiEdit_shared_82A3A830(edit);
-    return XuiEdit_shared_82A3A510(edit);
+    XuiEdit_MeasureText(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // The caret, and scrolling one line's text sideways.
 
 // 0x82A3D420
-void XuiEdit_shared_helper_82A3D420(XuiEditData* edit)
+void XuiEdit_ScrollLeft(XuiEditData* edit)
 {
     if (!XuiControlIsEnabled(edit->object))
         return;
     edit->firstCharacter -= kScrollBy;
     edit->caretOffset = IsReadOnly(edit) ? 0 : edit->caretOffset + kScrollBy;
-    XuiEdit_shared_82A2E618(edit);
-    XuiEdit_shared_82A3A510(edit);
+    XuiEdit_UpdateShownText(edit);
+    XuiEdit_UpdateView(edit);
     ShowScrollEnd(&edit->scrollLeft, kScrolling);
 }
 
 // 0x82A3D4C0
-void XuiEdit_shared_helper_82A3D4C0(XuiEditData* edit)
+void XuiEdit_ScrollRight(XuiEditData* edit)
 {
     if (!XuiControlIsEnabled(edit->object))
         return;
     edit->firstCharacter += kScrollBy;
     edit->caretOffset = IsReadOnly(edit) ? 0 : edit->caretOffset - kScrollBy;
-    XuiEdit_shared_82A2E618(edit);
-    XuiEdit_shared_82A3A510(edit);
+    XuiEdit_UpdateShownText(edit);
+    XuiEdit_UpdateView(edit);
     ShowScrollEnd(&edit->scrollRight, kScrolling);
 }
 
 // 0x82A3DAF0
-int32_t XuiEdit_shared_82A3DAF0(XuiEditData* edit)
+int32_t XuiEdit_MoveCaretLeft(XuiEditData* edit)
 {
     if (!edit->hasText || !XuiControlIsEnabled(edit->object) || (!edit->caretOffset && !edit->firstCharacter))
         return kXuiErrorUnexpected;
     if (!IsReadOnly(edit))
     {
         if (edit->caretOffset == 1 && edit->firstCharacter)
-            XuiEdit_shared_helper_82A3D420(edit);
+            XuiEdit_ScrollLeft(edit);
         --edit->caretOffset;
-        return XuiEdit_shared_82A3A510(edit);
+        return XuiEdit_UpdateView(edit);
     }
     if (IsMultiline(edit) || !edit->firstCharacter)
         return kXuiErrorUnexpected;
-    XuiEdit_shared_helper_82A3D420(edit);
-    return XuiEdit_shared_82A3A510(edit);
+    XuiEdit_ScrollLeft(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3DBD0
-int32_t XuiEdit_shared_82A3DBD0(XuiEditData* edit)
+int32_t XuiEdit_MoveCaretRight(XuiEditData* edit)
 {
     if (!edit->hasText || !XuiControlIsEnabled(edit->object) || CaretOf(edit) >= edit->text.size())
         return kXuiErrorUnexpected;
@@ -533,7 +533,7 @@ int32_t XuiEdit_shared_82A3DBD0(XuiEditData* edit)
     {
         if (IsMultiline(edit))
             return kXuiErrorUnexpected;
-        XuiEdit_util_82A50220(font, edit->shown.c_str(), count, edit->textStyle, edit->lineSpacing, rect);
+        XuiFont_MeasureText(font, edit->shown.c_str(), count, edit->textStyle, edit->lineSpacing, rect);
         if (rect[2] <= edit->viewWidth)
             return kXuiErrorUnexpected;
     }
@@ -541,16 +541,16 @@ int32_t XuiEdit_shared_82A3DBD0(XuiEditData* edit)
     {
         ++edit->caretOffset;
         count = std::min(count, edit->caretOffset + 1);
-        XuiEdit_util_82A50220(font, edit->shown.c_str(), count, edit->textStyle, edit->lineSpacing, rect);
+        XuiFont_MeasureText(font, edit->shown.c_str(), count, edit->textStyle, edit->lineSpacing, rect);
         if (rect[2] <= edit->viewWidth)
-            return XuiEdit_shared_82A3A510(edit);
+            return XuiEdit_UpdateView(edit);
     }
-    XuiEdit_shared_helper_82A3D4C0(edit);
-    return XuiEdit_shared_82A3A510(edit);
+    XuiEdit_ScrollRight(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3ECD0
-int32_t XuiEdit_shared_82A3ECD0(XuiEditData* edit, uint32_t caret)
+int32_t XuiEdit_MoveCaretTo(XuiEditData* edit, uint32_t caret)
 {
     if (IsReadOnly(edit) || !XuiControlIsEnabled(edit->object))
         return kXuiErrorUnexpected;
@@ -562,9 +562,9 @@ int32_t XuiEdit_shared_82A3ECD0(XuiEditData* edit, uint32_t caret)
         return kXuiErrorArgument;
     int32_t result = 0;
     while (result >= 0 && caret < CaretOf(edit))
-        result = XuiEdit_shared_82A3DAF0(edit);
+        result = XuiEdit_MoveCaretLeft(edit);
     while (result >= 0 && caret > CaretOf(edit))
-        result = XuiEdit_shared_82A3DBD0(edit);
+        result = XuiEdit_MoveCaretRight(edit);
     return std::min(result, 0);
 }
 
@@ -577,11 +577,11 @@ int32_t XuiEdit_InsertChars(XuiEditData* edit, uint32_t index, std::u16string_vi
         return kXuiErrorArgument;
     edit->text.insert(index, characters);
     edit->hasText = 1;
-    XuiEdit_shared_82A2E618(edit);
+    XuiEdit_UpdateShownText(edit);
     const uint32_t caret = CaretOf(edit);
     if (index <= caret)
-        XuiEdit_shared_82A3ECD0(edit, caret + static_cast<uint32_t>(characters.size()));
-    return XuiEdit_shared_82A3A510(edit);
+        XuiEdit_MoveCaretTo(edit, caret + static_cast<uint32_t>(characters.size()));
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A43100
@@ -592,11 +592,11 @@ int32_t XuiEdit_DeleteChars(XuiEditData* edit, uint32_t index, uint32_t count)
     if (index > edit->text.size() || count > edit->text.size() - index)
         return kXuiErrorArgument;
     edit->text.erase(index, count);
-    XuiEdit_shared_82A2E618(edit);
+    XuiEdit_UpdateShownText(edit);
     const uint32_t caret = CaretOf(edit);
     if (caret > index)
-        XuiEdit_shared_82A3ECD0(edit, caret - count);
-    return XuiEdit_shared_82A3A510(edit);
+        XuiEdit_MoveCaretTo(edit, caret - count);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A431D0
@@ -609,7 +609,7 @@ void XuiEdit_Backspace(XuiEditData* edit)
 // Scrolling many lines.
 
 // 0x82A2E6E0
-void XuiEdit_shared(XuiEditData* edit)
+void XuiEdit_StartScrollTimer(XuiEditData* edit)
 {
     if (edit->isTimerRunning)
         return;
@@ -624,7 +624,7 @@ bool CanScroll(const XuiEditData* edit)
 }
 
 // 0x82A3D560
-int32_t XuiEdit_ObjectProc_helper_82A3D560(XuiEditData* edit, uint32_t line, uint32_t smooth)
+int32_t XuiEdit_ScrollToLine(XuiEditData* edit, uint32_t line, uint32_t smooth)
 {
     if (!CanScroll(edit))
         return kXuiErrorUnexpected;
@@ -638,7 +638,7 @@ int32_t XuiEdit_ObjectProc_helper_82A3D560(XuiEditData* edit, uint32_t line, uin
         edit->scrollSpeed = down ? speed : -speed;
         ShowScrollEnd(down ? &edit->scrollDown : &edit->scrollUp, kScrolling);
         ShowScrollEnd(down ? &edit->scrollUp : &edit->scrollDown, kMore);
-        XuiEdit_shared(edit);
+        XuiEdit_StartScrollTimer(edit);
     }
     else
     {
@@ -646,11 +646,11 @@ int32_t XuiEdit_ObjectProc_helper_82A3D560(XuiEditData* edit, uint32_t line, uin
         ShowScrollEnd(&edit->scrollUp, IsNear(edit->scroll, 0.0f) ? kNothingMore : kMore);
         ShowScrollEnd(&edit->scrollDown, IsNear(edit->scroll, edit->maxScroll) ? kNothingMore : kMore);
     }
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3D730. The Xbox can also jump up a line at once, which nothing asks for.
-int32_t XuiEdit_ObjectProc_helper_82A3D730(XuiEditData* edit)
+int32_t XuiEdit_ScrollUp(XuiEditData* edit)
 {
     if (!CanScroll(edit) || !XuiControlIsEnabled(edit->object))
         return kXuiErrorUnexpected;
@@ -667,14 +667,14 @@ int32_t XuiEdit_ObjectProc_helper_82A3D730(XuiEditData* edit)
         edit->scrollTarget = std::max(edit->scrollTarget - LineHeight(edit), 0.0f);
         edit->scrollSpeed = -LineHeight(edit);
     }
-    XuiEdit_shared(edit);
+    XuiEdit_StartScrollTimer(edit);
     ShowScrollEnd(&edit->scrollUp, kScrolling);
     ShowScrollEnd(&edit->scrollDown, kMore);
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // 0x82A3D910
-int32_t XuiEdit_ObjectProc_helper_82A3D910(XuiEditData* edit)
+int32_t XuiEdit_ScrollDown(XuiEditData* edit)
 {
     if (!CanScroll(edit) || !XuiControlIsEnabled(edit->object))
         return kXuiErrorUnexpected;
@@ -691,10 +691,10 @@ int32_t XuiEdit_ObjectProc_helper_82A3D910(XuiEditData* edit)
         edit->scrollTarget = std::min(edit->scrollTarget + LineHeight(edit), edit->maxScroll);
         edit->scrollSpeed = LineHeight(edit);
     }
-    XuiEdit_shared(edit);
+    XuiEdit_StartScrollTimer(edit);
     ShowScrollEnd(&edit->scrollDown, kScrolling);
     ShowScrollEnd(&edit->scrollUp, kMore);
-    return XuiEdit_shared_82A3A510(edit);
+    return XuiEdit_UpdateView(edit);
 }
 
 // Inlined twice in 0x82A43298: has the scrolling in that direction stop at the next line.
@@ -708,7 +708,7 @@ void StopAtNextLine(XuiEditData* edit, bool down)
 }
 
 // 0x82A3AB68. A step of the scrolling.
-void XuiEdit_ObjectProc_helper_82A3AB68(XuiEditData* edit)
+void XuiEdit_StepScroll(XuiEditData* edit)
 {
     const float speed = edit->scrollSpeed;
     if (IsSmooth(edit) && speed != 0.0f)
@@ -736,7 +736,7 @@ void XuiEdit_ObjectProc_helper_82A3AB68(XuiEditData* edit)
         else
             ShowScrollEnd(&edit->scrollUp, IsNear(edit->scroll, 0.0f) ? kNothingMore : kMore);
     }
-    XuiEdit_shared_82A3A510(edit);
+    XuiEdit_UpdateView(edit);
     if (!IsSmooth(edit))
         return;
     const float most = LineHeight(edit) * edit->scrollMaxSpeed;
@@ -775,16 +775,16 @@ int32_t OnKeyDown(XuiEditData* edit, XuiMessage* message)
     switch (XuiInput_GetNavDirection(key, 1))
     {
     case kXuiKeyLeft:
-        result = XuiEdit_shared_82A3DAF0(edit);
+        result = XuiEdit_MoveCaretLeft(edit);
         break;
     case kXuiKeyRight:
-        result = XuiEdit_shared_82A3DBD0(edit);
+        result = XuiEdit_MoveCaretRight(edit);
         break;
     case kXuiKeyUp:
-        result = XuiEdit_ObjectProc_helper_82A3D730(edit);
+        result = XuiEdit_ScrollUp(edit);
         break;
     case kXuiKeyDown:
-        result = XuiEdit_ObjectProc_helper_82A3D910(edit);
+        result = XuiEdit_ScrollDown(edit);
         break;
     default:
         if (key->key != kKeyClear)
@@ -860,11 +860,11 @@ int32_t OnInit(XuiEditData* edit)
     if (!visual)
     {
         XuiMessage message{};
-        XuiObject_XuiMessage_82A661E0(&message, kXmInitResources);
+        XuiMessage_Init(&message, kXmInitResources);
         XuiSendMessage(XuiGetOuter(edit->object), &message);
     }
     XuiEdit_FindVisualParts(edit);
-    XuiEdit_shared_82A3A830(edit);
+    XuiEdit_MeasureText(edit);
     return 0;
 }
 
@@ -892,7 +892,7 @@ int32_t OnSmoothScroll(XuiEditData* edit, uint32_t id, XuiSmoothScrollData* data
 {
     if (data->unk00)
         return kXuiErrorArgument;
-    if (id == kXm2034)
+    if (id == kXmGetSmoothScroll)
     {
         *data = {0, IsSmooth(edit), edit->scrollBaseSpeed, edit->scrollAcceleration, edit->scrollMaxSpeed, edit->scrollSpeed};
         return 0;
@@ -918,8 +918,8 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
         XuiGetBaseObject(object, &base);
         XuiSendMessage(base, message);
         XuiEdit_FindVisualParts(edit);
-        XuiEdit_shared_82A3A830(edit);
-        XuiEdit_shared_82A3A510(edit);
+        XuiEdit_MeasureText(edit);
+        XuiEdit_UpdateView(edit);
         message->isHandled = 1;
         return 0;
     case kXmNotify:
@@ -935,7 +935,7 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
     case kXmTimer:
         if (*static_cast<const uint32_t*>(data) != kScrollTimer)
             return 0;
-        XuiEdit_ObjectProc_helper_82A3AB68(edit);
+        XuiEdit_StepScroll(edit);
         message->isHandled = 1;
         return 0;
     case kGetLineStart:
@@ -959,7 +959,7 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
         const auto* const pair = static_cast<const XuiEditPair*>(data);
         return XuiEdit_DeleteChars(edit, pair->first, pair->second);
     }
-    case kXm2006:
+    case kXmShowVisualState:
         XuiGetBaseObject(object, &base);
         XuiSendMessage(base, message);
         XuiSendMessage(edit->caret, message);
@@ -972,7 +972,7 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
         if (XuiEditData_SetText(edit, static_cast<const XuiSetTextData*>(data)->text) >= 0)
             message->isHandled = 1;
         return 0;
-    case kXm2022:
+    case kXmNavigate:
         StopAtNextLine(edit, edit->scrollSpeed > 0.0f);
         return 0;
     case kGetCaret:
@@ -981,7 +981,7 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
         return 0;
     case kSetCaret:
         message->isHandled = 1;
-        return XuiEdit_shared_82A3ECD0(edit, *static_cast<const uint32_t*>(data));
+        return XuiEdit_MoveCaretTo(edit, *static_cast<const uint32_t*>(data));
     case kGetTopLine:
     {
         message->isHandled = 1;
@@ -993,18 +993,18 @@ int32_t XuiEdit_ProcessMessage(void* object, XuiMessage* message, void* instance
     {
         message->isHandled = 1;
         const auto* const pair = static_cast<const XuiEditPair*>(data);
-        return XuiEdit_ObjectProc_helper_82A3D560(edit, pair->first, pair->second);
+        return XuiEdit_ScrollToLine(edit, pair->first, pair->second);
     }
     case kGetLineCount:
         message->isHandled = 1;
         return OnGetLineCount(edit, static_cast<XuiEditLineCount*>(data));
-    case kXm2034:
-    case kXm2035:
+    case kXmGetSmoothScroll:
+    case kXmSetSmoothScroll:
         message->isHandled = 1;
         return OnSmoothScroll(edit, message->id, static_cast<XuiSmoothScrollData*>(data));
-    case kXm2061:
-        XuiEdit_shared_82A3A830(edit);
-        XuiEdit_shared_82A3A510(edit);
+    case kXmLaidOut:
+        XuiEdit_MeasureText(edit);
+        XuiEdit_UpdateView(edit);
         return 0;
     default:
         return 0;

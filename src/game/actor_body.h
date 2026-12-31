@@ -8,13 +8,13 @@
 #include "game/worlds.h"
 
 struct Entity;
-struct EntityAC8;
+struct ActorBody;
 struct TargetBox;
 struct TargetShape;
 struct GameWorld;
 struct WorldPad;
 
-// The class table of an actorBody, type 6; the object is an EntityAC8.
+// The class table of an actorBody, type 6; the object is an ActorBody.
 struct ActorBodyClass : ObjectClass
 {
     void (*step)(Object* body, Entity* entity, GameWorld* world, WorldPad* pad); // 0x14
@@ -39,7 +39,7 @@ struct ActorBodyClass : ObjectClass
 struct ActorBodyParams : ObjCreateParams
 {
     AssetId statesAsset;            // 0x98, its states
-    AssetId hitReactionsAsset;      // 0x9C, the asset EntityAC8::hitReactions points to
+    AssetId hitReactionsAsset;      // 0x9C, the asset ActorBody::hitReactions points to
     char startStateName[0x40];      // 0xA0, the name of the state it starts in
     char airStartStateName[0x40];   // 0xE0, and of its airStartState
     char waterStartStateName[0x40]; // 0x120, and waterStartState
@@ -67,7 +67,7 @@ struct ActorBodyParams : ObjCreateParams
     AssetId eventParticles;           // 0x1E4
     AssetId underwaterEventParticles; // 0x1E8
     AssetId dizzyEffectTexture;       // 0x1EC
-    float unk1F0;                     // 0x1F0
+    float springStrength;                     // 0x1F0
     float turnStrength;               // 0x1F4
     float turnDamping;                // 0x1F8
     float avoidanceSettings[11];      // 0x1FC, copied to g_avoidanceSettings
@@ -103,35 +103,35 @@ int32_t actorBody_Init(Object* object, const ObjCreateParams* params); // 0x8227
 void actorBody_Destroy(Object* object);                                // 0x8227BF60
 void actorBody_HandleMessage(Object* object, void* message);           // 0x82227060
 // Shows it dizzy and damaged, then runs its state and its move with the pad.
-void actorBody_Slot5(Object* object, Entity* entity, GameWorld* world, WorldPad* pad); // 0x82227D40
-void actorBody_Slot6(Object* object, Entity* entity, GameWorld* world); // 0x822100E8, its grid box and timers
-void actorBody_Slot9(Object* object, Entity* entity, GameWorld* world); // 0x82205C50
-int32_t actorBody_Slot10(Object* object); // 0x8227C960, 119 with a target and nothing against it, else 118
-int32_t actorBody_Slot11(Object* object); // 0x8227C9E8, 147 likewise, else 146
-int32_t actorBody_Slot12(Object* object); // 0x8227CA70, 121
-int32_t actorBody_Slot13(Object* object); // 0x8227CA78, 30
-int32_t actorBody_Slot14(Object* object); // 0x8227CA80, 16 when it has it
-int32_t actorBody_Slot15(Object* object); // 0x8227CAC8, 23 when it has it
-int32_t actorBody_Slot16(Object* object); // 0x8227CB10, 111 when it has it
-int32_t actorBody_Slot17(Object* object); // 0x8227CB60, 89
-int32_t actorBody_Slot18(Object* object); // 0x826E0D08, 42; the Xbox shares it with other code
-int32_t actorBody_Slot20(Object* object); // 13, the Xbox's 0x828B0D88, which it shares too
-int32_t actorBody_Slot19(Object* object); // 0x8227CB58, 41
+void actorBody_Step(Object* object, Entity* entity, GameWorld* world, WorldPad* pad); // 0x82227D40
+void actorBody_EndStep(Object* object, Entity* entity, GameWorld* world); // 0x822100E8, its grid box and timers
+void actorBody_LateStep(Object* object, Entity* entity, GameWorld* world); // 0x82205C50
+int32_t actorBody_GetStandState(Object* object); // 0x8227C960, 119 with a target and nothing against it, else 118
+int32_t actorBody_GetWalkState(Object* object); // 0x8227C9E8, 147 likewise, else 146
+int32_t actorBody_GetStunnedState(Object* object); // 0x8227CA70, 121
+int32_t actorBody_GetDizzyState(Object* object); // 0x8227CA78, 30
+int32_t actorBody_GetCheerState(Object* object); // 0x8227CA80, 16 when it has it
+int32_t actorBody_GetCringeState(Object* object); // 0x8227CAC8, 23 when it has it
+int32_t actorBody_GetShuffleState(Object* object); // 0x8227CB10, 111 when it has it
+int32_t actorBody_GetKnockDownState(Object* object); // 0x8227CB60, 89
+int32_t actorBody_GetDroneWaitState(Object* object); // 0x826E0D08, 42; the Xbox shares it with other code
+int32_t actorBody_GetBurstFromWallState(Object* object); // 13, the Xbox's 0x828B0D88, which it shares too
+int32_t actorBody_GetDroneCheerState(Object* object); // 0x8227CB58, 41
 
 // Its entity's box and scales, from its model's bounds and its own height and radius.
-void actorBody_Init_helper_8227C0F8(EntityAC8* body);                                // 0x8227C0F8
-void actorBody_Init_helper_8227C638(EntityAC8* body, const ActorBodyParams* params); // 0x8227C638, takes its states
-void actorBody_Init_helper_8227CB68(EntityAC8* body, const ActorBodyParams* params); // 0x8227CB68, its spinning bone
+void actorBody_InitCapsuleBounds(ActorBody* body);                                // 0x8227C0F8
+void actorBody_LoadStates(ActorBody* body, const ActorBodyParams* params); // 0x8227C638, takes its states
+void actorBody_InitSpinningBone(ActorBody* body, const ActorBodyParams* params); // 0x8227CB68, its spinning bone
 // The shape of its grid box: its height and radius from its place; gives the shape's unk04.
-int32_t actorBody_util_82235430(const EntityAC8* body, TargetShape* shape); // 0x82235430
-void actorBody_util_82227B68(EntityAC8* body, Entity* entity); // 0x82227B68, sets isUnderwater while it's deep in it
+int32_t actorBody_GetTargetShape(const ActorBody* body, TargetShape* shape); // 0x82235430
+void actorBody_UpdateIsUnderwater(ActorBody* body, Entity* entity); // 0x82227B68, sets isUnderwater while it's deep in it
 // Gives its entity's model the two textures and the value its pixel constant 69 is built from.
-void actorBody_util_8227AD48(Entity* entity, const void* overlay, const void* normalMap, float value); // 0x8227AD48
-void actorBody_util_8227ADC8(EntityAC8* body, int32_t state); // 0x8227ADC8, 1 freezes it, 3 thaws it, 0 it has
-void actorBody_Slot6_helper(EntityAC8* body, Entity* entity, GameWorld* world); // 0x82206948, a step of those
-void actorBody_HandleMessage_helper_8227C298(EntityAC8* body); // 0x8227C298, its entity has gone into a world
-void actor_util_8227C768(EntityAC8* body);                     // 0x8227C768, drops its state and its move
+void Entity_SetModelOverlay(Entity* entity, const void* overlay, const void* normalMap, float value); // 0x8227AD48
+void actorBody_SetFreezePhase(ActorBody* body, int32_t state); // 0x8227ADC8, 1 freezes it, 3 thaws it, 0 it has
+void actorBody_UpdateFreezing(ActorBody* body, Entity* entity, GameWorld* world); // 0x82206948, a step of those
+void actorBody_OnSceneInsert(ActorBody* body); // 0x8227C298, its entity has gone into a world
+void actorBody_DropStateAndMove(ActorBody* body);                     // 0x8227C768, drops its state and its move
 // Puts the body in its world's target list as a box of the entity's 0xBE3 kind.
-TargetBox* Common_util_82279710(EntityAC8* body); // 0x82279710
+TargetBox* actorBody_AddTargetBox(ActorBody* body); // 0x82279710
 // Moves the entity to the position and the angles.
-void Common_util_821CD310(Entity* entity, const Vec4* position, const float* angles); // 0x821CD310
+void Entity_SetPositionAndAngles(Entity* entity, const Vec4* position, const float* angles); // 0x821CD310

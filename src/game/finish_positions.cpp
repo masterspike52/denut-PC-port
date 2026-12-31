@@ -81,7 +81,7 @@ int32_t FinishPositions::OnInit(const void* data)
 
 // 0x825B4878. Once, widens the box by how far the longest name overruns the name box, moving the scores right and
 // the scene left by as much.
-void FinishPositions::vf6(float)
+void FinishPositions::Update(float)
 {
     if (isWidened)
         return;
@@ -92,7 +92,7 @@ void FinishPositions::vf6(float)
     for (uint32_t i = 0; i < rowCount; ++i)
     {
         float rect[4];
-        Class82004560_util(nameTexts[i], Common_util_82A257D0(nameTexts[i]), rect);
+        XuiTextElement_MeasureText(nameTexts[i], XuiTextElement_GetText(nameTexts[i]), rect);
         longest = std::max(longest, rect[2] - rect[0]);
     }
     const float extra = longest + kNameMargin - width;
@@ -118,10 +118,10 @@ void FinishPositions::vf6(float)
     isWidened = 1;
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* FinishPositions::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* FinishPositions::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825B49F0. Only a scene showing scores takes it; an inactive row is dimmed.
@@ -133,12 +133,12 @@ void FinishPositions_c_SetRowScore(UIScene* base, uint32_t row, bool active, int
     const std::string digits = std::to_string(score);
     const std::u16string text(digits.begin(), digits.end());
     void* const element = scene->scoreTexts[row];
-    Common_util_82A25780(element, text.c_str());
-    Common_util_821E81A0(element, Opacity(active));
+    XuiTextElement_SetText(element, text.c_str());
+    XuiElementSetOpacity(element, Opacity(active));
 }
 
 // 0x825551B0
-void UsesStr_dialog_timerunningout_helper_825551B0(Profile* player, uint32_t row, bool show, int32_t place,
+void IngameView_SetFinishPositionsRow(Profile* player, uint32_t row, bool show, int32_t place,
                                                    uint32_t colour, const char* name, int32_t score, bool active)
 {
     UIScene* const base = IngameView_GetFinishPositionsScene(g_app->layoutStack, player);
@@ -150,19 +150,19 @@ void UsesStr_dialog_timerunningout_helper_825551B0(Profile* player, uint32_t row
 
     void* const finished = scene->finishedMarks[row];
     XuiElementSetShow(finished, show);
-    Common_util_821E81A0(finished, Opacity(active));
+    XuiElementSetOpacity(finished, Opacity(active));
 
     char16_t placeText[kPlaceSize] = {};
     char key[32];
     String_Printf(key, sizeof(key), "position%d", place + 1);
     GameText_GetChallenge(key, placeText, kPlaceSize, 1);
     void* const placeElement = scene->placeTexts[row];
-    Common_util_82A25780(placeElement, placeText);
-    Common_util_821E81A0(placeElement, Opacity(active));
+    XuiTextElement_SetText(placeElement, placeText);
+    XuiElementSetOpacity(placeElement, Opacity(active));
 
     void* const* const nameElement = &scene->nameTexts[row];
     XuiElement_SetTextColor(nameElement, colour);
-    Common_util_82A25780(*nameElement, nameText);
-    Common_util_821E81A0(*nameElement, Opacity(active));
+    XuiTextElement_SetText(*nameElement, nameText);
+    XuiElementSetOpacity(*nameElement, Opacity(active));
     FinishPositions_c_SetRowScore(scene, row, active, score);
 }

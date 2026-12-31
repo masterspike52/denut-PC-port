@@ -45,7 +45,7 @@ constexpr int32_t kCounterSpecial = 61;  // its cutscene hides the player
 constexpr int32_t kSavedPerMachine = 50; // element ids each machine's jiggies can have
 
 constexpr int32_t kTypeJiggy = 327;
-constexpr int32_t kTypeHidden = 385;
+constexpr int32_t kTypePlayerVehicle = 385;
 constexpr uint16_t kPointDigits = 0x10;
 constexpr uint16_t kPointSquares = 0x25;
 constexpr const char* kLocator = "jiggySpawnLocator";
@@ -63,39 +63,39 @@ constexpr uint32_t kLayerGrowing = 17;
 constexpr uint32_t kLayerOut = 2;
 constexpr float kDigitScale = 2.1f;
 
-Entity_AC0JigOVend& Vend(Entity* entity)
+EntityAvatarJigOVendState& Vend(Entity* entity)
 {
     return entity->jigOVend;
 }
 
-uint32_t& Counter(const Entity_AC0JigOVend& own)
+uint32_t& Counter(const EntityAvatarJigOVendState& own)
 {
     return reinterpret_cast<uint32_t&>(g_session.players[0]->counters[own.counter]);
 }
 
 // How many it has yet to turn out: the counter goes down only as they're banked.
-uint32_t Left(const Entity_AC0JigOVend& own)
+uint32_t Left(const EntityAvatarJigOVendState& own)
 {
     const uint32_t count = Counter(own);
     return count >= own.jiggiesOut.count ? count - own.jiggiesOut.count : 0;
 }
 
-bool IsRunning(const Entity_AC0JigOVend& own)
+bool IsRunning(const EntityAvatarJigOVendState& own)
 {
     return !own.readyFlag || PlayerHasFlag(own.readyFlag);
 }
 
-JigOVendJiggy* Begin(const Entity_AC0JigOVend& own)
+JigOVendJiggy* Begin(const EntityAvatarJigOVendState& own)
 {
     return InlineArray_Begin<JigOVendJiggy>(own.jiggiesOut);
 }
 
-JigOVendJiggy* End(const Entity_AC0JigOVend& own)
+JigOVendJiggy* End(const EntityAvatarJigOVendState& own)
 {
     return InlineArray_End<JigOVendJiggy>(own.jiggiesOut);
 }
 
-JigOVendJiggy* Find(const Entity_AC0JigOVend& own, const void* jiggy)
+JigOVendJiggy* Find(const EntityAvatarJigOVendState& own, const void* jiggy)
 {
     JigOVendJiggy* const end = End(own);
     JigOVendJiggy* const found =
@@ -124,13 +124,13 @@ void PlayOnce(Entity* entity, const AssetId* script, uint32_t flag)
 {
     if (!*script)
         return;
-    Common_util_823999D0(&entity->world->scriptRequests, script, 0);
+    WorldScriptRequests_RequestDialog(&entity->world->scriptRequests, script, 0);
     if (flag)
         Player_SetFlag(g_session.players[0], 0, flag, true);
 }
 
 // Ends the hologram of the count.
-void DropHologram(Entity_AC0JigOVend& own)
+void DropHologram(EntityAvatarJigOVendState& own)
 {
     if (!own.countHologram)
         return;
@@ -140,7 +140,7 @@ void DropHologram(Entity_AC0JigOVend& own)
 
 bool FindLocator(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     if (!own.spawnLocator)
         own.spawnLocator = LocatorList_FindByName(&Model(entity)->effects, kLocator); // its position is scaled by one
     return own.spawnLocator != nullptr;
@@ -150,7 +150,7 @@ bool FindLocator(Entity* entity)
 Vec4 IndicatorPosition(Entity* entity)
 {
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return Vec4_Add(entity->position, Vector3_RotateByEuler(angles, Vec4{0.0f, 0.5f, 5.0f, 0.0f}));
 }
 
@@ -164,12 +164,12 @@ Matrix44 DigitMatrix(const float* angles, const Vec4& position)
 
 void SceneBegun(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     own.isBoltHeadActive = Left(own) != 0;
-    Common_util_82542F10(entity, own.isBoltHeadActive, 0, 0, 0.0f, 0.0f, 0);
+    Entity_RegisterBoltHead(entity, own.isBoltHeadActive, 0, 0, 0.0f, 0.0f, 0);
     FindLocator(entity);
     if (!own.digitPoint)
-        own.digitPoint = EntityAvatarWorldOfSportRostrum_util(entity, kPointDigits);
+        own.digitPoint = Entity_FindModelNode(entity, kPointDigits);
     own.squaresEndCue = entity->world->objectHolder->prizeCue;
 }
 
@@ -178,14 +178,14 @@ void JiggyInserted(Entity* entity, Entity* jiggy)
 {
     if (jiggy->tag != kTypeJiggy)
         return;
-    const Entity_AC0JigOVend& own = Vend(entity);
+    const EntityAvatarJigOVendState& own = Vend(entity);
     JigOVendJiggy* const end = End(own);
     for (JigOVendJiggy* entry = Begin(own); entry < end; ++entry)
     {
         if (entry->jiggy != jiggy || entry->outTime >= kGrowTime)
             continue;
-        Common_util_82223698(jiggy, kCalloutOut, nullptr);
-        Common_util_822BA900(jiggy, 0.01f, 0);
+        Entity_RunCallouts(jiggy, kCalloutOut, nullptr);
+        Entity_SetScale(jiggy, 0.01f, 0);
         SetLayer(jiggy, kLayerGrowing);
     }
 }
@@ -193,7 +193,7 @@ void JiggyInserted(Entity* entity, Entity* jiggy)
 // Once the squares are done with, the machine runs.
 void StepSquares(Entity* entity, GameWorld* world)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     if (!own.squares)
         return;
     own.squaresTime += entity->frameTime;
@@ -206,7 +206,7 @@ void StepSquares(Entity* entity, GameWorld* world)
     if (own.squaresEndCue && (!own.readyFlag || !PlayerHasFlag(own.readyFlag)))
     {
         Audio_PlayCueHash(&own.squaresEndCue, entity->world->audioWorkspace, 1.0f);
-        Common_util_822617F0(nullptr, &own.squaresEndCue, nullptr, nullptr, entity->world->audioWorkspace, false, nullptr, 1.0f);
+        LevelScript_RecordCue(nullptr, &own.squaresEndCue, nullptr, nullptr, entity->world->audioWorkspace, false, nullptr, 1.0f);
     }
     if (own.readyFlag)
         Player_SetFlag(g_session.players[0], 0, own.readyFlag, true);
@@ -230,9 +230,9 @@ const ObjectClass* EntityAvatarShowDownTownJigOVend_GetClass()
         table.init = EntityAvatarShowDownTownJigOVend_Init;
         table.destroy = EntityAvatarShowDownTownJigOVend_Destroy;
         table.handleMessage = EntityAvatarShowDownTownJigOVend_HandleMessage;
-        table.step = EntityAvatarShowDownTownJigOVend_Slot5;
-        table.stepAfterPhysics = EntityAvatarShowDownTownJigOVend_Slot6;
-        table.addToDrawList = EntityAvatarShowDownTownJigOVend_Slot12;
+        table.step = EntityAvatarShowDownTownJigOVend_Step;
+        table.stepAfterPhysics = EntityAvatarShowDownTownJigOVend_StepAfterPhysics;
+        table.addToDrawList = EntityAvatarShowDownTownJigOVend_AddToDrawList;
         return table;
     }();
     return &objectClass;
@@ -243,7 +243,7 @@ int32_t EntityAvatarShowDownTownJigOVend_Init(Object* object, const ObjCreatePar
 {
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarShowDownTownJigOVendParams*>(createParams);
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     entity->gridEntry.skipsAutoUpdate = 1;
     own.counter = WorldChallenges_FindGameCounter(params->counterName);
     own.jiggyLifetime = params->jiggyLifetime;
@@ -274,7 +274,7 @@ int32_t EntityAvatarShowDownTownJigOVend_Init(Object* object, const ObjCreatePar
             model->renderGraph->attachmentTexture = texture;
         }
     }
-    EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422148(
+    EntityAvatarShowDownTownJigOVend_RestoreJiggies(
         entity, reinterpret_cast<GameWorld*>(Caff_Pointer(params->worldAddress)));
     return 1;
 }
@@ -282,7 +282,7 @@ int32_t EntityAvatarShowDownTownJigOVend_Init(Object* object, const ObjCreatePar
 // 0x824200A8
 void EntityAvatarShowDownTownJigOVend_Destroy(Object* object)
 {
-    Entity_AC0JigOVend& own = Vend(AsEntity(object));
+    EntityAvatarJigOVendState& own = Vend(AsEntity(object));
     for (ModelInstance* const digit : own.digitModels)
     {
         if (digit)
@@ -295,20 +295,20 @@ void EntityAvatarShowDownTownJigOVend_Destroy(Object* object)
 }
 
 // 0x82420118
-void EntityAvatarShowDownTownJigOVend_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownJigOVend_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     if (!IsRunning(own) && Left(own) && own.readyCutscene && !own.playingCutscene && !world->holds.holdCounts[1] &&
         world->holds.releaseTimers[1] <= 0.0f)
     {
         own.playingCutscene = CutscenePlayer_Play(world->cutscenePlayer, &own.readyCutscene, 0, 0, 1);
-        Common_util_82383B88(&world->holds, kAllGroups, 0);
+        EntityGroupPauses_HoldOrRelease(&world->holds, kAllGroups, 0);
         if (own.counter == kCounterSpecial)
-            EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422408(world, 1);
+            EntityAvatarShowDownTownJigOVend_HidePlayerAndVehicle(world, 1);
     }
     else if (own.nearFlag && !PlayerHasFlag(own.nearFlag) && Left(own))
     {
-        if (const Entity* const avatar = Common_util_821F4D38(world))
+        if (const Entity* const avatar = World_GetLocalPlayerActor(world))
         {
             const Vec4 offset = Vec4_Sub(avatar->position, entity->position);
             if (Vec4_Dot3(offset, offset) < own.nearDistanceSquared)
@@ -320,20 +320,20 @@ void EntityAvatarShowDownTownJigOVend_Slot5(Entity* entity, GameWorld* world)
     const int32_t active = Left(own) != 0;
     if (own.isBoltHeadActive != active)
     {
-        Common_util_82542FC8(entity, active);
+        Entity_SetBoltHeadActive(entity, active);
         own.isBoltHeadActive = active;
     }
-    EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422528(entity, world);
-    avatar_Slot5(entity, world);
+    EntityAvatarShowDownTownJigOVend_UpdateIndicatorAndHologram(entity, world);
+    avatar_Step(entity, world);
     EntityAvatarShowDownTownJigOVend_UpdateSpawnedJiggies(entity);
-    EntityAvatarShowDownTownJigOVend_GetClass_callback_helper(entity);
+    EntityAvatarShowDownTownJigOVend_UpdateDigits(entity);
     own.haveSquaresEnded = 0;
 }
 
 // 0x824204C0. The avatar's own step isn't called.
-void EntityAvatarShowDownTownJigOVend_Slot6(Entity* entity, GameWorld*)
+void EntityAvatarShowDownTownJigOVend_StepAfterPhysics(Entity* entity, GameWorld*)
 {
-    const Entity_AC0JigOVend& own = Vend(entity);
+    const EntityAvatarJigOVendState& own = Vend(entity);
     JigOVendJiggy* const end = End(own);
     for (JigOVendJiggy* entry = Begin(own); entry < end; ++entry)
     {
@@ -353,15 +353,15 @@ void EntityAvatarShowDownTownJigOVend_Slot6(Entity* entity, GameWorld*)
 void EntityAvatarShowDownTownJigOVend_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgGeneralActivate:
         if ((!own.readyFlag || !PlayerHasFlag(own.readyFlag)) && Left(own))
-            Group8230F020_82420F50(entity);
+            EntityAvatarShowDownTownJigOVend_StartSquares(entity);
         break;
     case kObjMsgAvatarSerialise:
-        UsesStr_jiggySpawnLocator_helper_82422048(entity, static_cast<const WorldMessageSerialise*>(message));
+        EntityAvatarShowDownTownJigOVend_SaveJiggies(entity, static_cast<const WorldMessageSerialise*>(message));
         break;
     case kObjMsgSceneAvatarInserted:
         JiggyInserted(entity, static_cast<Entity*>(static_cast<const WorldMessageAvatarInserted*>(message)->object));
@@ -369,7 +369,7 @@ void EntityAvatarShowDownTownJigOVend_HandleMessage(Object* object, void* messag
     case kObjMsgSceneAvatarRemoved:
         if (JigOVendJiggy* const entry =
                 Find(own, static_cast<const WorldMessageAvatarInserted*>(message)->object))
-            InlineArray_Remove_822ED9F0(&own.jiggiesOut, entry);
+            InlineArray_RemoveUnordered(&own.jiggiesOut, entry);
         break;
     case kObjMsgSceneBegin:
         SceneBegun(entity);
@@ -378,9 +378,9 @@ void EntityAvatarShowDownTownJigOVend_HandleMessage(Object* object, void* messag
         if (static_cast<const WorldMessageObject*>(message)->object == own.playingCutscene)
         {
             own.playingCutscene = nullptr;
-            Common_util_82383B88(&entity->world->holds, kAllGroups, 1);
+            EntityGroupPauses_HoldOrRelease(&entity->world->holds, kAllGroups, 1);
             if (own.counter == kCounterSpecial)
-                EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422408(entity->world, 0);
+                EntityAvatarShowDownTownJigOVend_HidePlayerAndVehicle(entity->world, 0);
         }
         break;
     case kObjMsgBanjoBoltHeadActivated:
@@ -401,7 +401,7 @@ void EntityAvatarShowDownTownJigOVend_HandleMessage(Object* object, void* messag
         {
             --Counter(own);
             Player_NoteProgressTime(g_session.players[0]);
-            InlineArray_Remove_822ED9F0(&own.jiggiesOut, entry);
+            InlineArray_RemoveUnordered(&own.jiggiesOut, entry);
         }
         break;
     case kObjMsgBanjoJiggyBeingSuckedUp:
@@ -415,21 +415,21 @@ void EntityAvatarShowDownTownJigOVend_HandleMessage(Object* object, void* messag
 }
 
 // 0x82420AD8. The digits take over entries made for the machine itself.
-WorldDrawEntry* EntityAvatarShowDownTownJigOVend_Slot12(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* EntityAvatarShowDownTownJigOVend_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                                      WorldDrawList* list)
 {
-    const Entity_AC0JigOVend& own = Vend(entity);
+    const EntityAvatarJigOVendState& own = Vend(entity);
     if (!entity->model)
         return nullptr;
-    Common_util_82219FD8(entity, localPlayers, list);
-    WorldDrawEntry* entry = Common_util_82219FD8(entity, localPlayers, list);
+    Entity_AddToDrawList(entity, localPlayers, list);
+    WorldDrawEntry* entry = Entity_AddToDrawList(entity, localPlayers, list);
     if (!entry)
         return nullptr;
     entry->model = own.digitModels[own.digits[1].digit];
     *entry->frames = own.digits[1].transform;
     if (own.digits[0].digit)
     {
-        entry = Common_util_82219FD8(entity, localPlayers, list);
+        entry = Entity_AddToDrawList(entity, localPlayers, list);
         entry->model = own.digitModels[own.digits[0].digit];
         *entry->frames = own.digits[0].transform;
     }
@@ -439,14 +439,14 @@ WorldDrawEntry* EntityAvatarShowDownTownJigOVend_Slot12(Entity* entity, void* co
 // 0x82420BE8
 void EntityAvatarShowDownTownJigOVend_SpawnJiggyAtLocator(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     Vec4 position{};
     Vec4 axis{};
     float angles[3]{};
     EntityAvatarShowDownTownJigOVend_GetSpawnLocatorTransform(entity, &position, angles, &axis);
     angles[0] -= 4.712389f;
     Entity* const jiggy =
-        AsEntity(Common_util_82384028(entity->world, &own.jiggyAsset, &position, angles, 1.0f, 0, 0, 0));
+        AsEntity(World_CreateObjectAt(entity->world, &own.jiggyAsset, &position, angles, 1.0f, 0, 0, 0));
     if (!jiggy)
         return;
     const float length = Vec4_Length3(axis);
@@ -459,7 +459,7 @@ void EntityAvatarShowDownTownJigOVend_SpawnJiggyAtLocator(Entity* entity)
 // 0x82420D00. They grow to their size in two seconds, and go once they have been out too long.
 void EntityAvatarShowDownTownJigOVend_UpdateSpawnedJiggies(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     const float time = entity->frameTime;
     JigOVendJiggy* end = End(own);
     for (JigOVendJiggy* entry = Begin(own); entry < end; ++entry)
@@ -470,13 +470,13 @@ void EntityAvatarShowDownTownJigOVend_UpdateSpawnedJiggies(Entity* entity)
             if (!entry->isFullSize)
             {
                 entry->isFullSize = 1;
-                Common_util_822BA900(entry->jiggy, 1.0f, 1);
+                Entity_SetScale(entry->jiggy, 1.0f, 1);
             }
         }
         else
         {
             const float scale = std::max(entry->outTime * 0.5f, 0.001f);
-            Common_util_822BA900(entry->jiggy, scale, 1);
+            Entity_SetScale(entry->jiggy, scale, 1);
             if (scale > 0.5f)
                 entry->isHalfSize = 1;
             entry->jiggy->savedFilterInfo = kLayerGrowing;
@@ -498,14 +498,14 @@ void EntityAvatarShowDownTownJigOVend_UpdateSpawnedJiggies(Entity* entity)
             MessageJiggyDisintegrate message{};
             WorldMessage_Init(&message, kMsgJiggyDisintegrate);
             message.jiggy = entry->jiggy;
-            Group8230F020_82420F50(entity);
+            EntityAvatarShowDownTownJigOVend_StartSquares(entity);
             WorldMessages_Post(entity->world, &message);
             entry->jiggy->objectClass->handleMessage(reinterpret_cast<Object*>(entry->jiggy), &message);
             if (!PlayerHasFlag(kFlagTimedOutSeen))
             {
                 AssetId dialog = 0;
                 if (NamedAssets_Find("instructions_jiggytimedout", &dialog))
-                    Common_util_823F0890(entity->world->level->dialogQueue, &dialog,
+                    Dialog_QueueAsset(entity->world->level->dialogQueue, &dialog,
                                          reinterpret_cast<SceneListObject*>(entity), g_session.players[0], "",
                                          1, nullptr, 0, nullptr, 0, 0, 0, 0);
                 Player_SetFlag(g_session.players[0], 0, kFlagTimedOutSeen, true);
@@ -517,15 +517,15 @@ void EntityAvatarShowDownTownJigOVend_UpdateSpawnedJiggies(Entity* entity)
 }
 
 // 0x82420F50
-int32_t Group8230F020_82420F50(Entity* entity)
+int32_t EntityAvatarShowDownTownJigOVend_StartSquares(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     if (own.squares)
         return 0;
     Vec4 point{};
-    Group8230F020_823A8D40(entity, kPointSquares, &point);
+    Entity_GetPointLocalPosition(entity, kPointSquares, &point);
     own.squares = new FallingSquaresEffect(entity->world, Vec4_Through(point, entity->transform), kSquaresColour);
-    Common_util_82223698(entity, kCalloutOut, nullptr);
+    Entity_RunCallouts(entity, kCalloutOut, nullptr);
     own.haveSquaresEnded = 0;
     own.squaresTime = 0.0f;
     return 1;
@@ -555,12 +555,12 @@ int32_t EntityAvatarShowDownTownJigOVend_GetSpawnLocatorTransform(Entity* entity
 }
 
 // 0x82421138
-int32_t EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82421138(Entity* entity,
-                                                                           const EntityAudioPoint10** point, Vec4* out,
+int32_t EntityAvatarShowDownTownJigOVend_GetModelNode(Entity* entity,
+                                                                           const ModelNode** point, Vec4* out,
                                                                            uint16_t id)
 {
     if (!*point && id)
-        *point = EntityAvatarWorldOfSportRostrum_util(entity, id);
+        *point = Entity_FindModelNode(entity, id);
     if (!*point)
     {
         if (out)
@@ -568,20 +568,20 @@ int32_t EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82421138(Entit
         return 0;
     }
     if (out)
-        Common_util_821EE470(*point, &entity->transform, vehicle_core::BoneSlot(entity), out);
+        ModelNode_GetPosition(*point, &entity->transform, vehicle_core::BoneSlot(entity), out);
     return 1;
 }
 
 // 0x82421240. The digits face the camera and bob, 99 at the most.
-void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper(Entity* entity)
+void EntityAvatarShowDownTownJigOVend_UpdateDigits(Entity* entity)
 {
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     const uint32_t left = IsRunning(own) ? Left(own) : 0;
     own.digitTime += entity->frameTime;
     float base[3];
-    Common_util_82217FD0(entity, base);
-    Entity_AC0JiggyBank_Digit& tens = own.digits[0];
-    Entity_AC0JiggyBank_Digit& units = own.digits[1];
+    Entity_GetWorldAngles(entity, base);
+    EntityAvatarJiggyBankDigit& tens = own.digits[0];
+    EntityAvatarJiggyBankDigit& units = own.digits[1];
     tens.offset.x = -0.3f;
     tens.offset.y = 0.0f;
     tens.offset.z = 0.0f;
@@ -592,12 +592,12 @@ void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper(Entity* entity)
     QuaternionToAngles(g_currentCamera->rotation, camera);
 
     Vec4 middle;
-    if (EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82421138(entity, &own.digitPoint, &middle, 0))
+    if (EntityAvatarShowDownTownJigOVend_GetModelNode(entity, &own.digitPoint, &middle, 0))
     {
-        const float angles[3] = {Math_Sin_8221C130(own.digitTime) * 0.2f + base[0],
-                                 Math_Cos_8221C298(own.digitTime) * -0.2f + camera[1],
-                                 Math_Cos_8221C298(own.digitTime) * 0.1f + base[2]};
-        for (Entity_AC0JiggyBank_Digit& digit : own.digits)
+        const float angles[3] = {Math_PolynomialSin(own.digitTime) * 0.2f + base[0],
+                                 Math_PolynomialCos(own.digitTime) * -0.2f + camera[1],
+                                 Math_PolynomialCos(own.digitTime) * 0.1f + base[2]};
+        for (EntityAvatarJiggyBankDigit& digit : own.digits)
         {
             std::copy(std::begin(angles), std::end(angles), digit.angles);
             digit.transform = DigitMatrix(angles, Vec4_Add(Vector3_RotateByEuler(angles, digit.offset), middle));
@@ -613,9 +613,9 @@ void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper(Entity* entity)
 }
 
 // 0x82422048
-void UsesStr_jiggySpawnLocator_helper_82422048(Entity* entity, const WorldMessageSerialise* message)
+void EntityAvatarShowDownTownJigOVend_SaveJiggies(Entity* entity, const WorldMessageSerialise* message)
 {
-    const Entity_AC0JigOVend& own = Vend(entity);
+    const EntityAvatarJigOVendState& own = Vend(entity);
     auto id = static_cast<uint16_t>((own.counter - kCounterBase) * kSavedPerMachine);
     JigOVendJiggy* const end = End(own);
     for (const JigOVendJiggy* entry = Begin(own); entry < end; ++entry, ++id)
@@ -626,27 +626,27 @@ void UsesStr_jiggySpawnLocator_helper_82422048(Entity* entity, const WorldMessag
         const Vec4 rotation = entry->jiggy->rotation;
         const auto age = static_cast<uint16_t>(static_cast<int32_t>(std::floor(entry->outTime)));
         const auto inContainer =
-            static_cast<uint16_t>(EntityAvatarComponentCrate_util(entry->jiggy->world, entry->jiggy));
-        Common_util_8239EEB0(message->task, &position, &rotation, 1, inContainer, id, age);
+            static_cast<uint16_t>(World_IsEntityInVehicleContainer(entry->jiggy->world, entry->jiggy));
+        WorldPendingTask_AddPlacement(message->task, &position, &rotation, 1, inContainer, id, age);
     }
 }
 
 // 0x82422148
-void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422148(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownJigOVend_RestoreJiggies(Entity* entity, GameWorld* world)
 {
     constexpr uint16_t kTaskIdMask = 0x1FFF;
     constexpr uint16_t kTaskKindJiggy = 0x2000;
     constexpr uint16_t kTaskInFrame = 0x8000;
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     const WorldPendingTask* const task = world->pendingTask;
     if (!task)
         return;
     const auto first = static_cast<uint16_t>((own.counter - kCounterBase) * kSavedPerMachine);
     const auto last = static_cast<uint16_t>(first + kSavedPerMachine);
-    const auto* const end = InlineArray_End<const WorldPendingTask_0C>(task->placements);
+    const auto* const end = InlineArray_End<const WorldPendingTaskPlacement>(task->placements);
     for (uint16_t id = first; id < last; ++id)
     {
-        const auto* saved = InlineArray_Begin<const WorldPendingTask_0C>(task->placements);
+        const auto* saved = InlineArray_Begin<const WorldPendingTaskPlacement>(task->placements);
         while (saved < end &&
                ((saved->elementIdAndKind & kTaskIdMask) != id || (saved->elementIdAndKind & ~kTaskIdMask) != kTaskKindJiggy))
             ++saved;
@@ -655,10 +655,10 @@ void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422148(Entity* 
         Vec4 position{saved->position[0], saved->position[1], saved->position[2], 0.0f};
         Vec4 rotation = Quaternion_Decompress32(&saved->rotation);
         if (saved->ageAndInFrame & kTaskInFrame)
-            Common_util_82549B78(world, task, &position, &rotation);
+            WorldPendingTask_MoveToPlayerFrame(world, task, &position, &rotation);
         float angles[3];
         QuaternionToAngles(rotation, angles);
-        Entity* const jiggy = AsEntity(Common_util_82384028(world, &own.jiggyAsset, &position, angles, 1.0f, 0, 0, 0));
+        Entity* const jiggy = AsEntity(World_CreateObjectAt(world, &own.jiggyAsset, &position, angles, 1.0f, 0, 0, 0));
         if (!jiggy)
             continue;
         auto* const entry = static_cast<JigOVendJiggy*>(InlineArray_Push(&own.jiggiesOut));
@@ -673,13 +673,13 @@ void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422148(Entity* 
 }
 
 // 0x82422408
-void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422408(GameWorld* world, int32_t hide)
+void EntityAvatarShowDownTownJigOVend_HidePlayerAndVehicle(GameWorld* world, int32_t hide)
 {
     Entity* hidden = nullptr;
     auto* const end = InlineArray_End<WorldObjectEntry>(world->objects);
     for (auto* entry = InlineArray_Begin<WorldObjectEntry>(world->objects); entry < end; ++entry)
     {
-        if (entry->type == kTypeHidden)
+        if (entry->type == kTypePlayerVehicle)
         {
             hidden = reinterpret_cast<Entity*>(entry->object);
             break;
@@ -694,16 +694,16 @@ void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422408(GameWorl
             Unhide(entity);
     };
     set(hidden);
-    set(Common_util_821F4D38(world));
+    set(World_GetLocalPlayerActor(world));
 }
 
 // 0x82422528. With over 99 left the hologram is made again each step, as hologramCount keeps the 99 it shows.
-void EntityAvatarShowDownTownJigOVend_GetClass_callback_helper_82422528(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownJigOVend_UpdateIndicatorAndHologram(Entity* entity, GameWorld* world)
 {
     constexpr int32_t kMostShown = 99;
-    Entity_AC0JigOVend& own = Vend(entity);
+    EntityAvatarJigOVendState& own = Vend(entity);
     auto left = static_cast<int32_t>(Left(own));
-    if (Entity* const avatar = Common_util_821F4D38(world))
+    if (Entity* const avatar = World_GetLocalPlayerActor(world))
     {
         HudIndicatorSet* const set = world->level->indicators.levelSet;
         bool shown = left > 0;

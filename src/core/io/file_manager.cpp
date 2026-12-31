@@ -11,7 +11,7 @@
 
 FileManager* g_fileManager;
 platform::Event* g_syncLoadEvents[2]; // 0x82DE9320
-uint8_t byte_82E18239;
+uint8_t g_fileSystemInitialized; // 0x82E18239
 
 namespace
 {
@@ -36,7 +36,7 @@ uint32_t IoResult_Free(FileRequest* request, IoResult** callerResult, IoResult* 
     if (callerResult)
         result->status.store(kIoShutdown, std::memory_order_release);
     else if (result)
-        IoResult_Free_82294618(result);
+        IoResult_Delete(result);
     delete request;
     return kIoShutdown;
 }
@@ -155,7 +155,7 @@ uint32_t FileManager_ProcessPending(FileManager* manager)
             request->callback(request->result, request->userData);
         request->result->state.store(kIoResultComplete, std::memory_order_release);
         if (static_cast<int32_t>(request->ownsResult) > 0 && request->result)
-            IoResult_Free_82294618(request->result);
+            IoResult_Delete(request->result);
         delete request;
     }
     return count;
@@ -205,7 +205,7 @@ void FileManager_RemoveDatabase(FileManager* manager, uint8_t id)
 }
 
 // 0x826CBDE0. Holds back new requests and waits for the I/O thread to see it before removing the database.
-void Player_util_826CBDE0(uint8_t id)
+void FileManager_UnmountDatabase(uint8_t id)
 {
     FileManager* manager = g_fileManager;
     const int32_t inFlight = manager->mountsInFlight;
@@ -234,7 +234,7 @@ void FileManager_Resolve(FileManager* manager, const AssetKey* key, uint8_t data
     std::lock_guard guard(manager->lock);
     for (AssetDatabase* candidate : manager->databases)
     {
-        if (filtered && !candidate->vf17())
+        if (filtered && !candidate->SupportsReaders())
             continue;
         if (database == kAssetDatabaseAny)
         {
@@ -326,7 +326,7 @@ void FileSystem_Init()
 {
     for (platform::Event*& event : g_syncLoadEvents)
         event = platform::CreateAutoResetEvent();
-    byte_82E18239 = 1;
+    g_fileSystemInitialized = 1;
 
     LockFreeIoQueue queuePrototype(0);
     g_fileManager = new FileManager(&queuePrototype);

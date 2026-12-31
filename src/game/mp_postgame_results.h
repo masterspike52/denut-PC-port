@@ -9,7 +9,7 @@
 struct MatchResults;  // 0x824DF6B0
 struct SeriesResults; // 0x824DF968
 struct ResultsSceneParams;
-struct UIManager_16C;
+struct PartyMove;
 struct Profile;
 
 // The MultiPlayerPostGameResults scene (scene 86, vtable 0x82154FB0), 592 bytes on the Xbox: a game's or a series'
@@ -20,9 +20,9 @@ struct MultiPlayerPostGameResults : UIScene
     ~MultiPlayerPostGameResults() override; // 0x825859C8 is the deleting form
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x82585B10, the data a ResultsSceneParams
-    void vf5() override;                                  // 0x82585A80, MultiPlayerPostGameResults_CloseSubScenes
-    void vf6(float frameTime) override;                   // 0x825862E0
-    int32_t vf12(void* source, int32_t unk, uint8_t user) override; // 0x825869D0
+    void OnDestroy() override;                                  // 0x82585A80, MultiPlayerPostGameResults_CloseSubScenes
+    void Update(float frameTime) override;                   // 0x825862E0
+    int32_t OnPress(void* source, int32_t unk, uint8_t user) override; // 0x825869D0
 
     uint8_t unkB1[0xF];
     void* seriesCurrentMatchText = nullptr; // 0xC0, "seriesCurrentMatchText"
@@ -62,15 +62,15 @@ extern uint32_t g_albumFullBox;    // the "album full" box's likewise
 
 int32_t MultiPlayerPostGameResults_CreateInstance(void* object, void** instance); // 0x82585718
 // The party up's state, buttons and caption, outside a series' standings.
-void Class82154FB0_vf6_helper(MultiPlayerPostGameResults* scene); // 0x82586760
+void MultiPlayerPostGameResults_UpdatePartyUp(MultiPlayerPostGameResults* scene); // 0x82586760
 // A series' standings: the match counts, each side's points and each player's.
-void Class82154FB0_vf4_helper(MultiPlayerPostGameResults* scene, const SeriesResults* series); // 0x82586D08
+void MultiPlayerPostGameResults_ShowSeriesResults(MultiPlayerPostGameResults* scene, const SeriesResults* series); // 0x82586D08
 // A game's results: each side's score, then each player's place and score or time, or the side's top scorers.
-void UsesStr_QUIT(MultiPlayerPostGameResults* scene, const MatchResults* results); // 0x825870D8
-void Class82154FB0_util_82587978(void* const* figure, uint32_t colour); // 0x82587978, fills it with the RGBA colour
+void MultiPlayerPostGameResults_ShowGameResults(MultiPlayerPostGameResults* scene, const MatchResults* results); // 0x825870D8
+void MultiPlayerPostGameResults_SetFigureColour(void* const* figure, uint32_t colour); // 0x82587978, fills it with the RGBA colour
 void MultiPlayerPostGameResults_SetStatusText(MultiPlayerPostGameResults* scene, uint32_t index); // 0x825879D8
-bool Class82154FB0_vf12_callback(void* unk, Profile* owner); // 0x82587A78
-void App_CloseScene_wrapper_82587A98(bool succeeded, void* arg); // 0x82587A98, closes the saving box
+bool MultiPlayerPostGameResults_OnAlbumFullClosed(void* unk, Profile* owner); // 0x82587A78
+void MultiPlayerPostGameResults_OnReplaySaved(bool succeeded, void* arg); // 0x82587A98, closes the saving box
 // With a "+" before a nonzero value when plus is set.
 void MultiPlayerPostGameResults_SetNumberText(void* const* element, uint32_t value, bool plus); // 0x82587DF0
 void MultiPlayerPostGameResults_SetLongText(void* const* element, int32_t value);               // 0x82587E88

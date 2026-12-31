@@ -21,7 +21,7 @@ static_assert(sizeof(EntityPropsCollectableParams) == 0x2F0);
 const ObjectClass* EntityPropsCollectable_GetClass();                               // 0x82253320
 void EntityPropsCollectable_GetSize(ObjectSizes* sizes);                            // 0x82440060
 int32_t EntityPropsCollectable_Init(Object* object, const ObjCreateParams* params); // 0x82440078
-void EntityPropsCollectable_Slot5(Entity* entity, GameWorld* world);                // 0x824400C0
+void EntityPropsCollectable_Step(Entity* entity, GameWorld* world);                // 0x824400C0
 void EntityPropsCollectable_HandleMessage(Object* object, void* message);           // 0x82440170
 
 // EntityPropsHover: rocks in its place until something knocks it down.
@@ -38,8 +38,8 @@ static_assert(sizeof(EntityPropsHoverParams) == 0x2C0);
 const ObjectClass* EntityPropsHover_GetClass();                               // 0x82441558
 void EntityPropsHover_GetSize(ObjectSizes* sizes);                            // 0x82441540
 int32_t EntityPropsHover_Init(Object* object, const ObjCreateParams* params); // 0x824415E8
-void EntityPropsHover_Slot5(Entity* entity, GameWorld* world);                // 0x82441690
-void EntityPropsHover_Slot6(Entity* entity, GameWorld* world);                // 0x82441710
+void EntityPropsHover_Step(Entity* entity, GameWorld* world);                // 0x82441690
+void EntityPropsHover_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82441710
 void EntityPropsHover_HandleMessage(Object* object, void* message);           // 0x82441C48
 
 // EntityPropsJiggy: a jiggy that comes out of an object, to be carried off or to go on its own.
@@ -55,10 +55,10 @@ const ObjectClass* EntityPropsJiggy_GetClass();                               //
 void EntityPropsJiggy_GetSize(ObjectSizes* sizes);                            // 0x82441E10
 int32_t EntityPropsJiggy_Init(Object* object, const ObjCreateParams* params); // 0x82441EB0
 void EntityPropsJiggy_HandleMessage(Object* object, void* message);           // 0x82442020
-void EntityPropsJiggy_Slot5(Entity* entity, GameWorld* world);                // 0x824420D0
-void EntityPropsJiggy_shared(Entity* entity); // 0x82442160, it breaks up into squares and goes
+void EntityPropsJiggy_Step(Entity* entity, GameWorld* world);                // 0x824420D0
+void EntityPropsJiggy_Disintegrate(Entity* entity); // 0x82442160, it breaks up into squares and goes
 // Shows its indicator while the player neither carries it nor has it in their vehicle.
-void EntityPropsJiggy_GetClass_callback_helper(Entity* entity, GameWorld* world); // 0x824421F0
+void EntityPropsJiggy_UpdateIndicator(Entity* entity, GameWorld* world); // 0x824421F0
 
 // EntityPropsRespawner: makes another like itself once it's collected or destroyed.
 const ObjectClass* EntityPropsRespawner_GetClass();                               // 0x82442CE0
@@ -80,8 +80,8 @@ static_assert(sizeof(EntityPropsTargetParams) == 0x2C8);
 const ObjectClass* EntityPropsTarget_GetClass();                               // 0x82442EF0
 void EntityPropsTarget_GetSize(ObjectSizes* sizes);                            // 0x82442ED8
 int32_t EntityPropsTarget_Init(Object* object, const ObjCreateParams* params); // 0x82442F80
-void EntityPropsTarget_Slot5(Entity* entity, GameWorld* world);                // 0x82443090
-void EntityPropsTarget_Slot6(Entity* entity, GameWorld* world);                // 0x82443178
+void EntityPropsTarget_Step(Entity* entity, GameWorld* world);                // 0x82443090
+void EntityPropsTarget_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82443178
 void EntityPropsTarget_HandleMessage(Object* object, void* message);           // 0x82443220
 void EntityPropsTarget_SetVisible(Entity* entity, int32_t visible);            // 0x824433A0
 
@@ -97,6 +97,6 @@ static_assert(sizeof(EntityPropsTerroriumGermParams) == 0x2C4);
 const ObjectClass* EntityPropsTerroriumGerm_GetClass();                               // 0x824434A0
 void EntityPropsTerroriumGerm_GetSize(ObjectSizes* sizes);                            // 0x82443488
 int32_t EntityPropsTerroriumGerm_Init(Object* object, const ObjCreateParams* params); // 0x82443530
-void EntityPropsTerroriumGerm_Slot5(Entity* entity, GameWorld* world);                // 0x82443570
-void EntityPropsTerroriumGerm_Slot6(Entity* entity, GameWorld* world);                // 0x824436E8
+void EntityPropsTerroriumGerm_Step(Entity* entity, GameWorld* world);                // 0x82443570
+void EntityPropsTerroriumGerm_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x824436E8
 void EntityPropsTerroriumGerm_HandleMessage(Object* object, void* message);           // 0x82443848

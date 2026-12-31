@@ -12,7 +12,7 @@ struct Profile;
 struct VehicleBlockEnergyShieldParams : VehicleBlockParams
 {
     float fullCharge;            // 0x3C0, its charge
-    Entity_1390_Record hitSound; // 0x3C4, the sound as it's hit
+    BlockSoundRecord hitSound; // 0x3C4, the sound as it's hit
     float spinRate;              // 0x404, how many turns a second its bone goes to
     float spinUpTime;            // 0x408, the time to get there
     float spinDownTime;          // 0x40C, and back to rest
@@ -34,8 +34,8 @@ struct VehicleBlockEnergyShield : VehicleBlock
     float spinAngle;             // 0x4A0, its angle
     float spinSpeed;             // 0x4A4, its speed
     float spinTimeLeft;          // 0x4A8, how long it still turns for
-    Entity_1390_Handle* hitSoundHandle; // 0x4AC
-    Entity_1390_Record hitSound;        // 0x4B0
+    BlockSoundHandle* hitSoundHandle; // 0x4AC
+    BlockSoundRecord hitSound;        // 0x4B0
 };
 
 const ObjectClass* vehicleBlockEnergyShield_GetClass();                               // 0x8260C270
@@ -48,15 +48,15 @@ int32_t vehicleBlockEnergyShield_AttachToVehicle(VehicleBlock* block, Entity* ve
 void vehicleBlockEnergyShield_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                                 GameWorld* world);                    // 0x8260C710
 void vehicleBlockEnergyShield_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x8260C7F0
-void vehicleBlockEnergyShield_InitClass_callback_8260CB98(VehicleBlock* block, Entity* vehicle,
-                                                          int32_t* pair); // 0x8260CB98, slot 20
-void vehicleBlockEnergyShield_InitClass_callback_8260CBB8(VehicleBlock* block, Entity* vehicle,
-                                                          int32_t* pair); // 0x8260CBB8, slot 21
-void vehicleBlockEnergyShield_InitClass_callback_8260CBE8(VehicleBlock* block,
-                                                          Entity* vehicle);        // 0x8260CBE8, slot 23
-void vehicleBlockEnergyShield_RestoreCharge(VehicleBlock* block, Entity* vehicle); // 0x8260CC08, slot 17
+void vehicleBlockEnergyShield_TakeNetPair(VehicleBlock* block, Entity* vehicle,
+                                                          int32_t* pair); // 0x8260CB98
+void vehicleBlockEnergyShield_FillNetPair(VehicleBlock* block, Entity* vehicle,
+                                                          int32_t* pair); // 0x8260CBB8
+void vehicleBlockEnergyShield_FireRemotely(VehicleBlock* block,
+                                                          Entity* vehicle);        // 0x8260CBE8
+void vehicleBlockEnergyShield_RestoreCharge(VehicleBlock* block, Entity* vehicle); // 0x8260CC08, its Refill
 // Has the vehicle's energy shield block take the damage.
 void vehicleBlockEnergyShield_AbsorbDamage(VehicleBlock* shield, Entity* vehicle, float damage,
                                            int32_t damageFlags); // 0x8260CCA8
 // Lights the vehicle's shield effect up by the damage, making it when there is none.
-void vehicleBlockEnergyShield_util(Entity* vehicle, GameWorld* world, float damage); // 0x825E9128
+void Vehicle_ShowShieldHit(Entity* vehicle, GameWorld* world, float damage); // 0x825E9128

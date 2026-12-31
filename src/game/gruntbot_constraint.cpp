@@ -49,8 +49,8 @@ Vec4 HoldOrigin(Entity* vehicle, const VehicleBlock* block)
 // Holds the same point of the vehicle instead, the constraint to be made again.
 void MoveTo(GruntbotConstraint* constraint, Entity* vehicle)
 {
-    const Vec4 point = entityStrategyGruntbotStealer_util(constraint);
-    const Vec4 local = entityAvatarProjectileRustbin_util_8253CC50(vehicle, constraint->targetBlock, &point);
+    const Vec4 point = GruntbotConstraint_GetWorldPoint(constraint);
+    const Vec4 local = GruntbotConstraint_GetLocalPoint(vehicle, constraint->targetBlock, &point);
     constraint->target = vehicle;
     constraint->localPoint = local;
 }
@@ -75,16 +75,16 @@ void GruntbotConstraint_Create(GruntbotConstraint* constraint)
     void* const body = constraint->heldEntity->rigidBody;
     void* const target = constraint->target->rigidBody;
     void* const world = HavokEntity_World(body);
-    const Vec4 point = entityStrategyGruntbotStealer_util(constraint);
+    const Vec4 point = GruntbotConstraint_GetWorldPoint(constraint);
 
-    HavokReferencedObject* const ball = hkpBallAndSocketConstraintData_ctor_2(AllocConstraintPart(kBallAndSocketSize));
+    HavokReferencedObject* const ball = hkpBallAndSocketConstraintData_ctor(AllocConstraintPart(kBallAndSocketSize));
     Matrix44 bodyTransform;
     Matrix44 targetTransform;
-    Rope_util_8234AB60(&targetTransform, target);
-    Rope_util_8234AB60(&bodyTransform, body);
+    HavokRigidBody_GetCurrentTransform(&targetTransform, target);
+    HavokRigidBody_GetCurrentTransform(&bodyTransform, body);
     hkpBallAndSocketConstraintData_SetInWorldSpace(ball, &bodyTransform, &targetTransform, &point);
     HavokReferencedObject* const malleable = hkpMalleableConstraintData_ctor(AllocConstraintPart(kMalleableSize), ball);
-    SetF32_1C(malleable, kStrength);
+    hkpMalleableConstraintData_SetStrength(malleable, kStrength);
     HavokReferencedObject* data = malleable;
     if (constraint->isBreakable)
     {
@@ -147,7 +147,7 @@ void GruntbotConstraint_Destroy(GruntbotConstraint* constraint)
 }
 
 // 0x8253C540
-void entityAvatarProjectileRustbin_util(GruntbotConstraint* constraint, Entity* entity, Entity* holder, Entity* target,
+void GruntbotConstraint_Attach(GruntbotConstraint* constraint, Entity* entity, Entity* holder, Entity* target,
                                         const Vec4* point, int32_t isBreakable, float breakThreshold, float endBreakThreshold, float thresholdTime)
 {
     constraint->isDone = 0;
@@ -179,7 +179,7 @@ void entityAvatarProjectileRustbin_util(GruntbotConstraint* constraint, Entity* 
         if (holder)
             holder->targetVehicle = message.block->vehicle;
     }
-    constraint->localPoint = entityAvatarProjectileRustbin_util_8253CC50(constraint->target, constraint->targetBlock, point);
+    constraint->localPoint = GruntbotConstraint_GetLocalPoint(constraint->target, constraint->targetBlock, point);
     if (constraint->beam)
     {
         GravityGunBeam_Stop(constraint->beam);
@@ -191,7 +191,7 @@ void entityAvatarProjectileRustbin_util(GruntbotConstraint* constraint, Entity* 
 }
 
 // 0x8253C9B0
-bool entityAvatarProjectileRustbin_util_8253C9B0(const GruntbotConstraint* constraint)
+bool GruntbotConstraint_IsHolding(const GruntbotConstraint* constraint)
 {
     if (!constraint->constraint)
         return constraint->needsRemake != 0;
@@ -199,7 +199,7 @@ bool entityAvatarProjectileRustbin_util_8253C9B0(const GruntbotConstraint* const
 }
 
 // 0x8253CC50
-Vec4 entityAvatarProjectileRustbin_util_8253CC50(Entity* vehicle, const VehicleBlock* block, const Vec4* point)
+Vec4 GruntbotConstraint_GetLocalPoint(Entity* vehicle, const VehicleBlock* block, const Vec4* point)
 {
     const Vec4 origin = HoldOrigin(vehicle, block);
     const Vec4& turn = vehicle->rotation;
@@ -208,7 +208,7 @@ Vec4 entityAvatarProjectileRustbin_util_8253CC50(Entity* vehicle, const VehicleB
 }
 
 // 0x8253CD80
-Vec4 entityStrategyGruntbotStealer_util(const GruntbotConstraint* constraint)
+Vec4 GruntbotConstraint_GetWorldPoint(const GruntbotConstraint* constraint)
 {
     const Vec4 origin = HoldOrigin(constraint->target, constraint->targetBlock);
     const Vec4 offset = Quat_Rotate(constraint->target->rotation, constraint->localPoint);
@@ -216,21 +216,21 @@ Vec4 entityStrategyGruntbotStealer_util(const GruntbotConstraint* constraint)
 }
 
 // 0x8253C800
-void actorBody_util_8253C800(GruntbotConstraint* constraint, void* message)
+void GruntbotConstraint_HandleMessage(GruntbotConstraint* constraint, void* message)
 {
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        if (removed == constraint->heldEntity && entityAvatarProjectileRustbin_util_8253C9B0(constraint))
+        if (removed == constraint->heldEntity && GruntbotConstraint_IsHolding(constraint))
         {
             GruntbotConstraint_Destroy(constraint);
             constraint->heldEntity = nullptr;
         }
         if (constraint->target && constraint->target == removed)
         {
-            if (entityAvatarProjectileRustbin_util_8253C9B0(constraint))
+            if (GruntbotConstraint_IsHolding(constraint))
                 GruntbotConstraint_Destroy(constraint);
             constraint->needsRemake = 0;
             constraint->target = nullptr;

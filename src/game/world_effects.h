@@ -19,10 +19,10 @@ public:
     GravityGunBeam(GameWorld* world, Entity* from, Entity* to, int32_t colour, int32_t bolts, int32_t follow,
                   bool light, const Vec4* target, bool offset); // 0x82307258
     ~GravityGunBeam() override; // 0x823075A8, the deleting form of 0x82307600
-    int32_t vf1(float frameTime, int32_t index) override;       // 0x82307698
-    void vf3(const RenderFrameMessage* message) override;       // 0x82307D48
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82307E88
-    void vf6(void* message) override;                           // 0x823082C0
+    int32_t Update(float frameTime, int32_t index) override;       // 0x82307698
+    void BeginDraw(const RenderFrameMessage* message) override;       // 0x82307D48
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82307E88
+    void HandleMessage(void* message) override;                           // 0x823082C0
 
     // A point of a strand, 48 bytes on the Xbox.
     struct Point
@@ -56,7 +56,7 @@ public:
         Vec4 points[32];     // 0x00
         Vec4 sidePoints[22]; // 0x200
     };
-    // What vf1 last saw for a viewport slot, which vf4 draws with; 0x1100 bytes on the Xbox.
+    // What Update last saw for a viewport slot, which Draw draws with; 0x1100 bytes on the Xbox.
     struct Values
     {
         Drawn bolts[3];          // 0x00, the bolts
@@ -67,7 +67,7 @@ public:
         int32_t drawsFirstBeam;  // 0x10E8, set while beam 0 is shown and laid
         int32_t drawsSecondBeam; // 0x10EC, likewise for beam 1
         int32_t boltCount;       // 0x10F0, the bolts
-        int32_t wasStepped;      // 0x10F4, set when vf1 stepped it for the slot
+        int32_t wasStepped;      // 0x10F4, set when Update stepped it for the slot
         uint8_t unk10F8[8];
     };
 
@@ -79,7 +79,7 @@ public:
     Entity* fromEntity;         // 0xA0, the entity it starts from
     Entity* toEntity;           // 0xA4, the entity it ends at
     float scroll;               // 0xA8, the beam's v scroll, 0 to 1 at three a second
-    uint8_t hasFixedEnd;        // 0xAC, set while fixedEnd holds the end; vf1 clears it
+    uint8_t hasFixedEnd;        // 0xAC, set while fixedEnd holds the end; Update clears it
     uint8_t unkAD[3];
     int32_t colourKind;         // 0xB0, the colours: 1 blue, 2 red, others yellow
     uint8_t unkB4[0xC];
@@ -101,20 +101,20 @@ public:
 
 // Fills a strand's targets along a curve: the bolt's from start to end, bowed out for the first two of several;
 // with a beam, the beam's from its start to its end. The Xbox returns the effect.
-void GravityGunBeam_util(GravityGunBeam* effect, int32_t bolt, GravityGunBeam::Beam* beam); // 0x82308640
+void GravityGunBeam_SetStrandTargets(GravityGunBeam* effect, int32_t bolt, GravityGunBeam::Beam* beam); // 0x82308640
 // Finds the ends, or with fixedEnds points leaveDirection from the start to the end; then center and radius.
 void GravityGunBeam_UpdateLocators(GravityGunBeam* effect, bool fixedEnds); // 0x823083A8
-void vehicleBlockTowbar_util(GravityGunBeam* effect); // 0x82308D78, lays the bolts' points on their targets
+void GravityGunBeam_SnapBoltsToTargets(GravityGunBeam* effect); // 0x82308D78, lays the bolts' points on their targets
 // Steps a strand's points towards their targets and its side strands' wobbles, writing what's drawn.
-void GravityGunBeam_shared(GravityGunBeam* effect, GravityGunBeam::Strand* strand, GravityGunBeam::Drawn* drawn,
+void GravityGunBeam_StepStrand(GravityGunBeam* effect, GravityGunBeam::Strand* strand, GravityGunBeam::Drawn* drawn,
                           float frameTime, float wobble); // 0x82308E10
-void GravityGunBeam_vf1_helper(GravityGunBeam* effect, GravityGunBeam::Beam* beam, GravityGunBeam::Drawn* drawn,
+void GravityGunBeam_StepBeam(GravityGunBeam* effect, GravityGunBeam::Beam* beam, GravityGunBeam::Drawn* drawn,
                               const GravityGunBeam::Drawn* other, float frameTime); // 0x82307C78
 // Writes one half of a strand's ribbon, 64 vertices; colour picks the kind's colours.
-void GravityGunBeam_vf4_helper(GravityGunBeam* effect, void** vertices, const Vec4* points, bool side, int32_t slot,
+void GravityGunBeam_PutRibbonHalf(GravityGunBeam* effect, void** vertices, const Vec4* points, bool side, int32_t slot,
                               int32_t colour, uint8_t alpha, float width, const Vec4& eye); // 0x82308878
 // Draws the two side strands as ribbons of 22 vertices each.
-void GravityGunBeam_vf4_helper_82308B38(GravityGunBeam* effect, D3DDevice* device, const Vec4* points, int32_t slot,
+void GravityGunBeam_DrawSideStrands(GravityGunBeam* effect, D3DDevice* device, const Vec4* points, int32_t slot,
                                        int32_t colour, uint8_t alpha, float width,
                                        const Vec4& eye); // 0x82308B38
 
@@ -127,11 +127,11 @@ class ScreenBlurEffect final : public LinkedWorldObject
 public:
     ScreenBlurEffect(GameWorld* world, float length, float scale, bool rising); // 0x82311828
     ~ScreenBlurEffect() override;                         // 0x82311910
-    int32_t vf1(float frameTime, int32_t index) override; // 0x82311968
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage* message, int32_t slot) override;           // 0x82311A30
+    int32_t Update(float frameTime, int32_t index) override; // 0x82311968
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage* message, int32_t slot) override;           // 0x82311A30
 
-    // What vf1 last saw for a viewport slot, which vf4 draws with.
+    // What Update last saw for a viewport slot, which Draw draws with.
     struct Values
     {
         float fade;       // 0x00
@@ -144,9 +144,9 @@ public:
     float duration;            // 0x58, the length
     float scale;               // 0x5C, scales fade in pixel constant 0
     float secondFade;          // 0x60, pixel constant 1's; follows fade while secondFollowsFade is set
-    uint8_t isStopped;         // 0x64, set by a replay to stop it; vf1 returns it while holdsValues is set
+    uint8_t isStopped;         // 0x64, set by a replay to stop it; Update returns it while holdsValues is set
     uint8_t isRising;          // 0x65
-    uint8_t holdsValues;       // 0x66, set for a negative length or once a replay sets the values, which vf1 then holds
+    uint8_t holdsValues;       // 0x66, set for a negative length or once a replay sets the values, which Update holds
     uint8_t secondFollowsFade; // 0x67
     Values slotValues[2]{}; // 0x68, per viewport slot
 };
@@ -160,9 +160,9 @@ class ScreenCorruptionEffect final : public LinkedWorldObject
 public:
     ScreenCorruptionEffect(GameWorld* world, bool endsWhenTold, float length, uint32_t kind, int32_t slot); // 0x82311F68
     ~ScreenCorruptionEffect() override; // 0x82312278, the deleting form of 0x823122D0
-    int32_t vf1(float frameTime, int32_t index) override;                                        // 0x823126D0
-    void vf3(const RenderFrameMessage* message) override;                                        // 0x82312B98
-    void vf4(const RenderFrameMessage* message, int32_t slot) override;                          // 0x82312CA0
+    int32_t Update(float frameTime, int32_t index) override;                                        // 0x823126D0
+    void BeginDraw(const RenderFrameMessage* message) override;                                        // 0x82312B98
+    void Draw(const RenderFrameMessage* message, int32_t slot) override;                          // 0x82312CA0
 
     // A rectangle of the frame drawn with its texture coordinates shifted, 32 bytes on the Xbox.
     struct Block
@@ -201,7 +201,7 @@ public:
         float lineCount; // 0xA8, the line count, as a float
         float drift;     // 0xAC, kind 2's drift per frame
     };
-    // What vf1 last saw for a viewport slot, which vf4 draws with; 0x2E0 bytes on the Xbox.
+    // What Update last saw for a viewport slot, which Draw draws with; 0x2E0 bytes on the Xbox.
     struct Values
     {
         Blocks blockValues;      // 0x00
@@ -219,7 +219,7 @@ public:
     TextureAsset* staticTexture; // 0x328, "corruptionstatic" for kinds 1 and 2
     uint32_t corruptionKind;     // 0x32C, the kind: 0 to 2 draw, the rest only count down
     int32_t onlySlot;            // 0x330, the viewport slot it draws in, -1 for every one
-    uint8_t endsWhenTold;        // 0x334, set: vf1 returns isStopped instead of whether the time ran out
+    uint8_t endsWhenTold;        // 0x334, set: Update returns isStopped instead of whether the time ran out
     uint8_t isStopped;           // 0x335
     Values slotValues[2]{};      // 0x340, per viewport slot
 };
@@ -231,12 +231,12 @@ class CirclingSpritesEffect final : public LinkedWorldObject
 public:
     CirclingSpritesEffect(GameWorld* world, Entity* target, const AssetId* texture, int32_t unk); // 0x82303798
     ~CirclingSpritesEffect() override; // 0x823038A0, the deleting form of 0x823038F8
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82303950
-    void vf3(const RenderFrameMessage* message) override;               // 0x82303A70
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82303BC8
-    void vf6(void* message) override;                                   // 0x823040A8
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82303950
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82303A70
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82303BC8
+    void HandleMessage(void* message) override;                                   // 0x823040A8
 
-    // What vf1 last saw for a viewport slot, 32 bytes on the Xbox.
+    // What Update last saw for a viewport slot, 32 bytes on the Xbox.
     struct Values
     {
         Vec4 position;     // 0x00, center
@@ -256,16 +256,16 @@ public:
     Values slotValues[2]{};      // 0x70, per viewport slot
 };
 
-// LevelElement40_Run_helper's tube (vtable 0x820017DC), 0x210 bytes on the Xbox: an eight-sided textured ring swept
+// LevelTubes_Add's tube (vtable 0x820017DC), 0x210 bytes on the Xbox: an eight-sided textured ring swept
 // from ropeStart to ropeEnd through four joints, whose heights swing while swayLevel pulses.
 class TightropeEffect final : public LinkedWorldObject
 {
 public:
     TightropeEffect(GameWorld* world, const AssetId* texture, const Vec4& from, const Vec4& to); // 0x82315F50
     ~TightropeEffect() override; // 0x82316288, the deleting form of 0x823162E0
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x821EF5A0
-    void vf3(const RenderFrameMessage* message) override;               // 0x82316338
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82316528
+    int32_t Update(float frameTime, int32_t index) override;               // 0x821EF5A0
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82316338
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82316528
 
     // A joint: how far along the tube it sits, 0 to 1, and how far up it's pushed.
     struct Joint
@@ -297,7 +297,7 @@ public:
     uint8_t isStopped;        // 0xC0, set to end it
     uint8_t unkC1[0xF];
     RingCorner ringCorners[8]; // 0xD0
-    Joint slotJoints[2][4];    // 0x1D0, joints as vf1 last saw it, per viewport slot
+    Joint slotJoints[2][4];    // 0x1D0, joints as Update last saw it, per viewport slot
 };
 
 // Effect type 14's world object (vtable 0x82113A3C), 0x38A0 bytes on the Xbox: a trail of up to 64 wisps dropped
@@ -307,10 +307,10 @@ class WispTrailEffect final : public LinkedWorldObject
 public:
     WispTrailEffect(GameWorld* world, Entity* target, const AssetId* texture); // 0x823045C0
     ~WispTrailEffect() override; // 0x823046F8, the deleting form of 0x82304750
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x823047A8
-    void vf3(const RenderFrameMessage* message) override;               // 0x82304CB8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82304E48
-    void vf6(void* message) override;                                   // 0x82304C68
+    int32_t Update(float frameTime, int32_t index) override;               // 0x823047A8
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82304CB8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82304E48
+    void HandleMessage(void* message) override;                                   // 0x82304C68
 
     static constexpr int kWisps = 64;
     static constexpr int kWispPoints = 4;
@@ -326,7 +326,7 @@ public:
         float reach;                // 0x38, its reach, from the node
         int32_t isNew;              // 0x3C, set for its first step, which doesn't move it
     };
-    // A wisp as vf1 last saw it for a viewport slot.
+    // A wisp as Update last saw it for a viewport slot.
     struct WispValues
     {
         Vec4 points[kWispPoints]; // 0x00
@@ -363,10 +363,10 @@ class FlameParticlesEffect final : public LinkedWorldObject
 public:
     explicit FlameParticlesEffect(GameWorld* world);                   // 0x823050F0
     ~FlameParticlesEffect() override; // 0x82305220, the deleting form of 0x82305278
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x823052E8
-    void vf3(const RenderFrameMessage* message) override;               // 0x823059F8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82305B48
-    void vf5() override;                                                // 0x82306190
+    int32_t Update(float frameTime, int32_t index) override;               // 0x823052E8
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x823059F8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82305B48
+    void QueryWorld() override;                                                // 0x82306190
     void SetEmission(const Vec4& point, const Vec4& velocity, const Vec4& drift, float startSize, float endSize,
                      float life, float time); // 0x82305F48
 
@@ -400,10 +400,10 @@ public:
     Vec4 lightPosition;             // 0x80, the light's position, easing towards center
     Particle particles[kParticles]; // 0x90, a ring from oldestParticle up to nextParticle
     ParticleMotion particleMotions[kParticles]; // 0x1090
-    Vec4 traceDirection; // 0x2090, vf5's direction
-    uint8_t wantsTrace;  // 0x20A0, set for vf5 to measure maxDistance
+    Vec4 traceDirection; // 0x2090, QueryWorld's direction
+    uint8_t wantsTrace;  // 0x20A0, set for QueryWorld to measure maxDistance
     uint8_t isActive;    // 0x20A1, set while emitting or any particle lives
-    uint8_t isStopped;   // 0x20A2, what vf1 returns
+    uint8_t isStopped;   // 0x20A2, what Update returns
     uint8_t unk20A3;
     int32_t lightHandle;        // 0x20A4, the light's handle, -1 for none
     float firstSize;            // 0x20A8, the size at the start, 1.41 times SetEmission's
@@ -414,7 +414,7 @@ public:
     int32_t oldestParticle;     // 0x20BC, the oldest particle
     int32_t nextParticle;       // 0x20C0, where the next one goes
     float bankedTime;           // 0x20C4, time banked towards the next particles
-    float maxDistance;          // 0x20C8, how far particles go; 100 until vf5 measures it
+    float maxDistance;          // 0x20C8, how far particles go; 100 until QueryWorld measures it
     TextureAsset* flameTexture; // 0x20CC, held three world steps more once it's gone
     SlotValues slotValues[2]{}; // 0x20D0, per viewport slot
 };
@@ -426,10 +426,10 @@ class ChargeUpEffect final : public LinkedWorldObject
 public:
     ChargeUpEffect(GameWorld* world, Entity* target, float scale); // 0x82301548
     ~ChargeUpEffect() override; // 0x82301738, the deleting form of 0x82301790
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82301808
-    void vf3(const RenderFrameMessage* message) override;               // 0x823018E8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82301A78
-    void vf6(void* message) override;                                   // 0x82301FA0
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82301808
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x823018E8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82301A78
+    void HandleMessage(void* message) override;                                   // 0x82301FA0
 
     static constexpr int kSparks = 80;
 
@@ -439,7 +439,7 @@ public:
         float lift;  // 0x04, -0.5 to 0.5, its sine raising it
         float phase; // 0x08, 0 to 1, its phase against sparkPhase
     };
-    // What vf1 last saw for a viewport slot.
+    // What Update last saw for a viewport slot.
     struct Values
     {
         float ringPhase;  // 0x00
@@ -467,17 +467,17 @@ public:
     PollenEffect(GameWorld* world, const AssetId* texture, int32_t count, float size, float unk,
                   float alpha, float speed, int32_t mode);              // 0x8230E488
     ~PollenEffect() override; // 0x8230E6F0, the deleting form of 0x8230E748
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x8230E7B0
-    void vf2(const RenderFrameMessage* message, int32_t slot) override; // 0x8230E7E0
-    void vf3(const RenderFrameMessage* message) override;               // 0x8230E9C8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x8230EBA8
+    int32_t Update(float frameTime, int32_t index) override;               // 0x8230E7B0
+    void PrepareDraw(const RenderFrameMessage* message, int32_t slot) override; // 0x8230E7E0
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x8230E9C8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x8230EBA8
 
     struct Particle
     {
         Vec4 position; // 0x00, its place, as fractions of the box
         Vec4 velocity; // 0x10, its velocity in the same units
     };
-    // What vf1 last saw for a viewport slot.
+    // What Update last saw for a viewport slot.
     struct Values
     {
         int32_t isHidden; // 0x00, the world objects' hidesAmbientEffects; nothing is drawn while it's set
@@ -487,7 +487,7 @@ public:
     TextureAsset* pollenTexture; // 0x50
     int32_t particleCount;       // 0x54, how many particles
     float boxSize;               // 0x58, the box's side, twice the size given
-    float unk5C;                 // 0x5C, a hundred times it goes in vertex constant 6's w
+    float pointSize;                 // 0x5C, a hundred times it goes in vertex constant 6's w
     float opacity;               // 0x60, pixel constant 0's alpha
     float driftSpeed;            // 0x64, the speed
     int32_t blendMode;           // 0x68, picks the blend states: 0, 1 or else
@@ -504,10 +504,10 @@ public:
     ButterfliesEffect(GameWorld* world, const AssetId* texture, int32_t count, float size, float minWait,
                   float maxWait);                                       // 0x82499948
     ~ButterfliesEffect() override;                                      // 0x82499AC0
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82236A90
-    void vf3(const RenderFrameMessage* message) override;               // 0x82499B28
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82499C58
-    void vf5() override;                                                // 0x8225A160
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82236A90
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82499B28
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82499C58
+    void QueryWorld() override;                                                // 0x8225A160
 
     struct Particle
     {
@@ -524,7 +524,7 @@ public:
 
     Vec4 destination;             // 0x50, the point they fly to
     Particle* butterflies;        // 0x60, one block for these and both copies
-    Particle* slotButterflies[2]; // 0x64, per viewport slot, the particles as vf1 left them
+    Particle* slotButterflies[2]; // 0x64, per viewport slot, the particles as Update left them
     TextureAsset* wingTexture;    // 0x6C
     int32_t butterflyCount;       // 0x70, how many
     float butterflyScale;         // 0x74, a tenth of the size given: their scale
@@ -536,10 +536,10 @@ public:
     float waitMax;                // 0x8C, the most wait
     int32_t isDrawn[2];           // 0x90, per viewport slot, set to draw them
 };
-void ButterfliesEffect_vf1_helper(ButterfliesEffect::Particle* particle, float frameTime); // 0x822049A0
-void ButterfliesEffect_vf1_helper_8249A428(ButterfliesEffect* effect, const Vec4& start); // 0x8249A428
-void ButterfliesEffect_vf1_helper_8249A648(Vec4* point);                                  // 0x8249A648
-bool ButterfliesEffect_vf5_helper(const WorldBounds* box, Vec4* point); // 0x8225A048
+void ButterfliesEffect_StepButterfly(ButterfliesEffect::Particle* particle, float frameTime); // 0x822049A0
+void ButterfliesEffect_PlaceButterflies(ButterfliesEffect* effect, const Vec4& start); // 0x8249A428
+void ButterfliesEffect_PickPointAhead(Vec4* point);                                  // 0x8249A648
+bool WorldBounds_DropPointToGround(const WorldBounds* box, Vec4* point); // 0x8225A048
 
 // Effect type 16's world object (vtable 0x82113DA4), 0x3EA0 bytes on the Xbox: four "windsucktexture" funnels of 110
 // streaks each from center along axis, widening from one radius to another and turning in or out.
@@ -549,9 +549,9 @@ public:
     WindFunnelEffect(GameWorld* world, const Vec4* centre, const Vec4* direction, float length,
                   float startRadius, float endRadius);                  // 0x82314F50
     ~WindFunnelEffect() override; // 0x823152A0, the deleting form of 0x823152F8
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82315350
-    void vf3(const RenderFrameMessage* message) override;               // 0x82315488
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82315610
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82315350
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82315488
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82315610
 
     static constexpr int kFunnels = 4;
     static constexpr int kStreaks = 110;
@@ -574,7 +574,7 @@ public:
         float streakLength;       // 0xC0C, how far past a streak's phase its far end's widening is taken, 0.2 to 0.3
         float radiusScale;        // 0xC10, the start radius's scale, 0.5 to 1
     };
-    // What vf1 last saw for a viewport slot.
+    // What Update last saw for a viewport slot.
     struct Values
     {
         float streakPhases[kFunnels][kStreaks]; // 0x000, the streaks' phases
@@ -601,10 +601,10 @@ class ZapperEffect final : public LinkedWorldObject
 public:
     ZapperEffect(GameWorld* world, Entity* from, Entity* to);  // 0x82316C18
     ~ZapperEffect() override; // 0x82316DE8, the deleting form of 0x82316E40
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82316E98
-    void vf3(const RenderFrameMessage* message) override;               // 0x82317178
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x823172C0
-    void vf6(void* message) override;                                   // 0x82317530
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82316E98
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82317178
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x823172C0
+    void HandleMessage(void* message) override;                                   // 0x82317530
 
     static constexpr int kBolts = 12;
     static constexpr int kBoltPoints = 12;
@@ -614,7 +614,7 @@ public:
     {
         Vec4 points[kBoltPoints]; // 0x00
     };
-    // What vf1 last saw for a viewport slot.
+    // What Update last saw for a viewport slot.
     struct Values
     {
         Bolt bolts[kBolts];  // 0x000
@@ -643,11 +643,11 @@ public:
     RegionWalls(GameWorld* world, const AssetId* texture, float depth, int32_t kind, const Vec4& colour,
                   const Vec4& rimColour);                               // 0x8230AF18
     ~RegionWalls() override; // 0x8230B098, the deleting form of 0x8230B0F0
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x821B6460
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x8230B160
+    int32_t Update(float frameTime, int32_t index) override;               // 0x821B6460
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x8230B160
 
-    // What vf1 last saw for an index, which vf4 draws with.
+    // What Update last saw for an index, which Draw draws with.
     struct Values
     {
         Vec4 position;           // 0x00, center, where it stands
@@ -682,22 +682,22 @@ public:
     uint8_t isStopped;         // 0x4CA, the objectives set it when they let a region texture go
     Values slotValues[2]{};    // 0x4D0, per index
 };
-// The two passes vf4 draws per shown viewport slot: the walls, then the rim per screen tile and the top.
+// The two passes Draw draws per shown viewport slot: the walls, then the rim per screen tile and the top.
 struct DrawContext;
 struct D3DDevice;
-void RegionWalls_vf4_helper(const RegionWalls* effect, DrawContext* context, int32_t slot); // 0x8230B6F0
-void RegionWalls_vf4_helper_8230BA60(const RegionWalls* effect, D3DDevice* device,
+void RegionWalls_DrawWallsAndRim(const RegionWalls* effect, DrawContext* context, int32_t slot); // 0x8230B6F0
+void RegionWalls_DrawWalls(const RegionWalls* effect, D3DDevice* device,
                                        int32_t slot); // 0x8230BA60, the walls
-void RegionWalls_vf4_helper_8230BE50(const RegionWalls* effect, D3DDevice* device, int32_t slot, float bottom,
+void RegionWalls_DrawRimBand(const RegionWalls* effect, D3DDevice* device, int32_t slot, float bottom,
                                        float top); // 0x8230BE50, a band of the rim
 
-// A model Common_util_824A0910 draws, 96 bytes on the Xbox.
+// A model ModelDrawEntries_Draw draws, 96 bytes on the Xbox.
 struct ModelDrawEntry
 {
     Matrix44 transform;      // 0x00, where it's drawn
     ModelInstance* model; // 0x40
     int32_t bone;       // 0x44, -1
-    float unk48;        // 0x48
+    float tintPulse;        // 0x48
     int32_t valueIndex; // 0x4C, a value of the model's objectValues set for the draw, -1 for none
     int32_t indexValue; // 0x50, what it's set to
     uint8_t unk54[0xC];
@@ -705,13 +705,13 @@ struct ModelDrawEntry
 struct D3DVertexBuffer;
 // Draws each entry's model at its matrix; with a buffer, an entry with a bone only draws through that bone's matrix.
 // Flags: 1 draws modes 1 and 128, 2 modes 16 and 8, else 4 and 8; 8 starts the levels at 6.
-void Common_util_824A0910(ModelDrawEntry* entries, int32_t count, const RenderFrameMessage* message,
+void ModelDrawEntries_Draw(ModelDrawEntry* entries, int32_t count, const RenderFrameMessage* message,
                           const Matrix44& view, uint32_t flags, D3DVertexBuffer* buffer, uint32_t size,
                           int32_t unk); // 0x824A0910
-void Common_shared_824A14C8(ModelInstance* model, const RenderFrameMessage* message, const Matrix44& view,
+void ModelInstance_DrawInTwoModes(ModelInstance* model, const RenderFrameMessage* message, const Matrix44& view,
                             const Matrix44& world, uint32_t flags, float value, int32_t unk, int32_t index,
                             int32_t indexValue); // 0x824A14C8
-void Common_util_helper_824A16F0(const ModelDrawEntry* entry, const RenderFrameMessage* message,
+void ModelDrawEntry_DrawSingleBone(const ModelDrawEntry* entry, const RenderFrameMessage* message,
                                  D3DVertexBuffer* buffer, uint32_t size, const Matrix44& view, uint32_t flags,
                                  int32_t unk); // 0x824A16F0
 
@@ -726,13 +726,13 @@ public:
     EntityGenerateEffect(GameWorld* world, Entity* target, Entity* vehicle, float spread, float window, float wait,
                   int32_t size, float rise, int32_t centred); // 0x823062A0
     ~EntityGenerateEffect() override; // 0x82306470, the deleting form of 0x823064C8
-    int32_t vf1(float frameTime, int32_t index) override;       // 0x82306588
-    void vf2(const RenderFrameMessage* message, int32_t slot) override; // 0x823067C0
-    void vf3(const RenderFrameMessage* message) override;       // 0x82306848
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x823069A8
-    void vf6(void* message) override;                           // 0x82307000
+    int32_t Update(float frameTime, int32_t index) override;       // 0x82306588
+    void PrepareDraw(const RenderFrameMessage* message, int32_t slot) override; // 0x823067C0
+    void BeginDraw(const RenderFrameMessage* message) override;       // 0x82306848
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x823069A8
+    void HandleMessage(void* message) override;                           // 0x82307000
 
-    // What vf1 hands its viewport slot's drawing, 0x44E0 bytes on the Xbox.
+    // What Update hands its viewport slot's drawing, 0x44E0 bytes on the Xbox.
     struct Values
     {
         float squareTimes[784];          // 0x0000
@@ -773,17 +773,17 @@ public:
 // Gives each square its time to go from the entity's size, rows further up later by spread.
 void EntityGenerateEffect_InitParticleDelays(EntityGenerateEffect* effect, Entity* entity, float spread); // 0x82307138
 // The entity's middle and radius: its sphereCentre through its first bone's scale, or its own when it has none.
-void EntityGenerateEffect_util(Entity* entity, Vec4* middle, float* radius);           // 0x82219D80
+void Entity_GetDrawSphere(Entity* entity, Vec4* middle, float* radius);           // 0x82219D80
 // Likewise, but centred on its first bone's origin.
-void EntityGenerateEffect_util_8229E238(Entity* entity, Vec4* middle, float* radius);  // 0x8229E238
-// EntityGenerateEffect_util's for an entity with bit 0x200000 of drawFlags: sphereCentre turned by its first bone;
+void Entity_GetBoneCentredSphere(Entity* entity, Vec4* middle, float* radius);  // 0x8229E238
+// Entity_GetDrawSphere's for an entity with bit 0x200000 of drawFlags: sphereCentre turned by its first bone;
 // no radiusScale.
-void EntityGenerateEffect_util_helper(Entity* entity, Vec4* middle, float* radius);    // 0x8229E380
+void Entity_GetBoneTurnedSphere(Entity* entity, Vec4* middle, float* radius);    // 0x8229E380
 // Fills up to max entries with the vehicle's block models, through the transform when given.
-int32_t Common_util_824A0A38(ModelDrawEntry* entries, Entity* vehicle, int32_t max, float value,
+int32_t ModelDrawEntries_FillFromVehicle(ModelDrawEntry* entries, Entity* vehicle, int32_t max, float value,
                              const Matrix44* transform); // 0x824A0A38
 // The world frame that bounds the sphere on screen: its middle, then its half width and half height.
-void SelectEffect_util_824A1230(float radius, float minRadius, DrawContext* context, Vec4* frame,
+void DrawContext_GetSphereFrame(float radius, float minRadius, DrawContext* context, Vec4* frame,
                                  const Vec4& middle); // 0x824A1230
 // Effect type 3's world object (vtable 0x82113A04), 0x27150 bytes on the Xbox: the entity, drawn into a texture,
 // breaks into a 40 by 40 grid of squares that spin away upwards, or that swirl off towards a target.
@@ -795,22 +795,22 @@ public:
     EntityBreakUpEffect(GameWorld* world, Entity* entity, int32_t remove, int32_t leavesEntityShown, Entity* vehicle,
                   const Vec4* target, void (*callback)(void*), void* callbackArg); // 0x82301FD0
     ~EntityBreakUpEffect() override; // 0x823027A0, the deleting form of 0x823027F8
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82302888
-    void vf2(const RenderFrameMessage* message, int32_t slot) override; // 0x82302D28
-    void vf3(const RenderFrameMessage* message) override;               // 0x82302DE8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82302F40
-    void vf6(void* message) override;                                   // 0x82303730
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82302888
+    void PrepareDraw(const RenderFrameMessage* message, int32_t slot) override; // 0x82302D28
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x82302DE8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82302F40
+    void HandleMessage(void* message) override;                                   // 0x82303730
 
     // A square, 32 bytes on the Xbox.
     struct Particle
     {
         Vec4 position;      // 0x00, where it is
         float circleRadius; // 0x10, how far it circles from the middle
-        float pitch;        // 0x14, an angle cameraModeGame_util_8221EEB8 takes
+        float pitch;        // 0x14, an angle Vector3_MoveAlongAngles takes
         float yaw;          // 0x18, and its other
         int32_t isAlive;    // 0x1C, set while it's alive
     };
-    // What vf1 hands its viewport slot's drawing, 0xC820 bytes on the Xbox.
+    // What Update hands its viewport slot's drawing, 0xC820 bytes on the Xbox.
     struct Values
     {
         Particle particles[1600]; // 0x0000
@@ -853,7 +853,7 @@ public:
 void EntityBreakUpEffect_InitParticles(EntityBreakUpEffect* effect); // 0x82303548
 
 // Draws the entries into the texture through the frame's off axis projection, then resolves it.
-int32_t SelectEffect_util(ModelDrawEntry* entries, int32_t count, const Vec4* frame,
+int32_t ModelDrawEntries_DrawToTexture(ModelDrawEntry* entries, int32_t count, const Vec4* frame,
                            const RenderFrameMessage* message, D3DTexture* texture, uint32_t flags,
                            int32_t keepTargets, D3DVertexBuffer* buffer, uint32_t size); // 0x824A0228
 
@@ -863,9 +863,9 @@ class ScorePopupEffect final : public LinkedWorldObject
 public:
     ScorePopupEffect(GameWorld* world, ModelInstance* model, const Vec4& position);
     ~ScorePopupEffect() override;                         // 0x82314770
-    int32_t vf1(float frameTime, int32_t index) override; // 0x823147C8
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82314A88
+    int32_t Update(float frameTime, int32_t index) override; // 0x823147C8
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82314A88
 
     ModelInstance* digitModel;     // 0x50, the digit
     int32_t unk54;                 // 0x54
@@ -885,13 +885,13 @@ public:
                   ModelInstance* second, ModelInstance* third, float range, float nearDistance, float farDistance, float nearSize,
                   float farSize, const Vec4& position, int32_t endsWithEntity, int32_t isLightened, int32_t number); // 0x823091C0
     ~HologramEffect() override; // 0x82309848, the deleting form of 0x823098A0
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x82223248
-    void vf2(const RenderFrameMessage* message, int32_t slot) override; // the first part of vf4's
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x82309968
-    void vf6(void* message) override;                                   // 0x8230AC10
+    int32_t Update(float frameTime, int32_t index) override;               // 0x82223248
+    void PrepareDraw(const RenderFrameMessage* message, int32_t slot) override; // the first part of Draw's
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x82309968
+    void HandleMessage(void* message) override;                                   // 0x8230AC10
 
-    // What vf1 last saw for a viewport slot, 0xE0 bytes on the Xbox.
+    // What Update last saw for a viewport slot, 0xE0 bytes on the Xbox.
     struct Values
     {
         ModelDrawEntry modelEntry; // 0x00, the entity's model, at the identity
@@ -922,7 +922,7 @@ public:
     float farDistance;          // 0x104, Math_Remap's input range for its size,
     float nearSize;             // 0x108, and the output range
     float farSize;              // 0x10C
-    float firstFlicker;         // 0x110, a flicker vf1 picks each moving frame
+    float firstFlicker;         // 0x110, a flicker Update picks each moving frame
     float secondFlicker;        // 0x114, likewise
     float risingScroll;         // 0x118, rises 0.3 a second
     float fallingScroll;        // 0x11C, falls 0.17 a second
@@ -937,19 +937,19 @@ public:
     uint8_t unk154[0xC];
     Values slotValues[2]{};     // 0x160, per viewport slot
 
-    // Not the Xbox's: what vf2 draws for vf4 to show.
+    // Not the Xbox's: what PrepareDraw draws for Draw to show.
     D3DTexture* pictureTexture = nullptr;
     bool isPictureDrawn[2] = {};
 };
 // Draws the digit model at x, y scaled: in black nudged across, down and in by a fiftieth of the scale, then lit.
-void HologramEffect_vf4_helper(ModelInstance* model, const RenderFrameMessage* message, float x, float y,
+void HologramEffect_DrawModelWithShadow(ModelInstance* model, const RenderFrameMessage* message, float x, float y,
                               float scale); // 0x8230AC58
 // Fills the entry from the entity's model and transform with the value; false when the entity has no model.
-bool Common_util_82244D38(ModelDrawEntry* entry, Entity* entity, float value); // 0x82244D38
+bool ModelDrawEntry_FillFromEntity(ModelDrawEntry* entry, Entity* entity, float value); // 0x82244D38
 
 // Sets parameter 5 on each of the model's effects with the name, clearing their isActive; nothing without an effect
 // manager.
-void Common_util_823A8E90(GameWorld* world, ModelInstance* model, const char* name); // 0x823A8E90
+void ModelEffects_StopByName(GameWorld* world, ModelInstance* model, const char* name); // 0x823A8E90
 
 struct Effect;
 
@@ -962,10 +962,10 @@ public:
     FxEffectFrozen(GameWorld* world, Entity* vehicle, float duration, const Vec4& at); // 0x8249A728
     FxEffectFrozen(GameWorld* world, Entity* entity, float duration);                  // 0x8249A940
     ~FxEffectFrozen() override;                                                                 // 0x8249AA70
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x8249AAD8
-    void vf3(const RenderFrameMessage* message) override;               // 0x8249ADE8
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x8249AE78
-    void vf6(void* message) override;                                   // 0x8249B3D0
+    int32_t Update(float frameTime, int32_t index) override;               // 0x8249AAD8
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x8249ADE8
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x8249AE78
+    void HandleMessage(void* message) override;                                   // 0x8249B3D0
 
     // A crystal, 0x30 bytes on the Xbox.
     struct Crystal
@@ -978,7 +978,7 @@ public:
         int32_t isWhole;   // 0x28, set until it shatters
         uint8_t unk2C[4];
     };
-    // What vf1 last saw of a crystal for a viewport slot, 8 bytes on the Xbox.
+    // What Update last saw of a crystal for a viewport slot, 8 bytes on the Xbox.
     struct Shown
     {
         int32_t isWhole; // 0x00
@@ -1001,27 +1001,27 @@ public:
     Effect* particleEffects[2]; // 0x57C, "fxEffectFrozenParticles" and "fxEffectFrozenParticles2"
     Shown slotCrystals[2][25];  // 0x584, per viewport slot
     uint8_t unk714[0xC];
-    Matrix44 crystalTransforms[25];     // 0x720, each crystal's world matrix vf4 last drew it with
+    Matrix44 crystalTransforms[25];     // 0x720, each crystal's world matrix Draw last drew it with
 };
 void FxEffectFrozen_SpawnParticles(FxEffectFrozen* effect); // 0x8249BB80
 // Places the crystals: on a vehicle, one on up to 25 blocks whose freeze properties answer 0, delayed by distance
 // from at; on an entity, five up its height. Then finds the shatter effects.
-void UsesStr_fxEffectFrozenShatter(FxEffectFrozen* effect, const Vec4& at, float duration); // 0x8249B410
+void FxEffectFrozen_PlaceCrystals(FxEffectFrozen* effect, const Vec4& at, float duration); // 0x8249B410
 
 // The region textures: an effect type 10 shaped like the level shape, kind 0 a cylinder, 1 a box, 2 a polygon.
 struct LevelShape;
-void UsesStr_regiontexture_helper_8230C1D8(RegionWalls* effect, const Vec4& centre, const Vec4& halfSize,
+void RegionWalls_SetBox(RegionWalls* effect, const Vec4& centre, const Vec4& halfSize,
                                            float yaw); // 0x8230C1D8, sits a box on the centre's floor
-RegionWalls* UsesStr_regiontexture_helper(GameWorld* world, const LevelShape* region, const AssetId* asset,
+RegionWalls* RegionWalls_CreateCylinder(GameWorld* world, const LevelShape* region, const AssetId* asset,
                                             const Vec4& wallColour, const Vec4& rimColour); // 0x823AC840
-RegionWalls* UsesStr_regiontexture_helper_823AC938(GameWorld* world, const LevelShape* region,
+RegionWalls* RegionWalls_CreateBox(GameWorld* world, const LevelShape* region,
                                                      const AssetId* asset, const Vec4& wallColour,
                                                      const Vec4& rimColour); // 0x823AC938
-RegionWalls* UsesStr_regiontexture_helper_823ACA20(GameWorld* world, const LevelShape* region,
+RegionWalls* RegionWalls_CreatePolygon(GameWorld* world, const LevelShape* region,
                                                      const AssetId* asset, const Vec4& wallColour,
                                                      const Vec4& rimColour); // 0x823ACA20
 // Null without the "regiontexture" named asset.
-RegionWalls* UsesStr_regiontexture_82543450(GameWorld* world, LevelShape* region); // 0x82543450
+RegionWalls* RegionWalls_CreateForShape(GameWorld* world, LevelShape* region); // 0x82543450
 
 // The particle draw state: the textures last bound to samplers 2 and 0, and whether the shaders are set.
 extern const TextureAsset* g_boundPerturbSecondTexture;
@@ -1033,7 +1033,7 @@ struct D3DViewport;
 void CalloutSpriteEffect_ResolveAndSetRenderState(D3DDevice* device, int32_t skipsFrameCopy,
                                             const D3DViewport* viewport); // 0x8230C608
 
-// A particle quad's vertex, kDecl18's layout: 28 bytes.
+// A particle quad's vertex, kPositionTextureColourX2Elements's layout: 28 bytes.
 struct ParticleVertex
 {
     float x, y, z;
@@ -1046,24 +1046,24 @@ static_assert(sizeof(ParticleVertex) == 0x1C);
 extern ParticleVertex g_unitQuadVertices[4]; // a unit quad round the origin, coloured before each draw
 
 uint32_t Color_PackFloat4ToU32(const float* color); // 0x8232BBD8, each value's whole part as a byte, first at the top
-void Common_util_822DFE68(D3DDevice* device, const Matrix44* world, uint32_t slot); // 0x822DFE68
+void ViewportView_SetTransformConstants(D3DDevice* device, const Matrix44* world, uint32_t slot); // 0x822DFE68
 void CalloutSpriteEffect_DrawQuadUP(D3DDevice* device, const ParticleVertex* vertices);  // 0x8230E070
-bool ParticleEmitterObject_vf4_helper_8230D380(D3DDevice* device, uint32_t vertexCount, uint32_t tile,
+bool ParticleEmitter_BeginTileQuads(D3DDevice* device, uint32_t vertexCount, uint32_t tile,
                                        ParticleVertex** cursor); // 0x8230D380
-void CalloutSpriteEffect_util_8230D530(ParticleVertex** cursor, uint32_t color, uint32_t color2, float size, float aspect,
+void ParticleVertex_PutStreakQuad(ParticleVertex** cursor, uint32_t color, uint32_t color2, float size, float aspect,
                                  const Vec4& position, const Vec4& velocity, const Vec4& eye); // 0x8230D530
-void CalloutSpriteEffect_util_8230D770(ParticleVertex** cursor, uint32_t color, uint32_t color2, float size, float aspect,
+void ParticleVertex_PutFacingQuad(ParticleVertex** cursor, uint32_t color, uint32_t color2, float size, float aspect,
                                  const Vec4& position, const Vec4& eye); // 0x8230D770
-void ParticleEmitterObject_vf4_helper_8230DA20(D3DDevice* device, const Vec4& position, const float* angles, uint32_t color,
+void ParticleEmitter_DrawTurnedQuad(D3DDevice* device, const Vec4& position, const float* angles, uint32_t color,
                                        uint32_t color2, uint32_t slot, float size); // 0x8230DA20
-void ParticleEmitterObject_vf4_helper(ParticleEmitter* emitter, D3DDevice* device, uint32_t slot); // 0x82328768
+void ParticleEmitter_DrawPerturb(ParticleEmitter* emitter, D3DDevice* device, uint32_t slot); // 0x82328768
 
 // "perturb" or, on a screen, "perturbscreenspace", with tex on sampler 0 and tex2 on 2; rebinds only what changed.
 void CalloutSpriteEffect_SetTexturesAndShaders(D3DDevice* device, const TextureAsset* texture, const TextureAsset* texture2,
                                          bool screen); // 0x8230E270
-void CalloutSpriteEffect_vf4_helper(D3DDevice* device, uint32_t color, uint32_t color2, float size, float aspect,
+void CalloutSpriteEffect_DrawStreakQuad(D3DDevice* device, uint32_t color, uint32_t color2, float size, float aspect,
                               const Vec4& position, const Vec4& velocity, const Vec4& eye); // 0x8230D728
-void CalloutSpriteEffect_vf4_helper_8230D9D8(D3DDevice* device, uint32_t color, uint32_t color2, float size, float aspect,
+void CalloutSpriteEffect_DrawFacingQuad(D3DDevice* device, uint32_t color, uint32_t color2, float size, float aspect,
                                        const Vec4& position, const Vec4& eye); // 0x8230D9D8
 extern ParticleVertex g_groundQuadVertices[4]; // a unit quad flat on the ground, coloured before each draw
 
@@ -1079,12 +1079,12 @@ public:
                   float fadeStart, float gravity, float aspect, uint32_t colour,
                   uint32_t colour2); // 0x8230C2C0
     ~CalloutSpriteEffect() override;                                    // 0x8230C3F0; 0x8230C398 is its deleting form
-    int32_t vf1(float frameTime, int32_t index) override;               // 0x8230C468
-    void vf3(const RenderFrameMessage* message) override;               // 0x8230C918
-    void vf4(const RenderFrameMessage* message, int32_t slot) override; // 0x8230C938, CalloutSpriteEffect_Draw
-    void vf6(void* message) override;                                   // 0x8230C5E0
+    int32_t Update(float frameTime, int32_t index) override;               // 0x8230C468
+    void BeginDraw(const RenderFrameMessage* message) override;               // 0x8230C918
+    void Draw(const RenderFrameMessage* message, int32_t slot) override; // 0x8230C938, CalloutSpriteEffect_Draw
+    void HandleMessage(void* message) override;                                   // 0x8230C5E0
 
-    // What vf1 last saw for a viewport slot, 0x30 bytes on the Xbox.
+    // What Update last saw for a viewport slot, 0x30 bytes on the Xbox.
     struct Values
     {
         Vec4 position;     // 0x00, center
@@ -1111,7 +1111,7 @@ public:
     float growthRate;           // 0xEC, the growth, times startSize a second
     float startSize;            // 0xF0, the first size
     float aspectRatio;          // 0xF4, the aspect
-    float drawDelay;            // 0xF8, vf4 skips a slot younger than this
+    float drawDelay;            // 0xF8, Draw skips a slot younger than this
     Entity* followedEntity;     // 0xFC, an entity whose x and z it follows; never set here
     int32_t startAlpha;         // 0x100, the first alpha
     Profile* splitScreenPlayer; // 0x104, a player whose split screen part it's clipped to; never set here
@@ -1165,7 +1165,7 @@ struct QuadList
     uint32_t nextSlot;                // 0x34, the next slot
     float quadLength;                 // 0x38, twice the last 0x82300560 quad's first half size, 1 at first
     float quadWidth;                  // 0x3C, and its second
-    float unk40;                      // 0x40, its value
+    float quadDepth;                      // 0x40, its value
     int32_t kind;                     // 0x44, its kind, which a world's quadLists chain is searched by
     uint8_t isSuspended;              // 0x48, set to stop adding; DecalBatch_RecreateBuffers clears it
     uint8_t unk49[3];
@@ -1173,19 +1173,19 @@ struct QuadList
 };
 
 // Writes a quad of four corners into the list's next slot, wrapping; does nothing while isSuspended is set.
-int32_t FnTable821007C8_util_822FFE58(GameWorld* world, QuadList* list, const Vec4* corners,
+int32_t DecalBatch_AddCornerQuad(GameWorld* world, QuadList* list, const Vec4* corners,
                                       const Vec4* values, const float* uvs, float duration); // 0x822FFE58
 // Likewise, with the list's half sizes and value, and index the slot it's in; values is one per corner.
-int32_t vehicleBlockWheel_InitClass_callback_helper_82300900(GameWorld* world, QuadList* list,
+int32_t DecalBatch_AddSizedCornerQuad(GameWorld* world, QuadList* list,
                                                              const Vec4* corners, const float* uvs,
                                                              const float* values, float a, float b, float value,
                                                              uint32_t* index); // 0x82300900
 // A quad about the point facing normal: half size a along direction x normal and b along normal x that.
-int32_t Class82003088_vf4_helper_82300560(GameWorld* world, QuadList* list, const Vec4* normal,
+int32_t DecalBatch_AddFacingQuadWithUvs(GameWorld* world, QuadList* list, const Vec4* normal,
                                           const Vec4* direction, const Vec4* point, const float* uvs, float a,
                                           float b, float value, float duration); // 0x82300560
 // The same without a texture part to pick; only the list's quadLength and quadWidth change with write clear.
-int32_t avatar_util_82300200(GameWorld* world, QuadList* list, bool write, const Vec4* normal,
+int32_t DecalBatch_AddFacingQuad(GameWorld* world, QuadList* list, bool write, const Vec4* normal,
                              const Vec4* direction, const Vec4* point, float a, float b, float duration); // 0x82300200
 QuadList* DecalBatch_Create(int32_t kind, uint32_t slots, const AssetId* vertexShader, const AssetId* pixelShader,
                             const AssetId* texture, const AssetId* texture2, const AssetId* texture3); // 0x82300CD8

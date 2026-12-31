@@ -28,7 +28,7 @@ const T& At(const HavokArray& array, int32_t index)
 } // namespace
 
 // 0x8233C740
-void Background_util_8233C740(void* util, void* body)
+void HavokBreakOffUtil_StopWatching(void* util, void* body)
 {
     HavokReferencedObject* const listener = HavokEntity_BreakOffListener(body);
     if (!listener)
@@ -49,13 +49,13 @@ void Background_util_8233C740(void* util, void* body)
 }
 
 // 0x8233C810
-void UsesStr_activation_table_helper(BreakOffPartsRegistry* parts, void* util, void* body, const HavokArray* bodies,
+void BreakOffPartsRegistry_AddParts(BreakOffPartsRegistry* parts, void* util, void* body, const HavokArray* bodies,
                                      const HavokArray* impulses, const HavokArray* keys, int32_t* indices,
                                      int32_t indexCount)
 {
     const auto bodyKey = reinterpret_cast<uintptr_t>(body);
     bool found;
-    if (!*World_util_8233D8E8(&found, &parts->breakableOfBody, body))
+    if (!*hkMap_hasKey(&found, &parts->breakableOfBody, body))
     {
         if (parts->breakableCount == (parts->breakableCapacity & kHavokArrayCapacityMask))
             hkArrayUtil__reserveMore(&parts->breakables, sizeof(BreakOffBody));
@@ -84,7 +84,7 @@ void UsesStr_activation_table_helper(BreakOffPartsRegistry* parts, void* util, v
         for (int32_t j = 0; j < item->shapeKeys.size; ++j)
         {
             const uint32_t key = At<uint32_t>(item->shapeKeys, j);
-            UsesStr_activation_table_helper_829D98B8(util, body, key, item->breakImpulse);
+            hkpBreakOffPartsUtil_MarkPieceBreakable(util, body, key, item->breakImpulse);
             hkMap_insert(&entry->partOfShapeKey, key, index);
             if (!HavokEntity_HasProperty(body, kPropertyBreakable))
                 hkpWorldObject_AddProperty(body, kPropertyBreakable, 1);
@@ -93,7 +93,7 @@ void UsesStr_activation_table_helper(BreakOffPartsRegistry* parts, void* util, v
 }
 
 // 0x8233D0A0
-int32_t avatar_util_8233D0A0(BreakOffPartsRegistry* parts, void* util, GameWorld* world, void* body)
+int32_t BreakOffPartsRegistry_RestoreBody(BreakOffPartsRegistry* parts, void* util, GameWorld* world, void* body)
 {
     const int32_t index = hkMap_getWithDefault(&parts->breakableOfBody, reinterpret_cast<uintptr_t>(body), -1);
     if (index == -1)
@@ -108,8 +108,8 @@ int32_t avatar_util_8233D0A0(BreakOffPartsRegistry* parts, void* util, GameWorld
         const auto& item = At<BreakOffPart>(entry->parts, static_cast<int32_t>(itemIndex));
         if (!HavokEntity_World(item.body))
             continue;
-        Common_util_8238E990(&world->physics, world, item.body, 1);
-        UsesStr_activation_table_helper_829D98B8(util, body, static_cast<uint32_t>(key), item.breakImpulse);
+        WorldPhysics_RemoveBody(&world->physics, world, item.body, 1);
+        hkpBreakOffPartsUtil_MarkPieceBreakable(util, body, static_cast<uint32_t>(key), item.breakImpulse);
     }
     return 1;
 }

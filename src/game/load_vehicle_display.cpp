@@ -78,7 +78,7 @@ constexpr uint32_t kHumbaShopTiers = 10;
 constexpr uint32_t kHumbaShopTierOffset = 0x2C4;
 constexpr int32_t kRequestLoaded = 2;
 constexpr int32_t kRequestDropping = 3;
-constexpr uint32_t kNotLocal = 255; // Profile_FindLocal_wrapper_82287788's answer for a player who isn't local
+constexpr uint32_t kNotLocal = 255; // Profile_GetContentDatabase's answer for a player who isn't local
 constexpr uint32_t kSns2FirstFlag = 1261;
 constexpr int32_t kIngameScene = 14;
 constexpr int32_t kFrontendScene = 32;
@@ -123,7 +123,7 @@ constexpr struct
     {8, "loadvehicle_multiplayervehicleadvise_carrying", "loadvehicle_multiplayervehicleadvise_carryingcomponents"},
 };
 
-// The global vf13 stamps with g_frameCount once a press was handled; another press that frame is taken unheard.
+// The global OnPressing stamps with g_frameCount once a press was handled; another press that frame is taken unheard.
 uint32_t g_loadSaveFrame; // 0x82E1A90C
 // The DLC carpark vehicles and the flags that unlock them.
 constexpr struct
@@ -189,11 +189,11 @@ void RetirePreview(BlueprintPreview* preview)
 // The preview's dynamic texture stops drawing and is cleared.
 void ClearPreviewTexture(IngameLoadVehicleDisplay* display)
 {
-    if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
+    if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
     {
         texture->draw = nullptr;
         texture->drawData = nullptr;
-        Common_util_823B1100(texture);
+        XuiClassDynamicTexture_Clear(texture);
     }
 }
 
@@ -205,12 +205,12 @@ void ApplyHint(const LoadVehicleDisplay_ListVehicles* vehicles, int32_t index)
     const auto* const hint = reinterpret_cast<const LevelDialogHint*>(hints->begin + hints->elementSize * index);
     if (hint && hint->dialogId)
     {
-        SharedVf6_util_825138C0(level, vehicles->player, hint);
+        WorldLevel_SetHint(level, vehicles->player, hint);
         return;
     }
     level->previousHint.dialogId = 0;
     level->hint.dialogId = 0;
-    Common_util_823F0CC0(level->dialogQueue, vehicles->player);
+    Dialog_EndHeldForPlayer(level->dialogQueue, vehicles->player);
 }
 
 // Inlined at each use: a request for the blueprint, not started.
@@ -231,9 +231,9 @@ void StartLoad(BundleRequest* request)
     request->state = 1;
     std::atomic_thread_fence(std::memory_order_release);
     if (request->assetId && request->assetId <= kLastSlotBlueprint)
-        Storage_LoadAssetAsync(&request->assetId, &request->asset, Asset_GetSize_wrapper, request, request->player, false);
+        Storage_LoadAssetAsync(&request->assetId, &request->asset, BundleRequest_OnLoaded, request, request->player, false);
     else
-        Asset_Request(&request->assetId, &request->asset, -1, nullptr, 1, Asset_GetSize_wrapper, request);
+        Asset_Request(&request->assetId, &request->asset, -1, nullptr, 1, BundleRequest_OnLoaded, request);
 }
 
 // Loaded with its asset, or failed.
@@ -259,7 +259,7 @@ void QueueListDialog(const char* name, Profile* player, uint32_t count, const st
     AssetId dialog = 0;
     NamedAssets_Find(name, &dialog);
     const std::string suffix = std::to_string(count);
-    Common_util_823F0890(g_uiWorld->level->dialogQueue, &dialog, nullptr, player, suffix.c_str(), 1, nullptr, 0,
+    Dialog_QueueAsset(g_uiWorld->level->dialogQueue, &dialog, nullptr, player, suffix.c_str(), 1, nullptr, 0,
                          texts.c_str(), 0, 0, 0, 0);
 }
 
@@ -268,7 +268,7 @@ void DeleteItems(XuiClassList* list)
 {
     const auto count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 // Inlined at each use: the display hears from the list as if it had notified, its muteCount raised meanwhile.
@@ -279,7 +279,7 @@ void NotifyDisplay(void* list)
     IngameLoadVehicleDisplay* const display = IngameLoadVehicleDisplay_c_FromHandle(parent);
     int32_t handled = 0;
     ++display->muteCount;
-    SharedVf1_util_825C4480(display, list, 0, &handled);
+    LoadVehicleDisplay_OnSelectionMoved(display, list, 0, &handled);
     --display->muteCount;
 }
 
@@ -479,7 +479,7 @@ IngameLoadVehicleDisplay::~IngameLoadVehicleDisplay() = default;
 // The frontend display raises g_uiPauseHolds while it's up.
 FrontendLoadVehicleDisplay::FrontendLoadVehicleDisplay() : IngameLoadVehicleDisplay(kFrontendScene)
 {
-    Common_util_823AE8A0();
+    UI_AddPauseHold();
 }
 
 // 0x825C30B8 is FrontendLoadVehicleDisplay's deleting dtor: the body below, then Mem_Free.
@@ -488,7 +488,7 @@ FrontendLoadVehicleDisplay::~FrontendLoadVehicleDisplay()
 {
     g_loadVehicleScene = kNoScene;
     if (g_uiPauseHolds > 0 && !--g_uiPauseHolds)
-        Common_util_8228A1A0();
+        Worlds_Resume();
 }
 
 // 0x825C2B40. A focus move goes to the lists' notify.
@@ -498,7 +498,7 @@ int32_t IngameLoadVehicleDisplay::ProcessMessage(XuiMessage* message)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
         if (notify->kind == kNotifyFocusMoved)
-            return SharedVf1_util_825C4480(this, notify->source,
+            return LoadVehicleDisplay_OnSelectionMoved(this, notify->source,
                                            static_cast<int32_t>(reinterpret_cast<intptr_t>(notify->payload)),
                                            &message->isHandled);
     }
@@ -558,7 +558,7 @@ int32_t IngameLoadVehicleDisplay::OnInit(const void*)
     if (Profile* const player = ScenePlayer(this))
     {
         if (MultiplayerObject* const net = NetPlayer_FindByProfile(player))
-            net->unk90 = 0;
+            net->pickedCustomVehicle = 0;
     }
     holdsWorldGroups = 0;
     pickingDevice = 0;
@@ -567,7 +567,7 @@ int32_t IngameLoadVehicleDisplay::OnInit(const void*)
 }
 
 // 0x825C35C0. The preview goes; online after the first player was made, the blueprint save lets go of the player.
-void IngameLoadVehicleDisplay::vf5()
+void IngameLoadVehicleDisplay::OnDestroy()
 {
     if (BlueprintPreview* const preview = this->preview)
     {
@@ -576,16 +576,16 @@ void IngameLoadVehicleDisplay::vf5()
         ClearPreviewTexture(this);
     }
     if (holdsWorldGroups)
-        Common_util_82383B88(&g_uiWorld->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, 0xFFFF, 1);
     if (g_session.hasFirstPlayer && g_isOnline)
     {
         if (Profile* const player = ScenePlayer(this))
-            Common_util_825EF778(entityStateSaveBlueprint_GetState(), player);
+            BlueprintSaveState_FreePlayerBlueprint(entityStateSaveBlueprint_GetState(), player);
     }
 }
 
 // 0x825C36B0. Back, a category, the display toggle, the storage device, a vehicle or the component info.
-int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
+int32_t IngameLoadVehicleDisplay::OnPressing(void* source, int32_t, uint8_t user)
 {
     if (g_loadSaveFrame == g_frameCount)
         return 1;
@@ -600,7 +600,7 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
     }
     if (source == categoryList)
     {
-        const int32_t index = XuiSend_XM_2007(categoryList);
+        const int32_t index = XuiList_GetCurrentItem(categoryList);
         if (index != kNoItem)
             IngameLoadVehicleDisplay_c_OpenCategory(this, index);
         return 0;
@@ -620,8 +620,8 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
         if (owner && !owner->isSignedOut)
         {
             pickingDevice = 1;
-            // The Xbox hands Player_LoadSave its shared no-op as the callback.
-            Player_LoadSave(presser(), 1, [](uintptr_t, Profile*) {}, 0, 0);
+            // The Xbox hands Profile_ChooseSaveDevice its shared no-op as the callback.
+            Profile_ChooseSaveDevice(presser(), 1, [](uintptr_t, Profile*) {}, 0, 0);
             g_loadSaveFrame = g_frameCount;
         }
         return 0;
@@ -632,7 +632,7 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
         LoadVehicleDisplay_ListVehicles* const vehicles = LoadVehicleDisplay_ListVehicles_c_FromHandle(vehicleList);
         if (!canPick || !entityStateSaveBlueprint_GetState()->isIdle)
             return 1;
-        const int32_t index = XuiSend_XM_2007(vehicleList);
+        const int32_t index = XuiList_GetCurrentItem(vehicleList);
         if (index == kNoItem)
             return 1;
         int32_t price = 0;
@@ -651,14 +651,14 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
             IngameLoadVehicleDisplay_c_ShowVehicleProblemsDialog(this, vehicle, true);
         Profile* const player = ScenePlayer(this);
         if (g_isOnline && vehicle->givesOnlineAdvice)
-            UsesStr_dialog_multiplayervehicleadvise(g_uiWorld, player, vehicle->blockBits);
+            LoadVehicleDisplay_ShowMultiplayerAdvice(g_uiWorld, player, vehicle->blockBits);
         if (MultiplayerObject* const net = NetPlayer_FindByProfile(player))
         {
             const LoadVehicleDisplay_ListCategories* const categories =
                 LoadVehicleDisplay_ListCategories_c_FromHandle(categoryList);
             const auto* const category = reinterpret_cast<const LoadVehicleCategory*>(
                 categories->categories.data + categories->categories.elementSize * openCategory);
-            net->unk90 = std::strcmp(category->nameKey, "bp_category_custom") == 0;
+            net->pickedCustomVehicle = std::strcmp(category->nameKey, "bp_category_custom") == 0;
         }
         bool close = true;
         if (callback)
@@ -666,7 +666,7 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
             int32_t picked;
             if (mode == kModeSave && Movie_SameAsset(&this->vehicle, &kNoBlueprint))
             {
-                this->vehicle = SharedVf13_util(player);
+                this->vehicle = Profile_FindFreeBlueprintSlot(player);
                 if (!Storage_HasFreeSpace(player, static_cast<uint32_t>(saveSize), 0))
                 {
                     char16_t text[kTextSize] = {};
@@ -700,13 +700,13 @@ int32_t IngameLoadVehicleDisplay::vf13(void* source, int32_t, uint8_t user)
     if (source != componentsInfoButton || focusedList != kFocusComponents)
         return 0;
     const LoadVehicleDisplay_ListComponents* const components = LoadVehicleDisplay_ListComponents_c_FromHandle(componentList);
-    const int32_t index = XuiSend_XM_2007(componentList);
+    const int32_t index = XuiList_GetCurrentItem(componentList);
     if (index != kNoItem)
     {
         AssetId block = reinterpret_cast<const LoadVehicleComponent*>(components->components.data +
                                                                       components->components.elementSize * index)
                             ->block;
-        IngameView_ShowComponentInfoForBlock(presser(), SharedVf13_callback, this, &block, 0, -1, 0, nullptr, 0,
+        IngameView_ShowComponentInfoForBlock(presser(), LoadVehicleDisplay_OnComponentInfoClosed, this, &block, 0, -1, 0, nullptr, 0,
                                              nullptr, nullptr);
     }
     return 1;
@@ -734,7 +734,7 @@ void LoadVehicleDisplay_HandleBack(IngameLoadVehicleDisplay* display, Profile* p
 
 // 0x825C3D00. Keeps the face buttons, the frontend preview and the refill up, fills loaded vehicles' items, and
 // once the focus rests on a vehicle loads and shows it.
-void IngameLoadVehicleDisplay::vf6(float frameTime)
+void IngameLoadVehicleDisplay::Update(float frameTime)
 {
     if (shownSaveState != entityStateSaveBlueprint_GetState()->isIdle && !isLeaving)
     {
@@ -742,17 +742,17 @@ void IngameLoadVehicleDisplay::vf6(float frameTime)
         shownSaveState = entityStateSaveBlueprint_GetState()->isIdle;
     }
     if (sceneIndex == kFrontendScene && preview)
-        preview->vf1(frameTime, 0);
+        preview->Update(frameTime, 0);
     if (needsRefill)
     {
-        SharedVf6_helper_825C4828(this, ScenePlayer(this));
+        LoadVehicleDisplay_RefillCategories(this, ScenePlayer(this));
         pickingDevice = 0;
         needsRefill = 0;
     }
     LoadVehicleDisplay_ListVehicles* const vehicles = LoadVehicleDisplay_ListVehicles_c_FromHandle(vehicleList);
     if (!vehicles)
         return;
-    for (int32_t i = 0; i < static_cast<int32_t>(Common_util_823B1660(vehicles->object)); ++i)
+    for (int32_t i = 0; i < static_cast<int32_t>(XuiList_GetItemCount(vehicles->object)); ++i)
         LoadVehicleDisplay_ListVehicles_c_SetupItem(vehicles, i, vehicles->Item(i));
     if (loadingVehicle == kNoItem || !vehicles->vehicles)
         return;
@@ -768,7 +768,7 @@ void IngameLoadVehicleDisplay::vf6(float frameTime)
     if (!LoadFinished(request))
         return;
     const int32_t index = loadingVehicle;
-    if (index < vehicles->vf12() && LoadFinished(vehicles->vehicles[index].request))
+    if (index < vehicles->GetItemCount() && LoadFinished(vehicles->vehicles[index].request))
     {
         LoadVehicleDisplay_ShowVehicle(this, index);
         if (vehicles->category.showsHints)
@@ -778,10 +778,10 @@ void IngameLoadVehicleDisplay::vf6(float frameTime)
 }
 
 // 0x8254C3D0. One past the highest saved slot, or, with that past 1000, the first gap from slot 1.
-uint32_t SharedVf13_util(Profile* player)
+uint32_t Profile_FindFreeBlueprintSlot(Profile* player)
 {
     AssetIdList* const saved = AssetIdList_Create(32);
-    SharedVf6_util_8228B2E0(saved, 0, player);
+    Storage_FindAssetsByType(saved, 0, player);
     Array* const array = saved->array;
     Array_Sort(array, Compare_S32Ascending);
     const uint32_t count = Array_Count(array);
@@ -809,7 +809,7 @@ uint32_t SharedVf13_util(Profile* player)
 }
 
 // 0x8254FA90
-int UsesStr_vehicleBlockOrder_callback(const void* a, const void* b)
+int LoadVehicleComponent_CompareOrder(const void* a, const void* b)
 {
     const int32_t left = static_cast<const LoadVehicleComponent*>(a)->order;
     const int32_t right = static_cast<const LoadVehicleComponent*>(b)->order;
@@ -825,7 +825,7 @@ void LoadVehicleDisplay_ShowVehicle(IngameLoadVehicleDisplay* display, uint32_t 
         display->vehicle = *static_cast<const AssetId*>(Array_At(ids->array, index));
     const LoadVehicleDisplay_Vehicle* const vehicle = &vehicles->vehicles[index];
     WString_Printf(text, kTextSize, u"%d", index + 1);
-    Common_util_82A25780(display->selectedVehicleText, text);
+    XuiTextElement_SetText(display->selectedVehicleText, text);
 
     auto buildComponents = [display] {
         if (!display->showsDials)
@@ -838,7 +838,7 @@ void LoadVehicleDisplay_ShowVehicle(IngameLoadVehicleDisplay* display, uint32_t 
 
     if (vehicle->request->state == kRequestLoaded)
     {
-        Common_util_82A25780(display->vehicleNameText, vehicle->name);
+        XuiTextElement_SetText(display->vehicleNameText, vehicle->name);
         IngameLoadVehicleDisplay_c_SetStatusDials(display, vehicle->dialValues[0], vehicle->dialValues[1],
                                                   vehicle->dialValues[2], vehicle->dialValues[3], vehicle->dialValues[4],
                                                   vehicle->blockCount);
@@ -852,26 +852,26 @@ void LoadVehicleDisplay_ShowVehicle(IngameLoadVehicleDisplay* display, uint32_t 
         if (preview)
             preview->loadVehicleDisplay = display;
         display->preview = preview;
-        DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
+        XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
         texture->cullMode = 2;
-        texture->draw = entityMindPlayer_callback;
+        texture->draw = BlueprintPreview_DrawTexture;
         texture->drawData = display->preview;
         return;
     }
 
     GameText_GetIngame("loadvehicledisplay_corruptvehicle", text, kTextSize, 1);
-    Common_util_82A25780(display->vehicleNameText, text);
+    XuiTextElement_SetText(display->vehicleNameText, text);
     IngameLoadVehicleDisplay_c_SetStatusDials(display, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
     buildComponents();
     if (BlueprintPreview* const old = display->preview)
     {
         RetirePreview(old);
         display->preview = nullptr;
-        if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
+        if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
         {
             texture->draw = nullptr;
             texture->drawData = nullptr;
-            Common_util_823B1100(texture);
+            XuiClassDynamicTexture_Clear(texture);
         }
     }
 }
@@ -890,19 +890,19 @@ void LoadVehicleDisplay_SetupFaceButtons(IngameLoadVehicleDisplay* display, Prof
     }
     const char* const toggle = display->isCategoryOpen ? "toggledisplay" : "";
     const char* const select = display->canPick && entityStateSaveBlueprint_GetState()->isIdle ? "select" : "";
-    Class82159A48_util_825527F8(player, select, "back", toggle, storage, "", "", "", "", "", "");
+    FullButtonMenu_SetAllLabels(player, select, "back", toggle, storage, "", "", "", "", "", "");
     if (display->focusedList == kFocusComponents)
-        SharedVf1_util_825526D0(player);
+        FullButtonMenu_SetRightBumperToInfo(player);
 }
 
 // 0x825C4480. The Xbox doesn't bounds-check the vehicle's dialog hint.
-int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source, int32_t unk, int32_t* handled)
+int32_t LoadVehicleDisplay_OnSelectionMoved(IngameLoadVehicleDisplay* display, void* source, int32_t unk, int32_t* handled)
 {
     (void)unk;
     display->lastNotifyTime = Time_SinceStartup();
     if (source == display->vehicleList)
     {
-        const int32_t index = XuiSend_XM_2007(display->vehicleList);
+        const int32_t index = XuiList_GetCurrentItem(display->vehicleList);
         display->focusedList = kFocusVehicles;
         if (index != kNoItem)
         {
@@ -927,10 +927,10 @@ int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source,
                 display->loadingVehicle = index;
                 if (display->preview)
                 {
-                    DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
+                    XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture);
                     texture->draw = nullptr;
                     texture->drawData = nullptr;
-                    Common_util_823B1100(texture);
+                    XuiClassDynamicTexture_Clear(texture);
                     RetirePreview(display->preview);
                     display->preview = nullptr;
                 }
@@ -940,9 +940,9 @@ int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source,
     else if (source == display->componentList)
     {
         if (display->focusedList == kFocusComponents)
-            SharedVf1_util_helper(display);
+            LoadVehicleDisplay_HighlightComponent(display);
         display->focusedList = kFocusComponents;
-        if (XuiSend_XM_2007(display->componentList) != kNoItem)
+        if (XuiList_GetCurrentItem(display->componentList) != kNoItem)
         {
             Audio_PlayCueFromTable(g_frontendSounds, kListMoveSound);
             *handled = 1;
@@ -951,7 +951,7 @@ int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source,
     else if (source == display->categoryList)
     {
         display->focusedList = kFocusCategories;
-        const int32_t index = XuiSend_XM_2007(display->categoryList);
+        const int32_t index = XuiList_GetCurrentItem(display->categoryList);
         XuiElementSetShow(display->leftArrow, 0);
         XuiElementSetShow(display->rightArrow, 0);
         if (index != kNoItem)
@@ -962,7 +962,7 @@ int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source,
     }
     else if (display->focusedList == kFocusComponents)
     {
-        SharedVf1_util_helper(display);
+        LoadVehicleDisplay_HighlightComponent(display);
         XuiElementSetShow(display->leftArrow, 1);
         XuiElementSetShow(display->rightArrow, 0);
         *handled = 1;
@@ -973,25 +973,25 @@ int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source,
 }
 
 // 0x825C4750
-bool UsesStr_skip_to_workshop_helper_825C4750(IngameLoadVehicleDisplay* display)
+bool LoadVehicleDisplay_RefillAfterDelete(IngameLoadVehicleDisplay* display)
 {
     IngameLoadVehicleDisplay_c_SetMenuMode(display, display->mode, nullptr, display->saveSize);
-    if (display->focusedList == kFocusVehicles && !LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->vf12())
+    if (display->focusedList == kFocusVehicles && !LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->GetItemCount())
     {
         if (BlueprintPreview* const old = display->preview)
         {
             RetirePreview(old);
             display->preview = nullptr;
-            if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
+            if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
             {
                 texture->draw = nullptr;
                 texture->drawData = nullptr;
-                Common_util_823B1100(texture);
+                XuiClassDynamicTexture_Clear(texture);
             }
         }
         return false;
     }
-    return LoadVehicleDisplay_ListCategories_c_FromHandle(display->categoryList)->vf12() > 0;
+    return LoadVehicleDisplay_ListCategories_c_FromHandle(display->categoryList)->GetItemCount() > 0;
 }
 
 // 0x825C4740. The Xbox doesn't call UIScene's.
@@ -1001,7 +1001,7 @@ void IngameLoadVehicleDisplay::OnTransitionOut(bool)
 }
 
 // 0x825C4828
-bool SharedVf6_helper_825C4828(IngameLoadVehicleDisplay* display, Profile* player)
+bool LoadVehicleDisplay_RefillCategories(IngameLoadVehicleDisplay* display, Profile* player)
 {
     LoadVehicleDisplay_ListCategories* const categories =
         LoadVehicleDisplay_ListCategories_c_FromHandle(display->categoryList);
@@ -1014,7 +1014,7 @@ bool SharedVf6_helper_825C4828(IngameLoadVehicleDisplay* display, Profile* playe
         IngameLoadVehicleDisplay_c_OpenCategory(display, open);
     else if (focus != kFocusCategories)
         IngameLoadVehicleDisplay_c_ReturnToCategories(display);
-    return categories->vf12() > 0;
+    return categories->GetItemCount() > 0;
 }
 
 // 0x825C48D0
@@ -1039,7 +1039,7 @@ void IngameLoadVehicleDisplay_c_SetMenuMode(IngameLoadVehicleDisplay* display, u
     display->mode = mode;
     if (selectedBlueprint)
         display->firstVehicle = *selectedBlueprint;
-    Common_util_82A25780(display->titleText, title);
+    XuiTextElement_SetText(display->titleText, title);
     display->categoryCount =
         LoadVehicleDisplay_ListCategories_c_Populate(categories, display->mode, ScenePlayer(display), &display->firstVehicle);
     if (display->categoryCount == 0)
@@ -1050,7 +1050,7 @@ void IngameLoadVehicleDisplay_c_SetMenuMode(IngameLoadVehicleDisplay* display, u
     else if (display->categoryCount == 1)
     {
         IngameLoadVehicleDisplay_c_OpenCategory(display, 0);
-        if (!Common_util_823B1660(LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->object))
+        if (!XuiList_GetItemCount(LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->object))
         {
             display->canPick = 0;
             display->isCategoryOpen = 0;
@@ -1059,7 +1059,7 @@ void IngameLoadVehicleDisplay_c_SetMenuMode(IngameLoadVehicleDisplay* display, u
     else
     {
         display->focusedList = kFocusCategories;
-        j_XuiElementSetUserFocus(display->categoryList, display->userIndex);
+        XuiElement_FocusForUser(display->categoryList, display->userIndex);
     }
     LoadVehicleDisplay_SetupFaceButtons(display, ScenePlayer(display));
 }
@@ -1072,8 +1072,8 @@ void IngameLoadVehicleDisplay_c_SetStatusDials(IngameLoadVehicleDisplay* display
     for (int32_t i = 0; i < 6; ++i)
     {
         StatusDial* const dial = StatusDial_FromHandle(display->dials[i]);
-        Common_util_82256190(dial, values[i], &dial->targetNeedle);
-        Common_util_8225F050(dial, values[i], false);
+        StatusDial_ValueToNeedle(dial, values[i], &dial->targetNeedle);
+        StatusDial_SetBandForValue(dial, values[i], false);
     }
 }
 
@@ -1084,7 +1084,7 @@ void IngameLoadVehicleDisplay_c_SetLocalizedLabels(IngameLoadVehicleDisplay* dis
     constexpr size_t kKeySize = 64;
     for (void* const title : display->dialTitles)
     {
-        const char16_t* current = Common_util_82A257D0(title);
+        const char16_t* current = XuiTextElement_GetText(title);
         if (!current)
             current = u"(null)";
         std::string key = std::string(kSection) + "_";
@@ -1094,7 +1094,7 @@ void IngameLoadVehicleDisplay_c_SetLocalizedLabels(IngameLoadVehicleDisplay* dis
             key.resize(kKeySize - 1);
         char16_t text[kTextSize] = {};
         GameText_GetIngame(key.c_str(), text, kTextSize, 1);
-        Common_util_82A25780(title, text);
+        XuiTextElement_SetText(title, text);
     }
 }
 
@@ -1112,17 +1112,17 @@ void IngameLoadVehicleDisplay_c_OpenCategory(IngameLoadVehicleDisplay* display, 
     LoadVehicleDisplay_ListVehicles* const vehicles = LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList);
     const int32_t selected = LoadVehicleDisplay_ListVehicles_c_SetCategory(vehicles, category, player, &display->firstVehicle);
     if (selected != kNoItem)
-        Common_util_82570DF8(display->vehicleList, selected);
+        XuiList_SetCurrentItemInView(display->vehicleList, selected);
     XuiElementSetShow(display->notesHeader, category->showsPrices);
     GameText_GetIngame(category->nameKey, text, kTextSize, 1);
-    Common_util_82A25780(display->categoryText, text);
+    XuiTextElement_SetText(display->categoryText, text);
     XuiElementSetShow(display->categoryText, 1);
     XuiElementSetShow(display->categoryList, 0);
     XuiElementSetShow(display->vehicleList, 1);
-    j_XuiElementSetUserFocus(display->vehicleList, display->userIndex);
+    XuiElement_FocusForUser(display->vehicleList, display->userIndex);
     display->focusedList = kFocusVehicles;
-    WString_Printf(text, kTextSize, u"%d", vehicles->itemCount); // the list's vtable slot 12
-    Common_util_82A25780(display->vehicleCountText, text);
+    WString_Printf(text, kTextSize, u"%d", vehicles->itemCount); // the Xbox asks the list's GetItemCount
+    XuiTextElement_SetText(display->vehicleCountText, text);
     XuiElementSetShow(display->vehicleCountText, 1);
     XuiElementSetShow(display->selectedVehicleText, 1);
     XuiElementSetShow(display->slash, 1);
@@ -1140,9 +1140,9 @@ void IngameLoadVehicleDisplay_c_ReturnToCategories(IngameLoadVehicleDisplay* dis
     XuiElementSetShow(display->vehicleCountText, 0);
     XuiElementSetShow(display->selectedVehicleText, 0);
     XuiElementSetShow(display->slash, 0);
-    Common_util_82A25780(display->vehicleNameText, u"");
+    XuiTextElement_SetText(display->vehicleNameText, u"");
     display->focusedList = kFocusCategories;
-    j_XuiElementSetUserFocus(display->categoryList, display->userIndex);
+    XuiElement_FocusForUser(display->categoryList, display->userIndex);
 }
 
 // 0x825C5040. The components list comes back rebuilt for the vehicle shown; the dials focus the vehicles.
@@ -1161,7 +1161,7 @@ void IngameLoadVehicleDisplay_c_ToggleComponentList(IngameLoadVehicleDisplay* di
     else
     {
         display->focusedList = kFocusVehicles;
-        j_XuiElementSetUserFocus(display->vehicleList, display->userIndex);
+        XuiElement_FocusForUser(display->vehicleList, display->userIndex);
         XuiElementSetShow(display->leftArrow, 0);
         XuiElementSetShow(display->rightArrow, 0);
     }
@@ -1195,15 +1195,15 @@ void IngameLoadVehicleDisplay_c_ShowVehicleProblemsDialog(IngameLoadVehicleDispl
 }
 
 // 0x825C5338
-void SharedVf1_util_helper(IngameLoadVehicleDisplay* display)
+void LoadVehicleDisplay_HighlightComponent(IngameLoadVehicleDisplay* display)
 {
     BlueprintPreview* const preview = display->preview;
     if (!preview)
         return;
     for (int32_t i = 0; i < preview->blockCount; ++i)
         preview->blocks[i].isHighlighted = 0;
-    const int32_t index = XuiSend_XM_2007(display->componentList);
-    SharedVf1_util_825526D0(ScenePlayer(display));
+    const int32_t index = XuiList_GetCurrentItem(display->componentList);
+    FullButtonMenu_SetRightBumperToInfo(ScenePlayer(display));
     if (index == kNoItem)
         return;
     LoadVehicleDisplay_ListComponents* const components =
@@ -1227,20 +1227,20 @@ LoadVehicleDisplay_ListVehicles::~LoadVehicleDisplay_ListVehicles()
         WorldLevel* const level = g_uiWorld->level;
         level->previousHint.dialogId = 0;
         level->hint.dialogId = 0;
-        Common_util_823F0CC0(level->dialogQueue, player);
+        Dialog_EndHeldForPlayer(level->dialogQueue, player);
     }
     LoadVehicleDisplay_ListVehicles_c_FreeEntries(this);
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t LoadVehicleDisplay_ListVehicles::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t LoadVehicleDisplay_ListVehicles::vf12()
+// 0x82CC58A8, shared
+int32_t LoadVehicleDisplay_ListVehicles::GetItemCount()
 {
     return itemCount;
 }
@@ -1259,7 +1259,7 @@ void LoadVehicleDisplay_ListVehicles_c_GetEntry(const LoadVehicleDisplay_ListVeh
 
 // 0x825C56B0. The empty slot is "create new"; a saved blueprint shows its save tag's name until it's loaded, and
 // any other starts loading.
-int32_t LoadVehicleDisplay_ListVehicles::vf10(int32_t index, GameListItem* item)
+int32_t LoadVehicleDisplay_ListVehicles::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const auto* const id = static_cast<const AssetId*>(Array_At(category.blueprints->array, static_cast<uint32_t>(index)));
@@ -1273,7 +1273,7 @@ int32_t LoadVehicleDisplay_ListVehicles::vf10(int32_t index, GameListItem* item)
         return 1;
     }
     vehicle->isCreateNew = 0;
-    if (Common_util_8228E090(id, text, kTextSize, player))
+    if (Storage_GetAssetTitle(id, text, kTextSize, player))
     {
         vehicle->needsSetup = 1;
         vehicle->request = NewRequest(id, player);
@@ -1335,16 +1335,16 @@ void LoadVehicleDisplay_ListVehicles_c_SetupItem(LoadVehicleDisplay_ListVehicles
     ListItem_SetText(item, 0, text);
     item->userData = const_cast<AssetId*>(id);
     uint32_t& online = g_isOnline ? vehicle->blockingProblems : vehicle->warnings;
-    if (category.checksParts && !UsesStr_Create_New_helper(id, list->player))
+    if (category.checksParts && !GarageBlocks_HasEnoughForBlueprint(id, list->player))
         online |= kProblemParts;
     int32_t connected = 0;
-    UsesStr_Create_New_helper_8254B8C0(blueprint, &vehicle->dialValues[0], &vehicle->dialValues[1], &vehicle->dialValues[2],
+    VehicleBlueprint_GetStats(blueprint, &vehicle->dialValues[0], &vehicle->dialValues[1], &vehicle->dialValues[2],
                                        &vehicle->dialValues[3], &vehicle->dialValues[4], &vehicle->blockCount, &connected);
     vehicle->blockBits = blueprint->blockBits;
     if (category.checksRestrictions)
     {
         int32_t under = 0;
-        if (UsesStr_Create_New_helper_8250FB90(g_uiWorld->level, blueprint, &under))
+        if (VehicleBlueprint_BreaksBlockLimits(g_uiWorld->level, blueprint, &under))
             (under ? vehicle->blockingProblems : vehicle->warnings) |= kProblemRestrictions;
     }
     if (category.needsSeat && !blueprint->hasDriverSeat)
@@ -1404,7 +1404,7 @@ int32_t LoadVehicleDisplay_ListVehicles_c_SetCategory(LoadVehicleDisplay_ListVeh
     {
         list->vehicles = static_cast<LoadVehicleDisplay_Vehicle*>(
             Mem_AllocZeroed(sizeof(LoadVehicleDisplay_Vehicle) * static_cast<uint32_t>(list->itemCount)));
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     }
     if (list->firstVehicle)
     {
@@ -1447,20 +1447,20 @@ LoadVehicleDisplay_ListComponents::~LoadVehicleDisplay_ListComponents()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t LoadVehicleDisplay_ListComponents::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t LoadVehicleDisplay_ListComponents::vf12()
+// 0x82CC58A8, shared
+int32_t LoadVehicleDisplay_ListComponents::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x825C6128. The block's name, and how many the vehicle has; red with how many the player has when that's fewer.
-int32_t LoadVehicleDisplay_ListComponents::vf10(int32_t index, GameListItem* item)
+int32_t LoadVehicleDisplay_ListComponents::FillItem(int32_t index, GameListItem* item)
 {
     constexpr uint32_t kShortColour = 0xFFFF0000;
     char16_t text[kTextSize] = {};
@@ -1561,10 +1561,10 @@ void LoadVehicleDisplay_ListComponents_c_BuildFromVehicle(LoadVehicleDisplay_Lis
     }
     if (order)
         Asset_Release(order);
-    InlineArray_Sort(&list->components, UsesStr_vehicleBlockOrder_callback);
+    InlineArray_Sort(&list->components, LoadVehicleComponent_CompareOrder);
     list->itemCount = list->components.count;
     if (list->itemCount)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     NotifyDisplay(list->object);
 }
 
@@ -1582,20 +1582,20 @@ LoadVehicleDisplay_ListCategories::~LoadVehicleDisplay_ListCategories()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t LoadVehicleDisplay_ListCategories::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t LoadVehicleDisplay_ListCategories::vf12()
+// 0x82CC58A8, shared
+int32_t LoadVehicleDisplay_ListCategories::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x825C65E8. The category's name and how many vehicles it has.
-int32_t LoadVehicleDisplay_ListCategories::vf10(int32_t index, GameListItem* item)
+int32_t LoadVehicleDisplay_ListCategories::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const auto* const category = reinterpret_cast<const LoadVehicleCategory*>(categories.data + categories.elementSize * index);
@@ -1665,7 +1665,7 @@ int32_t LoadVehicleDisplay_ListCategories_c_Populate(LoadVehicleDisplay_ListCate
     }
     list->itemCount = categories.count;
     if (list->itemCount)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     NotifyDisplay(list->object);
     return list->itemCount;
 }
@@ -1725,7 +1725,7 @@ void LoadVehicleDisplay_ListCategories_c_AddLoadCategories(LoadVehicleDisplay_Li
     setFlags(custom);
     custom->reportsCorrupt = 1;
     if (list->player)
-        SharedVf6_util_8228B2E0(custom->blueprints, 0, list->player);
+        Storage_FindAssetsByType(custom->blueprints, 0, list->player);
     SortDescending(custom->blueprints);
 
     LoadVehicleCategory* const logChoice = NewCategory(list, "bp_category_logchoice");
@@ -1804,16 +1804,16 @@ void LoadVehicleDisplay_ListCategories_c_AddE3Category(LoadVehicleDisplay_ListCa
 void LoadVehicleDisplay_ListCategories_c_AddSaveCategory(LoadVehicleDisplay_ListCategories* list)
 {
     LoadVehicleCategory* const category = NewCategory(list, "bp_category_custom");
-    if (Profile_FindLocal_wrapper_82287788(list->player) == kNotLocal)
+    if (Profile_GetContentDatabase(list->player) == kNotLocal)
         return;
-    if (SharedVf13_util(list->player))
+    if (Profile_FindFreeBlueprintSlot(list->player))
     {
         const AssetId none = 0;
         AssetIdList_Add(category->blueprints, &none);
     }
     AssetIdList* const saved = AssetIdList_Create(32);
     if (list->player)
-        SharedVf6_util_8228B2E0(saved, 0, list->player);
+        Storage_FindAssetsByType(saved, 0, list->player);
     if (list->firstVehicle)
     {
         auto* const begin = reinterpret_cast<AssetId*>(saved->array->begin);
@@ -1840,7 +1840,7 @@ void LoadVehicleDisplay_ListCategories_c_AddDeleteCategory(LoadVehicleDisplay_Li
 {
     LoadVehicleCategory* const category = NewCategory(list, "bp_category_custom");
     if (list->player)
-        SharedVf6_util_8228B2E0(category->blueprints, 0, list->player);
+        Storage_FindAssetsByType(category->blueprints, 0, list->player);
     SortDescending(category->blueprints);
 }
 
@@ -1850,7 +1850,7 @@ void LoadVehicleDisplay_ListCategories_c_AddSendCategory(LoadVehicleDisplay_List
     LoadVehicleCategory* const category = NewCategory(list, "bp_category_custom");
     category->reportsCorrupt = 1;
     if (list->player)
-        SharedVf6_util_8228B2E0(category->blueprints, 0, list->player);
+        Storage_FindAssetsByType(category->blueprints, 0, list->player);
     SortDescending(category->blueprints);
 }
 
@@ -1866,7 +1866,7 @@ void LoadVehicleDisplay_ListCategories_c_AddAwardedCategory(LoadVehicleDisplay_L
 }
 
 // 0x825C7DC8
-int32_t SharedVf13_callback(void* data, int32_t, ComponentInfoEntry*, int32_t)
+int32_t LoadVehicleDisplay_OnComponentInfoClosed(void* data, int32_t, ComponentInfoEntry*, int32_t)
 {
     auto* const display = static_cast<IngameLoadVehicleDisplay*>(data);
     LoadVehicleDisplay_SetupFaceButtons(display, ScenePlayer(display));
@@ -1910,7 +1910,7 @@ void LoadVehicleDisplay_ListVehicles_c_RegisterClasses()
 }
 
 // 0x824E8018. Each kind's advice goes first, then each kind's components; the Xbox reads the game unchecked.
-void UsesStr_dialog_multiplayervehicleadvise(GameWorld* world, Profile* player, uint32_t vehicleBits)
+void LoadVehicleDisplay_ShowMultiplayerAdvice(GameWorld* world, Profile* player, uint32_t vehicleBits)
 {
     if (g_isOnline && UIManager_Get()->isInLobby)
         return;
@@ -1951,6 +1951,6 @@ void UsesStr_dialog_multiplayervehicleadvise(GameWorld* world, Profile* player, 
     AssetId dialog = 0;
     NamedAssets_Find("dialog_multiplayervehicleadvise", &dialog);
     const std::string count = std::to_string(advice.size());
-    Common_util_823F0890(world->level->dialogQueue, &dialog, nullptr, player, count.c_str(), 1, nullptr, 0,
+    Dialog_QueueAsset(world->level->dialogQueue, &dialog, nullptr, player, count.c_str(), 1, nullptr, 0,
                          texts.c_str(), 0, 0, 0, 0);
 }

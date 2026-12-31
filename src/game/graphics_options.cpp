@@ -16,6 +16,7 @@
 #include "game/fur.h"
 #include "game/graphics_quality.h"
 #include "game/mods_menu.h"
+#include "game/speech_bubble.h"
 #include "platform/platform.h"
 #include "platform/storage.h"
 #include "platform/window.h"
@@ -220,11 +221,26 @@ GraphicsOption s_rayOptions[] = {
      [](uint32_t value) { g_graphicsQuality.rayView = static_cast<render::RayView>(value); }, RaysAreOffNote},
 };
 
+constexpr size_t kFrameRateOption = 0;
+
+GraphicsOption s_gameOptions[] = {
+    {"fpsCounter", u"FPS COUNTER", kOffOn, kOffOnCount, 1,
+     [](uint32_t value) { platform::SetShowsFrameRate(value != 0); }},
+};
+
 constexpr int32_t kRtxRow = static_cast<int32_t>(std::size(s_options));
+constexpr int32_t kSpeechSizeRow = 0; // the options follow it
 
 GraphicsOption& OptionOf(GraphicsPage page, int32_t index)
 {
+    if (page == GraphicsPage::Game)
+        return s_gameOptions[index - kSpeechSizeRow - 1];
     return page == GraphicsPage::Rtx ? s_rayOptions[index] : s_options[index];
+}
+
+bool IsSpeechSize(GraphicsPage page, int32_t index)
+{
+    return page == GraphicsPage::Game && index == kSpeechSizeRow;
 }
 
 std::string OptionsPath()
@@ -241,6 +257,7 @@ void Save()
     { file.Set(option.key, Json::Unsigned(option.values[option.current].value)); };
     std::for_each(std::begin(s_options), std::end(s_options), keep);
     std::for_each(std::begin(s_rayOptions), std::end(s_rayOptions), keep);
+    std::for_each(std::begin(s_gameOptions), std::end(s_gameOptions), keep);
     platform::DoOnDiskThread([text = file.Dump()]
                              { platform::WriteWholeFile(OptionsPath(), text.data(), text.size()); });
 }
@@ -249,6 +266,12 @@ void Save()
 void KeepFullScreen(bool isFullScreen)
 {
     s_options[kFullScreenOption].current = isFullScreen ? 1 : 0;
+    Save();
+}
+
+void KeepFrameRate(bool shows)
+{
+    s_gameOptions[kFrameRateOption].current = shows ? 1 : 0;
     Save();
 }
 } // namespace
@@ -276,18 +299,35 @@ void GraphicsOptions_Load()
     };
     std::for_each(std::begin(s_options), std::end(s_options), take);
     std::for_each(std::begin(s_rayOptions), std::end(s_rayOptions), take);
+    std::for_each(std::begin(s_gameOptions), std::end(s_gameOptions), take);
     uint32_t width = 0;
     uint32_t height = 0;
     Display_GetWindowSize(&width, &height);
     render::SetWantedWindowSize(width, height);
     platform::SetFullScreenKeyHandler(KeepFullScreen);
+    platform::SetFrameRateKeyHandler(KeepFrameRate);
+}
+
+const char16_t* GraphicsOptions_Title(GraphicsPage page)
+{
+    switch (page)
+    {
+    case GraphicsPage::Rtx: return u"RTX";
+    case GraphicsPage::Mods: return kModsTitle;
+    case GraphicsPage::Game: return u"GAME SETTINGS";
+    default: return u"GRAPHICS";
+    }
 }
 
 int32_t GraphicsOptions_Count(GraphicsPage page)
 {
-    if (page == GraphicsPage::Mods)
-        return ModsMenu_Count();
-    return page == GraphicsPage::Rtx ? static_cast<int32_t>(std::size(s_rayOptions)) : kRtxRow + 1;
+    switch (page)
+    {
+    case GraphicsPage::Rtx: return static_cast<int32_t>(std::size(s_rayOptions));
+    case GraphicsPage::Mods: return ModsMenu_Count();
+    case GraphicsPage::Game: return kSpeechSizeRow + 1 + static_cast<int32_t>(std::size(s_gameOptions));
+    default: return kRtxRow + 1;
+    }
 }
 
 bool GraphicsOptions_OpensRtx(GraphicsPage page, int32_t index)
@@ -308,6 +348,11 @@ void GraphicsOptions_GetText(GraphicsPage page, int32_t index, char16_t* text, i
         WString_Printf(text, size, u"RTX%s", note);
         return;
     }
+    if (IsSpeechSize(page, index))
+    {
+        WString_Printf(text, size, u"LARGE DIALOGUE TEXT: %s", SpeechBubble_IsSpeechBig() ? u"ON" : u"OFF");
+        return;
+    }
     const GraphicsOption& option = OptionOf(page, index);
     const OptionValue& current = option.values[option.current];
     WString_Printf(text, size, u"%s: %s%s", option.name, current.text,
@@ -323,6 +368,11 @@ void GraphicsOptions_Step(GraphicsPage page, int32_t index, int32_t direction)
     }
     if (GraphicsOptions_OpensRtx(page, index))
         return;
+    if (IsSpeechSize(page, index))
+    {
+        SpeechBubble_SetSpeechBig(!SpeechBubble_IsSpeechBig());
+        return;
+    }
     GraphicsOption& option = OptionOf(page, index);
     option.current = (option.current + (direction < 0 ? option.valueCount - 1 : 1)) % option.valueCount;
     option.apply(option.values[option.current].value);

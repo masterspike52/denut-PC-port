@@ -172,7 +172,7 @@ Caff* BundleDatabase_LoadFromMemory(void** data, uint32_t* dataSize, uint32_t* g
     context.source.data = static_cast<const uint8_t*>(*data);
     g_memoryLoadErrors[slot][0] = 0;
     Caff* caff = nullptr;
-    const uint32_t errors = Caff_Load("memoryFile", UsesStr_memoryFile_callback, &context, &caff, 1);
+    const uint32_t errors = Caff_Load("memoryFile", BundleDatabase_OnMemoryFileLoaded, &context, &caff, 1);
     if (freeData)
     {
         Mem_Free(*data);
@@ -194,7 +194,7 @@ Caff* BundleDatabase_LoadFromMemory(void** data, uint32_t* dataSize, uint32_t* g
 }
 
 // 0x82299BC0
-void UsesStr_memoryFile_callback(Caff*, void*, uint32_t errors)
+void BundleDatabase_OnMemoryFileLoaded(Caff*, void*, uint32_t errors)
 {
     g_memoryLoadErrors[ThreadRegistry_GetSlot(platform::CurrentThreadId())][0] = errors;
 }

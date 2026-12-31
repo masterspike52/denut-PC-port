@@ -9,7 +9,7 @@
 
 struct GameWorld;
 
-// Something the grid holds, 0xA0 bytes on the Xbox; avatar_util_82395EC8 sets it up empty.
+// Something the grid holds, 0xA0 bytes on the Xbox; ObjectGridEntry_Init sets it up empty.
 struct ObjectGridEntry
 {
     Vec4 min;
@@ -52,7 +52,7 @@ struct ObjectGrid
     ObjectGridBucket** cells; // 0x38, the cells, x fastest
     int32_t queryStamp;       // 0x3C, raised by each query
     FixedPool bucketPool;     // 0x40, the buckets
-    uint8_t slotsInUse[kThreadSlotCount]; // 0x7C, one per thread slot; Common_util_82230050 claims a free one per query
+    uint8_t slotsInUse[kThreadSlotCount]; // 0x7C, one per thread slot; ObjectGrid_ClaimQuerySlot claims a free one per query
 };
 
 // Called for each entry a query finds; returning 0 ends the query.
@@ -86,10 +86,10 @@ void ObjectGrid_AabbToCellRange(const ObjectGridRange* range, const Vec4* min, c
 bool ObjectGrid_QueryAabb(ObjectGrid* grid, const Vec4* min, const Vec4* max, const int32_t* minCode,
                           const int32_t* maxCode, uint32_t types, ObjectGridCallback callback, int32_t slot,
                           void* context); // 0x823959D0
-void avatar_util_82395EC8(ObjectGridEntry* entry, void* owner);                                // 0x82395EC8
-void avatar_util_8222B7D0(ObjectGrid* grid, ObjectGridEntry* entry, int32_t* minCode, int32_t* maxCode); // 0x8222B7D0
-void Common_util_8222B950(ObjectGrid* grid, ObjectGridEntry* entry);                            // 0x8222B950
-void Common_util_8222BB58(ObjectGrid* grid, const Vec4* point, float radius, int32_t type, ObjectGridCallback callback,
+void ObjectGridEntry_Init(ObjectGridEntry* entry, void* owner);                                // 0x82395EC8
+void ObjectGrid_RemoveEntry(ObjectGrid* grid, ObjectGridEntry* entry, int32_t* minCode, int32_t* maxCode); // 0x8222B7D0
+void ObjectGrid_UpdateEntry(ObjectGrid* grid, ObjectGridEntry* entry);                            // 0x8222B950
+void ObjectGrid_QueryCube(ObjectGrid* grid, const Vec4* point, float radius, int32_t type, ObjectGridCallback callback,
                           int32_t slot, void* context); // 0x8222BB58
 
 // What LevelShape_PolygonQueryFilter gets: the polygon, then the callback it passes entries on to and its context.
@@ -126,7 +126,7 @@ struct TargetBox
     int32_t flags;             // 0x0C
     int32_t unk10;             // 0x10
     int32_t allegiance;        // 0x14
-    int32_t removedCount;      // 0x18, a count Common_util_823A0B18 raises, telling the world at the first
+    int32_t removedCount;      // 0x18, a count TargetBox_RaiseRemovedCount raises, telling the world at the first
     uint8_t unk1C[4];
     ObjectGridEntry gridEntry; // 0x20
     TargetShape shape;         // 0xC0
@@ -142,10 +142,10 @@ struct WorldTargetEntry
     int32_t kind;      // 0x04, the box's kind
 };
 
-void Common_util_8222BC70(TargetBox* box, const TargetShape* shape, const Vec4* velocity); // 0x8222BC70
-void Common_util_823A0A78(InlineArray* boxes, TargetBox* box); // 0x823A0A78
-void Common_util_823A0B18(TargetBox* box);                     // 0x823A0B18
-TargetBox* Common_util_823A0968(InlineArray* boxes, Entity* entity, int32_t kind, int32_t unk, int32_t flags,
+void TargetBox_SetShape(TargetBox* box, const TargetShape* shape, const Vec4* velocity); // 0x8222BC70
+void TargetBox_Destroy(InlineArray* boxes, TargetBox* box); // 0x823A0A78
+void TargetBox_RaiseRemovedCount(TargetBox* box);                     // 0x823A0B18
+TargetBox* TargetBox_Create(InlineArray* boxes, Entity* entity, int32_t kind, int32_t unk, int32_t flags,
                                      const TargetShape* shape, int32_t setsEntityTarget, int32_t allegiance); // 0x823A0968
-void Common_util_821E37E8(const Entity* entity, TargetShape* shape); // 0x821E37E8
-void Common_util_82237268(const Entity* entity, TargetShape* shape); // 0x82237268
+void Entity_GetTargetShape(const Entity* entity, TargetShape* shape); // 0x821E37E8
+void Entity_GetBoundingCylinder(const Entity* entity, TargetShape* shape); // 0x82237268

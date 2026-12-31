@@ -359,19 +359,19 @@ void UnregisterFrameCallback(uint32_t handle)
 } // namespace audio
 
 // 0x8264BBF0, XAudioInitialize. Every call but the first only adds a user, whatever it asks for.
-int32_t R1_Audio_util_8264BBF0(const XAudioEngineInit* init)
+int32_t XAudioInitialize(const XAudioEngineInit* init)
 {
     return AudioEngine::Get().Initialize(init);
 }
 
 // 0x8264BD00, XAudioShutDown
-void Common_util_8264BD00()
+void XAudioShutDown()
 {
     AudioEngine::Get().Shutdown();
 }
 
 // 0x8264BD80, XAudioGetMasteringVoice. The caller gets no reference of its own.
-int32_t Common_util_8264BD80(IXAudioSubmixVoice** voice)
+int32_t XAudioGetMasteringVoice(IXAudioSubmixVoice** voice)
 {
     MixerLock lock;
     const AudioEngine& engine = AudioEngine::Get();
@@ -382,28 +382,28 @@ int32_t Common_util_8264BD80(IXAudioSubmixVoice** voice)
 }
 
 // 0x8264BE00. Writes the effect's id to the table's entry.
-int32_t R1_Audio_util_helper_8264BE00(XAudioEffectRegistration* registration)
+int32_t XAudioRegisterEffect(XAudioEffectRegistration* registration)
 {
     MixerLock lock;
     return AudioEngine::Get().RegisterEffect(static_cast<XAudioEffectTableEntry*>(registration->table));
 }
 
 // 0x8264BE98. Here the table is the effect's id.
-int32_t R1_Audio_util_helper_8264BE98(XAudioEffectRegistration* registration)
+int32_t XAudioUnregisterEffect(XAudioEffectRegistration* registration)
 {
     MixerLock lock;
     return AudioEngine::Get().UnregisterEffect(*static_cast<const uint8_t*>(registration->table));
 }
 
 // 0x8264BF30. The voices the last frame ran.
-void Class82005280_vf23_helper(XAudioVoiceCounts* out)
+void XAudioGetVoiceCounts(XAudioVoiceCounts* out)
 {
     MixerLock lock;
     *out = AudioEngine::Get().GetCounts();
 }
 
 // 0x8264DC68. The Xbox's kernel measures its driver; here it's the time the mixer takes for each frame.
-void XAudioQueryDriverPerformance_thunk(XAudioDriverPerformance* out)
+void XAudioQueryDriverPerformance(XAudioDriverPerformance* out)
 {
     MixerLock lock;
     *out = AudioEngine::Get().TakePerformance();
@@ -439,7 +439,7 @@ int32_t GlobalLock_Control(uint32_t operation)
 }
 
 // 0x821D1AE0
-int32_t R1_Audio_util_821D1AE0(const XAudioSubmixVoiceInit* init, IXAudioSubmixVoice** voice)
+int32_t XAudioCreateSubmixVoice(const XAudioSubmixVoiceInit* init, IXAudioSubmixVoice** voice)
 {
     MixerLock lock;
     return AudioEngine::Get().CreateSubmixVoice(*init, voice);
@@ -460,42 +460,42 @@ int32_t CreateSourceVoice(const SourceVoiceInit& init, SourceVoice** voice)
 // The game lists them for XAudio but puts them in no chain, so they can't be created.
 
 // 0x82274A18
-int32_t DataRef_82D883D4(void*, uint32_t* size)
+int32_t SourceEffect_GetSize(void*, uint32_t* size)
 {
     *size = 0;
     return audio::kOk;
 }
 
 // 0x821B7E50
-int32_t DataRef_82D883D8(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
+int32_t SourceEffect_Create(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
 {
     *effect = nullptr;
     return audio::kNotImplemented;
 }
 
 // 0x822615C0
-int32_t Unreferenced_822615C0(void*, uint32_t* size)
+int32_t OutputMatrixEffect_GetSize(void*, uint32_t* size)
 {
     *size = 0;
     return audio::kOk;
 }
 
 // 0x821D1CF0
-int32_t Unreferenced_821D1CF0(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
+int32_t OutputMatrixEffect_Create(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
 {
     *effect = nullptr;
     return audio::kNotImplemented;
 }
 
 // 0x8264F998
-int32_t Unreferenced_8264F998(void*, uint32_t* size)
+int32_t DriverEffect_GetSize(void*, uint32_t* size)
 {
     *size = 0;
     return audio::kOk;
 }
 
 // 0x8264F9A8
-int32_t Class82162FF0_Create(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
+int32_t DriverEffect_Create(const XAudioEffectCreateInfo*, XAudioEffectAllocator*, void** effect)
 {
     *effect = nullptr;
     return audio::kNotImplemented;

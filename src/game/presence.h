@@ -29,5 +29,5 @@ struct PresenceRecord
     int32_t isWriting;                      // 0x1CC, set while a write is in flight
 };
 
-void Presence_Set_821CC008(Profile* profile, uint32_t id, int32_t value, bool isProperty); // 0x821CC008
+void Presence_SetValue(Profile* profile, uint32_t id, int32_t value, bool isProperty); // 0x821CC008
 void Presence_Flush(uint8_t pad);                                                          // 0x82285490

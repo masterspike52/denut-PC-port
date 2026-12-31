@@ -80,71 +80,71 @@ static_assert(sizeof(MindDrive) == 0x88);
 
 // Steers the pad along the block's path or at the point, no faster than limit unless that's 0. Each gives an
 // ActorGoalResult: Failed without what it drives, Done at the path's end.
-int32_t entityMindHuman_shared(Entity_AC4* mind, WorldPathFollower* block, MindDrive* drive, float limit); // 0x82203850
-int32_t entityMindHuman_shared_82539340(Entity_AC4* mind, const Vec4* point, MindDrive* drive, float limit,
+int32_t entityMindHuman_DriveBuggyOnPath(ActorMind* mind, WorldPathFollower* block, MindDrive* drive, float limit); // 0x82203850
+int32_t entityMindHuman_DriveBuggyToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive, float limit,
                                         int32_t unstick);                                              // 0x82539340
-int32_t entityMindHuman_Slot7_helper_82539640(Entity_AC4* mind, const Vec4* point, MindDrive* drive,
+int32_t entityMindHuman_SteerItselfToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive,
                                               float limit);                                            // 0x82539640
-int32_t entityMindHuman_shared_82539D90(Entity_AC4* mind, const Vec4* point, MindDrive* drive,
+int32_t entityMindHuman_DriveVehicleToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive,
                                         float limit);                                                  // 0x82539D90
 // offPath is how long it may be off the path, 0 for ever; dest a point it reverses to when it's right behind.
-int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPathFollower* block,
+int32_t entityMindHuman_DriveVehicleOnPath(ActorMind* mind, WorldPath* path, WorldPathFollower* block,
                                       MindDrive* drive, float limit, float offPath,
                                       const Vec4* dest); // 0x822384D8
 
-int32_t Common_util_821DF078(const Entity* vehicle); // 0x821DF078, which of its controllers moves it most
+int32_t Vehicle_GetTravelKind(const Entity* vehicle); // 0x821DF078, which of its controllers moves it most
 // Whether it should reverse: the point is behind it, or near and well to a side.
-int32_t entityMindHuman_util(const MindSteer* steer, const Vec4* dest); // 0x821C2568
-void entityMindHuman_shared_822011B0(Entity_AC4* mind, MindDrive* drive); // 0x822011B0, a stuck buggy
-void entityMindHuman_util_82238C58(Entity_AC4* mind, WorldPathFollower* block, MindDrive* drive, const MindSteer* steer,
+int32_t MindSteer_ShouldReverse(const MindSteer* steer, const Vec4* dest); // 0x821C2568
+void entityMindHuman_CheckStuckBuggy(ActorMind* mind, MindDrive* drive); // 0x822011B0, a stuck buggy
+void entityMindHuman_CheckStuckVehicle(ActorMind* mind, WorldPathFollower* block, MindDrive* drive, const MindSteer* steer,
                                    float limit, float offPath); // 0x82238C58, a stuck, flipped or lost vehicle
 // The yaw of the path's next turn, looking ahead, and in out how far off it is.
-float entityMindHuman_util_82259960(const WorldPathFollower* block, float yaw, float look, float least,
+float WorldPathFollower_GetNextTurnYaw(const WorldPathFollower* block, float yaw, float look, float least,
                                     float* out); // 0x82259960
 // The furthest point on the path in a straight line from the position.
-void entityMindHuman_util_helper(const WorldPathFollower* block, Vec4* out, const Vec4& position); // 0x821E3D60
+void WorldPathFollower_GetStraightPoint(const WorldPathFollower* block, Vec4* out, const Vec4& position); // 0x821E3D60
 // Whether the line stays between the sides of the segments; hit gets the one it leaves.
-int32_t entityMindHuman_shared_821E0498(WorldPathSegment* first, const WorldPathSegment* last, WorldPathSegment** hit,
+int32_t WorldPathSegments_ContainLine(WorldPathSegment* first, const WorldPathSegment* last, WorldPathSegment** hit,
                                         const Vec4& from, const Vec4& to); // 0x821E0498
 
 // Around another on the path, or an obstacle: each moves what steer heads for, and says whether it did.
-int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower* block, MindDrive* drive,
+int32_t MindSteer_OvertakeOnPath(WorldPath* path, WorldPathFollower* block, MindDrive* drive,
                                              MindSteer* steer, float limit, float* speed); // 0x82538308
-int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, WorldPathFollower* block,
+int32_t entityMindHuman_AvoidObstacles(ActorMind* mind, WorldPath* path, WorldPathFollower* block,
                                              MindDrive* drive, MindSteer* steer, float look); // 0x8224D778
-WorldPathFollower* entityMindHuman_util_helper_822D04D8(const WorldPath* path,
+WorldPathFollower* WorldPath_GetFollowerAhead(const WorldPath* path,
                                                      const WorldPathFollower* block); // 0x822D04D8, the one ahead
 // Moves the point back inside the segment when it's nearer than 4 to a side.
-int32_t entityMindHuman_util_helper_822D0D08(const WorldPathSegment* segment, Vec4* point); // 0x822D0D08
+int32_t WorldPathSegment_KeepInside(const WorldPathSegment* segment, Vec4* point); // 0x822D0D08
 // Whether going to aim passes around less sharply than where steer heads for now, or on its other side.
-bool entityMindHuman_shared_82539100(const MindSteer* steer, const WorldPathSegment* segment, const Vec4& toAim,
+bool MindSteer_IsBetterAim(const MindSteer* steer, const WorldPathSegment* segment, const Vec4& toAim,
                                      const Vec4& position, const Vec4& around, const Vec4& aim); // 0x82539100
-WorldPathSegment* entityMindHuman_util_helper_82235ED8(const WorldPath* path, WorldPathSegment* segment,
+WorldPathSegment* WorldPath_FindSegmentAt(const WorldPath* path, WorldPathSegment* segment,
                                                     const Vec4& position); // 0x82235ED8
 // Where the line from a to b goes into the upright cylinder and out of it.
-int32_t entityMindHuman_util_helper_8224E018(const Vec4& a, const Vec4& b, const Vec4& centre, float radius,
+int32_t Cylinder_IntersectSegment(const Vec4& a, const Vec4& b, const Vec4& centre, float radius,
                                              float height, Vec4* first, Vec4* second); // 0x8224E018
 // Merges the obstacles there's no room between into best; sameSide takes only those on its side of the path.
-int32_t entityMindHuman_util_helper_82538DA8(const MindSteer* steer, InlineArray* list, Entity_DF8* best,
+int32_t MindSteer_MergeObstacles(const MindSteer* steer, InlineArray* list, DriveObstacle* best,
                                              int32_t sameSide); // 0x82538DA8
 
 // The pad's values that turn the drive to its steer: a buggy's (0x825398F8), then a vehicle's by its kind.
-void entityMindHuman_shared_825398F8(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float speed);
-void entityMindHuman_shared_helper_82539B50(MindDrive* drive, const MindSteer* steer, float* out);     // 0x82539B50
-void entityMindHuman_shared_helper_82539CB8(MindDrive* drive, const MindSteer* steer, float* out);     // 0x82539CB8
-void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float limit); // 0x8253A160
-void entityMindHuman_util_helper_8253A478(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253A478
-void entityMindHuman_util_helper_8253A5C0(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_SteerBuggy(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float speed);
+void MindDrive_SteerPlaneBuggy(MindDrive* drive, const MindSteer* steer, float* out);     // 0x82539B50
+void MindDrive_SteerBoatBuggy(MindDrive* drive, const MindSteer* steer, float* out);     // 0x82539CB8
+void MindDrive_SteerVehicle(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float limit); // 0x8253A160
+void MindDrive_SteerWheeled(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253A478
+void MindDrive_ThrottleWheeled(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit);                                                // 0x8253A5C0
-void entityMindHuman_util_helper_8253A8A8(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253A8A8
-void entityMindHuman_util_helper_8253AA38(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_SteerPlane(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253A8A8
+void MindDrive_ThrottlePlane(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit);                                                // 0x8253AA38
 // 0x8253AC00
-void entityMindHuman_util_helper_8253AC00(MindDrive* drive, const MindSteer* steer, float* stick, float limit);
-void entityMindHuman_util_helper_8253ADC8(MindDrive* drive, const MindSteer* steer, float* throttle,
+void MindDrive_SteerHelicopter(MindDrive* drive, const MindSteer* steer, float* stick, float limit);
+void MindDrive_ThrottleHelicopter(MindDrive* drive, const MindSteer* steer, float* throttle,
                                           float* brake);                                               // 0x8253ADC8
-void entityMindHuman_util_helper_8253AF10(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253AF10
-void entityMindHuman_util_helper_8253B050(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_SteerBoat(MindDrive* drive, const MindSteer* steer, float* stick);     // 0x8253AF10
+void MindDrive_ThrottleBoat(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit);                                                // 0x8253B050
-void entityMindHuman_util_helper_8253B228(MindDrive* drive, const MindSteer* steer, float* throttle,
+void MindDrive_ThrottleSpecospy(MindDrive* drive, const MindSteer* steer, float* throttle,
                                           float limit); // 0x8253B228, a hovering vehicle's

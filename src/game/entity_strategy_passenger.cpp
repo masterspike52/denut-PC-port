@@ -56,20 +56,20 @@ PassengerStrategy* Self(Object* object)
 // The vehicle's driver when it's one a passenger rides with.
 const Entity* RideDriver(const Entity* vehicle)
 {
-    constexpr uint8_t kEntityKind2 = 2;
-    const Entity* const driver = Common_util_82200AA0(vehicle);
-    return driver && (driver->entityKind == kEntityKind2 || Common_util_82206CB0(driver)) ? driver : nullptr;
+    constexpr uint8_t kPlayerEntity = 2;
+    const Entity* const driver = Vehicle_GetDriver(vehicle);
+    return driver && (driver->entityKind == kPlayerEntity || Entity_IsLocalHumanPlayer(driver)) ? driver : nullptr;
 }
 
 // Whether the seat by it is free on a slow vehicle, upright as its driver's.
 bool SeatWaits(const PassengerStrategy* self, const Entity* entity)
 {
-    constexpr uint32_t kBlockFlag1 = 1;
+    constexpr uint32_t kSeatIsWeapon = 1;
     constexpr float kMostSpeed = 10.0f;
     constexpr float kLeastUpDot = 0.95f;
     const Entity* const vehicle = entity->boardingVehicle;
-    const Entity_C40* const seat = entity->boardingSeat;
-    if (!vehicle || !seat || !seat->firstPoint || seat->isDriverSeat || (seat->flags & kBlockFlag1) || self->reboardDelay != 0.0f)
+    const VehicleSeat* const seat = entity->boardingSeat;
+    if (!vehicle || !seat || !seat->firstPoint || seat->isDriverSeat || (seat->flags & kSeatIsWeapon) || self->reboardDelay != 0.0f)
         return false;
     const Entity* const driver = RideDriver(vehicle);
     if (!driver || actor_state::Length3(vehicle->velocity) > kMostSpeed)
@@ -78,10 +78,10 @@ bool SeatWaits(const PassengerStrategy* self, const Entity* entity)
 }
 
 // Queues the asset's goals, or the named action's when there is none.
-void PlayAssetOrAction(Entity_AC4* mind, const AssetId* asset, const char* name)
+void PlayAssetOrAction(ActorMind* mind, const AssetId* asset, const char* name)
 {
     if (*asset)
-        Common_util_8225B268(mind, asset);
+        actorMind_AppendGoalsFromAsset(mind, asset);
     else
         PlayAction(mind, name);
 }
@@ -97,18 +97,18 @@ static void entityStrategyPassenger_GetSize(ObjectSizes* sizes)
 // 0x8248D008
 static int32_t entityStrategyPassenger_Init(Object* object, const ObjCreateParams* params)
 {
-    constexpr uint32_t kObjectFlag1 = 1;
+    constexpr uint32_t kCountsAsCollected = 1;
     PassengerStrategy* const self = Self(object);
     const auto* const own = static_cast<const PassengerParams*>(params);
     Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     self->onlyTalks = own->onlyTalks;
-    self->collectedAnim = Common_util_8229BE40(body->entity, own->collectedAnimName, body->hasAnimationSuffix ? body->animationSuffix : nullptr);
+    self->collectedAnim = Entity_PickAnim(body->entity, own->collectedAnimName, body->hasAnimationSuffix ? body->animationSuffix : nullptr);
     self->collectedDialog = own->collectedDialog;
     self->waitingGoals = own->waitingGoals;
     self->homeGoals = own->homeGoals;
     self->setupReturn = StrategySetupReturn{};
-    entity->typeBits |= kObjectFlag1;
+    entity->typeBits |= kCountsAsCollected;
     if (own->vehicleRulesAsset)
         entity->driveRulesId = own->vehicleRulesAsset;
     return 1;
@@ -117,11 +117,11 @@ static int32_t entityStrategyPassenger_Init(Object* object, const ObjCreateParam
 // 0x8248D0A8
 static void entityStrategyPassenger_Destroy(Object* object)
 {
-    Common_util_823D4038(Self(object));
+    banjoactorStrategy_RemoveIndicator(Self(object));
 }
 
 // 0x8248D938. Queues its dialog, once, and has the strategy follow it; whether it did.
-static bool entityStrategyPassenger_shared(PassengerStrategy* self, int32_t state)
+static bool entityStrategyPassenger_QueueCollectedDialog(PassengerStrategy* self, int32_t state)
 {
     if (!self->collectedDialog || self->hasQueuedDialog)
         return false;
@@ -132,13 +132,13 @@ static bool entityStrategyPassenger_shared(PassengerStrategy* self, int32_t stat
 }
 
 // 0x8248D0B0
-static void entityStrategyPassenger_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyPassenger_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                           GameWorld* world)
 {
     PassengerStrategy* const self = Self(object);
     self->showsIndicator = 0;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
-    if (Common_util_821EFE20(self) && self->isCollected && entity->ride && self->currentStrategy != kActorStrategyExitVehicle)
+    banjoactorStrategy_Step(object, mind, body, entity, world);
+    if (actorStrategy_CanChangeStrategy(self) && self->isCollected && entity->ride && self->currentStrategy != kActorStrategyExitVehicle)
         actorStrategy_SetState(self, kActorStrategyExitVehicle);
     Entity* const ride = entity->ride;
     switch (self->currentStrategy)
@@ -156,7 +156,7 @@ static void entityStrategyPassenger_Slot5(Object* object, Entity_AC4* mind, Enti
             break;
         else if (ride)
             PlayAction(mind, "passenger_getout");
-        else if (!self->isCollected || !entityStrategyPassenger_shared(self, kActorStrategyFar))
+        else if (!self->isCollected || !entityStrategyPassenger_QueueCollectedDialog(self, kActorStrategyFar))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     case kActorStrategyExploreDrive:
@@ -194,17 +194,17 @@ static void entityStrategyPassenger_Slot5(Object* object, Entity_AC4* mind, Enti
         self->showsIndicator = 1;
         break;
     case kActorStrategyHome:
-        if (self->isDelivered && !Flag(body, kActorBodyFlagIsInVehicle) && Common_util_82242AC8(self, &self->setupReturn))
+        if (self->isDelivered && !Flag(body, kActorBodyFlagIsInVehicle) && actorStrategy_ReturnToSetupWhenAway(self, &self->setupReturn))
             break;
         if (!HasGoals(mind))
             PlayAssetOrAction(mind, &self->homeGoals, "passenger_home");
         break;
     case kActorStrategyKnockedDown:
-        if (Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     case kActorStrategyReturnToSetupPosition:
-        UsesStr_returntosetupposition(self, &self->setupReturn);
+        actorStrategy_StepReturnToSetupPosition(self, &self->setupReturn);
         break;
     default:
         break;
@@ -212,7 +212,7 @@ static void entityStrategyPassenger_Slot5(Object* object, Entity_AC4* mind, Enti
 }
 
 // 0x8248D540. Puts its place on the ground of the region it was collected for.
-static void entityStrategyPassenger_Slot6(Object* object, Entity_AC4*, EntityAC8*, Entity*, GameWorld* world)
+static void entityStrategyPassenger_LateStep(Object* object, ActorMind*, ActorBody*, Entity*, GameWorld* world)
 {
     constexpr float kMargin = 6.0f;
     constexpr uint32_t kLayers = 26;
@@ -229,7 +229,7 @@ static void entityStrategyPassenger_Slot6(Object* object, Entity_AC4*, EntityAC8
     to.y = min.y - kMargin;
     projectile::Query query(world);
     query.entry->collisionLayers = kLayers;
-    if (Common_util_82241C30(query.entry, &from, &to, kMask, 1, 0) != 1)
+    if (WorldQuery_CastRay(query.entry, &from, &to, kMask, 1, 0) != 1)
     {
         self->destinationRegion = nullptr;
         return;
@@ -247,7 +247,7 @@ static void entityStrategyPassenger_HandleMessage(Object* object, void* message)
     constexpr int32_t kGoalFlag = 5;
     constexpr uint32_t kMostReturns = 3;
     constexpr float kReturnTime = 5.0f;
-    constexpr int32_t kPassengerScene = 8;
+    constexpr int32_t kPassengerRider = 8;
     PassengerStrategy* const self = Self(object);
     Entity* const entity = self->entity;
     banjoactorStrategy_HandleMessage(object, message);
@@ -267,11 +267,11 @@ static void entityStrategyPassenger_HandleMessage(Object* object, void* message)
         self->setupReturn.timeLeft = kReturnTime;
         break;
     case kObjMsgSceneActorHit:
-        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && Common_util_821EFE20(self))
+        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && actorStrategy_CanChangeStrategy(self))
             actorStrategy_SetState(self, kActorStrategyKnockedDown);
         break;
     case kObjMsgSceneBegin:
-        entity->unkC9C_actor = kPassengerScene;
+        entity->wantedRiderKind = kPassengerRider;
         break;
     case kMsgBanjoActorKnockedOutOfVehicle:
         self->boardsAtOnce = 0;
@@ -295,7 +295,7 @@ static void entityStrategyPassenger_HandleMessage(Object* object, void* message)
             Send(entity->body, &play);
         }
         if (self->onlyTalks)
-            entityStrategyPassenger_shared(self, kActorStrategyExploreDrive);
+            entityStrategyPassenger_QueueCollectedDialog(self, kActorStrategyExploreDrive);
         break;
     default:
         break;
@@ -303,7 +303,7 @@ static void entityStrategyPassenger_HandleMessage(Object* object, void* message)
 }
 
 // 0x8248D850
-static void entityStrategyPassenger_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyPassenger_OnEnter(Object* object, int32_t state, int32_t old)
 {
     PassengerStrategy* const self = Self(object);
     switch (state)
@@ -327,7 +327,7 @@ static void entityStrategyPassenger_Slot7(Object* object, int32_t state, int32_t
             --self->setupReturn.blockedCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -338,10 +338,10 @@ const ObjectClass* EntityStrategyPassenger_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyPassenger_GetSize, entityStrategyPassenger_Init, entityStrategyPassenger_Destroy,
          entityStrategyPassenger_HandleMessage, nullptr},
-        entityStrategyPassenger_Slot5,
-        entityStrategyPassenger_Slot6,
-        entityStrategyPassenger_Slot7,
-        actorStrategy_Slot8,
+        entityStrategyPassenger_Step,
+        entityStrategyPassenger_LateStep,
+        entityStrategyPassenger_OnEnter,
+        actorStrategy_OnLeave,
     };
     return &objectClass;
 }

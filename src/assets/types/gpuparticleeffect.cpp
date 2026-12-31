@@ -5,7 +5,7 @@ namespace assets
 {
 void VisitGpuParticleEffect(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
+    c.U32("effectKind", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
     c.U32("soundCue", at + 0x04);
     c.U32("vertexKind", at + 0x08);
     c.I32("shadingMode", at + 0x0C);
@@ -14,10 +14,10 @@ void VisitGpuParticleEffect(Codec& c, uint32_t at)
     c.I32("isSoftEdged", at + 0x18);
     c.U32("unk1C", at + 0x1C);
     c.I32("drawsOverSceneCopy", at + 0x20);
-    c.I32("drawsInFirstPass", at + 0x24);
+    c.I32("drawsEarly", at + 0x24);
     c.I32("drawsLate", at + 0x28);
     c.I32("isFourFrame", at + 0x2C);
-    c.I32("unk30", at + 0x30);
+    c.I32("turnsAlongVelocity", at + 0x30);
     c.Aid("textureId", at + 0x34);
     c.Aid("secondTextureId", at + 0x38);
     c.F32s("colour", at + 0x3C, 3);
@@ -28,10 +28,10 @@ void VisitGpuParticleEffect(Codec& c, uint32_t at)
     c.I32("blendMode", at + 0x58);
     c.F32("blendFactorAlpha", at + 0x5C);
     c.U32("highlightColour", at + 0x60);
-    c.F32("unk64", at + 0x64);
+    c.F32("highlightPower", at + 0x64);
     c.F32("perturbationScale", at + 0x68);
     c.F32("softEdgeDistance", at + 0x6C);
-    c.F32("fourFrameSetting", at + 0x70);
+    c.F32("framesPerSecond", at + 0x70);
     c.F32("pointSize", at + 0x74);
     c.F32s("offsetMin", at + 0x78, 3);
     c.F32s("offsetMax", at + 0x84, 3);
@@ -43,8 +43,8 @@ void VisitGpuParticleEffect(Codec& c, uint32_t at)
     c.F32("endAlphaMin", at + 0xA4);
     c.F32("endAlphaMax", at + 0xA8);
     c.F32("fadeOutStart", at + 0xAC);
-    c.I32("unkB0", at + 0xB0);
-    c.F32("unkB4", at + 0xB4);
+    c.I32("flickers", at + 0xB0);
+    c.F32("flickersPerSecond", at + 0xB4);
     c.F32("startSizeMin", at + 0xB8);
     c.F32("startSizeMax", at + 0xBC);
     c.F32("endSizeMin", at + 0xC0);
@@ -77,7 +77,7 @@ void VisitGpuParticleEffect(Codec& c, uint32_t at)
     c.F32("distanceRate", at + 0x144);
     c.I32("emitsInBursts", at + 0x148);
     c.I32("emitsInCone", at + 0x14C);
-    c.I32("unk150", at + 0x150);
+    c.I32("skipsAxisDrag", at + 0x150);
     c.F32("axisSpeedMin", at + 0x154);
     c.F32("axisSpeedMax", at + 0x158);
     c.F32("axisAccelerationMin", at + 0x15C);

@@ -28,7 +28,7 @@ struct LevelShape
     uint16_t type;      // kLevelShapeCylinder, Box or Polygon
     uint16_t id;        // 0x02, the id LevelShapes_FindByIdContainingPoint matches
     uint32_t flags;     // 0x04
-    uint16_t elementId; // 0x08, the id ScriptCondition_Test5 matches
+    uint16_t elementId; // 0x08, the id ScriptCondition_TestEntityInElementShape matches
     uint8_t unk0A[2];
     LevelShapes* owner; // 0x0C, the list it's in
     uint16_t amount;    // 0x10
@@ -73,17 +73,17 @@ LevelShape* LevelShapes_Add(LevelShapes* shapes, uint16_t type, uint16_t id, uin
                             int32_t unk18, uint16_t amount); // 0x823991A0
 struct Array;
 // Adds a polygon shape over the points (Vec4s, in order), the height above them; unk3 isn't read.
-void LevelElement8_Run_helper(LevelShapes* shapes, uint8_t id, uint32_t flags, uint16_t elementId, Array* points,
+void LevelShapes_AddPolygon(LevelShapes* shapes, uint8_t id, uint32_t flags, uint16_t elementId, Array* points,
                               uint8_t unk3, uint8_t cameraMode, uint8_t cameraDistanceKind, float height, uint8_t unk1E, uint8_t unk1F,
                               int32_t objectType, int32_t unk18, uint16_t amount); // 0x82397CD0
 
 void Math_SinCos(float angle, float* sinOut, float* cosOut); // 0x8221C240
-float Math_Sin_8221C130(float angle);                         // 0x8221C130
-float Math_Cos_8221C298(float angle);                         // 0x8221C298
+float Math_PolynomialSin(float angle);                         // 0x8221C130
+float Math_PolynomialCos(float angle);                         // 0x8221C298
 Vec4 Vector3_RotateByEuler(const float* angles, const Vec4& v); // 0x8221BFA0
-Vec4 WorldHook7_util(const Vec4& v, float angle);           // 0x82201138, turns v about the y axis
-Vec4 Common_util_82208AE8(const Vec4& v, float angle, float distance); // 0x82208AE8
-void Common_util_82398EA8(const LevelShape* shape, Vec4* out); // 0x82398EA8, the shape's half sizes
+Vec4 Vector3_RotateAboutY(const Vec4& v, float angle);           // 0x82201138, turns v about the y axis
+Vec4 Vector3_MoveAlongYaw(const Vec4& v, float angle, float distance); // 0x82208AE8
+void LevelShape_GetHalfSizes(const LevelShape* shape, Vec4* out); // 0x82398EA8, the shape's half sizes
 int32_t LevelShape_GetAabb(const LevelShape* shape, Vec4* min, Vec4* max); // 0x82398C50, 0 for a type past the polygon
 int32_t LevelShape_ContainsPoint(const Vec4* point, const LevelShape* shape);  // 0x82398A58
 int32_t LevelShape_ContainsPointXZ(const LevelShape* shape, const Vec4* point); // 0x82399058
@@ -96,12 +96,12 @@ void LevelShapes_CollectContainingPoint(const LevelShapes* shapes, const Vec4* p
 // The first shape with any of the flags that holds the point, else the nearest of them, or null.
 LevelShape* LevelShapes_FindContainingOrNearest(const LevelShapes* shapes, const Vec4* point,
                                                 uint32_t flags); // 0x82397F88
-LevelShape* Common_util_82206B70(const LevelShapes* shapes, const Vec4* point, uint32_t flags,
+LevelShape* LevelShapes_FindByFlagsContainingPoint(const LevelShapes* shapes, const Vec4* point, uint32_t flags,
                                  int32_t objectType); // 0x82206B70
 // The flag 0x100 shape the extent fits and the point falls in, else the nearest: its centre, yaw and 0x40000 flag.
-int32_t EntityAvatarContactDetector_util(const LevelShapes* shapes, const Vec4* point, const Vec4* extent,
+int32_t LevelShapes_FindPlaceThatFits(const LevelShapes* shapes, const Vec4* point, const Vec4* extent,
                                          Vec4* position, Vec4* rotation, int32_t* flag); // 0x82398070
-int32_t actor_util_8222FAE8(const LevelShape* shape, const Vec4* point, float* distance); // 0x8222FAE8
+int32_t LevelShape_CylinderContainsPoint(const LevelShape* shape, const Vec4* point, float* distance); // 0x8222FAE8
 int32_t LevelShape_BoxContainsPoint(const LevelShape* shape, const Vec4* point, float* distance); // 0x823992F0
 int32_t LevelShape_BoxContainsPointXZ(const LevelShape* shape, const Vec4* point);              // 0x82399488
 int32_t LevelShape_PolygonContainsPoint(const LevelShape* shape, const Vec4* point, bool checkRadius); // 0x82399548

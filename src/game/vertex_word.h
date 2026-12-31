@@ -23,14 +23,14 @@ constexpr uint16_t VertexSecondHalf(uint32_t word)
     return static_cast<uint16_t>(word >> 16);
 }
 
-// Common_util_826FDEC0 into vertex words, two floats to each.
+// D3DXFloat32To16Array into vertex words, two floats to each.
 template <uint32_t Words>
 void VertexFloatsToHalves(uint32_t (&out)[Words], const float (&in)[Words * 2])
 {
     for (uint32_t i = 0; i < Words; ++i)
     {
         uint16_t halves[2];
-        Common_util_826FDEC0(halves, &in[i * 2], 2);
+        D3DXFloat32To16Array(halves, &in[i * 2], 2);
         out[i] = VertexHalves(halves[0], halves[1]);
     }
 }

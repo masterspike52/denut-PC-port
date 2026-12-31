@@ -28,7 +28,7 @@ constexpr int32_t kSoundIndex = 2;
 constexpr int32_t kBoxKind = 4;
 constexpr int32_t kCalloutCollected = 237;
 
-Entity_AC0ContactDetector& Fields(Entity* entity)
+EntityAvatarContactDetectorState& Fields(Entity* entity)
 {
     return entity->contactDetector;
 }
@@ -45,8 +45,8 @@ const ObjectClass* EntityAvatarContactDetector_GetClass()
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarContactDetector_HandleMessage;
         table.createNetObject = EntityAvatarBallNetObj_New;
-        table.step = EntityAvatarContactDetector_Slot5;
-        table.stepAfterPhysics = EntityAvatarContactDetector_Slot6;
+        table.step = EntityAvatarContactDetector_Step;
+        table.stepAfterPhysics = EntityAvatarContactDetector_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -62,37 +62,37 @@ void EntityAvatarContactDetector_GetSize(ObjectSizes* sizes)
 // 0x823FF708
 int32_t EntityAvatarContactDetector_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0ContactDetector& own = Fields(AsEntity(object));
-    const auto& own1C0 = *static_cast<const EntityAvatarContactDetectorParams*>(params);
-    own.unk00 = own1C0.unk20C;
-    own.inactiveDelay = own1C0.inactiveDelay;
+    EntityAvatarContactDetectorState& own = Fields(AsEntity(object));
+    const auto& ownParams = *static_cast<const EntityAvatarContactDetectorParams*>(params);
+    own.unk00 = ownParams.unk20C;
+    own.inactiveDelay = ownParams.inactiveDelay;
     own.timeSinceContact = 0.0f;
     own.isInactive = 0;
     own.hasFirstContact = 0;
     own.wasHitHard = 0;
     own.firstEntity = nullptr;
     own.firstPart = 0;
-    own.driverType = ObjType_FindByName(own1C0.driverTagName);
-    own.reportInterval = own1C0.reportInterval;
+    own.driverType = ObjType_FindByName(ownParams.driverTagName);
+    own.reportInterval = ownParams.reportInterval;
     own.reportDelayLeft = 0.0f;
     own.reportCount = 0;
     own.contactEntity = nullptr;
     own.stickyBallOwner = nullptr;
     own.flippedBy = nullptr;
-    own.snapsToLevelShape = own1C0.snapsToLevelShape;
-    own.contactKind = own1C0.contactKind;
-    own.contactCue = own1C0.contactCue;
+    own.snapsToLevelShape = ownParams.snapsToLevelShape;
+    own.contactKind = ownParams.contactKind;
+    own.contactCue = ownParams.contactCue;
     own.cueEmitter = {nullptr, 0xFFFFFFFFu, -1};
-    own.cueInterval = own1C0.cueInterval;
-    own.cueImpulse = own1C0.cueImpulse;
+    own.cueInterval = ownParams.cueInterval;
+    own.cueImpulse = ownParams.cueImpulse;
     own.cueDelayLeft = 0.0f;
     return 1;
 }
 
 // 0x823FF7B0
-void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarContactDetector_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0ContactDetector& own = Fields(entity);
+    EntityAvatarContactDetectorState& own = Fields(entity);
     const float step = entity->frameTime;
     own.contactEntity = nullptr;
     const int32_t touched = EntityAvatarContactDetector_CheckContacts(entity);
@@ -108,7 +108,7 @@ void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world)
             {
                 if (record->approachSpeed > own.cueImpulse || (record->flags & kRecordSounds))
                 {
-                    Common_util_82261608(&entity->world->audioWorkspace, &own.cueEmitter, &own.contactCue, entity, kSoundIndex, nullptr,
+                    AudioEmitter_PlayCue(&entity->world->audioWorkspace, &own.cueEmitter, &own.contactCue, entity, kSoundIndex, nullptr,
                                          nullptr, 1.0f);
                     own.cueDelayLeft = own.cueInterval;
                 }
@@ -123,8 +123,8 @@ void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world)
     if (entity->targetBox)
     {
         TargetShape shape;
-        Common_util_82237268(entity, &shape);
-        Common_util_8222BC70(entity->targetBox, &shape, &entity->velocity);
+        Entity_GetBoundingCylinder(entity, &shape);
+        TargetBox_SetShape(entity->targetBox, &shape, &entity->velocity);
     }
 
     if (!own.isInactive && own.inactiveDelay > 0.0f)
@@ -146,9 +146,9 @@ void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world)
         WorldMessageContactedObject message;
         WorldMessage_Init(&message, kObjMsgBanjoChallengeContactedObject);
         message.detector = entity;
-        message.unk08 = placed;
+        message.isForced = placed;
         message.toucher = own.contactEntity;
-        message.unk10 = own.wasHitHard && !g_isOnline;
+        message.wasHitHard = own.wasHitHard && !g_isOnline;
         WorldMessages_Post(entity->world, &message);
         own.reportDelayLeft = own.reportInterval;
         ++own.reportCount;
@@ -159,31 +159,31 @@ void EntityAvatarContactDetector_Slot5(Entity* entity, GameWorld* world)
         const Vec4 point = entity->position;
         const Vec4 extent = Vec4_Scaled(entity->localBoxMax, entity->modelScale * entity->scaleZ * 2.0f);
         Vec4 position;
-        if (EntityAvatarContactDetector_util(&entity->world->levelShapes, &point, &extent, &position, nullptr, nullptr))
+        if (LevelShapes_FindPlaceThatFits(&entity->world->levelShapes, &point, &extent, &position, nullptr, nullptr))
         {
             float angles[3];
-            Common_util_82217FD0(entity, angles);
+            Entity_GetWorldAngles(entity, angles);
             position = Vec4_AddScaled(position, kUnitY, entity->sphereRadius * entity->modelScale * entity->scaleZ);
             MoveTo(entity, position, angles);
         }
     }
     own.reportDelayLeft = std::max(own.reportDelayLeft - step, 0.0f);
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x823FFB08
-void EntityAvatarContactDetector_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarContactDetector_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     if (entity->rigidBody)
         hkpEntity_Activate(entity->rigidBody);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x823FFB58
 void EntityAvatarContactDetector_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0ContactDetector& own = Fields(entity);
+    EntityAvatarContactDetectorState& own = Fields(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarFlip:
@@ -192,9 +192,9 @@ void EntityAvatarContactDetector_HandleMessage(Object* object, void* message)
     case kObjMsgAvatarSceneInsert:
     {
         TargetShape shape;
-        Common_util_82237268(entity, &shape);
+        Entity_GetBoundingCylinder(entity, &shape);
         avatar_HandleMessage(object, message);
-        Common_util_823A0968(&entity->world->targets, entity, kBoxKind, 0, 1, &shape, 1, 1);
+        TargetBox_Create(&entity->world->targets, entity, kBoxKind, 0, 1, &shape, 1, 1);
         return;
     }
     case kObjMsgAvatarSceneInsertHavok:
@@ -203,7 +203,7 @@ void EntityAvatarContactDetector_HandleMessage(Object* object, void* message)
         break;
     case kObjMsgSceneAvatarRemoved:
         if (static_cast<const WorldMessageAvatarInserted*>(message)->object == entity)
-            Common_util_8239F790(&own.cueEmitter, true, 0);
+            AudioEmitter_Release(&own.cueEmitter, true, 0);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = own.isInactive == 0;
@@ -212,7 +212,7 @@ void EntityAvatarContactDetector_HandleMessage(Object* object, void* message)
         own.stickyBallOwner = static_cast<const WorldMessageStickyBallAttach*>(message)->owner;
         break;
     case kObjMsgBanjoChallengeCollectedObject:
-        Common_util_82223698(entity, kCalloutCollected, nullptr);
+        Entity_RunCallouts(entity, kCalloutCollected, nullptr);
         break;
     default:
         break;
@@ -223,7 +223,7 @@ void EntityAvatarContactDetector_HandleMessage(Object* object, void* message)
 // 0x823FFC90
 int32_t EntityAvatarContactDetector_CheckContacts(Entity* entity)
 {
-    Entity_AC0ContactDetector& own = Fields(entity);
+    EntityAvatarContactDetectorState& own = Fields(entity);
     int32_t touched = 0;
     const InlineArray& contacts = entity->collisionInfo.contacts;
     for (const auto* contact = InlineArray_Begin<CollisionContact>(contacts);

@@ -16,7 +16,7 @@ struct WorldPad;
 class GravityGunBeam; // 0x82113AE8
 
 // entityMindPlayer, type 135: the actorMind of a player, who has a pad, a camera and a vehicle editor.
-struct EntityMindPlayer : Entity_AC4
+struct EntityMindPlayer : ActorMind
 {
     const LevelShape* cameraShape; // 0x1A0, the last shape that changed how the camera follows it
     int32_t enterIndicator;     // 0x1A4, four indicator types, by the params' names: a vehicle it can get in
@@ -59,71 +59,71 @@ void entityMindPlayer_GetSize(ObjectSizes* sizes);                            //
 int32_t entityMindPlayer_Init(Object* object, const ObjCreateParams* params); // 0x8243E080
 void entityMindPlayer_Destroy(Object* object);                                // 0x8243E268
 void entityMindPlayer_HandleMessage(Object* object, void* message);           // 0x821C4720
-void entityMindPlayer_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityMindPlayer_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world,
                             WorldPad* pad); // 0x821C4CC8
-void entityMindPlayer_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityMindPlayer_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld* world,
                             WorldPad* pad); // 0x821C4C60
-int32_t entityMindPlayer_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity, WorldPad* pad,
+int32_t entityMindPlayer_StepGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity, WorldPad* pad,
                                GameWorld* world); // 0x821BF970
-int32_t entityMindPlayer_Slot8(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity,
+int32_t entityMindPlayer_StartGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity,
                                GameWorld* world); // 0x8243DD88
 
 // Bursts a particle effect at the entity, of kind 1 to 4, when it has one of the world's pads.
-void entityMindPlayer_HandleMessage_helper(EntityMindPlayer* mind, int32_t kind); // 0x8243C858
+void entityMindPlayer_RunImpactCallout(EntityMindPlayer* mind, int32_t kind); // 0x8243C858
 // It joined the world: gives it its player, stats and camera, facing the way the nearest type 12 element says.
-void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Entity* entity); // 0x8243E2C8
+void entityMindPlayer_OnSceneInsert(EntityMindPlayer* mind, Entity* entity); // 0x8243E2C8
 // Turns a stick's pair the way the camera looks, less the angle.
-void entityMindPlayer_shared(EntityMindPlayer* mind, float* stick, float angle); // 0x8243DF80
-void entityMindPlayer_Slot5_helper(EntityMindPlayer* mind, Entity* entity, EntityAC8* body); // 0x8243D8F0
-void entityMindPlayer_Slot5_helper_8243DCB8(EntityMindPlayer* mind, Entity* entity, EntityAC8* body,
+void entityMindPlayer_TurnStickByCamera(EntityMindPlayer* mind, float* stick, float angle); // 0x8243DF80
+void entityMindPlayer_ShowSeatIndicator(EntityMindPlayer* mind, Entity* entity, ActorBody* body); // 0x8243D8F0
+void entityMindPlayer_ShowClimbPoleIndicator(EntityMindPlayer* mind, Entity* entity, ActorBody* body,
                                             GameWorld* world); // 0x8243DCB8, points out a climb pole
-void entityMindPlayer_Slot6_helper_82264C78(EntityMindPlayer* mind, GameWorld* world,
+void entityMindPlayer_UpdateEditor(EntityMindPlayer* mind, GameWorld* world,
                                             WorldPad* pad); // 0x82264C78, the editor's step
 // The camera's step: what it follows, and how.
-void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityMindPlayer_UpdateCamera(EntityMindPlayer* mind, ActorBody* body, Entity* entity, GameWorld* world,
                                    WorldPad* pad);           // 0x821CD438
-void entityMindPlayer_Slot6_helper_8243D758(Entity* entity); // 0x8243D758, spawns the vehicle picked
+void entityMindPlayer_SpawnPickedVehicle(Entity* entity); // 0x8243D758, spawns the vehicle picked
 // Offers what is in reach and does what the pad asks with it; found is set while what it holds fits.
-Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad* pad, int32_t* found); // 0x8243C8F8
+Entity* entityMindPlayer_OfferVehicleInReach(EntityMindPlayer* mind, WorldPad* pad, int32_t* found); // 0x8243C8F8
 // Whether it has to stop editing the vehicle.
-bool entityMindPlayer_Slot6_helper_8243D148(const EntityMindPlayer* mind, const Entity* entity, const EntityAC8* body,
+bool entityMindPlayer_HasToStopEditing(const EntityMindPlayer* mind, const Entity* entity, const ActorBody* body,
                                             const Entity* vehicle); // 0x8243D148
 // The vehicle picked among those in reach, or the first; 0 and a cleared record without one.
-int32_t entityMindPlayer_Slot6_helper_823CF050(Entity* entity, bool all, ActorReachRecord* out); // 0x823CF050
+int32_t Entity_PickReachableVehicle(Entity* entity, bool all, ActorReachRecord* out); // 0x823CF050
 // Starts editing the vehicle, adding other to it at the offset when there's one.
-void entityMindPlayer_Slot6_helper_8243D228(EntityMindPlayer* mind, Entity* vehicle, Entity* other, int32_t bench,
+void entityMindPlayer_StartEditing(EntityMindPlayer* mind, Entity* vehicle, Entity* other, int32_t bench,
                                             const uint32_t* offset, const Vec4* rotation); // 0x8243D228
 // Joins other to the vehicle; flipped, it's the vehicle that was held, which it goes on holding.
-void entityMindPlayer_Slot6_helper_8243D660(EntityMindPlayer* mind, Entity* vehicle, Entity* other,
+void entityMindPlayer_JoinHeldVehicle(EntityMindPlayer* mind, Entity* vehicle, Entity* other,
                                             const uint32_t* offset, const Vec4* rotation,
                                             int32_t flipped); // 0x8243D660
-void UsesStr_return_to_garage(EntityMindPlayer* mind); // 0x8243D4F8, stops editing
+void entityMindPlayer_StopEditing(EntityMindPlayer* mind); // 0x8243D4F8, stops editing
 // The eye of the player, or of the vehicle's seat, for the camera's first person.
-void entityMindPlayer_Slot6_helper_821C0940(Entity* entity, Vec4* position, Vec4* rotation); // 0x821C0940
+void entityMindPlayer_GetFirstPersonView(Entity* entity, Vec4* position, Vec4* rotation); // 0x821C0940
 // What the body asks of the camera, and the shapes round the entity; gives PlayerCamera::frameFlags's flags.
-uint32_t entityMindPlayer_Slot6_helper_8243EA10(EntityMindPlayer* mind, PlayerCamera* camera, Entity* entity,
+uint32_t entityMindPlayer_ChooseCameraMode(EntityMindPlayer* mind, PlayerCamera* camera, Entity* entity,
                                                 Entity* vehicle, GameWorld* world); // 0x8243EA10
-uint32_t entityMindPlayer_Slot6_helper_8243EC10(PlayerCamera* camera, GameWorld* world,
+uint32_t PlayerCamera_LookAtShapePoint(PlayerCamera* camera, GameWorld* world,
                                                 const LevelShape* shape); // 0x8243EC10, looks at the shape's point
 
 // The Interactive goal: its pad drives it.
-void entityMindPlayer_Slot7_helper(EntityMindPlayer* mind);                            // 0x821C1020
-void entityMindPlayer_Slot7_helper_821B48A8(WorldPad* pad, EntityMindPlayer* mind);    // 0x821B48A8
-void entityMindPlayer_Slot7_helper_8243C148(EntityMindPlayer* mind, WorldPad* pad,
+void entityMindPlayer_StepInteractive(EntityMindPlayer* mind);                            // 0x821C1020
+void entityMindPlayer_ApplyCameraToSticks(WorldPad* pad, EntityMindPlayer* mind);    // 0x821B48A8
+void entityMindPlayer_CheckMenuButtons(EntityMindPlayer* mind, WorldPad* pad,
                                             GameWorld* world); // 0x8243C148, the pause and menu buttons
 // Has it go to the garage once the button has been held.
-void UsesStr_dialog_testtrack_garagenonownedvehicle(EntityMindPlayer* mind, WorldPad* pad, Entity* entity,
-                                                    EntityAC8* body, GameWorld* world); // 0x8243C3A0
-bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper(const WorldPad* pad, const Challenges* garage,
+void entityMindPlayer_CheckGarageButton(EntityMindPlayer* mind, WorldPad* pad, Entity* entity,
+                                                    ActorBody* body, GameWorld* world); // 0x8243C3A0
+bool entityMindPlayer_IsGarageButtonHeld(const WorldPad* pad, const PitStopGarage* garage,
                                                            const GameWorld* world); // 0x8243C280
-bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper_8253D8E0(const Entity* entity); // 0x8253D8E0, online
-int32_t entityMindPlayer_Slot7_helper_8243C618(Entity_AC4* mind, ActorGoal* goal); // 0x8243C618, 74 SwimToDestination
-int32_t entityMindPlayer_util_8224B468(Entity_AC4* mind, ActorGoal* goal);         // 0x8224B468, 87 WalkToDestination
-int32_t entityMindPlayer_util_823A3E00(Entity_AC4* mind, ActorGoal* goal, WorldPad* pad); // 0x823A3E00, 88 WalkToPoint
+bool Entity_CanTakeRideToGarage(const Entity* entity); // 0x8253D8E0, online
+int32_t entityMindPlayer_StepSwimToDestination(ActorMind* mind, ActorGoal* goal); // 0x8243C618, 74 SwimToDestination
+int32_t entityMindPlayer_StepWalkToDestination(ActorMind* mind, ActorGoal* goal);         // 0x8224B468, 87 WalkToDestination
+int32_t entityMindPlayer_StepWalkToPoint(ActorMind* mind, ActorGoal* goal, WorldPad* pad); // 0x823A3E00, 88 WalkToPoint
 
 // The climb pole within radius of the point, and how far up it that is, 0 to 1.
-void* entityMindPlayer_util_821EE958(WorldLevel* level, const Vec4* point, float radius,
+void* Level_FindClimbPole(WorldLevel* level, const Vec4* point, float radius,
                                      float* height); // 0x821EE958
 // How far up the pole the point is, on the way to the point with the index.
-float entityMindPlayer_util_helper_825103C8(const LevelPole* pole, int32_t index,
+float LevelPole_FractionAtPoint(const LevelPole* pole, int32_t index,
                                             const Vec4* point); // 0x825103C8

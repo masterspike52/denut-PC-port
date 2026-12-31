@@ -34,10 +34,10 @@ GameWorld* EntityWorld(const Entity* entity)
 void SendToTargets(GameWorld* world, void* message)
 {
     for (WorldActorEntry* entry = world->actors; entry < world->actorsEnd; ++entry)
-        entry->actor->vf3(message);
+        entry->actor->HandleMessage(message);
 }
 
-int32_t CountSet(const EntityAC8* block)
+int32_t CountSet(const ActorBody* block)
 {
     int32_t count = 0;
     for (int i = 0; i < kCounters; ++i)
@@ -49,7 +49,7 @@ int32_t CountSet(const EntityAC8* block)
 }
 
 // The Xbox counts the counters that are set but compares the count with the 63 mask, so the message never goes.
-void StepCounters(EntityAC8* block, uint32_t mask, int step)
+void StepCounters(ActorBody* block, uint32_t mask, int step)
 {
     const int32_t before = CountSet(block);
     for (int i = 0; i < kCounters; ++i)
@@ -68,18 +68,18 @@ void StepCounters(EntityAC8* block, uint32_t mask, int step)
 } // namespace
 
 // 0x8227CE90
-void Common_util_8227CE90(Entity* entity)
+void Entity_PopDroneAction(Entity* entity)
 {
     if (!entity->droneActions)
         return;
-    if (!KeepsCounters(Common_util_821E1C48(entity)))
-        Common_util_8227B060(entity->body, kAllCounters);
+    if (!KeepsCounters(Entity_GetDroneActionKind(entity)))
+        actorBody_RemoveInvulnerability(entity->body, kAllCounters);
     RingQueue_PopFront(entity->droneActions);
     RingQueue* const queue = entity->droneActions;
     if (queue->tail != queue->capacity)
     {
-        if (!KeepsCounters(Common_util_821E1C48(entity)))
-            Common_util_8227B178(entity->body, kAllCounters);
+        if (!KeepsCounters(Entity_GetDroneActionKind(entity)))
+            actorBody_AddInvulnerability(entity->body, kAllCounters);
         return;
     }
     Mem_Free(queue);
@@ -92,19 +92,19 @@ void Common_util_8227CE90(Entity* entity)
 }
 
 // 0x8227B060
-void Common_util_8227B060(EntityAC8* block, uint32_t mask)
+void actorBody_RemoveInvulnerability(ActorBody* block, uint32_t mask)
 {
     StepCounters(block, mask, -1);
 }
 
 // 0x8227B178
-void Common_util_8227B178(EntityAC8* block, uint32_t mask)
+void actorBody_AddInvulnerability(ActorBody* block, uint32_t mask)
 {
     StepCounters(block, mask, 1);
 }
 
 // 0x8227C4F0
-Vec4 Common_util_8227C4F0(const EntityAC8_4D0* ring, int32_t count)
+Vec4 VelocityHistory_GetAverage(const ActorVelocityHistory* ring, int32_t count)
 {
     constexpr int32_t kSize = 25;
     if (!ring->isFull && count > ring->nextIndex)
@@ -127,7 +127,7 @@ Vec4 Common_util_8227C4F0(const EntityAC8_4D0* ring, int32_t count)
 }
 
 // 0x822D0A58. Starts the block at the path's first node, its point taken just short of the node's second point.
-void Common_util_helper_822D0A58(WorldPathFollower* block, Entity* key, WorldPath* path)
+void WorldPathFollower_Init(WorldPathFollower* block, Entity* key, WorldPath* path)
 {
     constexpr float kNearEnd = 0.999f; // flt_82109ACC
     WorldPathSegment* const node = *InlineArray_Begin<WorldPathSegment*>(path->segments);
@@ -165,7 +165,7 @@ void Common_util_helper_822D0A58(WorldPathFollower* block, Entity* key, WorldPat
 }
 
 // 0x8227E2C0
-void Common_util_8227E2C0(Entity_AC4* actor, WorldPath* path)
+void actorMind_SetPath(ActorMind* actor, WorldPath* path)
 {
     WorldPath* const old = actor->path;
     if (old && old != path)
@@ -187,7 +187,7 @@ void Common_util_8227E2C0(Entity_AC4* actor, WorldPath* path)
     {
         auto* const slot = static_cast<WorldPathFollower**>(InlineArray_Push(&path->followers));
         *slot = static_cast<WorldPathFollower*>(Mem_Alloc(sizeof(WorldPathFollower)));
-        Common_util_helper_822D0A58(*slot, actor->entity, path);
+        WorldPathFollower_Init(*slot, actor->entity, path);
         ++path->followerCount;
         actor->pathFollower = *slot;
     }

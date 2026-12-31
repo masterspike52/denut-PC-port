@@ -41,7 +41,7 @@ constexpr float kFlight = 20.0f;      // how far the speed is reckoned over
 constexpr float kFlightEnd = 0.85f;   // what's spat is let go of after this much of the flight
 constexpr float kFlightReach = 11.5f; // how far from the mouth it gets
 
-Entity_AC0BanjolandTargetzan& Targetzan(Entity* entity)
+EntityAvatarBanjolandTargetzanState& Targetzan(Entity* entity)
 {
     return entity->banjolandTargetzan;
 }
@@ -62,7 +62,7 @@ void StopSound(Entity* entity)
 {
     AudioEmitterHandle* const sound = &entity->soundSlots[4].handle;
     if (AudioEmitter_IsPlaying(sound))
-        Common_util_8239F790(sound, true, 0);
+        AudioEmitter_Release(sound, true, 0);
 }
 
 void StartDust(Entity* entity)
@@ -72,7 +72,7 @@ void StartDust(Entity* entity)
     for (auto* entry = InlineArray_Begin<BanjolandTargetzanDust>(dust); entry < end; ++entry)
     {
         if (entity->world)
-            Common_util_8229C850(entity->callouts, kCalloutSlide, Group822755D0_823A8098, nullptr, entity,
+            AvatarCallout_RunWithId(entity->callouts, kCalloutSlide, AvatarCallout_RunKeepingEffects, nullptr, entity,
                                  &entry->effects);
     }
 }
@@ -82,10 +82,10 @@ void EndDust(Entity* entity)
     const InlineArray& dust = Targetzan(entity).dusts;
     auto* const end = InlineArray_End<BanjolandTargetzanDust>(dust);
     for (auto* entry = InlineArray_Begin<BanjolandTargetzanDust>(dust); entry < end; ++entry)
-        Common_util_821B6020(entity, &entry->effects);
+        CalloutEffects_Stop(entity, &entry->effects);
 }
 
-bool HasRoom(const Entity_AC0BanjolandTargetzan& own)
+bool HasRoom(const EntityAvatarBanjolandTargetzanState& own)
 {
     return own.spatEntities.count < own.maxSpitCount;
 }
@@ -95,7 +95,7 @@ void SetTint(Entity* entity, uint32_t color)
     float tint[4];
     Color_UnpackArgb(color, tint);
     entity->colour = Vec4{tint[0], tint[1], tint[2], tint[3]};
-    Common_util_825299F8(entity);
+    LevelScript_RecordColour(entity);
 }
 } // namespace
 
@@ -116,8 +116,8 @@ const ObjectClass* EntityAvatarBanjolandTargetzan_GetClass()
         table.init = EntityAvatarBanjolandTargetzan_Init;
         table.destroy = EntityAvatarBanjolandTargetzan_Destroy;
         table.handleMessage = EntityAvatarBanjolandTargetzan_HandleMessage;
-        table.step = EntityAvatarBanjolandTargetzan_Slot5;
-        table.stepAfterPhysics = EntityAvatarBanjolandTargetzan_Slot6;
+        table.step = EntityAvatarBanjolandTargetzan_Step;
+        table.stepAfterPhysics = EntityAvatarBanjolandTargetzan_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -126,7 +126,7 @@ const ObjectClass* EntityAvatarBanjolandTargetzan_GetClass()
 // 0x823F6930. The Xbox makes spatEntities's elements an entity's size, though only the pointer in each is used.
 int32_t EntityAvatarBanjolandTargetzan_Init(Object* object, const ObjCreateParams* createParams)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(AsEntity(object));
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(AsEntity(object));
     const auto* const params = static_cast<const EntityAvatarBanjolandTargetzanParams*>(createParams);
     own.sinkTime = params->sinkTime;
     own.riseTime = params->riseTime;
@@ -154,15 +154,15 @@ int32_t EntityAvatarBanjolandTargetzan_Init(Object* object, const ObjCreateParam
 // 0x823F6A10
 void EntityAvatarBanjolandTargetzan_Destroy(Object* object)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(AsEntity(object));
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(AsEntity(object));
     InlineArray_Free(&own.dusts);
     InlineArray_Free(&own.spatEntities);
 }
 
 // 0x823F6A48
-void EntityAvatarBanjolandTargetzan_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandTargetzan_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     const float step = Step(entity);
     own.stateTime += step;
     own.moveTimeLeft = std::max(own.moveTimeLeft - step, 0.0f);
@@ -173,34 +173,34 @@ void EntityAvatarBanjolandTargetzan_Slot5(Entity* entity, GameWorld* world)
         auto* const end = InlineArray_End<BanjolandTargetzanDust>(own.dusts);
         for (auto* dust = InlineArray_Begin<BanjolandTargetzanDust>(own.dusts); dust < end; ++dust)
         {
-            if (Common_util_82271610(entity, &dust->effects))
-                Common_util_823A7FB0(entity, &dust->effects, &dust->position, &dust->direction);
+            if (CalloutEffects_HasRunning(entity, &dust->effects))
+                CalloutEffects_PlaceAlong(entity, &dust->effects, &dust->position, &dust->direction);
         }
     }
     // The camera looks at it the first time it rises, until it has spat.
     if (own.isLookedAt || (!own.wasLookedAt && own.state != kStateDown))
     {
-        EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F7ED8(entity);
+        EntityAvatarBanjolandTargetzan_ForcePlayerCamera(entity);
         if (own.state == kStateSpit && own.stateTime > 1.0f)
         {
             own.wasLookedAt = 1;
             own.isLookedAt = 0;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x823F6BD0
-void EntityAvatarBanjolandTargetzan_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandTargetzan_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     const float step = Step(entity);
     if (own.awaitsChallengeStart)
     {
         if (entity->rigidBody)
         {
             const Vec4 position = own.downPosition;
-            Common_util_8296B108(entity->rigidBody, &position, &own.startRotation);
+            hkpRigidBody_setPositionAndRotation(entity->rigidBody, &position, &own.startRotation);
         }
         own.state = kStateDown;
         own.moveTarget = own.downPosition;
@@ -235,12 +235,12 @@ void EntityAvatarBanjolandTargetzan_Slot6(Entity* entity, GameWorld* world)
         }
         else if (HasRoom(own))
         {
-            if (Common_util_822B0D58(entity, 0) != 1)
-                Common_util_822B0CC0(entity, 0, 1, false);
+            if (Entity_GetModelValue(entity, 0) != 1)
+                Entity_SetModelValue(entity, 0, 1, false);
         }
-        else if (Common_util_822B0D58(entity, 0))
+        else if (Entity_GetModelValue(entity, 0))
         {
-            Common_util_822B0CC0(entity, 0, 0, false);
+            Entity_SetModelValue(entity, 0, 0, false);
         }
         break;
     default:
@@ -248,24 +248,24 @@ void EntityAvatarBanjolandTargetzan_Slot6(Entity* entity, GameWorld* world)
     }
 
     if (own.growingSpat)
-        EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(entity, step);
+        EntityAvatarBanjolandTargetzan_StepGrowingSpat(entity, step);
 
     const float done = own.moveDuration > 0.0f ? (own.moveDuration - own.moveTimeLeft) / own.moveDuration : 0.0f;
-    const float eased = -(Math_Cos_8221C298(done * kPi) * 0.5f - 0.5f);
+    const float eased = -(Math_PolynomialCos(done * kPi) * 0.5f - 0.5f);
     const Vec4 position = AddScaled(own.moveStart, Subtract(own.moveTarget, own.moveStart), eased);
-    Common_util_829DBDC0(&position, &own.startRotation, InverseStep(step), entity->rigidBody);
-    avatar_Slot6(entity, world);
+    hkpKeyFrameUtility_applyHardKeyFrame(&position, &own.startRotation, InverseStep(step), entity->rigidBody);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x823F6F30
 void EntityAvatarBanjolandTargetzan_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsertHavok:
-        hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(entity->rigidBody), 6, 1, 0);
+        hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(entity->rigidBody), 6, 1, 0);
         break;
     case kObjMsgSceneAvatarInserted:
     {
@@ -337,12 +337,12 @@ void EntityAvatarBanjolandTargetzan_HandleMessage(Object* object, void* message)
 // 0x823F7130
 int32_t EntityAvatarBanjolandTargetzan_SetState(Entity* entity, uint32_t state, float dt)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     own.wantsRise = 0;
     switch (state)
     {
     case kStateDown:
-        Common_util_82223698(entity, kCalloutKnockDownImpact, nullptr);
+        Entity_RunCallouts(entity, kCalloutKnockDownImpact, nullptr);
         EndDust(entity);
         StopSound(entity);
         break;
@@ -353,13 +353,13 @@ int32_t EntityAvatarBanjolandTargetzan_SetState(Entity* entity, uint32_t state, 
         own.moveDuration = own.riseTime;
         own.moveTarget = own.upPosition;
         own.moveStart = entity->position;
-        Common_util_82223698(entity, kCalloutSuckedUp, nullptr);
+        Entity_RunCallouts(entity, kCalloutSuckedUp, nullptr);
         if (!own.awaitsChallengeStart)
             StartDust(entity);
         break;
     case kStateSink:
     {
-        Common_util_822B0CC0(entity, 0, 0, false);
+        Entity_SetModelValue(entity, 0, 0, false);
         const float time = own.awaitsChallengeStart ? std::max(0.01f, dt) : own.sinkTime;
         own.moveTimeLeft = time;
         own.moveDuration = time;
@@ -367,16 +367,16 @@ int32_t EntityAvatarBanjolandTargetzan_SetState(Entity* entity, uint32_t state, 
         own.moveStart = entity->position;
         if (!own.awaitsChallengeStart)
         {
-            Common_util_82223698(entity, kCalloutKnockDown, nullptr);
+            Entity_RunCallouts(entity, kCalloutKnockDown, nullptr);
             StartDust(entity);
         }
         break;
     }
     case kStateAim:
         if (HasRoom(own))
-            Common_util_822B0CC0(entity, 0, 1, false);
+            Entity_SetModelValue(entity, 0, 1, false);
         if (own.state != kStateSpit)
-            Common_util_82223698(entity, kCalloutKnockDownImpact, nullptr);
+            Entity_RunCallouts(entity, kCalloutKnockDownImpact, nullptr);
         EndDust(entity);
         StopSound(entity);
         break;
@@ -398,7 +398,7 @@ void EntityAvatarBanjolandTargetzan_CollectDustLocators(Entity* entity)
 {
     const float scale = entity->modelScale;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const ModelInstanceEffects* const effects = &Model(entity)->effects;
     for (Effect* locator = LocatorList_FindByName(effects, "fixedDustLocator"); locator;
          locator = LocatorList_FindNextByName(effects, "fixedDustLocator", locator))
@@ -416,7 +416,7 @@ void EntityAvatarBanjolandTargetzan_CollectDustLocators(Entity* entity)
 // 0x823F7508
 int32_t EntityAvatarBanjolandTargetzan_GetMouthLocator(Entity* entity, Vec4* position, float* angles, Vec4* direction)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     if (!own.mouthLocator)
         own.mouthLocator = LocatorList_FindByName(&Model(entity)->effects, "mouthLocator");
     if (!own.mouthLocator)
@@ -431,13 +431,13 @@ int32_t EntityAvatarBanjolandTargetzan_GetMouthLocator(Entity* entity, Vec4* pos
 // 0x823F75E0
 void EntityAvatarBanjolandTargetzan_SpawnAtMouth(Entity* entity)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     GameWorld* const world = entity->world;
     if (!HasRoom(own))
     {
         if (!own.hasSaidOut)
         {
-            Common_util_82223698(entity, kCalloutFailure, nullptr);
+            Entity_RunCallouts(entity, kCalloutFailure, nullptr);
             own.hasSaidOut = 1;
         }
         return;
@@ -448,15 +448,15 @@ void EntityAvatarBanjolandTargetzan_SpawnAtMouth(Entity* entity)
     Vec4 direction{};
     float angles[3] = {0.0f, 0.0f, 0.0f};
     EntityAvatarBanjolandTargetzan_GetMouthLocator(entity, &position, angles, &direction);
-    Common_util_82223698(entity, kCalloutExplode, nullptr);
-    Entity* const spat = AsEntity(Common_util_82384028(world, &own.spitAsset, &position, angles, 1.0f, 0, 0, 0));
+    Entity_RunCallouts(entity, kCalloutExplode, nullptr);
+    Entity* const spat = AsEntity(World_CreateObjectAt(world, &own.spitAsset, &position, angles, 1.0f, 0, 0, 0));
     own.growingSpat = spat;
     const int32_t id = world->level->gameRef;
     spat->leavingGameRef = id;
     spat->gameRef = static_cast<uint32_t>(id);
     int32_t index;
     uint8_t kind = 0;
-    Common_util_824A2270(&world->assetId, &index, &kind);
+    WorldChallenges_FindActOfLevel(&world->assetId, &index, &kind);
     if (entity->gameRef != static_cast<uint32_t>(id) || kind != 2)
         spat->typeBits = 0;
     if (!id)
@@ -465,9 +465,9 @@ void EntityAvatarBanjolandTargetzan_SpawnAtMouth(Entity* entity)
 }
 
 // 0x823F76F8
-void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* entity, float dt)
+void EntityAvatarBanjolandTargetzan_StepGrowingSpat(Entity* entity, float dt)
 {
-    Entity_AC0BanjolandTargetzan& own = Targetzan(entity);
+    EntityAvatarBanjolandTargetzanState& own = Targetzan(entity);
     Entity* const spat = own.growingSpat;
     if (!spat || own.spatRadius == 0.0f)
         return;
@@ -481,9 +481,9 @@ void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* en
     if (own.state != kStateSpit || !(own.stateTime < own.flightTime * kFlightEnd))
     {
         SetTint(spat, 0xFFFFFFFF);
-        Common_util_825299F8(spat);
+        LevelScript_RecordColour(spat);
         --spat->keyframedCount;
-        Common_util_822BA900(spat, own.spatScale, 0);
+        Entity_SetScale(spat, own.spatScale, 0);
         own.spatRadius = 0.0f;
         own.growingSpat = nullptr;
         own.spatScale = 0.0f;
@@ -494,7 +494,7 @@ void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* en
     Vec4 direction{};
     float mouthAngles[3] = {0.0f, 0.0f, 0.0f};
     EntityAvatarBanjolandTargetzan_GetMouthLocator(entity, &position, mouthAngles, &direction);
-    const float eased = Math_Sin_8221C130(Math_Remap(done, 0.0f, 1.0f, 0.0f, 1.5707964f));
+    const float eased = Math_PolynomialSin(Math_Remap(done, 0.0f, 1.0f, 0.0f, 1.5707964f));
     // It rolls as far as its size has it go.
     const float radius = spat->modelScale * spat->sphereRadius * spat->scaleZ * spat->scaleX;
     const float angles[3] = {eased * 72.25663f / (radius * 6.2831855f), 0.0f, 0.0f};
@@ -502,7 +502,7 @@ void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* en
     if (spat->keyframedCount && spat->rigidBody)
     {
         const Vec4 target = AddScaled(position, direction, kFlightReach * eased);
-        Common_util_829DBDC0(&target, &rotation, 1.0f / std::max(own.flightTime - own.stateTime, dt), spat->rigidBody);
+        hkpKeyFrameUtility_applyHardKeyFrame(&target, &rotation, 1.0f / std::max(own.flightTime - own.stateTime, dt), spat->rigidBody);
     }
 
     float scale = std::min(2.0f / own.spatRadius, 1.0f);
@@ -510,18 +510,18 @@ void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F76F8(Entity* en
         scale = Math_Remap(done, 0.7f, kFlightEnd, scale, own.spatScale);
     const float white = Math_Remap(done, 0.0f, 0.7f, 0.0f, 1.0f);
     SetTint(spat, ScreenEffects_LerpColor(0xFFFFFFFF, 0xFF, white));
-    Common_util_822BA900(spat, scale, 0);
+    Entity_SetScale(spat, scale, 0);
 }
 
 // 0x823F7ED8
-void EntityAvatarBanjolandTargetzan_GetClass_callback_helper_823F7ED8(Entity* entity)
+void EntityAvatarBanjolandTargetzan_ForcePlayerCamera(Entity* entity)
 {
     if (!entity->linkedElementId)
         return;
     const LevelElement* const element = LevelElements_FindById(entity->world->elementLists, entity->linkedElementId);
     if (!element)
         return;
-    Entity* const player = Common_util_821F4D38(entity->world);
+    Entity* const player = World_GetLocalPlayerActor(entity->world);
     if (!player || !player->camera)
         return;
     const float angles[3] = {-element->anglesAndScale[0], element->anglesAndScale[1] + kPi, element->anglesAndScale[2]};

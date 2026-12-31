@@ -70,7 +70,7 @@ struct CrosshairCursor
     struct Entity* player; // 0x14, whose pad moves it
 };
 
-// What a level's display points to, made by UsesStr_crosshairtexture; offsets are the Xbox's.
+// What a level's display points to, made by LevelDisplay_Create; offsets are the Xbox's.
 struct LevelDisplay
 {
     GameWorld* world;                 // 0x00, the world
@@ -85,23 +85,23 @@ struct LevelDisplay
     CrosshairCursor cursors[2]; // 0x230, per player slot
 };
 
-LevelDisplay* UsesStr_crosshairtexture(GameWorld* world); // 0x8255A340
+LevelDisplay* LevelDisplay_Create(GameWorld* world); // 0x8255A340
 // Steps the badges and cursors, and opens what the frame queued.
-void WorldHook4_helper_821CA708(LevelDisplay* display, float frameTime); // 0x821CA708
+void LevelDisplay_Update(LevelDisplay* display, float frameTime); // 0x821CA708
 // Moves each shown cursor by its pad's left stick within the screen less the margins.
-void WorldHook4_helper_821CA838(LevelDisplay* display, float frameTime); // 0x821CA838, given +0x220
+void LevelDisplay_UpdateCursors(LevelDisplay* display, float frameTime); // 0x821CA838, given +0x220
 // Fades the badge and places it on screen when its object is near enough to the viewport's camera.
-void WorldHook4_helper_825565D0(ObjectHealthBadges* badges, ObjectHealthBadge* badge,
+void ObjectHealthBadge_Update(ObjectHealthBadges* badges, ObjectHealthBadge* badge,
                                 float frameTime); // 0x825565D0
 
 // Adds a badge over the object for the viewport, holding the assets.
-void Group825563A0(ObjectHealthBadges* badges, int32_t viewport, Object* object, int32_t sized,
+void ObjectHealthBadges_Add(ObjectHealthBadges* badges, int32_t viewport, Object* object, int32_t sized,
                    const AssetId* texture, const AssetId* containerBack, const AssetId* containerFront, const AssetId* fluidColour, float size,
                    float fade, const AssetId* fluidSurface, const AssetId* bubble); // 0x825563A0
-void Common_util_82556318(ObjectHealthBadges* badges, Object* object, const AssetId* texture); // 0x82556318
-void Common_util_825564F8(ObjectHealthBadges* badges, Object* object);                         // 0x825564F8
+void ObjectHealthBadges_AddIconInAllViewports(ObjectHealthBadges* badges, Object* object, const AssetId* texture); // 0x82556318
+void ObjectHealthBadges_Remove(ObjectHealthBadges* badges, Object* object);                         // 0x825564F8
 
-void SharedVf7_825CFE20(UIScene* scene); // 0x825CFE20, InfoPointDisplay's and HumbaShop's OnTransitionIn
+void UIScene_PauseWorldOnTransitionIn(UIScene* scene); // 0x825CFE20, InfoPointDisplay's and HumbaShop's OnTransitionIn
 
 // Moves the player's camera to the info point view when it has one, then opens the display and its button menu.
 void InfoPointDisplay_Open(InfoPointView* views, Profile* player, int32_t infoPoint); // 0x82558270
@@ -126,10 +126,10 @@ struct InfoPointDisplay : UIScene
     ~InfoPointDisplay() override;                         // 0x825BE1D0, its deleting form 0x825BE180
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825BE178, a jump to UIScene's
     int32_t OnInit(const void* data) override;            // 0x825BE240, data is the info point's id
-    void vf6(float frameTime) override;                   // 0x825BE5F8
-    void OnTransitionIn() override;                       // SharedVf7_825CFE20
-    void vf9() override;                                  // 0x825BE5D8
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825BE638
+    void Update(float frameTime) override;                   // 0x825BE5F8
+    void OnTransitionIn() override;                       // UIScene_PauseWorldOnTransitionIn
+    void OnTransitionedOut() override;                                  // 0x825BE5D8
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825BE638
 
     uint8_t unkB1[0xF];
     void* titleText = nullptr;        // 0xC0, the "infoTitleText"

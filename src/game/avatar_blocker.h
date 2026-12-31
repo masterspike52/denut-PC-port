@@ -24,10 +24,10 @@ public:
     static void* operator new(size_t size) noexcept;
     static void operator delete(void* p); // the deleting destructor is 0x82384520
 
-    void vf0(HavokContactPointAddedEvent* event) override; // 0x823F8918
-    void vf1(void*) override {}                            // DoNothing on the Xbox, like the next two
-    void vf2(void*) override {}
-    void vf3(void*) override {}
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override; // 0x823F8918
+    void contactPointConfirmedCallback(void*) override {}                            // DoNothing on the Xbox, like the next two
+    void contactPointRemovedCallback(void*) override {}
+    void contactProcessCallback(void*) override {}
 
     int32_t objectType; // 0x04, the object type
 };

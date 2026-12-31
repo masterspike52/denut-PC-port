@@ -12,11 +12,11 @@ struct GameWorld;
 struct VolumeClouds;
 
 // 208 bytes from Mem_Alloc: a cloud VolumeClouds_AddCloud adds; the sizes are a box's.
-struct VolumeClouds_124
+struct VolumeCloud
 {
     uint8_t unk00[0x10];
     float driftX; // 0x10, a random offset within driftRange either way
-    float unk14;  // 0
+    float driftY;  // 0
     float driftZ; // 0x18, likewise
     uint8_t unk1C[4];
     Matrix44 transform; // 0x20
@@ -34,19 +34,19 @@ struct VolumeClouds_124
     float lifeMin;     // 0x94
     float lifeMax;     // 0x98
     float startTime;   // 0x9C
-    float unkA0;       // 0xA0, startTime again
+    float lastMoveTime;       // 0xA0, startTime again
     float driftRange;  // 0xA4
     D3DVertexBuffer* vertexBuffers[3]; // 0xA8, 2560 bytes each
     D3DTexture* texture;       // 0xB4, the D3DX texture
     D3DTexture* secondTexture; // 0xB8, a second D3DX one, or null
     D3DTexture* shadowTexture; // 0xBC, a texture asset's, or null
     D3DTexture* normalTexture; // 0xC0, the clouds' normal map
-    VolumeClouds_124* next; // 0xC4, the next
+    VolumeCloud* next; // 0xC4, the next
     uint8_t unkC8[8];
 };
 
-// 144 bytes from Mem_Alloc: a cloud ScriptCommand_World_helper_8232FCA0 adds.
-struct VolumeClouds_128
+// 144 bytes from Mem_Alloc: a cloud VolumeClouds_AddFlatCloud adds.
+struct VolumeCloudsFlatCloud
 {
     Matrix44 transform; // 0x00
     float startArea[4]; // 0x40, the x and z the cloud starts over around, then how far either way
@@ -59,28 +59,28 @@ struct VolumeClouds_128
     float startTime;    // 0x68, the world time it started
     float lastMoveTime; // 0x6C, the world time it last moved
     float driftX;       // 0x70, its x drift, a random value within driftRange either way
-    float unk74;        // 0
+    float driftY;        // 0
     float driftZ;       // 0x78, its z drift, likewise
     uint8_t unk7C[4];
     float driftRange;    // 0x80
     D3DTexture* shadowTexture; // 0x84, a texture asset's, or null
-    VolumeClouds_128* next; // 0x88, the next
+    VolumeCloudsFlatCloud* next; // 0x88, the next
     uint8_t unk8C[4];
 };
 
 void VolumeClouds_Init(VolumeClouds* clouds);                                            // 0x8232FEB8
 void VolumeClouds_Shutdown(VolumeClouds* clouds); // 0x823306A8, releases what VolumeClouds_Init made
 D3DTexture* VolumeClouds_GetCachedTexture(VolumeClouds* clouds, const AssetId* id);      // 0x82330CB0
-D3DTexture* ScriptCommand_World_helper_82330BE8(VolumeClouds* clouds, const AssetId* id); // 0x82330BE8
-VolumeClouds_124* VolumeClouds_AddCloud(VolumeClouds* clouds, const AssetId* id, const AssetId* secondId,
+D3DTexture* VolumeClouds_GetSecondTexture(VolumeClouds* clouds, const AssetId* id); // 0x82330BE8
+VolumeCloud* VolumeClouds_AddCloud(VolumeClouds* clouds, const AssetId* id, const AssetId* secondId,
                                         const AssetId* shadowId, const Matrix44* transform, float f1, float f2, float f3,
                                         float f4, float f5, float f6, float f7, float f8, float f9, float f10,
                                         float f11, float f12); // 0x8232F900
-VolumeClouds_128* ScriptCommand_World_helper_8232FCA0(VolumeClouds* clouds, const AssetId* id,
+VolumeCloudsFlatCloud* VolumeClouds_AddFlatCloud(VolumeClouds* clouds, const AssetId* id,
                                                       const Matrix44* transform, float f1, float f2, float f3,
                                                       float f4, float f5, float f6, float f7, float f8, float f9,
                                                       float f10); // 0x8232FCA0
-void DataRef_helper_82330A80(VolumeClouds_128* cloud, float time); // 0x82330A80
+void VolumeCloudsFlatCloud_Restart(VolumeCloudsFlatCloud* cloud, float time); // 0x82330A80
 void VolumeClouds_Render(D3DDevice* device, VolumeClouds* clouds, const Matrix44* view,
                          const Matrix44* projection); // 0x82330D70
 void VolumeClouds_UpdateAndRender(D3DDevice* device, GameWorld* world, const Matrix44* view,

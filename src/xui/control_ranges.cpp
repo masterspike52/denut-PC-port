@@ -63,7 +63,7 @@ int32_t FrameOf(int32_t value, int32_t least, int32_t most, int32_t start, int32
 }
 
 // 0x82A2E3F8. Has the element and all below it scale their children with their size.
-void Group82A2E3F8(void* element)
+void XuiElement_EnableChildScaling(void* element)
 {
     XuiElementData* const data = XuiElement_FromHandle(element);
     if (!data)
@@ -73,7 +73,7 @@ void Group82A2E3F8(void* element)
     XuiElementGetFirstChild(element, &child);
     while (child)
     {
-        Group82A2E3F8(child);
+        XuiElement_EnableChildScaling(child);
         void* next = nullptr;
         XuiElementGetNext(child, &next);
         child = next;
@@ -112,7 +112,7 @@ void XuiProgressBar_UpdateBody(const XuiProgressBarData* bar)
     if (!bar->body)
         return;
     XuiTimeline* timeline = nullptr;
-    Common_util_821CC990(bar->body, &timeline);
+    XuiElementGetTimeline(bar->body, &timeline);
     if (!timeline)
         return;
     const int32_t frame = FrameOf(bar->currentValue, bar->rangeMin, bar->rangeMax, 0, timeline->length);
@@ -140,7 +140,7 @@ int32_t XuiProgressBar_ProcessMessage(void* object, XuiMessage* message, void* i
         if (!visual)
             break;
         XuiElementGetChildById(visual, u"ProgressBody", &bar->body);
-        Group82A2E3F8(bar->body);
+        XuiElement_EnableChildScaling(bar->body);
         // Another size and back lays the body out again.
         float width = 0.0f;
         float height = 0.0f;
@@ -157,7 +157,7 @@ int32_t XuiProgressBar_ProcessMessage(void* object, XuiMessage* message, void* i
     case kXmInit:
         XuiProgressBarData_SetValue(bar, bar->currentValue);
         break;
-    case kXm2006:
+    case kXmShowVisualState:
         message->isHandled = 1;
         XuiProgressBar_UpdateBody(bar);
         break;
@@ -182,7 +182,7 @@ void XuiSlider_UpdateScrollEnds(const XuiSliderData* slider)
 }
 
 // 0x82A2E480. The frames an element of the visual shows the state with; "Normal" when it hasn't got them.
-bool UsesStr_Normal(void* element, bool enabled, bool focus, int32_t* start, int32_t* end)
+bool XuiSlider_FindStateFrames(void* element, bool enabled, bool focus, int32_t* start, int32_t* end)
 {
     const char16_t* startName = focus ? u"Focus" : u"Normal";
     const char16_t* endName = focus ? u"EndFocus" : u"EndNormal";
@@ -219,8 +219,8 @@ void XuiSlider_UpdateThumb(const XuiSliderData* slider, bool playThumb, const Xu
     int32_t start = -1;
     int32_t end = -1;
     XuiTimeline* timeline = nullptr;
-    Common_util_821CC990(slider->body, &timeline);
-    if (timeline && UsesStr_Normal(slider->body, enabled, focus, &start, &end))
+    XuiElementGetTimeline(slider->body, &timeline);
+    if (timeline && XuiSlider_FindStateFrames(slider->body, enabled, focus, &start, &end))
     {
         const int32_t frame = FrameOf(slider->currentValue, slider->rangeMin, slider->rangeMax, start, end);
         XuiElementPlayTimeline(slider->body, frame, frame, frame, 1, 0);
@@ -229,7 +229,7 @@ void XuiSlider_UpdateThumb(const XuiSliderData* slider, bool playThumb, const Xu
         return;
     void* thumb = nullptr;
     XuiElementGetChildById(slider->body, u"SliderThumb", &thumb);
-    if (thumb && UsesStr_Normal(thumb, enabled, focus, &start, &end))
+    if (thumb && XuiSlider_FindStateFrames(thumb, enabled, focus, &start, &end))
         XuiElementPlayTimeline(thumb, start, start, end, 1, 1);
 }
 
@@ -256,7 +256,7 @@ void XuiSliderData_SetValue(XuiSliderData* slider, int32_t value)
     {
         int32_t change[2];
         void* const outer = XuiGetOuter(slider->object);
-        XuiMsgInit_XM_NOTIFY_10(&message, &notify, change, outer, slider->currentValue, value);
+        XuiMessage_InitValueChangingNotify(&message, &notify, change, outer, slider->currentValue, value);
         XuiBubbleMessage(outer, &message);
         value = change[1];
     }
@@ -268,13 +268,13 @@ void XuiSliderData_SetValue(XuiSliderData* slider, int32_t value)
     {
         int32_t now = 0;
         void* const outer = XuiGetOuter(slider->object);
-        XuiMsgInit_XM_NOTIFY_11(&message, &notify, &now, outer, slider->currentValue);
+        XuiMessage_InitValueChangedNotify(&message, &notify, &now, outer, slider->currentValue);
         XuiBubbleMessage(outer, &message);
     }
 }
 
 // 0x82A2D5A8. Starts the timer that repeats a held key, which moves faster and faster; nonzero while it runs.
-bool UsesStr_SliderBody_helper(XuiSliderData* slider, int32_t direction)
+bool XuiSlider_StartRepeat(XuiSliderData* slider, int32_t direction)
 {
     if (!slider->accelTime)
         return false;
@@ -288,7 +288,7 @@ bool UsesStr_SliderBody_helper(XuiSliderData* slider, int32_t direction)
 }
 
 // 0x82A2D618
-void XuiKillTimer_wrapper_82A2D618(XuiSliderData* slider)
+void XuiSlider_StopRepeat(XuiSliderData* slider)
 {
     if (!slider->accelTime)
         return;
@@ -313,7 +313,7 @@ void OnSliderKey(XuiSliderData* slider, XuiMessage* message)
     const bool up = (slider->step > 0) == (direction > 0);
     if (slider->currentValue == (up ? slider->rangeMax : slider->rangeMin))
         return;
-    if (!UsesStr_SliderBody_helper(slider, direction))
+    if (!XuiSlider_StartRepeat(slider, direction))
         XuiSliderData_SetValue(slider, slider->currentValue + direction * slider->step);
     message->isHandled = 1;
 }
@@ -335,14 +335,14 @@ int32_t XuiSlider_ProcessMessage(void* object, XuiMessage* message, void* instan
         XuiElementGetChildById(visual, u"SliderBody", &slider->body);
         XuiElementGetChildById(visual, u"ScrollMin", &slider->scrollMin);
         XuiElementGetChildById(visual, u"ScrollMax", &slider->scrollMax);
-        Group82A2E3F8(slider->body);
+        XuiElement_EnableChildScaling(slider->body);
         XuiSlider_UpdateThumb(slider, true, nullptr);
         XuiSlider_UpdateScrollEnds(slider);
         break;
     }
     case kXmKillFocus:
         if (slider->flags & kRepeats)
-            XuiKillTimer_wrapper_82A2D618(slider);
+            XuiSlider_StopRepeat(slider);
         break;
     case kXmNotify:
     {
@@ -369,7 +369,7 @@ int32_t XuiSlider_ProcessMessage(void* object, XuiMessage* message, void* instan
         if (key == (vertical ? kXuiKeyUp : kXuiKeyLeft) || key == (vertical ? kXuiKeyDown : kXuiKeyRight))
         {
             message->isHandled = 1;
-            XuiKillTimer_wrapper_82A2D618(slider);
+            XuiSlider_StopRepeat(slider);
         }
         break;
     }
@@ -380,7 +380,7 @@ int32_t XuiSlider_ProcessMessage(void* object, XuiMessage* message, void* instan
         slider->currentStep += slider->accelIncrement;
         XuiSliderData_SetValue(slider, slider->currentValue + slider->direction * slider->currentStep);
         break;
-    case kXm2006:
+    case kXmShowVisualState:
     {
         void* base = nullptr;
         XuiGetBaseObject(object, &base);
@@ -438,7 +438,7 @@ int32_t XuiSlider_SetVertical(uint32_t, void* object, const XUIElementPropVal* v
 } // namespace
 
 // 0x82A25868
-int32_t AudioSettings_util_82A25868(void* slider, int32_t value)
+int32_t XuiSliderSetValue(void* slider, int32_t value)
 {
     auto* const data = static_cast<XuiSliderData*>(XuiObject_XuiGetInstance(slider, g_xuiSliderClass));
     if (!data)

@@ -160,7 +160,7 @@ uint32_t XUserCreateAchievementEnumerator(uint32_t titleId, uint32_t userIndex, 
 }
 
 // 0x826F0660
-uint32_t XamShowAchievementsUI_thunk(uint32_t userIndex)
+uint32_t XamShowAchievementsUI(uint32_t userIndex)
 {
     if (!xam::IsSignedIn(userIndex))
         return xam::kErrorNoSuchUser;

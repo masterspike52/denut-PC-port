@@ -127,7 +127,7 @@ void FixedPool_Init(FixedPool* pool, int32_t elementSize, int32_t count)
 
 // 0x822EDC18. Steps the cursor a block on, then on to the first block whose first word is set, moving through the
 // chunks; null once they run out.
-uint8_t* Common_util_822EDC18(const FixedPool* pool, ArenaCursor* cursor)
+uint8_t* FixedPool_NextUsedBlock(const FixedPool* pool, ArenaCursor* cursor)
 {
     const int32_t size = pool->elementSize;
     ArenaChunk* chunk = cursor->chunk;
@@ -156,7 +156,7 @@ uint8_t* Common_util_822EDC18(const FixedPool* pool, ArenaCursor* cursor)
 }
 
 // 0x822732D8. Frees the chunks after the first and the first one's storage.
-void Common_util_822732D8(ChunkedArena* arena)
+void ChunkedArena_Free(ChunkedArena* arena)
 {
     arena->first.cur = arena->first.start;
     for (ArenaChunk* chunk = arena->first.next; chunk;)

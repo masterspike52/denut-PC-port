@@ -60,9 +60,9 @@ int32_t ReturnZero(PlayerCamera*, Object*, const CameraObjParams*)
 }
 
 // 0x822C2878. The quarter from the yaw nearest the camera's.
-int32_t cameraModeEditor_Slot6_helper(const PlayerCamera* camera, float yaw)
+int32_t cameraModeEditor_FindNearestQuarter(const PlayerCamera* camera, float yaw)
 {
-    const float current = Common_util_82233DE8(camera);
+    const float current = PlayerCamera_GetYaw(camera);
     int32_t nearest = 0;
     float least = std::fabs(WrapPi(kQuarters[0] + yaw - current));
     for (int32_t i = 1; i < 4; ++i)
@@ -78,7 +78,7 @@ int32_t cameraModeEditor_Slot6_helper(const PlayerCamera* camera, float yaw)
 }
 
 // 0x822C1AF8
-void cameraModeEditor_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld*,
+void cameraModeEditor_Step(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld*,
                             Entity* target)
 {
     if (!target)
@@ -87,7 +87,7 @@ void cameraModeEditor_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad,
     PlayerCameraProbe* const probe = &camera->probe;
     Vec4 look = camera->camera.lookAt;
     const Vec4 eye = camera->camera.position;
-    Common_util_82273838(camera, nullptr, nullptr);
+    PlayerCamera_StepDistance(camera, nullptr, nullptr);
 
     Vec4 goal = camera->modeView.lookAt;
     if (!(camera->frameFlags & kFlagKeepLook))
@@ -113,12 +113,12 @@ void cameraModeEditor_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad,
     Vector3_ToYaw(&yaw, axes[axis]);
     yaw = WrapPi(yaw);
     if (!camera->modeJumped && axis != self->upAxis)
-        self->quarterIndex = cameraModeEditor_Slot6_helper(camera, yaw);
+        self->quarterIndex = cameraModeEditor_FindNearestQuarter(camera, yaw);
     self->upAxis = axis;
 
     if (camera->modeJumped)
     {
-        self->quarterIndex = cameraModeEditor_Slot6_helper(camera, yaw);
+        self->quarterIndex = cameraModeEditor_FindNearestQuarter(camera, yaw);
         self->pitchIndex = 1;
         self->distanceIndex = 1;
         if (camera->viewJumped)
@@ -157,14 +157,14 @@ void cameraModeEditor_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad,
     {
         self->distanceIndex = self->distanceIndex < 2 ? self->distanceIndex + 1 : 0;
         const int32_t* const cue = self->distanceIndex ? &camera->furtherCue : &camera->closerCue;
-        cameraModeGame_util_822BE6D8(camera, reinterpret_cast<const uint32_t*>(cue));
+        PlayerCamera_PlayCue(camera, reinterpret_cast<const uint32_t*>(cue));
     }
 
     const float oldPitch = self->pitch;
     self->pitch =
-        WrapPi(Common_util_82210520(oldPitch, kPitches[self->pitchIndex], kMinTurn, kMaxTurn, kTurnGain, dt));
+        WrapPi(Angle_EaseToward(oldPitch, kPitches[self->pitchIndex], kMinTurn, kMaxTurn, kTurnGain, dt));
     self->yaw =
-        WrapPi(Common_util_82210520(self->yaw, kQuarters[self->quarterIndex] + yaw, kMinTurn, kMaxTurn, kTurnGain, dt));
+        WrapPi(Angle_EaseToward(self->yaw, kQuarters[self->quarterIndex] + yaw, kMinTurn, kMaxTurn, kTurnGain, dt));
     self->distance += Clamp(kDistances[self->distanceIndex] - self->distance, -(dt * 20.0f), dt * 20.0f);
 
     const Vec4 gap = Sub(goal, look);
@@ -173,26 +173,26 @@ void cameraModeEditor_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad,
     look = Add(look, Scale(Vec3_Normalize(gap), move > length ? length : move));
 
     // Under 2 of room at the pitch it's turning to, it goes back to the middle one.
-    Vec4 position = cameraModeGame_util_8221EEB8(look, kPitches[self->pitchIndex], self->yaw, self->distance);
+    Vec4 position = Vector3_MoveAlongAngles(look, kPitches[self->pitchIndex], self->yaw, self->distance);
     Vec4 hit = position;
     float room = Length3(Sub(position, look));
     if (room >= kNearest)
     {
-        cameraModeGame_util_822BE988(probe, &position, 0, &hit, nullptr, 0, kCastRadius, look);
+        PlayerCameraProbe_Cast(probe, &position, 0, &hit, nullptr, 0, kCastRadius, look);
         room = Length3(Sub(hit, look));
     }
     if (room < kNearest)
     {
         self->pitchIndex = 1;
-        self->pitch = Common_util_82210520(oldPitch, kPitches[1], kMinTurn, kMaxTurn, kTurnGain, dt);
+        self->pitch = Angle_EaseToward(oldPitch, kPitches[1], kMinTurn, kMaxTurn, kTurnGain, dt);
     }
 
-    position = cameraModeGame_util_8221EEB8(look, self->pitch, self->yaw, self->distance);
+    position = Vector3_MoveAlongAngles(look, self->pitch, self->yaw, self->distance);
     hit = position;
-    cameraModeGame_util_822BE988(probe, &position, 0, &hit, nullptr, 0, kCastRadius, look);
+    PlayerCameraProbe_Cast(probe, &position, 0, &hit, nullptr, 0, kCastRadius, look);
     camera->modeView.lookAt = look;
     camera->modeView.position = hit;
-    cameraModeString_util(&camera->modeView.position, &camera->modeView.lookAt, &camera->modeView.rotation);
+    PlayerCamera_GetLookRotation(&camera->modeView.position, &camera->modeView.lookAt, &camera->modeView.rotation);
 }
 } // namespace
 
@@ -202,7 +202,7 @@ const ObjectClass* CameraModeEditor_GetClass()
     static const CameraObjClass objectClass = {
         {cameraModeEditor_GetSize, cameraModeEditor_Init, ObjectClass_DoNothing, ObjectClass_DoNothing, nullptr},
         ReturnZero,
-        cameraModeEditor_Slot6,
+        cameraModeEditor_Step,
         ObjectClass_DoNothing};
     return &objectClass;
 }

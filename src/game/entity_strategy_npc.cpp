@@ -98,9 +98,9 @@ NPCStrategy* Self(Object* object)
     return static_cast<NPCStrategy*>(object);
 }
 
-bool CanTalk(const EntityAC8* body)
+bool CanTalk(const ActorBody* body)
 {
-    return !Common_util_821DE6D8(body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags)));
+    return !actorBody_HasAnyFlag(body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags)));
 }
 
 bool HasChallengeFlags(const NPCStrategy* self)
@@ -153,7 +153,7 @@ const ChallengeGameRecord* ChallengeRecord(const ChallengeGameRecord* records)
 } // namespace
 
 // 0x8226E628. Queues a camera-facing sprite unless there's no room for one.
-static void entityStrategyNPC_Slot5_helper_8226E628(const TextureAsset* texture, const Vec4* position,
+static void Billboards_Add(const TextureAsset* texture, const Vec4* position,
                                                     const float* size, float angle, float growDistance, uint32_t color,
                                                     int16_t frame, int16_t viewport, int32_t raisesWhenGrown)
 {
@@ -174,7 +174,7 @@ static void entityStrategyNPC_Slot5_helper_8226E628(const TextureAsset* texture,
 }
 
 // 0x82553368. Opens the challenge's box over the entity; its scene id, or kNoScene without a challenge.
-static uint32_t entityStrategyNPC_Slot5_helper_82553368(const AssetId* game, const AssetId* dlc,
+static uint32_t entityStrategyNPC_OpenChallengeBox(const AssetId* game, const AssetId* dlc,
                                                         GameWorld* world, Entity* entity, float height,
                                                         int32_t skipRatings)
 {
@@ -189,7 +189,7 @@ static uint32_t entityStrategyNPC_Slot5_helper_82553368(const AssetId* game, con
 }
 
 // 0x8248C858. Shows the sprite over it, or the challenge's box while a player may talk to it.
-static void entityStrategyNPC_Slot5_helper(NPCStrategy* self, Entity* entity, GameWorld* world,
+static void entityStrategyNPC_ShowSpriteOrChallengeBox(NPCStrategy* self, Entity* entity, GameWorld* world,
                                            int32_t spriteOnly)
 {
     constexpr float kGrowDistance = 200.0f; // flt_82D9BC78
@@ -200,8 +200,8 @@ static void entityStrategyNPC_Slot5_helper(NPCStrategy* self, Entity* entity, Ga
     Vec4 position = entity->position;
     position.y += Height(entity->body->entity) + lift;
     const auto showSprite = [&](const TextureAsset* texture) {
-        const uint8_t frame = static_cast<uint8_t>(entityStrategyNPC_util(texture, world->clock.time));
-        entityStrategyNPC_Slot5_helper_8226E628(texture, &position, size, 0.0f, kGrowDistance, kWhite, frame, -1, 0);
+        const uint8_t frame = static_cast<uint8_t>(TextureAsset_GetFrameAt(texture, world->clock.time));
+        Billboards_Add(texture, &position, size, 0.0f, kGrowDistance, kWhite, frame, -1, 0);
     };
     if (!HasChallengeFlags(self) || !self->challenge)
     {
@@ -217,12 +217,12 @@ static void entityStrategyNPC_Slot5_helper(NPCStrategy* self, Entity* entity, Ga
         const AssetId* dlc = &self->dlcRecords;
         if (void* const records = Asset_Get(&self->challenge, 1))
         {
-            const int32_t flag = Common_util_823E93A0(static_cast<const ChallengeGameRecord*>(records));
+            const int32_t flag = WorldChallenges_FindJiggyFlag(static_cast<const ChallengeGameRecord*>(records));
             Asset_Release(records);
             if (flag && !scene_control::HasFlag(g_session.players[0], static_cast<uint32_t>(flag)))
                 dlc = nullptr;
         }
-        self->boxScene = entityStrategyNPC_Slot5_helper_82553368(&self->challenge, dlc, world, entity, height, self->boxHasNoRatings);
+        self->boxScene = entityStrategyNPC_OpenChallengeBox(&self->challenge, dlc, world, entity, height, self->boxHasNoRatings);
         return;
     }
     if (spriteOnly || !world->level->gameId)
@@ -231,9 +231,9 @@ static void entityStrategyNPC_Slot5_helper(NPCStrategy* self, Entity* entity, Ga
 }
 
 // 0x8248CB68. Queues the goals the world's record has for it now, else its "npc_idle".
-static void UsesStr_npc_idle(NPCStrategy* self, Entity* entity)
+static void entityStrategyNPC_PlayIdleGoals(NPCStrategy* self, Entity* entity)
 {
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     if (const ChallengeStartPlace* const record = FindRecord(entity->world, entity->tag))
     {
         const AssetId* const running = &entity->world->level->gameId;
@@ -242,9 +242,9 @@ static void UsesStr_npc_idle(NPCStrategy* self, Entity* entity)
             goals = &record->runningGoalsId;
         else if (PlayerHasFlag(self->challengeFlag))
             goals = &record->doneGoalsId;
-        else if (entityStrategyNPC_util_82243EF0(entity))
+        else if (Entity_IsAwaitedByScript(entity))
             goals = &record->goalsId;
-        if (goals && *goals && Common_util_8225B268(mind, goals))
+        if (goals && *goals && actorMind_AppendGoalsFromAsset(mind, goals))
             return;
     }
     if (self->hasIdleAction)
@@ -252,7 +252,7 @@ static void UsesStr_npc_idle(NPCStrategy* self, Entity* entity)
 }
 
 // 0x8248CCE0. Shows the HUD indicator for how far its challenge is.
-static void entityStrategyNPC_Slot5_helper_8248CCE0(NPCStrategy* self)
+static void entityStrategyNPC_ShowProgressIndicator(NPCStrategy* self)
 {
     if (!HasChallengeFlags(self))
         return;
@@ -261,11 +261,11 @@ static void entityStrategyNPC_Slot5_helper_8248CCE0(NPCStrategy* self)
         indicator = self->doneIndicator;
     else if (self->flagIndicator && PlayerHasFlag(self->recordFlag))
         indicator = self->flagIndicator;
-    Common_util_823D3FB0(self, indicator);
+    banjoactorStrategy_SetIndicator(self, indicator);
 }
 
 // 0x8248CE20. The floor 3 in front of the entity and the angles facing it.
-static int32_t entityStrategyNPC_HandleMessage_helper(Entity* entity, GameWorld* world, Vec4* position,
+static int32_t entityStrategyNPC_FindPlaceInFront(Entity* entity, GameWorld* world, Vec4* position,
                                                       float* angles)
 {
     constexpr float kInFront = 3.0f;
@@ -273,13 +273,13 @@ static int32_t entityStrategyNPC_HandleMessage_helper(Entity* entity, GameWorld*
     constexpr float kLift = 0.5f;
     constexpr uint32_t kSolid = 4;
     float own[3];
-    Common_util_82217FD0(entity, own);
-    const Vec4 point = Common_util_82208AE8(entity->position, own[1], kInFront);
+    Entity_GetWorldAngles(entity, own);
+    const Vec4 point = Vector3_MoveAlongYaw(entity->position, own[1], kInFront);
     const Vec4 from{point.x, point.y + kReach, point.z, point.w};
     Vec4 to{point.x, point.y - kReach, point.z, point.w};
     projectile::Query query(world);
     query.Ignore(entity);
-    if (Common_util_82241C30(query.entry, &from, &to, kSolid, 0, 0) == 1)
+    if (WorldQuery_CastRay(query.entry, &from, &to, kSolid, 0, 0) == 1)
         *position = to;
     else
         *position = Vec4{point.x, point.y + kLift, point.z, point.w};
@@ -317,14 +317,14 @@ static int32_t entityStrategyNPC_Init(Object* object, const ObjCreateParams* par
     self->spriteHeight = own->spriteHeight;
     self->boxHeight = own->boxHeight;
     self->spriteHalfSize = own->spriteHalfSize;
-    self->undoneIndicator = WorldChallenges_FindSortedName_wrapper(own->undoneIndicatorName);
-    self->doneIndicator = WorldChallenges_FindSortedName_wrapper(own->doneIndicatorName);
-    self->flagIndicator = WorldChallenges_FindSortedName_wrapper(own->flagIndicatorName);
+    self->undoneIndicator = HudIndicators_FindTypeByName(own->undoneIndicatorName);
+    self->doneIndicator = HudIndicators_FindTypeByName(own->doneIndicatorName);
+    self->flagIndicator = HudIndicators_FindTypeByName(own->flagIndicatorName);
     self->leavesAsBingoCard = own->leavesAsBingoCard;
     self->setupReturn = StrategySetupReturn{0.0f, own->setupReturnRadius, 0};
     self->warpsToDestination = own->destinationId;
     entity->mind->destinationId = own->destinationId;
-    self->hasIdleAction = Common_util_821B2CA8(entity->mind, "npc_idle") != nullptr;
+    self->hasIdleAction = actorMind_FindActionGoals(entity->mind, "npc_idle") != nullptr;
     entity->gridEntry.typeBits |= kGridTypeNPC;
     return 1;
 }
@@ -333,7 +333,7 @@ static int32_t entityStrategyNPC_Init(Object* object, const ObjCreateParams* par
 static void entityStrategyNPC_Destroy(Object* object)
 {
     NPCStrategy* const self = Self(object);
-    Common_util_823D4038(self);
+    banjoactorStrategy_RemoveIndicator(self);
     for (TextureAsset** const texture : {&self->talkSprite, &self->idleSprite, &self->challengeSprite, &self->doneSprite})
     {
         if (*texture)
@@ -343,7 +343,7 @@ static void entityStrategyNPC_Destroy(Object* object)
 }
 
 // 0x8248B8D0
-static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyNPC_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                     GameWorld* world)
 {
     constexpr int32_t kSpecialType = 147; // the object type of the one HUD indicator 37 goes to
@@ -354,7 +354,7 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
     constexpr float kNearDefault = -1.0f;
     NPCStrategy* const self = Self(object);
     bool offers = false;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     const auto evade = [&] {
         entity->targetVehicle = self->threateningVehicle;
         actorStrategy_SetState(self, kActorStrategyEvadeVehicle);
@@ -362,16 +362,16 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
     switch (self->currentStrategy)
     {
     case kActorStrategyNull:
-        if (entityStrategyNPC_util_82243EF0(entity) && CanTalk(body) && self->challengeSprite && entity->isVisible)
-            entityStrategyNPC_Slot5_helper(self, entity, world, 0);
+        if (Entity_IsAwaitedByScript(entity) && CanTalk(body) && self->challengeSprite && entity->isVisible)
+            entityStrategyNPC_ShowSpriteOrChallengeBox(self, entity, world, 0);
         break;
     case kActorStrategyDroneAction:
-        if (HasChallengeFlags(self) && self->droneDialog && Common_util_821B4678(world->level->dialogQueue))
+        if (HasChallengeFlags(self) && self->droneDialog && Dialog_IsLinePlaying(world->level->dialogQueue))
         {
             const auto* const dialog =
                 *reinterpret_cast<Dialog* const*>(RingQueue_Front(world->level->dialogQueue->queue));
             if (Movie_SameAsset(&dialog->assetId, &self->droneDialog))
-                entityStrategyNPC_Slot5_helper(self, entity, world, 1);
+                entityStrategyNPC_ShowSpriteOrChallengeBox(self, entity, world, 1);
         }
         break;
     case kActorStrategyEvadeVehicle:
@@ -396,9 +396,9 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
             Vec4 position = entity->position;
             position.y += kCardLift;
             float angles[3];
-            Common_util_82217FD0(entity, angles);
+            Entity_GetWorldAngles(entity, angles);
             auto* const made = reinterpret_cast<Entity*>(
-                Common_util_82384028(world, &card, &position, angles, kCardScale, 0, 0, 0));
+                World_CreateObjectAt(world, &card, &position, angles, kCardScale, 0, 0, 0));
             new EntityGenerateEffect(world, made, nullptr, 0.5f, 0.5f, 0.0f, kTextureSize, 2.1f, 0);
             const uint32_t tint = kAvatarTints[entity->tintIndex];
             RenderGraphInstance_SetTint(reinterpret_cast<ModelInstance*>(made->model)->renderGraph, 0,
@@ -406,7 +406,7 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
                                         static_cast<float>((tint >> 16) & 0xFF) / 255.0f,
                                         static_cast<float>((tint >> 8) & 0xFF) / 255.0f);
         }
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
         break;
     case kActorStrategyFar:
         if (self->leavesAsBingoCard && PlayerHasFlag(self->challengeFlag))
@@ -414,39 +414,39 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
             actorStrategy_SetState(self, kActorStrategyExplode);
             break;
         }
-        Common_util_821F4728(self, kNearDefault);
+        actorStrategy_UpdatePlayerNear(self, kNearDefault);
         if (entity->isPlayerNear && CountDown(&self->lookDelay, entity->frameTime))
         {
             self->lookDelay = actor_state::Random() + 1.0f;
-            if (TargetBox* const target = Common_util_82274130(self))
-                Common_util_8227E238(mind, target, 0);
+            if (TargetBox* const target = actorStrategy_FindTarget(self))
+                actorMind_SetTarget(mind, target, 0);
             else
                 DropTarget(mind);
         }
         CountDown(&self->talkDelay, entity->frameTime);
         CountDown(&self->unkA8, entity->frameTime);
-        if (entityStrategyNPC_util_82243EF0(entity) && CanTalk(body) && self->talkDelay == 0.0f)
+        if (Entity_IsAwaitedByScript(entity) && CanTalk(body) && self->talkDelay == 0.0f)
         {
             if (self->challengeSprite && entity->isVisible)
-                entityStrategyNPC_Slot5_helper(self, entity, world, 0);
+                entityStrategyNPC_ShowSpriteOrChallengeBox(self, entity, world, 0);
             offers = true;
         }
-        if (Common_util_82242AC8(self, &self->setupReturn))
+        if (actorStrategy_ReturnToSetupWhenAway(self, &self->setupReturn))
             break;
         if (self->threateningVehicle && !IgnoresVehicles(self, world))
             evade();
         else if (entity->isPlayerNear && !HasGoals(mind))
-            UsesStr_npc_idle(self, entity);
+            entityStrategyNPC_PlayIdleGoals(self, entity);
         break;
     case kActorStrategyKnockedDown:
-        if (Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     case kActorStrategyReturnToSetupPosition:
         if (self->threateningVehicle && !IgnoresVehicles(self, world))
             evade();
         else
-            UsesStr_returntosetupposition(self, &self->setupReturn);
+            actorStrategy_StepReturnToSetupPosition(self, &self->setupReturn);
         break;
     default:
         break;
@@ -455,16 +455,16 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
     self->canBeTalkedTo = 0;
     if (!offers)
     {
-        Common_util_823D4038(self);
+        banjoactorStrategy_RemoveIndicator(self);
         CloseBox(self, 0);
     }
     else if (!self->hasIndicator)
     {
-        entityStrategyNPC_Slot5_helper_8248CCE0(self);
+        entityStrategyNPC_ShowProgressIndicator(self);
     }
     if (entity->tag == kSpecialType && world->levelNumber == kShowdownTown)
     {
-        const bool shows = Common_util_822012A8(entity) && PlayerHasFlag(kSpecialShowFlag) &&
+        const bool shows = Entity_IsGroupReleased(entity) && PlayerHasFlag(kSpecialShowFlag) &&
                            !PlayerHasFlag(kSpecialHideFlag);
         if (shows && !self->showsSpecialIndicator)
         {
@@ -482,8 +482,8 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
         const int32_t done = EitherDone(self);
         if (self->wasDone != done)
         {
-            Common_util_823D4038(self);
-            entityStrategyNPC_Slot5_helper_8248CCE0(self);
+            banjoactorStrategy_RemoveIndicator(self);
+            entityStrategyNPC_ShowProgressIndicator(self);
             self->wasDone = done;
         }
     }
@@ -493,7 +493,7 @@ static void entityStrategyNPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8*
 static void SceneBegun(NPCStrategy* self, Entity* entity)
 {
     GameWorld* const world = entity->world;
-    EnsureTargetBox20(self->entity);
+    Entity_EnsureHiddenTargetBox(self->entity);
     ChallengeStartPlace* const record = FindRecord(world, entity->tag);
     if (!record)
         return;
@@ -501,7 +501,7 @@ static void SceneBegun(NPCStrategy* self, Entity* entity)
     {
         Vec4 position;
         float angles[3];
-        if (!record->hasPosition && entityStrategyNPC_HandleMessage_helper(entity, world, &position, angles))
+        if (!record->hasPosition && entityStrategyNPC_FindPlaceInFront(entity, world, &position, angles))
         {
             record->position = position;
             std::copy(std::begin(angles), std::end(angles), record->angles);
@@ -512,7 +512,7 @@ static void SceneBegun(NPCStrategy* self, Entity* entity)
         if (void* const asset = self->challenge ? Asset_Get(&self->challenge, 1) : nullptr)
         {
             const auto* const records = static_cast<const ChallengeGameRecord*>(asset);
-            self->recordFlag = static_cast<uint32_t>(entityStrategyNPC_util_823E94A0(records));
+            self->recordFlag = static_cast<uint32_t>(WorldChallenges_FindSkipIntroFlag(records));
             const ChallengeGameRecord* const challenge = ChallengeRecord(records);
             self->boxHasNoRatings = challenge && (challenge->awardsBingoCard || challenge->hidesBestScore);
             Asset_Release(asset);
@@ -524,7 +524,7 @@ static void SceneBegun(NPCStrategy* self, Entity* entity)
         return;
     self->wasDone = EitherDone(self);
     if (self->leavesAsBingoCard && self->wasDone && world->setup.hasLoaded)
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x8248C100
@@ -539,7 +539,7 @@ static void entityStrategyNPC_HandleMessage(Object* object, void* message)
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgAvatarHitByActor:
-        Common_util_825423C8(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
+        Entity_WasHitByPlayerInShowdownTown(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
         break;
     case kObjMsgAvatarMoveToPosition:
         if (self->warpsToDestination && Flag(entity->body, kActorBodyFlagIsTeleportingToDestination))
@@ -569,13 +569,13 @@ static void entityStrategyNPC_HandleMessage(Object* object, void* message)
         const Vec4* const point = &static_cast<const WorldMessageNPCPreTalkTo*>(message)->facePoint;
         if (std::fabs(avatar_YawDeltaToPoint(entity, point)) > kFacing)
         {
-            EntityAC8* const body = entity->body;
-            Entity_AC4* const mind = entity->mind;
+            ActorBody* const body = entity->body;
+            ActorMind* const mind = entity->mind;
             if (const int32_t state = static_cast<const ActorBodyClass*>(body->objectClass)->getStandState(body))
-                Common_util_822495A8(body, state);
-            Common_util_8227E078(mind, nullptr);
+                actorBody_ChangeState(body, state);
+            actorMind_ClearGoals(mind, nullptr);
             SetDestination(mind, *point);
-            ActorGoal* const goal = Common_util_8225B318(mind, kActorGoalTurnToFaceDestination);
+            ActorGoal* const goal = actorMind_AppendGoal(mind, kActorGoalTurnToFaceDestination);
             ActorGoal_Param<float>(goal, 0x18) = kTalkTime;
         }
         self->setupReturn.timeLeft = kTalkTime;
@@ -584,14 +584,14 @@ static void entityStrategyNPC_HandleMessage(Object* object, void* message)
         break;
     }
     case kMsgActorPlayerTalkToQuery:
-        if (self->currentStrategy == kActorStrategyFar && entityStrategyNPC_util_82243EF0(entity) && CanTalk(entity->body))
+        if (self->currentStrategy == kActorStrategyFar && Entity_IsAwaitedByScript(entity) && CanTalk(entity->body))
         {
             auto* const query = static_cast<WorldMessagePlayerTalkToQuery*>(message);
             float yaw = entity->placedAngles[1];
             if (self->setupReturn.blockedCount)
                 Vector3_ToYaw(&yaw, Sub(query->asker->position, entity->position));
             const float turns = yaw / kTwoPi;
-            Common_util_823AC3F0(entity, query, 1, self->warpsToDestination != 0, (turns - std::floor(turns)) * kTwoPi);
+            Entity_AnswerTalkQuery(entity, query, 1, self->warpsToDestination != 0, (turns - std::floor(turns)) * kTwoPi);
         }
         break;
     case kObjMsgSceneActorHit:
@@ -600,8 +600,8 @@ static void entityStrategyNPC_HandleMessage(Object* object, void* message)
         if (hit->actor != entity)
             break;
         if (hit->attacker)
-            Common_util_825423C8(entity, hit->attacker, entity->body->attacker);
-        if (Common_util_821EFE20(self))
+            Entity_WasHitByPlayerInShowdownTown(entity, hit->attacker, entity->body->attacker);
+        if (actorStrategy_CanChangeStrategy(self))
             actorStrategy_SetState(self, kActorStrategyKnockedDown);
         break;
     }
@@ -627,7 +627,7 @@ static void entityStrategyNPC_HandleMessage(Object* object, void* message)
 }
 
 // 0x8248C730
-static void entityStrategyNPC_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyNPC_OnEnter(Object* object, int32_t state, int32_t old)
 {
     constexpr uint32_t kAllCounters = 63;
     constexpr float kFarTime = 0.5f;
@@ -640,7 +640,7 @@ static void entityStrategyNPC_Slot7(Object* object, int32_t state, int32_t old)
     case kActorStrategyExplode:
         ++self->busyCount;
         ++self->ignoresActionEnd;
-        Common_util_8227B178(self->entity->body, kAllCounters);
+        actorBody_AddInvulnerability(self->entity->body, kAllCounters);
         PlayAction(Mind(self), "transform");
         break;
     case kActorStrategyFar:
@@ -652,13 +652,13 @@ static void entityStrategyNPC_Slot7(Object* object, int32_t state, int32_t old)
             --self->setupReturn.blockedCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x8248C818
-static void entityStrategyNPC_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyNPC_OnLeave(Object* object, int32_t old, int32_t)
 {
     NPCStrategy* const self = Self(object);
     if (old == kActorStrategyExplode)
@@ -673,10 +673,10 @@ const ObjectClass* EntityStrategyNPC_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyNPC_GetSize, entityStrategyNPC_Init, entityStrategyNPC_Destroy, entityStrategyNPC_HandleMessage,
          nullptr},
-        entityStrategyNPC_Slot5,
+        entityStrategyNPC_Step,
         ObjectClass_DoNothing,
-        entityStrategyNPC_Slot7,
-        entityStrategyNPC_Slot8,
+        entityStrategyNPC_OnEnter,
+        entityStrategyNPC_OnLeave,
     };
     return &objectClass;
 }

@@ -21,7 +21,7 @@ physics::BreakOffListener** Items(const HavokArray& array)
 namespace physics
 {
 // 0x829D9440. The point gets the lowest impulse of those the bodies' parts at it break off at.
-void BreakOffListener::vf0(HavokContactPointAddedEvent* event)
+void BreakOffListener::contactPointAddedCallback(HavokContactPointAddedEvent* event)
 {
     Contact* const contact = AsContact(event->constraint);
     const bool isB = RootOf(event->bodyA)->owner != body;
@@ -104,7 +104,7 @@ void BreakOffUtil::WorldGone()
 void BreakOffUtil::LimitsBreached(const std::vector<Breach>& breaches)
 {
     HavokPhysicsSystem system;
-    hkpPhysicsSystem_ctor_82967B80(&system);
+    hkpPhysicsSystem_ctor(&system);
     std::vector<RigidBody*> seen;
     for (const Breach& first : breaches)
     {
@@ -135,13 +135,13 @@ void BreakOffUtil::LimitsBreached(const std::vector<Breach>& breaches)
 }
 } // namespace physics
 
-void* World_StepState_helper_829D9608(void* util, void* world, HavokBreakOffPartsListener* listener)
+void* hkpBreakOffPartsUtil_ctor(void* util, void* world, HavokBreakOffPartsListener* listener)
 {
     return new (util) physics::BreakOffUtil(physics::AsWorld(world), listener);
 }
 
 // 0x829D98B8
-void UsesStr_activation_table_helper_829D98B8(void* util, void* body, uint32_t key, float impulse)
+void hkpBreakOffPartsUtil_MarkPieceBreakable(void* util, void* body, uint32_t key, float impulse)
 {
     uint8_t limit;
     hkUFloat8_assignFloat(&limit, &impulse);
@@ -149,7 +149,7 @@ void UsesStr_activation_table_helper_829D98B8(void* util, void* body, uint32_t k
 }
 
 // 0x829D9B88
-void WorldHook7_util_829D9B88(void* entity, const uint32_t* keys, int32_t count)
+void hkpBreakOffPartsUtil_DisableShapeKeys(void* entity, const uint32_t* keys, int32_t count)
 {
     auto* const shape = const_cast<HavokShape*>(AsBody(entity)->collidable.shape);
     if (shape && (shape->type == kShapeMoppTree || shape->type == kShapeList))

@@ -37,10 +37,10 @@ void FreeTarget(XuiEffectRenderData* data)
 } // namespace
 
 // 0x82A5A5C8
-int32_t XuiElement_OnMessage1_helper_82A5A5C8(void* dc, XuiEffectRenderData** data, int32_t width, int32_t height)
+int32_t XuiEffectRenderData_Create(void* dc, XuiEffectRenderData** data, int32_t width, int32_t height)
 {
     auto* made = new XuiEffectRenderData{};
-    const int32_t result = XuiElement_shared_82A58088(dc, made, width, height);
+    const int32_t result = XuiEffectRenderData_EnsureSize(dc, made, width, height);
     if (result < 0)
     {
         XuiElementData_FreeEffectRenderData(made);
@@ -51,7 +51,7 @@ int32_t XuiElement_OnMessage1_helper_82A5A5C8(void* dc, XuiEffectRenderData** da
 }
 
 // 0x82A58088. Makes the target and the texture again when they're too small.
-int32_t XuiElement_shared_82A58088(void* dc, XuiEffectRenderData* data, int32_t width, int32_t height)
+int32_t XuiEffectRenderData_EnsureSize(void* dc, XuiEffectRenderData* data, int32_t width, int32_t height)
 {
     data->width = width;
     data->height = height;
@@ -94,7 +94,7 @@ void XuiElementData_FreeEffectRenderData(XuiEffectRenderData* data)
 }
 
 // 0x82A58248
-int32_t XuiElement_OnMessage1_helper_82A58248(void* dc, XuiEffectRenderData* data)
+int32_t XuiEffectRenderData_BeginTarget(void* dc, XuiEffectRenderData* data)
 {
     constexpr uint32_t kClearColour = 0xF; // D3DCLEAR_TARGET, all channels
     if (!dc)
@@ -109,7 +109,7 @@ int32_t XuiElement_OnMessage1_helper_82A58248(void* dc, XuiEffectRenderData* dat
 }
 
 // 0x82A583A8
-int32_t XuiElement_OnMessage1_helper_82A583A8(void* dc, XuiEffectRenderData* data)
+int32_t XuiEffectRenderData_EndTarget(void* dc, XuiEffectRenderData* data)
 {
     if (!dc)
         return kXuiErrorArgument;
@@ -131,13 +131,13 @@ int32_t XuiElement_OnMessage1_helper_82A583A8(void* dc, XuiEffectRenderData* dat
 }
 
 // 0x82A584A8
-int32_t XuiElement_Render_helper_82A584A8(void* dc, XuiEffectRenderData* data)
+int32_t XuiEffectRenderData_Draw(void* dc, XuiEffectRenderData* data)
 {
     constexpr uint32_t kClampBoth = 0xA;
     const int32_t result = ComObject_CallVf8(dc, data->brush, kClampBoth);
     if (result < 0)
         return result;
-    const float centre = Common_util_82A53530(dc);
+    const float centre = XuiRender_GetPixelCentre(dc);
     const auto width = static_cast<float>(data->width);
     const auto height = static_cast<float>(data->height);
     const float u = width * Layout_PixelsPerUnit() / static_cast<float>(data->madeWidth);
@@ -146,6 +146,6 @@ int32_t XuiElement_Render_helper_82A584A8(void* dc, XuiEffectRenderData* data)
                                            {-centre, -centre, 0.0f, 0.0f},
                                            {width - centre, height - centre, u, v},
                                            {width - centre, -centre, u, 0.0f}};
-    Common_util_82A534C8(dc, 1, 2, vertices, 4);
+    XuiRender_DrawTexturedVertices(dc, 1, 2, vertices, 4);
     return result;
 }

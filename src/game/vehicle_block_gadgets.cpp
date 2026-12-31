@@ -95,11 +95,11 @@ void vehicleBlockHorn_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockHorn_Init;
     table->destroy = ObjectClass_DoNothing;
     table->handleMessage = vehicleBlockHorn_HandleMessage;
-    table->attachToVehicle = vehicleBlockHorn_Slot5;
-    table->detachFromVehicle = vehicleBlockHorn_Slot6;
-    table->update = vehicleBlockHorn_Slot7;
-    table->fire = vehicleBlockHorn_Slot18;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->attachToVehicle = vehicleBlockHorn_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockHorn_DetachFromVehicle;
+    table->update = vehicleBlockHorn_Update;
+    table->fire = vehicleBlockHorn_Fire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x8260F880
@@ -123,53 +123,53 @@ void vehicleBlockHorn_HandleMessage(Object* object, void* message)
 }
 
 // 0x8260F948
-int32_t vehicleBlockHorn_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockHorn_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x40001;
     auto* const self = Horn(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->soundHandle = Block_MakeSound(vehicle, self->sound, MultiRef_callback_825F9878);
+    self->soundHandle = Block_MakeSound(vehicle, self->sound, vehicleBlock_PlaceSoundAtVehicle);
     ++vehicle->hornCount;
     return 1;
 }
 
 // 0x8260F9C8
-void vehicleBlockHorn_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockHorn_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     Block_DropSound(vehicle, block, Horn(block)->soundHandle);
     --vehicle->hornCount;
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8260FA28
-void vehicleBlockHorn_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockHorn_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     if (vehicle->vehicleFlags & kHitByEmp)
         vehicleBlock_SpawnEMPSmoke(block, vehicle->world);
-    vehicleBlock_Slot7(block, vehicle, dt);
+    vehicleBlock_Update(block, vehicle, dt);
 }
 
 // 0x8260FA90
-void vehicleBlockHorn_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockHorn_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     constexpr int32_t kLawHorn = 1744;
     constexpr int32_t kAnimState = 8;
     auto* const self = Horn(block);
     if (vehicle->vehicleFlags & kHitByEmp)
         return;
-    if (self->soundHandle && !Common_util_821D15A0(vehicle, self, self->soundHandle))
+    if (self->soundHandle && !Vehicle_IsBlockSoundPlaying(vehicle, self, self->soundHandle))
     {
         const Vec4 position = self->transform.r[3];
-        Common_util_825F9708(vehicle, self, self->soundHandle, true, &position);
+        Vehicle_PlayBlockSound(vehicle, self, self->soundHandle, true, &position);
         WorldMessageHornActivated message{};
         message.type = kObjMsgBanjoSceneVehicleHornActivated;
         message.position = position;
-        Common_util_82395158(vehicle->world, self->hearingRange, &message, &position, 0);
-        Entity* const driver = Common_util_8254B988(vehicle);
-        if (driver && driver == Common_util_821F4D38(driver->world))
-            EntityAvatarBuggyPolice_util(kLawHorn, driver, nullptr, nullptr, driver->targetBox);
+        World_SendMessageInRadius(vehicle->world, self->hearingRange, &message, &position, 0);
+        Entity* const driver = Vehicle_GetDriverSeatRider(vehicle);
+        if (driver && driver == World_GetLocalPlayerActor(driver->world))
+            Entity_ReportCrime(kLawHorn, driver, nullptr, nullptr, driver->targetBox);
     }
     vehicleBlock_PlayAnimState(self, kAnimState, 0);
 }
@@ -184,20 +184,20 @@ const ObjectClass* VehicleBlockStereo_GetClass()
 void vehicleBlockStereo_InitClass(VehicleBlockTable* table)
 {
     vehicleBlock_InitClass(table);
-    table->getSize = VehicleBlockFuel_callback<VehicleBlockStereo, VehicleBlockStereoParams>;
+    table->getSize = vehicleBlock_GetClassSizes<VehicleBlockStereo, VehicleBlockStereoParams>;
     table->init = vehicleBlockStereo_Init;
-    table->destroy = Mem_Free_thunk_8261FA98;
+    table->destroy = vehicleBlockStereo_Destroy;
     table->handleMessage = vehicleBlockStereo_HandleMessage;
-    table->attachToVehicle = vehicleBlockStereo_Slot5;
-    table->detachFromVehicle = vehicleBlock_Slot6;
-    table->update = vehicleBlockStereo_Slot7;
-    table->onMerged = vehicleBlockStereo_Slot13;
-    table->onSplit = vehicleBlockStereo_Slot14;
-    table->fire = vehicleBlockStereo_Slot18;
-    table->stopFire = vehicleBlockStereo_Slot19;
-    table->canFire = vehicleBlockHorn_Slot24;
-    table->fillNetPair = vehicleBlockSpotlight_callback<VehicleBlockStereo>;
-    table->takeNetPair = vehicleBlockStereo_Slot20;
+    table->attachToVehicle = vehicleBlockStereo_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+    table->update = vehicleBlockStereo_Update;
+    table->onDriverEntered = vehicleBlockStereo_OnDriverEntered;
+    table->onDriverLeft = vehicleBlockStereo_OnDriverLeft;
+    table->fire = vehicleBlockStereo_Fire;
+    table->stopFire = vehicleBlockStereo_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
+    table->fillNetPair = vehicleBlock_FillNetPairFromIsOn<VehicleBlockStereo>;
+    table->takeNetPair = vehicleBlockStereo_TakeNetPair;
 }
 
 // 0x8261F9D8
@@ -219,12 +219,12 @@ int32_t vehicleBlockStereo_Init(Object* object, const ObjCreateParams* created)
     self->pressIsUsed = 0;
     self->messageDelay = 0.0f;
     self->messageInterval = params->messageInterval;
-    Common_util_8260FDC8(self, 0, 0);
+    vehicleBlock_SetModelValue(self, 0, 0);
     return 1;
 }
 
 // 0x8261FA98
-void Mem_Free_thunk_8261FA98(Object* object)
+void vehicleBlockStereo_Destroy(Object* object)
 {
     if (Array* const tracks = static_cast<VehicleBlockStereo*>(object)->tracks)
         Mem_Free(tracks);
@@ -239,23 +239,23 @@ void vehicleBlockStereo_HandleMessage(Object* object, void* message)
 }
 
 // 0x8261FB30
-int32_t vehicleBlockStereo_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockStereo_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x50001;
-    return vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | kSlot5Flags) != 0;
+    return vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | kSlot5Flags) != 0;
 }
 
 // 0x8261FB60. Held for a second its button turns it off.
-void vehicleBlockStereo_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockStereo_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kHoldToStop = 1.0f;
     auto* const self = Stereo(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     if (vehicle->vehicleFlags & kHitByEmp)
     {
         if (self->isOn)
-            vehicleBlockStereo_shared_82620128(self);
+            vehicleBlockStereo_TurnOff(self);
         if (self->buttonIsHeld)
         {
             self->pressIsUsed = 1;
@@ -271,7 +271,7 @@ void vehicleBlockStereo_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         self->buttonHeldTime += dt;
         if (self->isOn && self->buttonHeldTime > kHoldToStop)
         {
-            vehicleBlockStereo_shared_82620128(self);
+            vehicleBlockStereo_TurnOff(self);
             self->pressIsUsed = 1;
         }
     }
@@ -286,45 +286,45 @@ void vehicleBlockStereo_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
                 BlockMessageStereo message{};
                 message.type = kBlockMsgStereo;
                 message.unk04 = track->unk04;
-                Common_util_82395158(vehicle->world, self->hearingRange, &message, &position, 0);
+                World_SendMessageInRadius(vehicle->world, self->hearingRange, &message, &position, 0);
             }
             self->messageDelay = self->messageInterval;
         }
         if (Block_HasSoundSlot(self, self->soundSlot))
-            Common_util_82204B98(&Block_SoundSlot(self, self->soundSlot)->emitter, &self->transform.r[3]);
+            AudioEmitter_SetPosition(&Block_SoundSlot(self, self->soundSlot)->emitter, &self->transform.r[3]);
     }
     if (vehicle->vehicleFlags & kHitByEmp)
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
 }
 
 // 0x8261FD50
-void vehicleBlockStereo_Slot13(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockStereo_OnDriverEntered(VehicleBlock* block, Entity* vehicle)
 {
-    vehicleBlock_Slot13(block, vehicle);
+    vehicleBlock_OnDriverEntered(block, vehicle);
     if (Stereo(block)->isOn)
-        vehicleBlockStereo_shared(Stereo(block), vehicle);
+        vehicleBlockStereo_PlayTrack(Stereo(block), vehicle);
 }
 
 // 0x8261FDA0
-void vehicleBlockStereo_Slot14(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockStereo_OnDriverLeft(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Stereo(block);
-    vehicleBlock_Slot14(self, vehicle);
+    vehicleBlock_OnDriverLeft(self, vehicle);
     ReleaseSlot(self);
     self->pressIsUsed = 0;
-    Common_util_8260FDC8(self, 0, 0);
+    vehicleBlock_SetModelValue(self, 0, 0);
     self->isOn = 0;
     self->buttonHeldTime = 0.0f;
 }
 
 // 0x8261FE38
-void vehicleBlockStereo_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockStereo_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Stereo(block);
     if (!self->isOn)
     {
-        vehicleBlockStereo_shared(self, vehicle);
-        Common_util_8260FDC8(self, 0, 1);
+        vehicleBlockStereo_PlayTrack(self, vehicle);
+        vehicleBlock_SetModelValue(self, 0, 1);
         self->isOn = 1;
         self->pressIsUsed = 1;
         self->messageDelay = 0.0f;
@@ -333,7 +333,7 @@ void vehicleBlockStereo_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x8261FEA8. A press that did nothing else moves it on to the next track.
-void vehicleBlockStereo_Slot19(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockStereo_StopFire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Stereo(block);
     const uint32_t count = self->tracks ? Array_Count(self->tracks) : 0;
@@ -342,31 +342,31 @@ void vehicleBlockStereo_Slot19(VehicleBlock* block, Entity* vehicle, int32_t)
         const auto track = static_cast<uint32_t>(self->trackIndex);
         if (track < count)
             self->trackIndex = static_cast<int32_t>((track + 1) % count);
-        vehicleBlockStereo_shared(self, vehicle);
+        vehicleBlockStereo_PlayTrack(self, vehicle);
     }
     self->buttonIsHeld = 0;
     self->pressIsUsed = 0;
 }
 
 // 0x8261FF70
-void vehicleBlockStereo_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockStereo_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     auto* const self = Stereo(block);
     if (pair[0] && !self->isOn)
     {
-        vehicleBlockStereo_shared(self, vehicle);
-        Common_util_8260FDC8(self, 0, 1);
+        vehicleBlockStereo_PlayTrack(self, vehicle);
+        vehicleBlock_SetModelValue(self, 0, 1);
         self->isOn = 1;
         self->messageDelay = 0.0f;
     }
     else if (!pair[0] && self->isOn)
     {
-        vehicleBlockStereo_shared_82620128(self);
+        vehicleBlockStereo_TurnOff(self);
     }
 }
 
 // 0x82620008. With the world's sounds paused it lets them go on instead.
-void vehicleBlockStereo_shared(VehicleBlockStereo* block, Entity* vehicle)
+void vehicleBlockStereo_PlayTrack(VehicleBlockStereo* block, Entity* vehicle)
 {
     const VehicleBlockStereoTrack* const track = Track(block);
     if (!track || !track->cue)
@@ -383,10 +383,10 @@ void vehicleBlockStereo_shared(VehicleBlockStereo* block, Entity* vehicle)
 }
 
 // 0x82620128
-void vehicleBlockStereo_shared_82620128(VehicleBlockStereo* block)
+void vehicleBlockStereo_TurnOff(VehicleBlockStereo* block)
 {
     ReleaseSlot(block);
-    Common_util_8260FDC8(block, 0, 0);
+    vehicleBlock_SetModelValue(block, 0, 0);
     block->isOn = 0;
 }
 
@@ -414,10 +414,10 @@ void vehicleBlockGyroscope_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockGyroscope_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockGyroscope_DetachFromVehicle;
     table->update = vehicleBlockGyroscope_Update;
-    table->secondUpdate = Common_util_8260F5C8;
-    table->fire = vehicleBlockGyroscope_InitClass_callback_8260EED8;
-    table->stopFire = vehicleBlockGyroscope_InitClass_callback_8260EF10;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->secondUpdate = vehicleBlock_UpdateShapeCollision;
+    table->fire = vehicleBlockGyroscope_Fire;
+    table->stopFire = vehicleBlockGyroscope_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x8260EAA0
@@ -438,7 +438,7 @@ int32_t vehicleBlockGyroscope_Init(Object* object, const ObjCreateParams* create
     self->wantsSpin = self->usesButton == 0;
     const uint8_t* const roles = Block_BoneRoles(self);
     self->spinBone = roles ? roles[kRoleSpins] : kNoBone;
-    Common_util_8260FDC8(self, 0, 0);
+    vehicleBlock_SetModelValue(self, 0, 0);
     self->soundHandle = nullptr;
     self->sound = params->sound;
     return 1;
@@ -459,7 +459,7 @@ int32_t vehicleBlockGyroscope_AttachToVehicle(VehicleBlock* block, Entity* vehic
 {
     constexpr uint32_t kSlot5Flags = 0x40001;
     auto* const self = Gyroscope(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     ++vehicle->gyroscopeCount;
     self->soundHandle = Block_MakeSound(vehicle, self->sound, vehicleBlockGyroscope_SetSpinSlider);
@@ -477,7 +477,7 @@ void vehicleBlockGyroscope_DetachFromVehicle(VehicleBlock* block, Entity* vehicl
         vehicle->airRollStrength += self->rollStrength;
     }
     --vehicle->gyroscopeCount;
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8260ECE0
@@ -497,7 +497,7 @@ void vehicleBlockGyroscope_Update(VehicleBlock* block, Entity* vehicle, float dt
     self->isSpinning = self->wantsSpin;
     if (self->isSpinning != self->shownSpinning)
     {
-        Common_util_8260FDC8(self, 0, self->isSpinning != 0);
+        vehicleBlock_SetModelValue(self, 0, self->isSpinning != 0);
         self->shownSpinning = self->isSpinning;
     }
     if (self->spinBone != kNoBone)
@@ -508,21 +508,21 @@ void vehicleBlockGyroscope_Update(VehicleBlock* block, Entity* vehicle, float dt
             self->spinSpeed = std::fmax(self->spinSpeed - dt * kSlowDown, 0.0f);
         if (self->spinSpeed > 0.0f)
             self->spinAngle = WrapAngle(self->spinSpeed * dt + self->spinAngle);
-        Common_util_82211AD0(self, static_cast<uint32_t>(self->spinBone), kAxisY, self->spinAngle);
+        vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->spinBone), kAxisY, self->spinAngle);
     }
     if (self->soundHandle)
     {
-        const bool playing = Common_util_821D15A0(vehicle, self, self->soundHandle);
+        const bool playing = Vehicle_IsBlockSoundPlaying(vehicle, self, self->soundHandle);
         if (self->spinSpeed > 0.0f && !playing)
-            Common_util_825F9708(vehicle, self, self->soundHandle, true, &vehicle->position);
+            Vehicle_PlayBlockSound(vehicle, self, self->soundHandle, true, &vehicle->position);
         else if (self->spinSpeed <= 0.0f && playing)
             Block_StopSound(vehicle, self, self->soundHandle);
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8260EED8
-void vehicleBlockGyroscope_InitClass_callback_8260EED8(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockGyroscope_Fire(VehicleBlock* block, Entity*, int32_t)
 {
     auto* const self = Gyroscope(block);
     if (self->usesButton)
@@ -530,7 +530,7 @@ void vehicleBlockGyroscope_InitClass_callback_8260EED8(VehicleBlock* block, Enti
 }
 
 // 0x8260EF10
-void vehicleBlockGyroscope_InitClass_callback_8260EF10(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockGyroscope_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     auto* const self = Gyroscope(block);
     if (self->usesButton && self->worksWhileHeld)
@@ -538,7 +538,7 @@ void vehicleBlockGyroscope_InitClass_callback_8260EF10(VehicleBlock* block, Enti
 }
 
 // 0x8260EF38
-void vehicleBlockGyroscope_SetSpinSlider(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockGyroscope_SetSpinSlider(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                          Vec4* position)
 {
     constexpr float kFastest = 18.849556f;
@@ -568,19 +568,19 @@ void vehicleBlockSpotlight_InitClass(VehicleBlockTable* table)
     table->getSize = vehicleBlockSpotlight_GetSize;
     table->init = vehicleBlockSpotlight_Init;
     table->destroy = ObjectClass_DoNothing;
-    table->handleMessage = vehicleBlockSpotlight_InitClass_callback_82265DA0;
-    table->attachToVehicle = vehicleBlockSpotlight_Slot5;
-    table->detachFromVehicle = vehicleBlockSpotlight_Slot6;
-    table->update = vehicleBlockSpotlight_Slot7;
-    table->secondUpdate = Common_util_8260F5C8;
-    table->enterWorld = vehicleBlockSpotlight_Slot9;
-    table->leaveWorld = vehicleBlockSpotlight_Slot10;
-    table->onSplit = vehicleBlock_Slot14;
-    table->fire = vehicleBlockSpotlight_Slot18;
-    table->stopFire = vehicleBlockSpotlight_Slot19;
-    table->canFire = vehicleBlockHorn_Slot24;
-    table->fillNetPair = vehicleBlockSpotlight_callback<VehicleBlockSpotlight>;
-    table->takeNetPair = vehicleBlockSpotlight_Slot20;
+    table->handleMessage = vehicleBlockSpotlight_HandleMessage;
+    table->attachToVehicle = vehicleBlockSpotlight_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockSpotlight_DetachFromVehicle;
+    table->update = vehicleBlockSpotlight_Update;
+    table->secondUpdate = vehicleBlock_UpdateShapeCollision;
+    table->enterWorld = vehicleBlockSpotlight_EnterWorld;
+    table->leaveWorld = vehicleBlockSpotlight_LeaveWorld;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->fire = vehicleBlockSpotlight_Fire;
+    table->stopFire = vehicleBlockSpotlight_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
+    table->fillNetPair = vehicleBlock_FillNetPairFromIsOn<VehicleBlockSpotlight>;
+    table->takeNetPair = vehicleBlockSpotlight_TakeNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
 }
 
@@ -593,7 +593,7 @@ int32_t vehicleBlockSpotlight_Init(Object* object, const ObjCreateParams* create
     self->buttonIsHeld = 0;
     self->isAlwaysOn = params->isAlwaysOn;
     self->isOn = 0;
-    Common_util_8260FDC8(self, 0, 1);
+    vehicleBlock_SetModelValue(self, 0, 1);
     self->onSoundHandle = nullptr;
     self->onSound = params->onSound;
     self->offSoundHandle = nullptr;
@@ -602,7 +602,7 @@ int32_t vehicleBlockSpotlight_Init(Object* object, const ObjCreateParams* create
 }
 
 // 0x82265DA0
-void vehicleBlockSpotlight_InitClass_callback_82265DA0(Object* object, void* message)
+void vehicleBlockSpotlight_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<VehicleBlockSpotlight*>(object);
     if (IsRemoval(message))
@@ -614,32 +614,32 @@ void vehicleBlockSpotlight_InitClass_callback_82265DA0(Object* object, void* mes
 }
 
 // 0x8261EA30
-int32_t vehicleBlockSpotlight_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockSpotlight_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x50003;
     auto* const self = Spotlight(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, MultiRef_callback_825F9878);
-    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, MultiRef_callback_825F9878);
+    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x8261EAD0
-void vehicleBlockSpotlight_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpotlight_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Spotlight(block);
     Block_DropSound(vehicle, self, self->onSoundHandle);
     Block_DropSound(vehicle, self, self->offSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x821C0070
-void vehicleBlockSpotlight_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSpotlight_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Spotlight(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     Block_TakeNetPair(self, vehicle);
     const bool hit = (vehicle->vehicleFlags & kHitByEmp) != 0;
     if (self->isOn && hit)
@@ -651,22 +651,22 @@ void vehicleBlockSpotlight_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
 }
 
 // 0x8261EB40
-void vehicleBlockSpotlight_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpotlight_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Spotlight(block);
     vehicleBlockSpotlight_SetOn(self, vehicle, self->isAlwaysOn || self->isOn, false);
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x8261EB98. The Xbox has the base's slot inlined after its own step.
-void vehicleBlockSpotlight_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSpotlight_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
-    vehicleBlockSpotlight_util(vehicle, block);
-    vehicleBlock_Slot10(block, vehicle, world);
+    Vehicle_RemoveBlockSpotlights(vehicle, block);
+    vehicleBlock_LeaveWorld(block, vehicle, world);
 }
 
 // 0x8261EBF8
-void vehicleBlockSpotlight_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockSpotlight_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Spotlight(block);
     if (self->isAlwaysOn || self->buttonIsHeld)
@@ -677,13 +677,13 @@ void vehicleBlockSpotlight_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x8261EC40
-void vehicleBlockSpotlight_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockSpotlight_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     Spotlight(block)->buttonIsHeld = 0;
 }
 
 // 0x8261EC50
-void vehicleBlockSpotlight_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockSpotlight_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     vehicleBlockSpotlight_SetOn(Spotlight(block), vehicle, Spotlight(block)->isAlwaysOn || pair[0], true);
 }
@@ -693,19 +693,19 @@ void vehicleBlockSpotlight_SetOn(VehicleBlockSpotlight* block, Entity* vehicle, 
 {
     constexpr int32_t kSpotlightEvent = 117;
     Block_RecordEvent(block, kSpotlightEvent, SpotlightEvent{0, static_cast<uint8_t>(on)});
-    Entity_1390_Handle* const handle = on ? block->onSoundHandle : block->offSoundHandle;
+    BlockSoundHandle* const handle = on ? block->onSoundHandle : block->offSoundHandle;
     if (sound && handle && (block->isOn != 0) != on)
-        Common_util_825F9708(vehicle, block, handle, true, &vehicle->position);
+        Vehicle_PlayBlockSound(vehicle, block, handle, true, &vehicle->position);
     block->isOn = on;
     if (on)
     {
-        Entity* const lit = vehicleBlock_util_825EE4A8(vehicle, block);
+        Entity* const lit = Vehicle_AddBlockSpotlights(vehicle, block);
         if (vehicle->world)
-            Vehicle_util_825EE8B8(lit, vehicle->world);
+            Vehicle_RebuildSpotlight(lit, vehicle->world);
     }
     else
     {
-        vehicleBlockSpotlight_util(vehicle, block);
+        Vehicle_RemoveBlockSpotlights(vehicle, block);
     }
-    Common_util_8260FDC8(block, 0, !on);
+    vehicleBlock_SetModelValue(block, 0, !on);
 }

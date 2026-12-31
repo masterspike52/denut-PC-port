@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-struct ModelAsset_10_54;
+struct RenderGraph;
 struct ModelInstanceMemory;
 struct RenderGraphEffects;
 struct RenderGraphEffectsAsset;
@@ -130,16 +130,16 @@ RenderStateResolver RenderStateResolver_FromToken(uint32_t token);
 void RenderResources_Init(RenderResources* resources);         // 0x82BC32D0
 void RenderResources_CreateShaders(RenderResources* resources); // 0x82BC6740
 void RenderStateProgram_Resolve(RenderStateProgram* program, RenderStateResolverLookup lookup); // 0x82BC68F8
-void RenderStateProgram_Resolve_RenderGraph_DefaultResolver(RenderStateProgram* program);      // 0x82BC4670
+void RenderStateProgram_ResolveWithDefaults(RenderStateProgram* program);      // 0x82BC4670
 void RenderGraph_DefaultResolver(const char* name, RenderStateResolver* out);                 // 0x82BC45E0
 void RenderGraph_ResolveCullMode(void* context, uint8_t* base, uint32_t offset);              // 0x82BC4580
 void RenderGraph_ResolveAlphaTestEnable(void* context, uint8_t* base, uint32_t offset);       // 0x82BC6868
-uint32_t AnimPlayer_util_82A038C8(const RenderGraphProperties* properties); // 0x82A038C8, the count, 0 without
-bool AnimPlayer_util_822702F8(const RenderGraphProperties* properties, int32_t index,
+uint32_t RenderGraphProperties_GetCount(const RenderGraphProperties* properties); // 0x82A038C8, the count, 0 without
+bool RenderGraphProperties_GetAt(const RenderGraphProperties* properties, int32_t index,
                               const RenderGraphProperty** out); // 0x822702F8
 
-int32_t RenderGraph_Init(void* unk, const ModelAsset_10_54* graph);                       // 0x82BC3388
-bool RenderGraph_FindProperty(const ModelAsset_10_54* graph, const char* name, int32_t index,
+int32_t RenderGraph_Init(void* unk, const RenderGraph* graph);                       // 0x82BC3388
+bool RenderGraph_FindProperty(const RenderGraph* graph, const char* name, int32_t index,
                               const RenderGraphProperty** out); // 0x82BC3428
 int RenderGraphProperties_CompareEntries(const void* a, const void* b); // 0x82A038A0
 bool RenderGraphProperties_FindNth(const RenderGraphProperties* properties, const char* name, int32_t index,
@@ -147,25 +147,25 @@ bool RenderGraphProperties_FindNth(const RenderGraphProperties* properties, cons
                                    RenderGraphNameCompare compare); // 0x82A03920
 bool RenderGraphProperties_Find(const RenderGraphProperties* properties, const char* name, int32_t index,
                                 int32_t kind, const RenderGraphProperty** out); // 0x82A039F8
-bool RenderGraphProperties_Find_thunk(const RenderGraphProperties* properties, const char* name, int32_t index,
+bool RenderGraphProperties_FindByName(const RenderGraphProperties* properties, const char* name, int32_t index,
                                       const RenderGraphProperty** out); // 0x82A03B50, kind 1
-void AnimPlayer_util_82A03910(const RenderGraphProperty* property, uint32_t* out); // 0x82A03910
-void ModelRenderGraph_util(const RenderGraphProperty* property, uint32_t* out);    // 0x82270340
+void RenderGraphProperty_GetValue(const RenderGraphProperty* property, uint32_t* out); // 0x82A03910
+void RenderGraphProperty_GetValueIfGiven(const RenderGraphProperty* property, uint32_t* out);    // 0x82270340
 
-bool UsesStr_PART_s_helper_82BC33F8(const ModelAsset_10_54* graph, int32_t index,
+bool RenderGraph_GetProperty(const RenderGraph* graph, int32_t index,
                                     const RenderGraphProperty** out); // 0x82BC33F8, one of its properties
-void Ptr_Copy_wrapper(const RenderGraphProperty* property, uint32_t* out); // 0x82BC3458, the property's name
-void World_util_82BC3660(const ModelAsset_10_54* graph, const RenderGraphObjects** out); // 0x82BC3660
-void World_util_helper_82BC3B60(const RenderGraphObjects* objects, uint32_t index,
+void RenderGraphProperty_GetName(const RenderGraphProperty* property, uint32_t* out); // 0x82BC3458, the property's name
+void RenderGraph_GetObjects(const RenderGraph* graph, const RenderGraphObjects** out); // 0x82BC3660
+void RenderGraphObjects_GetAt(const RenderGraphObjects* objects, uint32_t index,
                                 const RenderGraphObject** out); // 0x82BC3B60
-void UsesStr_PART_s_helper_82BC3B78(const RenderGraphObjects* objects, const char* name,
+void RenderGraphObjects_FindIndex(const RenderGraphObjects* objects, const char* name,
                                     uint32_t* index); // 0x82BC3B78, 0xFFFFFFFF when no object has the name
-int32_t UsesStr_NOZZLE_helper_82A038E0(const RenderGraphProperties* properties,
+int32_t RenderGraphProperties_GetIndexOf(const RenderGraphProperties* properties,
                                        const RenderGraphProperty* property); // 0x82A038E0, its index or -1
 // The index of one of the graph's animProperties, and the index-th of them with the name.
-void UsesStr_NOZZLE_helper(const ModelAsset_10_54* graph, const RenderGraphProperty* property,
+void RenderGraph_GetAnimPropertyIndex(const RenderGraph* graph, const RenderGraphProperty* property,
                            int32_t* index); // 0x82BC4490
-bool RenderGraphProperties_Find_thunk_wrapper(const ModelAsset_10_54* graph, const char* name, int32_t index,
+bool RenderGraph_FindAnimProperty(const RenderGraph* graph, const char* name, int32_t index,
                                               const RenderGraphProperty** out); // 0x82BC44E8
 
 // A graph's sectionTemplate: the sections an instance copies, and pointers linking them; words are 32-bit addresses.
@@ -217,11 +217,11 @@ struct RenderGraphSectionOps
 };
 extern const RenderGraphSectionOps g_sectionOps[3];
 
-void* memset__wrapper(void* dest, int value, size_t size);                       // 0x82377348
-void* memcpy_wrapper_82377318(void* dest, const void* source, size_t size);      // 0x82377318
+void* RenderGraphSection_Fill(void* dest, int value, size_t size);                       // 0x82377348
+void* RenderGraphSection_Copy(void* dest, const void* source, size_t size);      // 0x82377318
 int32_t RenderGraphTemplate_Find(const RenderGraphTemplate* graphTemplate, const char* name,
                                  RenderGraphSectionInfo** out); // 0x82BC6DE8
-uint32_t RenderGraphInstance_shared_82BC6EC0(const RenderGraphTemplate* graphTemplate,
+uint32_t RenderGraphTemplate_GetSectionSize(const RenderGraphTemplate* graphTemplate,
                                              const char* name); // 0x82BC6EC0, the section's size
 void RenderGraphInstance_CopyNamedSection(const RenderGraphTemplate* graphTemplate, const char* name,
                                           RenderGraphSectionFill fill, RenderGraphSectionCopy copy,
@@ -230,22 +230,22 @@ void RenderGraphInstance_CopySection(const RenderGraphSectionInfo* info, RenderG
                                      RenderGraphSectionCopy copy, void* dest); // 0x82BC6F60
 void RenderGraphInstance_LinkSections(const RenderGraphTemplate* graphTemplate); // 0x82BC6EF8
 
-uint32_t RenderGraphInstance_RoundUp(const ModelAsset_10_54* graph); // 0x82BC4310
-void RenderGraphInstance_shared(const ModelAsset_10_54* graph, RenderGraphInstanceData* data); // 0x82BC4368
+uint32_t RenderGraphInstance_GetHierarchySize(const RenderGraph* graph); // 0x82BC4310
+void RenderGraphInstance_LayOutHierarchy(const RenderGraph* graph, RenderGraphInstanceData* data); // 0x82BC4368
 uint32_t RenderGraphEffects_StateSize(const RenderGraphEffectsAsset* asset); // 0x82BC4718
 void RenderGraphEffects_InitState(const RenderGraphEffectsAsset* asset, uint8_t* data, uint8_t* targetTransforms,
                                   RenderGraphEffects* state); // 0x82BC4738
-void RenderGraphInstance_Create_helper(const ModelAsset_10_54* graph, RenderGraphInstanceData* data,
+void RenderGraphInstance_GetEffectsAndData(const RenderGraph* graph, RenderGraphInstanceData* data,
                                        uint32_t* effects, RenderGraphInstanceData** out); // 0x82BC3670
-void RenderGraphInstance_InitInstanceTables(const ModelAsset_10_54* graph,
+void RenderGraphInstance_InitInstanceTables(const RenderGraph* graph,
                                             RenderGraphInstanceData* data); // 0x82BC3488
-void RenderGraphInstance_PairStreamedTextures(const ModelAsset_10_54* graph,
+void RenderGraphInstance_PairStreamedTextures(const RenderGraph* graph,
                                               RenderGraphInstanceData* data); // 0x82BC3710
 void RenderGraphInstance_CreateInstanceResources(RenderResources* resources); // 0x82BC3848
-void RenderGraphInstance_InitInstanceData(const ModelAsset_10_54* graph, RenderGraphInstanceData* data,
+void RenderGraphInstance_InitInstanceData(const RenderGraph* graph, RenderGraphInstanceData* data,
                                           const RenderGraphSectionOps* ops); // 0x82BC3A98
-void RenderGraphInstance_CreateInstanceData(const ModelAsset_10_54* graph, RenderGraphInstanceData** out,
+void RenderGraphInstance_CreateInstanceData(const RenderGraph* graph, RenderGraphInstanceData** out,
                                             ModelInstanceMemory* memory); // 0x82377528
-void RenderGraphInstance_Measure(const ModelAsset_10_54* graph, ModelInstanceMemory* memory); // 0x82377380
+void RenderGraphInstance_Measure(const RenderGraph* graph, ModelInstanceMemory* memory); // 0x82377380
 RenderGraphInstance* RenderGraphInstance_Create(const uint32_t* chunk, ModelInstanceMemory* memory, void* chunk23,
                                                 void* vertexData); // 0x82376F68

@@ -48,8 +48,8 @@ constexpr int32_t kMotionFixed = 7;
 constexpr uint32_t kReachFilterInfo = 2;
 constexpr uint32_t kSightLayers = 26;
 constexpr uint32_t kSightMask = 4;
-constexpr uint32_t kContactFlag1 = 1;
-constexpr uint32_t kContactFlag4 = 4;
+constexpr uint32_t kContactUnmovable = 1;
+constexpr uint32_t kContactSliding = 4;
 constexpr uint32_t kContactKnocksLoose = 0x10000 | 0x40000 | 0x10;
 constexpr float kFunnelsStay = 1.0f;
 constexpr float kSpinPerSecond = 6.0f;
@@ -99,7 +99,7 @@ Vec4 Mouth(const EntityAvatarNuttyAcresCoconutCocoon* self)
 void MoveFunnels(EntityAvatarNuttyAcresCoconutCocoon* self, const Vec4& mouth)
 {
     float angles[3];
-    Common_util_82217FD0(self, angles);
+    Entity_GetWorldAngles(self, angles);
     const Vec4 direction = Vector3_RotateByEuler(angles, kDown);
     if (self->funnels)
     {
@@ -118,7 +118,7 @@ void EndFunnels(EntityAvatarNuttyAcresCoconutCocoon* self)
 Vec4 ReachAxis(const EntityAvatarNuttyAcresCoconutCocoon* self)
 {
     float angles[3];
-    EntityAvatarNuttyAcresCoconutCocoon_util(angles, &self->reach);
+    EntityPhantom_GetAngles(angles, &self->reach);
     return Vector3_RotateByEuler(angles, kUnitY);
 }
 
@@ -145,18 +145,18 @@ void PullTarget(const EntityAvatarNuttyAcresCoconutCocoon* self, CoconutCocoonTa
 
     void* const body = target->rigidBody;
     projectile::SetPosition(target, position);
-    Common_util_8296B078(body, &position);
+    hkpRigidBody_setPosition(body, &position);
 
     const float size = std::max(Size(target), 0.01f);
     const float smallest = std::min(0.5f / size, 1.0f);
-    Common_util_822BA900(target, Math_Remap(left, 0.0f, 1.0f, smallest, target->scaleZ), 0);
+    Entity_SetScale(target, Math_Remap(left, 0.0f, 1.0f, smallest, target->scaleZ), 0);
     if (self->spinsTargets)
     {
         const float turn = target->frameTime * kSpinPerSecond;
         const float angles[3] = {turn, turn, turn};
         rotation = Quat_Multiply(rotation, Quat_Normalize(Quat_FromEuler(angles)));
     }
-    Common_util_8296B0C0(body, &rotation);
+    hkpRigidBody_setRotation(body, &rotation);
     item->timeLeft -= target->frameTime;
 }
 
@@ -168,14 +168,14 @@ void SwallowTarget(Entity* entity, CoconutCocoonTarget* item)
     message.object = reinterpret_cast<WorldEntityObject*>(item->entity);
     message.collector = nullptr;
     message.region = nullptr;
-    message.unk10 = 0;
+    message.vanishes = 0;
     message.wasCounted = 0;
     WorldMessages_Post(item->entity->world, &message);
-    Common_util_82223698(item->entity, kCalloutSuckedUp, nullptr);
-    Common_util_82223698(entity, kCalloutSwallowed, nullptr);
-    Common_util_821B6020(item->entity, &item->effects);
+    Entity_RunCallouts(item->entity, kCalloutSuckedUp, nullptr);
+    Entity_RunCallouts(entity, kCalloutSwallowed, nullptr);
+    CalloutEffects_Stop(item->entity, &item->effects);
     if (!g_isOnline)
-        Common_util_82384340(item->entity, 0);
+        Entity_RemoveWithChildren(item->entity, 0);
 }
 } // namespace
 
@@ -196,8 +196,8 @@ const ObjectClass* EntityAvatarNuttyAcresBomb_GetClass()
         table.init = EntityAvatarNuttyAcresBomb_Init;
         table.destroy = EntityAvatarNuttyAcresBomb_Destroy;
         table.handleMessage = EntityAvatarNuttyAcresBomb_HandleMessage;
-        table.step = EntityAvatarNuttyAcresBomb_Slot5;
-        table.stepAfterPhysics = EntityAvatarNuttyAcresBomb_Slot6;
+        table.step = EntityAvatarNuttyAcresBomb_Step;
+        table.stepAfterPhysics = EntityAvatarNuttyAcresBomb_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -211,8 +211,8 @@ int32_t EntityAvatarNuttyAcresBomb_Init(Object* object, const ObjCreateParams* c
     const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
     self->tickCue = params->tickCue;
     self->tickSound = {nullptr, 0xFFFFFFFFu, -1};
-    const int32_t kind = Common_util_82384E78(&world->collisionEffects, params->damageRowName);
-    Common_util_825425F0(&self->explosion, self, params->explosionTime, params->explosionStartRadius, params->explosionEndRadius, params->explosionEndStrength,
+    const int32_t kind = CollisionDamageTable_FindRow(&world->collisionEffects, params->damageRowName);
+    Explosion_Init(&self->explosion, self, params->explosionTime, params->explosionStartRadius, params->explosionEndRadius, params->explosionEndStrength,
                          params->explosionStartStrength, kind, kBombExplosionFlags);
     self->tickSpeedUpTime = params->tickSpeedUpTime;
     return 1;
@@ -245,7 +245,7 @@ void EntityAvatarNuttyAcresBomb_HandleMessage(Object* object, void* message)
     case kMsgBanjoChallengeStart:
         if (BombInChallenge(self) && !self->isTicking)
         {
-            Common_util_82261608(&self->world->audioWorkspace, &self->tickSound, &self->tickCue, nullptr, 4, &self->position, nullptr,
+            AudioEmitter_PlayCue(&self->world->audioWorkspace, &self->tickSound, &self->tickCue, nullptr, 4, &self->position, nullptr,
                                  1.0f);
             self->isTicking = 1;
         }
@@ -255,8 +255,8 @@ void EntityAvatarNuttyAcresBomb_HandleMessage(Object* object, void* message)
         if (BombInChallenge(self) && !static_cast<const WorldMessageTimerExpired*>(message)->isSuccess)
         {
             StopTicking(self);
-            Common_util_82223698(self, kCalloutBombExplodes, nullptr);
-            Common_util_82384340(self, 0);
+            Entity_RunCallouts(self, kCalloutBombExplodes, nullptr);
+            Entity_RemoveWithChildren(self, 0);
             self->explosion.owner = self;
             Clear(&self->explosion.reachedEntities);
             Clear(&self->explosion.unk64);
@@ -268,40 +268,40 @@ void EntityAvatarNuttyAcresBomb_HandleMessage(Object* object, void* message)
 }
 
 // 0x82407CF8
-void EntityAvatarNuttyAcresBomb_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresBomb_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsBomb(entity);
-    avatar_Slot5(entity, world);
-    self->tickTime += Common_util_822BAB60(entity);
+    avatar_Step(entity, world);
+    self->tickTime += Entity_GetUnpausedFrameTime(entity);
     if (!self->isTicking)
         return;
     const float speed = std::min(self->tickTime * kFastestTick / self->tickSpeedUpTime, kFastestTick);
     AudioEmitter_SetSliderValue(self->tickSound.emitter, "bomb_tick_speed", speed);
-    VehicleEngine_util(self->tickSound.emitter, "bomb_tick_speed");
-    Common_util_82204B98(&self->tickSound, &self->position);
+    LevelScript_RecordCueSlider(self->tickSound.emitter, "bomb_tick_speed");
+    AudioEmitter_SetPosition(&self->tickSound, &self->position);
 }
 
 // 0x82407D80. The explosion steps twice as it begins.
-void EntityAvatarNuttyAcresBomb_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresBomb_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsBomb(entity);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
     if (!self->isExploding)
         return;
     Explosion& explosion = self->explosion;
     if (!explosion.isRunning)
     {
         if (self->rigidBody)
-            Common_util_8225FD98(self->rigidBody, Vec4{}, Vec4{});
-        Common_util_823A5D18(entity);
-        Common_util_823A5D68(entity, true);
+            HavokRigidBody_SetVelocities(self->rigidBody, Vec4{}, Vec4{});
+        Entity_RemoveFromVisibleList(entity);
+        Entity_RemoveFromPhysicalList(entity, true);
         explosion.timeLeft = explosion.duration;
         explosion.isRunning = 1;
         explosion.position = self->position;
         Clear(&explosion.reachedBlocks);
-        Common_util_82542750(&explosion);
+        Explosion_Step(&explosion);
     }
-    if (!explosion.isRunning || Common_util_82542750(&explosion))
+    if (!explosion.isRunning || Explosion_Step(&explosion))
         self->isExploding = 0;
 }
 
@@ -322,8 +322,8 @@ const ObjectClass* EntityAvatarNuttyAcresCoconutCocoon_GetClass()
         table.init = EntityAvatarNuttyAcresCoconutCocoon_Init;
         table.destroy = EntityAvatarNuttyAcresCoconutCocoon_Destroy;
         table.handleMessage = EntityAvatarNuttyAcresCoconutCocoon_HandleMessage;
-        table.step = EntityAvatarNuttyAcresCoconutCocoon_Slot5;
-        table.stepAfterPhysics = EntityAvatarNuttyAcresCoconutCocoon_Slot6;
+        table.step = EntityAvatarNuttyAcresCoconutCocoon_Step;
+        table.stepAfterPhysics = EntityAvatarNuttyAcresCoconutCocoon_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -348,7 +348,7 @@ int32_t EntityAvatarNuttyAcresCoconutCocoon_Init(Object* object, const ObjCreate
     self->isKnockedLoose = 0;
     for (int32_t i = 0; i < 5; ++i)
         self->suckedTypes[i] = ObjType_FindByName(params->suckedTypeNames[i]);
-    UsesStr_airlock_laser(self, !self->gameRef || params->startsOn ? 1 : 0);
+    EntityAvatarNuttyAcresCoconutCocoon_SetOn(self, !self->gameRef || params->startsOn ? 1 : 0);
     self->knockLooseCue = params->knockLooseCue;
     InlineArray_Init(&self->targets, sizeof(CoconutCocoonTarget), kMostTargets, 0);
     return 1;
@@ -364,10 +364,10 @@ void EntityAvatarNuttyAcresCoconutCocoon_Destroy(Object* object)
 }
 
 // 0x82408048
-void EntityAvatarNuttyAcresCoconutCocoon_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresCoconutCocoon_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsCocoon(entity);
-    EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824093C8(entity);
+    EntityAvatarNuttyAcresCoconutCocoon_UpdateEffects(entity);
     if (!self->funnels || self->hasTargetInReach)
     {
         self->funnelTimeLeft = kFunnelsStay;
@@ -380,7 +380,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_Slot5(Entity* entity, GameWorld* world)
         {
             const Vec4 mouth = Mouth(self);
             MoveFunnels(self, mouth);
-            Common_util_8223C9B0(entity, &self->effects, &mouth);
+            CalloutEffects_MoveTo(entity, &self->effects, &mouth);
         }
         else
         {
@@ -393,7 +393,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_Slot5(Entity* entity, GameWorld* world)
         const auto* const end = InlineArray_End<CollisionContactRecord>(self->collisionInfo.records);
         for (const auto* record = InlineArray_Begin<CollisionContactRecord>(self->collisionInfo.records); record < end; ++record)
         {
-            if (record->flags & (kContactFlag4 | kContactFlag1))
+            if (record->flags & (kContactSliding | kContactUnmovable))
                 continue;
             if (record->approachSpeed < self->knockLooseImpact && !(record->flags & kContactKnocksLoose))
                 continue;
@@ -403,24 +403,24 @@ void EntityAvatarNuttyAcresCoconutCocoon_Slot5(Entity* entity, GameWorld* world)
             break;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82408228
-void EntityAvatarNuttyAcresCoconutCocoon_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarNuttyAcresCoconutCocoon_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsCocoon(entity);
     if (self->isKnockedLoose)
     {
         const uint8_t motion = HavokEntity_MotionType(self->rigidBody);
         if (motion == kMotionFixed || motion == kMotionKeyframed)
-            hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(self->rigidBody), kMotionDynamic, 1, 0);
+            hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(self->rigidBody), kMotionDynamic, 1, 0);
     }
     const Vec4 mouth = Mouth(self);
     self->hasTargetInReach = 0;
     if (self->isOn)
     {
-        Common_util_821F4F80(&self->reach, nullptr, nullptr);
+        EntityPhantom_Update(&self->reach, nullptr, nullptr);
         for (Entity** it = InlineArray_Begin<Entity*>(self->reach.entities);
              it < InlineArray_End<Entity*>(self->reach.entities); ++it)
         {
@@ -434,7 +434,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_Slot6(Entity* entity, GameWorld* world)
                 EntityAvatarNuttyAcresCoconutCocoon_AddSuckTarget(entity, target);
                 self->hasTargetInReach = 1;
             }
-            else if (EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824096D8(entity, target))
+            else if (EntityAvatarNuttyAcresCoconutCocoon_CanSuckUp(entity, target))
             {
                 EntityAvatarNuttyAcresCoconutCocoon_AddSuckTarget(entity, target);
                 self->hasTargetInReach = 1;
@@ -444,7 +444,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_Slot6(Entity* entity, GameWorld* world)
         }
         EntityAvatarNuttyAcresCoconutCocoon_UpdateSuckTargets(entity);
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82408488
@@ -454,25 +454,25 @@ void EntityAvatarNuttyAcresCoconutCocoon_HandleMessage(Object* object, void* mes
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarGetDrawIndicator:
-        if (const EntityAudioPoint10* const node = avatar_FindModelNodeById(self, kNodeIndicator))
+        if (const ModelNode* const node = avatar_FindModelNodeById(self, kNodeIndicator))
         {
             auto* const indicator = static_cast<BlockMessageDrawIndicator*>(message);
-            Common_util_821EE470(node, &self->transform, nullptr, &indicator->position);
+            ModelNode_GetPosition(node, &self->transform, nullptr, &indicator->position);
             indicator->drawsArrow = 1;
             return;
         }
         break;
     case kObjMsgAvatarSceneInsert:
     {
-        const EntityAudioPoint10* const node =
-            EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper(self);
-        Common_util_823A73C0(&self->reach, self, -self->reachLength, self->reachRadius, node, nullptr, 1, kReachFilterInfo);
-        Common_util_823A7500(&self->reach);
+        const ModelNode* const node =
+            EntityAvatarNuttyAcresCoconutCocoon_FindMouth(self);
+        EntityPhantom_SetUpCylinder(&self->reach, self, -self->reachLength, self->reachRadius, node, nullptr, 1, kReachFilterInfo);
+        EntityPhantom_AddToWorld(&self->reach);
         break;
     }
     case kObjMsgAvatarSceneInsertHavok:
         if (!self->isFixed && hkpRigidBody_getMass(HavokEntity_Motion(self->rigidBody)) > 0.0f && self->knockLooseImpact > 0.0f)
-            hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(self->rigidBody), kMotionKeyframed, 1, 0);
+            hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(self->rigidBody), kMotionKeyframed, 1, 0);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
@@ -482,17 +482,17 @@ void EntityAvatarNuttyAcresCoconutCocoon_HandleMessage(Object* object, void* mes
         {
             if (item->entity != removed)
                 continue;
-            Common_util_821B6020(item->entity, &item->effects);
+            CalloutEffects_Stop(item->entity, &item->effects);
             InlineArray_Remove(&self->targets, item);
             break;
         }
-        Common_util_823A7620(&self->reach, removed);
+        EntityPhantom_DropEntity(&self->reach, removed);
         if (removed == object)
-            Common_util_823A75A0(&self->reach);
+            EntityPhantom_TearDown(&self->reach);
         break;
     }
     case kObjMsgSceneEnd:
-        Common_util_821B6020(self, &self->effects);
+        CalloutEffects_Stop(self, &self->effects);
         break;
     case kObjMsgBanjoAvatarStickyBallCheckAttach:
         if (!self->isFixed)
@@ -500,11 +500,11 @@ void EntityAvatarNuttyAcresCoconutCocoon_HandleMessage(Object* object, void* mes
         break;
     case kMsgBanjoChallengeStart:
         if (InChallenge(self))
-            UsesStr_airlock_laser(self, 1);
+            EntityAvatarNuttyAcresCoconutCocoon_SetOn(self, 1);
         break;
     case kMsgBanjoChallengeNotifyFinish:
         if (InChallenge(self))
-            UsesStr_airlock_laser(self, 0);
+            EntityAvatarNuttyAcresCoconutCocoon_SetOn(self, 0);
         break;
     case kObjMsgBanjoChallengeBeginCollecting:
     {
@@ -518,23 +518,23 @@ void EntityAvatarNuttyAcresCoconutCocoon_HandleMessage(Object* object, void* mes
 }
 
 // 0x82408738. The waste disposal attached to the world's own model follows it.
-void UsesStr_airlock_laser(Entity* entity, int32_t on)
+void EntityAvatarNuttyAcresCoconutCocoon_SetOn(Entity* entity, int32_t on)
 {
     AsCocoon(entity)->isOn = on;
     const uint8_t value = on != 0;
-    Common_util_822B0CC0(entity, 0, value, false);
-    Common_util_822740A0("airlock_laser", on ? 1.0f : 0.0f);
+    Entity_SetModelValue(entity, 0, value, false);
+    Audio_SetGlobalVariable("airlock_laser", on ? 1.0f : 0.0f);
     const auto* const scenery = entity->world ? static_cast<const Entity*>(entity->world->background) : nullptr;
     ModelInstance* const model = scenery ? Model(scenery) : nullptr;
     if (!model)
         return;
     const ModelInstanceAttachment* const attachment = ModelAttachments_FindByName(model, "|REFERENCE_wastedisposal|");
     if (attachment && attachment->instance)
-        Common_util_822E8258(&attachment->instance->objectValues, 0, value);
+        ModelObjectValues_Set(&attachment->instance->objectValues, 0, value);
 }
 
 // 0x824087F8. Without a model the mouth goes to its origin.
-const EntityAudioPoint10* EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper(Entity* entity)
+const ModelNode* EntityAvatarNuttyAcresCoconutCocoon_FindMouth(Entity* entity)
 {
     auto* const self = AsCocoon(entity);
     if (!Model(entity) || !Model(entity)->asset)
@@ -542,9 +542,9 @@ const EntityAudioPoint10* EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_
         self->mouth = Vec4{};
         return nullptr;
     }
-    const EntityAudioPoint10* const node = avatar_FindModelNodeById(entity, kNodeMouth);
+    const ModelNode* const node = avatar_FindModelNodeById(entity, kNodeMouth);
     if (node)
-        Common_util_821EE470(node, &g_identityMatrix, Bones(entity), &self->mouth);
+        ModelNode_GetPosition(node, &g_identityMatrix, Bones(entity), &self->mouth);
     return node;
 }
 
@@ -567,7 +567,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_AddSuckTarget(Entity* entity, Entity* t
     item->state = kTargetSucked;
     ++target->noCarryCount;
     StartEffects(target, kCalloutSucking, &item->effects);
-    Common_util_82223698(entity, kCalloutTargetFound, nullptr);
+    Entity_RunCallouts(entity, kCalloutTargetFound, nullptr);
 }
 
 // 0x82408A08. The time left goes down twice a step while a target is on its way.
@@ -584,9 +584,9 @@ void EntityAvatarNuttyAcresCoconutCocoon_UpdateSuckTargets(Entity* entity)
              effect = LocatorList_FindNextByName(&model->effects, "suckEffect", effect))
         {
             if (sucking)
-                Common_util_821DDB40(effect);
+                Effect_Activate(effect);
             else
-                Common_util_821DA768(effect);
+                Effect_Deactivate(effect);
         }
     }
 
@@ -606,8 +606,8 @@ void EntityAvatarNuttyAcresCoconutCocoon_UpdateSuckTargets(Entity* entity)
         }
         else if (item->state == kTargetLetGo)
         {
-            Common_util_821B6020(item->entity, &item->effects);
-            Common_util_82223698(item->entity, kCalloutSuckedUp, nullptr);
+            CalloutEffects_Stop(item->entity, &item->effects);
+            Entity_RunCallouts(item->entity, kCalloutSuckedUp, nullptr);
         }
         else
         {
@@ -619,14 +619,14 @@ void EntityAvatarNuttyAcresCoconutCocoon_UpdateSuckTargets(Entity* entity)
 }
 
 // 0x824093C8
-void EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824093C8(Entity* entity)
+void EntityAvatarNuttyAcresCoconutCocoon_UpdateEffects(Entity* entity)
 {
     auto* const self = AsCocoon(entity);
-    if (Common_util_82271610(entity, &self->effects))
+    if (CalloutEffects_HasRunning(entity, &self->effects))
     {
         const Vec4 mouth = Mouth(self);
         MoveFunnels(self, mouth);
-        Common_util_8223C9B0(entity, &self->effects, &mouth);
+        CalloutEffects_MoveTo(entity, &self->effects, &mouth);
     }
     if (self->hasTargetInReach)
     {
@@ -634,7 +634,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824093C8(Entit
     }
     else
     {
-        Common_util_821B6020(entity, &self->effects);
+        CalloutEffects_Stop(entity, &self->effects);
         StopHandle(&self->soundSlots[kSoundEffects].handle);
     }
     auto* const end = InlineArray_End<CoconutCocoonTarget>(self->targets);
@@ -644,7 +644,7 @@ void EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824093C8(Entit
             continue;
         const Vec4 position = item->entity->position;
         StartEffectsOnce(item->entity, kCalloutSucking, &item->effects);
-        Common_util_8223C9B0(item->entity, &item->effects, &position);
+        CalloutEffects_MoveTo(item->entity, &item->effects, &position);
     }
 }
 
@@ -660,24 +660,24 @@ bool EntityAvatarNuttyAcresCoconutCocoon_IsTargetInCone(Entity* entity, const En
 }
 
 // 0x824096D8. Whether the target lets itself be sucked up, isn't held and has nothing in the way.
-int32_t EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824096D8(Entity* entity, Entity* target)
+int32_t EntityAvatarNuttyAcresCoconutCocoon_CanSuckUp(Entity* entity, Entity* target)
 {
     const Vec4 mouth = Mouth(AsCocoon(entity));
     WorldMessageSuckUpQuery message;
     WorldMessage_Init(&message, kObjMsgAvatarSuckUpQuery);
     message.suckPosition = mouth;
     message.takesIt = 0;
-    message.unk30 = Vec4{};
+    message.blowPosition = Vec4{};
     message.ignoresDistance = 1;
-    message.unk40 = kUnitY;
+    message.blowDirection = kUnitY;
     message.strength = 0.0001f;
     projectile::Send(target, &message);
     return message.isAccepted && target->collidesCount &&
-           EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824097F0(entity, target, mouth);
+           EntityAvatarNuttyAcresCoconutCocoon_IsPathClear(entity, target, mouth);
 }
 
 // 0x824097F0
-int32_t EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824097F0(Entity* entity, Entity* target,
+int32_t EntityAvatarNuttyAcresCoconutCocoon_IsPathClear(Entity* entity, Entity* target,
                                                                               const Vec4& from)
 {
     if (!AsCocoon(entity)->needsClearPath)
@@ -687,5 +687,5 @@ int32_t EntityAvatarNuttyAcresCoconutCocoon_GetClass_callback_helper_824097F0(En
     query.Ignore(entity);
     query.Ignore(target);
     query.entry->collisionLayers = kSightLayers;
-    return Common_util_82241C30(query.entry, &from, &to, kSightMask, 0, 0) != 1;
+    return WorldQuery_CastRay(query.entry, &from, &to, kSightMask, 0, 0) != 1;
 }

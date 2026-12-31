@@ -18,7 +18,7 @@ namespace
 {
 constexpr int32_t kMostVehicles = 32;
 
-Entity_AC0VehicleGenerator& Fields(Entity* entity)
+EntityAvatarVehicleGeneratorState& Fields(Entity* entity)
 {
     return entity->vehicleGenerator;
 }
@@ -34,7 +34,7 @@ const ObjectClass* EntityAvatarVehicleGenerator_GetClass()
         table.init = EntityAvatarVehicleGenerator_Init;
         table.destroy = EntityAvatarVehicleGenerator_Destroy;
         table.handleMessage = EntityAvatarVehicleGenerator_HandleMessage;
-        table.step = EntityAvatarVehicleGenerator_Slot5;
+        table.step = EntityAvatarVehicleGenerator_Step;
         table.stepAfterPhysics = ObjectClass_DoNothing;
         return table;
     }();
@@ -52,17 +52,17 @@ void EntityAvatarVehicleGenerator_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarVehicleGenerator_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0VehicleGenerator& own = Fields(entity);
-    const auto& own1C0 = *static_cast<const EntityAvatarVehicleGeneratorParams*>(params);
-    own.maxVehicles = std::min(own1C0.maxVehicles, kMostVehicles);
-    own.spawnsObject = own1C0.spawnsObject != 0;
-    own.vehicleAsset = own1C0.vehicleAsset;
-    own.driverAsset = own1C0.driverAsset;
-    own.driverStrategy = own1C0.driverStrategy;
-    own.spawnInterval = own1C0.spawnInterval;
-    own.timeToNext = own1C0.firstDelay;
-    own.spawnSpeed = own1C0.spawnSpeed;
-    std::memcpy(own.unkA8, own1C0.unk1E0, sizeof(own.unkA8));
+    EntityAvatarVehicleGeneratorState& own = Fields(entity);
+    const auto& ownParams = *static_cast<const EntityAvatarVehicleGeneratorParams*>(params);
+    own.maxVehicles = std::min(ownParams.maxVehicles, kMostVehicles);
+    own.spawnsObject = ownParams.spawnsObject != 0;
+    own.vehicleAsset = ownParams.vehicleAsset;
+    own.driverAsset = ownParams.driverAsset;
+    own.driverStrategy = ownParams.driverStrategy;
+    own.spawnInterval = ownParams.spawnInterval;
+    own.timeToNext = ownParams.firstDelay;
+    own.spawnSpeed = ownParams.spawnSpeed;
+    std::memcpy(own.unkA8, ownParams.unk1E0, sizeof(own.unkA8));
     entity->keepsGridBox = 1;
     entity->gridEntry.skipsAutoUpdate = 1;
     return 1;
@@ -75,10 +75,10 @@ void EntityAvatarVehicleGenerator_Destroy(Object* object)
 }
 
 // 0x8242F110
-void EntityAvatarVehicleGenerator_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarVehicleGenerator_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0VehicleGenerator& own = Fields(entity);
-    avatar_Slot5(entity, world);
+    EntityAvatarVehicleGeneratorState& own = Fields(entity);
+    avatar_Step(entity, world);
     if (own.maxVehicles - own.vehicleCount <= 0)
         return;
     if (own.timeToNext != 0.0f)
@@ -87,7 +87,7 @@ void EntityAvatarVehicleGenerator_Slot5(Entity* entity, GameWorld* world)
         return;
 
     const auto index = static_cast<int32_t>(scene_control::Random() * static_cast<float>(own.places.count));
-    const auto& place = InlineArray_Begin<Entity_AC0VehicleGenerator::Place>(own.places)[index];
+    const auto& place = InlineArray_Begin<EntityAvatarVehicleGeneratorState::Place>(own.places)[index];
     Object* driver = nullptr;
     if (own.driverAsset)
     {
@@ -100,7 +100,7 @@ void EntityAvatarVehicleGenerator_Slot5(Entity* entity, GameWorld* world)
     Entity* vehicle;
     if (own.spawnsObject)
     {
-        vehicle = AsEntity(Common_util_82384248(world, &own.vehicleAsset, &place.position, &rotation));
+        vehicle = AsEntity(World_CreateObjectWithRotation(world, &own.vehicleAsset, &place.position, &rotation));
     }
     else
     {
@@ -110,7 +110,7 @@ void EntityAvatarVehicleGenerator_Slot5(Entity* entity, GameWorld* world)
             spawn.driver = static_cast<int32_t>(Caff_Address(driver)); // the spawner keeps it as a 32-bit address
         spawn.gameRef = static_cast<int32_t>(entity->gameRef);
         spawn.staysAfterGame = 0;
-        vehicle = Common_util_8254CEF0(&spawn);
+        vehicle = BlueprintSpawner_Spawn(&spawn);
         if (vehicle)
             vehicle->spawnBlueprintId = spawn.blueprintId;
     }
@@ -124,7 +124,7 @@ void EntityAvatarVehicleGenerator_HandleMessage(Object* object, void* message)
     constexpr uint32_t kFirstPlaces = 8;
     constexpr Vec4 kZero = {0.0f, 0.0f, 0.0f, 0.0f};
     Entity* const entity = AsEntity(object);
-    Entity_AC0VehicleGenerator& own = Fields(entity);
+    EntityAvatarVehicleGeneratorState& own = Fields(entity);
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgAvatarSceneInsert)
     {
@@ -132,11 +132,11 @@ void EntityAvatarVehicleGenerator_HandleMessage(Object* object, void* message)
         if (!entity->elementId)
             return;
         const LevelElementLists* const elements = entity->world->elementLists;
-        InlineArray_Init(&own.places, sizeof(Entity_AC0VehicleGenerator::Place), kFirstPlaces, 0);
+        InlineArray_Init(&own.places, sizeof(EntityAvatarVehicleGeneratorState::Place), kFirstPlaces, 0);
         for (const LevelElement* element = LevelElements_FindById(elements, entity->elementId); element;
              element = LevelElements_FindById(elements, element->linkedElementId))
         {
-            auto* const place = static_cast<Entity_AC0VehicleGenerator::Place*>(InlineArray_Push(&own.places));
+            auto* const place = static_cast<EntityAvatarVehicleGeneratorState::Place*>(InlineArray_Push(&own.places));
             place->position = Vec4_FromFloats(element->position);
             place->angles[0] = element->anglesAndScale[0];
             place->angles[1] = element->anglesAndScale[1];
@@ -154,8 +154,8 @@ void EntityAvatarVehicleGenerator_HandleMessage(Object* object, void* message)
             if (vehicle != inserted || !vehicle->rigidBody)
                 continue;
             float angles[3];
-            Common_util_82217FD0(vehicle, angles);
-            Common_util_8225FD98(vehicle->rigidBody, cameraModeGame_util_8221EEB8(kZero, angles[0], angles[1], own.spawnSpeed),
+            Entity_GetWorldAngles(vehicle, angles);
+            HavokRigidBody_SetVelocities(vehicle->rigidBody, Vector3_MoveAlongAngles(kZero, angles[0], angles[1], own.spawnSpeed),
                                  kZero);
         }
     }

@@ -33,7 +33,7 @@ void VisitDamageStage(Codec& c, uint32_t at)
 
 void VisitDamageName(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, kVehicleName);
+    c.Text("name", at, kVehicleName);
 }
 
 // The Entry of ReadMaterialDensities in game/vehicle_block_class.cpp
@@ -141,7 +141,7 @@ void VisitVehicleFlight(Codec& c, uint32_t at)
 // The floats game/vehicle_flight.h keeps of the plane's, the helicopter's and the gliding params.
 void VisitVehicleValues(Codec& c, uint32_t at)
 {
-    c.F32s("unk00", at, c.Size() / 4);
+    c.F32s("params", at, c.Size() / 4);
 }
 
 void VisitVehicleBoat(Codec& c, uint32_t at)
@@ -152,22 +152,43 @@ void VisitVehicleBoat(Codec& c, uint32_t at)
 // "vehicleBlockGlobals", the badge's assets between floats; the words from 0x54 on are zero and nothing reads them.
 void VisitVehicleBlocks(Codec& c, uint32_t at)
 {
-    c.F32s("unk00", at, 15);
-    c.Aids("unk3C", at + 0x3C, 5);
-    c.F32("unk50", at + 0x50);
+    c.F32("spawnInvulnerableTime", at);
+    c.F32("blockDamageScale", at + 4);
+    c.F32("blockHealDelay", at + 8);
+    c.F32("blockHealRate", at + 0xC);
+    c.F32("mergedBlockHealthPercent", at + 0x10);
+    c.F32("maxHealthInBlocks", at + 0x14);
+    c.F32("mendDelay", at + 0x18);
+    c.F32s("mendRates", at + 0x1C, 4);
+    c.F32("wreckTime", at + 0x2C);
+    c.F32("invulnerableTime", at + 0x30);
+    c.F32("invulnerableHealPercent", at + 0x34);
+    c.F32("healthBadgeTime", at + 0x38);
+    c.Aids("livesBadgeAssets", at + 0x3C, 5);
+    c.F32("livesBadgeSize", at + 0x50);
 }
 
 // "vehicledefaultsettings", by the words game/vehicle_audio.cpp, vehicle_status.cpp and vehicle_class_step.cpp read.
 void VisitVehicleDefaults(Codec& c, uint32_t at)
 {
-    c.U32s("unk00", at, 8);
-    c.F32("unk20", at + 0x20);
-    c.Aid("unk24", at + 0x24);
+    c.U32s("cues", at, 8);
+    c.F32("breakUpSoundDelay", at + 0x20);
+    c.Aid("breakUpRumble", at + 0x24);
     c.Aid("unk28", at + 0x28);
-    c.F32s("unk2C", at + 0x2C, 11);
-    c.U32s("unk58", at + 0x58, 2);
-    c.F32s("unk60", at + 0x60, 3);
-    c.U32s("unk6C", at + 0x6C, 2);
+    c.F32("lessGripTime", at + 0x2C);
+    c.F32("gripScale", at + 0x30);
+    c.F32("refuelBelow", at + 0x34);
+    c.F32("refuelTime", at + 0x38);
+    c.F32("leastRefuelSpeed", at + 0x3C);
+    c.F32("mostRefuelSpeed", at + 0x40);
+    c.F32("refuelTurnGain", at + 0x44);
+    c.F32("refuelSlowdown", at + 0x48);
+    c.F32("refuelShare", at + 0x4C);
+    c.F32("refuelStickLow", at + 0x50);
+    c.F32("refuelStickHigh", at + 0x54);
+    c.U32s("refuelCues", at + 0x58, 2);
+    c.F32s("reloadSettings", at + 0x60, 3);
+    c.U32s("reloadCues", at + 0x6C, 2);
 }
 
 void VisitDamageStages(Codec& c, uint32_t at)
@@ -238,8 +259,8 @@ void VisitActionParams(Codec& c, uint32_t at)
 // What entityAvatarBuggy_Init 0x823FAAE0 reads: four angles and six values, then its action's params.
 void VisitBuggyParams(Codec& c, uint32_t at)
 {
-    c.F32s("unk00", at, 10);
-    c.Record("unk28", at + 0x28, VisitSpecospy);
+    c.F32s("flightValues", at, 10);
+    c.Record("actionParams", at + 0x28, VisitSpecospy);
 }
 
 // DriveVehicleRules of game/state_drive_vehicle.cpp

@@ -14,7 +14,7 @@ struct BitStream;
 struct IoResult;
 struct Profile;
 struct UIScene;
-struct UIManager_B4;
+struct MultiPlayerMenu_c;
 
 namespace platform
 {
@@ -22,15 +22,15 @@ struct Event;
 }
 
 // The menu text "mpmenus_<key>" from the menu's texts, else "frontend__mpmenus_<key>" from the live challenges'.
-const char16_t* MultiPlayerMenu_c_GetMenuText(UIManager_B4* menu, const char16_t* key, uint8_t unk); // 0x8256CBF8
+const char16_t* MultiPlayerMenu_c_GetMenuText(MultiPlayerMenu_c* menu, const char16_t* key, uint8_t unk); // 0x8256CBF8
 // Asks the player to get the DLC with the text, or only tells a guest; nothing while a box is already up.
-void Group8256DB38(UIManager_B4* menu, Profile* player, const std::u16string& text); // 0x8256DB38
-bool Group8256DB38_8256DD10(void* menu, Profile* player); // 0x8256DD10, yes: opens the marketplace
-bool Group8256DB38_8256DD90(void* menu, Profile* player); // 0x8256DD90, no or closed
+void MultiPlayerMenu_c_AskToBuyDlc(MultiPlayerMenu_c* menu, Profile* player, const std::u16string& text); // 0x8256DB38
+bool MultiPlayerMenu_c_OnBuyDlcConfirmed(void* menu, Profile* player); // 0x8256DD10, yes: opens the marketplace
+bool MultiPlayerMenu_c_OnBuyDlcDismissed(void* menu, Profile* player); // 0x8256DD90, no or closed
 // Shows the friends list (0), the party list (1) or neither (2); the focus moves off a list that's hidden.
-void MultiPlayerMenu_c_SetPartyListMode(UIManager_B4* menu, uint32_t mode); // 0x8256FDE8
+void MultiPlayerMenu_c_SetPartyListMode(MultiPlayerMenu_c* menu, uint32_t mode); // 0x8256FDE8
 // Names the party list's caption after the party's lock when that changed, or when forced.
-void MultiPlayerMenu_c_UpdateMyPartyCaption(UIManager_B4* menu, bool force); // 0x82570B90
+void MultiPlayerMenu_c_UpdateMyPartyCaption(MultiPlayerMenu_c* menu, bool force); // 0x82570B90
 
 // One of the custom series save slots, 100 bytes on the Xbox.
 struct SeriesSlot
@@ -40,7 +40,7 @@ struct SeriesSlot
     AssetId storedAsset;      // 0x08, whichever of the two the storage holds, the versioned first; 0 for neither
     std::string versionedName; // 0x0C, the versioned name
     std::u16string name;       // 0x28, the series' name, or the corrupt save text
-    std::vector<MultiPlayerMenu_SpecificChallengeMenu_c_24> challenges; // 0x44, its challenges
+    std::vector<ChallengeMenuEntry> challenges; // 0x44, its challenges
     uint32_t format;         // 0x5C, how the challenges were written: 0 by category and index, 1 by id; 2 at first
     uint8_t hasDlcChallenge; // 0x60, set when a chosen challenge has its isDlc set
     uint8_t isSettled;       // 0x61, set once it's been read or found corrupt
@@ -63,13 +63,13 @@ class MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c : public XuiClassList
 public:
     MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c();           // 0x8257C2B0
     ~MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c() override; // 0x8257C578, the deleting form
-    void vf4() override;                                      // 0x8257C760, lets the read slots' data go
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8257C670
-    int32_t vf12() override;                                  // 0x82CC58A8
+    void OnUpdate() override;                                      // 0x8257C760, lets the read slots' data go
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8257C670
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
 
     int32_t itemCount = 0;               // 0x1C, the item count
     std::vector<SeriesSlot> slots;       // 0x20
-    UIManager_B4* menu = nullptr;        // 0x38, the multiplayer menu, whose player the slots belong to
+    MultiPlayerMenu_c* menu = nullptr;        // 0x38, the multiplayer menu, whose player the slots belong to
     AssetIdList* storedAssets = nullptr; // 0x3C, the series assets the player's storage holds
     uint8_t loadsSeries = 0;    // 0x40, set to load a series, clear to save one
     int32_t messageBox = -1;    // 0x44, the message box it put up
@@ -87,7 +87,7 @@ int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_CreateInstance(void* o
 void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReleaseSlotAssets(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list,
                                                                         bool wait); // 0x8257CBB8
 // The current slot was chosen: loads it into the series, or saves the series to it, asking first when either loses one.
-void UsesStr_PurchaseDLCQuery_8257D0E8(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list); // 0x8257D0E8
+void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ChooseSlot(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list); // 0x8257D0E8
 bool MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ShowSaveNameKeyboard(void* list, Profile* player); // 0x8257D428
 bool MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_OnSaveConfirmNo(void* list, Profile* player);      // 0x8257D578
 void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_OnSaveNameEntered(bool success, void* list);       // 0x8257D598
@@ -108,14 +108,14 @@ class MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c : public XuiClass
 public:
     MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c();           // inlined into its CreateInstance
     ~MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c() override; // 0x8257D9D0, the deleting form
-    void vf4() override;                                      // 0x8257DA28, follows the current slot
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8257DAE8
-    int32_t vf12() override;                                  // 0x82CC58A8
+    void OnUpdate() override;                                      // 0x8257DA28, follows the current slot
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8257DAE8
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
     // The button bar's labels: Y for the current game's info, and back.
-    virtual void vf23(ButtonBarLabels* labels, int32_t mode); // 0x8257DCA0
+    virtual void FillButtonBarLabels(ButtonBarLabels* labels, int32_t mode); // 0x8257DCA0
 
     int32_t itemCount = 0;        // 0x1C, the item count
-    UIManager_B4* menu = nullptr; // 0x20, the multiplayer menu
+    MultiPlayerMenu_c* menu = nullptr; // 0x20, the multiplayer menu
     int32_t shownSlot = -1;       // 0x24, the slot its items were made for
     AssetId randomRaceImage = 0;  // 0x28, "live_randomrace"
     AssetId randomSportImage = 0; // 0x2C, "live_randomsport"
@@ -125,22 +125,22 @@ public:
 int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c_CreateInstance(void* object,
                                                                                 void** instance); // 0x8256AA18
 
-// The custom series load/save panel (vtable 0x82153128), UIManager_B4::loadSave, 76 bytes on the Xbox: the slot list
+// The custom series load/save panel (vtable 0x82153128), MultiPlayerMenu_c::loadSave, 76 bytes on the Xbox: the slot list
 // and its preview, brought in and taken out by its timeline.
-class UIManager_B4_350
+class SeriesLoadSavePanel
 {
 public:
-    UIManager_B4_350(void* const* element, UIManager_B4* menu); // 0x8257DD70
-    virtual ~UIManager_B4_350();                                 // 0x8257DF08, the deleting form
+    SeriesLoadSavePanel(void* const* element, MultiPlayerMenu_c* menu); // 0x8257DD70
+    virtual ~SeriesLoadSavePanel();                                 // 0x8257DF08, the deleting form
     // A press: on the slot list it chooses the slot; B closes the panel, Y shows the game's info, X the storage devices.
-    virtual int32_t vf1(void* source, uint32_t key, uint8_t user); // 0x8257E130
-    virtual const char* vf2();                                     // 0x8257E2D0, the tip key
-    virtual void vf3(ButtonBarLabels* labels, int32_t mode);       // 0x8257E2F8, the button bar's labels
+    virtual int32_t HandleKey(void* source, uint32_t key, uint8_t user); // 0x8257E130
+    virtual const char* GetTipKey();                                     // 0x8257E2D0, the tip key
+    virtual void FillButtonBarLabels(ButtonBarLabels* labels, int32_t mode);       // 0x8257E2F8, the button bar's labels
 
     int32_t state = 3;                  // 0x04, its state: 0 coming in, 1 shown, 2 going out, 3 hidden
     uint8_t hasFrames = 0;              // 0x08, set once its named frames were found
     int32_t frames[7] = {};             // 0x0C, the named frames, as off_82D8B960 lists them
-    UIManager_B4* menu;                 // 0x28, the multiplayer menu
+    MultiPlayerMenu_c* menu;                 // 0x28, the multiplayer menu
     void* element;                      // 0x2C, its XUI element
     void* slotListElement = nullptr;    // 0x30, "seriesLoadSaveList"
     void* previewListElement = nullptr; // 0x34, "seriesLoadSavePreviewList"
@@ -154,59 +154,59 @@ public:
 };
 
 // Each frame: fills the slot list once the loads are done, shows how a load or save went, and follows the timeline.
-void Class82150178_vf6_helper_8257DF50(UIManager_B4_350* panel); // 0x8257DF50
+void SeriesLoadSavePanel_Update(SeriesLoadSavePanel* panel); // 0x8257DF50
 // Notes which list has the focus, giving it to the first slot when neither has.
-void Class82150178_vf6_helper_8257E430(UIManager_B4_350* panel); // 0x8257E430
+void SeriesLoadSavePanel_UpdateFocus(SeriesLoadSavePanel* panel); // 0x8257E430
 // Moves the state on at the frame reached, playing the next transition.
-void UsesStr_SeriesLoadSaveTransOutDone(UIManager_B4_350* panel, const char16_t* frame); // 0x8257E508
+void SeriesLoadSavePanel_HandleTimelineEvent(SeriesLoadSavePanel* panel, const char16_t* frame); // 0x8257E508
 // Enters the state: reloading the slots to come in, closing the box to go out, emptying the lists once hidden.
-void UsesStr_SeriesLoadSaveTransOutDone_helper(UIManager_B4_350* panel, int32_t state); // 0x8257E650
+void SeriesLoadSavePanel_EnterState(SeriesLoadSavePanel* panel, int32_t state); // 0x8257E650
 
-// The "MultiPlayerMenu_PrivateCustomSeriesMenu_c" list (vtable 0x82152BF0), UIManager_B4::customSeriesMenu, 104 bytes
+// The "MultiPlayerMenu_PrivateCustomSeriesMenu_c" list (vtable 0x82152BF0), MultiPlayerMenu_c::customSeriesMenu, 104 bytes
 // on the Xbox: a custom series' games.
-class UIManager_B4_318 : public UIManager_B4_List
+class MultiPlayerMenu_PrivateCustomSeriesMenu_c : public MultiPlayerMenuList
 {
 public:
-    UIManager_B4_318();           // 0x8257A2D0
-    ~UIManager_B4_318() override; // 0x8257A378, the deleting form
-    int32_t vf10(int32_t index, GameListItem* item) override;  // 0x8257A3F0
-    int32_t vf25(int32_t index, uint32_t key) override;        // 0x8257AB18
-    void vf26(int32_t index) override;                         // 0x8257AFF8
-    bool vf28() override;                                      // 0x8257A598, fills the list again from challenges
-    const char* vf29() override;                               // 0x8257B060
-    const char* vf30() override;                               // 0x8257B070
-    const char16_t* vf31() override;                           // 0x8257B080, the game count, kept in gameCountText
-    void vf36(ButtonBarLabels* labels, int32_t mode) override; // 0x8257B128
+    MultiPlayerMenu_PrivateCustomSeriesMenu_c();           // 0x8257A2D0
+    ~MultiPlayerMenu_PrivateCustomSeriesMenu_c() override; // 0x8257A378, the deleting form
+    int32_t FillItem(int32_t index, GameListItem* item) override;  // 0x8257A3F0
+    int32_t HandleKey(int32_t index, uint32_t key) override;        // 0x8257AB18
+    void ChooseItem(int32_t index) override;                         // 0x8257AFF8
+    bool Refill() override;                                      // 0x8257A598, fills the list again from challenges
+    const char* GetTipKey() override;                               // 0x8257B060
+    const char* GetTitleKey() override;                               // 0x8257B070
+    const char16_t* GetChoiceText() override;                           // 0x8257B080, the game count, kept in gameCountText
+    void FillButtonBarLabels(ButtonBarLabels* labels, int32_t mode) override; // 0x8257B128
 
-    std::vector<MultiPlayerMenu_SpecificChallengeMenu_c_24> challenges; // 0x24, the series'; random ones have isRandom
+    std::vector<ChallengeMenuEntry> challenges; // 0x24, the series'; random ones have isRandom
     int32_t editedEntry = -1;  // 0x3C, the entry the series' challenge list chooses for; its challenge stays listed
     uint8_t wasEntryAdded = 0; // 0x40, set when the options menu just added an entry
-    std::u16string gameCountText; // 0x44, the game count text vf31 last made
+    std::u16string gameCountText; // 0x44, the game count text GetChoiceText last made
     AssetId randomRaceImage;      // 0x60, "live_randomrace"
     AssetId randomSportImage;     // 0x64, "live_randomsport"
 };
 
 int32_t MultiPlayerMenu_PrivateCustomSeriesMenu_c_CreateInstance(void* object, void** instance); // 0x8256A848
 // Back from the series' challenge list: an entry just added and left unchosen goes again.
-void Class82150178_vf13_helper_8257A948(UIManager_B4_318* menu); // 0x8257A948
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_DropUnchosenEntry(MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu); // 0x8257A948
 // Adds a random game of the category, unless the category has no more to give, and opens the challenge list on it.
-void MultiPlayerMenu_PrivateCustomSeriesOptionsMenu_c_vf26_helper(UIManager_B4_318* menu,
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_AddRandomGame(MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu,
                                                                   int32_t category); // 0x8257ACF0
 // Asks the player whether to clear the series' games.
-void MultiPlayerMenu_ShowSeriesClearConfirm(UIManager_B4_318* menu); // 0x8257AEE0
+void MultiPlayerMenu_ShowSeriesClearConfirm(MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu); // 0x8257AEE0
 bool MultiPlayerMenu_OnSeriesClearConfirmed(void* menu, Profile* player); // 0x8257AF98
 // A challenge id of the category no entry of the series holds; the Xbox traps when there's none.
-uint32_t MultiPlayerMenu_PrivateCustomSeriesMenu_c_PickRandomChallenge(const UIManager_B4_318* menu,
+uint32_t MultiPlayerMenu_PrivateCustomSeriesMenu_c_PickRandomChallenge(const MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu,
                                                                      int32_t category); // 0x8257B910
 
 // Draws each random challenge of the series again: category 3's from category 3, the others from category 2.
-void Group8257B1D8(UIManager_B4_318* menu); // 0x8257B1D8
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_RepickRandomGames(MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu); // 0x8257B1D8
 // Every challenge id, in random order, with those of other categories and those the series holds put to the end id;
 // with keepRandom set the series' random entries and editedEntry keep theirs.
-void Class82152BF0_util_8257B578(const UIManager_B4_318* menu, int32_t category, bool keepRandom,
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_ShuffleFreeChallenges(const MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu, int32_t category, bool keepRandom,
                                  std::vector<uint32_t>* ids); // 0x8257B578
 // The first id that names a challenge, skipping those with isDlc set unless g_loadedDlcCount is above 0.
-const uint32_t* Class82152BF0_util_8257C1E8(const uint32_t* first, const uint32_t* last); // 0x8257C1E8
+const uint32_t* LiveChallenges_FindFirstPlayable(const uint32_t* first, const uint32_t* last); // 0x8257C1E8
 
 extern RecursiveLock g_seriesSlotsLock; // guards the save slots
 extern MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* g_seriesLoadSaveList; // the list, while it exists
@@ -218,6 +218,6 @@ void FrontEnd_Get(); // 0x82559F08
 // Online, marks the menu, and has the series list reload its slots when the first player has storage.
 void FrontEnd_RebuildMenus(); // 0x8256DC20
 // Looks for each slot's series on the player's storage and starts loading those it finds.
-void FrontEnd_util(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list); // 0x8257C768
+void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReloadSlots(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list); // 0x8257C768
 void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_OnSlotLoaded(IoResult* result, void* userData); // 0x8257CC70
 void MultiPlayerMenu_DeserializeSeriesSlot(Profile* profile, BitStream* stream, SeriesSlot* slot); // 0x8257CDF8

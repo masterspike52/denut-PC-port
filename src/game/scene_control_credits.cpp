@@ -240,7 +240,7 @@ void EntitySceneControlBanjoXCredits_Destroy(Object* object)
     g_probeBuoyancyEnabled = 1;
     if (self->showsSkipPrompt && g_session.hasFirstPlayer)
     {
-        Common_util_823B9450(g_app->layoutStack, g_session.players[0], 0);
+        IngameView_HideReturnUI(g_app->layoutStack, g_session.players[0], 0);
         self->showsSkipPrompt = 0;
     }
 }
@@ -259,7 +259,7 @@ void EntitySceneControlBanjoXCredits_HandleMessage(Object* object, void* message
         if (const uint16_t id = LevelElements_FindIdByType(world->elementLists, 51, true, 0, true))
         {
             Vec4 position;
-            Common_util_823936E0(world->elementLists, id, &position);
+            LevelElements_GetPosition(world->elementLists, id, &position);
             CameraSystem_AddCamera(0, &self->stillCamera, 0);
         }
     }
@@ -276,7 +276,7 @@ void EntitySceneControlBanjoXCredits_HandleMessage(Object* object, void* message
 }
 
 // 0x82444FA8
-void EntitySceneControlBanjoXCredits_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXCredits_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXCredits*>(object);
     if (self->creditsPart == 0)
@@ -289,7 +289,7 @@ void EntitySceneControlBanjoXCredits_Slot5(Object* object, GameWorld* world, flo
 // 0x82445010
 void EntitySceneControlBanjoXCredits_UpdateTribute(EntitySceneControlBanjoXCredits* self, float frameTime)
 {
-    WorldHook4_util_82264F38(self->cutscene, &self->stillCamera, 0.0f);
+    Cutscene_Step(self->cutscene, &self->stillCamera, 0.0f);
     switch (self->tributePhase)
     {
     case kTributeFadeIn:
@@ -313,7 +313,7 @@ void EntitySceneControlBanjoXCredits_UpdateTribute(EntitySceneControlBanjoXCredi
         {
             self->creditsPart = 1;
             if (g_session.hasFirstPlayer)
-                self->showsSkipPrompt = UsesStr_skip(g_session.players[0]);
+                self->showsSkipPrompt = IngameView_ShowSkipPrompt(g_session.players[0]);
         }
         break;
     }
@@ -325,7 +325,7 @@ void EntitySceneControlBanjoXCredits_UpdateScroll(EntitySceneControlBanjoXCredit
 {
     if (Cutscene* const cutscene = self->cutscene)
     {
-        WorldHook4_util_82264F38(cutscene, &self->stillCamera, frameTime);
+        Cutscene_Step(cutscene, &self->stillCamera, frameTime);
         if (!cutscene->isHeldByDialog && (cutscene->isSkipped || cutscene->time >= cutscene->length))
             Cutscene_SeekNormalized(cutscene, 0.0f, false);
     }
@@ -364,7 +364,7 @@ void EntitySceneControlBanjoXCredits_UpdateScroll(EntitySceneControlBanjoXCredit
             if (line.kind == kRecordDialog)
             {
                 line.isUsed = 1;
-                Common_util_823F0890(world->level->dialogQueue, &line.dialog, nullptr, g_session.players[0], "", 1,
+                Dialog_QueueAsset(world->level->dialogQueue, &line.dialog, nullptr, g_session.players[0], "", 1,
                                      nullptr, 0, nullptr, 0, 0, 0, 1);
             }
             else if (line.kind == kRecordSpeed)
@@ -387,12 +387,12 @@ void EntitySceneControlBanjoXCredits_UpdateScroll(EntitySceneControlBanjoXCredit
         self->isOver = 1;
         Cutscene_End(self->cutscene, self->world->cutscenePlayer);
         self->cutscene = nullptr;
-        Common_util_82547D00();
+        Game_GoToFrontend();
     }
 }
 
 // 0x82445408
-void EntitySceneControlBanjoXCredits_Slot7(Object* object, const RenderFrameMessage*)
+void EntitySceneControlBanjoXCredits_RenderFrame(Object* object, const RenderFrameMessage*)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXCredits*>(object);
     if (self->creditsPart == 0)
@@ -416,12 +416,12 @@ void EntitySceneControlBanjoXCredits_DrawTribute(EntitySceneControlBanjoXCredits
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
     device->dirtyStates |= 0x20800;
-    D3DDevice_SetStateBit31(device, 1);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBits5(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
+    D3DDevice_SetBlendOp(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
     device->pixelConstant0[0] = 0.0f;
     device->pixelConstant0[1] = 0.0f;
     device->pixelConstant0[2] = 0.0f;
@@ -512,9 +512,9 @@ void EntitySceneControlBanjoXCredits_DrawCenteredText(EntitySceneControlBanjoXCr
 
     Matrix44 matrix;
     const float toPixels = scale * Layout_PixelsPerUnit();
-    Common_util_826FE018(&matrix, toPixels, toPixels, 1.0f);
+    D3DXMatrixScaling(&matrix, toPixels, toPixels, 1.0f);
     const D3DRect rect{0, 0, static_cast<int32_t>(Layout_Width()), self->displayHeight};
-    GameFontRenderer_Unknown8(renderer, self->font, characters, static_cast<uint32_t>(length), &rect,
+    GameFontRenderer_DrawCharacters(renderer, self->font, characters, static_cast<uint32_t>(length), &rect,
                               g_app->deviceContext, &matrix);
 }
 
@@ -529,8 +529,8 @@ const ObjectClass* EntitySceneControlBanjoXCredits_GetClass()
         table.init = EntitySceneControlBanjoXCredits_Init;
         table.destroy = EntitySceneControlBanjoXCredits_Destroy;
         table.handleMessage = EntitySceneControlBanjoXCredits_HandleMessage;
-        table.step = EntitySceneControlBanjoXCredits_Slot5;
-        table.renderFrame = EntitySceneControlBanjoXCredits_Slot7;
+        table.step = EntitySceneControlBanjoXCredits_Step;
+        table.renderFrame = EntitySceneControlBanjoXCredits_RenderFrame;
         return table;
     }();
     return &objectClass;

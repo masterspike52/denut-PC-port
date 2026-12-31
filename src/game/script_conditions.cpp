@@ -31,7 +31,7 @@ void NoUpdate(void*, ScriptCondition*)
 {
 }
 
-constexpr float kTest19Threshold = 0.75f; // 0x8210045C
+constexpr float kVehicleUprightDot = 0.75f; // 0x8210045C
 
 GameWorld* World(void* world)
 {
@@ -70,24 +70,24 @@ ScriptEventNode* FindEvent(const ScriptEventList* list, int32_t type, uint32_t a
     return nullptr;
 }
 
-// The first world 0x8B0 entity that passes Common_util_82206CB0, or null.
-const Entity* FirstActive8B0(const GameWorld* world)
+// The first world 0x8B0 entity that passes Entity_IsLocalHumanPlayer, or null.
+const Entity* FindLocalHumanActor(const GameWorld* world)
 {
     for (const WorldPlayerActor* entry = world->playerActors; entry < world->playerActorsEnd; ++entry)
     {
-        if (Common_util_82206CB0(entry->actor))
+        if (Entity_IsLocalHumanPlayer(entry->actor))
             return entry->actor;
     }
     return nullptr;
 }
 
-// Tests 5 and 20: the shape's centre and the larger of its x and z half sizes.
+// For condition types 5 and 20: the shape's centre and the larger of its x and z half sizes.
 void ShapeSearchArea(const LevelShape* shape, Vec4* centre, float* radius)
 {
     if (shape->type <= kLevelShapePolygon)
         *centre = shape->center;
     Vec4 halfSizes{};
-    Common_util_82398EA8(shape, &halfSizes);
+    LevelShape_GetHalfSizes(shape, &halfSizes);
     *radius = halfSizes.x - halfSizes.z >= 0.0f ? halfSizes.x : halfSizes.z;
 }
 
@@ -100,27 +100,27 @@ int32_t MetResult(const ScriptCondition* condition)
 
 // 0x82D990C0
 ScriptConditionType g_scriptConditionTypes[kScriptConditionTypeCount] = {
-    {ScriptCondition_TimerExpired, ScriptCondition_TimerUpdate},
-    {ScriptCondition_Test1, ScriptCondition_Update1},
+    {ScriptCondition_TestTimer, ScriptCondition_UpdateTimer},
+    {ScriptCondition_TestLivingActorCount, ScriptCondition_UpdateLivingActorCount},
     {ScriptCondition_Test2, ScriptCondition_Update2},
     {NeverMet, NoUpdate},
     {NeverMet, NoUpdate},
-    {ScriptCondition_Test5, NoUpdate},
-    {ScriptCondition_Test6, NoUpdate},
-    {ScriptCondition_Test7, NoUpdate},
+    {ScriptCondition_TestEntityInElementShape, NoUpdate},
+    {ScriptCondition_TestPlayerInShape, NoUpdate},
+    {ScriptCondition_TestPlayerOutsideShape, NoUpdate},
     {NeverMet, NoUpdate},
-    {ScriptCondition_Test9, ScriptCondition_Update9},
-    {ScriptCondition_Test10, ScriptCondition_Update10},
+    {ScriptCondition_TestLivingActorCountOfType, ScriptCondition_UpdateLivingActorCountOfType},
+    {ScriptCondition_TestObjectGone, ScriptCondition_UpdateObjectGone},
     {NeverMet, NoUpdate},
     {NeverMet, NoUpdate},
-    {ScriptCondition_Test13, NoUpdate},
-    {ScriptCondition_Test14, ScriptCondition_Update14},
-    {ScriptCondition_Test15, NoUpdate},
-    {ScriptCondition_Test16, ScriptCondition_Update16},
+    {ScriptCondition_TestGhoulyTriggered, NoUpdate},
+    {ScriptCondition_TestDronesDone, ScriptCondition_UpdateDronesDone},
+    {ScriptCondition_TestActorInShape, NoUpdate},
+    {ScriptCondition_TestPlayerTalkedToNpc, ScriptCondition_UpdatePlayerTalkedToNpc},
     {nullptr, nullptr},
-    {ScriptCondition_Test18, NoUpdate},
+    {ScriptCondition_TestFlag, NoUpdate},
     {nullptr, nullptr},
-    {ScriptCondition_Test20, NoUpdate},
+    {ScriptCondition_TestObjectInShape, NoUpdate},
     {nullptr, nullptr},
 };
 
@@ -133,7 +133,7 @@ size_t ScriptCondition_Size(uint32_t type)
 }
 
 // 0x823A0BE0
-void memset__wrapper_823A0BE0(ScriptCondition* condition, uint32_t type, ScriptCommandData* command)
+void ScriptCondition_Init(ScriptCondition* condition, uint32_t type, ScriptCommandData* command)
 {
     const size_t size = ScriptCondition_Size(type);
     if (size != offsetof(ScriptCondition, firstArg))
@@ -144,7 +144,7 @@ void memset__wrapper_823A0BE0(ScriptCondition* condition, uint32_t type, ScriptC
 }
 
 // 0x82399A78
-void* ScriptCommand_util_82399A78(Array** array, const ScriptCondition* condition)
+void* ScriptConditions_Add(Array** array, const ScriptCondition* condition)
 {
     void* const element = Array_Push(array);
     std::memcpy(element, condition, ScriptCondition_Size(condition->type));
@@ -170,14 +170,14 @@ void Script_CountDown(GameWorld* world, float* timer, int32_t ignoresHolds)
 }
 
 // 0x8239DB30
-int32_t ScriptCondition_shared(const GameWorld* world, int32_t id)
+int32_t World_CountLivingActors(const GameWorld* world, int32_t id)
 {
     int32_t count = 0;
     for (const WorldActorEntry* entry = world->actors; entry < world->actorsEnd; ++entry)
     {
         if (entry->kind != 1 || (id && entry->type != id))
             continue;
-        const EntityAC8* ac8 = AsEntity(entry->actor)->body;
+        const ActorBody* ac8 = AsEntity(entry->actor)->body;
         if (ac8->health != 0.0f || ac8->maxHealth == 0.0f)
             ++count;
     }
@@ -185,7 +185,7 @@ int32_t ScriptCondition_shared(const GameWorld* world, int32_t id)
 }
 
 // 0x82206CB0
-int32_t Common_util_82206CB0(const Entity* entity)
+int32_t Entity_IsLocalHumanPlayer(const Entity* entity)
 {
     const Profile* player = entity->player;
     if (!player || !player->isLocal)
@@ -194,7 +194,7 @@ int32_t Common_util_82206CB0(const Entity* entity)
 }
 
 // 0x821E1C48. The Xbox reads address 0x1C when the queue is empty; this returns 0 there.
-uint16_t Common_util_821E1C48(const Entity* entity)
+uint16_t Entity_GetDroneActionKind(const Entity* entity)
 {
     const RingQueue* queue = entity->droneActions;
     if (!queue || queue->tail == queue->capacity)
@@ -208,9 +208,9 @@ uint16_t Common_util_821E1C48(const Entity* entity)
 int32_t (*g_isReachableHook)(Entity*, const Vec4*, int32_t, const LevelShape*); // 0x82E0B5C8
 
 // 0x82217A50. With neither parent set, attachment is freed.
-int32_t Common_util_82217A50(Entity* entity)
+int32_t Entity_GetParentKind(Entity* entity)
 {
-    Entity_1A0* const block = entity->attachment;
+    EntityAttachment* const block = entity->attachment;
     if (!block)
         return 0;
     if (block->parent)
@@ -224,10 +224,10 @@ int32_t Common_util_82217A50(Entity* entity)
 }
 
 // 0x822179F0
-Entity* Common_util_822179F0(Entity* entity)
+Entity* Entity_GetParent(Entity* entity)
 {
-    Entity_1A0* const block = entity->attachment;
-    switch (Common_util_82217A50(entity))
+    EntityAttachment* const block = entity->attachment;
+    switch (Entity_GetParentKind(entity))
     {
     case 1:
         return block->parent;
@@ -239,49 +239,49 @@ Entity* Common_util_822179F0(Entity* entity)
 }
 
 // 0x82279688
-int32_t entityMindHuman_util_82279688(const EntityAC8* mind)
+int32_t ActorBody_CanAttack(const ActorBody* body)
 {
-    if (mind->stunnedCount || mind->attackingCount || mind->noAttackTime > 0.0f || mind->noInputThisStep || mind->noInputCount || mind->noInputTime > 0.0f)
+    if (body->stunnedCount || body->attackingCount || body->noAttackTime > 0.0f || body->noInputThisStep || body->noInputCount || body->noInputTime > 0.0f)
         return 0;
-    const EntityAC8_118* const flags = mind->flags;
+    const ActorBodyFlags* const flags = body->flags;
     if ((flags->flags32 & 4) || (flags->flags72 & 2))
         return 0;
     return (flags->flags64 & 4) == 0;
 }
 
-// 0x82279770. Hands the mind a position and rotation; with either missing, a mind holding one is told to let go.
-void Common_util_82279770(EntityAC8* mind, const Vec4* position, const Vec4* rotation)
+// 0x82279770. Hands the body a place for the camera; without a position or rotation, a body holding one lets go.
+void ActorBody_SetCameraPlacement(ActorBody* body, const Vec4* position, const Vec4* rotation)
 {
     if (position && rotation)
     {
-        mind->placesCamera = 1;
-        mind->cameraPosition = *position;
-        mind->cameraRotation = *rotation;
+        body->placesCamera = 1;
+        body->cameraPosition = *position;
+        body->cameraRotation = *rotation;
     }
-    else if (mind->placesCamera)
+    else if (body->placesCamera)
     {
-        mind->cameraJumps = 1;
-        mind->releasesCamera = 1;
+        body->cameraJumps = 1;
+        body->releasesCamera = 1;
     }
 }
 
 // 0x8239DBB8
-int32_t World_util_8239DBB8(Entity* seeker, Entity* entity, uint32_t flags)
+int32_t Entity_PassesQueryFlags(Entity* seeker, Entity* entity, uint32_t flags)
 {
     if (entity == seeker)
         return 0;
-    const EntityAC8* const mind = entity->body;
-    if ((flags & 0x10000) && (mind->flags->flags96 & 4))
+    const ActorBody* const body = entity->body;
+    if ((flags & 0x10000) && (body->flags->flags96 & 4))
         return 0;
-    if ((flags & 0x40) && mind->health == 0.0f && mind->maxHealth != 0.0f)
+    if ((flags & 0x40) && body->health == 0.0f && body->maxHealth != 0.0f)
         return 0;
-    if ((flags & 2) && mind->knockedDownCount)
+    if ((flags & 2) && body->knockedDownCount)
         return 0;
-    if ((flags & 8) && Common_util_82206CB0(entity))
+    if ((flags & 8) && Entity_IsLocalHumanPlayer(entity))
         return 0;
     if ((flags & 0x100) && seeker)
     {
-        for (Entity* node = entity; node; node = Common_util_822179F0(node))
+        for (Entity* node = entity; node; node = Entity_GetParent(node))
         {
             if (node == seeker)
                 return 0;
@@ -297,11 +297,11 @@ int32_t World_util_8239DBB8(Entity* seeker, Entity* entity, uint32_t flags)
         if (!target || target->entity != seeker)
             return 0;
     }
-    if ((flags & 0x800) && !entityMindHuman_util_82279688(mind) && !mind->attackingCount)
+    if ((flags & 0x800) && !ActorBody_CanAttack(body) && !body->attackingCount)
         return 0;
-    if ((flags & 0x1000) && entity->entityKind != 2 && !Common_util_82206CB0(entity))
+    if ((flags & 0x1000) && entity->entityKind != 2 && !Entity_IsLocalHumanPlayer(entity))
         return 0;
-    if ((flags & 0x2000) && !Common_util_82206CB0(entity))
+    if ((flags & 0x2000) && !Entity_IsLocalHumanPlayer(entity))
         return 0;
     if ((flags & 0x20000) && seeker)
     {
@@ -309,7 +309,7 @@ int32_t World_util_8239DBB8(Entity* seeker, Entity* entity, uint32_t flags)
         if (target != seeker)
             return 0;
     }
-    if ((flags & 0x40000) && Common_util_821E1C48(entity))
+    if ((flags & 0x40000) && Entity_GetDroneActionKind(entity))
         return 0;
     if (flags & 0x8000)
         return entity->isShownInSlot[0] != 0;
@@ -317,7 +317,7 @@ int32_t World_util_8239DBB8(Entity* seeker, Entity* entity, uint32_t flags)
 }
 
 // 0x8239DD90
-int32_t EntityAvatarShowDownTownPoliceSpawner_util_8239DD90(Entity* seeker, const Entity* entity)
+int32_t Entity_CanReachEntity(Entity* seeker, const Entity* entity)
 {
     if (!seeker)
         return 1;
@@ -328,19 +328,19 @@ int32_t EntityAvatarShowDownTownPoliceSpawner_util_8239DD90(Entity* seeker, cons
 }
 
 // 0x8239DE08. Keeps the nearest entity that passes the query's tests.
-int32_t EntityAvatarShowDownTownPoliceSpawner_util_callback(void* entry, void* context)
+int32_t WorldEntityQuery_KeepNearest(void* entry, void* context)
 {
     auto* const query = static_cast<WorldEntityQuery*>(context);
     Entity* const entity = static_cast<Entity*>(static_cast<ObjectGridEntry*>(entry)->owner);
     if (query->objectType && entity->tag != query->objectType)
         return 1;
-    if (!World_util_8239DBB8(query->seeker, entity, query->filterFlags))
+    if (!Entity_PassesQueryFlags(query->seeker, entity, query->filterFlags))
         return 1;
     const Vec4 d = Sub(query->point, entity->position);
     const float distance = Dot3(d, d);
     if (!(distance < query->nearestDistanceSq))
         return 1;
-    if ((query->filterFlags & 0x4000) && !EntityAvatarShowDownTownPoliceSpawner_util_8239DD90(query->seeker, entity))
+    if ((query->filterFlags & 0x4000) && !Entity_CanReachEntity(query->seeker, entity))
         return 1;
     if (query->extraFilter && !query->extraFilter(query->seeker, entity))
         return 1;
@@ -350,7 +350,7 @@ int32_t EntityAvatarShowDownTownPoliceSpawner_util_callback(void* entry, void* c
 }
 
 // 0x82257258. Row 1 of the entity's transform over modelScale * scaleY.
-void Common_util_82257258(const Entity* entity, Vec4* out)
+void Entity_GetUpAxis(const Entity* entity, Vec4* out)
 {
     const float scale = 1.0f / (entity->modelScale * entity->scaleY);
     const Vec4& row = entity->transform.r[1];
@@ -358,7 +358,7 @@ void Common_util_82257258(const Entity* entity, Vec4* out)
 }
 
 // 0x8239D8C8
-Entity* Common_util_8239D8C8(const GameWorld* world, const Entity* seeker, const Vec4* point, int32_t type,
+Entity* World_FindNearestObject(const GameWorld* world, const Entity* seeker, const Vec4* point, int32_t type,
                              float radius)
 {
     const Vec4 from = point ? *point : seeker->position;
@@ -382,7 +382,7 @@ Entity* Common_util_8239D8C8(const GameWorld* world, const Entity* seeker, const
 }
 
 // 0x82230050. Claims a free query slot of the grid; 0 when all are taken.
-int32_t Common_util_82230050(ObjectGrid* grid)
+int32_t ObjectGrid_ClaimQuerySlot(ObjectGrid* grid)
 {
     ThreadRegistry_GetSlot(platform::CurrentThreadId());
     for (int32_t slot = 0; slot < kThreadSlotCount; ++slot)
@@ -397,7 +397,7 @@ int32_t Common_util_82230050(ObjectGrid* grid)
 }
 
 // 0x8239D980
-Entity* EntityAvatarShowDownTownPoliceSpawner_util_8239D980(GameWorld* world, Entity* seeker, const Vec4* point,
+Entity* World_FindNearestInGrid(GameWorld* world, Entity* seeker, const Vec4* point,
                                                            int32_t type, float radius)
 {
     WorldEntityQuery query{};
@@ -407,37 +407,37 @@ Entity* EntityAvatarShowDownTownPoliceSpawner_util_8239D980(GameWorld* world, En
     query.objectType = type;
     query.point = point ? *point : seeker->position;
     ObjectGrid* const grid = GridOf(world);
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &query.point, radius, 1, EntityAvatarShowDownTownPoliceSpawner_util_callback, slot,
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &query.point, radius, 1, WorldEntityQuery_KeepNearest, slot,
                          &query);
     grid->slotsInUse[slot] = 0;
     return query.nearest;
 }
 
 // 0x821B5AB0
-int32_t ScriptCondition_TimerExpired(void*, ScriptCondition* condition)
+int32_t ScriptCondition_TestTimer(void*, ScriptCondition* condition)
 {
     return condition->firstArg.f == 0.0f;
 }
 
 // 0x821B27A8
-void ScriptCondition_TimerUpdate(void* world, ScriptCondition* condition)
+void ScriptCondition_UpdateTimer(void* world, ScriptCondition* condition)
 {
     Script_CountDown(World(world), &condition->firstArg.f, condition->secondArg.i);
 }
 
-// 0x823A0CB8
-int32_t ScriptCondition_Test1(void* world, ScriptCondition* condition)
+// 0x823A0CB8, type 1.
+int32_t ScriptCondition_TestLivingActorCount(void* world, ScriptCondition* condition)
 {
-    if (ScriptCondition_shared(World(world), 0) > condition->firstArg.i)
+    if (World_CountLivingActors(World(world), 0) > condition->firstArg.i)
         return 0;
     return condition->secondArg.f == 0.0f;
 }
 
-// 0x823A1400
-void ScriptCondition_Update1(void* world, ScriptCondition* condition)
+// 0x823A1400, type 1.
+void ScriptCondition_UpdateLivingActorCount(void* world, ScriptCondition* condition)
 {
-    if (ScriptCondition_shared(World(world), 0) <= condition->firstArg.i)
+    if (World_CountLivingActors(World(world), 0) <= condition->firstArg.i)
         Script_CountDown(World(world), &condition->secondArg.f, 0);
 }
 
@@ -458,8 +458,9 @@ void ScriptCondition_Update2(void* world, ScriptCondition* condition)
         Script_CountDown(World(world), &condition->secondArg.f, 0);
 }
 
-// 0x823A0DF8. An entity of type firstArg inside the shape whose elementId is secondArg, found by the object grid.
-int32_t ScriptCondition_Test5(void* world, ScriptCondition* condition)
+// 0x823A0DF8, type 5. An entity of type firstArg inside the shape whose elementId is secondArg, found by the object
+// grid.
+int32_t ScriptCondition_TestEntityInElementShape(void* world, ScriptCondition* condition)
 {
     const LevelShapes& shapes = World(world)->levelShapes;
     const LevelShape* shape = nullptr;
@@ -477,15 +478,15 @@ int32_t ScriptCondition_Test5(void* world, ScriptCondition* condition)
     float radius;
     ShapeSearchArea(shape, &centre, &radius);
     const Entity* entity =
-        EntityAvatarShowDownTownPoliceSpawner_util_8239D980(World(world), nullptr, &centre, condition->firstArg.i, radius);
+        World_FindNearestInGrid(World(world), nullptr, &centre, condition->firstArg.i, radius);
     if (!entity)
         return 0;
     const Vec4 position = entity->position;
     return LevelShape_ContainsPoint(&position, shape) != 0;
 }
 
-// 0x823A0EF8. Test5 with the shape's id and the world's 0x7FC list.
-int32_t ScriptCondition_Test20(void* world, ScriptCondition* condition)
+// 0x823A0EF8, type 20. An object of type firstArg from the world's 0x7FC list inside the shape whose id is secondArg.
+int32_t ScriptCondition_TestObjectInShape(void* world, ScriptCondition* condition)
 {
     const LevelShapes& shapes = World(world)->levelShapes;
     const LevelShape* shape = nullptr;
@@ -502,55 +503,55 @@ int32_t ScriptCondition_Test20(void* world, ScriptCondition* condition)
     Vec4 centre{};
     float radius;
     ShapeSearchArea(shape, &centre, &radius);
-    const Entity* entity = Common_util_8239D8C8(World(world), nullptr, &centre, condition->firstArg.i, radius);
+    const Entity* entity = World_FindNearestObject(World(world), nullptr, &centre, condition->firstArg.i, radius);
     if (!entity)
         return 0;
     const Vec4 position = entity->position;
     return LevelShape_ContainsPoint(&position, shape) != 0;
 }
 
-// 0x823A0FF0
-int32_t ScriptCondition_Test6(void* world, ScriptCondition* condition)
+// 0x823A0FF0, type 6.
+int32_t ScriptCondition_TestPlayerInShape(void* world, ScriptCondition* condition)
 {
-    const Entity* entity = FirstActive8B0(World(world));
+    const Entity* entity = FindLocalHumanActor(World(world));
     if (!entity)
         return 0;
-    const EntityAC8* ac8 = entity->body;
+    const ActorBody* ac8 = entity->body;
     if (!(ac8->health != 0.0f) && ac8->maxHealth != 0.0f)
         return 0;
     return LevelShapes_FindByIdContainingPoint(&World(world)->levelShapes, &entity->position, condition->firstArg.i, false) !=
            nullptr;
 }
 
-// 0x823A1088
-int32_t ScriptCondition_Test7(void* world, ScriptCondition* condition)
+// 0x823A1088, type 7.
+int32_t ScriptCondition_TestPlayerOutsideShape(void* world, ScriptCondition* condition)
 {
-    const Entity* entity = FirstActive8B0(World(world));
+    const Entity* entity = FindLocalHumanActor(World(world));
     if (!entity)
         return 1;
     return LevelShapes_FindByIdContainingPoint(&World(world)->levelShapes, &entity->position, condition->firstArg.i, false) ==
            nullptr;
 }
 
-// 0x823A1100
-int32_t ScriptCondition_Test9(void* world, ScriptCondition* condition)
+// 0x823A1100, type 9.
+int32_t ScriptCondition_TestLivingActorCountOfType(void* world, ScriptCondition* condition)
 {
-    if (ScriptCondition_shared(World(world), condition->secondArg.i) > condition->firstArg.i)
+    if (World_CountLivingActors(World(world), condition->secondArg.i) > condition->firstArg.i)
         return 0;
     return condition->thirdArg.f == 0.0f;
 }
 
-// 0x823A14D0
-void ScriptCondition_Update9(void* world, ScriptCondition* condition)
+// 0x823A14D0, type 9.
+void ScriptCondition_UpdateLivingActorCountOfType(void* world, ScriptCondition* condition)
 {
-    if (ScriptCondition_shared(World(world), condition->secondArg.i) <= condition->firstArg.i)
+    if (World_CountLivingActors(World(world), condition->secondArg.i) <= condition->firstArg.i)
         Script_CountDown(World(world), &condition->thirdArg.f, 0);
 }
 
 namespace
 {
-// Tests 10: whether a world 0x7FC entity carries the id in elementId.
-bool Has7FCWithId(const GameWorld* world, uint16_t id)
+// For condition type 10: whether a world 0x7FC entity carries the id in elementId.
+bool World_HasObjectWithElementId(const GameWorld* world, uint16_t id)
 {
     for (const WorldObjectEntry* entry = InlineArray_Begin<const WorldObjectEntry>(world->objects);
          entry < InlineArray_End<const WorldObjectEntry>(world->objects); ++entry)
@@ -562,28 +563,28 @@ bool Has7FCWithId(const GameWorld* world, uint16_t id)
 }
 } // namespace
 
-// 0x823A1150
-int32_t ScriptCondition_Test10(void* world, ScriptCondition* condition)
+// 0x823A1150, type 10.
+int32_t ScriptCondition_TestObjectGone(void* world, ScriptCondition* condition)
 {
     const uint16_t id = static_cast<uint16_t>(condition->firstArg.u);
-    if (id && Has7FCWithId(World(world), id))
+    if (id && World_HasObjectWithElementId(World(world), id))
         return 0;
     return condition->secondArg.f == 0.0f;
 }
 
-// 0x823A1518
-void ScriptCondition_Update10(void* world, ScriptCondition* condition)
+// 0x823A1518, type 10.
+void ScriptCondition_UpdateObjectGone(void* world, ScriptCondition* condition)
 {
     const uint16_t id = static_cast<uint16_t>(condition->firstArg.u);
-    if (!id || !Has7FCWithId(World(world), id))
+    if (!id || !World_HasObjectWithElementId(World(world), id))
         Script_CountDown(World(world), &condition->secondArg.f, 0);
 }
 
-// 0x823A1268
-int32_t ScriptCondition_Test13(void* world, ScriptCondition* condition)
+// 0x823A1268, type 13.
+int32_t ScriptCondition_TestGhoulyTriggered(void* world, ScriptCondition* condition)
 {
     const int32_t target = condition->firstArg.i > 1 ? condition->firstArg.i : 0;
-    for (ScriptEventNode* node = ScriptEvents_Find(&World(world)->scriptEvents, kScriptEvent161); node;
+    for (ScriptEventNode* node = ScriptEvents_Find(&World(world)->scriptEvents, kScriptEventGhoulyTriggered); node;
          node = ScriptEvents_FindNext(node))
     {
         if (target && static_cast<int32_t>(node->event.assetOrId) != target)
@@ -610,8 +611,8 @@ int32_t ScriptCondition_Test13(void* world, ScriptCondition* condition)
     return 0;
 }
 
-// 0x823A11B8
-int32_t ScriptCondition_Test14(void* world, ScriptCondition* condition)
+// 0x823A11B8, type 14.
+int32_t ScriptCondition_TestDronesDone(void* world, ScriptCondition* condition)
 {
     const GameWorld* w = World(world);
     int32_t met = 0;
@@ -620,7 +621,7 @@ int32_t ScriptCondition_Test14(void* world, ScriptCondition* condition)
         if (entry->type != condition->firstArg.i)
             continue;
         const Entity* entity = AsEntity(entry->actor);
-        if (Common_util_821E1C48(entity) == 0 || entity->isDroneDone)
+        if (Entity_GetDroneActionKind(entity) == 0 || entity->isDroneDone)
         {
             if (condition->secondArg.f == 0.0f)
                 met = 1;
@@ -633,8 +634,8 @@ int32_t ScriptCondition_Test14(void* world, ScriptCondition* condition)
     return met;
 }
 
-// 0x823A1570
-void ScriptCondition_Update14(void* world, ScriptCondition* condition)
+// 0x823A1570, type 14.
+void ScriptCondition_UpdateDronesDone(void* world, ScriptCondition* condition)
 {
     GameWorld* const w = World(world);
     for (const WorldActorEntry* entry = w->actors; entry < w->actorsEnd; ++entry)
@@ -642,15 +643,15 @@ void ScriptCondition_Update14(void* world, ScriptCondition* condition)
         if (entry->type != condition->firstArg.i)
             continue;
         const Entity* entity = AsEntity(entry->actor);
-        if (Common_util_821E1C48(entity) == 0 || entity->isDroneDone)
+        if (Entity_GetDroneActionKind(entity) == 0 || entity->isDroneDone)
             Script_CountDown(w, &condition->secondArg.f, 0);
         else if (entity->droneShape == 0)
             return;
     }
 }
 
-// 0x823A1368
-int32_t ScriptCondition_Test15(void* world, ScriptCondition* condition)
+// 0x823A1368, type 15.
+int32_t ScriptCondition_TestActorInShape(void* world, ScriptCondition* condition)
 {
     const GameWorld* w = World(world);
     for (const WorldActorEntry* entry = w->actors; entry < w->actorsEnd; ++entry)
@@ -666,32 +667,32 @@ int32_t ScriptCondition_Test15(void* world, ScriptCondition* condition)
     return 0;
 }
 
-// 0x8225F588. Consumes the matching event once the timer has run out.
-int32_t ScriptCondition_Test16(void* world, ScriptCondition* condition)
+// 0x8225F588, type 16. Consumes the matching event once the timer has run out.
+int32_t ScriptCondition_TestPlayerTalkedToNpc(void* world, ScriptCondition* condition)
 {
-    ScriptEventNode* const node = FindEvent(&World(world)->scriptEvents, kScriptEvent160, condition->firstArg.u);
+    ScriptEventNode* const node = FindEvent(&World(world)->scriptEvents, kScriptEventPlayerTalkedToNpc, condition->firstArg.u);
     if (!node || condition->thirdArg.f != 0.0f)
         return 0;
     ScriptEvents_Remove(node);
     return MetResult(condition);
 }
 
-// 0x821E1618
-void ScriptCondition_Update16(void* world, ScriptCondition* condition)
+// 0x821E1618, type 16.
+void ScriptCondition_UpdatePlayerTalkedToNpc(void* world, ScriptCondition* condition)
 {
-    if (FindEvent(&World(world)->scriptEvents, kScriptEvent160, condition->firstArg.u))
+    if (FindEvent(&World(world)->scriptEvents, kScriptEventPlayerTalkedToNpc, condition->firstArg.u))
         Script_CountDown(World(world), &condition->thirdArg.f, 0);
 }
 
-// 0x82537BB0. Latches secondArg once a player entity has ride set, then waits on the timer.
-int32_t ScriptCondition_Test17(void* world, ScriptCondition* condition)
+// 0x82537BB0, type 17. Latches secondArg once a player entity has ride set, then waits on the timer.
+int32_t ScriptCondition_TestPlayerEnteredRide(void* world, ScriptCondition* condition)
 {
     if (condition->secondArg.i == 0)
     {
         const GameWorld* w = World(world);
         for (const WorldPlayerActor* entry = w->playerActors; entry < w->playerActorsEnd; ++entry)
         {
-            if (Common_util_82206CB0(entry->actor) && entry->actor->ride != 0)
+            if (Entity_IsLocalHumanPlayer(entry->actor) && entry->actor->ride != 0)
             {
                 condition->secondArg.i = 1;
                 break;
@@ -703,15 +704,15 @@ int32_t ScriptCondition_Test17(void* world, ScriptCondition* condition)
     return condition->firstArg.f == 0.0f;
 }
 
-// 0x82537CD8
-void ScriptCondition_Update17(void* world, ScriptCondition* condition)
+// 0x82537CD8, type 17.
+void ScriptCondition_UpdatePlayerEnteredRide(void* world, ScriptCondition* condition)
 {
     if (condition->secondArg.i != 0)
         Script_CountDown(World(world), &condition->firstArg.f, 0);
 }
 
-// 0x82263EC0. Whether flag firstArg of the first player's set 0 equals secondArg.
-int32_t ScriptCondition_Test18(void*, ScriptCondition* condition)
+// 0x82263EC0, type 18. Whether flag firstArg of the first player's set 0 equals secondArg.
+int32_t ScriptCondition_TestFlag(void*, ScriptCondition* condition)
 {
     if (!g_session.hasFirstPlayer)
         return 0;
@@ -723,8 +724,9 @@ int32_t ScriptCondition_Test18(void*, ScriptCondition* condition)
     return MetResult(condition);
 }
 
-// 0x82537C48. Whether vehicle firstArg, or any vehicle when it's 0, stands upright: its up axis is near the world's.
-int32_t ScriptCondition_Test19(void* world, ScriptCondition* condition)
+// 0x82537C48, type 19. Whether vehicle firstArg, or any vehicle when it's 0, stands upright: its up axis is near the
+// world's.
+int32_t ScriptCondition_TestVehicleUpright(void* world, ScriptCondition* condition)
 {
     constexpr Vec4 kUp{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // v72
     const WorldLevel* level = World(world)->level;
@@ -736,15 +738,15 @@ int32_t ScriptCondition_Test19(void* world, ScriptCondition* condition)
         if (id && entity->elementId != id)
             continue;
         Vec4 v;
-        Common_util_82257258(entity, &v);
-        if (Dot3(v, kUp) >= kTest19Threshold)
+        Entity_GetUpAxis(entity, &v);
+        if (Dot3(v, kUp) >= kVehicleUprightDot)
             return 1;
     }
     return 0;
 }
 
-// 0x821C2168. Whether counter firstArg of the first player is at least secondArg.
-int32_t ScriptCondition_Test21(void*, ScriptCondition* condition)
+// 0x821C2168, type 21. Whether counter firstArg of the first player is at least secondArg.
+int32_t ScriptCondition_TestCounter(void*, ScriptCondition* condition)
 {
     if (!g_session.hasFirstPlayer)
         return 0;

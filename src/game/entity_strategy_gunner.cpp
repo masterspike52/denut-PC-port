@@ -39,23 +39,23 @@ static int32_t entityStrategyGunner_Init(Object* object, const ObjCreateParams* 
     const auto* const params = static_cast<const GunnerParams*>(objParams);
     self->unkA0 = params->unk278;
     self->targets = Array_Create(sizeof(StrategyTarget), 1);
-    Common_util_8253BCE8(&self->weapon, params->weaponTimes);
+    StrategyWeapon_Init(&self->weapon, params->weaponTimes);
     self->ownSideBits = self->entity->targetKind;
     return 1;
 }
 
 // 0x82487A18
-static void Mem_Free_thunk_82487A18(Object* object)
+static void entityStrategyGunner_Destroy(Object* object)
 {
     Mem_Free(Self(object)->targets);
 }
 
 // 0x82487A30
-static void entityStrategyGunner_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGunner_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     GunnerStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyAttackGunner:
@@ -70,7 +70,7 @@ static void entityStrategyGunner_Slot5(Object* object, Entity_AC4* mind, EntityA
         }
         else if (actor_state::Flag(body, kActorBodyFlagIsDriver))
         {
-            Common_util_8253BD70(self, &self->weapon, self->targets);
+            StrategyWeapon_FireAtTargets(self, &self->weapon, self->targets);
             kind = self->ownSideBits;
         }
         else
@@ -111,11 +111,11 @@ static void entityStrategyGunner_HandleMessage(Object* object, void* message)
 }
 
 // 0x82487C30
-static void entityStrategyGunner_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGunner_OnEnter(Object* object, int32_t state, int32_t old)
 {
     GunnerStrategy* const self = Self(object);
-    Entity_AC4* const mind = Mind(self);
-    const EntityAC8* const body = self->entity->body;
+    ActorMind* const mind = Mind(self);
+    const ActorBody* const body = self->entity->body;
     switch (state)
     {
     case kActorStrategyAttackGunner:
@@ -137,7 +137,7 @@ static void entityStrategyGunner_Slot7(Object* object, int32_t state, int32_t ol
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -146,11 +146,11 @@ static void entityStrategyGunner_Slot7(Object* object, int32_t state, int32_t ol
 const ObjectClass* EntityStrategyGunner_GetClass()
 {
     static const ActorStrategyClass objectClass = {
-        {entityStrategyGunner_GetSize, entityStrategyGunner_Init, Mem_Free_thunk_82487A18,
+        {entityStrategyGunner_GetSize, entityStrategyGunner_Init, entityStrategyGunner_Destroy,
          entityStrategyGunner_HandleMessage, nullptr},
-        entityStrategyGunner_Slot5,
+        entityStrategyGunner_Step,
         ObjectClass_DoNothing,
-        entityStrategyGunner_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyGunner_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }

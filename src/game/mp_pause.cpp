@@ -71,20 +71,20 @@ MultiPlayerPause::MultiPlayerPause() : UIScene(kPauseScene)
     skipsDisabledControls = 1;
 }
 
-// The vtable holds SharedVf1_825660F8 itself here.
+// The vtable holds UIScene_ProcessMessageWithMoveSound itself here.
 int32_t MultiPlayerPause::ProcessMessage(XuiMessage* message)
 {
-    return SharedVf1_825660F8(this, message);
+    return UIScene_ProcessMessageWithMoveSound(this, message);
 }
 
 // 0x825850B0. Pops its music, lets the loctext go, and forgets the pause menu.
-void MultiPlayerPause::vf5()
+void MultiPlayerPause::OnDestroy()
 {
     if (g_uiWorld)
     {
         WorldMusic* const block = g_uiWorld->music;
         if (block && musicCue != -1 && block->musicDepth)
-            Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+            WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
     }
     musicCue = -1;
     g_pauseScene = kNoScene;
@@ -115,7 +115,7 @@ int32_t MultiPlayerPause::OnInit(const void*)
             avatar = g_uiWorld->players[pad].entity;
     }
     musicCue = -1;
-    XuiSend_XM_CONTROL_SET_ENABLE(componentSelectionButton, avatar ? MultiPlayerDuringChallenge_util(avatar) : false);
+    XuiSend_XM_CONTROL_SET_ENABLE(componentSelectionButton, avatar ? Entity_CanAssignComponents(avatar) : false);
     Multiplayer_Get();
     XuiSend_XM_CONTROL_SET_ENABLE(quitToLobbyButton, true);
     return 1;
@@ -126,23 +126,23 @@ int32_t MultiPlayerPause::OnInit(const void*)
 void MultiPlayerPause::OnTransitionIn()
 {
     if (musicCue == -1)
-        musicCue = Common_util_8255BF18(g_frontendSounds, g_uiWorld);
-    if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, Owner(this)))
+        musicCue = Audio_PushMusicFromTable(g_frontendSounds, g_uiWorld);
+    if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, Owner(this)))
         ++scene->hideCount;
     if (usesSceneStacks)
         UIScene_RegisterFocus(this);
 }
 
 // 0x82585320
-void MultiPlayerPause::vf9()
+void MultiPlayerPause::OnTransitionedOut()
 {
-    if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, Owner(this)))
+    if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, Owner(this)))
         --scene->hideCount;
 }
 
 // 0x82585388. While connected: back closes the pause menu, the lobby button runs the lobby to its end first, the
 // component button opens ComponentSelection and the main menu button leaves.
-int32_t MultiPlayerPause::vf12(void* source, int32_t, uint8_t)
+int32_t MultiPlayerPause::OnPress(void* source, int32_t, uint8_t)
 {
     const int32_t state = g_slaveParty->state;
     if (state == kConnected)
@@ -156,30 +156,30 @@ int32_t MultiPlayerPause::vf12(void* source, int32_t, uint8_t)
         {
             if (g_lobby)
             {
-                while (Common_util_82357230(g_lobby) < kLobbyDone)
-                    MultiplayerPrompts_util_82357298(g_lobby, false);
+                while (LobbyNetObject_GetLoadState(g_lobby) < kLobbyDone)
+                    LobbyNetObject_AdvanceState(g_lobby, false);
             }
             PauseMenu_Close(Owner(this), 0);
         }
         else if (source == componentSelectionButton)
         {
-            MultiPlayerPause_vf12_helper(this);
+            MultiPlayerPause_OpenComponentSelection(this);
         }
         else if (source == quitToMainMenuButton)
         {
             Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-            Common_util_82353820(kLeaveReason);
+            SlaveParty_Leave(kLeaveReason);
         }
     }
     else if (state == 0)
     {
-        Common_util_82547E40();
+        Game_GoToMainMenu();
     }
     else
     {
         const bool split = g_isOnline && UIManager_Get()->isInLobby;
         if (split)
-            Common_util_82547E40();
+            Game_GoToMainMenu();
     }
     return 1;
 }
@@ -188,8 +188,8 @@ int32_t MultiPlayerPause::vf12(void* source, int32_t, uint8_t)
 void MultiPlayerPause_LocalizeTexts(MultiPlayerPause* scene)
 {
     auto text = std::make_unique<char16_t[]>(kTextSize);
-    LocTextReader_Get(&scene->texts, Key(Common_util_82A257D0(scene->titleText)).c_str(), text.get(), kTextSize, 1);
-    Common_util_82A25780(scene->titleText, text.get());
+    LocTextReader_Get(&scene->texts, Key(XuiTextElement_GetText(scene->titleText)).c_str(), text.get(), kTextSize, 1);
+    XuiTextElement_SetText(scene->titleText, text.get());
 
     for (void* const button : {scene->quitToLobbyButton, scene->quitToMainMenuButton, scene->componentSelectionButton})
     {
@@ -200,7 +200,7 @@ void MultiPlayerPause_LocalizeTexts(MultiPlayerPause* scene)
 }
 
 // 0x82585658. Opens ComponentSelection as its child and navigates there.
-void MultiPlayerPause_vf12_helper(MultiPlayerPause* scene)
+void MultiPlayerPause_OpenComponentSelection(MultiPlayerPause* scene)
 {
     Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
     SceneOpenParams params;

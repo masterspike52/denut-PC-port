@@ -42,12 +42,12 @@ constexpr uint32_t kFlagLockupsOpen = 1758;
 constexpr int32_t kCalloutOpen = 248;
 constexpr int32_t kSoundOpen = 8;
 
-Entity_AC0LaserGate& Gate(Entity* entity)
+EntityAvatarLaserGateState& Gate(Entity* entity)
 {
     return entity->laserGate;
 }
 
-Entity_AC0Lockup& Lockup(Entity* entity)
+EntityAvatarLockupState& Lockup(Entity* entity)
 {
     return entity->lockup;
 }
@@ -56,13 +56,13 @@ Entity_AC0Lockup& Lockup(Entity* entity)
 void Shut(Entity* entity, int32_t state)
 {
     Lockup(entity).state = state;
-    Common_util_822B0CC0(entity, 0, 0, false);
+    Entity_SetModelValue(entity, 0, 0, false);
     StopSound(entity, kSoundOpen);
 }
 } // namespace
 
 // 0x823F8A00
-void MultiRef_callback_823F8A00(ObjectSizes* sizes)
+void EntityAvatarShowDownTownLaserGate_GetSize(ObjectSizes* sizes)
 {
     sizes->objectSize = sizeof(Entity);
     sizes->paramsSize = sizeof(EntityAvatarShowDownTownFlagParams);
@@ -74,12 +74,12 @@ const ObjectClass* EntityAvatarShowDownTownLaserGate_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = MultiRef_callback_823F8A00;
+        table.getSize = EntityAvatarShowDownTownLaserGate_GetSize;
         table.init = EntityAvatarShowDownTownLaserGate_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarShowDownTownLaserGate_HandleMessage;
-        table.step = EntityAvatarShowDownTownLaserGate_Slot5;
-        table.stepAfterPhysics = avatar_Slot6;
+        table.step = EntityAvatarShowDownTownLaserGate_Step;
+        table.stepAfterPhysics = avatar_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -94,9 +94,9 @@ int32_t EntityAvatarShowDownTownLaserGate_Init(Object* object, const ObjCreatePa
 }
 
 // 0x82422DB0. Going out, it blinks ever faster, then leaves the world.
-void EntityAvatarShowDownTownLaserGate_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownLaserGate_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0LaserGate& own = Gate(entity);
+    EntityAvatarLaserGateState& own = Gate(entity);
     if (own.isGoingOut)
     {
         if (own.goneTimeLeft != 0.0f)
@@ -104,12 +104,12 @@ void EntityAvatarShowDownTownLaserGate_Slot5(Entity* entity, GameWorld* world)
             own.goneTimeLeft = std::max(own.goneTimeLeft - entity->frameTime, 0.0f);
             if (own.goneTimeLeft == 0.0f)
             {
-                Common_util_82384340(entity, 0);
+                Entity_RemoveWithChildren(entity, 0);
                 return;
             }
         }
         const float x = kGateGoesIn - own.goneTimeLeft * 0.5f;
-        const float wave = Math_Cos_8221C298(x * x * 40.0f);
+        const float wave = Math_PolynomialCos(x * x * 40.0f);
         if (wave < 0.5f)
         {
             if (!own.isBlinkedOut)
@@ -124,29 +124,29 @@ void EntityAvatarShowDownTownLaserGate_Slot5(Entity* entity, GameWorld* world)
             own.isBlinkedOut = 0;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82422ED0
 void EntityAvatarShowDownTownLaserGate_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0LaserGate& own = Gate(entity);
+    EntityAvatarLaserGateState& own = Gate(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneBegin:
-        Common_util_82542F10(entity, 1, 1, 0, 0.0f, 0.0f, 0);
+        Entity_RegisterBoltHead(entity, 1, 1, 0, 0.0f, 0.0f, 0);
         break;
     case kObjMsgScenePrepare:
         if (PlayerHasFlag(own.goneFlag))
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
         break;
     case kObjMsgBanjoBoltHeadActivated:
         static_cast<WorldMessageBoltHeadActivated*>(message)->canTurnAgain = 0;
         [[fallthrough]];
     case kMsgBanjoAvatarHitByFire:
         Player_SetFlag(g_session.players[0], 0, own.goneFlag, true);
-        Common_util_82223698(entity, kCalloutGateHit, nullptr);
+        Entity_RunCallouts(entity, kCalloutGateHit, nullptr);
         own.isGoingOut = 1;
         own.goneTimeLeft = kGateGoesIn;
         break;
@@ -173,7 +173,7 @@ const ObjectClass* EntityAvatarShowDownTownLockup_GetClass()
         table.init = EntityAvatarShowDownTownLockup_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarShowDownTownLockup_HandleMessage;
-        table.step = EntityAvatarShowDownTownLockup_Slot5;
+        table.step = EntityAvatarShowDownTownLockup_Step;
         return table;
     }();
     return &objectClass;
@@ -183,48 +183,48 @@ const ObjectClass* EntityAvatarShowDownTownLockup_GetClass()
 int32_t EntityAvatarShowDownTownLockup_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0Lockup& own = Lockup(entity);
+    EntityAvatarLockupState& own = Lockup(entity);
     own.state = kLockupEmpty;
     own.isBoltHeadActive = 0;
     own.jinjoId = entity->tag - kLockupIdBase;
     own.minjoDialog = static_cast<const EntityAvatarShowDownTownLockupParams*>(params)->minjoDialog;
     if (PlayerHasFlag(kFlagLockupsOpen))
-        Common_util_822B0CC0(entity, 0, 1, false);
+        Entity_SetModelValue(entity, 0, 1, false);
     return 1;
 }
 
 // 0x82423088. Its bolt head only works while it has a jinjo.
-void EntityAvatarShowDownTownLockup_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownLockup_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0Lockup& own = Lockup(entity);
+    EntityAvatarLockupState& own = Lockup(entity);
     if (!own.isBoltHeadActive)
     {
         if (own.state == kLockupJinjo)
         {
-            Common_util_82542FC8(entity, 1);
+            Entity_SetBoltHeadActive(entity, 1);
             own.isBoltHeadActive = 1;
         }
     }
     else if (own.state != kLockupJinjo)
     {
-        Common_util_82542FC8(entity, 0);
+        Entity_SetBoltHeadActive(entity, 0);
         own.isBoltHeadActive = 0;
     }
     if ((own.state == kLockupEmpty || own.state == kLockupOpened) && PlayerHasFlag(kFlagLockupsOpen) &&
         !AudioEmitter_IsPlaying(&entity->soundSlots[kSoundOpen].handle))
-        Common_util_82223698(entity, kCalloutOpen, nullptr);
-    avatar_Slot5(entity, world);
+        Entity_RunCallouts(entity, kCalloutOpen, nullptr);
+    avatar_Step(entity, world);
 }
 
 // 0x82423170
 void EntityAvatarShowDownTownLockup_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0Lockup& own = Lockup(entity);
+    EntityAvatarLockupState& own = Lockup(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneBegin:
-        Common_util_82542F10(entity, own.state == kLockupJinjo, 1, 0, 0.0f, 0.0f, 0);
+        Entity_RegisterBoltHead(entity, own.state == kLockupJinjo, 1, 0, 0.0f, 0.0f, 0);
         own.isBoltHeadActive = own.state == kLockupJinjo;
         break;
     case kObjMsgBanjoBoltHeadActivated:
@@ -233,7 +233,7 @@ void EntityAvatarShowDownTownLockup_HandleMessage(Object* object, void* message)
         break;
     case kObjMsgBanjoBoltHeadRelease:
         if (own.wasBoltHeadTurned)
-            EntityAvatarShowDownTownLockup_GetClass_callback_helper(entity);
+            EntityAvatarShowDownTownLockup_FreeJinjo(entity);
         break;
     case kMsgCheckLockupStatus:
         static_cast<WorldMessageValue*>(message)->answer = own.state == kLockupEmpty;
@@ -254,7 +254,7 @@ void EntityAvatarShowDownTownLockup_HandleMessage(Object* object, void* message)
         minjo->isLockedUp = 1;
         Shut(entity, kLockupMinjo);
         if (!minjo->isForced && own.minjoDialog)
-            Common_util_82399958(&entity->world->scriptRequests, &own.minjoDialog, 1);
+            WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.minjoDialog, 1);
         break;
     }
     default:
@@ -264,9 +264,9 @@ void EntityAvatarShowDownTownLockup_HandleMessage(Object* object, void* message)
 }
 
 // 0x82423368
-void EntityAvatarShowDownTownLockup_GetClass_callback_helper(Entity* entity)
+void EntityAvatarShowDownTownLockup_FreeJinjo(Entity* entity)
 {
-    Entity_AC0Lockup& own = Lockup(entity);
+    EntityAvatarLockupState& own = Lockup(entity);
     if (own.state != kLockupJinjo)
         return;
     MessageSetJinjoStatus message{};
@@ -277,9 +277,9 @@ void EntityAvatarShowDownTownLockup_GetClass_callback_helper(Entity* entity)
     for (auto* entry = InlineArray_Begin<WorldActorEntry>(listeners); entry < end; ++entry)
     {
         if (entry->type == own.jinjoId)
-            entry->actor->vf3(&message);
+            entry->actor->HandleMessage(&message);
     }
     own.state = kLockupOpened;
-    Common_util_822B0CC0(entity, 0, 1, false);
-    Common_util_82223698(entity, kCalloutOpen, nullptr);
+    Entity_SetModelValue(entity, 0, 1, false);
+    Entity_RunCallouts(entity, kCalloutOpen, nullptr);
 }

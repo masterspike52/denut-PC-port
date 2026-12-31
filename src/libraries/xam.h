@@ -11,39 +11,39 @@ constexpr uint32_t kErrorIoPending = 997; // ERROR_IO_PENDING
 
 // Overlapped calls and enumerators.
 uint32_t XGetOverlappedResult(XOverlapped* overlapped, uint32_t* result, bool wait); // 0x826F0738
-uint32_t XGetOverlappedResult_826F0620(XOverlapped* overlapped);                     // 0x826F0620
+uint32_t XGetOverlappedExtendedError(XOverlapped* overlapped);                     // 0x826F0620
 uint32_t XCancelOverlapped(XOverlapped* overlapped);                                 // 0x826F06F8
-uint32_t XamEnumerate_thunk(void* handle, void* buffer, uint32_t size, uint32_t* itemsReturned,
+uint32_t XamEnumerate(void* handle, void* buffer, uint32_t size, uint32_t* itemsReturned,
                             XOverlapped* overlapped); // 0x826F0720
 uint32_t CloseHandle(void* handle);                   // 0x826F0250
-void XMsgInProcessCall_wrapper(int32_t unk);          // 0x826F06A8
+void XamSetGuestSigninOffered(int32_t unk);          // 0x826F06A8
 
 // The guide's screens.
 uint32_t XamShowSigninUI(uint32_t panes, uint32_t flags); // 0x826F0648
-uint32_t j_XamShowKeyboardUI(int32_t userIndex, uint32_t flags, const char16_t* defaultText, const char16_t* title,
+uint32_t XamShowKeyboardUI(int32_t userIndex, uint32_t flags, const char16_t* defaultText, const char16_t* title,
                              const char16_t* description, char16_t* result, int32_t length,
                              XOverlapped* overlapped); // 0x826F0650
-uint32_t XamShowGamerCardUIForXUID_thunk(uint32_t userIndex, uint64_t xuid); // 0x826F0658
-uint32_t XamShowAchievementsUI_thunk(uint32_t userIndex);                    // 0x826F0660
-uint32_t j_XamShowPlayerReviewUI(uint32_t userIndex, uint64_t xuid);         // 0x826F0668
-uint32_t XamShowMarketplaceUI_thunk(int32_t userIndex, int32_t type, uint64_t offerId,
+uint32_t XamShowGamerCardUIForXUID(uint32_t userIndex, uint64_t xuid); // 0x826F0658
+uint32_t XamShowAchievementsUI(uint32_t userIndex);                    // 0x826F0660
+uint32_t XamShowPlayerReviewUI(uint32_t userIndex, uint64_t xuid);         // 0x826F0668
+uint32_t XamShowMarketplaceUI(int32_t userIndex, int32_t type, uint64_t offerId,
                                     int32_t contentCategories); // 0x826F0670
-uint32_t j_XamShowDeviceSelectorUI(int32_t userIndex, int32_t contentType, uint32_t flags, uint64_t bytesRequested,
+uint32_t XamShowDeviceSelectorUI(int32_t userIndex, int32_t contentType, uint32_t flags, uint64_t bytesRequested,
                                    void* deviceId, XOverlapped* overlapped); // 0x826F0680
 
 // Users.
-uint32_t j_XamUserGetSigninState(uint32_t userIndex);                     // 0x821CB3A8
-uint32_t j_XamUserGetName(uint32_t userIndex, char* name, uint32_t size); // 0x826EFE80
+uint32_t XamUserGetSigninState(uint32_t userIndex);                     // 0x821CB3A8
+uint32_t XamUserGetName(uint32_t userIndex, char* name, uint32_t size); // 0x826EFE80
 uint32_t XUserGetXUID(uint32_t userIndex, uint64_t* xuid);                // 0x826F00C0
-uint32_t XamWriteGamerTile_thunk(uint32_t userIndex, uint32_t tile, uint32_t unk,
+uint32_t XamWriteGamerTile(uint32_t userIndex, uint32_t tile, uint32_t unk,
                                  XOverlapped* overlapped); // 0x826F0020
 // The mute list query: 0 on success, with whether the XUID is on the user's list.
-uint32_t XMsgInProcessCall_wrapper_82C523B8(uint32_t userIndex, uint64_t xuid, int32_t* onList); // 0x82C523B8
+uint32_t XUserMuteListQuery(uint32_t userIndex, uint64_t xuid, int32_t* onList); // 0x82C523B8
 // XUserSetContext, then XUserSetPropertyEx and XUserSetContextEx.
-uint32_t SharedVf0_util_826EFDE0(uint32_t userIndex, uint32_t id, uint32_t value); // 0x826EFDE0
-uint32_t Presence_util_826EFDE8(uint32_t userIndex, uint32_t id, uint32_t size, const void* value,
+uint32_t XUserSetContext(uint32_t userIndex, uint32_t id, uint32_t value); // 0x826EFDE0
+uint32_t XUserSetPropertyEx(uint32_t userIndex, uint32_t id, uint32_t size, const void* value,
                                 XOverlapped* overlapped); // 0x826EFDE8
-uint32_t Presence_util_826EFD50(uint32_t userIndex, uint32_t id, uint32_t value, XOverlapped* overlapped); // 0x826EFD50
+uint32_t XUserSetContextEx(uint32_t userIndex, uint32_t id, uint32_t value, XOverlapped* overlapped); // 0x826EFD50
 // XUSER_PROFILE_SETTING as the Xbox lays it out, 40 bytes; the setting id's top nibble is the data type.
 struct XUserProfileSetting
 {
@@ -102,25 +102,25 @@ struct XContentCrossTitleData // 312 bytes
     uint32_t titleId;
 };
 uint32_t XamContentGetDeviceState(uint32_t deviceId, void* overlapped);     // 0x826F0940
-uint32_t j_XamContentGetDeviceData(uint32_t deviceId, XDeviceData* data);   // 0x826F0948
+uint32_t XamContentGetDeviceData(uint32_t deviceId, XDeviceData* data);   // 0x826F0948
 uint32_t XContentCalculateSize(uint64_t size, uint32_t directories);        // 0x826F0950
 uint32_t XContentCreate(uint32_t userIndex, const char* rootName, const XContentData* content, uint32_t flags,
                         uint32_t* disposition, uint32_t* licenseMask, XOverlapped* overlapped); // 0x826F09D0
-uint32_t j_XamContentClose(const char* rootName, XOverlapped* overlapped);                      // 0x826F0918
-uint32_t j_XamContentDelete(uint32_t userIndex, const void* content, XOverlapped* overlapped);  // 0x826F0910
+uint32_t XamContentClose(const char* rootName, XOverlapped* overlapped);                      // 0x826F0918
+uint32_t XamContentDelete(uint32_t userIndex, const void* content, XOverlapped* overlapped);  // 0x826F0910
 uint32_t XamContentGetThumbnail(uint32_t userIndex, const void* content, void* thumbnail, uint32_t* thumbnailSize,
                                 void* overlapped); // 0x826F0930
-uint32_t j_XamContentSetThumbnail(uint32_t userIndex, const void* content, const void* thumbnail, uint32_t size,
+uint32_t XamContentSetThumbnail(uint32_t userIndex, const void* content, const void* thumbnail, uint32_t size,
                                   void* overlapped); // 0x826F0928
-uint32_t j_XamContentCreateEnumerator(uint32_t userIndex, uint32_t deviceId, uint32_t contentType, uint32_t flags,
+uint32_t XamContentCreateEnumerator(uint32_t userIndex, uint32_t deviceId, uint32_t contentType, uint32_t flags,
                                       uint32_t items, uint32_t* bufferSize, void** handle); // 0x826F0938
 // XContentCreateCrossTitleEnumerator, XEnumerateCrossTitle and XContentCrossTitleCreate.
-uint32_t ContentDatabase_vf2_helper_826F0D58(uint32_t userIndex, uint32_t deviceId, uint32_t contentType,
+uint32_t XContentCreateCrossTitleEnumerator(uint32_t userIndex, uint32_t deviceId, uint32_t contentType,
                                            uint32_t flags, uint32_t items, uint32_t* bufferSize,
                                            void** handle); // 0x826F0D58
-uint32_t ContentDatabase_vf2_helper_826F1128(void* handle, XContentCrossTitleData* buffer, uint32_t size,
+uint32_t XEnumerateCrossTitle(void* handle, XContentCrossTitleData* buffer, uint32_t size,
                                            uint32_t* items, XOverlapped* overlapped); // 0x826F1128
-uint32_t ContentDatabase_vf2_helper_826F0C10(uint32_t userIndex, const char* rootName,
+uint32_t XContentCrossTitleCreate(uint32_t userIndex, const char* rootName,
                                            const XContentCrossTitleData* content, uint32_t disposition,
                                            uint32_t* unk, uint32_t* unk2, uint32_t unk3, uint32_t unk4); // 0x826F0C10
 
@@ -155,7 +155,7 @@ int32_t ReadFile(void* file, void* buffer, uint32_t size, uint32_t* read, XFileO
 int32_t WriteFile(void* file, const void* buffer, uint32_t size, uint32_t* written,
                   XFileOverlapped* overlapped);                                                           // 0x826F1DA8
 int32_t GetOverlappedResult(void* file, XFileOverlapped* overlapped, uint32_t* transferred, int32_t wait); // 0x826F1C58
-int32_t j_SetLastError_wrapper(void* file, void* overlapped, uint32_t* transferred, int32_t wait); // 0x82274F48
+int32_t XactFile_GetOverlappedResult(void* file, void* overlapped, uint32_t* transferred, int32_t wait); // 0x82274F48
 uint32_t SetFilePointer(void* file, int32_t distance, int32_t* distanceHigh, uint32_t method);     // 0x826F14D8
 uint32_t GetFileSize(void* file, uint32_t* sizeHigh);  // 0x826F1980
 void* FindFirstFileA(const char* path, XFindData* data); // 0x826F1250
@@ -163,9 +163,9 @@ int32_t FindNextFileA(void* find, XFindData* data);      // 0x826F17C8
 
 // The rest of XAPI: events, errors, modules and time.
 void* CreateEventW(void* attributes, int32_t manualReset, int32_t initialState, const char16_t* name); // 0x826F0298
-uint32_t j_GetLastError();                                              // 0x826F1A78
+uint32_t XGetLastError();                                              // 0x826F1A78
 void* GetModuleHandleA(const char* name);                               // 0x826F4210
 void GetLocalTime(XSystemTime* time);                                   // 0x826F4250
 bool SystemTimeToFileTime(const XSystemTime* time, uint64_t* fileTime); // 0x826F42E8
 bool FileTimeToSystemTime(const uint64_t* fileTime, XSystemTime* time); // 0x826F1AC0
-int32_t Class8212503C_util_826F4388(const uint64_t* a, const uint64_t* b); // 0x826F4388; -1, 0 or 1
+int32_t CompareFileTime(const uint64_t* a, const uint64_t* b); // 0x826F4388; -1, 0 or 1

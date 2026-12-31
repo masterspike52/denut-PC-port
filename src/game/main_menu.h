@@ -13,10 +13,10 @@ struct MainMenu : UIScene
     ~MainMenu() override; // 0x82566238, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x825662D8
-    void vf5() override;                                  // 0x82566298
-    void vf6(float frameTime) override;                   // 0x82566410
-    int32_t vf12(void* source, int32_t unk, uint8_t user) override; // 0x82566538
-    void vf19(uintptr_t world) override;                  // UIScene_UnregisterFocus_thunk
+    void OnDestroy() override;                                  // 0x82566298
+    void Update(float frameTime) override;                   // 0x82566410
+    int32_t OnPress(void* source, int32_t unk, uint8_t user) override; // 0x82566538
+    void OnWorldLeft(uintptr_t world) override;                  // UIScene_UnregisterFocusOnWorldLeft
 
     uint8_t unkB1[0xF];
     void* yButton = nullptr;                 // 0xC0, "yButton"
@@ -47,10 +47,10 @@ struct MainMenuMultiPlayer_c : UIScene
     ~MainMenuMultiPlayer_c() override; // 0x82566B80, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x82566C48
-    void vf5() override;                                  // 0x82566BD8
-    void vf6(float frameTime) override;                   // 0x82566DE8
-    int32_t vf12(void* source, int32_t unk, uint8_t user) override; // 0x82566E50
-    void vf19(uintptr_t world) override;                  // UIScene_UnregisterFocus_thunk
+    void OnDestroy() override;                                  // 0x82566BD8
+    void Update(float frameTime) override;                   // 0x82566DE8
+    int32_t OnPress(void* source, int32_t unk, uint8_t user) override; // 0x82566E50
+    void OnWorldLeft(uintptr_t world) override;                  // UIScene_UnregisterFocusOnWorldLeft
 
     uint8_t unkB1[0xF];
     void* contestButton = nullptr;   // 0xC0, "contestButton"
@@ -68,10 +68,10 @@ struct MainMenuMultiPlayer_c : UIScene
 
 int32_t MainMenu_CreateInstance(void* object, void** instance); // 0x82566078
 // Captions the title and buttons from the "mainmenu_" keys their XUI texts name.
-void UsesStr_mainmenu(MainMenu* menu); // 0x825667F0
+void MainMenu_LocaliseTexts(MainMenu* menu); // 0x825667F0
 int32_t MainMenuMultiPlayer_c_CreateInstance(void* object, void** instance); // 0x82566AB8
-// Both menus' vf19: their world going leaves them uninitialised before UIScene_UnregisterFocus.
-void UIScene_UnregisterFocus_thunk(UIScene* scene, uintptr_t world); // 0x82566EF8
+// Both menus' OnWorldLeft: their world going leaves them uninitialised before UIScene_UnregisterFocus.
+void UIScene_UnregisterFocusOnWorldLeft(UIScene* scene, uintptr_t world); // 0x82566EF8
 // Loads the save and heads for the multiplayer frontend, closing the scene.
 void MainMenuMultiPlayer_StartMultiplayerFrontend(MainMenuMultiPlayer_c* scene); // 0x82566F10
 // Registers the frontend's XUI classes, each list or scene's with the others' RegisterClasses.

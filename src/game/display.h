@@ -104,7 +104,7 @@ extern uint32_t g_frontBufferIndex;
 extern D3DRect g_screenTiles[4]; // the screen's tiles, top to bottom
 extern uint32_t g_tileWidth;  // the tile width, rounded up to 32 when tiled
 extern uint32_t g_tileHeight; // the tallest tile's height, rounded up to 32 when tiled
-// A draw Game_RenderFrame_helper_822670B8 calls for a viewport, given its edges in screen space.
+// A draw Viewport_DrawLayers calls for a viewport, given its edges in screen space.
 struct RenderCallbackSlot
 {
     void (*draw)(void* arg, int32_t viewport, float left, float right, float top, float bottom); // 0x00
@@ -116,11 +116,11 @@ extern int32_t g_drawsBloom;
 extern uint32_t g_clearColour; // the clear colour, 0xRRGGBBAA
 extern DisplaySettings g_displaySettings; // 0x82E0BD48
 extern int32_t g_displayModePending;
-extern int32_t g_usesReversedDepth; // set by Game_util_82246AF0
+extern int32_t g_usesReversedDepth; // set by Display_BeginFrame
 extern int32_t g_splitIsStacked;
 extern int32_t g_wantsStackedSplit;
 extern int32_t g_clearsBeforePresent;
-extern int32_t dword_82E0BD9C;
+extern int32_t g_presentFence;
 extern uint32_t g_frameTileCount; // the tile count the frame was set up with
 extern SafeAreas g_safeAreas;
 extern GammaRamp g_gammaRamp; // 0x82DEFDC8, built from g_redGamma to g_displayContrast
@@ -155,15 +155,15 @@ struct D3DPresentParameters;
 void Display_BuildPresentParameters(const DisplaySettings* settings,
                                     D3DPresentParameters* parameters); // 0x823BB980
 void Display_ComputeSafeAreas();                                     // 0x823BBF50, in layout units
-void Display_SetShaderGprPreset(int32_t preset);                     // 0x823BBE58
+void Display_SetPresentPreset(int32_t preset);                     // 0x823BBE58
 uint32_t Display_GetTileCount();                                     // 0x821F99C0
-int32_t Game_util_helper_823BB1D8();                                 // 0x823BB1D8, the multisample type
-void Game_util_82246AF0(uint32_t clearFlags);                        // 0x82246AF0
-void LoadingScreen_util();                                           // 0x82248A68
-void LoadingScreen_util_823BBA30();                                  // 0x823BBA30
-void Game_util_821D53E8(D3DDevice* device, int32_t enablesViewport); // 0x821D53E8
+int32_t Display_GetMultisampleType();                                 // 0x823BB1D8, the multisample type
+void Display_BeginFrame(uint32_t clearFlags);                        // 0x82246AF0
+void Display_ResolveSceneTextures();                                           // 0x82248A68
+void Render_RestoreSceneColourAndDepth();                                  // 0x823BBA30
+void D3DDevice_SetViewportEnabled(D3DDevice* device, int32_t enablesViewport); // 0x821D53E8
 void Display_PresentFrame();                                         // 0x82249288
-void Game_util_82248170(int32_t mode, D3DDevice* device);            // 0x82248170
+void Render_SetDepthMode(int32_t mode, D3DDevice* device);            // 0x82248170
 void Device_UnbindTextures(D3DDevice* device);                       // 0x821FE498
 bool D3DResource_IsSet(const void* resource, const D3DDevice* device); // the XDK's inline IDirect3DResource9::IsSet
 void Resource_UnbindAndRelease(D3DTexture** texture);               // 0x822E0C38
@@ -175,6 +175,6 @@ void Render_DrawFullscreenTriangle(uint32_t width, uint32_t height, const float*
                                    D3DDevice* device);                              // 0x822E0430
 void Render_DrawFullscreenTriangleUnitUV(uint32_t width, uint32_t height, D3DDevice* device); // 0x822E03E0
 void Render_DrawFullscreenTexture(D3DTexture* texture);                                       // 0x822E0AF0
-void Game_util_822E8C10(float x0, float y0, float x1, float y1);                              // 0x822E8C10
-void Game_util_callback_helper_822E9190(const int32_t* rect, D3DTexture* texture, const Matrix44& projection,
+void Render_DrawLayoutQuad(float x0, float y0, float x1, float y1);                              // 0x822E8C10
+void Render_DrawTextureAtDepth(const int32_t* rect, D3DTexture* texture, const Matrix44& projection,
                                         float distance); // 0x822E9190

@@ -58,6 +58,7 @@ struct Window
     std::atomic<bool> showsFrameRate{true};
     std::atomic<bool> isFullScreen{false};
     void (*fullScreenKeyHandler)(bool isFullScreen) = nullptr;
+    void (*frameRateKeyHandler)(bool shows) = nullptr;
     float shape = 1.0f; // width over height, as last asked for
     Size later;         // for when it's a window again
 };
@@ -158,6 +159,14 @@ void ToggleFullScreen()
         window.fullScreenKeyHandler(window.isFullScreen);
 }
 
+void ToggleFrameRate()
+{
+    Window& window = TheWindow();
+    window.showsFrameRate = !window.showsFrameRate;
+    if (window.frameRateKeyHandler)
+        window.frameRateKeyHandler(window.showsFrameRate);
+}
+
 [[noreturn]] void End(int result)
 {
     // The game's threads don't stop for this, so nothing of theirs can be taken down in order.
@@ -235,7 +244,7 @@ void OnKey(const SDL_KeyboardEvent& key)
     if (key.key == SDLK_F11 || (key.key == SDLK_RETURN && (key.mod & SDL_KMOD_ALT)))
         ToggleFullScreen();
     else if (key.key == SDLK_F3)
-        TheWindow().showsFrameRate = !TheWindow().showsFrameRate;
+        ToggleFrameRate();
 }
 
 void OnEvent(const SDL_Event& event)
@@ -495,6 +504,16 @@ bool WindowSize(void* window, uint32_t* width, uint32_t* height) // there's only
 bool ShowsFrameRate()
 {
     return TheWindow().showsFrameRate;
+}
+
+void SetShowsFrameRate(bool shows)
+{
+    TheWindow().showsFrameRate = shows;
+}
+
+void SetFrameRateKeyHandler(void (*handler)(bool shows))
+{
+    TheWindow().frameRateKeyHandler = handler;
 }
 
 float MonitorAspect()

@@ -20,19 +20,19 @@ MultiplayerObject* Watcher(void* watcher)
 LobbyNetFieldDescs::~LobbyNetFieldDescs() = default;
 
 // 0x823577C8
-void LobbyNetFieldDescs::vf1()
+void LobbyNetFieldDescs::AddFields()
 {
     for (NetDefNetObjID_c& user : userIds)
     {
         NetDef_SetNoKey(&user);
-        Group8267B128(&user, this, "User ID");
+        NetDef_AddToBlock(&user, this, "User ID");
     }
     NetDef_SetRange(&targetLoadState, 0, 0, kLastLoadState);
-    Group8267B128(&targetLoadState, this, "Target load state");
+    NetDef_AddToBlock(&targetLoadState, this, "Target load state");
     NetDef_SetRange(&currentLoadState, 0, 0, kLastLoadState);
-    Group8267B128(&currentLoadState, this, "Current load state");
+    NetDef_AddToBlock(&currentLoadState, this, "Current load state");
     SetValueByte(&allRemotesStarted.defaultValue, 0);
-    Group8267B128(&allRemotesStarted, this, "All remotes have started");
+    NetDef_AddToBlock(&allRemotesStarted, this, "All remotes have started");
 }
 
 // 0x8235E678
@@ -43,21 +43,21 @@ LobbyUserIdField::LobbyUserIdField() = default;
 LobbyUserIdField::~LobbyUserIdField() = default;
 
 // 0x8235E6E0
-void LobbyUserIdField::vf3()
+void LobbyUserIdField::OnRemoteChanged()
 {
     if (watcher)
-        LobbyUserIdField_vf3_helper(Watcher(watcher), watchedField);
+        LobbyNetObject_OnUserIdChanged(Watcher(watcher), watchedField);
 }
 
 // 0x8235E6E0
-void LobbyUserIdField::vf11()
+void LobbyUserIdField::OnLocalChanged()
 {
     if (watcher)
-        LobbyUserIdField_vf3_helper(Watcher(watcher), watchedField);
+        LobbyNetObject_OnUserIdChanged(Watcher(watcher), watchedField);
 }
 
 // 0x823576F0
-void LobbyUserIdField_vf3_helper(MultiplayerObject* lobby, NetField* field)
+void LobbyNetObject_OnUserIdChanged(MultiplayerObject* lobby, NetField* field)
 {
     constexpr uint16_t kPlayerClass = 1;
     auto* const fields = static_cast<LobbyNetFields*>(lobby->fields);
@@ -67,15 +67,15 @@ void LobbyUserIdField_vf3_helper(MultiplayerObject* lobby, NetField* field)
     if (index == kLobbyPlayers)
         return;
     NetObjKey key;
-    Common_util_82356E58(&key, field);
+    NetField_ReadObjKey(&key, field);
     if (!key.isValid)
         return;
-    MultiplayerObject* const player = Class821638AC_FindNetObj(lobby->party->netObjects, &key);
+    MultiplayerObject* const player = PartyNetObjects_Find(lobby->party->netObjects, &key);
     if (!player || key.classId != kPlayerClass)
         return;
     player->playerValue = index;
     Session_InsertPlayer(player->profile, static_cast<uint32_t>(index));
-    player->vf19();
+    static_cast<PlayerNetObject*>(player)->UpdateColourAndSide();
 }
 
 // 0x8235B470
@@ -86,17 +86,17 @@ LobbyNetFields::LobbyNetFields(MultiplayerObject* object) : NetObjectFields(obje
 LobbyNetFields::~LobbyNetFields() = default;
 
 // 0x82357938. The scalars start at their descriptions' defaults.
-void LobbyNetFields::vf2()
+void LobbyNetFields::InstallFields()
 {
     auto* const descs = static_cast<LobbyNetFieldDescs*>(this->descs);
     for (int i = 0; i < kLobbyPlayers; ++i)
         InstallField(this, &userIds[i], &descs->userIds[i]);
     InstallField(this, &targetLoadState, &descs->targetLoadState);
-    Common_util_8227F428(&targetLoadState.current, &descs->targetLoadState.defaultValue);
+    NetFieldValue_Assign(&targetLoadState.current, &descs->targetLoadState.defaultValue);
     InstallField(this, &currentLoadState, &descs->currentLoadState);
-    Common_util_8227F428(&currentLoadState.current, &descs->currentLoadState.defaultValue);
+    NetFieldValue_Assign(&currentLoadState.current, &descs->currentLoadState.defaultValue);
     InstallField(this, &allRemotesStarted, &descs->allRemotesStarted);
-    Common_util_8227F428(&allRemotesStarted.current, &descs->allRemotesStarted.defaultValue);
+    NetFieldValue_Assign(&allRemotesStarted.current, &descs->allRemotesStarted.defaultValue);
 }
 
 // 0x824B90D8, the deleting destructor
@@ -104,43 +104,43 @@ void LobbyNetFields::vf2()
 MatchLobbyNetFieldDescs::~MatchLobbyNetFieldDescs() = default;
 
 // 0x824B1B28
-void MatchLobbyNetFieldDescs::vf1()
+void MatchLobbyNetFieldDescs::AddFields()
 {
-    LobbyNetFieldDescs::vf1();
+    LobbyNetFieldDescs::AddFields();
     NetDef_SetRange(&gameEntryUid, 0, 0, 0xFFFFFFFF);
     gameEntryUid.minByte = 1;
-    Group8267B128(&gameEntryUid, this, "Game Entry UID");
+    NetDef_AddToBlock(&gameEntryUid, this, "Game Entry UID");
     NetDef_SetRange(&vehicleType, 0, 0, 1);
-    Group8267B128(&vehicleType, this, "Vehicle type");
+    NetDef_AddToBlock(&vehicleType, this, "Vehicle type");
     SetValueByte(&isTeamGame.defaultValue, 0);
-    Group8267B128(&isTeamGame, this, "Is Team Game");
+    NetDef_AddToBlock(&isTeamGame, this, "Is Team Game");
     SetValueByte(&isCoopGame.defaultValue, 0);
-    Group8267B128(&isCoopGame, this, "Is Coop Game");
-    Group8267B128(&gameComponentOptions, this, "Game component options");
+    NetDef_AddToBlock(&isCoopGame, this, "Is Coop Game");
+    NetDef_AddToBlock(&gameComponentOptions, this, "Game component options");
 }
 
 // 0x824BFDB0, the deleting destructor
 GameEntryUidField::~GameEntryUidField() = default;
 
 // 0x824BEA00
-void GameEntryUidField::vf3()
+void GameEntryUidField::OnRemoteChanged()
 {
     if (watcher)
-        FnTable82142E80_shared(Watcher(watcher), watchedField, false);
+        MatchLobby_OnGameEntryChanged(Watcher(watcher), watchedField, false);
 }
 
 // 0x824BEA20
-void GameEntryUidField::vf11()
+void GameEntryUidField::OnLocalChanged()
 {
     if (watcher)
-        FnTable82142E80_shared(Watcher(watcher), watchedField, true);
+        MatchLobby_OnGameEntryChanged(Watcher(watcher), watchedField, true);
 }
 
 // 0x824B18E0
-void FnTable82142E80_shared(MultiplayerObject* lobby, NetField* field, bool setLocally)
+void MatchLobby_OnGameEntryChanged(MultiplayerObject* lobby, NetField* field, bool setLocally)
 {
     if (!setLocally && field == &static_cast<MatchLobbyNetFields*>(lobby->fields)->gameEntryUid)
-        g_liveChallenge = MultiPlayerMenu_util(static_cast<uint32_t>(field->vf14()));
+        g_liveChallenge = LiveChallenges_GetById(static_cast<uint32_t>(field->GetLocalValue()));
 }
 
 // 0x824B8E48
@@ -151,20 +151,20 @@ MatchLobbyNetFields::MatchLobbyNetFields(MultiplayerObject* object) : LobbyNetFi
 MatchLobbyNetFields::~MatchLobbyNetFields() = default;
 
 // 0x824B1C98
-void MatchLobbyNetFields::vf2()
+void MatchLobbyNetFields::InstallFields()
 {
-    LobbyNetFields::vf2();
+    LobbyNetFields::InstallFields();
     auto* const descs = static_cast<MatchLobbyNetFieldDescs*>(this->descs);
     InstallField(this, &gameEntryUid, &descs->gameEntryUid);
-    Common_util_8227F428(&gameEntryUid.current, &descs->gameEntryUid.defaultValue);
+    NetFieldValue_Assign(&gameEntryUid.current, &descs->gameEntryUid.defaultValue);
     InstallField(this, &vehicleType, &descs->vehicleType);
-    Common_util_8227F428(&vehicleType.current, &descs->vehicleType.defaultValue);
+    NetFieldValue_Assign(&vehicleType.current, &descs->vehicleType.defaultValue);
     InstallField(this, &isTeamGame, &descs->isTeamGame);
-    Common_util_8227F428(&isTeamGame.current, &descs->isTeamGame.defaultValue);
+    NetFieldValue_Assign(&isTeamGame.current, &descs->isTeamGame.defaultValue);
     InstallField(this, &isCoopGame, &descs->isCoopGame);
-    Common_util_8227F428(&isCoopGame.current, &descs->isCoopGame.defaultValue);
+    NetFieldValue_Assign(&isCoopGame.current, &descs->isCoopGame.defaultValue);
     InstallField(this, &gameComponentOptions, &descs->gameComponentOptions);
-    Common_util_8227F428(&gameComponentOptions.current, &descs->gameComponentOptions.defaultValue);
+    NetFieldValue_Assign(&gameComponentOptions.current, &descs->gameComponentOptions.defaultValue);
 }
 
 // 0x824B7EC0
@@ -175,39 +175,39 @@ LevelGameNetFieldDescs::LevelGameNetFieldDescs() = default;
 LevelGameNetFieldDescs::~LevelGameNetFieldDescs() = default;
 
 // 0x823D77B0
-void LevelGameNetFieldDescs::vf1()
+void LevelGameNetFieldDescs::AddFields()
 {
     NetDef_SetRange(&targetLoadState, 0, 0, kLastLoadState);
-    Group8267B128(&targetLoadState, this, "Target load state");
+    NetDef_AddToBlock(&targetLoadState, this, "Target load state");
     NetDef_SetRange(&currentLoadState, 0, 0, kLastLoadState);
-    Group8267B128(&currentLoadState, this, "Current load state");
+    NetDef_AddToBlock(&currentLoadState, this, "Current load state");
     for (int i = 0; i < 8; ++i)
-        Group8267B128(&playerResults[i], this, "Player {" + std::to_string(i) + "} result");
+        NetDef_AddToBlock(&playerResults[i], this, "Player {" + std::to_string(i) + "} result");
     for (int i = 0; i < 2; ++i)
-        Group8267B128(&teamResults[i], this, "Team {" + std::to_string(i) + "} result");
+        NetDef_AddToBlock(&teamResults[i], this, "Team {" + std::to_string(i) + "} result");
     NetDef_SetRange(&startSyncTime, 0, 0, 0x3FFFFFFF);
-    Group8267B128(&startSyncTime, this, "Start Sync Time");
-    Group8267B128(&challengeGroup, this, "Challenge Group");
-    Group8267B128(&teamScorer, this, "Challenge Group Team Scorer");
-    Group8267B128(&teamScorerAcknowledge, this, "Challenge Group Team Scorer Acknowledge");
-    Group8267B128(&awardPoints, this, "Challenge group award points");
+    NetDef_AddToBlock(&startSyncTime, this, "Start Sync Time");
+    NetDef_AddToBlock(&challengeGroup, this, "Challenge Group");
+    NetDef_AddToBlock(&teamScorer, this, "Challenge Group Team Scorer");
+    NetDef_AddToBlock(&teamScorerAcknowledge, this, "Challenge Group Team Scorer Acknowledge");
+    NetDef_AddToBlock(&awardPoints, this, "Challenge group award points");
 }
 
 // 0x824BFDB0, the deleting destructor
 StartSyncTimeField::~StartSyncTimeField() = default;
 
 // 0x824BE948
-void StartSyncTimeField::vf3()
+void StartSyncTimeField::OnRemoteChanged()
 {
     if (watcher)
-        Watcher(watcher)->vf2();
+        Watcher(watcher)->GetFields();
 }
 
 // 0x824BE948
-void StartSyncTimeField::vf11()
+void StartSyncTimeField::OnLocalChanged()
 {
     if (watcher)
-        Watcher(watcher)->vf2();
+        Watcher(watcher)->GetFields();
 }
 
 // 0x824BFCF0, the deleting destructor
@@ -215,28 +215,28 @@ void StartSyncTimeField::vf11()
 TeamScorerField::~TeamScorerField() = default;
 
 // 0x824BE9D8
-void TeamScorerField::vf3()
+void TeamScorerField::OnRemoteChanged()
 {
     if (watcher)
-        TeamScorerField_vf3_helper(Watcher(watcher), watchedField);
+        LevelGameObject_OnTeamScorerChanged(Watcher(watcher), watchedField);
 }
 
 // 0x824BE9D8
-void TeamScorerField::vf11()
+void TeamScorerField::OnLocalChanged()
 {
     if (watcher)
-        TeamScorerField_vf3_helper(Watcher(watcher), watchedField);
+        LevelGameObject_OnTeamScorerChanged(Watcher(watcher), watchedField);
 }
 
 // 0x823D7090. This machine's acknowledgement is the scorer field's own values.
-void TeamScorerField_vf3_helper(MultiplayerObject* game, NetField* field)
+void LevelGameObject_OnTeamScorerChanged(MultiplayerObject* game, NetField* field)
 {
     auto* const fields = static_cast<LevelGameNetFields*>(game->fields);
     if (field != &fields->teamScorer)
         return;
     uint32_t values[4] = {};
-    TeamScorerField_util(&fields->teamScorer, values);
-    TeamScorerField_util_823D7E20(&fields->teamScorerAcknowledge, values);
+    TeamScorerField_Read(&fields->teamScorer, values);
+    TeamScorerField_Write(&fields->teamScorerAcknowledge, values);
 }
 
 // 0x824B8138
@@ -247,19 +247,19 @@ LevelGameNetFields::LevelGameNetFields(MultiplayerObject* object) : NetObjectFie
 LevelGameNetFields::~LevelGameNetFields() = default;
 
 // 0x823D7AA8. The scalars start at their descriptions' defaults.
-void LevelGameNetFields::vf2()
+void LevelGameNetFields::InstallFields()
 {
     auto* const descs = static_cast<LevelGameNetFieldDescs*>(this->descs);
     InstallField(this, &targetLoadState, &descs->targetLoadState);
-    Common_util_8227F428(&targetLoadState.current, &descs->targetLoadState.defaultValue);
+    NetFieldValue_Assign(&targetLoadState.current, &descs->targetLoadState.defaultValue);
     InstallField(this, &currentLoadState, &descs->currentLoadState);
-    Common_util_8227F428(&currentLoadState.current, &descs->currentLoadState.defaultValue);
+    NetFieldValue_Assign(&currentLoadState.current, &descs->currentLoadState.defaultValue);
     for (int i = 0; i < 8; ++i)
         InstallField(this, &playerResults[i], &descs->playerResults[i]);
     for (int i = 0; i < 2; ++i)
         InstallField(this, &teamResults[i], &descs->teamResults[i]);
     InstallField(this, &startSyncTime, &descs->startSyncTime);
-    Common_util_8227F428(&startSyncTime.current, &descs->startSyncTime.defaultValue);
+    NetFieldValue_Assign(&startSyncTime.current, &descs->startSyncTime.defaultValue);
     InstallField(this, &challengeGroup, &descs->challengeGroup);
     InstallField(this, &teamScorer, &descs->teamScorer);
     InstallField(this, &teamScorerAcknowledge, &descs->teamScorerAcknowledge);

@@ -19,5 +19,5 @@ HavokReferencedObject* PhysicsSystem_Clone(HavokReferencedObject* system); // 0x
 void PhysicsSystem_ApplyTransform(HavokReferencedObject* system, const Matrix44* transform); // 0x82352D30
 void Phantom_ApplyTransform(void* phantom, const Matrix44* transform);                       // 0x82352B88
 // Moves the second body's side of the constraint data; nothing when there's a second body.
-void UsesStr_activation_table_helper_823525E0(void* system, void* data, void* bodyB,
+void ConstraintData_ApplyTransform(void* system, void* data, void* bodyB,
                                               const Matrix44* transform); // 0x823525E0

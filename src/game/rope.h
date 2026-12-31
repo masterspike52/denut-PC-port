@@ -162,12 +162,12 @@ const ObjectClass* Rope_GetClass();                               // 0x824F67F8
 int32_t Rope_Init(Object* object, const ObjCreateParams* params); // 0x824F8738
 void Rope_Destroy(Object* object);                                // 0x824F8CA0
 void Rope_HandleMessage(Object* object, void* message);           // 0x824F9630
-void Rope_Slot5(Entity* entity, GameWorld* world);                // 0x824F8D28
-void Rope_Slot6(Entity* entity, GameWorld* world);                // 0x824F6D08
+void Rope_Step(Entity* entity, GameWorld* world);                // 0x824F8D28
+void Rope_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x824F6D08
 // Null with a model a segment, which it adds itself.
-WorldDrawEntry* Rope_GetClass_callback_824F6898(Entity* entity, void* const* unk,
+WorldDrawEntry* Rope_AddToDrawList(Entity* entity, void* const* unk,
                                                              WorldDrawList* list); // 0x824F6898
-WorldDrawEntry* Rope_GetClass_callback_helper(Rope* rope, ModelInstance* model,
+WorldDrawEntry* Rope_AddSegmentToDrawList(Rope* rope, ModelInstance* model,
                                                            WorldDrawList* list, const Vec4& position,
                                                            const Vec4& rotation); // 0x824F6A78
 
@@ -175,13 +175,13 @@ void Rope_CreatePhysicsRope(Rope* rope);          // 0x824F7068
 void Rope_DestroyPhysicsRope(Rope* rope);         // 0x824F73F8
 void Rope_DeleteBuiltRope(PhysicsRope* physics);  // 0x824F7530
 // The start is end 0 and the end 1.
-void Rope_GetClass_callback_helper_824F7630(Rope* rope, int32_t end); // 0x824F7630, attaches it by its block
-void Rope_util_824F7808(Rope* rope, int32_t end);                     // 0x824F7808, puts what sits there into the world
+void Rope_AttachEndToBlock(Rope* rope, int32_t end); // 0x824F7630, attaches it by its block
+void Rope_AddEndToWorld(Rope* rope, int32_t end);                     // 0x824F7808, puts what sits there into the world
 // The callbacks its PhysicsRope puts a body into the world by, and takes it out by.
-void Rope_GetClass_callback_callback_824F79B0(Rope* rope, void* body, int32_t index); // 0x824F79B0
-void Rope_GetClass_callback_callback_824F7B68(Rope* rope, void* body);                // 0x824F7B68
-void Rope_GetClass_callback_helper_824F7BB8(Rope* rope);         // 0x824F7BB8, its box, place and radius
-void vehicleBlockStickyBall_shared(Rope* rope);                  // 0x824F7F00, one more segment at the start
+void Rope_AddBodyToWorld(Rope* rope, void* body, int32_t index); // 0x824F79B0
+void Rope_RemoveBodyFromWorld(Rope* rope, void* body);                // 0x824F7B68
+void Rope_UpdateBounds(Rope* rope);         // 0x824F7BB8, its box, place and radius
+void Rope_AddStartSegment(Rope* rope);                  // 0x824F7F00, one more segment at the start
 void Rope_RemoveStartSegments(Rope* rope, int32_t count);        // 0x824F8010
 // Holds the end to the point in ropeOwner's space, for a second at most.
 void Rope_CreateEndConstraint(Rope* rope, int32_t end, const Vec4* point, float strength); // 0x824F80F0
@@ -190,13 +190,13 @@ void Rope_RemoveEndConstraint(Rope* rope, int32_t end);                         
 void Rope_AttachBodyToEnd(Rope* rope, int32_t end, void* body, const Vec4* ropePivot,
                           const Vec4* bodyPivot);                 // 0x824F8398
 void Rope_DetachBodyFromEnd(Rope* rope, int32_t end);             // 0x824F84A0
-int32_t Rope_GetClass_callback_helper_824F8540(const Rope* rope, Vec4* min, Vec4* max); // 0x824F8540, ends too
-float vehicleBlockStickyBall_InitClass_callback_helper(const Rope* rope); // 0x824F8670, the mass its ends hold
-void Rope_shared(Rope* rope);                                     // 0x824F8E78, poses its model's bones
+int32_t Rope_GetExtendedBox(const Rope* rope, Vec4* min, Vec4* max); // 0x824F8540, ends too
+float Rope_GetHeldMass(const Rope* rope); // 0x824F8670, the mass its ends hold
+void Rope_PoseBones(Rope* rope);                                     // 0x824F8E78, poses its model's bones
 void Rope_UpdateChainRattleAudio(Rope* rope);                     // 0x824F91D8
-void Rope_GetClass_callback_helper_824F93E0(Rope* rope);          // 0x824F93E0, its mean direction
+void Rope_UpdateStraightness(Rope* rope);          // 0x824F93E0, its mean direction
 
 // Records the segment's draw entry for the replay, or that it isn't shown.
-void Rope_GetClass_callback_helper_8252E6D0(Entity* entity, int32_t index, WorldDrawEntry* entry,
+void Rope_RecordSegment(Entity* entity, int32_t index, WorldDrawEntry* entry,
                                             bool shown);                     // 0x8252E6D0
-void Rope_util_8252E7A8(Entity* entity, int32_t bone, float scale);          // 0x8252E7A8, and a bone and its scale
+void Entity_RecordBoneScale(Entity* entity, int32_t bone, float scale);          // 0x8252E7A8, and a bone and its scale

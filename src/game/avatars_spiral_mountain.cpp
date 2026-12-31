@@ -29,7 +29,7 @@ void StopSpinning(EntityAvatarSpiralMountainHoneyComb* self)
 {
     if (self->vortex)
     {
-        Common_util_8238EAB0(&self->world->physics, self->vortex);
+        WorldPhysics_RemoveAction(&self->world->physics, self->vortex);
         HavokReferencedObject_RemoveReference(self->vortex);
         self->vortex = nullptr;
     }
@@ -54,8 +54,8 @@ const ObjectClass* EntityAvatarSpiralMountainDumpster_GetClass()
         table.init = EntityAvatarSpiralMountainDumpster_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarSpiralMountainDumpster_HandleMessage;
-        table.step = avatar_Slot5;
-        table.stepAfterPhysics = EntityAvatarSpiralMountainDumpster_Slot6;
+        table.step = avatar_Step;
+        table.stepAfterPhysics = EntityAvatarSpiralMountainDumpster_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -74,13 +74,13 @@ int32_t EntityAvatarSpiralMountainDumpster_Init(Object* object, const ObjCreateP
 }
 
 // 0x8242B808
-void EntityAvatarSpiralMountainDumpster_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarSpiralMountainDumpster_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsDumpster(entity);
     self->hasObject = 0;
     if (self->box.isSetUp)
     {
-        Common_util_821F4F80(&self->box, nullptr, nullptr);
+        EntityPhantom_Update(&self->box, nullptr, nullptr);
         Entity* const* const end = InlineArray_End<Entity*>(self->box.entities);
         for (Entity* const* it = InlineArray_Begin<Entity*>(self->box.entities); it < end; ++it)
         {
@@ -88,7 +88,7 @@ void EntityAvatarSpiralMountainDumpster_Slot6(Entity* entity, GameWorld* world)
                 self->hasObject = 1;
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8242B930
@@ -98,16 +98,16 @@ void EntityAvatarSpiralMountainDumpster_HandleMessage(Object* object, void* mess
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
-        Common_util_823A7450(&self->box, self, self->boxSize.x, self->boxSize.y, self->boxSize.z, nullptr, nullptr, 0,
+        EntityPhantom_SetUpBox(&self->box, self, self->boxSize.x, self->boxSize.y, self->boxSize.z, nullptr, nullptr, 0,
                              kBoxFilterInfo);
-        Common_util_823A7500(&self->box);
+        EntityPhantom_AddToWorld(&self->box);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&self->box, removed);
+        EntityPhantom_DropEntity(&self->box, removed);
         if (removed == object)
-            Common_util_823A75A0(&self->box);
+            EntityPhantom_TearDown(&self->box);
         break;
     }
     case kObjMsgObjectGetInteractState:
@@ -138,8 +138,8 @@ const ObjectClass* EntityAvatarSpiralMountainHoneyComb_GetClass()
         table.init = EntityAvatarSpiralMountainHoneyComb_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarSpiralMountainHoneyComb_HandleMessage;
-        table.step = EntityAvatarSpiralMountainHoneyComb_Slot5;
-        table.stepAfterPhysics = EntityAvatarSpiralMountainHoneyComb_Slot6;
+        table.step = EntityAvatarSpiralMountainHoneyComb_Step;
+        table.stepAfterPhysics = EntityAvatarSpiralMountainHoneyComb_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -157,19 +157,19 @@ int32_t EntityAvatarSpiralMountainHoneyComb_Init(Object* object, const ObjCreate
 }
 
 // 0x8242BAE0
-void EntityAvatarSpiralMountainHoneyComb_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarSpiralMountainHoneyComb_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsHoneyComb(entity);
     const Vec4 position = self->position;
     StartEffectsOnce(entity, kCalloutSpinning, &self->effects);
-    Common_util_8223C9B0(entity, &self->effects, &position);
+    CalloutEffects_MoveTo(entity, &self->effects, &position);
     if (self->isSpinning && self->collisionInfo.contacts.count)
         self->wasTouched = 1;
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x8242BB90. While it spins, a torque keeps it turning about y at its speed.
-void EntityAvatarSpiralMountainHoneyComb_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarSpiralMountainHoneyComb_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     auto* const self = AsHoneyComb(entity);
     if (self->wasTouched)
@@ -181,15 +181,15 @@ void EntityAvatarSpiralMountainHoneyComb_Slot6(Entity* entity, GameWorld* world)
         if (speed < self->spinSpeed)
         {
             Matrix44 inertia;
-            HavokMotion_Vf5(HavokEntity_Motion(body), &inertia);
+            HavokMotion_GetInertiaLocal(HavokEntity_Motion(body), &inertia);
             const float dt = self->frameTime;
             const Vec4 torque = {0.0f, (self->spinSpeed - speed) * inertia.r[1].y / dt, 0.0f, 0.0f};
-            Common_util_82257300(body, dt, &torque);
+            HavokRigidBody_ApplyTorque(body, dt, &torque);
         }
     }
-    avatar_Slot6(entity, world);
-    Common_util_823703C0(entity);
-    Common_util_821DD6A0(entity);
+    avatar_StepAfterPhysics(entity, world);
+    props_ApplyDrag(entity);
+    props_UpdateBody(entity);
 }
 
 // 0x8242BCD0. It stops for any avatar that is removed, not only itself.
@@ -207,7 +207,7 @@ void EntityAvatarSpiralMountainHoneyComb_HandleMessage(Object* object, void* mes
         self->vortex = BasketballHoopAction_New();
         hkpArrayAction_AddEntity(self->vortex, body);
         AddAction(&self->world->physics, self->vortex);
-        Common_util_8296A518(body, 1);
+        hkpRigidBody_SetDeactivatorType(body, 1);
         hkpEntity_Activate(body);
     }
     props_HandleMessage(object, message);

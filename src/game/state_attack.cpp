@@ -37,7 +37,7 @@ constexpr int32_t kCalloutExplode = 77; // avatarCalloutId_Explode
 constexpr uint32_t kSpawnPosition = 1;
 constexpr uint32_t kSpawnDirection = 0x20;
 constexpr int kRecordLimit = 8;
-constexpr uint32_t kEmitterFlag8 = 8;
+constexpr uint32_t kEmitterFlagEndWhenDone = 8;
 
 // The callout ids of what an attack hits, by its sound material.
 constexpr int32_t kHitCallouts[25] = {11, 15, 23, 29, 10, 24, 16, 33, 12, 34, 31, 32, 18, // 0x82D99040
@@ -144,7 +144,7 @@ struct EntityStateAttackParams : ActorStateParams
     char callout[0x40];    // 0x4DC, the callout that lasts as long as it does
     int32_t usesHitPoints; // 0x51C
     uint16_t hitPointKind; // 0x520
-    uint16_t unk522;
+    uint16_t hitPointFlags;
     float hitPointScale;   // 0x524
     char attackName[0x60]; // 0x528
     float lowMass;         // 0x588
@@ -227,7 +227,7 @@ struct SceneActorHitMessage : WorldMessage
 };
 
 // Whether the body's mode is one it can walk off in.
-bool CanWalkOff(const EntityAC8* body)
+bool CanWalkOff(const ActorBody* body)
 {
     return body->bodyMode < 3 || body->bodyMode > 4;
 }
@@ -251,22 +251,22 @@ void KeepId(CalloutEffects* record, int32_t id)
 } // namespace
 
 // 0x82275998
-float GetF32_8_wrapper_82275998(const AnimClip* clip)
+float AnimClip_GetDuration(const AnimClip* clip)
 {
-    return entityStateDizzy_util(clip) / GetF32_8(&clip->playhead);
+    return AnimClip_GetLength(clip) / AnimPlayhead_GetSpeed(&clip->playhead);
 }
 
 // 0x82275940
-float GetF32_8_wrapper_wrapper(const Entity* entity, int32_t slot)
+float Actor_GetAnimSlotDuration(const Entity* entity, int32_t slot)
 {
     if (!entity->animSlots)
         return 0.0f;
     const Animation* const animation = entity->animSlots->slots[slot]->animation;
-    return animation ? GetF32_8_wrapper_82275998(&animation->clip) : 0.0f;
+    return animation ? AnimClip_GetDuration(&animation->clip) : 0.0f;
 }
 
 // 0x8229C850
-int32_t Common_util_8229C850(AvatarCallout* first, int32_t id,
+int32_t AvatarCallout_RunWithId(AvatarCallout* first, int32_t id,
                              int32_t (*callback)(AvatarCallout*, ParticleSpawnParams*, Entity*, void*),
                              ParticleSpawnParams* params, Entity* entity, void* context)
 {
@@ -275,12 +275,12 @@ int32_t Common_util_8229C850(AvatarCallout* first, int32_t id,
     AvatarCallout* callout = first;
     while (callout)
     {
-        if (Common_util_82223760(callout->name) == id)
+        if (AvatarCallout_FindId(callout->name) == id)
         {
             if (callback)
                 callback(callout, params, entity, context);
             else
-                Group822755D0_82275780(callout, params, entity);
+                AvatarCallout_Run(callout, params, entity);
             ran = 1;
             if (callout->continuesToNextBlock)
                 goOn = true;
@@ -299,7 +299,7 @@ int32_t Common_util_8229C850(AvatarCallout* first, int32_t id,
 }
 
 // 0x823A8098
-int32_t Group822755D0_823A8098(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity, void* context)
+int32_t AvatarCallout_RunKeepingEffects(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity, void* context)
 {
     auto* const record = static_cast<CalloutEffects*>(context);
     const uint8_t* const data = reinterpret_cast<const uint8_t*>(callout);
@@ -307,7 +307,7 @@ int32_t Group822755D0_823A8098(AvatarCallout* callout, ParticleSpawnParams* para
     switch (callout->kind)
     {
     case 1:
-        Group822755D0(callout, params, entity, &id);
+        AvatarCallout_PlayCueAndParticles(callout, params, entity, &id);
         KeepId(record, id);
         return id;
     case 4:
@@ -325,33 +325,33 @@ int32_t Group822755D0_823A8098(AvatarCallout* callout, ParticleSpawnParams* para
         KeepId(record, id);
         return id;
     case 6:
-        id = Group822755D0_8229C9F0(callout, params, entity);
+        id = avatar_AttachFxToEntity(callout, params, entity);
         KeepId(record, id);
         return id;
     case 10:
     {
         Effect* effect = nullptr;
-        const EntityAudioPoint10* node = nullptr;
-        const int32_t result = Group822755D0_8229CCC8(callout, params, entity, &id, &effect, &node);
+        const ModelNode* node = nullptr;
+        const int32_t result = AvatarCallout_PlayCueAndEffect(callout, params, entity, &id, &effect, &node);
         if (record->effectCount < kRecordLimit && effect)
             record->effects[record->effectCount++] = {effect, node};
         return result;
     }
     default:
-        Group822755D0_82275780(callout, params, entity);
+        AvatarCallout_Run(callout, params, entity);
         return 0;
     }
 }
 
 // 0x821B6020
-void Common_util_821B6020(Entity* entity, CalloutEffects* effects)
+void CalloutEffects_Stop(Entity* entity, CalloutEffects* effects)
 {
     GameWorld* const world = entity->world;
     for (int32_t i = 0; i < effects->effectCount; ++i)
     {
         if (effects->effects[i].effect)
         {
-            Common_util_821ED860(world->effectManager, effects->effects[i].effect);
+            EffectManager_RemoveEffect(world->effectManager, effects->effects[i].effect);
             effects->effects[i].effect = nullptr;
         }
     }
@@ -368,7 +368,7 @@ void Common_util_821B6020(Entity* entity, CalloutEffects* effects)
             ParticleEmitter* const emitter =
                 world->particles.tables[(fx->emitterHandle >> 8) & 0xFF]->entries[fx->emitterHandle & 0xFF];
             emitter->spawnInterval = -1.0f;
-            emitter->flags |= kEmitterFlag8;
+            emitter->flags |= kEmitterFlagEndWhenDone;
         }
         InlineArray_Remove(&entity->attachedEffects, fx);
     }
@@ -376,17 +376,17 @@ void Common_util_821B6020(Entity* entity, CalloutEffects* effects)
 }
 
 // 0x823A2A80
-void Common_util_823A2A80(ActorState* state, EntityAC8* body, int32_t walking)
+void actorState_ChangeToDieWalkOrStand(ActorState* state, ActorBody* body, int32_t walking)
 {
     if (!body->regeneratesHealth && body->health == 0.0f && body->maxHealth != 0.0f && body->states.states &&
-        Common_util_821C5540(&body->states, kStateDie))
+        actorBody_FindState(&body->states, kStateDie))
     {
         state->nextState = kStateDie;
         return;
     }
-    body->unk454 = 1;
+    body->hasRecoveredFromHit = 1;
     body->holdsRegeneration = 0;
-    state->nextState = walking ? ClassState2C(body) : ClassState28(body);
+    state->nextState = walking ? actorState_GetWalkState(body) : actorState_GetStandState(body);
 }
 
 // 0x82454000
@@ -396,15 +396,15 @@ void entityStateAttack_SetSwordTrailActive(Entity* entity, int32_t active)
     auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
     if (!world->effectManager || !model)
         return;
-    EffectInstance* effect = Common_util_82235610(&model->effects, "swordTrail");
+    EffectInstance* effect = LocatorList_FindInstanceByName(&model->effects, "swordTrail");
     if (!effect)
-        effect = Common_util_82235610(&model->effects, "swordTrailElectric");
+        effect = LocatorList_FindInstanceByName(&model->effects, "swordTrailElectric");
     if (effect)
-        effect->vf1(active ? 7 : 13, 0);
+        effect->SetParameter(active ? 7 : 13, 0);
     if (active)
-        Common_util_823A8DB8(world, model, "wrenchmagic1", 0.0f);
+        ModelEffects_StartByName(world, model, "wrenchmagic1", 0.0f);
     else
-        Common_util_823A8E90(world, model, "wrenchmagic1");
+        ModelEffects_StopByName(world, model, "wrenchmagic1");
 }
 
 // 0x82452CB8. The Xbox gives its own 576 bytes.
@@ -419,7 +419,7 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateAttack*>(object);
     const auto* const own = static_cast<const EntityStateAttackParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     PushAcceleration(body, own->accelerationScale);
     std::memcpy(self->attackName, own->attackName, sizeof(self->attackName));
@@ -430,15 +430,15 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
     self->highMassPush = own->highMassPush;
     if (body->gymLevels[2] > 0)
         String_AppendInt(self->attackName, 0x40, body->gymLevels[2]);
-    body->attackDamageRow = Common_util_82384E78(&entity->world->collisionEffects, self->attackName);
+    body->attackDamageRow = CollisionDamageTable_FindRow(&entity->world->collisionEffects, self->attackName);
     ++body->attackingCount;
     self->hitHoldTime = own->hitHoldTime;
     self->hitSpeedScale = own->hitSpeedScale;
     self->hitSpeedChanges = own->hitSpeedChanges;
-    self->hitCallout = Common_util_82223760(own->hitCallout);
-    self->hitCalloutNoReact = Common_util_82223760(own->hitCalloutNoReact);
-    self->ownCallout = Common_util_82223760(own->ownCallout);
-    self->ownCalloutNoReact = Common_util_82223760(own->ownCalloutNoReact);
+    self->hitCallout = AvatarCallout_FindId(own->hitCallout);
+    self->hitCalloutNoReact = AvatarCallout_FindId(own->hitCalloutNoReact);
+    self->ownCallout = AvatarCallout_FindId(own->ownCallout);
+    self->ownCalloutNoReact = AvatarCallout_FindId(own->ownCalloutNoReact);
     self->horizontalSpeedScale = own->horizontalSpeedScale;
     self->gravityReturnTime = own->gravityReturnTime;
     self->moveOnTime = own->moveOnTime;
@@ -461,10 +461,10 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
     self->pressTime = own->pressTime;
     self->pressNeedsFloor = own->pressNeedsFloor;
     self->fallState = StateByName(own->fallState);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
-    self->hasSteering = Common_util_82540DF0(&self->steering, &own->steering);
-    Common_util_825410B0(&self->steeredSpeed, body);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
+    self->hasSteering = StickSteering_LoadAsset(&self->steering, &own->steering);
+    SteeredSpeed_Init(&self->steeredSpeed, body);
     body->leftStickByCamera = self->hasSteering == 0;
     self->flagTime = own->flagTime;
     self->timedFlag = FlagByName(own->timedFlag);
@@ -476,7 +476,7 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
     if (own->maxTopSpeed > 0.0f)
         body->speedScale = std::min(own->maxTopSpeed / TopSpeed(body), 1.0f);
     PushTurnRecords(body);
-    Common_util_8227C5C0(body, own->turnScale);
+    actorBody_ScaleTurnRecords(body, own->turnScale);
     self->gravityScaleBefore = body->gravityScale;
     if (self->gravityReturnTime > 0.0f)
     {
@@ -492,17 +492,17 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
         Actor_SetVelocity(body, &velocity, false);
     }
     SetFlag(body, kActorBodyFlagIsAttacking);
-    body->unk738 = 1;
+    body->isInAttackState = 1;
     PutStepAssist(body);
     if (body->capsule && body->isTilted)
         body->capsule->targetTurn = Vec4{0.70710701f, 0.0f, 0.0f, 0.70710701f};
-    const int32_t callout = Common_util_82223760(own->callout);
+    const int32_t callout = AvatarCallout_FindId(own->callout);
     if (callout && entity->world)
-        Common_util_8229C850(entity->callouts, callout, Group822755D0_823A8098, nullptr, entity, &self->calloutEffects);
+        AvatarCallout_RunWithId(entity->callouts, callout, AvatarCallout_RunKeepingEffects, nullptr, entity, &self->calloutEffects);
     entityStateAttack_SetSwordTrailActive(entity, 1);
     if (own->usesHitPoints && body->attackPoints)
     {
-        actorBody_util_823AA230(body->attackPoints, body->entity, static_cast<int16_t>(own->hitPointKind), own->unk522,
+        actorBody_StartAttackPoints(body->attackPoints, body->entity, static_cast<int16_t>(own->hitPointKind), own->hitPointFlags,
                                 own->hitPointScale);
         body->attackPointHits = 0;
     }
@@ -513,19 +513,19 @@ int32_t entityStateAttack_Init(Object* object, const ObjCreateParams* params)
 void entityStateAttack_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateAttack*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->holdTimeLeft > 0.0f)
-        Common_util_8229B650(entity, 0);
+        Avatar_ReleaseAnimLayer(entity, 0);
     if (self->resumesCarried)
     {
         if (Flag(body, kActorBodyFlagIsFrozen))
             body->buddyRestartsAfterThaw = 1;
         else
-            Common_util_823CC480(body);
+            actorBody_RestartBuddy(body);
     }
     if (self->usesHitPoints)
-        actorBody_util_8227B290(body, static_cast<int16_t>(self->hitPointKind));
+        actorBody_EndAttackPoints(body, static_cast<int16_t>(self->hitPointKind));
     PopAcceleration(body);
     body->gravityScale = self->gravityScaleBefore;
     body->speedScale = self->speedScaleBefore;
@@ -545,13 +545,13 @@ void entityStateAttack_Destroy(Object* object)
     if (self->timedFlag)
         ClearFlag(body, self->timedFlag);
     ClearFlag(body, kActorBodyFlagIsAttacking);
-    Common_util_821B6020(entity, &self->calloutEffects);
+    CalloutEffects_Stop(entity, &self->calloutEffects);
     entityStateAttack_SetSwordTrailActive(entity, 0);
-    body->unk738 = 0;
+    body->isInAttackState = 0;
 }
 
 // 0x82453D18
-void entityStateAttack_Slot5_helper(EntityStateAttack* self, Entity* entity, bool walking)
+void entityStateAttack_Finish(EntityStateAttack* self, Entity* entity, bool walking)
 {
     self->resumesCarried = 0;
     if (walking && self->movingAfterState)
@@ -559,10 +559,10 @@ void entityStateAttack_Slot5_helper(EntityStateAttack* self, Entity* entity, boo
     else if (self->afterState)
         self->nextState = self->afterState;
     else
-        Common_util_823A2A80(self, entity->body, walking);
+        actorState_ChangeToDieWalkOrStand(self, entity->body, walking);
     if (self->stopsAtEnd)
     {
-        EntityAC8* const body = self->body;
+        ActorBody* const body = self->body;
         Vec4 velocity = entity->velocity;
         velocity.x = 0.0f;
         velocity.z = 0.0f;
@@ -572,34 +572,34 @@ void entityStateAttack_Slot5_helper(EntityStateAttack* self, Entity* entity, boo
 }
 
 // 0x82453DF8. Turns with the stick and heads the way it faces.
-void entityStateAttack_Slot5_helper_82453DF8(EntityStateAttack* self, Entity* entity, EntityAC8* body,
+void entityStateAttack_MoveByStick(EntityStateAttack* self, Entity* entity, ActorBody* body,
                                              const WorldPad* pad)
 {
     float angle = 0.0f;
     float amount = 0.0f;
-    Common_util_82230748(body, pad, &angle, &amount);
+    actorBody_GetStickAngleAndAmount(body, pad, &angle, &amount);
     const Vec4 velocity = body->entity->velocity;
     Vec4 goal{};
     if (amount > 0.0f)
     {
         const float angles[3] = {0.0f, angle, 0.0f};
-        Common_util_822276F0(entity, angles);
+        Entity_SetWantedAngles(entity, angles);
         body->rootMotionAngles[1] = angle;
-        goal = cameraModeGame_util_8221EEB8(Vec4{}, 0.0f, angle, entity->scaleZ * TopSpeed(body) * amount);
+        goal = Vector3_MoveAlongAngles(Vec4{}, 0.0f, angle, entity->scaleZ * TopSpeed(body) * amount);
     }
     else
     {
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
         if (self->noStickSpeed > 0.0f)
         {
             float facing[3];
-            Common_util_82217FD0(entity, facing);
-            goal = cameraModeGame_util_8221EEB8(Vec4{}, 0.0f, facing[1],
+            Entity_GetWorldAngles(entity, facing);
+            goal = Vector3_MoveAlongAngles(Vec4{}, 0.0f, facing[1],
                                                 entity->scaleZ * TopSpeed(body) * self->noStickSpeed);
         }
     }
     if (self->tiltsWithGround)
-        Common_util_821E3CC0(body);
+        actorBody_TiltWithGround(body);
     if (self->horizontalSpeedScale > 0.0f)
     {
         goal.x *= self->horizontalSpeedScale;
@@ -608,8 +608,8 @@ void entityStateAttack_Slot5_helper_82453DF8(EntityStateAttack* self, Entity* en
     if (self->velocityFollowsFacing)
     {
         float facing[3];
-        Common_util_82217FD0(entity, facing);
-        Vec4 turned = Common_util_82208AE8(Vec4{}, facing[1], LengthXZ(velocity));
+        Entity_GetWorldAngles(entity, facing);
+        Vec4 turned = Vector3_MoveAlongYaw(Vec4{}, facing[1], LengthXZ(velocity));
         turned.y = goal.y;
         Actor_SetVelocity(body, &turned, false);
         body->rootMotionAngles[1] = facing[1];
@@ -618,7 +618,7 @@ void entityStateAttack_Slot5_helper_82453DF8(EntityStateAttack* self, Entity* en
 }
 
 // 0x824534C8
-void entityStateAttack_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateAttack_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateAttack*>(object);
     self->runTime += entity->frameTime;
@@ -626,7 +626,7 @@ void entityStateAttack_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
     {
         self->holdTimeLeft = CountDown(self->holdTimeLeft, entity->frameTime);
         if (self->holdTimeLeft == 0.0f)
-            Common_util_8229B650(entity, 0);
+            Avatar_ReleaseAnimLayer(entity, 0);
     }
     if (self->timedFlag && PrimaryCrossed(entity, self->flagTime))
         SetFlag(body, self->timedFlag);
@@ -637,30 +637,30 @@ void entityStateAttack_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
     if (self->hasSteering)
     {
         float stick[2];
-        Common_util_822302C8(body);
-        Common_util_82230888(entity, pad, stick, 0);
-        Common_util_82540E68(body, stick, &self->steering);
-        Common_util_82540F98(body, stick, &self->steering);
-        Common_util_82541138(&self->steeredSpeed, body, pad, self->steering.boostButtons);
+        actorBody_StandUpright(body);
+        Entity_GetStick(entity, pad, stick, 0);
+        actorBody_SteerYawAndRoll(body, stick, &self->steering);
+        actorBody_SteerPitch(body, stick, &self->steering);
+        SteeredSpeed_Step(&self->steeredSpeed, body, pad, self->steering.boostButtons);
     }
     else
     {
-        entityStateAttack_Slot5_helper_82453DF8(self, entity, body, pad);
+        entityStateAttack_MoveByStick(self, entity, body, pad);
     }
-    if (Common_util_821F31D0(self, &self->waterState) || Common_util_821F3368(entity, self, pad, &self->interactions))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState) || actorState_UpdateInteractions(entity, self, pad, &self->interactions))
         return;
     if (Actor_GetPrimaryAnimTime(entity) >= self->pressTime &&
-        Common_util_821F2EC0(self, pad, &self->pressState, self->pressNeedsFloor == 0, 1))
+        actorState_ChangeOnRecentPress(self, pad, &self->pressState, self->pressNeedsFloor == 0, 1))
         return;
 
     if (self->moveOnTime != 0.0f && Actor_GetPrimaryAnimTime(entity) >= self->moveOnTime && !self->activeEventCount)
     {
         if (!StickIdle(pad, entity))
         {
-            entityStateAttack_Slot5_helper(self, entity, CanWalkOff(body));
+            entityStateAttack_Finish(self, entity, CanWalkOff(body));
             return;
         }
-        if (self->fallState && Common_util_821E8B38(self->body, 1.0f))
+        if (self->fallState && actorBody_IsOverDrop(self->body, 1.0f))
         {
             self->nextState = self->fallState;
             return;
@@ -670,7 +670,7 @@ void entityStateAttack_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
     {
         if (!self->repeatsLeft || !self->repeatButtons || !(Sample(pad).buttons & self->repeatButtons))
         {
-            entityStateAttack_Slot5_helper(self, entity, !StickIdle(pad, entity) && CanWalkOff(body));
+            entityStateAttack_Finish(self, entity, !StickIdle(pad, entity) && CanWalkOff(body));
             return;
         }
         if (self->canRehit && body->attackPoints)
@@ -683,11 +683,11 @@ void entityStateAttack_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
         --self->repeatsLeft;
     }
     if (self->endsAfterHold && self->holdTimeLeft == 0.0f)
-        entityStateAttack_Slot5_helper(self, entity, false);
+        entityStateAttack_Finish(self, entity, false);
 }
 
 // 0x824538B8
-void entityStateAttack_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateAttack_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateAttack*>(object);
     StepFlip(self, &self->interactions);
@@ -695,7 +695,7 @@ void entityStateAttack_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
 
 // 0x82453AD8. What it hit is hit, at the point with the normal; target plays the reaction. Without a point the Xbox
 // reads address 0.
-void entityStateAttack_HandleMessage_helper(EntityStateAttack* self, const Vec4* point, const Vec4* normal,
+void entityStateAttack_ReactToHit(EntityStateAttack* self, const Vec4* point, const Vec4* normal,
                                             const Entity* hit, int32_t reacts, Entity* target, int32_t callout,
                                             int32_t calloutNoReact, uint8_t material)
 {
@@ -712,27 +712,27 @@ void entityStateAttack_HandleMessage_helper(EntityStateAttack* self, const Vec4*
         Vector3_Store(params.direction, *normal);
         params.flags |= kSpawnDirection;
     }
-    Common_util_82223698(target, reacts ? callout : calloutNoReact, &params);
-    Common_util_82223698(entity, reacts ? self->ownCallout : self->ownCalloutNoReact, &params);
+    Entity_RunCallouts(target, reacts ? callout : calloutNoReact, &params);
+    Entity_RunCallouts(entity, reacts ? self->ownCallout : self->ownCalloutNoReact, &params);
     if (point)
         Vector3_Store(params.position, *point);
     params.flags = kSpawnPosition;
-    if (!Common_util_82223698(entity, kHitCallouts[material], &params))
-        Common_util_82223698(entity, kHitCallouts[0], &params);
+    if (!Entity_RunCallouts(entity, kHitCallouts[material], &params))
+        Entity_RunCallouts(entity, kHitCallouts[0], &params);
 
-    const Entity_AC4* const mind = entity->mind;
+    const ActorMind* const mind = entity->mind;
     if (mind && mind->secondTarget && mind->secondTarget->entity == hit)
         self->hitTarget = 1;
     if (!self->hasScaledSpeed && self->hitSpeedChanges > 0)
     {
-        Actor_SetAnimSlotSpeed(entity, 0, self->hitSpeedScale * GetF32_8_wrapper_wrapper(entity, 0));
+        Actor_SetAnimSlotDuration(entity, 0, self->hitSpeedScale * Actor_GetAnimSlotDuration(entity, 0));
         self->hasScaledSpeed = 1;
         --self->hitSpeedChanges;
     }
     if (self->hitHoldTime > 0.0f)
     {
         if (self->holdTimeLeft == 0.0f)
-            Common_util_8229B5A8(entity, 0);
+            Avatar_HoldAnimLayer(entity, 0);
         self->holdTimeLeft = self->hitHoldTime;
     }
 }
@@ -741,15 +741,15 @@ void entityStateAttack_HandleMessage_helper(EntityStateAttack* self, const Vec4*
 void entityStateAttack_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<EntityStateAttack*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgAvatarCarryActionAdded:
         if (self->endsOnOthersCarry && IsOthersCarry(body, message))
-            self->nextState = ClassState28(body);
+            self->nextState = actorState_GetStandState(body);
         break;
     case kObjMsgAvatarAnimationEvent:
-        self->activeEventCount = CountEvent1(message, self->activeEventCount);
+        self->activeEventCount = entityStateAttack_CountHoldEvents(message, self->activeEventCount);
         break;
     case kMsgActorHitConnected:
     {
@@ -770,7 +770,7 @@ void entityStateAttack_HandleMessage(Object* object, void* message)
             }
         }
         const Vec4* const at = reinterpret_cast<const Vec4*>(hit->hits->begin); // where, and the normal there
-        entityStateAttack_HandleMessage_helper(self, at, at + 1, hit->target, hit->reacts, hit->target, self->hitCallout,
+        entityStateAttack_ReactToHit(self, at, at + 1, hit->target, hit->reacts, hit->target, self->hitCallout,
                                                self->hitCalloutNoReact, hit->material);
         break;
     }
@@ -778,7 +778,7 @@ void entityStateAttack_HandleMessage(Object* object, void* message)
     {
         const auto* const hit = static_cast<const SceneActorHitMessage*>(message);
         if (hit->attacker == body->entity)
-            entityStateAttack_HandleMessage_helper(self, nullptr, nullptr, hit->target, 0, hit->target, self->hitCallout,
+            entityStateAttack_ReactToHit(self, nullptr, nullptr, hit->target, 0, hit->target, self->hitCallout,
                                                    self->hitCalloutNoReact, 0);
         break;
     }
@@ -793,26 +793,26 @@ const ObjectClass* EntityStateAttack_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateAttack_GetSize, entityStateAttack_Init,
                                                 entityStateAttack_Destroy, entityStateAttack_HandleMessage, nullptr},
-                                               entityStateAttack_Slot5,
-                                               entityStateAttack_Slot6};
+                                               entityStateAttack_Step,
+                                               entityStateAttack_LateStep};
     return &objectClass;
 }
 
 // 0x82548628
-int32_t Common_util_82548628(const EntityAC8* body)
+int32_t actorBody_GetSizeIndex(const ActorBody* body)
 {
     return body->sizeKind >= 1 && body->sizeKind <= 5 ? body->sizeKind - 1 : -1;
 }
 
 // 0x823A2B30
-int32_t Common_util_823A2B30(EntityAC8* body, const char* name1, const char* name2, const char* name3,
+int32_t actorBody_FindDamageRowForSize(ActorBody* body, const char* name1, const char* name2, const char* name3,
                              const char* name4, const char* name5)
 {
     const char* const names[5] = {name1, name2, name3, name4, name5};
-    const int32_t kind = Common_util_82548628(body);
+    const int32_t kind = actorBody_GetSizeIndex(body);
     Entity* const entity = body->entity;
-    const int32_t found = Common_util_82384E78(&entity->world->collisionEffects, kind == -1 ? "" : names[kind]);
-    return found == -1 ? Common_util_822A0A30(entity, nullptr, nullptr, nullptr) : found;
+    const int32_t found = CollisionDamageTable_FindRow(&entity->world->collisionEffects, kind == -1 ? "" : names[kind]);
+    return found == -1 ? Entity_GetDamageRow(entity, nullptr, nullptr, nullptr) : found;
 }
 
 // 0x824540C8. The Xbox gives its own 192 bytes.
@@ -827,8 +827,8 @@ int32_t entityStateAttackVehicle_Init(Object* object, const ObjCreateParams* par
 {
     auto* const self = static_cast<EntityStateAttackVehicle*>(object);
     const auto* const own = static_cast<const EntityStateAttackVehicleParams*>(params);
-    EntityAC8* const body = self->body;
-    const int32_t kind = Common_util_82548628(body);
+    ActorBody* const body = self->body;
+    const int32_t kind = actorBody_GetSizeIndex(body);
     if (body->physicsKind != 1)
         return 0;
     self->afterState = StateByName(own->afterState);
@@ -844,7 +844,7 @@ int32_t entityStateAttackVehicle_Init(Object* object, const ObjCreateParams* par
     self->sendsRustBall = entry.sendsRustBall;
     if (self->sendsRustBall)
     {
-        self->damageRow = Common_util_82384E78(&body->entity->world->collisionEffects, entry.damageRow);
+        self->damageRow = CollisionDamageTable_FindRow(&body->entity->world->collisionEffects, entry.damageRow);
         self->damageInterval = entry.damageInterval;
     }
     SetFlag(body, kActorBodyFlagIsAttackingAttachAvatar);
@@ -858,7 +858,7 @@ int32_t entityStateAttackVehicle_Init(Object* object, const ObjCreateParams* par
 void entityStateAttackVehicle_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateAttackVehicle*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->sendsRustBall && self->heldTo && self->rustBallSent)
         SendDetached(self, entity);
@@ -868,22 +868,22 @@ void entityStateAttackVehicle_Destroy(Object* object)
     --body->attackingCount;
     body->mover->hasGoalRotation = 0;
     if (AudioEmitter_IsPlaying(&self->loopEmitter))
-        Common_util_8239F790(&self->loopEmitter, true, 0);
+        AudioEmitter_Release(&self->loopEmitter, true, 0);
     if (self->endCue)
         World_PlayCue(entity->world, &self->endCue, &entity->position, nullptr, 1.0f);
 }
 
 // 0x82454730. Turns the body to the side of what it holds on to.
-void entityStateAttackVehicle_Slot6_helper(EntityStateAttackVehicle* self)
+void entityStateAttackVehicle_TurnToHeldSide(EntityStateAttackVehicle* self)
 {
-    EntityAC8* const body = self->body;
-    EntityAC8_704* const turning = body->mover;
-    const Vec4 point = entityStrategyGruntbotStealer_util(&turning->constraint);
+    ActorBody* const body = self->body;
+    ActorRigidMover* const turning = body->mover;
+    const Vec4 point = GruntbotConstraint_GetWorldPoint(&turning->constraint);
     const Vec4& position = turning->constraint.heldEntity->position;
     const Vec4 toPoint{point.x - position.x, point.y - position.y, point.z - position.z, 0.0f};
     const Vec4 axis = Vec3_Normalize(Vec3_Cross(Vec4{0.0f, 1.0f, 0.0f, 0.0f}, toPoint));
     float facing[3];
-    Common_util_82217FD0(body->entity, facing);
+    Entity_GetWorldAngles(body->entity, facing);
     float sine;
     float cosine;
     Math_SinCos(facing[1] * 0.5f, &sine, &cosine);
@@ -892,10 +892,10 @@ void entityStateAttackVehicle_Slot6_helper(EntityStateAttackVehicle* self)
 }
 
 // 0x824543A8
-void entityStateAttackVehicle_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld* world)
+void entityStateAttackVehicle_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld* world)
 {
     auto* const self = static_cast<EntityStateAttackVehicle*>(object);
-    EntityAC8_704* const turning = body->mover;
+    ActorRigidMover* const turning = body->mover;
     if (self->phase == 1)
     {
         self->heldTo = turning->followedEntity;
@@ -908,7 +908,7 @@ void entityStateAttackVehicle_Slot6(Object* object, EntityAC8* body, Entity* ent
         const Vec4& position = self->heldTo->position;
         self->holdPoint = Vec4{position.x + turning->followPoint.x, position.y + turning->followPoint.y,
                            position.z + turning->followPoint.z, position.w + turning->followPoint.w};
-        entityAvatarProjectileRustbin_util(&turning->constraint, entity, entity, self->heldTo, &self->holdPoint, self->isBreakable,
+        GruntbotConstraint_Attach(&turning->constraint, entity, entity, self->heldTo, &self->holdPoint, self->isBreakable,
                                            self->startBreakStrength, self->breakStrength, self->breakRampTime);
         if (self->sendsRustBall)
         {
@@ -923,15 +923,15 @@ void entityStateAttackVehicle_Slot6(Object* object, EntityAC8* body, Entity* ent
         if (self->startCue)
             World_PlayCue(world, &self->startCue, &entity->position, nullptr, 1.0f);
         if (self->loopCue && !AudioEmitter_IsPlaying(&self->loopEmitter))
-            Common_util_82261608(&world->audioWorkspace, &self->loopEmitter, &self->loopCue, entity, 4, nullptr, nullptr, 1.0f);
+            AudioEmitter_PlayCue(&world->audioWorkspace, &self->loopEmitter, &self->loopCue, entity, 4, nullptr, nullptr, 1.0f);
         self->phase = 2;
     }
     else if (self->phase == 2)
     {
-        if (entityAvatarProjectileRustbin_util_8253C9B0(&turning->constraint))
+        if (GruntbotConstraint_IsHolding(&turning->constraint))
         {
             if (self->turnsWhileHolding && !turning->constraint.needsRemake)
-                entityStateAttackVehicle_Slot6_helper(self);
+                entityStateAttackVehicle_TurnToHeldSide(self);
         }
         else if (!turning->constraint.needsRemake)
         {
@@ -940,7 +940,7 @@ void entityStateAttackVehicle_Slot6(Object* object, EntityAC8* body, Entity* ent
     }
     else if (self->phase == 3)
     {
-        if (entityAvatarProjectileRustbin_util_8253C9B0(&turning->constraint))
+        if (GruntbotConstraint_IsHolding(&turning->constraint))
         {
             self->phase = 2;
             return;
@@ -977,12 +977,12 @@ const ObjectClass* EntityStateAttackVehicle_GetClass()
         {entityStateAttackVehicle_GetSize, entityStateAttackVehicle_Init, entityStateAttackVehicle_Destroy,
          entityStateAttackVehicle_HandleMessage, nullptr},
         ObjectClass_DoNothing,
-        entityStateAttackVehicle_Slot6};
+        entityStateAttackVehicle_LateStep};
     return &objectClass;
 }
 
 // 0x825425F0
-void Common_util_825425F0(Explosion* explosion, Entity* entity, float duration, float startRadius, float endRadius, float endStrength,
+void Explosion_Init(Explosion* explosion, Entity* entity, float duration, float startRadius, float endRadius, float endStrength,
                           float startStrength, int32_t damageRow, uint32_t flags)
 {
     explosion->duration = duration;
@@ -1003,8 +1003,8 @@ void Common_util_825425F0(Explosion* explosion, Entity* entity, float duration, 
     explosion->isRunning = 0;
 }
 
-// 0x823A5E70. Common_util_823A5D68 undone.
-bool Common_util_823A5E70(Entity* entity, int32_t unk)
+// 0x823A5E70. Entity_RemoveFromPhysicalList undone.
+bool Entity_ReturnToPhysicalList(Entity* entity, int32_t unk)
 {
     entity->queryMask = unk;
     if (entity->queriesOffCount)
@@ -1015,10 +1015,10 @@ bool Common_util_823A5E70(Entity* entity, int32_t unk)
     ++entity->collidesCount;
     entity->queryMask = 2;
     TargetBox* const box = entity->targetBox;
-    if (box && entity->unk8A0)
+    if (box && entity->physicalBoxRemovedCount)
     {
-        if (--entity->unk8A8)
-            Common_util_823A0B18(box);
+        if (--entity->visibleBoxRemovedCount)
+            TargetBox_RaiseRemovedCount(box);
         else
             --box->removedCount;
     }
@@ -1037,26 +1037,26 @@ int32_t entityStateExplode_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateExplode*>(object);
     const auto* const own = static_cast<const EntityStateExplodeParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    const int32_t kind = Common_util_82548628(body);
+    const int32_t kind = actorBody_GetSizeIndex(body);
     float radius = entity->modelScale * entity->capsuleRadius * entity->scaleZ;
-    const int32_t name = Common_util_823A2B30(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
+    const int32_t name = actorBody_FindDamageRowForSize(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
                                               own->kinds[3].damageRow, own->kinds[4].damageRow);
     if (!own->kinds[(kind + 1) % 4].damageRow[0])
         radius *= 2.0f;
     const auto& entry = own->kinds[kind];
-    Common_util_825425F0(&self->explosion, entity, entry.duration, radius, entry.extraRadius + radius, entry.endStrength, entry.startStrength,
+    Explosion_Init(&self->explosion, entity, entry.duration, radius, entry.extraRadius + radius, entry.endStrength, entry.startStrength,
                          name, 0x90);
     if (entity->collidesCount)
     {
-        Common_util_823A5D68(entity, true);
+        Entity_RemoveFromPhysicalList(entity, true);
         self->isOutOfPhysics = 1;
     }
-    Common_util_823A5D18(entity);
+    Entity_RemoveFromVisibleList(entity);
     if (entity->buggy)
-        Common_util_82384340(entity->buggy, 0);
-    Common_util_82223698(entity, kCalloutExplode, nullptr);
+        Entity_RemoveWithChildren(entity->buggy, 0);
+    Entity_RunCallouts(entity, kCalloutExplode, nullptr);
     SetFlag(body, kActorBodyFlagIsDying);
     return 1;
 }
@@ -1065,19 +1065,19 @@ int32_t entityStateExplode_Init(Object* object, const ObjCreateParams* params)
 void entityStateExplode_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateExplode*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     InlineArray_Free(&self->explosion.reachedEntities);
     InlineArray_Free(&self->explosion.unk64);
     InlineArray_Free(&self->explosion.reachedBlocks);
     if (self->isOutOfPhysics == 1)
-        Common_util_823A5E70(entity, entity->savedQueryMask);
-    Common_util_823A5E00(entity);
+        Entity_ReturnToPhysicalList(entity, entity->savedQueryMask);
+    Entity_ReturnToVisibleList(entity);
     ClearFlag(body, kActorBodyFlagIsDying);
 }
 
 // 0x8245EE70
-void entityStateExplode_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateExplode_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateExplode*>(object);
     Explosion* const explosion = &self->explosion;
@@ -1088,10 +1088,10 @@ void entityStateExplode_Slot6(Object* object, EntityAC8*, Entity* entity, GameWo
         explosion->position = entity->position;
         explosion->reachedBlocks.end = explosion->reachedBlocks.data;
         explosion->reachedBlocks.count = 0;
-        Common_util_82542750(explosion);
+        Explosion_Step(explosion);
     }
-    if (!explosion->isRunning || Common_util_82542750(explosion))
-        Common_util_82384340(entity, 0);
+    if (!explosion->isRunning || Explosion_Step(explosion))
+        Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x8245EC58
@@ -1099,7 +1099,7 @@ const ObjectClass* EntityStateExplode_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateExplode_GetSize, entityStateExplode_Init,
                                                 entityStateExplode_Destroy, actorState_HandleMessage, nullptr},
-                                               actorState_Slot5,
-                                               entityStateExplode_Slot6};
+                                               actorState_Step,
+                                               entityStateExplode_LateStep};
     return &objectClass;
 }

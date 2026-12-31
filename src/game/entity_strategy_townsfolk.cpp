@@ -18,7 +18,7 @@ constexpr float kReturnTime = 5.0f;
 
 namespace entity_strategy
 {
-bool IsHelpless(const EntityAC8* body)
+bool IsHelpless(const ActorBody* body)
 {
     constexpr uint8_t kPlaceWater = 2;
     constexpr uint8_t kPlaceAir = 3;
@@ -32,17 +32,17 @@ bool IsHelpless(const EntityAC8* body)
     return (entity->isProbeInWater || entity->isPartlySubmerged) && entity->navigationPlace != kPlaceWater && entity->navigationPlace != kPlaceAir;
 }
 
-void AddProperty201D(const Entity* entity)
+void Entity_MarkForWarpPads(const Entity* entity)
 {
-    constexpr uint32_t kProperty201D = 0x201D;
-    const EntityAC8* const body = entity->body;
+    constexpr uint32_t kWarpsProperty = 0x201D;
+    const ActorBody* const body = entity->body;
     if (void* const rigidBody = body->physicsKind ? entity->rigidBody : body->capsule->characterBody->rigidBody)
-        hkpWorldObject_AddProperty(rigidBody, kProperty201D, 1);
+        hkpWorldObject_AddProperty(rigidBody, kWarpsProperty, 1);
 }
 } // namespace entity_strategy
 
 // 0x82242B78
-bool Group82242B78(const Entity_AC0* strategy, const StrategySetupReturn* record, float* extra)
+bool actorStrategy_IsNearSetupPosition(const ActorStrategy* strategy, const StrategySetupReturn* record, float* extra)
 {
     const float added = static_cast<float>(record->blockedCount) * kReturnRadiusPerCount;
     if (extra)
@@ -53,7 +53,7 @@ bool Group82242B78(const Entity_AC0* strategy, const StrategySetupReturn* record
 }
 
 // 0x82242AC8
-bool Common_util_82242AC8(Entity_AC0* strategy, StrategySetupReturn* record)
+bool actorStrategy_ReturnToSetupWhenAway(ActorStrategy* strategy, StrategySetupReturn* record)
 {
     if (CountDown(&record->timeLeft, strategy->entity->frameTime))
     {
@@ -61,20 +61,20 @@ bool Common_util_82242AC8(Entity_AC0* strategy, StrategySetupReturn* record)
             --record->blockedCount;
         record->timeLeft = kReturnTime;
     }
-    if (Group82242B78(strategy, record, nullptr))
+    if (actorStrategy_IsNearSetupPosition(strategy, record, nullptr))
         return false;
     actorStrategy_SetState(strategy, kActorStrategyReturnToSetupPosition);
     return true;
 }
 
 // 0x823A54F0
-void UsesStr_returntosetupposition(Entity_AC0* strategy, const StrategySetupReturn* record)
+void actorStrategy_StepReturnToSetupPosition(ActorStrategy* strategy, const StrategySetupReturn* record)
 {
-    Entity_AC4* const mind = Mind(strategy);
+    ActorMind* const mind = Mind(strategy);
     if (HasGoals(mind))
         return;
     float extra;
-    if (Group82242B78(strategy, record, &extra))
+    if (actorStrategy_IsNearSetupPosition(strategy, record, &extra))
     {
         actorStrategy_SetState(strategy, kActorStrategyFar);
         return;
@@ -84,12 +84,12 @@ void UsesStr_returntosetupposition(Entity_AC0* strategy, const StrategySetupRetu
 }
 
 // 0x825423C8. None of its callers use the answer.
-bool Common_util_825423C8(const Entity* entity, const Entity* by, const Entity* hitter)
+bool Entity_WasHitByPlayerInShowdownTown(const Entity* entity, const Entity* by, const Entity* hitter)
 {
     constexpr int32_t kShowdownTown = 1;
     if (entity->world->levelNumber != kShowdownTown)
         return false;
-    const Entity* const local = Common_util_821F4D38(entity->world);
+    const Entity* const local = World_GetLocalPlayerActor(entity->world);
     if (!local)
         return false;
     const bool isLocal = by == local || hitter == local || (hitter && hitter == local->ride);
@@ -97,10 +97,10 @@ bool Common_util_825423C8(const Entity* entity, const Entity* by, const Entity* 
 }
 
 // 0x823D40A8
-bool Common_util_823D40A8(BanjoActorStrategy* strategy)
+bool banjoactorStrategy_QueueHitDialog(BanjoActorStrategy* strategy)
 {
     Entity* const entity = strategy->entity;
-    if (!strategy->hitDialog || !Common_util_822012A8(entity))
+    if (!strategy->hitDialog || !Entity_IsGroupReleased(entity))
         return false;
     GameWorld* const world = entity->world;
     if (world->level->gameId || entity->isLeaving || entity->removalLink.prev)
@@ -108,11 +108,11 @@ bool Common_util_823D40A8(BanjoActorStrategy* strategy)
     const Entity* const hitter = entity->body->attacker;
     if (!hitter)
         return false;
-    const Entity* const local = Common_util_821F4D38(world);
+    const Entity* const local = World_GetLocalPlayerActor(world);
     if (!local || (hitter != local && hitter != local->ride))
         return false;
     DialogManager* const dialogs = world->level->dialogQueue;
-    if (Common_util_821B4678(dialogs))
+    if (Dialog_IsLinePlaying(dialogs))
         return false;
     entity->leaveDelay = 1.0f;
     dialogs->levelLoadEntity = entity;

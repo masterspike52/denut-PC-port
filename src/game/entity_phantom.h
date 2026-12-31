@@ -6,7 +6,7 @@
 #include "core/math.h"
 
 struct Entity;
-struct EntityAudioPoint10;
+struct ModelNode;
 
 constexpr int32_t kEntityPhantomCylinder = 1;
 constexpr int32_t kEntityPhantomBox = 2;
@@ -17,7 +17,7 @@ constexpr int32_t kEntityPhantomSphere = 3;
 struct EntityPhantom // 0x823A73C0
 {
     Entity* entity;                       // 0x00, the entity it goes along with, which it never holds
-    const EntityAudioPoint10* modelPoint; // 0x04, the point of its model it follows, or null for offset
+    const ModelNode* modelPoint; // 0x04, the point of its model it follows, or null for offset
     int32_t shape;                        // 0x08, a kEntityPhantom shape
     float sizeX;                          // 0x0C, a box's size in x
     float sizeY;                          // 0x10, in y, or a cylinder's length along its y axis
@@ -42,25 +42,25 @@ struct EntityPhantom // 0x823A73C0
 };
 
 // Sets up a cylinder; nothing happens when it already is.
-void Common_util_823A73C0(EntityPhantom* phantom, Entity* entity, float length, float radius,
-                          const EntityAudioPoint10* point, const Vec4* offset, int32_t skipsRopeHeld,
+void EntityPhantom_SetUpCylinder(EntityPhantom* phantom, Entity* entity, float length, float radius,
+                          const ModelNode* point, const Vec4* offset, int32_t skipsRopeHeld,
                           uint32_t filterInfo); // 0x823A73C0
 // Likewise a box.
-void Common_util_823A7450(EntityPhantom* phantom, Entity* entity, float x, float y, float z, const Vec4* offset,
+void EntityPhantom_SetUpBox(EntityPhantom* phantom, Entity* entity, float x, float y, float z, const Vec4* offset,
                           const float* angles, int32_t skipsRopeHeld, uint32_t filterInfo); // 0x823A7450
-void Common_util_823A7500(EntityPhantom* phantom); // 0x823A7500, adds its hkpAabbPhantom to the world
-void Common_util_823A75A0(EntityPhantom* phantom); // 0x823A75A0, lets go of everything
-bool Common_util_823A7620(EntityPhantom* phantom, const void* entity); // 0x823A7620, drops the entity from its list
-void Common_shared_823A7698(EntityPhantom* phantom);                 // 0x823A7698, makes its arrays
+void EntityPhantom_AddToWorld(EntityPhantom* phantom); // 0x823A7500, adds its hkpAabbPhantom to the world
+void EntityPhantom_TearDown(EntityPhantom* phantom); // 0x823A75A0, lets go of everything
+bool EntityPhantom_DropEntity(EntityPhantom* phantom, const void* entity); // 0x823A7620, drops the entity from its list
+void EntityPhantom_InitLists(EntityPhantom* phantom);                 // 0x823A7698, makes its arrays
 // Finds the entities in it again, at the position and angles from now on where given.
-void Common_util_821F4F80(EntityPhantom* phantom, const Vec4* position, const float* angles); // 0x821F4F80
-void Common_util_helper_8221D6D8(EntityPhantom* phantom);                 // 0x8221D6D8
-void Common_util_helper_823A7700(EntityPhantom* phantom, Entity* entity); // 0x823A7700, adds it if it's taken
-bool Common_util_helper_823A77B0(const EntityPhantom* phantom, Entity* entity); // 0x823A77B0, whether it's taken
-bool Common_util_helper_823A7BA0(const EntityPhantom* phantom, Entity* entity); // 0x823A7BA0, whether it's in it
-void Common_shared_823A7898(const EntityPhantom* phantom, Vec4* min, Vec4* max); // 0x823A7898, the box round it
-Vec4 EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(const EntityPhantom* phantom); // 0x8221D7D0, its place
-float* EntityAvatarNuttyAcresCoconutCocoon_util(float* out, const EntityPhantom* phantom);  // 0x8221FA08, its angles
+void EntityPhantom_Update(EntityPhantom* phantom, const Vec4* position, const float* angles); // 0x821F4F80
+void EntityPhantom_CollectOverlaps(EntityPhantom* phantom);                 // 0x8221D6D8
+void EntityPhantom_AddIfTaken(EntityPhantom* phantom, Entity* entity); // 0x823A7700, adds it if it's taken
+bool EntityPhantom_Takes(const EntityPhantom* phantom, Entity* entity); // 0x823A77B0, whether it's taken
+bool EntityPhantom_Contains(const EntityPhantom* phantom, Entity* entity); // 0x823A7BA0, whether it's in it
+void EntityPhantom_GetWorldBox(const EntityPhantom* phantom, Vec4* min, Vec4* max); // 0x823A7898, the box round it
+Vec4 EntityPhantom_GetPosition(const EntityPhantom* phantom); // 0x8221D7D0, its place
+float* EntityPhantom_GetAngles(float* out, const EntityPhantom* phantom);  // 0x8221FA08, its angles
 // The entity's position in the volume's own space.
-void EntityAvatarWorldOfSportDartboardPlatform_util(const EntityPhantom* phantom, const Entity* entity,
+void EntityPhantom_ToLocalPosition(const EntityPhantom* phantom, const Entity* entity,
                                                     Vec4* out); // 0x8221D420

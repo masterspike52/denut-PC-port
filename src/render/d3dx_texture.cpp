@@ -133,7 +133,7 @@ public:
             uint32_t row = 0;
             uint32_t slice = 0;
             uint32_t offset = 0;
-            World_util_8263E420(texture, 0, level, flags, &bits, &row, &slice, &offset);
+            D3DTexture_LockLevel(texture, 0, level, flags, &bits, &row, &slice, &offset);
             data = static_cast<uint8_t*>(bits);
             rowPitch = row;
             slicePitch = slice;
@@ -147,7 +147,7 @@ public:
     ~LevelLock()
     {
         if (data)
-            Common_util_8263E888(texture, level);
+            D3DTexture_UnlockRect(texture, level);
     }
     LevelLock(const LevelLock&) = delete;
     LevelLock& operator=(const LevelLock&) = delete;
@@ -664,7 +664,7 @@ bool SaveDds(D3DTexture* texture, std::vector<uint8_t>* out)
 } // namespace
 
 // 0x82700178, D3DX: D3DXCreateTexture
-int32_t Group82700178(D3DDevice* device, uint32_t width, uint32_t height, uint32_t levels, uint32_t usage,
+int32_t D3DXCreateTexture(D3DDevice* device, uint32_t width, uint32_t height, uint32_t levels, uint32_t usage,
                       uint32_t format, uint32_t pool, D3DTexture** out)
 {
     if (!device || !out)
@@ -684,7 +684,7 @@ int32_t Group82700178(D3DDevice* device, uint32_t width, uint32_t height, uint32
 }
 
 // 0x826FE628, D3DX: D3DXGetImageInfoFromFileInMemory
-int32_t Class82156DB0_util_826FE628(const void* data, uint32_t size, D3DXImageInfo* info)
+int32_t D3DXGetImageInfoFromFileInMemory(const void* data, uint32_t size, D3DXImageInfo* info)
 {
     if (!data || !size)
         return kInvalidCall;
@@ -699,7 +699,7 @@ int32_t Class82156DB0_util_826FE628(const void* data, uint32_t size, D3DXImageIn
 
 // 0x82701740, D3DX: D3DXCreateTextureFromFileInMemoryEx. The filters, the colour key and the palette aren't used: other
 // sizes always go through a triangle filter and missing levels through a box, and the game has no key or palette.
-int32_t Class82156DB0_util_82701740(D3DDevice* device, const void* data, uint32_t size, uint32_t width, uint32_t height,
+int32_t D3DXCreateTextureFromFileInMemoryEx(D3DDevice* device, const void* data, uint32_t size, uint32_t width, uint32_t height,
                                     uint32_t mipLevels, uint32_t usage, uint32_t format, uint32_t pool, uint32_t,
                                     uint32_t, uint32_t, D3DXImageInfo* info, void*, D3DTexture** out)
 {
@@ -708,21 +708,21 @@ int32_t Class82156DB0_util_82701740(D3DDevice* device, const void* data, uint32_
 }
 
 // 0x827018E0, D3DX: D3DXCreateTextureFromFileInMemory
-int32_t Class82157F48_util_827018E0(D3DDevice* device, const void* data, uint32_t size, D3DTexture** out)
+int32_t D3DXCreateTextureFromFileInMemory(D3DDevice* device, const void* data, uint32_t size, D3DTexture** out)
 {
     return CreateFromFile(device, data, size, {{kDefault, kDefault, 1}, kDefault, 0, kDefault, 0, kTypeFlat}, nullptr,
                           out);
 }
 
 // 0x82701950, D3DX: D3DXCreateVolumeTextureFromFileInMemory
-int32_t ScriptCommand_shared_82701950(D3DDevice* device, const void* data, uint32_t size, D3DTexture** out)
+int32_t D3DXCreateVolumeTextureFromFileInMemory(D3DDevice* device, const void* data, uint32_t size, D3DTexture** out)
 {
     return CreateFromFile(device, data, size,
                           {{kDefault, kDefault, kDefault}, kDefault, 0, kDefault, 0, kTypeVolume}, nullptr, out);
 }
 
 // 0x827017B0, D3DX: D3DXCreateVolumeTextureFromFileInMemoryEx, which leaves out what the flat one does.
-int32_t UsesStr_fxFogPixelShader_helper(D3DDevice* device, const void* data, uint32_t size, uint32_t width,
+int32_t D3DXCreateVolumeTextureFromFileInMemoryEx(D3DDevice* device, const void* data, uint32_t size, uint32_t width,
                                         uint32_t height, uint32_t depth, uint32_t mipLevels, uint32_t usage,
                                         uint32_t format, uint32_t pool, uint32_t, uint32_t, uint32_t, void* info,
                                         void*, void** out)
@@ -737,7 +737,7 @@ int32_t UsesStr_fxFogPixelShader_helper(D3DDevice* device, const void* data, uin
 }
 
 // 0x82700B38, D3DX: D3DXSaveTextureToFileInMemory, for flat textures as JPEG, PNG or DDS.
-int32_t Class82156DB0_util_82700B38(D3DXBuffer** out, uint32_t format, D3DTexture* texture, const void*)
+int32_t D3DXSaveTextureToFileInMemory(D3DXBuffer** out, uint32_t format, D3DTexture* texture, const void*)
 {
     if (!out || !texture || texture->kind != D3DTexture::Kind::Flat || !texture->width || !texture->height)
         return kInvalidCall;
@@ -767,7 +767,7 @@ int32_t Class82156DB0_util_82700B38(D3DXBuffer** out, uint32_t format, D3DTextur
 }
 
 // 0x827E7260, XGraphics: XGCopySurface, between formats with the same texels. The game copies between equal ones only.
-int32_t Class82156DB0_util_827E7260(void* dest, uint32_t rowPitch, uint32_t width, uint32_t height, uint32_t format,
+int32_t XGCopySurface(void* dest, uint32_t rowPitch, uint32_t width, uint32_t height, uint32_t format,
                                     const void* point, const void* source, uint32_t sourcePitch, uint32_t sourceFormat,
                                     const D3DRect* sourceRect, uint32_t, float)
 {

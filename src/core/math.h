@@ -87,14 +87,14 @@ float Math_PowFast(float base, float exponent); // 0x821DF460
 float Math_FastLog2(float x);                   // 0x822111D0
 const Matrix44* Matrix4_GetIdentity();          // 0x821DE328
 Matrix44 Matrix_Inverse(const Matrix44& m);     // 0x82218650, XMMatrixInverse
-Matrix44 Common_util_821DF0D0(const Vec4& eye, const Vec4& direction, const Vec4& up); // 0x821DF0D0, XMMatrixLookToLH
-void Common_util_82209700(float* sinOut, float* cosOut, float angle); // 0x82209700, a series sin and cos
+Matrix44 Matrix44_LookTo(const Vec4& eye, const Vec4& direction, const Vec4& up); // 0x821DF0D0, XMMatrixLookToLH
+void Math_SinCosWrapped(float* sinOut, float* cosOut, float angle); // 0x82209700, a series sin and cos
 Matrix44* Matrix_Rotation(Matrix44* out, float angle);                // 0x823682E0, XMMatrixRotationX
-void Matrix_Rotation_wrapper(Matrix44* out, float angle);             // 0x82368280
-Matrix44* Matrix_util(Matrix44* out, float angle);                    // 0x8225D5F0, XMMatrixRotationY
-void WarpPadEffect_util(Matrix44* out, float angle);                  // 0x8225FD18
-Matrix44* Common_util_82209868(Matrix44* out, float angle);           // 0x82209868, XMMatrixRotationZ
-Matrix44* FallingSquaresEffect_util(Matrix44* out, const Vec4& axis, float angle); // 0x822095A8, XMMatrixRotationAxis
+void Matrix44_SetRotationX(Matrix44* out, float angle);             // 0x82368280
+Matrix44* Matrix44_RotationY(Matrix44* out, float angle);                    // 0x8225D5F0, XMMatrixRotationY
+void Matrix44_SetRotationY(Matrix44* out, float angle);                  // 0x8225FD18
+Matrix44* Matrix44_RotationZ(Matrix44* out, float angle);           // 0x82209868, XMMatrixRotationZ
+Matrix44* Matrix44_RotationAxis(Matrix44* out, const Vec4& axis, float angle); // 0x822095A8, XMMatrixRotationAxis
 void Matrix4_MultiplyUnaligned(float* out, const float* a, const float* b);        // 0x821D1618
 void Matrix4_Transpose(float* out, const float* m);                                // 0x82270BF8
 void Math_SeriesSinCos(float y, float* sinOut, float* cosOut);        // the series, for y already in [-pi, pi]

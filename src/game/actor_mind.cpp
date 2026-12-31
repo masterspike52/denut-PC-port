@@ -252,7 +252,7 @@ constexpr int32_t kStateCount = 161;
 constexpr int32_t kStateStandIdle = 120;
 constexpr int32_t kStateTurning = 142; // an actor with an entry for it turns by its state
 
-constexpr uint8_t kBodyIntoStand = 0x10;         // in EntityAC8_118::flags8
+constexpr uint8_t kBodyIntoStand = 0x10;         // in ActorBodyFlags::flags8
 constexpr uint8_t kBodyIntoStandCanBreak = 0x20; // likewise
 constexpr uint8_t kBodyIntoStandTimed = 0x40;    // likewise
 constexpr uint8_t kBodyDisableDamage = 0x8;      // in flags0
@@ -295,7 +295,7 @@ const ActorMindClass* MindClass(const Object* mind)
     return reinterpret_cast<const ActorMindClass*>(mind->objectClass);
 }
 
-ActorGoal* FirstGoal(const Entity_AC4* mind)
+ActorGoal* FirstGoal(const ActorMind* mind)
 {
     return reinterpret_cast<ActorGoal*>(mind->goals.next);
 }
@@ -332,14 +332,14 @@ float GoalFloat(ActorGoal* goal, uint32_t offset)
 }
 
 // The body's byte and bit for the flag named.
-uint8_t* BodyFlag(const EntityAC8* body, const char* name, uint8_t* bit)
+uint8_t* BodyFlag(const ActorBody* body, const char* name, uint8_t* bit)
 {
     const int32_t flag = WorldChallenges_FindSortedName(kActorBodyFlagNames, kActorBodyFlagNameTable, name) + 1;
     *bit = static_cast<uint8_t>(1 << (flag & 7));
     return &body->flags->flags0 + (flag >> 3);
 }
 
-bool HasBodyFlag(const EntityAC8* body, const char* name)
+bool HasBodyFlag(const ActorBody* body, const char* name)
 {
     uint8_t bit;
     const uint8_t* const flags = BodyFlag(body, name, &bit);
@@ -386,19 +386,19 @@ void InsertLinkAfter(WorldLink* where, WorldLink* link)
 
 void SendMessageTo(Entity* entity, void* message)
 {
-    static_cast<WorldEntityObject*>(entity)->vf3(message);
+    static_cast<WorldEntityObject*>(entity)->HandleMessage(message);
 }
 
 // Changes to the state named, when there is one by that name.
-int32_t ChangeStateByName(EntityAC8* body, const char* name)
+int32_t ChangeStateByName(ActorBody* body, const char* name)
 {
     if (const int32_t state = StateFromName(name))
-        Common_util_822495A8(body, state);
+        actorBody_ChangeState(body, state);
     return kActorGoalDone;
 }
 
 // The one of the goal's three state names the body's wanted basis picks.
-const char* WantedBasisStateName(ActorGoal* goal, const EntityAC8* body)
+const char* WantedBasisStateName(ActorGoal* goal, const ActorBody* body)
 {
     if (body->wantedBasis == 1)
         return GoalName(goal, 0x98);
@@ -451,7 +451,7 @@ int32_t SyncCountReady(const ActorSyncEntry* entry)
     return count;
 }
 
-int32_t RunSetState(ActorGoal* goal, EntityAC8* body, Entity* entity)
+int32_t RunSetState(ActorGoal* goal, ActorBody* body, Entity* entity)
 {
     const int32_t state = GoalInt(goal, 0xA0);
     if (!state)
@@ -467,19 +467,19 @@ int32_t RunSetState(ActorGoal* goal, EntityAC8* body, Entity* entity)
     const uint32_t flags = ActorGoal_Param<uint32_t>(goal, 0x9C);
     if (GoalInt(goal, 0x98))
     {
-        if (!actorMind_util_8227DDC8(entity, body, flags, stateDiffers || animDiffers))
+        if (!actorBody_CanSafelyChangeState(entity, body, flags, stateDiffers || animDiffers))
             return kActorGoalRunning;
         body->awaitsSafeChange = 0;
     }
     if (!stateDiffers && !animDiffers && !(flags & 4))
         return kActorGoalDone;
-    if (Common_util_822495A8(body, state) && goal->animation)
-        Common_util_821C5848(body->entity, goal->animation);
+    if (actorBody_ChangeState(body, state) && goal->animation)
+        Entity_PlayAnimEntry(body->entity, goal->animation);
     return kActorGoalDone;
 }
 
 // Whether the entity is farther from its target than the two's radii and the goal's distance.
-bool IsFarFromTarget(ActorGoal* goal, const TargetBox* target, const EntityAC8* body, const Entity* entity)
+bool IsFarFromTarget(ActorGoal* goal, const TargetBox* target, const ActorBody* body, const Entity* entity)
 {
     const float x = entity->position.x - target->shape.base.x;
     const float z = entity->position.z - target->shape.base.z;
@@ -495,15 +495,15 @@ bool IsFarFromTarget(ActorGoal* goal, const TargetBox* target, const EntityAC8* 
 void LeaveGroup(Entity* entity)
 {
     WorldActorGroups* const groups = &entity->world->actorGroups;
-    if (WorldActorGroup* const group = entityMindHuman_util_82511678(groups, entity))
-        entityMindHuman_util_825115D0(groups, entity, group);
+    if (WorldActorGroup* const group = WorldActorGroups_FindGroupOf(groups, entity))
+        WorldActorGroups_LeaveGroup(groups, entity, group);
 }
 } // namespace
 
 // 0x8227DEA8. The Xbox gives its own 416 bytes.
 void actorMind_GetSize(ObjectSizes* sizes)
 {
-    sizes->objectSize = sizeof(Entity_AC4);
+    sizes->objectSize = sizeof(ActorMind);
     sizes->paramsSize = sizeof(ActorMindParams);
 }
 
@@ -512,18 +512,18 @@ const ObjectClass* ActorMind_GetClass()
 {
     static const ActorMindClass objectClass = {
         {actorMind_GetSize, actorMind_Init, actorMind_Destroy, actorMind_HandleMessage, nullptr},
-        actorMind_Slot5,
+        actorMind_Step,
         ObjectClass_DoNothing,
-        actorMind_Slot7,
-        actorMind_Slot8,
-        actorMind_Slot9};
+        actorMind_StepGoal,
+        actorMind_StartGoal,
+        actorMind_EndGoal};
     return &objectClass;
 }
 
 // 0x8227E120
 int32_t actorMind_Init(Object* object, const ObjCreateParams* createParams)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
+    auto* const mind = static_cast<ActorMind*>(object);
     const auto* const params = static_cast<const ActorMindParams*>(createParams);
     mind->entity = reinterpret_cast<Entity*>(Caff_Pointer(params->entity));
     mind->lastGoalResult = 0;
@@ -542,8 +542,8 @@ int32_t actorMind_Init(Object* object, const ObjCreateParams* createParams)
 // 0x8227E1E8
 void actorMind_Destroy(Object* object)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
-    Common_util_8227E078(mind, nullptr);
+    auto* const mind = static_cast<ActorMind*>(object);
+    actorMind_ClearGoals(mind, nullptr);
     if (!mind->actions)
         return;
     Asset_Release(const_cast<ActorMindAction*>(mind->actions));
@@ -554,20 +554,20 @@ void actorMind_Destroy(Object* object)
 // 0x821C4430
 void actorMind_HandleMessage(Object* object, void* message)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
+    auto* const mind = static_cast<ActorMind*>(object);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgActorCourseRemoved:
         if (static_cast<const WorldMessageCourseRemoved*>(message)->path == mind->path)
-            Common_util_8227E2C0(mind, nullptr);
+            actorMind_SetPath(mind, nullptr);
         break;
     case kObjMsgSceneAvatarRemoved:
         if (mind->focusEntity == static_cast<const WorldMessageObject*>(message)->object)
             mind->focusEntity = nullptr;
         break;
     case kObjMsgSceneEnd:
-        Common_util_8227E238(mind, nullptr, 0);
-        Common_util_8227E2C0(mind, nullptr);
+        actorMind_SetTarget(mind, nullptr, 0);
+        actorMind_SetPath(mind, nullptr);
         LeaveGroup(mind->entity);
         break;
     case kObjMsgSceneTargetRemoved:
@@ -576,8 +576,8 @@ void actorMind_HandleMessage(Object* object, void* message)
         const auto* const target = static_cast<const TargetBox*>(removed->target);
         if (mind->target == target)
         {
-            Common_util_8227E238(mind, nullptr, removed->unk08);
-            if (removed->unk08 && mind->focusEntity && mind->focusEntity == target->entity)
+            actorMind_SetTarget(mind, nullptr, removed->wasHidden);
+            if (removed->wasHidden && mind->focusEntity && mind->focusEntity == target->entity)
                 mind->focusEntity = nullptr;
         }
         if (mind->secondTarget == target)
@@ -590,17 +590,17 @@ void actorMind_HandleMessage(Object* object, void* message)
 }
 
 // 0x8222B5B8
-void actorMind_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad)
+void actorMind_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
+    auto* const mind = static_cast<ActorMind*>(object);
     body->awaitsSafeChange = 0;
-    actorMind_Slot5_helper(mind, body, entity, pad, world, entity->frameTime);
+    actorMind_RunGoals(mind, body, entity, pad, world, entity->frameTime);
     if (mind->leavesWorld)
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x8222B620
-void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, WorldPad* pad,
+void actorMind_RunGoals(ActorMind* mind, ActorBody* body, Entity* entity, WorldPad* pad,
                             GameWorld* world, float time)
 {
     const ActorMindClass* const objectClass = MindClass(mind);
@@ -618,20 +618,20 @@ void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, W
                 return;
             if (started == kActorGoalClearAll)
             {
-                Common_util_8227E078(mind, nullptr);
+                actorMind_ClearGoals(mind, nullptr);
                 return;
             }
             if (started == kActorGoalClearAsset)
             {
                 const AssetId asset = goal->asset;
-                Common_util_8227E078(mind, &asset);
+                actorMind_ClearGoals(mind, &asset);
                 goal = FirstGoal(mind);
                 continue;
             }
             if (started == kActorGoalFailed || started == kActorGoalRestart)
             {
                 ActorGoal* const next = started == kActorGoalFailed ? NextGoal(goal) : FirstGoal(mind);
-                actorMind_util(mind, goal);
+                actorMind_RemoveGoal(mind, goal);
                 goal = next;
                 continue;
             }
@@ -646,14 +646,14 @@ void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, W
         if (result == kActorGoalClearAll)
         {
             mind->lastGoalResult = result;
-            Common_util_8227E078(mind, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
             return;
         }
         if (result == kActorGoalClearAsset)
         {
             mind->lastGoalResult = result;
             const AssetId asset = goal->asset;
-            Common_util_8227E078(mind, &asset);
+            actorMind_ClearGoals(mind, &asset);
             goal = FirstGoal(mind);
             continue;
         }
@@ -667,7 +667,7 @@ void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, W
         }
         mind->lastGoalResult = result;
         ActorGoal* const next = NextGoal(goal);
-        actorMind_util(mind, goal);
+        actorMind_RemoveGoal(mind, goal);
         goal = result == kActorGoalRestart ? FirstGoal(mind) : next;
         if (result == kActorGoalDoneForNow)
             return;
@@ -675,24 +675,24 @@ void actorMind_Slot5_helper(Entity_AC4* mind, EntityAC8* body, Entity* entity, W
 }
 
 // 0x821E5D88
-int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity, WorldPad* pad,
+int32_t actorMind_StepGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity, WorldPad* pad,
                         GameWorld* world)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
+    auto* const mind = static_cast<ActorMind*>(object);
     switch (goal->type)
     {
     case kActorGoalBeginScript:
-        if (const AssetId* const asset = Common_util_821B2CA8(mind, GoalName(goal, 0x18)))
-            Common_util_8225B268(mind, asset);
+        if (const AssetId* const asset = actorMind_FindActionGoals(mind, GoalName(goal, 0x18)))
+            actorMind_AppendGoalsFromAsset(mind, asset);
         return kActorGoalDoneForNow;
     case kActorGoalBeginScriptAid:
         if (GoalInt(goal, 0x1C))
-            actorMind_util_8227E720(mind, &ActorGoal_Param<AssetId>(goal, 0x18));
+            actorMind_PrependGoalsFromAsset(mind, &ActorGoal_Param<AssetId>(goal, 0x18));
         else
-            Common_util_8225B268(mind, &ActorGoal_Param<AssetId>(goal, 0x18));
+            actorMind_AppendGoalsFromAsset(mind, &ActorGoal_Param<AssetId>(goal, 0x18));
         return kActorGoalDoneForNow;
     case kActorGoalCalloutExec:
-        Common_util_82223698(entity, Common_util_82223760(GoalName(goal, 0x18)), nullptr);
+        Entity_RunCallouts(entity, AvatarCallout_FindId(GoalName(goal, 0x18)), nullptr);
         return kActorGoalDone;
     case kActorGoalClearGoals: // by chance
         return RandomUnit() > GoalFloat(goal, 0x18) ? kActorGoalDone : kActorGoalClearAll;
@@ -720,7 +720,7 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
         return kActorGoalDone;
     case kActorGoalScaleActor:
     {
-        Common_util_822BA900(entity, entity->scaleZ * GoalFloat(goal, 0x18), 0);
+        Entity_SetScale(entity, entity->scaleZ * GoalFloat(goal, 0x18), 0);
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgActorPushOut);
         SendMessageTo(entity, &message);
@@ -730,9 +730,9 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
     {
         if (!entity->syncKey)
             return kActorGoalFailed;
-        ActorSyncEntry* const entry = actorMind_util_82383E20(&world->actorSyncLists, entity->syncKey, entity);
+        ActorSyncEntry* const entry = ActorSync_Register(&world->actorSyncLists, entity->syncKey, entity);
         if (entity->syncEntry)
-            actorMind_util_82383F40(entity->syncEntry);
+            ActorSync_Unregister(entity->syncEntry);
         entity->syncEntry = entry;
         return entry ? kActorGoalDone : kActorGoalFailed;
     }
@@ -761,7 +761,7 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
     case kActorGoalSetAttackState:
     {
         const int32_t state = StateFromName(GoalName(goal, 0x18));
-        return state && Common_util_822495A8(body, state) ? kActorGoalDone : kActorGoalFailed;
+        return state && actorBody_ChangeState(body, state) ? kActorGoalDone : kActorGoalFailed;
     }
     case kActorGoalSetBodyFlag:
     {
@@ -807,9 +807,9 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
         PadState_OrButtons(pad, ActorGoal_Param<uint32_t>(goal, 0x18));
         return kActorGoalDone;
     case kActorGoalStandIdle:
-        if (!body->states.states || !Common_util_821C5540(&body->states, kStateStandIdle))
+        if (!body->states.states || !actorBody_FindState(&body->states, kStateStandIdle))
             return kActorGoalFailed;
-        Common_util_822495A8(body, kStateStandIdle);
+        actorBody_ChangeState(body, kStateStandIdle);
         return kActorGoalDone;
     case kActorGoalTurnToFaceDestination:
     {
@@ -823,26 +823,26 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
             if (x * x + y * y + z * z >= distance * distance)
                 return kActorGoalDone;
         }
-        return actorMind_util_8227DC40(entity, pad, point, GoalFloat(goal, 0x18) * kDegreesToRadians);
+        return actorMind_TurnToFacePoint(entity, pad, point, GoalFloat(goal, 0x18) * kDegreesToRadians);
     }
     case kActorGoalTurnToFaceInitialRot:
     {
         if (GoalInt(goal, 0x1C) && mind->lastGoalResult == kActorGoalFailed)
             return kActorGoalFailed;
-        const Vec4 ahead = Common_util_82208AE8(Vec4{}, entity->placedAngles[1], 1.0f);
+        const Vec4 ahead = Vector3_MoveAlongYaw(Vec4{}, entity->placedAngles[1], 1.0f);
         const Vec4 point{entity->position.x + ahead.x, entity->position.y + ahead.y, entity->position.z + ahead.z,
                          entity->position.w + ahead.w};
-        return actorMind_util_8227DC40(entity, pad, &point, GoalFloat(goal, 0x18) * kDegreesToRadians);
+        return actorMind_TurnToFacePoint(entity, pad, &point, GoalFloat(goal, 0x18) * kDegreesToRadians);
     }
     case kActorGoalTurnToFacePoint:
     {
         const Vec4 point{GoalFloat(goal, 0x18), GoalFloat(goal, 0x1C), GoalFloat(goal, 0x20), 0.0f};
-        return actorMind_util_8227DC40(entity, pad, &point, GoalFloat(goal, 0x24) * kDegreesToRadians);
+        return actorMind_TurnToFacePoint(entity, pad, &point, GoalFloat(goal, 0x24) * kDegreesToRadians);
     }
     case kActorGoalTurnToFaceTarget:
         if (!mind->target)
             return kActorGoalDone;
-        return actorMind_util_8227DC40(entity, pad, &mind->target->shape.base,
+        return actorMind_TurnToFacePoint(entity, pad, &mind->target->shape.base,
                                        GoalFloat(goal, 0x18) * kDegreesToRadians);
     case kActorGoalWait: // for good without a time
         if (GoalFloat(goal, 0x18) == 0.0f && GoalFloat(goal, 0x1C) == 0.0f)
@@ -853,14 +853,14 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
             return kActorGoalDone;
         return StepTimeLimit(&ActorGoal_Param<float>(goal, 0x5C), entity);
     case kActorGoalWaitForSafeStateChange:
-        if (actorMind_util_8227DDC8(entity, body, ActorGoal_Param<uint32_t>(goal, 0x18), true))
+        if (actorBody_CanSafelyChangeState(entity, body, ActorGoal_Param<uint32_t>(goal, 0x18), true))
         {
             body->awaitsSafeChange = 0;
             return kActorGoalDone;
         }
         return StepTimeLimit(&ActorGoal_Param<float>(goal, 0x1C), entity);
     case kActorGoalWaitUntilCanAttack:
-        return entityMindHuman_util_82279688(body) ? kActorGoalDone : kActorGoalRunning;
+        return ActorBody_CanAttack(body) ? kActorGoalDone : kActorGoalRunning;
     case kActorGoalWaitUntilInputEnabled:
         return body->noInputThisStep || body->noInputCount || body->noInputTime > 0.0f ? kActorGoalRunning : kActorGoalDone;
     default:
@@ -869,14 +869,14 @@ int32_t actorMind_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity
 }
 
 // 0x822764D0
-int32_t actorMind_Slot8(Object*, ActorGoal* goal, EntityAC8*, Entity* entity, GameWorld*)
+int32_t actorMind_StartGoal(Object*, ActorGoal* goal, ActorBody*, Entity* entity, GameWorld*)
 {
     if (goal->type == kActorGoalSetState)
     {
         ActorGoal_Param<int32_t>(goal, 0xA0) = StateFromName(GoalName(goal, 0x18));
         const char* const animation = GoalName(goal, 0x58);
         if (*animation)
-            goal->animation = Common_util_8229BE40(entity, animation, nullptr);
+            goal->animation = Entity_PickAnim(entity, animation, nullptr);
         return kActorGoalDone;
     }
     if (goal->type == kActorGoalWait)
@@ -889,15 +889,15 @@ int32_t actorMind_Slot8(Object*, ActorGoal* goal, EntityAC8*, Entity* entity, Ga
 }
 
 // 0x8227E3A8
-void actorMind_Slot9(Object* object, ActorGoal* goal)
+void actorMind_EndGoal(Object* object, ActorGoal* goal)
 {
-    auto* const mind = static_cast<Entity_AC4*>(object);
+    auto* const mind = static_cast<ActorMind*>(object);
     Entity* const entity = mind->entity;
     switch (goal->type)
     {
     case kActorGoalDiveBombAtTarget:
     {
-        Entity* const parent = Common_util_822179F0(entity);
+        Entity* const parent = Entity_GetParent(entity);
         Entity* const mover = parent ? parent : entity;
         mover->hasNewTarget = 0;
         mover->stopsActuator = 1;
@@ -907,18 +907,18 @@ void actorMind_Slot9(Object* object, ActorGoal* goal)
     case kActorGoalDriveToPosition:
         if (mind->path)
         {
-            Common_util_822CFFC0(mind->path);
-            Common_util_8227E2C0(mind, nullptr);
+            WorldPath_Destroy(mind->path);
+            actorMind_SetPath(mind, nullptr);
         }
         break;
     case kActorGoalDriveToDestination:
         if (mind->path)
         {
-            Common_util_822CFFC0(mind->path);
-            Common_util_8227E2C0(mind, nullptr);
+            WorldPath_Destroy(mind->path);
+            actorMind_SetPath(mind, nullptr);
         }
         if (entity->navigation)
-            actorMind_Slot9_helper_823976B0(entity->navigation);
+            Navigation_ReleaseWhenFree(entity->navigation);
         break;
     case kActorGoalEvadeVehicle:
     case kActorGoalWalkToCourse:
@@ -926,18 +926,18 @@ void actorMind_Slot9(Object* object, ActorGoal* goal)
     case kActorGoalWalkToPoint:
     case kActorGoalWalkToTarget:
         if (entity->navigation)
-            actorMind_Slot9_helper_823976B0(entity->navigation);
+            Navigation_ReleaseWhenFree(entity->navigation);
         break;
     case kActorGoalFlyToPoint:
-        actorMind_Slot9_helper(mind, &ActorGoal_Param<uint32_t>(goal, 0x30));
+        actorMind_LeaveFlock(mind, &ActorGoal_Param<uint32_t>(goal, 0x30));
         break;
     case kActorGoalFlyToDestination:
     case kActorGoalFlyToTarget:
-        actorMind_Slot9_helper(mind, &ActorGoal_Param<uint32_t>(goal, 0x18));
+        actorMind_LeaveFlock(mind, &ActorGoal_Param<uint32_t>(goal, 0x18));
         break;
     case kActorGoalHoverAtDestination:
         if (entity->ride && entity->ride->specospyAction)
-            reinterpret_cast<Entity_156C*>(entity->ride->specospyAction)->strafe = 0.0f;
+            reinterpret_cast<SpecospyActionBase*>(entity->ride->specospyAction)->strafe = 0.0f;
         break;
     case kActorGoalReverseBuggy:
         if (entity->buggy)
@@ -952,7 +952,7 @@ void actorMind_Slot9(Object* object, ActorGoal* goal)
 }
 
 // 0x8227DFF8
-void actorMind_util(Entity_AC4* mind, ActorGoal* goal)
+void actorMind_RemoveGoal(ActorMind* mind, ActorGoal* goal)
 {
     if (goal->hasStarted)
         MindClass(mind)->endGoal(mind, goal);
@@ -961,14 +961,14 @@ void actorMind_util(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x8227E078. With an asset it stops at the first goal that's from another.
-void Common_util_8227E078(Entity_AC4* mind, const AssetId* asset)
+void actorMind_ClearGoals(ActorMind* mind, const AssetId* asset)
 {
     ActorGoal* goal = FirstGoal(mind);
     while (goal && (!asset || Movie_SameAsset(asset, &goal->asset)))
     {
         ActorGoal* const next = NextGoal(goal);
         UnlinkWorldLink(&goal->link);
-        actorMind_util(mind, goal);
+        actorMind_RemoveGoal(mind, goal);
         goal = next;
     }
     mind->destinationIndex = 0;
@@ -976,7 +976,7 @@ void Common_util_8227E078(Entity_AC4* mind, const AssetId* asset)
 }
 
 // 0x8227E238
-void Common_util_8227E238(Entity_AC4* mind, TargetBox* target, int32_t wasHidden)
+void actorMind_SetTarget(ActorMind* mind, TargetBox* target, int32_t wasHidden)
 {
     if (mind->target)
     {
@@ -986,7 +986,7 @@ void Common_util_8227E238(Entity_AC4* mind, TargetBox* target, int32_t wasHidden
         {
             WorldMessageTargetLost message;
             WorldMessage_Init(&message, kObjMsgActorMindTargetLost);
-            message.unk04 = wasHidden;
+            message.wasHidden = wasHidden;
             SendMessageTo(mind->entity, &message);
         }
     }
@@ -996,7 +996,7 @@ void Common_util_8227E238(Entity_AC4* mind, TargetBox* target, int32_t wasHidden
 }
 
 // 0x8225B318
-ActorGoal* Common_util_8225B318(Entity_AC4* mind, int32_t type)
+ActorGoal* actorMind_AppendGoal(ActorMind* mind, int32_t type)
 {
     ActorGoal* const goal = NewGoal(type);
     AppendLink(&mind->goals, &goal->link);
@@ -1004,7 +1004,7 @@ ActorGoal* Common_util_8225B318(Entity_AC4* mind, int32_t type)
 }
 
 // 0x8227DF60
-ActorGoal* entityStrategyFatOaf_Slot7_helper(Entity_AC4* mind, int32_t type)
+ActorGoal* actorMind_PrependGoal(ActorMind* mind, int32_t type)
 {
     ActorGoal* const goal = NewGoal(type);
     InsertLinkAfter(&mind->goals, &goal->link);
@@ -1012,7 +1012,7 @@ ActorGoal* entityStrategyFatOaf_Slot7_helper(Entity_AC4* mind, int32_t type)
 }
 
 // 0x8225B268
-int32_t Common_util_8225B268(Entity_AC4* mind, const AssetId* asset)
+int32_t actorMind_AppendGoalsFromAsset(ActorMind* mind, const AssetId* asset)
 {
     void* const data = Asset_Get(asset, 0);
     if (!data)
@@ -1020,7 +1020,7 @@ int32_t Common_util_8225B268(Entity_AC4* mind, const AssetId* asset)
     const auto* record = static_cast<const ActorGoalRecord*>(data);
     while (const int32_t type = GoalType(record))
     {
-        ReadGoal(Common_util_8225B318(mind, type), asset, record);
+        ReadGoal(actorMind_AppendGoal(mind, type), asset, record);
         record = NextRecord(record);
     }
     Asset_Release(data);
@@ -1028,7 +1028,7 @@ int32_t Common_util_8225B268(Entity_AC4* mind, const AssetId* asset)
 }
 
 // 0x8227E720
-int32_t actorMind_util_8227E720(Entity_AC4* mind, const AssetId* asset)
+int32_t actorMind_PrependGoalsFromAsset(ActorMind* mind, const AssetId* asset)
 {
     void* const data = Asset_Get(asset, 0);
     if (!data)
@@ -1048,17 +1048,17 @@ int32_t actorMind_util_8227E720(Entity_AC4* mind, const AssetId* asset)
 }
 
 // 0x821B2CA8
-const AssetId* Common_util_821B2CA8(const Entity_AC4* mind, const char* name)
+const AssetId* actorMind_FindActionGoals(const ActorMind* mind, const char* name)
 {
     const char* const mark = std::strchr(name, '?');
     const ActorMindAction* const action =
-        mark ? Common_util_helper_8227E8C0(mind->actionCount, mind->actions, name, mark)
-             : Common_shared_8227E840(mind->actionCount, mind->actions, name);
+        mark ? ActorMindAction_FindRandomVariant(mind->actionCount, mind->actions, name, mark)
+             : ActorMindAction_Find(mind->actionCount, mind->actions, name);
     return action ? &action->goalsAsset : nullptr;
 }
 
 // 0x8227E840
-const ActorMindAction* Common_shared_8227E840(int32_t count, const ActorMindAction* actions, const char* name)
+const ActorMindAction* ActorMindAction_Find(int32_t count, const ActorMindAction* actions, const char* name)
 {
     int32_t low = 0;
     int32_t high = count - 1;
@@ -1077,7 +1077,7 @@ const ActorMindAction* Common_shared_8227E840(int32_t count, const ActorMindActi
 }
 
 // 0x8227E8C0
-const ActorMindAction* Common_util_helper_8227E8C0(int32_t count, const ActorMindAction* actions, const char* name,
+const ActorMindAction* ActorMindAction_FindRandomVariant(int32_t count, const ActorMindAction* actions, const char* name,
                                                    const char* mark)
 {
     char buffer[2048];
@@ -1091,24 +1091,24 @@ const ActorMindAction* Common_util_helper_8227E8C0(int32_t count, const ActorMin
     {
         *number = 0;
         String_AppendInt(number, room, found + 1);
-        if (!Common_shared_8227E840(count, actions, buffer))
+        if (!ActorMindAction_Find(count, actions, buffer))
             break;
     }
     if (!found)
         return nullptr;
     *number = 0;
     String_AppendInt(number, room, static_cast<int32_t>(RandomUnit() * static_cast<float>(found)) + 1);
-    return Common_shared_8227E840(count, actions, buffer);
+    return ActorMindAction_Find(count, actions, buffer);
 }
 
 // 0x8227DC40
-int32_t actorMind_util_8227DC40(Entity* entity, WorldPad* pad, const Vec4* point, float threshold)
+int32_t actorMind_TurnToFacePoint(Entity* entity, WorldPad* pad, const Vec4* point, float threshold)
 {
     float yaw;
     Vector3_ToYaw(&yaw, Vec4{point->x - entity->position.x, point->y - entity->position.y, point->z - entity->position.z,
                              point->w - entity->position.w});
     const float delta = avatar_YawDeltaToPoint(entity, point);
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     PadSample& sample = pad->state.samples[pad->state.latestIndex];
     if (body->bodyMode == 4 && entity->entityKind == 2)
     {
@@ -1119,26 +1119,26 @@ int32_t actorMind_util_8227DC40(Entity* entity, WorldPad* pad, const Vec4* point
     else
     {
         constexpr float kPush = 0.075f; // flt_820FF51C
-        const Vec4 direction = Common_util_82208AE8(Vec4{}, yaw, kPush);
+        const Vec4 direction = Vector3_MoveAlongYaw(Vec4{}, yaw, kPush);
         sample.leftX = direction.z;
         sample.leftY = direction.x;
         if ((body->flags->flags72 & kBodyStanding) &&
-            (!body->states.states || !Common_util_821C5540(&body->states, kStateTurning)))
+            (!body->states.states || !actorBody_FindState(&body->states, kStateTurning)))
         {
             const float angles[3] = {0.0f, yaw, 0.0f};
-            Common_util_822276F0(body->entity, angles);
+            Entity_SetWantedAngles(body->entity, angles);
         }
     }
     return std::fabs(delta) < threshold ? kActorGoalDone : kActorGoalRunning;
 }
 
 // 0x8227DDC8
-bool actorMind_util_8227DDC8(const Entity* entity, EntityAC8* body, uint32_t flags, bool forced)
+bool actorBody_CanSafelyChangeState(const Entity* entity, ActorBody* body, uint32_t flags, bool forced)
 {
     body->awaitsSafeChange = 1;
     if ((flags & 8) && !forced)
         return false;
-    const EntityAC8_118* const state = body->flags;
+    const ActorBodyFlags* const state = body->flags;
     if (state->flags72 & kBodyStanding)
         return true;
     if (!(state->flags8 & kBodyIntoStand))
@@ -1146,13 +1146,13 @@ bool actorMind_util_8227DDC8(const Entity* entity, EntityAC8* body, uint32_t fla
     if ((flags & 0x10) || (!(flags & 1) && (state->flags8 & kBodyIntoStandCanBreak)))
         return true;
     const Animation* const animation = entity->animSlots ? entity->animSlots->slots[0]->animation : nullptr;
-    if (animation && XuiAssetProtocol_GetTotalSize_thunk(&animation->clip))
+    if (animation && AnimClip_GetWrapMode(&animation->clip))
         return false;
     return !(state->flags8 & kBodyIntoStandTimed) || (flags & 2);
 }
 
 // 0x8227E538
-void actorMind_Slot9_helper(Entity_AC4* mind, const uint32_t* params)
+void actorMind_LeaveFlock(ActorMind* mind, const uint32_t* params)
 {
     if (!params[5])
         return;
@@ -1171,7 +1171,7 @@ void actorMind_Slot9_helper(Entity_AC4* mind, const uint32_t* params)
 }
 
 // 0x823976B0
-void actorMind_Slot9_helper_823976B0(Entity_9B0* navigation)
+void Navigation_ReleaseWhenFree(Navigation* navigation)
 {
     WorldNavigation* const job = navigation->jobHolder->job;
     if (!job)
@@ -1184,43 +1184,43 @@ void actorMind_Slot9_helper_823976B0(Entity_9B0* navigation)
     NavigationHolder* const holder = navigation->holder;
     if (holder)
     {
-        actorMind_util_82397620(navigation);
+        Navigation_CancelQueries(navigation);
         if (holder->walk->path)
-            entityMindHuman_util_8236EB78(holder);
+            NavigationHolder_DestroyPath(holder);
     }
     navigation->releasesWhenFree = 0;
     if (holder && holder->walk->secondAgent)
     {
-        PathEngineAgent_vf0(holder->walk->secondAgent);
+        PathEngineAgent_Destroy(holder->walk->secondAgent);
         holder->walk->secondAgent = nullptr;
     }
 }
 
 // 0x82397620
-void actorMind_util_82397620(Entity_9B0* navigation)
+void Navigation_CancelQueries(Navigation* navigation)
 {
     if (!navigation->jobHolder)
         return;
     WorldNavigation* const job = navigation->jobHolder->job;
     if (navigation->stepQueryIndex >= 0)
-        entityMindHuman_util_82271870(job, InlineArray_Begin<PathStepQuery>(job->stepQueries) + navigation->stepQueryIndex, 1);
+        WorldNavigation_RemoveQuery(job, InlineArray_Begin<PathStepQuery>(job->stepQueries) + navigation->stepQueryIndex, 1);
     if (navigation->findQueryIndex >= 0)
-        entityMindHuman_util_82271870(job, InlineArray_Begin<PathFindQuery>(job->findQueries) + navigation->findQueryIndex, 1);
+        WorldNavigation_RemoveQuery(job, InlineArray_Begin<PathFindQuery>(job->findQueries) + navigation->findQueryIndex, 1);
 }
 
 // 0x8236EB78
-void entityMindHuman_util_8236EB78(NavigationHolder* holder)
+void NavigationHolder_DestroyPath(NavigationHolder* holder)
 {
     if (holder->walk->path)
     {
-        PathEnginePath_vf0(holder->walk->path);
+        PathEnginePath_Destroy(holder->walk->path);
         holder->walk->path = nullptr;
     }
     holder->walk->timeSinceStep = 0.0f;
 }
 
 // 0x825115D0
-void entityMindHuman_util_825115D0(WorldActorGroups* groups, Entity* entity, WorldActorGroup* group)
+void WorldActorGroups_LeaveGroup(WorldActorGroups* groups, Entity* entity, WorldActorGroup* group)
 {
     entity->mind->groupId = -1;
     Array* const members = group->members;
@@ -1245,7 +1245,7 @@ void entityMindHuman_util_825115D0(WorldActorGroups* groups, Entity* entity, Wor
 }
 
 // 0x82383E20
-ActorSyncEntry* actorMind_util_82383E20(WorldLink* head, int32_t key, Entity* entity)
+ActorSyncEntry* ActorSync_Register(WorldLink* head, int32_t key, Entity* entity)
 {
     auto* list = reinterpret_cast<ActorSyncList*>(head->next);
     while (list && list->key != key)
@@ -1273,7 +1273,7 @@ ActorSyncEntry* actorMind_util_82383E20(WorldLink* head, int32_t key, Entity* en
 }
 
 // 0x82383F40
-void actorMind_util_82383F40(ActorSyncEntry* entry)
+void ActorSync_Unregister(ActorSyncEntry* entry)
 {
     WorldLink* head = &entry->link;
     while (head->prev)
@@ -1295,19 +1295,19 @@ float avatar_YawDeltaToPoint(Entity* entity, const Vec4* point)
     Vector3_ToYaw(&yaw, Vec4{point->x - entity->position.x, point->y - entity->position.y, point->z - entity->position.z,
                              point->w - entity->position.w});
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const float turns = (yaw - angles[1]) * kInverseTwoPi;
     return (turns - std::nearbyint(turns)) * kTwoPi;
 }
 
 // 0x822276F0
-void Common_util_822276F0(Entity* entity, const float* angles)
+void Entity_SetWantedAngles(Entity* entity, const float* angles)
 {
     entity->wantedRotation = Quat_Normalize(Quat_FromEuler(angles));
 }
 
 // 0x822BA900
-void Common_util_822BA900(Entity* entity, float scale, int32_t later)
+void Entity_SetScale(Entity* entity, float scale, int32_t later)
 {
     if (entity->scaleX != scale || entity->scaleY != scale || entity->scaleZ != scale)
     {
@@ -1316,11 +1316,11 @@ void Common_util_822BA900(Entity* entity, float scale, int32_t later)
         entity->scaleZ = scale;
         entity->hasTransform = 0;
         if (!later)
-            Common_util_82217AC8(entity);
+            Entity_UpdateTransform(entity);
     }
     LevelScript* const script = entity->world ? &entity->world->level->script : Level_CurrentScript();
     if (!script || !script->isRecording || script->isReplay)
         return;
     if (ScriptHandle* const handle = ScriptHandles_Find(&script->handles, entity, 0))
-        SlaveNetParty_util(script, handle, false);
+        LevelScript_SendScale(script, handle, false);
 }

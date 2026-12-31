@@ -43,7 +43,7 @@ public:
     explicit IoFile(const IoFileDesc& desc); // 0x826CF030
     virtual ~IoFile() = default;             // 0x82293FD0
     virtual int32_t Compare(const IoFile* other) const; // 0x826CF180
-    virtual void vf2(IoFile* other);                    // 0x824E3AD0, does nothing
+    virtual void OnOpenQueued(IoFile* other);                    // 0x824E3AD0, does nothing
     virtual bool Matches(const IoFileDesc& desc) const; // 0x826CF130
     virtual uint32_t Hash() const;                      // 0x826CF1A8
 

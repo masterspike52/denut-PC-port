@@ -16,11 +16,11 @@ struct MultiPlayerDuringChallenge : UIScene
     MultiPlayerDuringChallenge(); // 0x82567708's construction
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x82567878
-    void vf5() override;                                  // 0x825677D8
-    void vf6(float frameTime) override;                   // 0x82567A70
+    void OnDestroy() override;                                  // 0x825677D8
+    void Update(float frameTime) override;                   // 0x82567A70
     void OnTransitionIn() override;                       // 0x82567B10
-    void vf9() override;                                  // 0x82567C00
-    int32_t vf12(void* source, int32_t unk, uint8_t user) override; // 0x82567C68
+    void OnTransitionedOut() override;                                  // 0x82567C00
+    int32_t OnPress(void* source, int32_t unk, uint8_t user) override; // 0x82567C68
 
     uint8_t unkB1[0xF];
     void* quitToLobbyButton = nullptr;         // 0xC0, "navButton_QuitToLobby"
@@ -44,9 +44,9 @@ struct MultiPlayerDuringChallenge : UIScene
 
 int32_t MultiPlayerDuringChallenge_CreateInstance(void* object, void** instance); // 0x82567708
 // The leave box's yes in a plain game, and in a series.
-bool MultiPlayerDuringChallenge_vf12_callback(void* data, Profile* owner);          // 0x82567EC8
-bool MultiPlayerDuringChallenge_vf12_callback_82567EE0(void* data, Profile* owner); // 0x82567EE0
+bool MultiPlayerDuringChallenge_OnLeaveGame(void* data, Profile* owner);          // 0x82567EC8
+bool MultiPlayerDuringChallenge_OnLeaveSeries(void* data, Profile* owner); // 0x82567EE0
 void MultiPlayerDuringChallenge_LocalizeTexts(MultiPlayerDuringChallenge* scene);   // 0x82567F40
 void MultiPlayerDuringChallenge_OpenComponentSelection(MultiPlayerDuringChallenge* scene); // 0x82568130
 // Whether the avatar's ride has a block the face buttons can work, unless its seat forbids it.
-bool MultiPlayerDuringChallenge_util(Entity* avatar); // 0x8253C4D0
+bool Entity_CanAssignComponents(Entity* avatar); // 0x8253C4D0

@@ -20,8 +20,8 @@ void* g_xuiHVBlurEffectClass = nullptr;     // 0x82DA8FF0, XuiHVBlurEffect
 void* g_xuiHBlurEffectClass = nullptr;      // 0x82DA8FF4, XuiHBlurEffect
 void* g_xuiVBlurEffectClass = nullptr;      // 0x82DA3498, XuiVBlurEffect
 
-constexpr uint32_t kXm2041 = 2041; // float, a sound's volume
-constexpr uint32_t kXm2042 = 2042; // float, changes it
+constexpr uint32_t kGetVolume = 2041; // float, a sound's volume
+constexpr uint32_t kSetVolume = 2042; // float, changes it
 
 struct XuiSoundData // 16 bytes on the Xbox
 {
@@ -41,11 +41,11 @@ int32_t XuiSound_ProcessMessage(void*, XuiMessage* message, void* instance)
     case kXmInit:
         message->isHandled = 1;
         return kXuiOk;
-    case kXm2041:
+    case kGetVolume:
         message->isHandled = 1;
         *static_cast<float*>(message->payload) = sound->volume;
         return kXuiOk;
-    case kXm2042:
+    case kSetVolume:
     {
         const float volume = *static_cast<const float*>(message->payload);
         message->isHandled = 1;
@@ -66,7 +66,7 @@ int32_t XuiSound_SetVolume(uint32_t, void* object, const XUIElementPropVal* valu
         return kXuiErrorArgument;
     XuiMessage message{};
     float volume = 0.0f;
-    XuiObject_XuiMessage_82A661E0(&message, kXm2042);
+    XuiMessage_Init(&message, kSetVolume);
     XuiObject_XuiMessageSetData(&message, &volume, sizeof(volume));
     volume = XuiValue_Float(value);
     return XuiSendMessage(XuiGetOuter(object), &message);

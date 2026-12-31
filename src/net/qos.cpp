@@ -372,7 +372,7 @@ int32_t XNetQosLookup(uint32_t hosts, XnAddr** addrs, XnKid** ids, XnKey**, uint
 }
 
 // 0x82A050C0. The service is Live's, so there's nobody to probe.
-int32_t NetDll_XNetQosServiceLookup_thunk(uint32_t, void*, XnQos** qos)
+int32_t XNetQosServiceLookup(uint32_t, void*, XnQos** qos)
 {
     if (qos)
         *qos = nullptr;
@@ -380,7 +380,7 @@ int32_t NetDll_XNetQosServiceLookup_thunk(uint32_t, void*, XnQos** qos)
 }
 
 // 0x82A050D8
-int32_t NetDll_XNetQosRelease_thunk(void* qos)
+int32_t XNetQosRelease(void* qos)
 {
     net::State& s = net::TheState();
     std::lock_guard lock(s.mutex);

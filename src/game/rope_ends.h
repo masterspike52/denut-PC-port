@@ -168,7 +168,7 @@ struct RopeEnd
 };
 
 // A kind 0 end, attached by a RopeAttachBlock; 92 bytes on the Xbox.
-struct RopeEndKind0 : RopeEnd
+struct RopeEndAttachment : RopeEnd
 {
     Entity* rope;                      // 0x44, the rope
     Entity* attachedEntity;            // 0x48, what it's attached to
@@ -177,18 +177,18 @@ struct RopeEndKind0 : RopeEnd
     int32_t usesChain;                 // 0x54, set when that's through the rope's chain
     HavokReferencedObject* constraint; // 0x58, else the constraint
 };
-RopeEnd* Rope_CreateEndKind0(); // inlined twice in Rope_Init
-void Rope_GetClass_callback_82543738(RopeEnd* end);                                        // 0x82543738
-int32_t Rope_GetClass_callback_82543770(RopeEnd* end, const RopeAttachBlock* block);       // 0x82543770
-void Rope_GetClass_callback_82543938(RopeEnd* end, Entity* rope, Entity* other, VehicleBlock* block,
+RopeEnd* RopeEndAttachment_Create(); // inlined twice in Rope_Init
+void RopeEndAttachment_Destroy(RopeEnd* end);                                        // 0x82543738
+int32_t RopeEndAttachment_Attach(RopeEnd* end, const RopeAttachBlock* block);       // 0x82543770
+void RopeEndAttachment_AddToWorld(RopeEnd* end, Entity* rope, Entity* other, VehicleBlock* block,
                                      void* body, ModelInstance* model, const Vec4* pivot, int32_t which); // 0x82543938
-int32_t Rope_GetClass_callback_82543948(RopeEnd* end, const Entity* entity);               // 0x82543948
-void Rope_GetClass_callback_helper_82543970(RopeEnd* end);                                 // 0x82543970
+int32_t RopeEndAttachment_HoldsEntity(RopeEnd* end, const Entity* entity);               // 0x82543948
+void RopeEndAttachment_LetGo(RopeEnd* end);                                 // 0x82543970
 
 // A kind 1 end, a magnet joining with another one its phantom overlaps; a towbar has one too. 144 bytes on the Xbox.
-struct RopeEndKind1 : RopeEnd
+struct RopeEndMagnet : RopeEnd
 {
-    RopeEndKind1* partner;             // 0x44, the one it's joined with
+    RopeEndMagnet* partner;             // 0x44, the one it's joined with
     int32_t isJoined;                  // 0x48, set while it is
     void* partnerBody;                 // 0x4C, that one's body
     HavokReferencedObject* constraint; // 0x50, the constraint the two share
@@ -206,21 +206,21 @@ struct RopeEndKind1 : RopeEnd
     Vec4 pivot;       // 0x80, the pivot in it
 };
 // Its phantom is a capsule of the radius, from its place that far along x.
-RopeEnd* Rope_util_82543A78(float length, float radius);                                 // 0x82543A78
-void Rope_util_callback(RopeEnd* end);                                                   // 0x82543C78
-void vehicleBlockTowbar_InitClass_callback_helper(RopeEnd* end, float deltaTime);        // 0x82543CB8
-void vehicleBlockTowbar_InitClass_callback_helper_82543D30(RopeEnd* end, const Vec4* position,
+RopeEnd* RopeEndMagnet_Create(float length, float radius);                                 // 0x82543A78
+void RopeEndMagnet_Destroy(RopeEnd* end);                                                   // 0x82543C78
+void RopeEndMagnet_Step(RopeEnd* end, float deltaTime);        // 0x82543CB8
+void RopeEndMagnet_LateStep(RopeEnd* end, const Vec4* position,
                                                            const Vec4* rotation);         // 0x82543D30
-void vehicleBlockTowbar_InitClass_callback_helper_82544098(RopeEnd* end, Entity* rope, Entity* other,
+void RopeEndMagnet_AddToWorld(RopeEnd* end, Entity* rope, Entity* other,
                                                            VehicleBlock* block, void* body,
                                                            ModelInstance* model, const Vec4* pivot,
                                                            int32_t which);                // 0x82544098
-void vehicleBlockTowbar_util_82544100(RopeEnd* end);                             // 0x82544100
-void Rope_util_callback_82544160(RopeEnd* end, int32_t isEnabled, int32_t unk2); // 0x82544160
-void Set32_5C(RopeEnd* end, Entity* entity);                                     // 0x82544170
-int32_t Rope_util_callback_82544190(RopeEnd* end, const Entity* entity);         // 0x82544190
-void vehicleBlockTowbar_Detach(RopeEnd* end);                                    // 0x825441B8
-int32_t vehicleBlockTowbar_Attach(RopeEndKind1* end, RopeEndKind1* other);       // 0x82544380
+void RopeEndMagnet_RemoveFromWorld(RopeEnd* end);                             // 0x82544100
+void RopeEndMagnet_SetEnabled(RopeEnd* end, int32_t isEnabled, int32_t unk2); // 0x82544160
+void RopeEndMagnet_SetEntity(RopeEnd* end, Entity* entity);                                     // 0x82544170
+int32_t RopeEndMagnet_HoldsEntity(RopeEnd* end, const Entity* entity);         // 0x82544190
+void RopeEndMagnet_LetGo(RopeEnd* end);                                    // 0x825441B8
+int32_t RopeEndMagnet_Attach(RopeEndMagnet* end, RopeEndMagnet* other);       // 0x82544380
 
 // Something a kind 2 end holds; 128 bytes on the Xbox.
 struct RopeEndHold
@@ -243,7 +243,7 @@ struct RopeEndHold
 };
 
 // A kind 2 end, a sticky ball holding up to six things it touches; 912 bytes on the Xbox.
-struct RopeEndKind2 : RopeEnd
+struct RopeEndStickyBall : RopeEnd
 {
     static constexpr int32_t kHolds = 6;
 
@@ -264,29 +264,29 @@ struct RopeEndKind2 : RopeEnd
     float pull;            // 0x37C, how hard it's pulled to the heaviest body near
     int32_t pulls;         // 0x380, set while it is
 };
-RopeEnd* Rope_GetClass_callback_helper_825445B0(const AssetId* stickCue, const AssetId* letGoCue, float size,
+RopeEnd* RopeEndStickyBall_Create(const AssetId* stickCue, const AssetId* letGoCue, float size,
                                                 float pull);                        // 0x825445B0
-void Rope_GetClass_callback_callback(RopeEnd* end);                                 // 0x82544758
-void Rope_GetClass_callback_callback_82544798(RopeEnd* end, Entity* rope, Entity* other,
+void RopeEndStickyBall_Destroy(RopeEnd* end);                                 // 0x82544758
+void RopeEndStickyBall_AddToWorld(RopeEnd* end, Entity* rope, Entity* other,
                                               VehicleBlock* block, void* body, ModelInstance* model,
                                               const Vec4* pivot, int32_t which); // 0x82544798
-void Rope_GetClass_callback_callback_helper(RopeEnd* end);                          // 0x82544828
-void Rope_GetClass_callback_callback_82544888(RopeEnd* end, float deltaTime);       // 0x82544888
-void Rope_GetClass_callback_callback_82544B08(RopeEnd* end, const Vec4* position,
+void RopeEndStickyBall_RemoveFromWorld(RopeEnd* end);                          // 0x82544828
+void RopeEndStickyBall_Step(RopeEnd* end, float deltaTime);       // 0x82544888
+void RopeEndStickyBall_LateStep(RopeEnd* end, const Vec4* position,
                                               const Vec4* rotation);                // 0x82544B08
-void Rope_GetClass_callback_callback_82545288(RopeEnd* end, int32_t sticks, int32_t pulls); // 0x82545288
-int32_t Rope_GetClass_callback_callback_82545298(RopeEnd* end);                     // 0x82545298
-int32_t Rope_GetClass_callback_callback_825452B0(RopeEnd* end, const Entity* entity); // 0x825452B0
-void Rope_GetClass_callback_callback_helper_825452F0(RopeEnd* end);                 // 0x825452F0
-void Rope_GetClass_callback_callback_82545340(RopeEnd* end, const Entity* entity);  // 0x82545340
-void Rope_GetClass_callback_callback_82545388(RopeEnd* end, const BrokenOffPart* first,
+void RopeEndStickyBall_SetEnabled(RopeEnd* end, int32_t sticks, int32_t pulls); // 0x82545288
+int32_t RopeEndStickyBall_IsHolding(RopeEnd* end);                     // 0x82545298
+int32_t RopeEndStickyBall_HoldsEntity(RopeEnd* end, const Entity* entity); // 0x825452B0
+void RopeEndStickyBall_LetGo(RopeEnd* end);                 // 0x825452F0
+void RopeEndStickyBall_OnBodyRemoved(RopeEnd* end, const Entity* entity);  // 0x82545340
+void RopeEndStickyBall_OnPartsBrokeOff(RopeEnd* end, const BrokenOffPart* first,
                                               const BrokenOffPart* last); // 0x82545388
-int32_t Rope_GetClass_callback_callback_825454B0(RopeEnd* end, Vec4* min, Vec4* max); // 0x825454B0
-float Rope_GetClass_callback_callback_82545590(RopeEnd* end);                       // 0x82545590
+int32_t RopeEndStickyBall_GetHeldBox(RopeEnd* end, Vec4* min, Vec4* max); // 0x825454B0
+float RopeEndStickyBall_GetHeldMass(RopeEnd* end);                       // 0x82545590
 // Takes hold of the entity's body in the slot, or with -1 in a free one; 0 when there's none or it isn't local.
-int32_t Rope_shared_82545610(RopeEndKind2* end, int32_t slot, Entity* entity, void* body, uint32_t object,
+int32_t RopeEndStickyBall_TakeHold(RopeEndStickyBall* end, int32_t slot, Entity* entity, void* body, uint32_t object,
                              int32_t key, bool joinLater, int32_t usesConstraint, const Vec4& point, const Vec4& heldPivot,
                              const Vec4& ownPivot);                         // 0x82545610
-void Rope_shared_82545860(RopeEndKind2* end, int32_t slot);                 // 0x82545860, joins what the slot holds
-void Rope_shared_82545988(RopeEndKind2* end, int32_t slot);                 // 0x82545988, lets go of it
-void Rope_GetClass_callback_callback_helper_82545B80(RopeEndKind2* end, int32_t slot); // 0x82545B80
+void RopeEndStickyBall_JoinHold(RopeEndStickyBall* end, int32_t slot);                 // 0x82545860, joins what the slot holds
+void RopeEndStickyBall_ReleaseHold(RopeEndStickyBall* end, int32_t slot);                 // 0x82545988, lets go of it
+void RopeEndStickyBall_RetakeLostHold(RopeEndStickyBall* end, int32_t slot); // 0x82545B80

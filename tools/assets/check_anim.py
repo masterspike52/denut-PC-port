@@ -91,7 +91,7 @@ def check_record(doc):
     need(skeleton['boneCount'] == bones and len(skeleton['bones']) == bones, 'the skeleton has other bones')
     need(skeleton['boneProperties']['propertyCount'] == bones, 'the skeleton has other names')
     need(doc['valuesPerBone'] == 10 and doc['switchCount'] == 0, 'other value counts')
-    depths = [d['unk00'] for d in doc['depthRemap']]
+    depths = [d['depthEnd'] for d in doc['depthRemap']]
     need(depths == sorted(depths) and depths[-1] == bones, 'the depth remap is out of order')
     chain = []
     for i, bone in enumerate(skeleton['bones']):
@@ -190,7 +190,8 @@ def check_blocks(doc, notes):
     pose = None
     for name, bones in (('boneBlock', True), ('channelBlock', False), ('switchBlock', False)):
         block = doc[name]
-        codec = block['unk00']['bytes'] if isinstance(block['unk00'], dict) else block['unk00'].encode().hex()
+        name_key = block['codecName']
+        codec = name_key['bytes'] if isinstance(name_key, dict) else name_key.encode().hex()
         codec = bytes.fromhex(codec).split(b'\0')[0].decode()
         need(codec.startswith('QUAT_') == bones, 'a codec for something else')
         notes[codec + (' without keys' if block['header'] is None else '')] += 1

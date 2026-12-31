@@ -287,7 +287,7 @@ using namespace render;
 
 // 0x82640818, BeginCommandBuffer. The first two tags are the groups of constants that come from the device running it;
 // the fetch constants start from nothing.
-void Game_util_82640818(D3DDevice* device, RenderCommandBuffer* commands, uint32_t, const uint64_t* tags,
+void D3DDevice_BeginCommandBuffer(D3DDevice* device, RenderCommandBuffer* commands, uint32_t, const uint64_t* tags,
                         const D3DRect* tiles, uint32_t tileCount)
 {
     DeviceImpl& impl = ImplOf(device);
@@ -321,7 +321,7 @@ void Game_util_82640818(D3DDevice* device, RenderCommandBuffer* commands, uint32
 }
 
 // 0x82640DE8, EndCommandBuffer
-int32_t Game_util_82640DE8(D3DDevice* device)
+int32_t D3DDevice_EndCommandBuffer(D3DDevice* device)
 {
     DeviceImpl& impl = ImplOf(device);
     if (!impl.list)
@@ -340,7 +340,7 @@ int32_t Game_util_82640DE8(D3DDevice* device)
 }
 
 // 0x821F1A78, RunCommandBuffer
-void Game_shared_821F1A78(D3DDevice* device, const void* commands)
+void D3DDevice_RunCommandBuffer(D3DDevice* device, const void* commands)
 {
     DeviceImpl& impl = ImplOf(device);
     const std::shared_ptr<CommandList> list = FindList(commands);

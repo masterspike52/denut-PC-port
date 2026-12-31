@@ -13,6 +13,6 @@ const ObjectClass* EntityStateEat_GetClass();            // 0x8245E820
 const ObjectClass* EntityStateHidden_GetClass();         // 0x82462578
 
 // Tells of the entity's death, and takes it out of the world unless it's a player or its body's hitReactions keeps it.
-void Common_util_823A3140(Entity* entity); // 0x823A3140
+void Entity_Die(Entity* entity); // 0x823A3140
 // objMsgId_Scene_ActorDied to the level's script, and objMsgId_Actor_DieDeleteNotification to the entity itself.
-void entityStateKnockDown_util_823A31B8(Entity* entity); // 0x823A31B8
+void Entity_SendDied(Entity* entity); // 0x823A31B8

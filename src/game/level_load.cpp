@@ -35,17 +35,17 @@ void (*g_worldsAdvancedHook)(GameWorld* world); // 0x82E18210
 AssetId g_requestedLevel;
 int32_t g_loadTransitionKind; // 0x82E18150
 intptr_t g_levelLoadRequest;
-int32_t dword_82E181D8;
+int32_t g_requestWorld;            // 0x82E181D8
 int32_t g_requestIsUnloading;      // 0x82E181DC
 int32_t g_requestRunsInBackground; // 0x82E181E0
-int32_t dword_82E181E4;
+int32_t g_requestSceneId;      // 0x82E181E4
 int32_t g_requestActivates;  // 0x82E181EC
 int32_t g_requestWorldState; // 0x82E181F0
 WorldSlot* g_nextActiveSlot; // 0x82E181FC
 int32_t dword_82E19A18;
 void (*g_levelRequestedHook)(); // 0x82E19A24
 int32_t g_returnsToFrontend;    // 0x82E0B5A0
-LeftLevelState g_unknownWorldState;
+LeftLevelState g_leftLevel;
 void (*g_worldCreatedHook)(GameWorld* world);   // 0x82E18200
 void (*g_worldDestroyedHook)(GameWorld* world); // 0x82E18204
 void (*g_lastWorldGoneHook)(GameWorld* world);  // 0x82E18208
@@ -177,15 +177,15 @@ void Level_StartRequested()
     slot->world = nullptr;
     slot->isUnloading = static_cast<uint32_t>(g_requestIsUnloading);
     slot->runsInBackground = g_requestRunsInBackground;
-    slot->sceneId = static_cast<uint32_t>(dword_82E181E4);
+    slot->sceneId = static_cast<uint32_t>(g_requestSceneId);
     slot->havokPool = nullptr;
     slot->activatesOnLoad = g_requestActivates;
     slot->stateAfterLoad = g_requestWorldState;
     g_levelLoadRequest = 0;
-    dword_82E181D8 = 0;
+    g_requestWorld = 0;
     g_requestIsUnloading = 0;
     g_requestRunsInBackground = 0;
-    dword_82E181E4 = 0;
+    g_requestSceneId = 0;
     g_requestActivates = 0;
     g_requestWorldState = 0;
 
@@ -227,7 +227,7 @@ void Level_Create(AssetId* id, WorldSlot* slot)
     }
     slot->world = World_Create(id, slot->stateAfterLoad);
     if (g_app)
-        AudioListener_SetWorld(g_app->layoutStack, slot->world);
+        ViewportLayoutStack_PushWorld(g_app->layoutStack, slot->world);
     if (g_worldCreatedHook)
         g_worldCreatedHook(slot->world);
     World_PushState(slot->world, 2);
@@ -245,13 +245,13 @@ void Level_Destroy(WorldSlot* slot)
         if (g_app)
             g_app->activeWorld = nullptr;
     }
-    Level_Destroy_helper_82391510(world);
+    World_TearDown(world);
     if (g_app)
-        Level_Destroy_helper_823B8250(g_app->layoutStack, world);
-    Level_Destroy_helper_823903A8(world);
+        ViewportLayoutStack_PopWorld(g_app->layoutStack, world);
+    World_Destroy(world);
     if (ActiveWorld() == world)
         g_currentWorldSlot = nullptr;
-    SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfId, world);
+    SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfOfWorld, world);
     if (g_worldDestroyedHook)
         g_worldDestroyedHook(world);
     slot->world = nullptr;
@@ -278,7 +278,7 @@ void Level_Destroy(WorldSlot* slot)
     {
         Render_ResetDeviceState();
         World_PrepareForLoad();
-        World_util_82211308();
+        StreamedTextures_ReleaseTops();
         FileManager_WaitUntilIdle();
     }
     else
@@ -296,7 +296,7 @@ void Level_Destroy(WorldSlot* slot)
             MultiplayerPrompts_Update();
         Render_ResetDeviceState();
         World_PrepareForLoad();
-        World_util_82211308();
+        StreamedTextures_ReleaseTops();
         TexturePools_Create(0x100000, 1);
         FileManager_WaitUntilIdle();
         Havok_Init();
@@ -327,7 +327,7 @@ void LevelLoad_Advance()
 }
 
 // 0x8228A1A0. Queues state 1 on each updating world; a world already in state 1 needs 1 to 3 queued states.
-void Common_util_8228A1A0()
+void Worlds_Resume()
 {
     for (WorldSlot& slot : g_worldSlots)
     {
@@ -453,43 +453,43 @@ bool Level_Request(intptr_t request, const AssetId* id, int32_t unk, int32_t act
         g_levelRequestedHook();
     Hooks_Call(12, 0);
     g_levelLoadRequest = request;
-    dword_82E181D8 = 0;
+    g_requestWorld = 0;
     g_requestIsUnloading = 0;
     g_requestRunsInBackground = runsInBackground;
-    dword_82E181E4 = unk;
+    g_requestSceneId = unk;
     g_requestWorldState = 1;
     g_requestActivates = activates;
     return true;
 }
 
 // 0x82548080
-bool Class82158240_util_82548080(const GameWorld* world)
+bool Level_LoadTimeOfDayScene(const GameWorld* world)
 {
     if (!g_timeOfDaySettingsId)
         return false;
     void* const settings = Asset_Get(&g_timeOfDaySettingsId, 0);
-    AssetId id = *Class82158240_util_helper(settings);
+    AssetId id = *TimeOfDaySettings_PickScene(settings);
     Asset_Release(settings);
-    Common_util_82548110(&id, world, 0, nullptr);
+    Level_LeaveForScene(&id, world, 0, nullptr);
     return true;
 }
 
-// 0x82548110. Loads the scene, first recording the world's level and values in g_unknownWorldState.
-bool Common_util_82548110(const AssetId* id, const GameWorld* world, int32_t getsGolfCart, const Matrix44* transform)
+// 0x82548110. Loads the scene, first recording the world's level and values in g_leftLevel.
+bool Level_LeaveForScene(const AssetId* id, const GameWorld* world, int32_t getsGolfCart, const Matrix44* transform)
 {
     if (world)
     {
         if (world->levelNumber == 1)
         {
             if (transform)
-                g_unknownWorldState.playerTransform = *transform;
-            g_unknownWorldState.hasPlayerTransform = transform != nullptr;
+                g_leftLevel.playerTransform = *transform;
+            g_leftLevel.hasPlayerTransform = transform != nullptr;
         }
-        g_unknownWorldState.builtBlueprint = 0;
-        g_unknownWorldState.hasBuiltVehicle = 0;
-        g_unknownWorldState.getsGolfCart = getsGolfCart;
-        g_unknownWorldState.levelKind = world->levelNumber;
-        g_unknownWorldState.level = world->assetId;
+        g_leftLevel.builtBlueprint = 0;
+        g_leftLevel.hasBuiltVehicle = 0;
+        g_leftLevel.getsGolfCart = getsGolfCart;
+        g_leftLevel.levelKind = world->levelNumber;
+        g_leftLevel.level = world->assetId;
     }
     return Level_LoadScene(id, 0);
 }
@@ -513,10 +513,10 @@ bool Level_LoadScene(const AssetId* id, int32_t runsInBackground)
 }
 
 // 0x8259BF08
-void Level_LoadScene_g_unknownWorldState(void*)
+void Level_ReturnToLeftLevel(void*)
 {
-    if (g_unknownWorldState.level)
-        Level_LoadScene(&g_unknownWorldState.level, 0);
+    if (g_leftLevel.level)
+        Level_LoadScene(&g_leftLevel.level, 0);
 }
 
 // 0x82514178

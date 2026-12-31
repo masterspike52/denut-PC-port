@@ -26,7 +26,7 @@ void** FocusOf(uint8_t user)
 XuiMessage MakeMessage(uint32_t id, void* data, uint32_t size)
 {
     XuiMessage message;
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     message.dataSize = size; // XuiObject_XuiMessageSetData would clear the data
     message.payload = data;
     return message;
@@ -35,7 +35,7 @@ XuiMessage MakeMessage(uint32_t id, void* data, uint32_t size)
 // Whether a focus search may stop at the element, and what it finds there.
 bool TakesSearchedFocus(void* element, uint32_t direction, int32_t enabledOnly, int32_t shownOnly, void** found)
 {
-    if (shownOnly && !XuiElementIsShown_82A25F30(element))
+    if (shownOnly && !XuiElementGetShowState(element))
         return false;
     if (enabledOnly && !XuiControlIsEnabled(element))
         return false;
@@ -44,7 +44,7 @@ bool TakesSearchedFocus(void* element, uint32_t direction, int32_t enabledOnly, 
     void* const outer = XuiGetOuter(element);
     XuiMessage message;
     XuiNavigateData data;
-    XuiMsgInit_XM_2048(&message, &data, direction, outer);
+    XuiMessage_InitGetTabStopControl(&message, &data, direction, outer);
     XuiSendMessage(outer, &message);
     if (message.isHandled && !data.isStopped)
     {
@@ -73,7 +73,7 @@ void* SearchChildren(void* element, bool forward, int32_t enabledOnly, int32_t s
         if (forward)
             XuiElementGetNext(last, &child);
         else
-            XuiElement_util_82A25000(last, &child);
+            XuiElementGetPrevious(last, &child);
     }
     return nullptr;
 }
@@ -91,7 +91,7 @@ void* SearchSiblings(void* element, bool forward, int32_t enabledOnly, int32_t s
             if (forward)
                 XuiElementGetNext(last, &sibling);
             else
-                XuiElement_util_82A25000(last, &sibling);
+                XuiElementGetPrevious(last, &sibling);
             if (!sibling)
                 break;
             void* found = nullptr;
@@ -138,7 +138,7 @@ void XuiFocus_Uninit()
 }
 
 // 0x82259E08
-void* XuiComboBox_util()
+void* XuiElementGetSharedFocus()
 {
     return g_sharedFocus;
 }
@@ -242,7 +242,7 @@ int32_t XuiElementSetUserFocus(void* element, uint8_t user)
 }
 
 // 0x82A28368
-int32_t j_XuiElementSetUserFocus(void* object, uint8_t user)
+int32_t XuiElement_FocusForUser(void* object, uint8_t user)
 {
     return XuiElementSetUserFocus(object, user);
 }
@@ -295,7 +295,7 @@ void* XuiElementGetFocusInside(void* element)
     if (!outer)
         return nullptr;
     const auto inside = [outer](void* focus)
-    { return focus && (focus == outer || XuiElementIsDescendant_thunk(outer, focus)); };
+    { return focus && (focus == outer || XuiElement_HasDescendant(outer, focus)); };
     if (inside(g_sharedFocus))
         return g_sharedFocus;
     for (void* const focus : g_userFocus)
@@ -338,13 +338,13 @@ int32_t XuiElement_IsFocusableControl(void* element)
 int32_t XuiElement_IsFocusRecursionDisabled(void* element)
 {
     int32_t disabled = 0;
-    XuiMessage message = MakeMessage(kXm2054, &disabled, sizeof(disabled));
+    XuiMessage message = MakeMessage(kXmGetFocusRecursionDisabled, &disabled, sizeof(disabled));
     XuiSendMessage(element, &message);
     return message.isHandled ? disabled : 0;
 }
 
 // 0x82A28370
-void* XuiElement_OnSetFocusRecursion_helper(void* element, uint32_t mode, int32_t enabledOnly, int32_t shownOnly)
+void* XuiElement_FindFocusTarget(void* element, uint32_t mode, int32_t enabledOnly, int32_t shownOnly)
 {
     if (!element)
         return nullptr;
@@ -374,7 +374,7 @@ int32_t XuiElementEnableInput(void* element, int32_t enable)
 }
 
 // 0x82A24F20
-int32_t XuiObject_XuiGetInstance_wrapper_82A24F20(void* element)
+int32_t XuiElement_IsInputEnabled(void* element)
 {
     constexpr uint32_t kElementInputDisabled = 4;
     const XuiElementData* const data = XuiElement_FromHandle(element);
@@ -384,14 +384,14 @@ int32_t XuiObject_XuiGetInstance_wrapper_82A24F20(void* element)
 // Input.
 
 // 0x82A26C68
-int32_t Common_util_82A26C68(const platform::Keystroke* keystroke)
+int32_t XuiInput_SendKeystroke(const platform::Keystroke* keystroke)
 {
     if (!keystroke)
         return kXuiErrorArgument;
     void* focus = XuiElementGetUserFocus(keystroke->userIndex);
     if (!focus)
         focus = g_sharedFocus;
-    if (!focus || !XuiObject_XuiGetInstance_wrapper_82A24F20(focus))
+    if (!focus || !XuiElement_IsInputEnabled(focus))
         return kXuiOk;
     const uint32_t flags = keystroke->flags;
     const bool down = (flags & 1) != 0;
@@ -425,7 +425,7 @@ void XuiMsgInit_FromKeystroke(XuiKeystrokeMessage* message, const platform::Keys
     constexpr uint32_t kKeyDown = 0x08000003;
     std::memset(message, 0, sizeof(*message));
     const uint32_t id = (keystroke->flags & 1) != 0 ? kKeyDown : kKeyUp;
-    XuiObject_XuiMessage_82A661E0(&message->message, id);
+    XuiMessage_Init(&message->message, id);
     const XuiKeyData data{keystroke->virtualKey, static_cast<uint16_t>(keystroke->unicode), id, keystroke->userIndex};
     static_assert(sizeof(data) == sizeof(message->keyData));
     XuiObject_XuiMessageSetData(&message->message, message->keyData, sizeof(message->keyData));

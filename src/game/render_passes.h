@@ -34,14 +34,14 @@ struct RenderMemoryPoolUser
 
 RenderMemoryPool* RenderMemoryPool_Init(RenderMemoryPool* pool); // 0x8237BB68
 // A free segment of the kind holding at least *size bytes, owned by the user from now; *size becomes its size.
-void* Game_RenderFrame_callback_helper_8237BCC8(RenderMemoryPool* pool, int32_t kind, RenderMemoryPoolUser* user,
+void* RenderMemoryPool_TakeSegment(RenderMemoryPool* pool, int32_t kind, RenderMemoryPoolUser* user,
                                                 uint32_t* size); // 0x8237BCC8
 // Hands every segment the user owns back to its block.
-void Game_util_82377E88(RenderMemoryPoolUser* user); // 0x82377E88
+void RenderMemoryPoolUser_ReturnSegments(RenderMemoryPoolUser* user); // 0x82377E88
 // The command buffer's three callbacks: a segment, give them all back, and the pool's use.
-void* Game_RenderFrame_callback_82377F90(RenderMemoryPoolUser* user, uint32_t flags, uint32_t* size); // 0x82377F90
-void Game_RenderFrame_callback_82377FF8(RenderMemoryPoolUser* user);                                 // 0x82377FF8
-void Game_RenderFrame_callback_82378000(RenderMemoryPoolUser* user, int32_t* used, int32_t* capacity); // 0x82378000
+void* RenderCommandBuffer_AllocateSegment(RenderMemoryPoolUser* user, uint32_t flags, uint32_t* size); // 0x82377F90
+void RenderCommandBuffer_ReleaseSegments(RenderMemoryPoolUser* user);                                 // 0x82377FF8
+void RenderCommandBuffer_MeasurePool(RenderMemoryPoolUser* user, int32_t* used, int32_t* capacity); // 0x82378000
 
 extern RenderMemoryPool* g_workerPools[2]; // one per worker, made by RenderTargetsUser_Init
 extern DrawContext* g_workerContexts[2];   // the workers' draw contexts, made by RenderTargetsUser_Init
@@ -49,11 +49,11 @@ extern DrawContext* g_workerContexts[2];   // the workers' draw contexts, made b
 extern uint32_t g_maskedStencilBits[2];
 extern uint32_t g_setStencilBits[2];
 struct D3DDevice;
-void Group822E5020_8249FE70(D3DDevice* device, uint32_t bits, int32_t worker); // 0x8249FE70
-void Group822E5020_8249FF38(D3DDevice* device, uint32_t bits, int32_t worker); // 0x8249FF38
-void Group822E5020_824A0010(D3DDevice* device, uint32_t bits, int32_t worker); // 0x824A0010
-void Group822E5020_824A00C8(D3DDevice* device, uint32_t bits, int32_t worker); // 0x824A00C8
-void Group824A0190(D3DDevice* device, int32_t worker);                         // 0x824A0190
+void StencilBits_BeginSetting(D3DDevice* device, uint32_t bits, int32_t worker); // 0x8249FE70
+void StencilBits_EndSetting(D3DDevice* device, uint32_t bits, int32_t worker); // 0x8249FF38
+void StencilBits_BeginClearing(D3DDevice* device, uint32_t bits, int32_t worker); // 0x824A0010
+void StencilBits_EndClearing(D3DDevice* device, uint32_t bits, int32_t worker); // 0x824A00C8
+void StencilBits_Reset(D3DDevice* device, int32_t worker);                         // 0x824A0190
 
 // A D3D command buffer header, 0xB8 bytes from XMemAlloc, that grows through the callbacks at 0xAC.
 struct RenderCommandBuffer
@@ -139,17 +139,17 @@ public:
 
 // Starts recording into the command buffer: the main tiles unless untiled or with one tile, and with the tiling
 // rects when asked.
-void Group823A8798(RenderCommandBuffer* const* commands, D3DDevice* device, int32_t untiled, int32_t tiled); // 0x823A8798
+void RenderCommandBuffer_BeginOnScreen(RenderCommandBuffer* const* commands, D3DDevice* device, int32_t untiled, int32_t tiled); // 0x823A8798
 // Stops recording; when that fails the buffer is begun and ended again empty.
-void Group823A8910(RenderCommandBuffer* const* commands, D3DDevice* device); // 0x823A8910
+void RenderCommandBuffer_End(RenderCommandBuffer* const* commands, D3DDevice* device); // 0x823A8910
 
 // The draw context keeps the five vectors; viewLightDirection is the first turned by its view.
-void Group823742D0(DrawContext* context, const Vec4& direction, const Vec4& lightColour, const Vec4& secondLightDirection, const Vec4& secondLightColour,
+void DrawContext_SetLights(DrawContext* context, const Vec4& direction, const Vec4& lightColour, const Vec4& secondLightDirection, const Vec4& secondLightColour,
                    const Vec4& ambientColour); // 0x823742D0
-float EntityAvatarIncidentalSwarm_util_helper(const float* plane, const Vec4* point); // 0x82C4EA28
+float Plane_GetDistanceToPoint(const float* plane, const Vec4* point); // 0x82C4EA28
 // 0 when the sphere is past one of the frustum's planes, which *plane then names; 2 inside them all, else 1.
-int32_t EntityAvatarIncidentalSwarm_util_82A03C98(const Frustum* frustum, const Vec4* centre, float radius,
+int32_t Frustum_ClassifySphere(const Frustum* frustum, const Vec4* centre, float radius,
                                                   uint8_t* plane); // 0x82A03C98
 
 // Makes the viewport's pass tasks in both buffers once.
-void Game_RenderFrame_helper_821B95A8(WorldRenderer* renderer, int32_t viewport); // 0x821B95A8
+void WorldRenderer_CreatePasses(WorldRenderer* renderer, int32_t viewport); // 0x821B95A8

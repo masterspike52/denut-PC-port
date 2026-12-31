@@ -115,13 +115,13 @@ void PlaceHere(Entity* entity)
 } // namespace
 
 // 0x8248A358. Gives it the status; locking it up moves it into the lockup, and tells the world unless quiet.
-static void entityStrategyMinjo_shared(MinjoStrategy* self, int32_t status, int32_t quiet, Entity* lockup)
+static void entityStrategyMinjo_SetStatus(MinjoStrategy* self, int32_t status, int32_t quiet, Entity* lockup)
 {
     Entity* const entity = self->entity;
     if (status == kStatusLockedUp && lockup)
     {
         const Vec4 position = lockup->position;
-        Common_util_821D23E0(entity, &position, nullptr, 0, 0);
+        Entity_MoveToPosition(entity, &position, nullptr, 0, 0);
         self->lockupType = lockup->tag;
         LockupMinjoMessage message{}; // the Xbox leaves its fields unset
         if (!quiet)
@@ -167,20 +167,20 @@ static int32_t entityStrategyMinjo_Init(Object* object, const ObjCreateParams* o
     self->wandersLockedUp = params->wandersLockedUp;
     self->nearestLockup = nullptr;
     self->indicatedLockup = nullptr;
-    self->lockupIndicator = WorldChallenges_FindSortedName_wrapper(params->lockupIndicatorName);
+    self->lockupIndicator = HudIndicators_FindTypeByName(params->lockupIndicatorName);
     self->drownTimeLeft = kDrownTime;
     return 1;
 }
 
 // 0x8248A690. Targets the player when there is one to; whether it sees them.
-static bool entityStrategyMinjo_Slot5_helper_8248A690(MinjoStrategy* self)
+static bool entityStrategyMinjo_LookForPlayer(MinjoStrategy* self)
 {
     constexpr Vec4 kForward{0.0f, 0.0f, 1.0f, 0.0f};
     Entity* const entity = self->entity;
-    TargetBox* const box = Common_util_82274130(self);
+    TargetBox* const box = actorStrategy_FindTarget(self);
     if (!box)
         return false;
-    Common_util_8227E238(entity->mind, box, 0);
+    actorMind_SetTarget(entity->mind, box, 0);
     if (box->kind)
         return false;
     const Entity* const player = box->entity;
@@ -190,13 +190,13 @@ static bool entityStrategyMinjo_Slot5_helper_8248A690(MinjoStrategy* self)
     if (self->currentStrategy == kActorStrategyEvade || self->currentStrategy == kActorStrategyAlert)
         return distance < self->alertSightRange;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const Vec4 forward = Vector3_RotateByEuler(angles, kForward);
     return Dot3(forward, player->position) > Dot3(forward, entity->position) && distance < self->sightRange;
 }
 
 // 0x8248A5B8. Keeps the nearest lockup with room.
-static int32_t entityStrategyMinjo_Slot5_callback(void* entry, void* context)
+static int32_t entityStrategyMinjo_KeepNearestLockup(void* entry, void* context)
 {
     auto* const owner = static_cast<Entity*>(static_cast<const ObjectGridEntry*>(entry)->owner);
     auto* const query = static_cast<LockupQuery*>(context);
@@ -214,7 +214,7 @@ static int32_t entityStrategyMinjo_Slot5_callback(void* entry, void* context)
 }
 
 // 0x8248A4C8. Locks it up in the nearest lockup, once that is near enough and takes it.
-static void entityStrategyMinjo_Slot5_helper(MinjoStrategy* self)
+static void entityStrategyMinjo_LockUpWhenNear(MinjoStrategy* self)
 {
     Entity* const entity = self->entity;
     Entity* const lockup = self->nearestLockup;
@@ -226,8 +226,8 @@ static void entityStrategyMinjo_Slot5_helper(MinjoStrategy* self)
     Send(lockup, &message);
     if (!message.isLockedUp)
         return;
-    Common_util_8227E078(entity->mind, nullptr);
-    entityStrategyMinjo_shared(self, kStatusLockedUp, 0, lockup);
+    actorMind_ClearGoals(entity->mind, nullptr);
+    entityStrategyMinjo_SetStatus(self, kStatusLockedUp, 0, lockup);
     if (!entity->noCarryCount)
         entity->noCarryCount = 1;
 }
@@ -239,14 +239,14 @@ static void StepUnderWater(MinjoStrategy* self, Entity* entity, GameWorld* world
     const Vec4 position = entity->position;
     float height = FLT_MIN;
     if (self->currentStrategy == kActorStrategyDizzy || !world->water ||
-        !Common_util_8221D328(world->water, &position.x, &height, nullptr, 0) || height < position.y)
+        !LevelWater_GetHeight(world->water, &position.x, &height, nullptr, 0) || height < position.y)
     {
         self->drownTimeLeft = kDrownTime;
     }
     else if (CountDown(&self->drownTimeLeft, entity->frameTime))
     {
         const Vec4 setup = SetupPosition(entity);
-        Common_util_823D0C48(entity, &setup, kNoAngles, nullptr, 1, 1);
+        Entity_StartWarp(entity, &setup, kNoAngles, nullptr, 1, 1);
         self->drownTimeLeft = kDrownTime;
     }
 }
@@ -258,8 +258,8 @@ static void FindLockup(MinjoStrategy* self, Entity* entity)
     constexpr int32_t kGridTypeAny = 0;
     ObjectGrid* const grid = &entity->world->objectGrid;
     LockupQuery query{entity->position, nullptr};
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &query.position, kRadius, kGridTypeAny, entityStrategyMinjo_Slot5_callback, slot, &query);
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &query.position, kRadius, kGridTypeAny, entityStrategyMinjo_KeepNearestLockup, slot, &query);
     grid->slotsInUse[slot] = 0;
     self->nearestLockup = query.nearest;
 
@@ -283,14 +283,14 @@ static void FindLockup(MinjoStrategy* self, Entity* entity)
 }
 
 // 0x82489AE0
-static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyMinjo_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                       GameWorld* world)
 {
     constexpr float kHomeRadius = 50.0f;
     MinjoStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
-    const bool seen = entityStrategyMinjo_Slot5_helper_8248A690(self);
-    if (Common_util_822012A8(entity) && Flag(body, kActorBodyFlagIsDizzy) && self->currentStrategy != kActorStrategyDizzy)
+    banjoactorStrategy_Step(object, mind, body, entity, world);
+    const bool seen = entityStrategyMinjo_LookForPlayer(self);
+    if (Entity_IsGroupReleased(entity) && Flag(body, kActorBodyFlagIsDizzy) && self->currentStrategy != kActorStrategyDizzy)
         actorStrategy_SetState(self, kActorStrategyDizzy);
     StepUnderWater(self, entity, world);
     FindLockup(self, entity);
@@ -302,8 +302,8 @@ static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
             entity->noCarryCount = 1;
         if (seen)
         {
-            Common_util_8227E078(mind, nullptr);
-            Common_util_82223698(entity, kCalloutAlert, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
+            Entity_RunCallouts(entity, kCalloutAlert, nullptr);
             actorStrategy_SetState(self, kActorStrategyEvade);
             break;
         }
@@ -311,7 +311,7 @@ static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
         if (self->alertTimeLeft <= 0.0f)
         {
             actorStrategy_SetState(self, kActorStrategyIdle);
-            Common_util_82223698(entity, kCalloutAlert, nullptr);
+            Entity_RunCallouts(entity, kCalloutAlert, nullptr);
         }
         else if (!HasGoals(mind))
         {
@@ -327,7 +327,7 @@ static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
             actorStrategy_SetState(self, self->status == kStatusLoose ? kActorStrategyAlert : kActorStrategyIdle);
         }
         if (self->status == kStatusLoose)
-            entityStrategyMinjo_Slot5_helper(self);
+            entityStrategyMinjo_LockUpWhenNear(self);
         break;
     case kActorStrategyEvade:
         if (!seen)
@@ -352,7 +352,7 @@ static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
             if (Distance(SetupPosition(entity), entity->position) <= kHomeRadius)
             {
                 PlayAction(mind, "wander");
-                Common_util_82223698(entity, kCalloutAlert, nullptr);
+                Entity_RunCallouts(entity, kCalloutAlert, nullptr);
             }
             else
             {
@@ -361,7 +361,7 @@ static void entityStrategyMinjo_Slot5(Object* object, Entity_AC4* mind, EntityAC
         }
         if (self->status == kStatusLoose && seen)
         {
-            Common_util_8227E078(mind, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
             actorStrategy_SetState(self, kActorStrategyEvade);
             PlayAction(mind, "evade");
         }
@@ -384,7 +384,7 @@ static void entityStrategyMinjo_HandleMessage(Object* object, void* message)
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgAvatarHitByActor:
-        Common_util_825423C8(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
+        Entity_WasHitByPlayerInShowdownTown(entity, static_cast<const WorldMessageHitByActor*>(message)->attacker, nullptr);
         break;
     case kMsgActorFindAttackReaction:
     {
@@ -399,11 +399,11 @@ static void entityStrategyMinjo_HandleMessage(Object* object, void* message)
     {
         const auto* const hit = static_cast<const WorldMessageActorHit*>(message);
         if (hit->actor == entity)
-            Common_util_825423C8(entity, hit->attacker, entity->body->attacker);
+            Entity_WasHitByPlayerInShowdownTown(entity, hit->attacker, entity->body->attacker);
         break;
     }
     case kObjMsgSceneBegin:
-        AddProperty201D(entity);
+        Entity_MarkForWarpPads(entity);
         break;
     case kObjMsgBanjoChallengeCollectedObject:
         if (reinterpret_cast<const Entity*>(static_cast<const WorldMessageCollectedObject*>(message)->object) != entity)
@@ -437,7 +437,7 @@ static void entityStrategyMinjo_HandleMessage(Object* object, void* message)
         take.isForced = 1;
         Send(lockup, &take);
         if (take.isLockedUp)
-            entityStrategyMinjo_shared(self, status->status, status->isQuiet, lockup);
+            entityStrategyMinjo_SetStatus(self, status->status, status->isQuiet, lockup);
         break;
     }
     default:
@@ -446,7 +446,7 @@ static void entityStrategyMinjo_HandleMessage(Object* object, void* message)
 }
 
 // 0x8248A2C8
-static void entityStrategyMinjo_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyMinjo_OnEnter(Object* object, int32_t state, int32_t old)
 {
     MinjoStrategy* const self = Self(object);
     switch (state)
@@ -462,7 +462,7 @@ static void entityStrategyMinjo_Slot7(Object* object, int32_t state, int32_t old
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -473,9 +473,9 @@ const ObjectClass* EntityStrategyMinjo_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyMinjo_GetSize, entityStrategyMinjo_Init, ObjectClass_DoNothing, entityStrategyMinjo_HandleMessage,
          nullptr},
-        entityStrategyMinjo_Slot5,
+        entityStrategyMinjo_Step,
         ObjectClass_DoNothing,
-        entityStrategyMinjo_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyMinjo_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }

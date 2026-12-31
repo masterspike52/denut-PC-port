@@ -25,4 +25,4 @@ void IntroMovie_SignalEvent(IoResult* result, void* userData);             // 0x
 
 // 0x82283640. Once: ends the intro thread, then makes the gamma ramp, global shaders and vertex declarations.
 void Frontend_FinishIntro();
-void Frontend_FinishIntro_helper(void* buffer); // 0x822F6C30, gives back a File_ReadAll buffer
+void File_ReleaseReadBuffer(void* buffer); // 0x822F6C30, gives back a File_ReadAll buffer

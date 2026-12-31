@@ -71,9 +71,9 @@ bool IsOnline(const Profile* profile)
 void GetThumbnail(const AssetId* id, void* thumbnail, uint32_t* thumbnailSize)
 {
     Profile* player = g_session.players[0];
-    if (!Profile_FindLocal_wrapper(player) || Profile_FindLocal_wrapper_82287788(player) == kNoDatabase)
+    if (!Profile_IsContentDeviceReady(player) || Profile_GetContentDatabase(player) == kNoDatabase)
         return;
-    const auto device = static_cast<uint8_t>(Profile_FindLocal_wrapper_82287788(player));
+    const auto device = static_cast<uint8_t>(Profile_GetContentDatabase(player));
     if (AssetDatabase* database = FileManager_FindDatabase(g_fileManager, device))
         ContentDatabase_GetThumbnail(database, id, thumbnail, thumbnailSize);
 }
@@ -151,7 +151,7 @@ uint64_t SlotTime(const SaveSlotAlbum* album, int32_t slot, bool (*parse)(const 
     XSystemTime date;
     uint64_t time = 0;
     SaveSlotAlbum_GetSlotAssetId(album, slot, &id, nullptr, 0);
-    Common_util_8228E090(&id, tag, 128, g_session.players[0]);
+    Storage_GetAssetTitle(&id, tag, 128, g_session.players[0]);
     parse(tag, nullptr, 0, &date);
     SystemTimeToFileTime(&date, &time);
     return time;
@@ -159,7 +159,7 @@ uint64_t SlotTime(const SaveSlotAlbum* album, int32_t slot, bool (*parse)(const 
 
 int CompareNewestFirst(uint64_t a, uint64_t b)
 {
-    const int32_t order = Class8212503C_util_826F4388(&a, &b);
+    const int32_t order = CompareFileTime(&a, &b);
     return order > 0 ? -1 : (order < 0 ? 1 : 0);
 }
 
@@ -223,7 +223,7 @@ bool SaveSlotAlbum_GetEntryAssetId(const SaveSlotAlbum* album, uint32_t index, A
 }
 
 // 0x824A3200. Fetches the entry's thumbnail into thumbnail from the first player's storage.
-bool Class82157E70_util_824A3200(const SaveSlotAlbum* album, uint32_t index, void* thumbnail,
+bool SaveSlotAlbum_FetchEntryThumbnail(const SaveSlotAlbum* album, uint32_t index, void* thumbnail,
                                  uint32_t* thumbnailSize, IoCallback callback, void* userData)
 {
     AssetId id = 0;
@@ -237,7 +237,7 @@ bool Class82157E70_util_824A3200(const SaveSlotAlbum* album, uint32_t index, voi
     request->callbackData = userData;
     request->thumbnail = thumbnail;
     request->thumbnailSize = thumbnailSize;
-    Class82157E70_util_helper(&key, static_cast<uint8_t>(Profile_FindLocal_wrapper_82287788(player)), request);
+    AssetRequest_PostThumbnail(&key, static_cast<uint8_t>(Profile_GetContentDatabase(player)), request);
     IoThread_Kick();
     return true;
 }
@@ -290,7 +290,7 @@ void ReplayAlbum_FindSaved(SaveSlotAlbum* album)
     Profile* player = g_session.players[0];
     if (player->isGuest || player->isSignedOut)
         return;
-    if (Profile_FindLocal_wrapper(player))
+    if (Profile_IsContentDeviceReady(player))
     {
         for (int32_t i = 0; i < static_cast<int32_t>(album->slotCount); ++i)
         {
@@ -300,7 +300,7 @@ void ReplayAlbum_FindSaved(SaveSlotAlbum* album)
                 *static_cast<int32_t*>(Array_Push(&album->usedSlots)) = i;
         }
     }
-    Array_Sort(album->usedSlots, album->vf1());
+    Array_Sort(album->usedSlots, album->GetCompareFunction());
 }
 
 // 0x824A7AB8
@@ -326,17 +326,17 @@ void ContentUpload::operator delete(void* block)
 }
 
 // 0x826B9BC8
-bool ContentUpload::vf0(uint32_t*, int32_t, uint32_t)
+bool ContentUpload::OnDownloadFinished(uint32_t*, int32_t, uint32_t)
 {
     return false;
 }
 
 // 0x824A8060. The transfer has finished.
-bool ContentUpload::vf1(uint32_t* task, int32_t result, uint32_t)
+bool ContentUpload::OnUploadFinished(uint32_t* task, int32_t result, uint32_t)
 {
     if (*task == transferTask && isUploading)
     {
-        vf5(uploadData);
+        ReleaseUploadData(uploadData);
         isUploading = 0;
         uploadData = nullptr;
         createTask = 0;
@@ -348,28 +348,28 @@ bool ContentUpload::vf1(uint32_t* task, int32_t result, uint32_t)
 }
 
 // 0x826B9BD0
-bool ContentUpload::vf3()
+bool ContentUpload::HasTransfer()
 {
     return true;
 }
 
-// 0x824A7E08. The upload has been created; when vf3 allows it, the data's transfer starts.
-void ContentUpload::vf0(int32_t result, void*)
+// 0x824A7E08. The upload has been created; when HasTransfer says so, the data's transfer starts.
+void ContentUpload::OnTaskFinished(int32_t result, void*)
 {
     bool ok = result >= 0;
-    const bool transfer = vf3();
+    const bool transfer = HasTransfer();
     createTask = 0;
     if (transfer)
     {
         if (result >= 0)
         {
-            result = DataRef_helper_82BF6CE8(transferTask, uploadData, uploadSize, 0, 0, 0, 0);
+            result = ContentManager_BeginUpload(transferTask, uploadData, uploadSize, 0, 0, 0, 0);
             ok = ok && result >= 0;
             transferMovedTime = -1.0f;
         }
         if (ok)
             return;
-        vf5(uploadData);
+        ReleaseUploadData(uploadData);
         uploadData = nullptr;
         createTask = 0;
     }
@@ -387,8 +387,8 @@ void ContentUpload_CancelUpload(ContentUpload* upload)
     ContentService* const service = ContentService_Get();
     if (upload->createTask)
         ContentService_CancelTask(service, upload->createTask);
-    if (upload->uploadData && upload->vf3())
-        upload->vf5(upload->uploadData);
+    if (upload->uploadData && upload->HasTransfer())
+        upload->ReleaseUploadData(upload->uploadData);
     upload->uploadData = nullptr;
     upload->isUploading = 0;
     upload->createTask = 0;
@@ -397,22 +397,22 @@ void ContentUpload_CancelUpload(ContentUpload* upload)
 }
 
 // 0x824A7C50
-bool Class82156DB0_util_824A7C50(ContentUpload* upload, Profile* profile, const void* params, ContentCallback callback,
+bool ContentUpload_StartUpload(ContentUpload* upload, Profile* profile, const void* params, ContentCallback callback,
                                  void* userData, bool unk)
 {
     uint32_t task = 0;
     ContentService* service = ContentService_Get();
-    if (!IsOnline(profile) || !service->isRunning || upload->isUploading || (unk && Class82156DB0_util_helper_82BF6FD8()))
+    if (!IsOnline(profile) || !service->isRunning || upload->isUploading || (unk && ContentManager_IsUploading()))
     {
         if (callback)
             callback(false, userData, kFail);
         return false;
     }
-    const int32_t result = upload->vf4(profile, params, &upload->transferTask, &task);
+    const int32_t result = upload->BeginUpload(profile, params, &upload->transferTask, &task);
     if (result < 0)
     {
-        if (upload->vf3())
-            upload->vf5(upload->uploadData);
+        if (upload->HasTransfer())
+            upload->ReleaseUploadData(upload->uploadData);
         if (callback)
             callback(false, userData, result);
         return false;
@@ -426,16 +426,16 @@ bool Class82156DB0_util_824A7C50(ContentUpload* upload, Profile* profile, const 
         ++g_uploadsInFlight;
         return true;
     }
-    if (upload->vf3())
-        upload->vf5(upload->uploadData);
+    if (upload->HasTransfer())
+        upload->ReleaseUploadData(upload->uploadData);
     return false;
 }
 
 // 0x824A7F18. Gives up on a transfer that is offline or has not moved for ten seconds.
-void LocalAlbum_util(ContentUpload* upload)
+void ContentUpload_GiveUpIfStalled(ContentUpload* upload)
 {
     uint32_t progress[6] = {};
-    if (!upload->isUploading || LocalAlbum_util_helper(upload->transferTask, progress) < 0)
+    if (!upload->isUploading || ContentManager_GetUploadProgress(upload->transferTask, progress) < 0)
         return;
     bool stalled = false;
     if (upload->transferMovedTime < 0.0f)
@@ -457,7 +457,7 @@ void LocalAlbum_util(ContentUpload* upload)
     }
     if ((g_session.hasFirstPlayer && !IsOnline(g_session.players[0])) || stalled)
     {
-        upload->vf5(upload->uploadData);
+        upload->ReleaseUploadData(upload->uploadData);
         upload->isUploading = 0;
         upload->uploadData = nullptr;
         upload->createTask = 0;
@@ -468,7 +468,7 @@ void LocalAlbum_util(ContentUpload* upload)
 }
 
 // 0x824A6AA0
-void ContentRequest::vf0(int32_t result, void* userData)
+void ContentRequest::OnTaskFinished(int32_t result, void* userData)
 {
     if (onFinished)
         onFinished(result >= 0, userData, result);
@@ -506,7 +506,7 @@ void ContentListing::operator delete(void* block)
 }
 
 // 0x824A78F0. An entry's data has arrived.
-bool ContentListing::vf0(uint32_t* task, int32_t result, uint32_t)
+bool ContentListing::OnDownloadFinished(uint32_t* task, int32_t result, uint32_t)
 {
     if (*task != fetchTask || !isFetching)
         return false;
@@ -518,13 +518,13 @@ bool ContentListing::vf0(uint32_t* task, int32_t result, uint32_t)
 }
 
 // 0x826B9BD0
-bool ContentListing::vf1(uint32_t*, int32_t, uint32_t)
+bool ContentListing::OnUploadFinished(uint32_t*, int32_t, uint32_t)
 {
     return true;
 }
 
 // 0x824A7770. The listing is in.
-void ContentListing::vf0(int32_t result, void*)
+void ContentListing::OnTaskFinished(int32_t result, void*)
 {
     isListing = 0;
     listedEnd = result >= 0 ? listedCount + firstEntry : 0;
@@ -533,13 +533,13 @@ void ContentListing::vf0(int32_t result, void*)
 }
 
 // 0x824A7320
-bool Class8215BD30_util(ContentListing* listing, Profile* profile, const void* queryParams, uint32_t first, uint32_t maxCount,
+bool ContentListing_StartQuery(ContentListing* listing, Profile* profile, const void* queryParams, uint32_t first, uint32_t maxCount,
                         ContentCallback callback, void* userData)
 {
     uint32_t task = 0;
     ContentService* service = ContentService_Get();
     if (IsOnline(profile) && service->isRunning && !listing->isListing &&
-        listing->vf4(profile, queryParams, first, maxCount, &task) >= 0)
+        listing->BeginListing(profile, queryParams, first, maxCount, &task) >= 0)
     {
         ContentService_RegisterTask(service, task, listing, nullptr);
         listing->firstEntry = first;
@@ -578,15 +578,15 @@ void ContentListing_CancelQuery(ContentListing* listing)
 }
 
 // 0x824A74C8. Starts fetching entry index's data.
-bool Class82125114_util_824A74C8(ContentListing* listing, uint32_t index, ContentCallback callback, void* userData)
+bool ContentListing_FetchEntryData(ContentListing* listing, uint32_t index, ContentCallback callback, void* userData)
 {
-    if (!listing->isListing && !listing->isFetching && !Class82125114_util_helper_82BF6F08())
+    if (!listing->isListing && !listing->isFetching && !ContentManager_IsDownloading())
     {
-        listing->fetchTask = listing->vf3(index);
+        listing->fetchTask = listing->GetEntryTask(index);
         listing->onFetched = callback;
         listing->isFetching = 1;
         listing->fetchedUserData = userData;
-        if (Class82125114_util_helper(listing->vf3(index), 0, 1, 0, 0, 0, 0) >= 0)
+        if (ContentManager_BeginDownload(listing->GetEntryTask(index), 0, 1, 0, 0, 0, 0) >= 0)
         {
             listing->fetchMovedTime = -1.0f;
             return true;
@@ -601,7 +601,7 @@ bool Class82125114_util_824A74C8(ContentListing* listing, uint32_t index, Conten
 }
 
 // 0x824A75D0. Reads the fetched data into a new buffer for onDataRead.
-void Class82125114_vf6_callback_824A75D0(bool ok, void* userData, int32_t result)
+void ContentListing_OnEntryDataFetched(bool ok, void* userData, int32_t result)
 {
     auto* listing = static_cast<ContentListing*>(userData);
     if (!listing->onDataRead)
@@ -612,7 +612,7 @@ void Class82125114_vf6_callback_824A75D0(bool ok, void* userData, int32_t result
     if (ok)
     {
         uint32_t info[5] = {};
-        result = Class82157F48_util_82BF7320(listing->fetchTask, info);
+        result = ContentManager_GetDownloadInfo(listing->fetchTask, info);
         if (result >= 0)
         {
             if (info[2] == 4)
@@ -621,7 +621,7 @@ void Class82125114_vf6_callback_824A75D0(bool ok, void* userData, int32_t result
                 data = Mem_Alloc(info[4]);
                 if (data)
                 {
-                    result = Class82125114_util_82BF73F0(info[0], data, info[4], &task);
+                    result = ContentManager_ReadDownload(info[0], data, info[4], &task);
                     if (result < 0)
                     {
                         Mem_Free(data);
@@ -633,7 +633,7 @@ void Class82125114_vf6_callback_824A75D0(bool ok, void* userData, int32_t result
                         read = true;
                     }
                 }
-                Common_util_8225D578(task);
+                XTS_TaskPoll(task);
                 XTS_TaskClose(task);
             }
             else
@@ -646,19 +646,19 @@ void Class82125114_vf6_callback_824A75D0(bool ok, void* userData, int32_t result
 }
 
 // 0x824A76B8. Reads entry index's fetched data into a new buffer; the caller frees it.
-bool Class82156DB0_util_824A76B8(ContentListing* listing, uint32_t index, void** data, uint32_t* size)
+bool ContentListing_ReadEntryData(ContentListing* listing, uint32_t index, void** data, uint32_t* size)
 {
-    const uint32_t entry = listing->vf3(index);
+    const uint32_t entry = listing->GetEntryTask(index);
     *data = nullptr;
     *size = 0;
     uint32_t info[5] = {};
-    if (Class82157F48_util_82BF7320(entry, info) < 0 || info[2] != 4)
+    if (ContentManager_GetDownloadInfo(entry, info) < 0 || info[2] != 4)
         return false;
     *data = Mem_Alloc(info[4]);
     if (!*data)
         return false;
     uint32_t task = 0;
-    if (Class82125114_util_82BF73F0(info[0], *data, info[4], &task) < 0)
+    if (ContentManager_ReadDownload(info[0], *data, info[4], &task) < 0)
     {
         // The Xbox leaves the freed buffer in *data.
         Mem_Free(*data);
@@ -666,16 +666,16 @@ bool Class82156DB0_util_824A76B8(ContentListing* listing, uint32_t index, void**
         return false;
     }
     *size = info[4];
-    Common_util_8225D578(task);
+    XTS_TaskPoll(task);
     XTS_TaskClose(task);
     return true;
 }
 
 // 0x824A77B8. Gives up on a fetch that is offline or has not moved for ten seconds.
-void ContentTransfer_Update(ContentListing* listing)
+void ContentListing_GiveUpIfStalled(ContentListing* listing)
 {
     uint32_t progress[6] = {};
-    if (!listing->isFetching || ContentTransfer_Update_helper(listing->fetchTask, progress) < 0)
+    if (!listing->isFetching || ContentManager_GetDownloadProgress(listing->fetchTask, progress) < 0)
         return;
     bool stalled = false;
     if (listing->fetchMovedTime < 0.0f)
@@ -706,7 +706,7 @@ void ContentTransfer_Update(ContentListing* listing)
 }
 
 // 0x824A7970
-void ContentDeleteRequest::vf0(int32_t result, void*)
+void ContentDeleteRequest::OnTaskFinished(int32_t result, void*)
 {
     isDeleting = 0;
     if (onDeleted)
@@ -714,14 +714,14 @@ void ContentDeleteRequest::vf0(int32_t result, void*)
 }
 
 // 0x824A79A0
-bool Group824A79A0(ContentDeleteRequest* request, Profile* profile, uint32_t entryTask, ContentCallback callback, void* userData)
+bool ContentDeleteRequest_DeleteEntry(ContentDeleteRequest* request, Profile* profile, uint32_t entryTask, ContentCallback callback, void* userData)
 {
     uint32_t task = 0;
     ContentService* service = ContentService_Get();
     int32_t result = kFail;
     if (IsOnline(profile) && service->isRunning && !request->isDeleting)
     {
-        result = request->vf1(profile, entryTask, &task);
+        result = request->BeginDelete(profile, entryTask, &task);
         if (result >= 0)
         {
             if (ContentService_RegisterTask(service, task, request, nullptr))
@@ -741,23 +741,23 @@ bool Group824A79A0(ContentDeleteRequest* request, Profile* profile, uint32_t ent
 }
 
 // 0x824A5E48
-int32_t ReplayDeleteRequest::vf1(Profile* profile, uint32_t entryTask, uint32_t* task)
+int32_t ReplayDeleteRequest::BeginDelete(Profile* profile, uint32_t entryTask, uint32_t* task)
 {
-    return Unreferenced_helper_824A9980(static_cast<uint32_t>(profile->padIndex), entryTask, task);
+    return ContentServer_DeleteReplay(static_cast<uint32_t>(profile->padIndex), entryTask, task);
 }
 
 // 0x824A8460
-int32_t BlueprintDeleteRequest::vf1(Profile* profile, uint32_t entryTask, uint32_t* task)
+int32_t BlueprintDeleteRequest::BeginDelete(Profile* profile, uint32_t entryTask, uint32_t* task)
 {
-    return Unreferenced_helper_824A9E88(static_cast<uint32_t>(profile->padIndex), entryTask, task);
+    return ContentServer_DeleteBlueprint(static_cast<uint32_t>(profile->padIndex), entryTask, task);
 }
 
 // 0x8228E090. The content's display name on the profile's storage device.
-bool Common_util_8228E090(const AssetId* id, char16_t* name, uint32_t size, Profile* profile)
+bool Storage_GetAssetTitle(const AssetId* id, char16_t* name, uint32_t size, Profile* profile)
 {
-    if (!Profile_FindLocal_wrapper(profile) || Profile_FindLocal_wrapper_82287788(profile) == kNoDatabase)
+    if (!Profile_IsContentDeviceReady(profile) || Profile_GetContentDatabase(profile) == kNoDatabase)
         return false;
-    const auto device = static_cast<uint8_t>(Profile_FindLocal_wrapper_82287788(profile));
+    const auto device = static_cast<uint8_t>(Profile_GetContentDatabase(profile));
     AssetDatabase* database = FileManager_FindDatabase(g_fileManager, device);
     if (!database)
         return false;
@@ -770,11 +770,11 @@ bool Common_util_8228E090(const AssetId* id, char16_t* name, uint32_t size, Prof
 }
 
 // 0x8228E1C8. Sets the thumbnail of the content on the profile's storage device.
-bool ReplayAlbum_util(const AssetId* id, const void* thumbnail, uint32_t size, Profile* profile)
+bool Storage_SetAssetThumbnail(const AssetId* id, const void* thumbnail, uint32_t size, Profile* profile)
 {
-    if (!Profile_FindLocal_wrapper(profile) || Profile_FindLocal_wrapper_82287788(profile) == kNoDatabase)
+    if (!Profile_IsContentDeviceReady(profile) || Profile_GetContentDatabase(profile) == kNoDatabase)
         return false;
-    const auto device = static_cast<uint8_t>(Profile_FindLocal_wrapper_82287788(profile));
+    const auto device = static_cast<uint8_t>(Profile_GetContentDatabase(profile));
     AssetDatabase* database = FileManager_FindDatabase(g_fileManager, device);
     if (!database)
         return false;
@@ -846,7 +846,7 @@ int32_t PhotoAlbum_SavePhoto(PhotoAlbum* album, int32_t entry, const uint32_t* h
     };
 
     char slotName[kNameSize] = {};
-    PhotoAlbum_148& save = album->pendingSave;
+    PendingPhotoSave& save = album->pendingSave;
     if (save.photo)
         ReleaseBuffer(save.photo);
     if (save.thumbnail)
@@ -915,7 +915,7 @@ int32_t PhotoAlbum_SavePhoto(PhotoAlbum* album, int32_t entry, const uint32_t* h
 // 0x824A4660. The 24-byte header, then the photo.
 bool PhotoAlbum_BuildSaveBuffer(uintptr_t saveAddress, void** data, uint32_t* size)
 {
-    const auto* save = reinterpret_cast<const PhotoAlbum_148*>(saveAddress);
+    const auto* save = reinterpret_cast<const PendingPhotoSave*>(saveAddress);
     PhotoHeader header{};
     header.worldIndex = save->worldIndex;
     header.authorXuid = save->authorXuid;
@@ -933,12 +933,12 @@ bool PhotoAlbum_BuildSaveBuffer(uintptr_t saveAddress, void** data, uint32_t* si
 void PhotoAlbum_OnSaveComplete(IoResult* result, void* userData)
 {
     auto* const album = static_cast<PhotoAlbum*>(userData);
-    PhotoAlbum_148& save = album->pendingSave;
+    PendingPhotoSave& save = album->pendingSave;
     ReleaseBuffer(save.photo);
     album->saveSucceeded = result->status == 0;
     if (!result->status && g_session.hasFirstPlayer && save.thumbnail->GetBufferSize() <= kMaxThumbnailSize)
     {
-        ReplayAlbum_util(&album->savedSlot, save.thumbnail->GetBufferPointer(), save.thumbnail->GetBufferSize(),
+        Storage_SetAssetThumbnail(&album->savedSlot, save.thumbnail->GetBufferPointer(), save.thumbnail->GetBufferSize(),
                          g_session.players[0]);
     }
     ReleaseBuffer(save.thumbnail);
@@ -948,10 +948,10 @@ void PhotoAlbum_OnSaveComplete(IoResult* result, void* userData)
 
 // 0x824A40B0. Frees finished photo loads, reports PhotoAlbum_SavePhoto's result and steps a retag: load the photo
 // (2), rewrite it under a new tag (4), then restore its thumbnail (6) or give up (7).
-void LocalAlbum_Update(PhotoAlbum* album, bool flush)
+void PhotoAlbum_Update(PhotoAlbum* album, bool flush)
 {
-    LocalAlbum_util(album);
-    FreeFinishedLoads<PhotoAlbum_140>(album->loads, flush);
+    ContentUpload_GiveUpIfStalled(album);
+    FreeFinishedLoads<PhotoLoad>(album->loads, flush);
 
     if (album->saveState == 2)
     {
@@ -969,7 +969,7 @@ void LocalAlbum_Update(PhotoAlbum* album, bool flush)
             Profile* player = g_session.players[0];
             album->retagState = 3;
             std::atomic_thread_fence(std::memory_order_release);
-            if (Storage_LoadAssetAsync(&album->retagSlot, &album->retagAsset, LocalAlbum_Update_callback, album, player,
+            if (Storage_LoadAssetAsync(&album->retagSlot, &album->retagAsset, PhotoAlbum_OnRetagPhotoLoaded, album, player,
                                        false))
                 return;
         }
@@ -998,7 +998,7 @@ void LocalAlbum_Update(PhotoAlbum* album, bool flush)
             album->retagState = 5;
             std::atomic_thread_fence(std::memory_order_release);
             if (Storage_SaveAssetAsync(&album->retagSlot, tag, reinterpret_cast<uintptr_t>(&album->retaggedPhoto),
-                                       LocalAlbum_Update_callback_824A4720, LocalAlbum_Update_callback_824A4488,
+                                       PhotoAlbum_CopyPhotoForSave, PhotoAlbum_OnRetagPhotoSaved,
                                        album, g_session.players[0], false))
                 return;
         }
@@ -1018,7 +1018,7 @@ void LocalAlbum_Update(PhotoAlbum* album, bool flush)
         if (g_session.hasFirstPlayer)
         {
             const uint32_t size = album->retagThumbnailSize < kMaxThumbnailSize ? album->retagThumbnailSize : kMaxThumbnailSize;
-            ReplayAlbum_util(&album->retagSlot, album->retagThumbnail, size, g_session.players[0]);
+            Storage_SetAssetThumbnail(&album->retagSlot, album->retagThumbnail, size, g_session.players[0]);
         }
         if (album->onRetagged)
             album->onRetagged(1, album->retaggedUserData);
@@ -1042,31 +1042,31 @@ void LocalAlbum_Update(PhotoAlbum* album, bool flush)
     }
 }
 
-// 0x824A4448. Starts a retag once its write finished.
-void MultiRef_callback_callback(IoResult* result, void* userData)
+// 0x824A4448. The retag's thumbnail is read.
+void PhotoAlbum_OnRetagThumbnailFetched(IoResult* result, void* userData)
 {
     static_cast<PhotoAlbum*>(userData)->retagState = result->status ? 7 : 2;
     std::atomic_thread_fence(std::memory_order_release);
 }
 
 // 0x824A4468. The retag's photo is loaded.
-void LocalAlbum_Update_callback(IoResult* result, void* userData)
+void PhotoAlbum_OnRetagPhotoLoaded(IoResult* result, void* userData)
 {
     static_cast<PhotoAlbum*>(userData)->retagState = result->status ? 7 : 4;
     std::atomic_thread_fence(std::memory_order_release);
 }
 
 // 0x824A4488. The retagged photo is written.
-void LocalAlbum_Update_callback_824A4488(IoResult* result, void* userData)
+void PhotoAlbum_OnRetagPhotoSaved(IoResult* result, void* userData)
 {
     static_cast<PhotoAlbum*>(userData)->retagState = result->status ? 7 : 6;
     std::atomic_thread_fence(std::memory_order_release);
 }
 
 // 0x824A4720. Gives the save a copy of the photo at photoAddress: its buffer, then its size.
-bool LocalAlbum_Update_callback_824A4720(uintptr_t photoAddress, void** data, uint32_t* size)
+bool PhotoAlbum_CopyPhotoForSave(uintptr_t photoAddress, void** data, uint32_t* size)
 {
-    const auto* photo = reinterpret_cast<const PhotoAlbum_190*>(photoAddress);
+    const auto* photo = reinterpret_cast<const PhotoCopy*>(photoAddress);
     *data = Mem_Alloc(photo->size);
     std::memcpy(*data, photo->bytes, photo->size);
     *size = photo->size;
@@ -1076,7 +1076,7 @@ bool LocalAlbum_Update_callback_824A4720(uintptr_t photoAddress, void** data, ui
 // 0x824A3428
 PhotoAlbum::PhotoAlbum() : SaveSlotAlbum(60, "aid_misc_photo_v6")
 {
-    loads = Array_Create(sizeof(PhotoAlbum_140*), 10);
+    loads = Array_Create(sizeof(PhotoLoad*), 10);
     pendingSave.photo = nullptr;
     pendingSave.thumbnail = nullptr;
     saveState = 0;
@@ -1099,26 +1099,26 @@ void PhotoAlbum::operator delete(void* block)
 }
 
 // 0x824A4768
-AlbumCompare PhotoAlbum::vf1()
+AlbumCompare PhotoAlbum::GetCompareFunction()
 {
     return PhotoAlbum_CompareEntriesByDate;
 }
 
 // 0x824A3408
-uint32_t PhotoAlbum::vf0()
+uint32_t PhotoAlbum::GetEntryCount()
 {
     return Array_Count(SaveSlotAlbum::usedSlots);
 }
 
 // 0x824A3FF0. A failed lookup still leaves the load queued.
-bool PhotoAlbum::vf2(uint32_t index, void (*callback)(void* userData, PhotoAlbum_140_04* result), void* userData)
+bool PhotoAlbum::LoadEntryAsync(uint32_t index, void (*callback)(void* userData, PhotoLoadResult* result), void* userData)
 {
     Profile* player = g_session.players[0];
-    auto* load = static_cast<PhotoAlbum_140*>(Mem_Alloc(sizeof(PhotoAlbum_140)));
+    auto* load = static_cast<PhotoLoad*>(Mem_Alloc(sizeof(PhotoLoad)));
     load->isFinished = 0;
     load->callback = callback;
     load->userData = userData;
-    *static_cast<PhotoAlbum_140**>(Array_Push(&loads)) = load;
+    *static_cast<PhotoLoad**>(Array_Push(&loads)) = load;
     AssetId id = 0;
     if (SaveSlotAlbum_GetEntryAssetId(this, index, &id, nullptr, 0))
         return Storage_LoadAssetAsync(&id, &load->asset, PhotoAlbum_OnEntryLoaded, load, player, false);
@@ -1129,7 +1129,7 @@ bool PhotoAlbum::vf2(uint32_t index, void (*callback)(void* userData, PhotoAlbum
 // 0x824A4598
 void PhotoAlbum_OnEntryLoaded(IoResult* result, void* userData)
 {
-    auto* load = static_cast<PhotoAlbum_140*>(userData);
+    auto* load = static_cast<PhotoLoad*>(userData);
     load->result.succeeded = result->status == 0;
     if (load->result.succeeded)
     {
@@ -1172,7 +1172,7 @@ bool PhotoAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, uint32_
         GetThumbnail(&id, thumbnail, thumbnailSize);
     if (title || date)
     {
-        Common_util_8228E090(&id, tag, 128, g_session.players[0]);
+        Storage_GetAssetTitle(&id, tag, 128, g_session.players[0]);
         parsed = PhotoAlbum_ParsePhotoTag(tag, title, titleSize, date);
     }
     ClearName(name, nameSize);
@@ -1201,8 +1201,8 @@ int PhotoAlbum_CompareEntriesByDate(const void* a, const void* b)
 }
 
 // 0x824A4878. Uploads entry index with its picture and vehicle types and description; the upload earns achievement
-// 43. The Xbox has Photos' Class82156DB0_vf6_callback built in as the callback.
-bool Class82156DB0_vf6_helper(PhotoAlbum* album, Profile* profile, uint32_t index, uint32_t pictureType,
+// 43. The Xbox has Photos' Photos_OnUploadDone built in as the callback.
+bool PhotoAlbum_UploadEntry(PhotoAlbum* album, Profile* profile, uint32_t index, uint32_t pictureType,
                               uint32_t vehicleType, const char16_t* description, uint32_t length,
                               ContentCallback callback, void* userData)
 {
@@ -1216,14 +1216,14 @@ bool Class82156DB0_vf6_helper(PhotoAlbum* album, Profile* profile, uint32_t inde
     upload.descriptionLength = length;
     upload.entryName = name;
     PhotoAlbum_GetEntryInfo(album, index, nullptr, name, sizeof(name), nullptr, 0, nullptr, nullptr, nullptr);
-    if (!Class82156DB0_util_824A7C50(album, profile, &upload, callback, userData, true))
+    if (!ContentUpload_StartUpload(album, profile, &upload, callback, userData, true))
         return false;
     Player_AwardAchievement(profile, kAchievementUpload);
     return true;
 }
 
 // 0x824A4958. The id is overwritten by the photo's header word, which goes up with it.
-int32_t PhotoAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
+int32_t PhotoAlbum::BeginUpload(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
 {
     const auto* upload = static_cast<const PhotoUploadParams*>(params);
     char name[128] = {};
@@ -1240,15 +1240,15 @@ int32_t PhotoAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer
     ContentUpload::uploadData = static_cast<uint8_t*>(asset) + 24;
     ContentUpload::uploadSize = Asset_GetSize(asset) - 24;
     PhotoAlbum_GetEntryInfo(this, upload->entryIndex, &id, name, 128, nullptr, 0, nullptr, thumbnail, &thumbnailSize);
-    j_XamUserGetName(static_cast<uint32_t>(g_session.players[0]->padIndex), name, 128);
+    XamUserGetName(static_cast<uint32_t>(g_session.players[0]->padIndex), name, 128);
     WString_Printf(author, 128, u"%hs", name);
     WString_CopyN(description, 128, upload->description, 127);
-    return Class8212504C_vf4_helper(static_cast<uint32_t>(profile->padIndex), ContentUpload::uploadSize, upload->pictureType,
+    return ContentServer_SharePhoto(static_cast<uint32_t>(profile->padIndex), ContentUpload::uploadSize, upload->pictureType,
                                     upload->vehicleType, id, author, description, thumbnail, transfer, task);
 }
 
 // 0x824A4AF0
-void PhotoAlbum::vf5(void* data)
+void PhotoAlbum::ReleaseUploadData(void* data)
 {
     if (data)
         Asset_Release(static_cast<uint8_t*>(data) - 24);
@@ -1257,7 +1257,7 @@ void PhotoAlbum::vf5(void* data)
 // 0x824A4B08
 ReplayAlbum::ReplayAlbum() : SaveSlotAlbum(30, "aid_replay_v6")
 {
-    loads = Array_Create(sizeof(ReplayAlbum_FB8B8*), 10);
+    loads = Array_Create(sizeof(ReplayAlbumEntryLoad*), 10);
     const Profile* player = g_session.players[0];
     if (g_session.hasFirstPlayer && !player->isGuest && !player->isSignedOut)
         ReplayAlbum_FindSaved(this);
@@ -1282,13 +1282,13 @@ void ReplayAlbum::operator delete(void* block)
 }
 
 // 0x824A5E60
-AlbumCompare ReplayAlbum::vf1()
+AlbumCompare ReplayAlbum::GetCompareFunction()
 {
     return ReplayAlbum_CompareEntriesByDate;
 }
 
 // 0x824A5190
-bool ReplayAlbum::vf2(uint32_t index, void (*callback)(void* userData, ReplayAlbum_FB8B8_04* result), void* userData)
+bool ReplayAlbum::LoadEntryAsync(uint32_t index, void (*callback)(void* userData, ReplayAlbumEntryInfo* result), void* userData)
 {
     Profile* player = g_session.players[0];
     AssetId id = 0;
@@ -1299,18 +1299,18 @@ bool ReplayAlbum::vf2(uint32_t index, void (*callback)(void* userData, ReplayAlb
     }
     if (!Storage_ContainsAsset(&id, g_session.players[0], false, false))
         return false;
-    auto* load = static_cast<ReplayAlbum_FB8B8*>(Mem_Alloc(sizeof(ReplayAlbum_FB8B8)));
+    auto* load = static_cast<ReplayAlbumEntryLoad*>(Mem_Alloc(sizeof(ReplayAlbumEntryLoad)));
     load->isFinished = 0;
     load->callback = callback;
     load->userData = userData;
-    *static_cast<ReplayAlbum_FB8B8**>(Array_Push(&loads)) = load;
+    *static_cast<ReplayAlbumEntryLoad**>(Array_Push(&loads)) = load;
     return Storage_LoadAssetAsync(&id, &load->asset, ReplayAlbum_OnEntryLoaded, load, player, false);
 }
 
 // 0x824A5260. isOwnReplay is set when the replay's owner is the first player.
 void ReplayAlbum_OnEntryLoaded(IoResult* result, void* userData)
 {
-    auto* load = static_cast<ReplayAlbum_FB8B8*>(userData);
+    auto* load = static_cast<ReplayAlbumEntryLoad*>(userData);
     uint64_t owner = 0;
     load->result.succeeded = result->status == 0;
     if (load->result.succeeded)
@@ -1339,8 +1339,8 @@ void ReplayAlbum_OnEntryLoaded(IoResult* result, void* userData)
 // entry's thumbnail.
 void ReplayAlbum_Update(ReplayAlbum* album, bool flush)
 {
-    LocalAlbum_util(album);
-    FreeFinishedLoads<ReplayAlbum_FB8B8>(album->loads, flush);
+    ContentUpload_GiveUpIfStalled(album);
+    FreeFinishedLoads<ReplayAlbumEntryLoad>(album->loads, flush);
 
     if (album->friendSaveState != 2 && album->friendSaveState != 3)
         return;
@@ -1357,7 +1357,7 @@ void ReplayAlbum_Update(ReplayAlbum* album, bool flush)
             const SharedContentEntry& entry = share->entries[index];
             if (entry.thumbnailSize <= kThumbnailSize)
                 std::memcpy(thumbnail, entry.thumbnail, entry.thumbnailSize);
-            ReplayAlbum_util(&album->friendReplaySlot, thumbnail, kMaxThumbnailSize, g_session.players[0]);
+            Storage_SetAssetThumbnail(&album->friendReplaySlot, thumbnail, kMaxThumbnailSize, g_session.players[0]);
         }
     }
     if (album->friendReplay)
@@ -1450,7 +1450,7 @@ int32_t ReplayAlbum_SaveReplay(ReplayAlbum* album, int32_t entry, const char16_t
 
 // 0x824A53C0. Saves replay data that's already built, with its thumbnail, into the entry's slot or the first free
 // one. 0 once saved, 2 without room, 3 without storage, else 1.
-int32_t Class82159308_util_824A53C0(ReplayAlbum* album, int32_t entry, const char16_t* name,
+int32_t ReplayAlbum_SaveReplayData(ReplayAlbum* album, int32_t entry, const char16_t* name,
                                     const XSystemTime* date, const void* thumbnail, uint32_t thumbnailSize,
                                     const void* data, uint32_t size)
 {
@@ -1465,12 +1465,12 @@ int32_t Class82159308_util_824A53C0(ReplayAlbum* album, int32_t entry, const cha
             : SaveSlotAlbum_FindFreeSlotAssetId(album, &id, slotName, sizeof(slotName));
     if (!(g_session.hasFirstPlayer & static_cast<uint8_t>(found)))
         return 1;
-    if (!Profile_FindLocal_wrapper(g_session.players[0]))
+    if (!Profile_IsContentDeviceReady(g_session.players[0]))
         return kNoStorage;
     if (!Storage_HasFreeSpace(g_session.players[0], size, 0))
         return kNoRoom;
     ReplayAlbum_FormatReplayTag(tag, 256, name, date, false);
-    if (!Class82159308_util_helper_825289C8(&id, slotName, tag, thumbnail, thumbnailSize, data, size))
+    if (!Replay_SaveDataAsAsset(&id, slotName, tag, thumbnail, thumbnailSize, data, size))
         return 1;
     ReplayAlbum_FindSaved(album);
     return 0;
@@ -1485,7 +1485,7 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
     int32_t error = 1;
     if (album->friendSaveState || !g_session.hasFirstPlayer)
     {
-        UsesStr_Friend_Replay_callback_8259ED30(error, friends);
+        Replays_Friends_OnSaveDone(error, friends);
         return;
     }
     ReplayShare* share = ReplayShare_Get();
@@ -1502,11 +1502,11 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
                 Mem_Free(album->friendReplay);
                 album->friendReplay = nullptr;
             }
-            if (Class82156DB0_util_824A76B8(share, static_cast<uint32_t>(shareIndex), &album->friendReplay,
+            if (ContentListing_ReadEntryData(share, static_cast<uint32_t>(shareIndex), &album->friendReplay,
                                             &album->friendReplaySize))
             {
                 Profile* player = g_session.players[0];
-                if (!Profile_FindLocal_wrapper(player))
+                if (!Profile_IsContentDeviceReady(player))
                 {
                     error = kNoStorage;
                 }
@@ -1529,7 +1529,7 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
                     ReplayAlbum_FormatReplayTag(tag, 256, name, &now, false);
                     album->friendSaveState = 1;
                     album->friendReplayIndex = shareIndex;
-                    album->onFriendReplaySaved = UsesStr_Friend_Replay_callback_8259ED30;
+                    album->onFriendReplaySaved = Replays_Friends_OnSaveDone;
                     album->friendSavedUserData = friends;
                     std::atomic_thread_fence(std::memory_order_release);
                     if (Storage_SaveAssetAsync(&album->friendReplaySlot, tag, 0,
@@ -1548,7 +1548,7 @@ void ReplayAlbum_SaveFriendReplay(ReplayAlbum* album, int32_t entry, int32_t sha
         }
     }
     album->friendSaveState = 0;
-    UsesStr_Friend_Replay_callback_8259ED30(error, friends);
+    Replays_Friends_OnSaveDone(error, friends);
 }
 
 // 0x824A5758. Gives the save a copy of the friend replay.
@@ -1582,7 +1582,7 @@ bool ReplayAlbum_GetEntryInfo(const SaveSlotAlbum* album, uint32_t index, char* 
     {
         return false;
     }
-    Common_util_8228E090(&id, tag, 128, g_session.players[0]);
+    Storage_GetAssetTitle(&id, tag, 128, g_session.players[0]);
     if (thumbnail)
         GetThumbnail(&id, thumbnail, thumbnailSize);
     ClearName(name, nameSize);
@@ -1599,7 +1599,7 @@ int ReplayAlbum_CompareEntriesByDate(const void* a, const void* b)
 }
 
 // 0x824A5F70. The replay goes up whole; its description is written into it at 0x30 first.
-int32_t ReplayAlbum::vf4(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
+int32_t ReplayAlbum::BeginUpload(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
 {
     const auto* upload = static_cast<const ReplayUploadParams*>(params);
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
@@ -1623,39 +1623,39 @@ int32_t ReplayAlbum::vf4(Profile* profile, const void* params, uint32_t* transfe
     }
     WString_Printf(author, 128, u"%hs", name);
     WString_Printf(title, 128, u"%hs", upload->recipientName);
-    return Class82125070_vf4_helper(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, thumbnail,
+    return ContentServer_SendReplay(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, thumbnail,
                                     transfer, task);
 }
 
 // 0x824A6118
-void ReplayAlbum::vf5(void* data)
+void ReplayAlbum::ReleaseUploadData(void* data)
 {
     if (data)
         Asset_Release(data);
 }
 
 // 0x824A5DB8
-uint32_t ReplayAlbum::vf3(uint32_t index)
+uint32_t ReplayAlbum::GetEntryTask(uint32_t index)
 {
     return outboxEntries[index].fetchTask;
 }
 
 // 0x824A5DD0. The first player's own replays.
-int32_t ReplayAlbum::vf4(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
+int32_t ReplayAlbum::BeginListing(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
 {
     uint64_t xuid = 0;
     XUserGetXUID(static_cast<uint32_t>(profile->padIndex), &xuid);
-    return Class82125088_util(static_cast<uint32_t>(profile->padIndex), 0, 0, 1, 1, &xuid, first, maxCount,
+    return ContentServer_ListReplays(static_cast<uint32_t>(profile->padIndex), 0, 0, 1, 1, &xuid, first, maxCount,
                               &this->ContentListing::totalEntries, outboxEntries, &this->ContentListing::listedCount, task);
 }
 
 // 0x824A5D58
-int32_t ReplayAlbum::vf5(Profile* profile, uint32_t* task)
+int32_t ReplayAlbum::BeginCount(Profile* profile, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class82125088_util_824AAF70(userIndex, 0, 0, 1, 1, &xuid, &this->ContentListing::countedTotal, countResult,
+    return ContentServer_CountReplays(userIndex, 0, 0, 1, 1, &xuid, &this->ContentListing::countedTotal, countResult,
                                        &this->ContentListing::countedEntries, task);
 }
 
@@ -1685,7 +1685,7 @@ bool ContentShare_SubmitRating(ContentShare* share, Profile* profile, uint32_t i
     int32_t result = kFail;
     if (IsOnline(profile) && service->isRunning)
     {
-        result = UsesStr_SubmitRating(static_cast<uint32_t>(profile->padIndex), share->vf3(index), rating,
+        result = ContentServer_SubmitRating(static_cast<uint32_t>(profile->padIndex), share->GetEntryTask(index), rating,
                                       share->ratingBuffer, &task);
         if (result >= 0)
         {
@@ -1704,14 +1704,14 @@ bool ContentShare_SubmitRating(ContentShare* share, Profile* profile, uint32_t i
 }
 
 // 0x824A63F0. Reports listed entry index as offensive. The Xbox has Photos'
-// UsesStr_photoalbum_callback_callback_82593CD0 built in as the callback.
+// Photos_OnReportSubmitted built in as the callback.
 bool ContentShare_FlagForAdminInvestigation(ContentShare* share, Profile* profile, uint32_t index,
                                             ContentCallback callback, void* userData)
 {
     uint32_t task = 0;
     ContentService* const service = ContentService_Get();
     if (IsOnline(profile) && service->isRunning &&
-        UsesStr_FlagForAdminInvestigation(static_cast<uint32_t>(profile->padIndex), share->vf3(index), &task) >= 0)
+        ContentServer_FlagForAdminInvestigation(static_cast<uint32_t>(profile->padIndex), share->GetEntryTask(index), &task) >= 0)
     {
         share->flagRequest.task = task;
         share->flagRequest.callerCallback = reinterpret_cast<void*>(callback);
@@ -1747,13 +1747,13 @@ void ContentShare_OnFlagSubmitted(bool ok, void* userData, int32_t result)
 }
 
 // 0x824A65B0
-uint32_t ContentShare::vf3(uint32_t index)
+uint32_t ContentShare::GetEntryTask(uint32_t index)
 {
     return entries[index].fetchTask;
 }
 
 // 0x824A65C8. Lists shared content matching the query; owners are the first player or their friends.
-int32_t ContentShare::vf4(Profile* profile, const void* queryParams, uint32_t first, uint32_t maxCount, uint32_t* task)
+int32_t ContentShare::BeginListing(Profile* profile, const void* queryParams, uint32_t first, uint32_t maxCount, uint32_t* task)
 {
     const auto* query = static_cast<const ContentShareQuery*>(queryParams);
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
@@ -1822,7 +1822,7 @@ int32_t ContentShare::vf4(Profile* profile, const void* queryParams, uint32_t fi
     if (query->filtersByLevel)
         flags |= 4;
     const int32_t result =
-        Class82125114_vf4_helper(userIndex, query->pictureType, query->vehicleType, query->level, name, &since, maxRating, minRating,
+        ContentServer_ListPhotos(userIndex, query->pictureType, query->vehicleType, query->level, name, &since, maxRating, minRating,
                                  flags, byOwners, ownerCount, owners, first, maxCount, &totalEntries, entries, &listedCount, task);
     if (owners)
         Mem_Free(owners);
@@ -1830,13 +1830,13 @@ int32_t ContentShare::vf4(Profile* profile, const void* queryParams, uint32_t fi
 }
 
 // 0x8276EA28
-int32_t ContentShare::vf5(Profile*, uint32_t*)
+int32_t ContentShare::BeginCount(Profile*, uint32_t*)
 {
     return kFail;
 }
 
 // 0x824A6A48
-bool ContentShare::vf6(uint32_t index, void (*callback)(bool ok, void* data, uint32_t size, void* userData),
+bool ContentShare::ReadEntryAsync(uint32_t index, void (*callback)(bool ok, void* data, uint32_t size, void* userData),
                        void* userData)
 {
     onEntryRead = callback;
@@ -1844,20 +1844,20 @@ bool ContentShare::vf6(uint32_t index, void (*callback)(bool ok, void* data, uin
     if (isListing || isFetching)
         return false;
     dataReadUserData = this;
-    onDataRead = Class82125114_vf6_callback;
-    return Class82125114_util_824A74C8(this, index, Class82125114_vf6_callback_824A75D0,
+    onDataRead = ContentShare_OnEntryDataRead;
+    return ContentListing_FetchEntryData(this, index, ContentListing_OnEntryDataFetched,
                                        static_cast<ContentListing*>(this));
 }
 
 // 0x824A6898
-uint32_t ContentShare::vf0()
+uint32_t ContentShare::GetEntryCount()
 {
     return isListing ? 0 : totalEntries;
 }
 
 // 0x824A68B8. Listed entry index's details, for each out pointer given; false while a listing runs. The thumbnail
 // is copied when *thumbnailSize holds it, and *thumbnailSize isn't changed.
-bool Class82156DB0_callback_helper(const ContentShare* share, uint32_t index, uint32_t* header, uint64_t* xuid,
+bool ContentShare_GetEntryInfo(const ContentShare* share, uint32_t index, uint32_t* header, uint64_t* xuid,
                                    char16_t* title, XSystemTime* date, void* thumbnail, uint32_t* thumbnailSize,
                                    uint8_t* flag, float* rating)
 {
@@ -1882,7 +1882,7 @@ bool Class82156DB0_callback_helper(const ContentShare* share, uint32_t index, ui
 }
 
 // 0x824A69D8
-void Class82125114_vf6_callback(bool ok, void* userData, void* data, uint32_t size, int32_t)
+void ContentShare_OnEntryDataRead(bool ok, void* userData, void* data, uint32_t size, int32_t)
 {
     auto* share = static_cast<ContentShare*>(userData);
     if (share->onEntryRead)
@@ -1904,14 +1904,14 @@ void Friends_EnumerateAccepted(uint32_t userIndex, uint64_t** xuids, char (**nam
     {
         void* handle = reinterpret_cast<void*>(static_cast<intptr_t>(-1));
         uint32_t size = 0;
-        if (Class82125114_util_82A03EF8(userIndex, start, 100, &size, &handle))
+        if (XFriendsCreateEnumerator(userIndex, start, 100, &size, &handle))
         {
             CloseHandle(handle);
             return;
         }
         auto* buffer = static_cast<uint8_t*>(Mem_Alloc(size));
         uint32_t returned = 0;
-        const uint32_t error = XamEnumerate_thunk(handle, buffer, size, &returned, nullptr);
+        const uint32_t error = XamEnumerate(handle, buffer, size, &returned, nullptr);
         start += returned;
         if (!error)
         {
@@ -1970,41 +1970,41 @@ void ReplayShare::operator delete(void* block)
 }
 
 // 0x824A6D60
-uint32_t ReplayShare::vf3(uint32_t index)
+uint32_t ReplayShare::GetEntryTask(uint32_t index)
 {
     return entries[index].fetchTask;
 }
 
 // 0x824A6D78. Replays shared with the first player.
-int32_t ReplayShare::vf4(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
+int32_t ReplayShare::BeginListing(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class82125088_util(userIndex, xuid, 1, 0, 0, nullptr, first, maxCount, &this->ContentListing::totalEntries, entries,
+    return ContentServer_ListReplays(userIndex, xuid, 1, 0, 0, nullptr, first, maxCount, &this->ContentListing::totalEntries, entries,
                               &this->ContentListing::listedCount, task);
 }
 
 // 0x824A6C10
-int32_t ReplayShare::vf5(Profile* profile, uint32_t* task)
+int32_t ReplayShare::BeginCount(Profile* profile, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class82125088_util_824AAF70(userIndex, xuid, 1, 0, 0, nullptr, &countedTotal, countResult, &countedEntries, task);
+    return ContentServer_CountReplays(userIndex, xuid, 1, 0, 0, nullptr, &countedTotal, countResult, &countedEntries, task);
 }
 
 // 0x824A71D0. Counts the replays shared with the profile for the Replays scene; offline, the scene hears 0.
-bool Class82157E70_util_824A71D0(ReplayShare* share, Profile* profile, void* scene)
+bool ReplayShare_CountReplays(ReplayShare* share, Profile* profile, void* scene)
 {
     uint32_t task = 0;
     if (IsOnline(profile) && ContentService_Get()->isRunning && ContentService_Get()->isRunning &&
-        share->vf5(profile, &task) >= 0)
+        share->BeginCount(profile, &task) >= 0)
     {
         share->countRequest.callerCallback = reinterpret_cast<void*>(&Replays_OnFriendReplayCount);
         share->countRequest.callerData = scene;
         share->countRequest.isRunning = 1;
-        share->countRequest.onFinished = Class82157E70_util_callback;
+        share->countRequest.onFinished = ReplayShare_OnReplaysCounted;
         share->countRequest.task = task;
         ContentService_RegisterTask(ContentService_Get(), task, &share->countRequest, share);
         return true;
@@ -2014,7 +2014,7 @@ bool Class82157E70_util_824A71D0(ReplayShare* share, Profile* profile, void* sce
 }
 
 // 0x824A72D0
-void Class82157E70_util_callback(bool ok, void* userData, int32_t result)
+void ReplayShare_OnReplaysCounted(bool ok, void* userData, int32_t result)
 {
     auto* share = static_cast<ReplayShare*>(userData);
     const auto callback = reinterpret_cast<FriendReplayCountCallback>(share->countRequest.callerCallback);
@@ -2025,7 +2025,7 @@ void Class82157E70_util_callback(bool ok, void* userData, int32_t result)
 
 // 0x824A6C70. Listed entry index's date, thumbnail when it fits, whether its data is fetched and its author; false
 // while a listing runs.
-bool Class82157F48_vf10_callback_helper(const ReplayShare* share, uint32_t index, XSystemTime* date, void* thumbnail,
+bool ReplayShare_GetEntryInfo(const ReplayShare* share, uint32_t index, XSystemTime* date, void* thumbnail,
                                         const uint32_t* thumbnailSize, uint8_t* downloaded, uint64_t* xuid)
 {
     if (share->isListing)
@@ -2039,7 +2039,7 @@ bool Class82157F48_vf10_callback_helper(const ReplayShare* share, uint32_t index
     {
         *downloaded = 0;
         uint32_t info[5] = {};
-        if (Class82157F48_util_82BF7320(entry.fetchTask, info) >= 0)
+        if (ContentManager_GetDownloadInfo(entry.fetchTask, info) >= 0)
             *downloaded = info[2] == 4;
     }
     if (xuid)
@@ -2056,13 +2056,13 @@ void BlueprintInbox::operator delete(void* block)
 }
 
 // 0x824A6D60
-uint32_t BlueprintInbox::vf3(uint32_t index)
+uint32_t BlueprintInbox::GetEntryTask(uint32_t index)
 {
     return entries[index].fetchTask;
 }
 
 // 0x824A6F78
-bool Group8221A350_824A6F78(const BlueprintInbox* inbox, uint32_t index, char* name, uint32_t nameSize,
+bool BlueprintInbox_GetEntryInfo(const BlueprintInbox* inbox, uint32_t index, char* name, uint32_t nameSize,
                             uint64_t* xuid, void* data, uint32_t* size)
 {
     if (inbox->ContentListing::isListing)
@@ -2080,22 +2080,22 @@ bool Group8221A350_824A6F78(const BlueprintInbox* inbox, uint32_t index, char* n
 }
 
 // 0x824A7038. Blueprints shared with the first player.
-int32_t BlueprintInbox::vf4(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
+int32_t BlueprintInbox::BeginListing(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class821250F4_util(userIndex, xuid, 1, 0, 0, nullptr, first, maxCount, &this->ContentListing::totalEntries, entries,
+    return ContentServer_ListBlueprints(userIndex, xuid, 1, 0, 0, nullptr, first, maxCount, &this->ContentListing::totalEntries, entries,
                               &this->ContentListing::listedCount, task);
 }
 
 // 0x824A6F18
-int32_t BlueprintInbox::vf5(Profile* profile, uint32_t* task)
+int32_t BlueprintInbox::BeginCount(Profile* profile, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class821250F4_util_824AB880(userIndex, xuid, 1, 0, 0, nullptr, &countedTotal, countResult, &countedEntries, task);
+    return ContentServer_CountBlueprints(userIndex, xuid, 1, 0, 0, nullptr, &countedTotal, countResult, &countedEntries, task);
 }
 
 // 0x824A81F0
@@ -2108,13 +2108,13 @@ void BlueprintOutbox::operator delete(void* block)
 }
 
 // 0x826B9BC8
-bool BlueprintOutbox::vf3()
+bool BlueprintOutbox::HasTransfer()
 {
     return false;
 }
 
 // 0x824A8280. The blueprint's data goes up with the request itself.
-int32_t BlueprintOutbox::vf4(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
+int32_t BlueprintOutbox::BeginUpload(Profile* profile, const void* params, uint32_t* transfer, uint32_t* task)
 {
     const auto* upload = static_cast<const BlueprintUploadParams*>(params);
     char name[128] = {};
@@ -2125,40 +2125,40 @@ int32_t BlueprintOutbox::vf4(Profile* profile, const void* params, uint32_t* tra
     ContentUpload::uploadSize = 0;
     if (!upload->blueprint)
         return kFail;
-    j_XamUserGetName(userIndex, name, 128);
+    XamUserGetName(userIndex, name, 128);
     WString_Printf(author, 128, u"%hs", name);
     WString_Printf(title, 128, u"%hs", upload->recipientName);
-    return Class821250A8_vf4_helper(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, upload->blueprintSize,
+    return ContentServer_SendBlueprint(userIndex, ContentUpload::uploadSize, author, title, upload->recipientXuid, upload->blueprintSize,
                                     upload->blueprint, transfer, task);
 }
 
 // 0x824E3AD0
-void BlueprintOutbox::vf5(void*)
+void BlueprintOutbox::ReleaseUploadData(void*)
 {
 }
 
 // 0x824A5DB8
-uint32_t BlueprintOutbox::vf3(uint32_t index)
+uint32_t BlueprintOutbox::GetEntryTask(uint32_t index)
 {
     return entries[index].fetchTask;
 }
 
 // 0x824A83E8. The first player's own blueprints.
-int32_t BlueprintOutbox::vf4(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
+int32_t BlueprintOutbox::BeginListing(Profile* profile, const void*, uint32_t first, uint32_t maxCount, uint32_t* task)
 {
     uint64_t xuid = 0;
     XUserGetXUID(static_cast<uint32_t>(profile->padIndex), &xuid);
-    return Class821250F4_util(static_cast<uint32_t>(profile->padIndex), 0, 0, 1, 1, &xuid, first, maxCount,
+    return ContentServer_ListBlueprints(static_cast<uint32_t>(profile->padIndex), 0, 0, 1, 1, &xuid, first, maxCount,
                               &this->ContentListing::totalEntries, entries, &this->ContentListing::listedCount, task);
 }
 
 // 0x824A8388
-int32_t BlueprintOutbox::vf5(Profile* profile, uint32_t* task)
+int32_t BlueprintOutbox::BeginCount(Profile* profile, uint32_t* task)
 {
     const auto userIndex = static_cast<uint32_t>(profile->padIndex);
     uint64_t xuid = 0;
     XUserGetXUID(userIndex, &xuid);
-    return Class821250F4_util_824AB880(userIndex, 0, 0, 1, 1, &xuid, &this->ContentListing::countedTotal, countResult,
+    return ContentServer_CountBlueprints(userIndex, 0, 0, 1, 1, &xuid, &this->ContentListing::countedTotal, countResult,
                                        &this->ContentListing::countedEntries, task);
 }
 

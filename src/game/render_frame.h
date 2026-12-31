@@ -289,7 +289,7 @@ struct WorldRenderer
     Occlusion* occlusion[2];            // port only, per viewport
 };
 
-extern void (*g_afterRenderHook)(GameWorld* world); // after Game_RenderFrame_helper; nothing sets it
+extern void (*g_afterRenderHook)(GameWorld* world); // after Worlds_EndFrame; nothing sets it
 extern D3DDevice* g_workerDevices[2]; // the workers' devices, made by RenderTargetsUser_Init
 // Port only: how many times the sizes below the shadow maps have. The passes' own numbers are the Xbox's.
 extern uint32_t g_shadowScale;
@@ -303,11 +303,11 @@ extern D3DSurface* g_shadowTileCopyTarget;   // 512 square
 extern D3DTexture* g_rotationNoiseTexture;   // 32 square, filled by RotationNoise_Fill
 extern D3DSurface* g_reflectionColourTarget; // the reflection's colour target
 extern D3DSurface* g_reflectionDepthTarget;  // its depth target
-extern D3DTexture* dword_82E199E4;           // 64 square
-extern D3DSurface* dword_82E199E8;           // 256 square
-extern D3DSurface* dword_82E199EC;           // 256 square, in the shadow format
+extern D3DTexture* g_smallColourTexture;           // 64 square
+extern D3DSurface* g_smallColourTarget;           // 256 square
+extern D3DSurface* g_smallShadowTarget;           // 256 square, in the shadow format
 extern int32_t g_renderTargetUsers;          // how many render target sets use them; the last one out frees them
-void Game_util_82267458(RendererTargets* targets, const uint8_t* started); // 0x82267458
+void RendererTargets_SetStartedViewports(RendererTargets* targets, const uint8_t* started); // 0x82267458
 // Makes the shared devices, pools, draw contexts and targets the first time, and counts the user.
 RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index); // 0x8237BF58
 void RenderTargetsUser_Destroy(RendererTargets* targets); // 0x8237C3B8
@@ -328,19 +328,19 @@ extern TextureRecord* g_overlayTexture; // the overlay texture
 extern float g_overlayAlpha;           // its alpha
 extern float g_overlayHigh[2];
 extern float g_overlayLow[2];      // [0] is the viewport's x; [0] of 8230 less it is its width
-void Game_RenderFrame_helper_82284400(); // 0x82284400
+void Overlay_Draw(); // 0x82284400
 extern int32_t g_billboardCount; // cleared each frame for the active world
 
-extern void (*g_afterWorldRenderHook)(GameWorld* world); // after each Game_RenderFrame_helper_822416D8; nothing sets it
+extern void (*g_afterWorldRenderHook)(GameWorld* world); // after each Viewport_DrawPass; nothing sets it
 // The world's five draw passes over the shown viewports, with the tone mapping after pass 0, then the bars outside
 // the aspect-fitted viewport.
-void Game_RenderFrame_helper_82283918(); // 0x82283918
+void Viewports_DrawPasses(); // 0x82283918
 // The current world's pass for the viewport; with no world, pass 4 draws the front end unless loading.
-void Game_RenderFrame_helper_822416D8(int32_t pass, int32_t viewport); // 0x822416D8
+void Viewport_DrawPass(int32_t pass, int32_t viewport); // 0x822416D8
 // The viewport is on and its camera is set up for the world.
-bool Game_shared_8223B520(GameWorld* world, int32_t viewport); // 0x8223B520
+bool Viewport_SetUpCamera(GameWorld* world, int32_t viewport); // 0x8223B520
 // Clears the bars outside the aspect-fitted viewport when the aspects differ.
-void Game_RenderFrame_helper_82208D10(); // 0x82208D10
+void Viewport_ClearBars(); // 0x82208D10
 
 // The world's draw passes, in game/world_passes.cpp.
 struct WorldLink;
@@ -349,10 +349,10 @@ struct WorldObjectHolder;
 struct QueuedQuads;
 struct D3DViewport;
 struct PhotoMode;
-void Game_RenderFrame_helper_822412B8(GameWorld* world, int32_t pass, int32_t viewport);   // 0x822412B8
-void Game_RenderFrame_helper_821D4008(WorldLink* list, const RenderFrameMessage* message); // 0x821D4008
-void Game_RenderFrame_helper_822595A0(GameWorld* world, int32_t viewport);              // 0x822595A0
-void Game_RenderFrame_helper_8238AF50(WorldObjectHolder* holder, const RenderFrameMessage* message, int32_t index,
+void World_DrawPass(GameWorld* world, int32_t pass, int32_t viewport);   // 0x822412B8
+void World_DrawSceneObjects(WorldLink* list, const RenderFrameMessage* message); // 0x821D4008
+void World_DrawParticleBuffers(GameWorld* world, int32_t viewport);              // 0x822595A0
+void WorldObjectHolder_DrawLastBucket(WorldObjectHolder* holder, const RenderFrameMessage* message, int32_t index,
                                       const D3DViewport* viewport);                             // 0x8238AF50
 struct WorldObjectBucketRange
 {
@@ -361,112 +361,112 @@ struct WorldObjectBucketRange
     int32_t nextGroup;   // 0x08, the next group
 };
 extern const WorldObjectBucketRange kWorldObjectBucketRanges[5]; // 0x821072B0
-void Group8238AE50(WorldObjectHolder* holder, int32_t group, const RenderFrameMessage* message, int32_t index,
+void WorldObjectHolder_DrawGroup(WorldObjectHolder* holder, int32_t group, const RenderFrameMessage* message, int32_t index,
                    const D3DViewport* viewport); // 0x8238AE50
-void Game_RenderFrame_helper_8226D1E0(GameWorld* world);                                 // 0x8226D1E0
-void Game_RenderFrame_helper_821BAF40(GameWorld* world, int32_t viewport);              // 0x821BAF40
-PhotoMode* Game_RenderFrame_helper_821BE100(GameWorld* world); // 0x821BE100
-void Game_RenderFrame_helper_821BDDB0(GameWorld* world);       // 0x821BDDB0
+void VolumeClouds_AdvanceCommandBuffer(GameWorld* world);                                 // 0x8226D1E0
+void World_DrawBlobSets(GameWorld* world, int32_t viewport);              // 0x821BAF40
+PhotoMode* World_GetPhotoMode(GameWorld* world); // 0x821BE100
+void World_DrawMovie(GameWorld* world);       // 0x821BDDB0
 struct InstancedBodySet;
-void Game_RenderFrame_helper_821DC530(GameWorld* world, int32_t viewport);              // 0x821DC530
-void Game_RenderFrame_helper_822F9FD0(InstancedBodySet* set);                               // 0x822F9FD0
-struct WorldPartFF0;
-void WorldPartFF0_Init(GameWorld* world, WorldPartFF0* wind);                            // 0x82332180
-void Game_RenderFrame_helper_821BC280(GameWorld* world, int32_t viewport); // 0x821BC280
-void Game_RenderFrame_helper_821FE748(GameWorld* world, int32_t viewport); // 0x821FE748
-struct WorldPartE40;
-void WorldPartE40_Init(WorldPartE40* rain);                                                      // 0x8232D688
-void Game_RenderFrame_helper_821BB6D0(GameWorld* world, int32_t viewport, float time); // 0x821BB6D0
-// The watermark's characters; Game_RenderFrame_helper_821BA5A8 draws it once while the first is set. Nothing
+void World_DrawInstancedBodies(GameWorld* world, int32_t viewport);              // 0x821DC530
+void InstancedBodySet_Draw(InstancedBodySet* set);                               // 0x822F9FD0
+struct WorldWind;
+void WorldWind_Init(GameWorld* world, WorldWind* wind);                            // 0x82332180
+void WorldWind_StepAndDraw(GameWorld* world, int32_t viewport); // 0x821BC280
+void World_DrawDecalBatches(GameWorld* world, int32_t viewport); // 0x821FE748
+struct WorldRain;
+void WorldRain_Init(WorldRain* rain);                                                      // 0x8232D688
+void World_DrawRain(GameWorld* world, int32_t viewport, float time); // 0x821BB6D0
+// The watermark's characters; Watermark_DrawQueued draws it once while the first is set. Nothing
 // writes them, nor g_watermarkLastCharacter and g_bannerText.
 extern char g_watermarkText[128];
-void Game_RenderFrame_helper_821BA5A8();                   // 0x821BA5A8
-void Game_RenderFrame_helper_821C9A40(QueuedQuads* quads); // 0x821C9A40
-void Game_RenderFrame_helper_822DE458(const TextureRecord* texture, const float* position, const float* scale,
+void Watermark_DrawQueued();                   // 0x821BA5A8
+void QueuedQuads_Draw(QueuedQuads* quads); // 0x821C9A40
+void ScreenQuad_Draw(const TextureRecord* texture, const float* position, const float* scale,
                                       float angle, uint32_t color, uint8_t frame); // 0x822DE458
-void Game_RenderFrame_helper_822E01D0(uint32_t color, const Matrix44* transform); // 0x822E01D0
+void ScreenQuad_DrawUnitQuad(uint32_t color, const Matrix44* transform); // 0x822E01D0
 // Nested 2D begin and end; g_screenDrawDepth counts the depth.
-void Game_shared_82253470(); // 0x82253470
-void Game_shared();          // 0x821BA520
-void Game_shared_helper();   // 0x821CF088, plain textured shaders with rasterMode's low bits and depthEnabled cleared
-void Game_shared_helper_822BC298(); // 0x822BC298, pixel-space projection, once until g_hasPixelProjection is cleared
-void Game_shared_821D6F28(int32_t pass, bool resolve);              // 0x821D6F28
-void Game_shared_helper_823ADEF8(); // 0x823ADEF8, draws the resolved front end back over the frame through lines
-void Game_RenderFrame_helper_8224F2F8(GameWorld* world);    // 0x8224F2F8
-// Runs the viewport's recorded commands for worldPasses 3 and 4, after Game_util_821EFD38(0, 40, 88).
-void Game_RenderFrame_helper_821D4938(WorldRenderer* renderer, int32_t viewport); // 0x821D4938
-void Game_RenderFrame_helper_822533B0(WorldRenderer* renderer, int32_t viewport); // 0x822533B0
-void Game_RenderFrame_helper_82243DE0(GameWorld* world, int32_t viewport);        // 0x82243DE0
-void Game_RenderFrame_helper_823912A8(GameWorld* world);                          // 0x823912A8
-void Game_RenderFrame_helper_822670B8(int32_t viewport);                          // 0x822670B8
+void Render_BeginScreenDraw(); // 0x82253470
+void Render_EndScreenDraw();          // 0x821BA520
+void Render_SetScreenShaders();   // 0x821CF088, plain textured shaders with rasterMode's low bits and depthEnabled cleared
+void Render_SetPixelProjection(); // 0x822BC298, pixel-space projection, once until g_hasPixelProjection is cleared
+void Frontend_Draw(int32_t pass, bool resolve);              // 0x821D6F28
+void Frontend_DrawThroughHologramLines(); // 0x823ADEF8, draws the resolved front end back over the frame through lines
+void World_RenderFogAndDepthOfField(GameWorld* world);    // 0x8224F2F8
+// Runs the viewport's recorded commands for worldPasses 3 and 4, after D3DDevice_SetShaderGPRAllocation(0, 40, 88).
+void WorldRenderer_DrawSecondObjectGroup(WorldRenderer* renderer, int32_t viewport); // 0x821D4938
+void WorldRenderer_DrawThirdObjectGroup(WorldRenderer* renderer, int32_t viewport); // 0x822533B0
+void World_DrawBloomObjectGroup(GameWorld* world, int32_t viewport);        // 0x82243DE0
+void World_DrawDepthQuad(GameWorld* world);                          // 0x823912A8
+void Viewport_DrawLayers(int32_t viewport);                          // 0x822670B8
 struct GhostBlocksEffect;
 void FxGhostBlocks_Init(GhostBlocksEffect* blocks);                        // 0x8231ECD8
-void Game_RenderFrame_helper_821BB3F0(GameWorld* world, int32_t viewport); // 0x821BB3F0
+void World_DrawGhostBlocks(GameWorld* world, int32_t viewport); // 0x821BB3F0
 struct Entity;
-void Game_shared_82319720(GameWorld* world, Entity* avatar); // 0x82319720
-void Game_RenderFrame_helper_82268A30(PhotoMode* photo);     // 0x82268A30
+void World_SetAvatarShadowConstants(GameWorld* world, Entity* avatar); // 0x82319720
+void PhotoMode_DrawPhoto(PhotoMode* photo);     // 0x82268A30
 struct ChameleonEffect;
-void WorldPartE7C_Init(ChameleonEffect* part);                             // 0x822FF8A0
-void Game_RenderFrame_helper_8226D990(GameWorld* world, int32_t viewport); // 0x8226D990
+void ChameleonEffect_Init(ChameleonEffect* part);                             // 0x822FF8A0
+void World_DrawChameleonEffect(GameWorld* world, int32_t viewport); // 0x8226D990
 struct FxMotionBlur;
 void FxMotionBlur_Init(FxMotionBlur* blur);                                // 0x82323D08
-void Game_RenderFrame_helper_8226D308(GameWorld* world, int32_t viewport); // 0x8226D308
+void World_DrawMotionBlur(GameWorld* world, int32_t viewport); // 0x8226D308
 
 void Game_RenderFrame();                                             // 0x821F1460
 // Port only: waits for the loading screen's wall to be in, then draws the world behind it until none of its draws wait
 // for a shader or a pipeline.
 void Game_PrepareWorld();
-void Game_RenderFrame_callback_823B8128(void* entry, void* context); // 0x823B8128
-void Game_RenderFrame_helper();                                      // 0x821B8920
+void SceneTableEntry_RenderToTexture(void* entry, void* context); // 0x823B8128
+void Worlds_EndFrame();                                      // 0x821B8920
 void WorkerTask_Wait(WorkerTask* task);                              // 0x821F3A98
 void WorkerTask_Post(RendererWorker* worker, WorkerTask* task); // 0x8220F578
-void Game_RenderFrame_helper_82227550(GameWorld* world);        // 0x82227550
-void Game_RenderFrame_helper_821CE958(WorldRenderer* renderer); // 0x821CE958
-void Game_RenderFrame_helper_821D4878(WorldRenderer* renderer, int32_t viewport); // 0x821D4878
-void Game_shared_82244160(WorldRenderer* renderer);                // 0x82244160
-void Game_shared_helper_822313A0(WorldRenderer* renderer, int32_t viewport); // 0x822313A0
-void Game_util_8226DF08(WorldRenderer* renderer, int32_t viewport); // 0x8226DF08
-void Game_RenderFrame_helper_8237A0E8(WorldRenderer* renderer);    // 0x8237A0E8
+void World_FillDrawList(GameWorld* world);        // 0x82227550
+void WorldRenderer_BeginFrame(WorldRenderer* renderer); // 0x821CE958
+void WorldRenderer_DrawWorldObjects(WorldRenderer* renderer, int32_t viewport); // 0x821D4878
+void WorldRenderer_PostTasks(WorldRenderer* renderer);                // 0x82244160
+void WorldRenderer_PostViewportTasks(WorldRenderer* renderer, int32_t viewport); // 0x822313A0
+void WorldRenderer_DeleteViewportTasks(WorldRenderer* renderer, int32_t viewport); // 0x8226DF08
+void WorldRenderer_ResetCommandBuffers(WorldRenderer* renderer);    // 0x8237A0E8
 struct RenderCommandBuffer;
-void Game_RenderFrame_helper_8237A270(RenderCommandBuffer* const* commands); // 0x8237A270
-void Game_RenderFrame_callback_helper(UIScene* scene);                     // 0x8224CF70
+void RenderCommandBuffer_Reset(RenderCommandBuffer* const* commands); // 0x8237A270
+void UIScene_RenderToTexture(UIScene* scene);                     // 0x8224CF70
 // Pass 0's scene draws, in game/render_frame.cpp.
 extern int32_t g_drawsVolumeClouds; // 1; VolumeClouds_Render (0x82330D70) reads it too, nothing writes it
-void Game_RenderFrame_helper_821EEE28(WorldRenderer* renderer, int32_t viewport); // 0x821EEE28
-void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport);        // 0x823946F8
-void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport);        // 0x82394AD8
-void Game_RenderFrame_helper_821F3940(GameWorld* world, int32_t viewport);        // 0x821F3940
+void WorldRenderer_DrawViewItemsAndSky(WorldRenderer* renderer, int32_t viewport); // 0x821EEE28
+void World_DrawEarlyScene(GameWorld* world, int32_t viewport);        // 0x823946F8
+void World_DrawLateScene(GameWorld* world, int32_t viewport);        // 0x82394AD8
+void World_DrawScene(GameWorld* world, int32_t viewport);        // 0x821F3940
 void WorldRenderer_DevicesFromWorkers(WorldRenderer* renderer); // 0x82379F60
 void WorldRenderer_DevicesToWorkers(WorldRenderer* renderer);   // 0x8237A050
 
 // The buffer's views, shadow cascades, tile and lights for the frame, in game/render_buffer.cpp.
-void Game_RenderFrame_helper_821CECD0(RendererFrameBuffer* buffer, GameWorld* world,
+void RendererFrameBuffer_Fill(RendererFrameBuffer* buffer, GameWorld* world,
                                       RendererLights* lights); // 0x821CECD0
-void Game_RenderFrame_helper_821E0BE8(RendererFrameBuffer* buffer); // 0x821E0BE8
-void Game_RenderFrame_helper_821C7908(RendererFrameBuffer* buffer); // 0x821C7908
-void Game_RenderFrame_helper_822479D8(RendererFrameBuffer* buffer, int32_t viewport); // 0x822479D8
-void Game_RenderFrame_helper_821CEB30(RendererFrameBuffer* buffer); // 0x821CEB30
-void Game_RenderFrame_helper_821D37E8(RendererFrameBuffer* buffer); // 0x821D37E8
-void Game_RenderFrame_helper_8237A4A8(RendererLightChanges* lists, GameWorld* world,
+void RendererFrameBuffer_SetUpViews(RendererFrameBuffer* buffer); // 0x821E0BE8
+void RendererFrameBuffer_SetUpCascades(RendererFrameBuffer* buffer); // 0x821C7908
+void RendererFrameBuffer_FitViewportCascades(RendererFrameBuffer* buffer, int32_t viewport); // 0x822479D8
+void RendererFrameBuffer_ChooseShadowTile(RendererFrameBuffer* buffer); // 0x821CEB30
+void RendererFrameBuffer_SetUpPlayers(RendererFrameBuffer* buffer); // 0x821D37E8
+void RendererLightChanges_Collect(RendererLightChanges* lists, GameWorld* world,
                                       RendererLights* lights); // 0x8237A4A8
-ChangedLight* RenderVector_PushBack52(RendererLightChanges* lists); // 0x8237BAC0
-Matrix44 Game_shared_823ACF20(float distance, const Vec4& direction); // 0x823ACF20, the light's view
-Matrix44 Game_RenderFrame_helper_823AD268(const Matrix44& view, const Vec4& min, const Vec4& max); // 0x823AD268
-void Game_shared_82200118(const Matrix44& view, float fov, float aspect, float distance, float nearZ, float farZ,
+ChangedLight* RendererLightChanges_AddLight(RendererLightChanges* lists); // 0x8237BAC0
+Matrix44 Shadow_GetLightView(float distance, const Vec4& direction); // 0x823ACF20, the light's view
+Matrix44 Shadow_GetBoxProjection(const Matrix44& view, const Vec4& min, const Vec4& max); // 0x823AD268
+void Shadow_GetCascadeMatrices(const Matrix44& view, float fov, float aspect, float distance, float nearZ, float farZ,
                           const Vec4& direction, const Vec4& min, const Vec4& max, Matrix44* outView,
                           Matrix44* outProjection); // 0x82200118
-void Game_shared_823AD928(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect, float nearZ,
+void Shadow_GetSliceCorners(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect, float nearZ,
                           float farZ, Vec4* points); // 0x823AD928, ten frustum points in light space
-Matrix44 Game_shared_helper_823ACFA8(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect,
+Matrix44 Shadow_GetSliceProjection(const Matrix44& inverseView, const Matrix44& lightView, float fov, float aspect,
                                      float nearZ, float farZ, const Vec4& min, const Vec4& max); // 0x823ACFA8
-void Game_RenderFrame_helper_823ACE40(int32_t column, int32_t row, Matrix44* outView, Matrix44* outProjection,
+void Shadow_GetTileMatrices(int32_t column, int32_t row, Matrix44* outView, Matrix44* outProjection,
                                       float distance, const Vec4& direction, const Vec4& min,
                                       const Vec4& max); // 0x823ACE40
-Matrix44 Game_RenderFrame_helper_823AD3A0(int32_t column, int32_t row, const Matrix44& lightView, const Vec4& min,
+Matrix44 Shadow_GetTileProjection(int32_t column, int32_t row, const Matrix44& lightView, const Vec4& min,
                                           const Vec4& max); // 0x823AD3A0
-void Game_RenderFrame_helper_822519E0(const Matrix44& view, float fov, float aspect, float distance, float farZ,
+void Shadow_GetFarTileMatrices(const Matrix44& view, float fov, float aspect, float distance, float farZ,
                                       const Vec4& direction, const Vec4& min, const Vec4& max, Matrix44* outView,
                                       Matrix44* outProjection, int32_t* outX, int32_t* outY); // 0x822519E0
-Matrix44 Game_RenderFrame_helper_823AD560(const Matrix44& inverseView, const Matrix44& lightView, float fov,
+Matrix44 Shadow_GetFarTileProjection(const Matrix44& inverseView, const Matrix44& lightView, float fov,
                                           float aspect, float farZ, const Vec4& min, const Vec4& max, int32_t* outX,
                                           int32_t* outY); // 0x823AD560

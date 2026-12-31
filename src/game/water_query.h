@@ -27,7 +27,7 @@ struct ProbeShapeSphere
     uint8_t unk18[8];
 };
 
-// One of the 11 shapes at 0x82D9F9A0 that VehicleBodyProbe_vf3 builds its entries from, 688 bytes.
+// One of the 11 shapes at 0x82D9F9A0 that VehicleBodyProbe::AddShape builds its entries from, 688 bytes.
 struct ProbeShape
 {
     int32_t pointCount;          // 0x00, the point count
@@ -43,11 +43,11 @@ static_assert(sizeof(ProbeShape) == 0x2B0);
 // Filled by static initializers 0x82CEDC68 to 0x82CEEFC8, one per shape.
 extern const ProbeShape kProbeShapes[11];
 
-const ProbeShape* Common_util_8234E620(uint32_t kind); // 0x8234E620, kinds 1 to 10, else shape 0
-int32_t avatar_util_8234E6D0(uint32_t kind);           // 0x8234E6D0, the shape's face count
-float avatar_Init_helper_8234E788(uint32_t kind);      // 0x8234E788, the shape's volume
+const ProbeShape* ProbeShape_Get(uint32_t kind); // 0x8234E620, kinds 1 to 10, else shape 0
+int32_t ProbeShape_GetFaceCount(uint32_t kind);           // 0x8234E6D0, the shape's face count
+float ProbeShape_GetVolume(uint32_t kind);      // 0x8234E788, the shape's volume
 
-// What VehicleBodyProbe_vf3 reads per face of the shape, 48 bytes.
+// What VehicleBodyProbe::AddShape reads per face of the shape, 48 bytes.
 struct ProbeFaceParams
 {
     uint32_t flags; // 0x00, flag 0x40 is copied to the face
@@ -82,7 +82,7 @@ struct ProbeSphere
     float underwaterVolume; // 0x20, how much of it is under water
     float unk24;            // 0x24
     float waterHeight;      // 0x28, the water height; the first point's is used for all
-    float waterDensity;     // 0x2C, the probe's waterCallback's unk2
+    float waterDensity;     // 0x2C, the probe's waterCallback's waterDensity
     Vec4 waterPlane;        // 0x30, the water plane
     Vec4 waterPush;         // 0x40, the water's push
     Vec4 worldCentre;       // 0x50, centre moved by the body
@@ -133,15 +133,15 @@ struct RigidBodyProbeEntry
 };
 static_assert(sizeof(RigidBodyProbeEntry) == 0x560);
 
-// What a RigidBodyProbe's listeners hold; its vf1 and vf2 call these.
+// What a RigidBodyProbe's listeners hold; its GatherForces and OnForcesApplied call these.
 class RigidBodyProbeListener
 {
 public:
-    virtual void vf0(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime) = 0;
-    virtual void vf1(void* body, RigidBodyProbe* probe, float deltaTime) = 0;
+    virtual void AdjustForces(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime) = 0;
+    virtual void OnForcesApplied(void* body, RigidBodyProbe* probe, float deltaTime) = 0;
 };
 
-// What VehicleBodyProbe_vf1 fills from its five lists, 64 bytes on the Xbox.
+// What VehicleBodyProbe::GatherForces fills from its five lists, 64 bytes on the Xbox.
 struct ProbeForceLists
 {
     struct
@@ -185,38 +185,38 @@ struct ProbeContact
 };
 static_assert(sizeof(ProbeContact) == 0x80);
 
-// The world is the probe's ownerWorld, the body what vf1 got.
-using ProbeAirCallback = void (*)(GameWorld* world, void* body, const Vec4* point, float unk2,
+// The world is the probe's ownerWorld, the body what GatherForces got.
+using ProbeAirCallback = void (*)(GameWorld* world, void* body, const Vec4* point, float radius,
                                           float* value, Vec4* out);
 using ProbeWaterCallback = void (*)(GameWorld* world, void* body, const Vec4* point, float* height,
-                                          float* unk2, Vec4* plane, Vec4* push);
+                                          float* waterDensity, Vec4* plane, Vec4* push);
 
 // Base vtable 0x82115E60; BoxBodyProbe, VehicleBodyProbe and SphereBodyProbe derive from it. The RigidBodyPhysics
-// action (vtable 0x82115900) runs vf1 and vf2 on its body each step.
+// action (vtable 0x82115900) runs GatherForces and OnForcesApplied on its body each step.
 class RigidBodyProbe
 {
 public:
     RigidBodyProbe();          // 0x8234AE60
     virtual ~RigidBodyProbe(); // 0x8234AFA0
-    virtual void vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+    virtual void GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
                      ProbeForceLists* out) = 0;
-    virtual void vf2(void* body, float deltaTime) = 0;
-    virtual int32_t vf3(uint8_t unk, int16_t unk2, uint32_t kind, int32_t shift, const Vec4* position,
+    virtual void OnForcesApplied(void* body, float deltaTime) = 0;
+    virtual int32_t AddShape(uint8_t unk, int16_t unk2, uint32_t kind, int32_t shift, const Vec4* position,
                         const Matrix44* rotation, float unk3, float unk4, float unk5,
                         const ProbeFaceParams* faces, int32_t unk6); // 0x826B9BC8
     // Adds one entry of size, turned by rotation and centred on centre; 0 when it can't.
-    virtual int32_t vf4(int16_t id, int32_t shift, const Matrix44* rotation, float density, float unk, float unk2,
+    virtual int32_t AddSizedShape(int16_t id, int32_t shift, const Matrix44* rotation, float density, float unk, float unk2,
                         uint32_t flags, const ProbeFaceParams* faces, const Vec4& size,
                         const Vec4& centre); // 0x826B9BC8
-    virtual int32_t vf5() = 0;
+    virtual int32_t LinkFaces() = 0;
     virtual void Reset();                         // 0x8234C710
-    virtual InlineArray* vf7(uint32_t which) = 0;
+    virtual InlineArray* GetImpulseList(uint32_t which) = 0;
 
     static void* operator new(size_t size) noexcept;
     static void operator delete(void* block);
 
     uint8_t unk04[0xC];
-    GameWorld* ownerWorld; // 0x10, the world the callbacks get; RigidBodyPhysics_822AD790 sets it
+    GameWorld* ownerWorld; // 0x10, the world the callbacks get; Entity_StartProbe sets it
     Vec4 gridMin;                // 0x20, the entries' low corner, less half a unit
     Vec4 gridMax;                // 0x30, their high corner, plus half a unit
     int32_t waterFlags;          // 0x40, the entries' together
@@ -224,14 +224,14 @@ public:
     int32_t isEnabled;           // 0x48
     int32_t unk4C;               // 0x4C
     int32_t ignoresWaterPush;    // 0x50
-    ProbeAirCallback airCallback;     // 0x54, avatar_callback until set
+    ProbeAirCallback airCallback;     // 0x54, RigidBodyProbe_DefaultGetAir until set
     ProbeWaterCallback waterCallback; // 0x58, RigidBodyProbe_DefaultGetWaterHeight until set
     float airDensity;   // 0x5C
     float waterDensity; // 0x60
     Vec4 unk70;         // 0x70
     InlineArray shapeEntries; // 0x80, RigidBodyProbeEntry entries in VehicleBodyProbe
     int32_t listenerCount;    // 0x94, the listeners count
-    RigidBodyProbeListener* listeners[16]; // 0x98, Common_util_825F75C0 adds at most 16
+    RigidBodyProbeListener* listeners[16]; // 0x98, Vehicle_AddProbeListener adds at most 16
     uint8_t unkD8[8];
     Vec4 spinScale;                 // 0xE0
     int32_t dampsSpin;              // 0xF0
@@ -253,14 +253,14 @@ class VehicleBodyProbe : public RigidBodyProbe
 public:
     VehicleBodyProbe(uint32_t entries, uint32_t capacity, uint32_t capacity2); // 0x8234D730
     ~VehicleBodyProbe() override;                                               // 0x8234D7E8
-    void vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+    void GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
              ProbeForceLists* out) override;        // 0x8234D870
-    void vf2(void* body, float deltaTime) override; // 0x8234DBC8
-    int32_t vf3(uint8_t unk, int16_t id, uint32_t kind, int32_t shift, const Vec4* position,
+    void OnForcesApplied(void* body, float deltaTime) override; // 0x8234DBC8
+    int32_t AddShape(uint8_t unk, int16_t id, uint32_t kind, int32_t shift, const Vec4* position,
                 const Matrix44* rotation, float density, float underwaterWeight, float unk5, const ProbeFaceParams* faces,
                 int32_t queriesEveryStep) override; // 0x8234DC48
-    int32_t vf5() override;                         // 0x8234DFE0
-    InlineArray* vf7(uint32_t which) override;      // 0x8234E5E0
+    int32_t LinkFaces() override;                         // 0x8234DFE0
+    InlineArray* GetImpulseList(uint32_t which) override;      // 0x8234E5E0
 
     InlineArray contacts;         // 0x240, 128-byte entries
     InlineArray buoyancyImpulses; // 0x254, 48-byte entries
@@ -270,20 +270,20 @@ public:
     int32_t nextEntryFlags;       // 0x2A4, its low byte goes into each entry's flags; bit 2 flips with each add
 };
 
-// vtable 0x82115E80, 688 bytes on the Xbox: one box entry, lifted by five spheres; avatar_util_822AD410 makes it.
+// vtable 0x82115E80, 688 bytes on the Xbox: one box entry, lifted by five spheres; Entity_MakeProbe makes it.
 class BoxBodyProbe : public RigidBodyProbe
 {
 public:
     BoxBodyProbe();           // 0x8234C9B0
     ~BoxBodyProbe() override; // 0x8234CA80
-    void vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+    void GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
              ProbeForceLists* out) override;        // 0x8234CB10
-    void vf2(void* body, float deltaTime) override; // 0x824E3AD0, does nothing
-    int32_t vf4(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float unk2,
+    void OnForcesApplied(void* body, float deltaTime) override; // 0x824E3AD0, does nothing
+    int32_t AddSizedShape(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float unk2,
                 uint32_t flags, const ProbeFaceParams* faces, const Vec4& size,
                 const Vec4& centre) override; // 0x8234CE38
-    int32_t vf5() override;                   // 0x826B9BD0
-    InlineArray* vf7(uint32_t which) override; // 0x8234E5E0, as VehicleBodyProbe's
+    int32_t LinkFaces() override;                   // 0x826B9BD0
+    InlineArray* GetImpulseList(uint32_t which) override; // 0x8234E5E0, as VehicleBodyProbe's
 
     InlineArray contacts;         // 0x240, 128-byte entries
     InlineArray buoyancyImpulses; // 0x254, 48-byte entries
@@ -294,20 +294,20 @@ public:
     float underwaterSpinScale;    // 0x2A8, spinScale's scale when fully under water
 };
 
-// vtable 0x82115EC0, 672 bytes on the Xbox: one sphere entry; avatar_util_822AD410 makes it.
+// vtable 0x82115EC0, 672 bytes on the Xbox: one sphere entry; Entity_MakeProbe makes it.
 class SphereBodyProbe : public RigidBodyProbe
 {
 public:
     SphereBodyProbe();           // 0x8234E840
     ~SphereBodyProbe() override; // 0x8234E8F8
-    void vf1(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
+    void GatherForces(void* body, const Matrix44* transform, const Vec4* gravity, float deltaTime, uint8_t flags,
              ProbeForceLists* out) override;        // 0x8234E980
-    void vf2(void* body, float deltaTime) override; // 0x824E3AD0, does nothing
-    int32_t vf4(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float unk2,
+    void OnForcesApplied(void* body, float deltaTime) override; // 0x824E3AD0, does nothing
+    int32_t AddSizedShape(int16_t id, int32_t shift, const Matrix44* rotation, float density, float underwaterWeight, float unk2,
                 uint32_t flags, const ProbeFaceParams* faces, const Vec4& size,
                 const Vec4& centre) override; // 0x8234F240
-    int32_t vf5() override;                   // 0x826B9BD0
-    InlineArray* vf7(uint32_t which) override; // 0x8234F580
+    int32_t LinkFaces() override;                   // 0x826B9BD0
+    InlineArray* GetImpulseList(uint32_t which) override; // 0x8234F580
 
     InlineArray buoyancyImpulses; // 0x240, 48-byte entries
     InlineArray dragImpulses;     // 0x254, 48-byte entries
@@ -318,31 +318,31 @@ public:
 };
 
 // These add an angular impulse entry to list 3, or a linear one to list which; 0 when there's no room.
-int32_t VehicleFlightListener_util_8234C4F8(RigidBodyProbe* probe, int32_t id, const Vec4* impulse);            // 0x8234C4F8
-int32_t VehicleFlightListener_util(RigidBodyProbe* probe, uint32_t which, int32_t id, const Vec4* impulse);   // 0x8234C430
+int32_t RigidBodyProbe_AddAngularImpulse(RigidBodyProbe* probe, int32_t id, const Vec4* impulse);            // 0x8234C4F8
+int32_t RigidBodyProbe_AddLinearImpulse(RigidBodyProbe* probe, uint32_t which, int32_t id, const Vec4* impulse);   // 0x8234C430
 // Adds an impulse entry at point to list; 0 when there's no room.
-int32_t SphereBodyProbe_util(InlineArray* list, int32_t id, const Vec4* point, const Vec4* impulse,
+int32_t ProbeImpulse_AddToList(InlineArray* list, int32_t id, const Vec4* point, const Vec4* impulse,
                            uint32_t flags); // 0x8234BE68
 
-// The vf1 steps over a probe's RigidBodyProbeEntry list: where its points sit in the water, the lift on them, the
-// faces the water drags on and the drag.
-void SphereBodyProbe_util_8234C258(RigidBodyProbe* probe, RigidBodyProbeEntry* entry, const Matrix44* transform,
+// GatherForces' steps over a probe's RigidBodyProbeEntry list: where its points sit in the water, the lift on them,
+// the faces the water drags on and the drag.
+void RigidBodyProbe_QueryEntryWater(RigidBodyProbe* probe, RigidBodyProbeEntry* entry, const Matrix44* transform,
                                  void* body); // 0x8234C258
-void BoxBodyProbe_util_8234B730(RigidBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body,
+void RigidBodyProbe_MeasureUnderwater(RigidBodyProbe* probe, const Matrix44* transform, InlineArray* entries, void* body,
                                  int32_t useEntryCentre); // 0x8234B730
-void Common_util_8234BA90(InlineArray* entries, InlineArray* out, const Vec4* gravity); // 0x8234BA90
-void BoxBodyProbe_util_helper(RigidBodyProbe* probe, void* body, const Matrix44* transform,
+void RigidBodyProbe_AddBuoyancyImpulses(InlineArray* entries, InlineArray* out, const Vec4* gravity); // 0x8234BA90
+void RigidBodyProbe_PlaceDraggedEntries(RigidBodyProbe* probe, void* body, const Matrix44* transform,
                                InlineArray* entries); // 0x8234B000
-void BoxBodyProbe_util(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries,
+void RigidBodyProbe_CollectDragContacts(RigidBodyProbe* probe, void* body, const Matrix44* transform, InlineArray* entries,
                         InlineArray* out); // 0x8234B198
-void BoxBodyProbe_util_8234BB28(RigidBodyProbe* probe, InlineArray* in, InlineArray* out,
+void RigidBodyProbe_AddDragAndLiftImpulses(RigidBodyProbe* probe, InlineArray* in, InlineArray* out,
                                  InlineArray* out2); // 0x8234BB28
 // The sum of list 0's linear impulses into out; returns its length.
-float BoxBodyProbe_util_8234C5C0(RigidBodyProbe* probe, Vec4* out); // 0x8234C5C0
+float RigidBodyProbe_GetBuoyancy(RigidBodyProbe* probe, Vec4* out); // 0x8234C5C0
 // Scales a list's impulses.
-void Group8234C6A0(InlineArray* list, float scale); // 0x8234C6A0
+void ProbeImpulse_ScaleList(InlineArray* list, float scale); // 0x8234C6A0
 
-void avatar_callback(GameWorld* world, void* body, const Vec4* point, float unk2, float* value,
+void RigidBodyProbe_DefaultGetAir(GameWorld* world, void* body, const Vec4* point, float radius, float* value,
                      Vec4* out); // 0x8234C800
 void RigidBodyProbe_DefaultGetWaterHeight(GameWorld* world, void* body, const Vec4* point, float* height,
                                          float* density, Vec4* plane, Vec4* push); // 0x8234C890

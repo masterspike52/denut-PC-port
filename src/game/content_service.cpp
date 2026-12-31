@@ -127,21 +127,21 @@ bool ContentService_Start(ContentService* service)
     params.cfgSockDefaultRecvBufsizeInK = 0xFF;
     params.cfgSockDefaultSendBufsizeInK = 0xFF;
     params.cfgKeyRegMax = 0xFF;
-    if (XNetStartup(&params) || ContentService_util_82A05190() < 0)
+    if (XNetStartup(&params) || XOnlineStartup() < 0)
         return false;
 
     WsaData data;
     const int32_t error = WSAStartup(kWinsockVersion, &data);
     if (error || data.version[1] != 2 || data.version[0] != 2)
     {
-        NetDll_XNetCleanup_thunk();
+        XNetCleanup();
         if (!error)
-            NetDll_WSACleanup_thunk();
+            Socket_Cleanup();
         return false;
     }
 
     if (ContentManager_Initialize(kTitleId, GetModuleHandleA(nullptr), "XNACon", service, &service->managerTask) < 0 ||
-        ContentManager_SetCallbacks(ContentService_OnTaskComplete, ContentService_NotifyListeners, nullptr) < 0)
+        ContentManager_SetCallbacks(ContentService_OnDownloadFinished, ContentService_OnUploadFinished, nullptr) < 0)
     {
         return false;
     }
@@ -150,14 +150,14 @@ bool ContentService_Start(ContentService* service)
 }
 
 // 0x824A2F40. Every listener hears of it; the task is closed unless one of them keeps it.
-int32_t ContentService_OnTaskComplete(uint32_t* task, int32_t result, uint32_t unk)
+int32_t ContentService_OnDownloadFinished(uint32_t* task, int32_t result, uint32_t unk)
 {
     Array* listeners = ContentService_Get()->listeners;
     bool kept = false;
     for (auto** it = reinterpret_cast<ContentTaskListener**>(listeners->begin);
          it < reinterpret_cast<ContentTaskListener**>(listeners->end); ++it)
     {
-        const bool keeps = (*it)->vf0(task, result, unk);
+        const bool keeps = (*it)->OnDownloadFinished(task, result, unk);
         kept = kept || keeps;
     }
     if (!kept)
@@ -166,13 +166,13 @@ int32_t ContentService_OnTaskComplete(uint32_t* task, int32_t result, uint32_t u
 }
 
 // 0x824A2FD8
-int32_t ContentService_NotifyListeners(uint32_t* task, int32_t result, uint32_t unk)
+int32_t ContentService_OnUploadFinished(uint32_t* task, int32_t result, uint32_t unk)
 {
     Array* listeners = ContentService_Get()->listeners;
     for (auto** it = reinterpret_cast<ContentTaskListener**>(listeners->begin);
          it < reinterpret_cast<ContentTaskListener**>(listeners->end); ++it)
     {
-        (*it)->vf1(task, result, unk);
+        (*it)->OnUploadFinished(task, result, unk);
     }
     return 1;
 }
@@ -209,23 +209,23 @@ void ContentService_AbortPendingTasks(ContentService* service)
         if (entry->isCancelled)
             continue;
         if (entry->handler)
-            entry->handler->vf0(kAbortResult, entry->userData);
+            entry->handler->OnTaskFinished(kAbortResult, entry->userData);
         entry->isCancelled = 1;
     }
 }
 
 // 0x824A2DF8. Retires the first task that has stopped running.
-void ContentService_Update_helper_824A2DF8(ContentService* service)
+void ContentService_RetireFinishedTask(ContentService* service)
 {
     for (auto it = service->runningTasks.begin(); it != service->runningTasks.end(); ++it)
     {
-        const int32_t status = Common_util_8225D578(it->first);
+        const int32_t status = XTS_TaskPoll(it->first);
         if (status == kTaskRunning)
             continue;
         XTS_TaskClose(it->first);
         ContentTaskEntry* entry = it->second;
         if (!entry->isCancelled && entry->handler)
-            entry->handler->vf0(status, entry->userData);
+            entry->handler->OnTaskFinished(status, entry->userData);
         Mem_Free(entry);
         service->runningTasks.erase(it);
         return;
@@ -245,20 +245,20 @@ void ContentService_Update(ContentService* service)
             const float start = Time_SinceStartup();
             for (uint32_t i = 0; i < 12; ++i)
             {
-                status = Common_util_8225D578(service->managerTask);
+                status = XTS_TaskPoll(service->managerTask);
                 if (Time_SinceStartup() - start >= 0.15f)
                     break;
             }
         }
         else
         {
-            status = Common_util_8225D578(service->managerTask);
+            status = XTS_TaskPoll(service->managerTask);
         }
         running = status == kTaskRunning || status == 0;
     }
     service->isRunning = running;
     if (status != kStatusUnset)
-        ContentService_Update_helper_824A2DF8(service);
+        ContentService_RetireFinishedTask(service);
 
     if (g_session.hasFirstPlayer)
     {

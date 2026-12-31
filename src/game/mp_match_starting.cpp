@@ -74,7 +74,7 @@ void Finish(MultiPlayerMenu_MatchStarting_c* scene)
         scene->gameInfo->wantedPage = 0;
         MultiPlayerMenu_GameInfo_c_ReleaseImages(scene->gameInfo);
     }
-    Common_util_823B36D0(scene);
+    UIScene_Close(scene);
     scene->isAnswered = 1;
 }
 } // namespace
@@ -117,12 +117,12 @@ int32_t MultiPlayerMenu_MatchStarting_c::OnInit(const void* data)
     XuiElementGetChildById(object, u"countdownText", &countdownText);
     XuiElementGetChildById(object, u"aButtonLabel", &aButtonLabel);
     XuiElementGetChildById(object, u"bButtonLabel", &bButtonLabel);
-    Common_util_82A25780(mainText, params->title.c_str());
-    Common_util_82A25780(aButtonLabel, params->firstChoice.c_str());
-    Common_util_82A25780(bButtonLabel, params->secondChoice.c_str());
+    XuiTextElement_SetText(mainText, params->title.c_str());
+    XuiTextElement_SetText(aButtonLabel, params->firstChoice.c_str());
+    XuiTextElement_SetText(bButtonLabel, params->secondChoice.c_str());
     char16_t label[kTextSize] = {};
     LocTextReader_Get(&g_multiplayerText, "mpmenus_HostStartingMatchCountdownLabel", label, kTextSize, 1);
-    Common_util_82A25780(countdownLabelText, label);
+    XuiTextElement_SetText(countdownLabelText, label);
 
     openTime = NowMs();
     countdownEndTime = openTime + kCountdownMs;
@@ -152,7 +152,7 @@ int32_t MultiPlayerMenu_MatchStarting_c::OnInit(const void* data)
 }
 
 // 0x82569BD0. Going unanswered takes the closing callback; the game info goes with it.
-void MultiPlayerMenu_MatchStarting_c::vf5()
+void MultiPlayerMenu_MatchStarting_c::OnDestroy()
 {
     RunCloseCallback(this);
     App_CloseScene(app, &gameInfoScene, 1);
@@ -161,27 +161,27 @@ void MultiPlayerMenu_MatchStarting_c::vf5()
 }
 
 // 0x82569C80. Counts down while a client of a connected party whose search is done; at zero, or once that stops
-// holding, the closing callback runs and the box closes. At zero a Live ranked team match also rejoins the session.
-void MultiPlayerMenu_MatchStarting_c::vf6(float)
+// holding, the closing callback runs and the box closes. At zero a Live private series also rejoins the party.
+void MultiPlayerMenu_MatchStarting_c::Update(float)
 {
     if (isAnswered)
         return;
     MultiplayerSession* const party = g_partyParty;
-    UIManager_168* const search = party->state == kConnected && !IsHost(party) ? UIManager_Get()->matchmaking : nullptr;
-    if (search && search->manager->party->state == kConnected && Common_util_824D1E18(search))
+    MatchmakingState* const search = party->state == kConnected && !IsHost(party) ? UIManager_Get()->matchmaking : nullptr;
+    if (search && search->manager->party->state == kConnected && MultiplayerPrompts_GetHostMachineMMState(search))
     {
         const uint64_t now = NowMs();
         if (countdownEndTime > now)
         {
             const auto seconds = static_cast<uint32_t>((countdownEndTime - now + 500) / 1000);
-            Common_util_82A25780(countdownText, Widen(std::to_string(seconds)).c_str());
+            XuiTextElement_SetText(countdownText, Widen(std::to_string(seconds)).c_str());
             return;
         }
-        Common_util_82A25780(countdownText, u"0");
+        XuiTextElement_SetText(countdownText, u"0");
         RunCloseCallback(this);
-        if (party->state == kConnected && party->mode == kLiveMode && Common_util_8268C768(party) &&
-            !IsHost(party) && static_cast<uint8_t>(PartyFields(party)->matchType.vf14()) == 3)
-            Class8214E268_util(UIManager_Get());
+        if (party->state == kConnected && party->mode == kLiveMode && MultiplayerSession_HasHost(party) &&
+            !IsHost(party) && static_cast<uint8_t>(PartyFields(party)->matchType.GetLocalValue()) == 3)
+            UIManager_RejoinParty(UIManager_Get());
     }
     else
     {
@@ -191,7 +191,7 @@ void MultiPlayerMenu_MatchStarting_c::vf6(float)
 }
 
 // 0x82569F38. A and B run their callback, which stays set, and close the box.
-int32_t MultiPlayerMenu_MatchStarting_c::vf12(void*, int32_t key, uint8_t user)
+int32_t MultiPlayerMenu_MatchStarting_c::OnPress(void*, int32_t key, uint8_t user)
 {
     if (isAnswered)
         return 1;
@@ -214,7 +214,7 @@ int32_t MultiPlayerMenu_MatchStarting_c::vf12(void*, int32_t key, uint8_t user)
 }
 
 // 0x8256A058
-void MultiPlayerMenu_MatchStarting_c::OnPackageGone(uintptr_t)
+void MultiPlayerMenu_MatchStarting_c::OnWorldReturned(uintptr_t)
 {
     RunCloseCallback(this);
     Finish(this);

@@ -23,5 +23,5 @@ static_assert(sizeof(EntityAvatarComponentCrateParams) == 0x208);
 const ObjectClass* EntityAvatarComponentCrate_GetClass();                               // 0x8220B8B0
 void EntityAvatarComponentCrate_GetSize(ObjectSizes* sizes);                            // 0x823FF0F0
 int32_t EntityAvatarComponentCrate_Init(Object* object, const ObjCreateParams* params); // 0x823FF108
-void EntityAvatarComponentCrate_Slot5(Entity* entity, GameWorld* world);                // 0x823FF268
+void EntityAvatarComponentCrate_Step(Entity* entity, GameWorld* world);                // 0x823FF268
 void EntityAvatarComponentCrate_HandleMessage(Object* object, void* message);           // 0x823FF3C8

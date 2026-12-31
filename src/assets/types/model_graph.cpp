@@ -40,13 +40,13 @@ void VisitIndexEntry(ModelCodec& c, uint32_t at)
 
 void VisitShaderPropertyPart(ModelCodec& c, uint32_t at)
 {
-    c.U32("unk00", at);
+    c.U32("instanceOffset", at);
     c.Object("unk04", at + 0x04, "RenderGraphProperty_08_00_04", 1);
 }
 
 void VisitShaderPropertyValue(ModelCodec& c, uint32_t at)
 {
-    c.Name("unk00", at);
+    c.Name("name", at);
     c.U32("unk04", at + 0x04);
     c.U32("unk08", at + 0x08);
     c.U32("unk0C", at + 0x0C);
@@ -54,14 +54,14 @@ void VisitShaderPropertyValue(ModelCodec& c, uint32_t at)
 
 void VisitGraphPlaceEntry(ModelCodec& c, uint32_t at)
 {
-    c.Name("unk00", at);
-    c.Name("unk04", at + 0x04);
-    c.Object("unk08", at + 0x08, "ModelAsset_10_54_24_04_08", 1);
+    c.Name("name", at);
+    c.Name("alternateName", at + 0x04);
+    c.Object("propertyValue", at + 0x08, "ModelAsset_10_54_24_04_08", 1);
 }
 
 void VisitGraphObject(ModelCodec& c, uint32_t at)
 {
-    c.Name("unk00", at);
+    c.Name("path", at);
     c.Name("name", at + 0x04);
     c.U32("bitIndex", at + 0x08);
     c.U32("unk0C", at + 0x0C);
@@ -107,7 +107,7 @@ void VisitGraphColor(ModelCodec& c, uint32_t at)
 
 void VisitGraphLight(ModelCodec& c, uint32_t at)
 {
-    c.Name("unk00", at);
+    c.Name("name", at);
     c.U32("unk04", at + 0x04);
     c.U32("unk08", at + 0x08);
     c.F32s("unk0C", at + 0x0C, 35);
@@ -115,8 +115,8 @@ void VisitGraphLight(ModelCodec& c, uint32_t at)
 
 void VisitGraphLightHash(ModelCodec& c, uint32_t at)
 {
-    c.U32("unk00", at);
-    c.U32("unk04", at + 0x04);
+    c.U32("nameHash", at);
+    c.U32("lightIndex", at + 0x04);
 }
 
 void VisitGraphLevel(ModelCodec& c, uint32_t at)
@@ -149,8 +149,8 @@ void VisitStateProgramPair(ModelCodec& c, uint32_t at)
 
 void VisitTexturePair(ModelCodec& c, uint32_t at)
 {
-    c.U32("unk00", at);
-    c.U32("unk04", at + 0x04);
+    c.U32("fromTexture", at);
+    c.U32("toTexture", at + 0x04);
     c.U16s("unk08", at + 0x08, 2);
 }
 
@@ -190,8 +190,8 @@ void VisitResourceIndexBuffer(ModelCodec& c, uint32_t at)
 void VisitStream(ModelCodec& c, uint32_t at)
 {
     c.U32("stride", at);
-    c.Link("unk04", at + 0x04);
-    c.Link("unk08", at + 0x08);
+    c.Link("buffer", at + 0x04);
+    c.Link("data", at + 0x08);
     c.U32("size", at + 0x0C);
 }
 
@@ -201,7 +201,9 @@ void VisitBone(ModelCodec& c, uint32_t at)
     c.F32s("position", at + 0x0C, 3);
     c.F32s("rotation", at + 0x18, 4);
     c.U16("parent", at + 0x28);
-    c.U16s("unk2A", at + 0x2A, 3);
+    c.U16("firstChild", at + 0x2A);
+    c.U16("nextSibling", at + 0x2C);
+    c.U16("unk2E", at + 0x2E);
     c.U16("mirrorBone", at + 0x30);
     c.U8("depth", at + 0x32);
     c.U8("unk33", at + 0x33);
@@ -236,17 +238,17 @@ void VisitDrawItem(ModelCodec& c, uint32_t at)
 // A vertex buffer and its stride, or an index buffer and how many indices to draw.
 void VisitDrawStream(ModelCodec& c, uint32_t at)
 {
-    c.Link("unk00", at);
-    c.U32("unk04", at + 0x04);
+    c.Link("buffer", at);
+    c.U32("strideOrIndexCount", at + 0x04);
 }
 
 void VisitDrawExtraStream(ModelCodec& c, uint32_t at)
 {
-    c.U32("unk00", at);
-    c.U32("unk04", at + 0x04);
-    c.Link("unk08", at + 0x08);
-    c.U32("unk0C", at + 0x0C);
-    c.List("unk10", at + 0x10, kExtraStreams, 0x08, VisitDrawStream);
+    c.U32("weightCount", at);
+    c.U32("boundStreamCount", at + 0x04);
+    c.Link("weightsOffset", at + 0x08);
+    c.U32("weightRegister", at + 0x0C);
+    c.List("streams", at + 0x10, kExtraStreams, 0x08, VisitDrawStream);
 }
 
 void VisitConstantBinding(ModelCodec& c, uint32_t at)
@@ -258,11 +260,11 @@ void VisitConstantBinding(ModelCodec& c, uint32_t at)
 
 void VisitDrawConstantSet(ModelCodec& c, uint32_t at)
 {
-    c.U32s("unk00", at, 4);
-    c.List("unk10", at + 0x10, kConstantBindings, 0x0C, VisitConstantBinding);
-    c.List("unk70", at + 0x70, kConstantBindings, 0x0C, VisitConstantBinding);
-    c.List("unkD0", at + 0xD0, kConstantBindings, 0x0C, VisitConstantBinding);
-    c.List("unk130", at + 0x130, kConstantBindings, 0x0C, VisitConstantBinding);
+    c.U32s("bindingCounts", at, 4);
+    c.List("vertex", at + 0x10, kConstantBindings, 0x0C, VisitConstantBinding);
+    c.List("vertexIndirect", at + 0x70, kConstantBindings, 0x0C, VisitConstantBinding);
+    c.List("pixel", at + 0xD0, kConstantBindings, 0x0C, VisitConstantBinding);
+    c.List("pixelIndirect", at + 0x130, kConstantBindings, 0x0C, VisitConstantBinding);
 }
 
 void VisitTextureBinding(ModelCodec& c, uint32_t at)
@@ -276,9 +278,9 @@ void VisitTextureBinding(ModelCodec& c, uint32_t at)
 
 void VisitDrawTextureSet(ModelCodec& c, uint32_t at)
 {
-    c.U32("unk00", at);
-    c.Link("unk04", at + 0x04);
-    c.List("unk08", at + 0x08, kTextureBindings, 0x10, VisitTextureBinding);
+    c.U32("bindingCount", at);
+    c.Link("instanceOffset", at + 0x04);
+    c.List("bindings", at + 0x08, kTextureBindings, 0x10, VisitTextureBinding);
 }
 
 // What an op has after its size and opcode. The game only reads those of 29, 32 and 67; the others are what the
@@ -363,26 +365,26 @@ void VisitStateOpBody(ModelCodec& c, uint32_t at, uint32_t bytes, uint32_t opcod
     else if (opcode == 0x2E)
     {
         c.Link("unk04", at + 0x04);
-        const uint32_t streams = c.U16("unk0C", at + 0x0C);
+        const uint32_t streams = c.U16("streamCount", at + 0x0C);
         c.U16("unk0E", at + 0x0E);
-        c.Object("unk08", at + 0x08, "RenderStateOp_08", streams);
+        c.Object("streams", at + 0x08, "RenderStateOp_08", streams);
         c.U32("unk10", at + 0x10);
-        c.Link("unk14", at + 0x14);
+        c.Link("vertexShader", at + 0x14);
         c.U8s("unk18", at + 0x18, 4);
     }
     else if (opcode == 0x2F)
     {
         c.U16("unk18", at + 0x18);
-        const uint32_t used = c.U16("unk1A", at + 0x1A);
-        const uint32_t targets = c.U16("unk1C", at + 0x1C);
+        const uint32_t used = c.U16("usedTargetCount", at + 0x1A);
+        const uint32_t targets = c.U16("targetCount", at + 0x1C);
         c.U16("unk1E", at + 0x1E);
         c.Object("unk04", at + 0x04, "uint8_t", targets);
-        c.Object("unk08", at + 0x08, "RenderStateOp_08", targets + 1);
+        c.Object("streams", at + 0x08, "RenderStateOp_08", targets + 1);
         c.Link("unk0C", at + 0x0C);
         c.Object("unk10", at + 0x10, "uint8_t", used);
         c.U32("unk14", at + 0x14);
         c.U32("unk20", at + 0x20);
-        c.Link("unk24", at + 0x24);
+        c.Link("vertexShader", at + 0x24);
         c.U8s("unk28", at + 0x28, bytes - 0x28);
     }
     else if (opcode == 0x30)
@@ -400,9 +402,9 @@ void VisitStateOpBody(ModelCodec& c, uint32_t at, uint32_t bytes, uint32_t opcod
     else if (opcode == 0x43)
     {
         c.U32("unk04", at + 0x04);
-        const uint32_t count = c.U16("unk08", at + 0x08);
+        const uint32_t count = c.U16("pairCount", at + 0x08);
         c.U16("unk0A", at + 0x0A);
-        c.List("unk0C", at + 0x0C, count, 0x0C, VisitTexturePair);
+        c.List("pairs", at + 0x0C, count, 0x0C, VisitTexturePair);
     }
     else if (opcode != kOpEnd)
     {
@@ -414,20 +416,20 @@ void VisitStateOpBody(ModelCodec& c, uint32_t at, uint32_t bytes, uint32_t opcod
 // Chunk 30: the graph, then a filter for each of its objects, whose count only the graph has.
 void VisitGraphPointer(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t graph = c.Object("unk00", at, "ModelAsset_10_54", 1);
+    const uint32_t graph = c.Object("graph", at, "ModelAsset_10_54", 1);
     const uint32_t objects = c.Peek(graph + 0x28);
     const uint32_t count = objects ? c.Peek(objects) : 0;
-    c.Object("unk04", at + 0x04, "RenderGraphObjectFilter", count);
+    c.Object("objectFilters", at + 0x04, "RenderGraphObjectFilter", count);
 }
 
 void VisitGraph(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.Text("unk00", at, 0x0C);
+    c.Text("typeName", at, 0x0C);
     c.Text("version", at + 0x0C, 0x0E);
     c.U16("unk1A", at + 0x1A);
     const uint32_t textures = c.U32("textureCount", at + 0x1C);
     c.Object("properties", at + 0x20, "RenderGraphProperties", 1);
-    c.Object("unk24", at + 0x24, "ModelAsset_10_54_24", 1);
+    c.Object("places", at + 0x24, "ModelAsset_10_54_24", 1);
     c.Object("objects", at + 0x28, "RenderGraphObjects", 1);
     c.U32("unk2C", at + 0x2C);
     c.U32("objectBitsSize", at + 0x30);
@@ -444,7 +446,7 @@ void VisitGraph(ModelCodec& c, uint32_t at, uint32_t)
     c.U32("settingsPixelRegister", at + 0xD8);
     c.Object("effects", at + 0xDC, "RenderGraphEffectsAsset", 1);
     c.U32("unkE0", at + 0xE0);
-    c.Object("unkE4", at + 0xE4, "ModelAsset_10_54_E4", 1);
+    c.Object("lighting", at + 0xE4, "ModelAsset_10_54_E4", 1);
     c.U32("unkE8", at + 0xE8);
     c.Object("statePrograms", at + 0xEC, "RenderStateProgram", 1);
     c.Object("sectionTemplate", at + 0xF0, "RenderGraphTemplate", 1);
@@ -488,8 +490,8 @@ void VisitPropertyIndex(ModelCodec& c, uint32_t at, uint32_t count)
 
 void VisitShaderProperty(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk04", at + 0x04);
-    c.Object("unk00", at, "RenderGraphProperty_08_00", count);
+    const uint32_t count = c.U32("styleCount", at + 0x04);
+    c.Object("styles", at, "RenderGraphProperty_08_00", count);
 }
 
 void VisitShaderPropertyParts(ModelCodec& c, uint32_t at, uint32_t count)
@@ -511,10 +513,10 @@ void VisitShaderPropertyValues(ModelCodec& c, uint32_t at, uint32_t count)
 // The graph's named places: properties whose values are 0x140-byte frames.
 void VisitGraphPlaces(ModelCodec& c, uint32_t at, uint32_t)
 {
-    const uint32_t count = c.U32("unk00", at);
-    c.Object("unk04", at + 0x04, "ModelAsset_10_54_24_04", count);
-    c.Object("unk08", at + 0x08, "RenderGraphPropertyIndex", count);
-    c.Object("unk0C", at + 0x0C, "RenderGraphPropertyIndex", count);
+    const uint32_t count = c.U32("propertyCount", at);
+    c.Object("properties", at + 0x04, "ModelAsset_10_54_24_04", count);
+    c.Object("alternateNameIndex", at + 0x08, "RenderGraphPropertyIndex", count);
+    c.Object("nameIndex", at + 0x0C, "RenderGraphPropertyIndex", count);
 }
 
 void VisitGraphPlaceList(ModelCodec& c, uint32_t at, uint32_t count)
@@ -526,7 +528,7 @@ void VisitGraphPlace(ModelCodec& c, uint32_t at, uint32_t)
 {
     c.F32s("unk00", at, 24);
     c.U32s("unk60", at + 0x60, 36);
-    c.I32("unkF0", at + 0xF0);
+    c.I32("bone", at + 0xF0);
     c.F32s("unkF4", at + 0xF4, 6);
     c.Object("unk10C", at + 0x10C, "RenderGraphProperties", 1);
     c.U32s("unk110", at + 0x110, 7);
@@ -575,11 +577,11 @@ void VisitGraphColors(ModelCodec& c, uint32_t at, uint32_t count)
 
 void VisitGraphLighting(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.Text("unk00", at, 0x09);
-    c.Text("unk09", at + 0x09, 0x0F);
-    const uint32_t count = c.U32("unk18", at + 0x18);
-    c.Object("unk1C", at + 0x1C, "ModelAsset_10_54_E4_1C", count);
-    c.Object("unk20", at + 0x20, "ModelAsset_10_54_E4_20", count);
+    c.Text("typeName", at, 0x09);
+    c.Text("version", at + 0x09, 0x0F);
+    const uint32_t count = c.U32("lightCount", at + 0x18);
+    c.Object("lights", at + 0x1C, "ModelAsset_10_54_E4_1C", count);
+    c.Object("lightIndex", at + 0x20, "ModelAsset_10_54_E4_20", count);
     c.U32("unk24", at + 0x24);
     c.U32("unk28", at + 0x28);
 }
@@ -622,7 +624,7 @@ void VisitStateProgram(ModelCodec& c, uint32_t at, uint32_t)
     c.Object("properties", at + 0x08, "RenderGraphProperties", 1);
     c.U32("unk0C", at + 0x0C);
     c.U32("entries", at + 0x10);
-    c.Name("unk14", at + 0x14);
+    c.Name("name", at + 0x14);
     c.U32("unk18", at + 0x18);
     c.U16("unk20", at + 0x20);
     c.U16("entryCount", at + 0x22);
@@ -696,7 +698,7 @@ void VisitGraphResources(ModelCodec& c, uint32_t at, uint32_t)
     const uint32_t vertexShaders = c.U32("vertexShaderCount", at + 0x14);
     c.Object("vertexShaderSlots", at + 0x0C, "RenderResources_00", vertexShaders);
     c.Object("vertexShaderCode", at + 0x10, "RenderResources_00", vertexShaders);
-    c.U32s("unk18", at + 0x18, 3);
+    c.U32s("declarations", at + 0x18, 3);
     const uint32_t vertexBuffers = c.U32("vertexBufferCount", at + 0x2C);
     c.Object("vertexBuffers", at + 0x24, "RenderResourcesVertexBuffer", vertexBuffers);
     c.U32("vertexBufferUsages", at + 0x28);
@@ -728,8 +730,8 @@ void VisitStreams(ModelCodec& c, uint32_t at, uint32_t count)
 
 void VisitSkeleton(ModelCodec& c, uint32_t at, uint32_t)
 {
-    c.Text("unk00", at, 0x0A);
-    c.Text("unk0A", at + 0x0A, 0x0E);
+    c.Text("typeName", at, 0x0A);
+    c.Text("version", at + 0x0A, 0x0E);
     c.U16("unk18", at + 0x18);
     const uint32_t bones = c.U16("boneCount", at + 0x1A);
     c.U16("floatChannelCount", at + 0x1C);
@@ -749,22 +751,22 @@ void VisitSkeletonBones(ModelCodec& c, uint32_t at, uint32_t count)
 void VisitPasses(ModelCodec& c, uint32_t at, uint32_t)
 {
     c.List("passes", at, 8, 0x08, VisitPass);
-    const uint32_t streams = c.U32("unk60", at + 0x60);
-    const uint32_t extraStreams = c.U32("unk64", at + 0x64);
-    const uint32_t vertexShaders = c.U32("unk68", at + 0x68);
-    const uint32_t pixelShaders = c.U32("unk6C", at + 0x6C);
-    const uint32_t colors = c.U32("unk70", at + 0x70);
-    const uint32_t constants = c.U32("unk74", at + 0x74);
-    const uint32_t textures = c.U32("unk78", at + 0x78);
-    const uint32_t indices = c.U32("unk7C", at + 0x7C);
-    c.Object("unk40", at + 0x40, "RenderGraphDrawItem_00", streams);
-    c.Object("unk44", at + 0x44, "RenderGraphDrawItem_04", extraStreams);
-    c.Object("unk48", at + 0x48, "RenderGraphDrawItem_08", vertexShaders);
-    c.Object("unk4C", at + 0x4C, "RenderGraphDrawItem_08", pixelShaders);
-    c.Object("unk50", at + 0x50, "uint32_t", colors);
-    c.Object("unk54", at + 0x54, "RenderGraphDrawItem_14", constants);
-    c.Object("unk58", at + 0x58, "RenderGraphDrawItem_18", textures);
-    c.Object("unk5C", at + 0x5C, "RenderGraphDrawItem_1C", indices);
+    const uint32_t streams = c.U32("vertexStreamCount", at + 0x60);
+    const uint32_t extraStreams = c.U32("extraStreamCount", at + 0x64);
+    const uint32_t vertexShaders = c.U32("vertexShaderCount", at + 0x68);
+    const uint32_t pixelShaders = c.U32("pixelShaderCount", at + 0x6C);
+    const uint32_t colors = c.U32("blendColourCount", at + 0x70);
+    const uint32_t constants = c.U32("shaderConstantCount", at + 0x74);
+    const uint32_t textures = c.U32("textureCount", at + 0x78);
+    const uint32_t indices = c.U32("indexBufferCount", at + 0x7C);
+    c.Object("vertexStreams", at + 0x40, "RenderGraphDrawItem_00", streams);
+    c.Object("extraStreams", at + 0x44, "RenderGraphDrawItem_04", extraStreams);
+    c.Object("vertexShaders", at + 0x48, "RenderGraphDrawItem_08", vertexShaders);
+    c.Object("pixelShaders", at + 0x4C, "RenderGraphDrawItem_08", pixelShaders);
+    c.Object("blendColours", at + 0x50, "uint32_t", colors);
+    c.Object("shaderConstants", at + 0x54, "RenderGraphDrawItem_14", constants);
+    c.Object("textures", at + 0x58, "RenderGraphDrawItem_18", textures);
+    c.Object("indexBuffers", at + 0x5C, "RenderGraphDrawItem_1C", indices);
     c.U32("drawableMarker", at + 0x80);
     c.U32("matricesPerDraw", at + 0x84);
 }

@@ -33,7 +33,7 @@ constexpr uint32_t kHitByEmp = 1;  // the vehicle's vehicleFlags
 constexpr uint32_t kHasRobofix = 8;
 constexpr int32_t kOnState = 1;
 constexpr int32_t kOffState = 3;
-constexpr int32_t kLockUntilDone = 3; // Common_util_821C95F8's
+constexpr int32_t kLockUntilDone = 3; // vehicleBlock_SetAnimMode's
 
 // A torch's sounds and effects.
 constexpr int32_t kSteam = 0;
@@ -85,7 +85,7 @@ void Clear(InlineArray& array)
 int32_t EntryIndex(const Entity* vehicle, const VehicleBlock* block)
 {
     int32_t index = 0;
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry, ++index)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry, ++index)
     {
         if (entry->block == block)
             return index;
@@ -111,7 +111,7 @@ void EndRobofixEffect(Entity* vehicle)
 {
     if (!vehicle->mendEffect)
         return;
-    Common_util_821ED860(vehicle->world->effectManager, vehicle->mendEffect);
+    EffectManager_RemoveEffect(vehicle->world->effectManager, vehicle->mendEffect);
     vehicle->mendEffect = nullptr;
 }
 } // namespace
@@ -132,9 +132,9 @@ const ObjectClass* VehicleBlockLogOlympicTorch_GetClass()
         table->init = VehicleBlockLogOlympicTorch_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = VehicleBlockLogOlympicTorch_HandleMessage;
-        table->attachToVehicle = VehicleBlockLogOlympicTorch_Slot5;
-        table->detachFromVehicle = vehicleBlock_Slot6;
-        table->update = VehicleBlockLogOlympicTorch_Slot7;
+        table->attachToVehicle = VehicleBlockLogOlympicTorch_AttachToVehicle;
+        table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+        table->update = VehicleBlockLogOlympicTorch_Update;
         table->fire = ObjectClass_DoNothing;
     }>();
 }
@@ -188,29 +188,29 @@ void VehicleBlockLogOlympicTorch_HandleMessage(Object* object, void* message)
     if (type == kVehicleMsgVehicleRemoved)
     {
         Entity* const vehicle = self->vehicle;
-        Common_util_8239F790(&self->emitter, true, 0);
-        if (Common_util_82271610(vehicle, &self->calloutEffects))
-            Common_util_821B6020(vehicle, &self->calloutEffects);
+        AudioEmitter_Release(&self->emitter, true, 0);
+        if (CalloutEffects_HasRunning(vehicle, &self->calloutEffects))
+            CalloutEffects_Stop(vehicle, &self->calloutEffects);
     }
     vehicleBlock_HandleMessage(object, message);
 }
 
 // 0x826154B8
-int32_t VehicleBlockLogOlympicTorch_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t VehicleBlockLogOlympicTorch_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                           int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x40001;
-    return vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | kSlot5Flags) != 0;
+    return vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | kSlot5Flags) != 0;
 }
 
 // 0x826154E8
-void VehicleBlockLogOlympicTorch_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockLogOlympicTorch_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr uint8_t kHot = 12; // a contact's material
     auto* const self = Torch(block);
     Vec4 position;
-    VehicleBlockLogOlympicTorch_GetClass_callback_helper(self, &position);
-    UsesStr_weldarsbreath_82548C60(&self->heat, vehicle->world, &position, vehicle);
+    VehicleBlockLogOlympicTorch_GetFlamePosition(self, &position);
+    HeatState_Step(&self->heat, vehicle->world, &position, vehicle);
     if (self->heat.isChanging)
     {
         VehicleBlockLogOlympicTorch_SetFlameOrSteamEffects(self, self->vehicle, kSteam, 1);
@@ -222,16 +222,16 @@ void VehicleBlockLogOlympicTorch_Slot7(VehicleBlock* block, Entity* vehicle, flo
         if (self->heat.isHot)
             VehicleBlockLogOlympicTorch_SetFlameOrSteamEffects(self, self->vehicle, kFlame, 1);
     }
-    Common_util_82204B98(&self->emitter, &position);
+    AudioEmitter_SetPosition(&self->emitter, &position);
     if (self->heat.hasChangedOver && !self->heat.isHot)
-        Common_util_8239F790(&self->emitter, true, 0);
+        AudioEmitter_Release(&self->emitter, true, 0);
     const InlineArray& contacts = vehicle->collisionInfo.contacts;
     self->heat.isInFlames =
         std::any_of(InlineArray_Begin<CollisionContact>(contacts), InlineArray_End<CollisionContact>(contacts),
                     [self](const CollisionContact& contact) {
                         return contact.part == Caff_Address(self) && contact.otherSurface == kHot;
                     });
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82615620
@@ -248,9 +248,9 @@ void VehicleBlockLogOlympicTorch_SetFlameOrSteamEffects(VehicleBlockLogOlympicTo
          effect = LocatorList_FindNextByName(effects, name, effect))
     {
         if (on)
-            Common_util_821DDB40(effect);
+            Effect_Activate(effect);
         else
-            Common_util_821DA768(effect);
+            Effect_Deactivate(effect);
         if (!block->flamePositionFound)
         {
             block->flamePositionFound = 1;
@@ -268,12 +268,12 @@ void VehicleBlockLogOlympicTorch_PlayFlameOrSteamSound(VehicleBlockLogOlympicTor
         return;
     block->lastSoundKind = kind;
     const Vec4 position = block->transform.r[3];
-    Common_util_82261608(&vehicle->world->audioWorkspace, &block->emitter, kind == kFlame ? &block->flameCue : &block->steamCue,
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, &block->emitter, kind == kFlame ? &block->flameCue : &block->steamCue,
                          nullptr, kSoundIndex, &position, nullptr, 1.0f);
 }
 
 // 0x826157B0
-void VehicleBlockLogOlympicTorch_GetClass_callback_helper(const VehicleBlockLogOlympicTorch* block, Vec4* out)
+void VehicleBlockLogOlympicTorch_GetFlamePosition(const VehicleBlockLogOlympicTorch* block, Vec4* out)
 {
     *out = TransformPoint(Direction(block->flamePosition), block->transform);
 }
@@ -299,11 +299,11 @@ void vehicleBlockRobofix_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockRobofix_Init;
     table->destroy = ObjectClass_DoNothing;
     table->handleMessage = vehicleBlockRobofix_HandleMessage;
-    table->attachToVehicle = vehicleBlockRobofix_Slot5;
-    table->detachFromVehicle = vehicleBlockRobofix_Slot6;
-    table->update = vehicleBlockRobofix_Slot7;
-    table->takeNetPair = vehicleBlockRobofix_Slot20;
-    table->fillNetPair = vehicleBlockRobofix_Slot21;
+    table->attachToVehicle = vehicleBlockRobofix_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockRobofix_DetachFromVehicle;
+    table->update = vehicleBlockRobofix_Update;
+    table->takeNetPair = vehicleBlockRobofix_TakeNetPair;
+    table->fillNetPair = vehicleBlockRobofix_FillNetPair;
 }
 
 // 0x82619AC0
@@ -332,12 +332,12 @@ void vehicleBlockRobofix_HandleMessage(Object* object, void* message)
 }
 
 // 0x82619CA0
-int32_t vehicleBlockRobofix_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockRobofix_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                   uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x50001;
     auto* const self = Robofix(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     ++vehicle->robofixCount;
     vehicle->mendTime = self->mendInterval;
@@ -345,12 +345,12 @@ int32_t vehicleBlockRobofix_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t
     vehicle->mendTimeLeft = 0.0f;
     vehicle->mendEffectId = self->effect;
     vehicle->vehicleFlags |= kHasRobofix;
-    self->soundHandle = Block_MakeSound(vehicle, self->sound, MultiRef_callback_825F9890);
+    self->soundHandle = Block_MakeSound(vehicle, self->sound, vehicleBlock_PlaceAndDuckSound);
     return 1;
 }
 
 // 0x82619D50
-void vehicleBlockRobofix_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockRobofix_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Robofix(block);
     if (--vehicle->robofixCount == 0)
@@ -362,13 +362,13 @@ void vehicleBlockRobofix_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* 
     }
     Block_StopSound(vehicle, self, self->soundHandle);
     Block_DropSound(vehicle, self, self->soundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82619E00
-void vehicleBlockRobofix_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockRobofix_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
-    constexpr int32_t kKind = 1; // Common_util_8223EBF0's
+    constexpr int32_t kKind = 1; // Vehicle_CountRiders's
     bool mending;
     if (g_isOnline)
     {
@@ -376,23 +376,23 @@ void vehicleBlockRobofix_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
     }
     else
     {
-        const float below = Common_util_8223EBF0(vehicle, kKind) ? Robofix(block)->mendsBelow : 0.0f;
-        mending = vehicleBlockRobofix_Slot7_helper(vehicle, below);
+        const float below = Vehicle_CountRiders(vehicle, kKind) ? Robofix(block)->mendsBelow : 0.0f;
+        mending = Vehicle_PickMendedBlock(vehicle, below);
         if (mending)
             vehicle->mendTimeLeft = vehicle->mendTimeLeft <= dt ? 0.0f : vehicle->mendTimeLeft - static_cast<float>(vehicle->mendSpeed) * dt;
     }
     vehicleBlockRobofix_SetActive(block, vehicle, mending);
-    vehicleBlock_Slot7(block, vehicle, dt);
+    vehicleBlock_Update(block, vehicle, dt);
 }
 
 // 0x82619F18
-void vehicleBlockRobofix_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockRobofix_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     vehicleBlockRobofix_SetActive(block, vehicle, pair[0]);
 }
 
 // 0x82619F20
-void vehicleBlockRobofix_Slot21(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockRobofix_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     pair[1] = 0;
     pair[0] = Robofix(block)->isMending;
@@ -404,7 +404,7 @@ void vehicleBlockRobofix_SetActive(VehicleBlock* block, Entity* vehicle, int32_t
     auto* const self = Robofix(block);
     if (on && !self->isMending)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kOnState, 1);
         Block_PlayAtVehicle(vehicle, self, self->soundHandle);
         Block_SetSlider(vehicle, self, self->soundHandle, "editing_duck", vehicle->editingDuck);
@@ -412,7 +412,7 @@ void vehicleBlockRobofix_SetActive(VehicleBlock* block, Entity* vehicle, int32_t
     }
     else if (!on && self->isMending)
     {
-        Common_util_821C95F8(self, 0);
+        vehicleBlock_SetAnimMode(self, 0);
         Block_ChangeState(self, kOffState, kLockUntilDone);
         Block_StopSound(vehicle, self, self->soundHandle);
         self->isMending = 0;
@@ -420,7 +420,7 @@ void vehicleBlockRobofix_SetActive(VehicleBlock* block, Entity* vehicle, int32_t
 }
 
 // 0x82201030
-bool vehicleBlockRobofix_Slot7_helper(Entity* vehicle, float below)
+bool Vehicle_PickMendedBlock(Entity* vehicle, float below)
 {
     if (vehicle->vehicleFlags & kHitByEmp)
     {
@@ -432,14 +432,14 @@ bool vehicleBlockRobofix_Slot7_helper(Entity* vehicle, float below)
         if (vehicle->looksForMend)
         {
             vehicle->looksForMend = 0;
-            for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+            for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
             {
                 if (entry->block->healthShare < (worst ? worst->healthShare : below))
                     worst = entry->block;
             }
         }
         if (worst)
-            vehicleBlockRobofix_Slot7_helper_825EA940(vehicle, worst);
+            Vehicle_StartMendingBlock(vehicle, worst);
         else
             EndRobofixEffect(vehicle);
     }
@@ -447,11 +447,11 @@ bool vehicleBlockRobofix_Slot7_helper(Entity* vehicle, float below)
 }
 
 // 0x825EA940
-void vehicleBlockRobofix_Slot7_helper_825EA940(Entity* vehicle, VehicleBlock* block)
+void Vehicle_StartMendingBlock(Entity* vehicle, VehicleBlock* block)
 {
     vehicle->mendedBlock = block;
     EndRobofixEffect(vehicle);
-    const Vec4 axis = Vehicle_util_825EA858(vehicle);
+    const Vec4 axis = Vehicle_GetMendedBlockAxis(vehicle);
     vehicle->mendEffect = World_SpawnEffect(vehicle->world, &vehicle->mendEffectId, &block->transform.r[3], vehicle->mendTime, &axis,
                                         nullptr, ForgetRobofixEffect, vehicle);
 }
@@ -477,13 +477,13 @@ void vehicleBlockSelfDestruct_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockSelfDestruct_Init;
     table->destroy = vehicleBlockSelfDestruct_Destroy;
     table->handleMessage = vehicleBlockSelfDestruct_HandleMessage;
-    table->attachToVehicle = vehicleBlockSelfDestruct_Slot5;
-    table->detachFromVehicle = vehicleBlockSelfDestruct_Slot6;
-    table->update = vehicleBlockSelfDestruct_Slot7;
-    table->refill = vehicleBlockSelfDestruct_Slot17;
-    table->secondUpdate = vehicleBlockSelfDestruct_Slot8;
-    table->fire = vehicleBlockSelfDestruct_Slot18;
-    table->canFire = vehicleBlockSelfDestruct_Slot24;
+    table->attachToVehicle = vehicleBlockSelfDestruct_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockSelfDestruct_DetachFromVehicle;
+    table->update = vehicleBlockSelfDestruct_Update;
+    table->refill = vehicleBlockSelfDestruct_Refill;
+    table->secondUpdate = vehicleBlockSelfDestruct_SecondUpdate;
+    table->fire = vehicleBlockSelfDestruct_Fire;
+    table->canFire = vehicleBlockSelfDestruct_CanFire;
 }
 
 // 0x8261BE70. The Xbox resets it before its sounds' handles are cleared, over an object still all zero.
@@ -497,10 +497,10 @@ int32_t vehicleBlockSelfDestruct_Init(Object* object, const ObjCreateParams* cre
     self->startLightRate = params->startLightRate;
     self->lightRateGain = (params->endLightRate - params->startLightRate) / params->countdownTime;
     self->state = kAtRest;
-    vehicleBlockSelfDestruct_shared(self);
+    vehicleBlockSelfDestruct_ResetCountdown(self);
     const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
-    const int32_t damage = Common_util_82384E78(&world->collisionEffects, params->explosionDamageTypeName);
-    Common_util_825425F0(&self->explosion, nullptr, params->explosionTime, params->endRadius, params->startRadius, params->startStrength,
+    const int32_t damage = CollisionDamageTable_FindRow(&world->collisionEffects, params->explosionDamageTypeName);
+    Explosion_Init(&self->explosion, nullptr, params->explosionTime, params->endRadius, params->startRadius, params->startStrength,
                          params->endStrength, damage, kExplosionFlags);
     std::fill(std::begin(self->soundHandles), std::end(self->soundHandles), nullptr);
     std::copy(std::begin(params->sounds), std::end(params->sounds), self->sounds);
@@ -520,46 +520,46 @@ void vehicleBlockSelfDestruct_Destroy(Object* object)
 void vehicleBlockSelfDestruct_HandleMessage(Object* object, void* message)
 {
     if (*static_cast<const int32_t*>(message) == kVehicleMsgVehicleRemoved)
-        vehicleBlockSelfDestruct_shared_8261C6F0(static_cast<VehicleBlockSelfDestruct*>(object));
+        vehicleBlockSelfDestruct_StopSounds(static_cast<VehicleBlockSelfDestruct*>(object));
     vehicleBlock_HandleMessage(object, message);
 }
 
 // 0x8261C000
-int32_t vehicleBlockSelfDestruct_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlockSelfDestruct_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                        int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x40003;
     auto* const self = SelfDestruct(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     self->explosion.owner = vehicle;
     Clear(self->explosion.reachedEntities);
     Clear(self->explosion.unk64);
     for (size_t i = 0; i < std::size(self->soundHandles); ++i)
-        self->soundHandles[i] = Block_MakeSound(vehicle, self->sounds[i], MultiRef_callback_825F9878);
+        self->soundHandles[i] = Block_MakeSound(vehicle, self->sounds[i], vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x8261C130
-void vehicleBlockSelfDestruct_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSelfDestruct_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
-    for (Entity_1390_Handle*& sound : SelfDestruct(block)->soundHandles)
+    for (BlockSoundHandle*& sound : SelfDestruct(block)->soundHandles)
         Block_DropSound(vehicle, block, sound);
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8261C1F0. Its light turns over ever faster until the time is up.
-void vehicleBlockSelfDestruct_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSelfDestruct_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = SelfDestruct(block);
     const bool emp = (vehicle->vehicleFlags & kHitByEmp) != 0;
-    vehicleBlockSelfDestruct_InitClass_callback_helper_8261C5B8(self, vehicle, dt);
+    vehicleBlockSelfDestruct_UpdateCountdownSounds(self, vehicle, dt);
     if (self->state == kCountingDown)
     {
         if (emp)
         {
             self->state = kAtRest;
-            vehicleBlockSelfDestruct_shared(self);
+            vehicleBlockSelfDestruct_ResetCountdown(self);
         }
         else
         {
@@ -570,7 +570,7 @@ void vehicleBlockSelfDestruct_Slot7(VehicleBlock* block, Entity* vehicle, float 
             {
                 self->lightPhase -= 1.0f;
                 self->lightIsOn = self->lightIsOn == 0;
-                Common_util_8260FDC8(self, kLightValue, static_cast<uint8_t>(self->lightIsOn));
+                vehicleBlock_SetModelValue(self, kLightValue, static_cast<uint8_t>(self->lightIsOn));
                 if (self->lightIsOn)
                     Block_PlayAtVehicle(vehicle, self, self->soundHandles[kLightSound]);
             }
@@ -581,21 +581,21 @@ void vehicleBlockSelfDestruct_Slot7(VehicleBlock* block, Entity* vehicle, float 
     }
     if (emp)
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8261C350
-void vehicleBlockSelfDestruct_Slot17(VehicleBlock* block, Entity*)
+void vehicleBlockSelfDestruct_Refill(VehicleBlock* block, Entity*)
 {
     auto* const self = SelfDestruct(block);
     if (self->state != kGoneOff)
         return;
     self->state = kAtRest;
-    vehicleBlockSelfDestruct_shared(self);
+    vehicleBlockSelfDestruct_ResetCountdown(self);
 }
 
 // 0x8261C370
-void vehicleBlockSelfDestruct_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSelfDestruct_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr int32_t kBlastEffect = 77;
     auto* const self = SelfDestruct(block);
@@ -603,23 +603,23 @@ void vehicleBlockSelfDestruct_Slot8(VehicleBlock* block, Entity* vehicle, float 
     {
         if (self->explosion.isRunning)
         {
-            if (Common_util_82542750(&self->explosion))
+            if (Explosion_Step(&self->explosion))
                 self->state = kGoneOff;
         }
         else
         {
             Block_PlayAtVehicle(vehicle, self, self->soundHandles[kBlastSound]);
-            vehicleBlockSelfDestruct_InitClass_callback_helper_825DA750(vehicle, self->pieceCount);
+            Vehicle_BreakIntoPieces(vehicle, self->pieceCount);
             const Vec4 position = self->transform.r[3];
-            vehicleBlockSelfDestruct_InitClass_callback_helper(&self->explosion, &position, vehicle);
-            Common_util_823A5580(vehicle, kBlastEffect, &position);
+            Explosion_Start(&self->explosion, &position, vehicle);
+            Entity_RunCalloutsAt(vehicle, kBlastEffect, &position);
         }
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x8261C488
-void vehicleBlockSelfDestruct_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockSelfDestruct_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     constexpr float kLightSoundTime = 1.0f;
     constexpr float kHeldSoundTime = 4.1999998f;
@@ -634,7 +634,7 @@ void vehicleBlockSelfDestruct_Slot18(VehicleBlock* block, Entity* vehicle, int32
 }
 
 // 0x8261C528
-int32_t vehicleBlockSelfDestruct_Slot24(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockSelfDestruct_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     if (vehicle->vehicleFlags & kHitByEmp)
         return 2;
@@ -642,25 +642,25 @@ int32_t vehicleBlockSelfDestruct_Slot24(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x8261C558
-void vehicleBlockSelfDestruct_shared(VehicleBlockSelfDestruct* block)
+void vehicleBlockSelfDestruct_ResetCountdown(VehicleBlockSelfDestruct* block)
 {
     block->timeLeft = block->countdownTime;
     block->lightRate = block->startLightRate;
     block->lightIsOn = 1;
     block->lightPhase = 0.0f;
-    Common_util_8260FDC8(block, kLightValue, 0);
-    vehicleBlockSelfDestruct_shared_8261C6F0(block);
+    vehicleBlock_SetModelValue(block, kLightValue, 0);
+    vehicleBlockSelfDestruct_StopSounds(block);
 }
 
 // 0x8261C6F0
-void vehicleBlockSelfDestruct_shared_8261C6F0(VehicleBlockSelfDestruct* block)
+void vehicleBlockSelfDestruct_StopSounds(VehicleBlockSelfDestruct* block)
 {
-    for (Entity_1390_Handle* const sound : block->soundHandles)
+    for (BlockSoundHandle* const sound : block->soundHandles)
         Block_StopSound(block->vehicle, block, sound);
 }
 
 // 0x8261C5B8
-void vehicleBlockSelfDestruct_InitClass_callback_helper_8261C5B8(VehicleBlockSelfDestruct* block, Entity* vehicle,
+void vehicleBlockSelfDestruct_UpdateCountdownSounds(VehicleBlockSelfDestruct* block, Entity* vehicle,
                                                                  float dt)
 {
     if (block->state != kCountingDown || block->heldSoundTimeLeft <= 0.0f)
@@ -672,20 +672,20 @@ void vehicleBlockSelfDestruct_InitClass_callback_helper_8261C5B8(VehicleBlockSel
         block->lightSoundDelay = 1.0f;
     }
     block->heldSoundTimeLeft -= dt;
-    Entity_1390_Handle* const held = block->soundHandles[kHeldSound];
+    BlockSoundHandle* const held = block->soundHandles[kHeldSound];
     if (block->heldSoundTimeLeft > 0.0f)
     {
-        if (held && !Common_util_821D15A0(vehicle, block, held))
+        if (held && !Vehicle_IsBlockSoundPlaying(vehicle, block, held))
             Block_PlayAtVehicle(vehicle, block, held);
         return;
     }
     Block_PlayAtVehicle(vehicle, block, block->soundHandles[kHeldEndSound]);
-    if (Common_util_821D15A0(vehicle, block, held))
+    if (Vehicle_IsBlockSoundPlaying(vehicle, block, held))
         Block_StopSound(vehicle, block, held);
 }
 
 // 0x825426C0
-void vehicleBlockSelfDestruct_InitClass_callback_helper(Explosion* explosion, const Vec4* position,
+void Explosion_Start(Explosion* explosion, const Vec4* position,
                                                         const Entity* vehicle)
 {
     explosion->timeLeft = explosion->duration;
@@ -694,14 +694,14 @@ void vehicleBlockSelfDestruct_InitClass_callback_helper(Explosion* explosion, co
     Clear(explosion->reachedBlocks);
     if (vehicle)
     {
-        for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
             *static_cast<VehicleBlock**>(InlineArray_Push(&explosion->reachedBlocks)) = entry->block;
     }
-    Common_util_82542750(explosion);
+    Explosion_Step(explosion);
 }
 
 // 0x825DA750
-void vehicleBlockSelfDestruct_InitClass_callback_helper_825DA750(Entity* vehicle, int32_t pieces)
+void Vehicle_BreakIntoPieces(Entity* vehicle, int32_t pieces)
 {
     VehicleBlockGrid* const grid = &vehicle->blockGrid;
     if (grid->sizesAreStale)
@@ -709,11 +709,11 @@ void vehicleBlockSelfDestruct_InitClass_callback_helper_825DA750(Entity* vehicle
     const auto count = static_cast<int32_t>(grid->blockCount);
     if (count <= pieces)
     {
-        for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
         {
             VehicleBlock* const block = entry->block;
             for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
-                vehicleBlockSelfDestruct_util(block, point, nullptr);
+                vehicleBlock_SetPointJoin(block, point, nullptr);
         }
         vehicle->groupsAreStale = 1;
         return;
@@ -734,7 +734,7 @@ void vehicleBlockSelfDestruct_InitClass_callback_helper_825DA750(Entity* vehicle
         Clear(piece);
         *static_cast<VehicleBlock**>(InlineArray_Push(&piece)) = first;
         taken[next++] = 1;
-        vehicleBlockSelfDestruct_InitClass_callback_helper_825DA5F8(first, most, &piece, taken, vehicle);
+        vehicleBlock_GatherPiece(first, most, &piece, taken, vehicle);
         auto* const end = InlineArray_End<VehicleBlock*>(piece);
         for (auto* block = InlineArray_Begin<VehicleBlock*>(piece); block < end; ++block)
         {
@@ -750,7 +750,7 @@ void vehicleBlockSelfDestruct_InitClass_callback_helper_825DA750(Entity* vehicle
 }
 
 // 0x825DA5F8. The Xbox writes before taken for a neighbour the vehicle doesn't have; here that one is skipped.
-bool vehicleBlockSelfDestruct_InitClass_callback_helper_825DA5F8(const VehicleBlock* block, uint32_t most,
+bool vehicleBlock_GatherPiece(const VehicleBlock* block, uint32_t most,
                                                                  InlineArray* piece, int32_t* taken,
                                                                  const Entity* vehicle)
 {
@@ -773,7 +773,7 @@ bool vehicleBlockSelfDestruct_InitClass_callback_helper_825DA5F8(const VehicleBl
     }
     for (int32_t i = 0; i < points; ++i)
     {
-        if (added[i] && vehicleBlockSelfDestruct_InitClass_callback_helper_825DA5F8(block->points[i].joinedBlock, most, piece,
+        if (added[i] && vehicleBlock_GatherPiece(block->points[i].joinedBlock, most, piece,
                                                                                     taken, vehicle))
             return true;
     }
@@ -800,18 +800,18 @@ void vehicleBlockWeight_InitClass(VehicleBlockTable* table)
     table->getSize = vehicleBlockWeight_GetSize;
     table->init = vehicleBlockWeight_Init;
     table->destroy = ObjectClass_DoNothing;
-    table->handleMessage = vehicleBlockWeight_InitClass_callback_8225B3A8;
-    table->attachToVehicle = vehicleBlockWeight_Slot5;
-    table->detachFromVehicle = vehicleBlockWeight_Slot6;
-    table->update = vehicleBlockWeight_Slot7;
-    table->secondUpdate = vehicleBlockWeight_InitClass_callback;
-    table->onSplit = vehicleBlock_Slot14;
-    table->addToPhysicsLists = vehicleBlockWeight_Slot15;
-    table->fire = vehicleBlockWeight_Slot18;
-    table->takeNetPair = vehicleBlockWeight_Slot20;
-    table->fillNetPair = vehicleBlockWeight_InitClass_callback_82274210;
+    table->handleMessage = vehicleBlockWeight_HandleMessage;
+    table->attachToVehicle = vehicleBlockWeight_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockWeight_DetachFromVehicle;
+    table->update = vehicleBlockWeight_Update;
+    table->secondUpdate = vehicleBlockWeight_SecondUpdate;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->addToPhysicsLists = vehicleBlockWeight_AddToPhysicsLists;
+    table->fire = vehicleBlockWeight_Fire;
+    table->takeNetPair = vehicleBlockWeight_TakeNetPair;
+    table->fillNetPair = vehicleBlockWeight_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x82628F58
@@ -836,12 +836,12 @@ int32_t vehicleBlockWeight_Init(Object* object, const ObjCreateParams* created)
 }
 
 // 0x8225B3A8. One a button works comes on while it's edited.
-void vehicleBlockWeight_InitClass_callback_8225B3A8(Object* object, void* message)
+void vehicleBlockWeight_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<VehicleBlockWeight*>(object);
     if (*static_cast<const int32_t*>(message) == kObjMsgBanjoVehicleBlockBeingEditedChange && self->usesButton)
     {
-        if (static_cast<const VehicleMessageInt*>(message)->unk04)
+        if (static_cast<const VehicleMessageInt*>(message)->value)
         {
             if (!self->wantsOn)
             {
@@ -862,7 +862,7 @@ void vehicleBlockWeight_InitClass_callback_8225B3A8(Object* object, void* messag
 }
 
 // 0x82629128
-int32_t vehicleBlockWeight_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockWeight_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x200003;
@@ -879,15 +879,15 @@ int32_t vehicleBlockWeight_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t 
         flags |= kButtonFlags;
     if (self->weightKind == kFloats)
         flags |= kFloatingFlag;
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags))
         return 0;
     for (size_t i = 0; i < std::size(self->soundHandles); ++i)
-        self->soundHandles[i] = Block_MakeSound(vehicle, self->sounds[i], MultiRef_callback_825F9890);
+        self->soundHandles[i] = Block_MakeSound(vehicle, self->sounds[i], vehicleBlock_PlaceAndDuckSound);
     return 1;
 }
 
 // 0x82629228
-void vehicleBlockWeight_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWeight_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Weight(block);
     --vehicle->weightCounts[0];
@@ -895,16 +895,16 @@ void vehicleBlockWeight_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* w
         vehicle->extraWeight -= self->heldUpWeight;
     else if (self->weightKind == kFloats)
         vehicle->buoyancy -= self->heldUpWeight;
-    for (Entity_1390_Handle*& sound : self->soundHandles)
+    for (BlockSoundHandle*& sound : self->soundHandles)
         Block_DropSound(vehicle, self, sound);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8224AE60. A press takes a random time to work, so many don't all go at once.
-void vehicleBlockWeight_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockWeight_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Weight(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     if (!self->usesButton)
         return;
     Block_TakeNetPair(self, vehicle);
@@ -922,7 +922,7 @@ void vehicleBlockWeight_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         }
         else
         {
-            vehicleBlockWeight_InitClass_callback_helper(self, vehicle, self->wantsOn);
+            vehicleBlockWeight_PlaySwitch(self, vehicle, self->wantsOn);
             self->switchDelay = 0.0f;
             self->needsProbeChange = 1;
             self->isOn = self->wantsOn;
@@ -932,7 +932,7 @@ void vehicleBlockWeight_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
 }
 
 // 0x821CD130. A floating one that comes on lets the vehicle sink again only from as deep as it can.
-void vehicleBlockWeight_InitClass_callback(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockWeight_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kLess = 7.5f;
     constexpr float kMostOfAll = 0.9f;
@@ -950,25 +950,25 @@ void vehicleBlockWeight_InitClass_callback(VehicleBlock* block, Entity* vehicle,
         {
             if (probe)
             {
-                probe->unk104 = std::fmin(std::fmax(vehicle->unk61C - kLess, 0.0f), probe->totalVolume * kMostOfAll);
-                vehicle->unk620 = probe->totalVolume > 0.0f ? probe->unk104 / probe->totalVolume : 0.0f;
+                probe->unk104 = std::fmin(std::fmax(vehicle->probeShareVolume - kLess, 0.0f), probe->totalVolume * kMostOfAll);
+                vehicle->probeVolumeShare = probe->totalVolume > 0.0f ? probe->unk104 / probe->totalVolume : 0.0f;
             }
-            vehicle->unk61C = probe ? probe->unk104 : 0.0f;
+            vehicle->probeShareVolume = probe ? probe->unk104 : 0.0f;
         }
         self->needsProbeChange = 0;
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82629320
-void vehicleBlockWeight_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockWeight_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     if (auto* const entry = static_cast<VehicleBoatEntry*>(InlineArray_Push(&lists->boatEntries)))
         *entry = VehicleBoatEntry{Weight(block)->heldUpWeight, static_cast<uint32_t>(block->id)};
 }
 
 // 0x826292D0
-void vehicleBlockWeight_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockWeight_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Weight(block);
     if (!self->usesButton || self->pressDelay != 0.0f || (vehicle->vehicleFlags & kHitByEmp))
@@ -978,7 +978,7 @@ void vehicleBlockWeight_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x82629368
-void vehicleBlockWeight_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockWeight_TakeNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     auto* const self = Weight(block);
     if (self->pressDelay <= 0.0f)
@@ -991,7 +991,7 @@ void vehicleBlockWeight_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
 }
 
 // 0x82274210
-void vehicleBlockWeight_InitClass_callback_82274210(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockWeight_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     const auto* const self = Weight(block);
     pair[1] = 0;
@@ -999,11 +999,11 @@ void vehicleBlockWeight_InitClass_callback_82274210(VehicleBlock* block, Entity*
 }
 
 // 0x826293A0
-void vehicleBlockWeight_InitClass_callback_helper(VehicleBlockWeight* block, Entity* vehicle, int32_t on)
+void vehicleBlockWeight_PlaySwitch(VehicleBlockWeight* block, Entity* vehicle, int32_t on)
 {
-    Common_util_821C95F8(block, 0);
+    vehicleBlock_SetAnimMode(block, 0);
     Block_ChangeState(block, on ? kOnState : kOffState, kLockUntilDone);
-    Entity_1390_Handle* const sound = block->soundHandles[on ? 0 : 1];
+    BlockSoundHandle* const sound = block->soundHandles[on ? 0 : 1];
     Block_PlayAtVehicle(vehicle, block, sound);
     Block_SetSlider(vehicle, block, sound, "editing_duck", vehicle->editingDuck);
 }

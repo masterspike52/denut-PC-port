@@ -66,11 +66,11 @@ Vec4 TriangleNormal(const Vec4* corners)
 }
 
 // The body's size as its entity scales it.
-float Height(const EntityAC8* body)
+float Height(const ActorBody* body)
 {
     return body->entity->modelScale * body->entity->scaleY * body->height;
 }
-float Radius(const EntityAC8* body)
+float Radius(const ActorBody* body)
 {
     return body->entity->modelScale * body->entity->scaleZ * body->radius;
 }
@@ -88,7 +88,7 @@ const CastHit* HitsEnd(const Array* hits)
 class Query
 {
 public:
-    explicit Query(GameWorld* world) : entry(Common_util_8223A330(world->queries)) {}
+    explicit Query(GameWorld* world) : entry(WorldQueries_ClaimQuery(world->queries)) {}
     ~Query()
     {
         entry->ignored.count = 0;
@@ -167,28 +167,28 @@ void AddShapeEdges(const CastHit& hit, const Vec4* point, const Vec4* direction,
         for (int32_t i = 1; i < count; ++i)
         {
             const Vec4 vertex = HavokConvexVerticesShape_Vertex(shape, indices[i]);
-            Common_util_helper_8253F4E0(body, &transform, &localPoint, radius, &previous, &vertex, &planes[face],
+            LedgeEdges_AddIfInSphere(body, &transform, &localPoint, radius, &previous, &vertex, &planes[face],
                                         &found);
             previous = vertex;
         }
-        Common_util_helper_8253F4E0(body, &transform, &localPoint, radius, &previous, &first, &planes[face], &found);
+        LedgeEdges_AddIfInSphere(body, &transform, &localPoint, radius, &previous, &first, &planes[face], &found);
         indices += count;
     }
     for (const LedgeEdge& edge : found)
     {
         if (edge.normal.y >= kFloorNormal)
-            Common_util_helper_8253F690(nullptr, &found, body, point, direction, &edge.start, &edge.end, edges,
+            LedgeEdges_JudgeEdge(nullptr, &found, body, point, direction, &edge.start, &edge.end, edges,
                                         nullptr);
     }
 }
 } // namespace
 
 // 0x8253E720
-bool Common_util_helper_8253E720(Entity* entity, void** ledge, Vec4* a, Vec4* b, Vec4* c)
+bool Entity_FindLedge(Entity* entity, void** ledge, Vec4* a, Vec4* b, Vec4* c)
 {
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     if (body->abilityDelays[1] > 0.0f ||
-        (!Common_util_82206CB0(entity) && !actor_state::Flag(body, kActorBodyFlagIsJumping)))
+        (!Entity_IsLocalHumanPlayer(entity) && !actor_state::Flag(body, kActorBodyFlagIsJumping)))
         return false;
     const CastHit& ground = body->contacts[0];
     if (ground.isHit && body->entity->position.y - ground.position.y < Height(body) * 1.2f)
@@ -199,40 +199,40 @@ bool Common_util_helper_8253E720(Entity* entity, void** ledge, Vec4* a, Vec4* b,
     const float reach = Radius(body) * 1.75f;
     Vec4 place;
     Vec4 normal;
-    if (!Common_util_helper_8253E960(entity, point, reach, ledge, &place, &normal, a, b, c))
+    if (!Entity_FindLedgeNear(entity, point, reach, ledge, &place, &normal, a, b, c))
         return false;
     float height;
     LevelWater* const water = entity->world->water;
-    if (water && Common_util_8221D328(water, &place.x, &height, nullptr, 0) && height > place.y)
+    if (water && LevelWater_GetHeight(water, &place.x, &height, nullptr, 0) && height > place.y)
         return false;
-    if (Common_util_helper_8253ED18(entity, &point, Radius(body), &place, &normal))
+    if (Entity_CanReachLedge(entity, &point, Radius(body), &place, &normal))
         return true;
-    return Common_util_helper_8253E960(entity, point, reach, ledge, &place, &normal, a, b, c) &&
-           Common_util_helper_8253ED18(entity, &point, Radius(body), &place, &normal);
+    return Entity_FindLedgeNear(entity, point, reach, ledge, &place, &normal, a, b, c) &&
+           Entity_CanReachLedge(entity, &point, Radius(body), &place, &normal);
 }
 
 // 0x8253E960
-bool Common_util_helper_8253E960(Entity* entity, const Vec4& point, float radius, void** ledge, Vec4* place,
+bool Entity_FindLedgeNear(Entity* entity, const Vec4& point, float radius, void** ledge, Vec4* place,
                                  Vec4* normal, Vec4* a, Vec4* b, Vec4* c)
 {
     constexpr uint32_t kLayers = 0x9E;
     constexpr uint32_t kExclude = 0x20000;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     Array* hits = nullptr;
     {
         const Query query(entity->world);
         query.entry->collisionLayers = kLayers;
-        if (WorldHook7_util_82241D38(query.entry, &point, radius, kMask, kExclude, 0))
-            hits = Common_util_helper_82394D20(query.entry);
+        if (WorldQuery_SphereOverlap(query.entry, &point, radius, kMask, kExclude, 0))
+            hits = WorldQuery_CollectHits(query.entry);
     }
     if (!hits)
         return false;
 
-    const Vec4 direction = Common_util_helper_8253EE28(hits, point);
+    const Vec4 direction = CastHits_GetWayToNearest(hits, point);
     Array** const edges = ResetEdges(&entity->ledgeEdges);
     Array** const rejected = ResetEdges(&entity->rejectedEdges);
-    Common_util_helper_8253EED0(entity, hits, &point, &direction, radius, edges, rejected);
-    Common_util_helper_8253F970(*edges, *rejected);
+    LedgeEdges_AddFromHits(entity, hits, &point, &direction, radius, edges, rejected);
+    LedgeEdges_RemoveRejected(*edges, *rejected);
 
     const LedgeEdge* nearest = nullptr;
     const auto* const end = reinterpret_cast<const LedgeEdge*>((*edges)->end);
@@ -241,7 +241,7 @@ bool Common_util_helper_8253E960(Entity* entity, const Vec4& point, float radius
         if (!nearest || DistanceSquared(nearest->nearestPoint, point) > DistanceSquared(it->nearestPoint, point))
             nearest = it;
     }
-    const bool found = nearest && Common_util_helper_8253FCE8(entity, body, nearest->nearestPoint, nearest->normal);
+    const bool found = nearest && Entity_HasRoomToHang(entity, body, nearest->nearestPoint, nearest->normal);
     if (found)
     {
         *ledge = nearest->body;
@@ -259,7 +259,7 @@ bool Common_util_helper_8253E960(Entity* entity, const Vec4& point, float radius
 }
 
 // 0x8253ED18
-bool Common_util_helper_8253ED18(Entity* entity, Vec4* point, float radius, const Vec4* place, const Vec4* normal)
+bool Entity_CanReachLedge(Entity* entity, Vec4* point, float radius, const Vec4* place, const Vec4* normal)
 {
     constexpr float kClearance = 0.08f;
     const Vec4 from = Add(Scale(*normal, kClearance), *point);
@@ -267,14 +267,14 @@ bool Common_util_helper_8253ED18(Entity* entity, Vec4* point, float radius, cons
     to.y -= radius;
     Query query(entity->world);
     query.Skip(entity);
-    if (Common_util_82394E98(query.entry, &from, &to, radius * 0.95f, kMask, 0, 0, 0) != 1)
+    if (WorldQuery_SphereCast(query.entry, &from, &to, radius * 0.95f, kMask, 0, 0, 0) != 1)
         return true;
     *point = to;
     return false;
 }
 
 // 0x8253EE28
-Vec4 Common_util_helper_8253EE28(const Array* hits, const Vec4& point)
+Vec4 CastHits_GetWayToNearest(const Array* hits, const Vec4& point)
 {
     // The Xbox measures the best one from the hit it's compared with, not from the point.
     const CastHit* const first = HitsBegin(hits);
@@ -288,7 +288,7 @@ Vec4 Common_util_helper_8253EE28(const Array* hits, const Vec4& point)
 }
 
 // 0x8253EED0
-void Common_util_helper_8253EED0(const Entity* entity, const Array* hits, const Vec4* point, const Vec4* direction,
+void LedgeEdges_AddFromHits(const Entity* entity, const Array* hits, const Vec4* point, const Vec4* direction,
                                  float radius, Array** edges, Array** rejected)
 {
     constexpr uint8_t kMotionKeyframed = 6;
@@ -316,7 +316,7 @@ void Common_util_helper_8253EED0(const Entity* entity, const Array* hits, const 
             const Vec4& start = corners[i];
             const Vec4& end = corners[(i + 1) % 3];
             if (y >= kFloorNormal)
-                Common_util_helper_8253F690(hits, nullptr, body, point, direction, &start, &end, edges, rejected);
+                LedgeEdges_JudgeEdge(hits, nullptr, body, point, direction, &start, &end, edges, rejected);
             else if (std::fabs(y) > kWallNormal)
                 PushEdge(rejected, body, start, end);
         }
@@ -324,7 +324,7 @@ void Common_util_helper_8253EED0(const Entity* entity, const Array* hits, const 
 }
 
 // 0x8253F4E0
-bool Common_util_helper_8253F4E0(void* body, const Matrix44* transform, const Vec4* point, float radius,
+bool LedgeEdges_AddIfInSphere(void* body, const Matrix44* transform, const Vec4* point, float radius,
                                  const Vec4* start, const Vec4* end, const Vec4* plane, std::vector<LedgeEdge>* edges)
 {
     constexpr Vec4 kStill{0.0f, 0.0f, 0.0f, 0.0f};
@@ -342,7 +342,7 @@ bool Common_util_helper_8253F4E0(void* body, const Matrix44* transform, const Ve
 }
 
 // 0x8253F690
-void Common_util_helper_8253F690(const Array* hits, const std::vector<LedgeEdge>* shapeEdges, void* body,
+void LedgeEdges_JudgeEdge(const Array* hits, const std::vector<LedgeEdge>* shapeEdges, void* body,
                                  const Vec4* point, const Vec4* direction, const Vec4* start, const Vec4* end,
                                  Array** edges, Array** rejected)
 {
@@ -359,8 +359,8 @@ void Common_util_helper_8253F690(const Array* hits, const std::vector<LedgeEdge>
     }
     if (facing > kFacing)
         return;
-    if (!(hits ? Common_util_helper_8253FA78(hits, direction, start, end)
-               : Common_util_helper_8253FBF0(shapeEdges, direction, start, end)))
+    if (!(hits ? LedgeEdge_IsOnFacingTriangle(hits, direction, start, end)
+               : LedgeEdge_IsOnFacingShapeFace(shapeEdges, direction, start, end)))
         return;
 
     LedgeEdge* const edge = PushEdge(edges, body, *start, *end);
@@ -379,7 +379,7 @@ void Common_util_helper_8253F690(const Array* hits, const std::vector<LedgeEdge>
 }
 
 // 0x8253F970
-void Common_util_helper_8253F970(Array* edges, const Array* rejected)
+void LedgeEdges_RemoveRejected(Array* edges, const Array* rejected)
 {
     const auto* const rejectedEnd = reinterpret_cast<const LedgeEdge*>(rejected->end);
     auto* edge = reinterpret_cast<LedgeEdge*>(edges->begin);
@@ -405,7 +405,7 @@ void Common_util_helper_8253F970(Array* edges, const Array* rejected)
 }
 
 // 0x8253FA78
-bool Common_util_helper_8253FA78(const Array* hits, const Vec4* direction, const Vec4* start, const Vec4* end)
+bool LedgeEdge_IsOnFacingTriangle(const Array* hits, const Vec4* direction, const Vec4* start, const Vec4* end)
 {
     for (const CastHit* hit = HitsBegin(hits); hit < HitsEnd(hits); ++hit)
     {
@@ -429,7 +429,7 @@ bool Common_util_helper_8253FA78(const Array* hits, const Vec4* direction, const
 }
 
 // 0x8253FBF0
-bool Common_util_helper_8253FBF0(const std::vector<LedgeEdge>* shapeEdges, const Vec4* direction, const Vec4* start,
+bool LedgeEdge_IsOnFacingShapeFace(const std::vector<LedgeEdge>* shapeEdges, const Vec4* direction, const Vec4* start,
                                  const Vec4* end)
 {
     for (const LedgeEdge& edge : *shapeEdges)
@@ -450,18 +450,18 @@ bool Common_util_helper_8253FBF0(const std::vector<LedgeEdge>* shapeEdges, const
 }
 
 // 0x8253FCE8
-bool Common_util_helper_8253FCE8(Entity* entity, const EntityAC8* body, const Vec4& place, const Vec4& normal)
+bool Entity_HasRoomToHang(Entity* entity, const ActorBody* body, const Vec4& place, const Vec4& normal)
 {
     const Vec4 from = Add(Scale(normal, Radius(body)), place);
     Vec4 to = from;
     to.y -= Height(body) * 0.8f;
     Query query(entity->world);
     query.Skip(entity);
-    return Common_util_82241C30(query.entry, &from, &to, kMask, 1, 1) == 0;
+    return WorldQuery_CastRay(query.entry, &from, &to, kMask, 1, 1) == 0;
 }
 
 // 0x82394D20
-Array* Common_util_helper_82394D20(const WorldQuery* entry)
+Array* WorldQuery_CollectHits(const WorldQuery* entry)
 {
     uint32_t count = 0;
     for (int32_t i = 0; i < entry->resultCount; ++i)

@@ -11,4 +11,4 @@ extern void* g_textDisplayClass;     // the TextDisplay_c class
 extern void* g_textDisplayBaseClass; // the XuiScene class, with it
 
 void SavingIcon_Update(); // 0x8228EC10, closes the icon once it's been up 3 seconds
-void UsesStr_TextDisplay_c(); // 0x8255BAD0, puts g_saveGameInProgressText on the icon's scene
+void SavingIcon_ShowText(); // 0x8255BAD0, puts g_saveGameInProgressText on the icon's scene

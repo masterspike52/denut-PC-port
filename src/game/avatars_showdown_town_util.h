@@ -92,7 +92,7 @@ inline uint32_t GameFlagByName(const char* name)
 
 inline void MoveTo(Entity* entity, const Vec4& position, const float* angles = nullptr)
 {
-    Common_util_821D23E0(entity, &position, angles, 0, 0);
+    Entity_MoveToPosition(entity, &position, angles, 0, 0);
 }
 
 // Swaps one of the entity's collidesCount for one of its keyframedCount, which keeps its body from moving, and back.
@@ -112,13 +112,13 @@ inline void FreeBody(Entity* entity)
 inline void Hide(Entity* entity)
 {
     ++entity->hiddenCount;
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
 }
 
 inline void Unhide(Entity* entity)
 {
     --entity->hiddenCount;
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
 }
 
 // Puts the node at the end of the parent's children.
@@ -146,7 +146,7 @@ inline AnimSlot* FirstSlot(const EntityAnimSlots* slots)
 inline void HoldAnim(AnimSlot* slot)
 {
     if (slot->eventAnimation)
-        NetMessage_vf18_thisadj(&slot->eventAnimation->clip, 1);
+        AnimClip_SetWrapMode(&slot->eventAnimation->clip, 1);
     slot->isHeldStill = 1;
 }
 
@@ -161,7 +161,7 @@ inline void StopSound(Entity* entity, int32_t index)
 {
     AudioEmitterHandle* const sound = &entity->soundSlots[index].handle;
     if (AudioEmitter_IsPlaying(sound))
-        Common_util_8239F790(sound, true, 0);
+        AudioEmitter_Release(sound, true, 0);
 }
 
 // An action still queued for removal only leaves that queue; otherwise it goes into the hkpWorld.

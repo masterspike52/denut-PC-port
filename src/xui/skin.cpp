@@ -79,7 +79,7 @@ int32_t XuiVisual_Create(const char16_t* name, const char16_t* prefix, void** vi
     if (node->busy)
         return kXuiErrorNoVisual;
     node->busy = true;
-    result = XuiLoad_XuiCreateFromNode_82A29780(node, visual, 0, (flags & 1) == 0, 1);
+    result = XuiXur_CreateFromNode(node, visual, 0, (flags & 1) == 0, 1);
     node->busy = false;
     if (prefixed && result >= 0)
         XuiElementSetVisualPrefix(*visual, prefix);
@@ -87,7 +87,7 @@ int32_t XuiVisual_Create(const char16_t* name, const char16_t* prefix, void** vi
 }
 
 // 0x82A29788
-int32_t XuiVisual_Create_thunk(const char16_t* name, const char16_t* prefix, void** visual)
+int32_t XuiVisual_CreateWithoutFlags(const char16_t* name, const char16_t* prefix, void** visual)
 {
     return XuiVisual_Create(name, prefix, visual, 0);
 }

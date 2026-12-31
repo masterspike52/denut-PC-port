@@ -54,17 +54,17 @@ const ObjectClass* EntityAvatarJiggyFrame_GetClass();                           
 void EntityAvatarJiggyFrame_GetSize(ObjectSizes* sizes);                            // 0x824060A8
 int32_t EntityAvatarJiggyFrame_Init(Object* object, const ObjCreateParams* params); // 0x82406150
 void EntityAvatarJiggyFrame_Destroy(Object* object);                                // 0x82406780
-void EntityAvatarJiggyFrame_Slot5(Entity* entity, GameWorld* world);                // 0x824067D8
-void EntityAvatarJiggyFrame_Slot6(Entity* entity, GameWorld* world);                // 0x82406AD0
+void EntityAvatarJiggyFrame_Step(Entity* entity, GameWorld* world);                // 0x824067D8
+void EntityAvatarJiggyFrame_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82406AD0
 void EntityAvatarJiggyFrame_HandleMessage(Object* object, void* message);           // 0x82406B40
 
 // Brings a place on to a later state: 1 to 5 for its first object, 6 to 10 for its second.
-void UsesStr_transformLocator1(Entity* entity, int32_t place, int32_t state);       // 0x82406D00
-void UsesStr_transformLocator1_helper(Entity* entity, int32_t place, int32_t part); // 0x82407120, makes the object
-void UsesStr_transformLocator1_helper_82407508(Entity* entity, const uint32_t* cue); // 0x82407508
+void EntityAvatarJiggyFrame_SetPlaceState(Entity* entity, int32_t place, int32_t state);       // 0x82406D00
+void EntityAvatarJiggyFrame_CreatePlaceObject(Entity* entity, int32_t place, int32_t part); // 0x82407120, makes the object
+void EntityAvatarJiggyFrame_PlayCue(Entity* entity, const uint32_t* cue); // 0x82407508
 // Fills the places the first player has the flags of, showing it happen or not.
 void EntityAvatarJiggyFrame_SyncSlotsFromPlayerFlags(Entity* entity, bool shown); // 0x82407590
-void UsesStr_transformLocator1_82407688(Entity* entity, Entity* made, bool shown); // 0x82407688
-void UsesStr_transformLocator1_helper_82407700(Entity* entity, Entity* made);      // 0x82407700
+void EntityAvatarJiggyFrame_ShowObjectLocator(Entity* entity, Entity* made, bool shown); // 0x82407688
+void EntityAvatarJiggyFrame_PlayObjectAnimation(Entity* entity, Entity* made);      // 0x82407700
 // The dialogs for the first place, all six first objects and all six second ones, once each.
 void EntityAvatarJiggyFrame_PlayCarparkCompletionDialog(Entity* entity); // 0x824077B0

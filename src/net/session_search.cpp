@@ -447,7 +447,7 @@ void AbortSearches()
 } // namespace net
 
 // 0x82C51F50. XSessionSearch
-uint32_t LiveSearch_vf9_helper_82C51F50(uint32_t, int32_t user, uint32_t maxResults, uint16_t propertyCount,
+uint32_t XSessionSearch(uint32_t, int32_t user, uint32_t maxResults, uint16_t propertyCount,
                                            uint16_t contextCount, const XUserProperty* properties,
                                            const XUserContext* contexts, uint32_t* size, void* results,
                                            XOverlapped* overlapped)
@@ -457,7 +457,7 @@ uint32_t LiveSearch_vf9_helper_82C51F50(uint32_t, int32_t user, uint32_t maxResu
 }
 
 // 0x82C52038. XSessionSearchEx
-uint32_t LiveSearch_vf9_helper_82C52038(uint32_t, int32_t user, uint32_t maxResults, uint32_t users,
+uint32_t XSessionSearchEx(uint32_t, int32_t user, uint32_t maxResults, uint32_t users,
                                            uint16_t propertyCount, uint16_t contextCount,
                                            const XUserProperty* properties, const XUserContext* contexts,
                                            uint32_t* size, void* results, XOverlapped* overlapped)
@@ -467,7 +467,7 @@ uint32_t LiveSearch_vf9_helper_82C52038(uint32_t, int32_t user, uint32_t maxResu
 }
 
 // 0x82C52120. XSessionSearchByID
-uint32_t LiveSearch_vf9_helper_82C52120(XnKid id, int32_t user, uint32_t* size, void* results,
+uint32_t XSessionSearchByID(XnKid id, int32_t user, uint32_t* size, void* results,
                                            XOverlapped* overlapped)
 {
     if (user < 0 || user >= 4 || !size)

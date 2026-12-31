@@ -15,6 +15,6 @@ public:
     uint32_t publicSlots = 0;       // 0x10, the public slots
     uint32_t privateSlots = 0;      // 0x14, the private slots
 };
-bool MatchSearch_util_826A45E0(const MatchSlots* a, const MatchSlots* b); // 0x826A45E0, they differ
+bool MatchSlots_Differ(const MatchSlots* a, const MatchSlots* b); // 0x826A45E0, they differ
 // The slots as "[PS: valid, Pub: taken/all, Priv: taken/all]", or "[PS: invalid]" when there are none.
-std::string UsesStr_PS_invalid(const MatchSlots* slots); // 0x826A4438
+std::string MatchSlots_ToString(const MatchSlots* slots); // 0x826A4438

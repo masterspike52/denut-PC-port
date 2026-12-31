@@ -437,13 +437,13 @@ void hkpPoweredChainMapper_RemoveConstraintsFromWorld(void* world, void* chain)
 }
 
 // 0x829DC878
-void PhysicsPoseNode_vf3_helper(void* chain, uint32_t link, const Vec4* rotation)
+void hkpPoweredChainMapper_SetTargetRotation(void* chain, uint32_t link, const Vec4* rotation)
 {
     ForTargets(chain, link, [rotation](HavokPoweredLink& target) { target.targetA = *rotation; });
 }
 
 // 0x829DD710. The chains that drive the link share the forces.
-void PhysicsPoseNode_vf3_helper_829DD710(void* chain, uint32_t link, int32_t axis, float minForce, float maxForce)
+void hkpPoweredChainMapper_SetForceLimits(void* chain, uint32_t link, int32_t axis, float minForce, float maxForce)
 {
     int32_t count = 0;
     ForTargets(chain, link, [axis, &count](const HavokPoweredLink& target) { count += target.motors[axis] ? 1 : 0; });

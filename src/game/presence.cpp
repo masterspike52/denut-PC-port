@@ -11,7 +11,7 @@ constexpr uint32_t kPresenceSlots = 15;
 
 // 0x821CC008. Remembers the value and, when it changed, queues it in the profile's pad record; the record's maps
 // start over when another profile uses the pad.
-void Presence_Set_821CC008(Profile* profile, uint32_t id, int32_t value, bool isProperty)
+void Presence_SetValue(Profile* profile, uint32_t id, int32_t value, bool isProperty)
 {
     const int32_t pad = profile->padIndex;
     PresenceRecord& record = g_presenceRecords[pad];
@@ -66,9 +66,9 @@ void Presence_Flush(uint8_t pad)
             continue;
         }
         if (entry.isProperty)
-            Presence_util_826EFDE8(pad, entry.id, 4, &entry.value, &record.overlapped);
+            XUserSetPropertyEx(pad, entry.id, 4, &entry.value, &record.overlapped);
         else
-            Presence_util_826EFD50(pad, entry.id, static_cast<uint32_t>(entry.value), &record.overlapped);
+            XUserSetContextEx(pad, entry.id, static_cast<uint32_t>(entry.value), &record.overlapped);
         entry.used = 0;
         record.isWriting = 1;
         return;

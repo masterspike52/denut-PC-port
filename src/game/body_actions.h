@@ -158,4 +158,4 @@ public:
 };
 
 // Wakes the body and applies the force to it at the point.
-void Common_util_8234ADF0(void* body, const Vec4* point, const Vec4* force, float deltaTime); // 0x8234ADF0
+void HavokRigidBody_ApplyForceAtPoint(void* body, const Vec4* point, const Vec4* force, float deltaTime); // 0x8234ADF0

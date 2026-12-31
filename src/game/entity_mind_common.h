@@ -42,11 +42,11 @@ inline Vec4 Flat(const Vec4& v)
     return Vec4{v.x, 0.0f, v.z, v.w};
 }
 // The point its goals go to.
-inline Vec4& Destination(Entity_AC4* mind)
+inline Vec4& Destination(ActorMind* mind)
 {
     return mind->destinations[mind->destinationIndex];
 }
-inline void SetDestination(Entity_AC4* mind, const Vec4& point, float unk180 = 0.0f)
+inline void SetDestination(ActorMind* mind, const Vec4& point, float unk180 = 0.0f)
 {
     mind->destinations[mind->destinationIndex] = point;
     mind->unk180[mind->destinationIndex] = unk180;
@@ -76,18 +76,18 @@ inline void StoreVec(ActorGoal* goal, uint32_t offset, const Vec4& value)
     v[3] = value.w;
 }
 // Walks to the point the way the twelve parameters from the offset on say.
-inline int32_t WalkByGoal(Entity_AC4* mind, ActorGoal* goal, uint32_t offset, const Vec4* point, float arrive,
+inline int32_t WalkByGoal(ActorMind* mind, ActorGoal* goal, uint32_t offset, const Vec4* point, float arrive,
                           float slow, float speed, Entity* const* entities = nullptr, int32_t count = 0)
 {
     const auto real = [goal, offset](uint32_t at) { return ActorGoal_Param<float>(goal, offset + at); };
     const auto whole = [goal, offset](uint32_t at) { return ActorGoal_Param<int32_t>(goal, offset + at); };
-    return entityMindHuman_util_8224A3D0(mind, mind->entity->pad, point, arrive, slow, speed, entities, count,
+    return entityMindHuman_WalkToPoint(mind, mind->entity->pad, point, arrive, slow, speed, entities, count,
                                          ActorGoal_Param<uint32_t>(goal, offset), whole(0x04), real(0x08), real(0x0C),
                                          real(0x10), real(0x14), real(0x18), whole(0x1C), whole(0x20), real(0x24),
                                          real(0x28), real(0x2C));
 }
 // The most it moves in mode 1, times what its goal allows; past it the goals ease off.
-inline bool TooFast(const EntityAC8* body, float scale)
+inline bool TooFast(const ActorBody* body, float scale)
 {
     return actor_state::Length3(body->entity->velocity) > body->flySpeed * body->speedLimitScale * body->speedScale * scale;
 }

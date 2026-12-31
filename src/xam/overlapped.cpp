@@ -104,7 +104,7 @@ uint32_t XGetOverlappedResult(XOverlapped* overlapped, uint32_t* result, bool wa
 }
 
 // 0x826F0620. XGetOverlappedExtendedError.
-uint32_t XGetOverlappedResult_826F0620(XOverlapped* overlapped)
+uint32_t XGetOverlappedExtendedError(XOverlapped* overlapped)
 {
     if (!overlapped)
         return platform::LastError();

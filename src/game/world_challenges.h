@@ -61,9 +61,9 @@ struct WorldChallenges
 
 WorldChallenges* WorldChallenges_Create(int32_t index);                     // 0x824A18C8
 int32_t ChallengeId_Order(uint32_t id);                                     // 0x824B3838
-int32_t WorldChallenges_FindNormalFlag(const ChallengeGameRecord* records); // 0x823E9320
-int32_t Common_util_823E93A0(const ChallengeGameRecord* records);           // 0x823E93A0
-int32_t Common_util_823E9420(const ChallengeGameRecord* records);           // 0x823E9420
-int32_t entityStrategyNPC_util_823E94A0(const ChallengeGameRecord* records); // 0x823E94A0
-int32_t Class82159A48_util(const ChallengeGameRecord* records);              // 0x823E9520
-bool Class82159308_util_824A2338(const AssetId* id, int32_t* world, int32_t* act, int32_t* challenge); // 0x824A2338
+int32_t WorldChallenges_FindNotesFlag(const ChallengeGameRecord* records); // 0x823E9320
+int32_t WorldChallenges_FindJiggyFlag(const ChallengeGameRecord* records);           // 0x823E93A0
+int32_t WorldChallenges_FindTrophyFlag(const ChallengeGameRecord* records);           // 0x823E9420
+int32_t WorldChallenges_FindSkipIntroFlag(const ChallengeGameRecord* records); // 0x823E94A0
+int32_t WorldChallenges_FindVehicleDialogFlag(const ChallengeGameRecord* records);              // 0x823E9520
+bool WorldChallenges_FindChallenge(const AssetId* id, int32_t* world, int32_t* act, int32_t* challenge); // 0x824A2338

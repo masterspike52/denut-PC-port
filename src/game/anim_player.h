@@ -5,7 +5,7 @@
 
 #include "core/math.h"
 
-struct ModelAsset_10_54;
+struct RenderGraph;
 struct RenderGraphEffects;
 struct RenderGraphInstanceData;
 struct Skeleton;
@@ -27,11 +27,11 @@ static_assert(sizeof(RootTransform) == 0x20);
 using AnimBoneCallback = void (*)(const Matrix44* parent, const Matrix44* local, Matrix44* out, void* context,
                                   uint32_t bone, uint16_t index);
 
-// What places a bone hooked with Common_util_826CA058, given what it was hooked with as context.
+// What places a bone hooked with AnimPlayer_HookBone, given what it was hooked with as context.
 class AnimBoneHook
 {
 public:
-    virtual void vf0(const ModelAsset_10_54* graph, uint32_t bone, void* context, const Matrix44* parent,
+    virtual void PlaceBone(const RenderGraph* graph, uint32_t bone, void* context, const Matrix44* parent,
                      const Matrix44* local, Matrix44* out) const = 0;
 };
 struct AnimBoneHookEntry
@@ -169,18 +169,18 @@ public:
     AnimNode* bindPoseNode;       // 0xFC, the bind pose node last made
 
 protected:
-    explicit AnimQueue(const ModelAsset_10_54* graph); // inlined into AnimPlayer_ctor
+    explicit AnimQueue(const RenderGraph* graph); // inlined into AnimPlayer_ctor
 };
 
 // A model's animation player, vtable 0x8200157C; 292 bytes on the Xbox.
 class AnimPlayer : public AnimQueue
 {
 public:
-    AnimPlayer(const ModelAsset_10_54* graph, RenderGraphInstanceData* data,
+    AnimPlayer(const RenderGraph* graph, RenderGraphInstanceData* data,
                RenderGraphEffects* effects); // 0x826C9B60, AnimPlayer_ctor
     ~AnimPlayer() override;                  // 0x826C9EA0, AnimPlayer_Destroy; deleting 0x826C9E10
 
-    const ModelAsset_10_54* renderGraph; // 0x100, the render graph
+    const RenderGraph* renderGraph; // 0x100, the render graph
     RenderGraphInstanceData* instanceData; // 0x104, its instance's data
     Matrix44* boneMatrices;                // 0x108, the bone matrices, then the pose's buffer, in one block
     uint16_t boneCount;                    // 0x10C, the bone count
@@ -192,18 +192,18 @@ public:
     RenderGraphEffects* effects;        // 0x120, the effects its extra channels drive
 };
 
-void Pose_ResetRoots_helper(Pose* pose);                       // 0x821DD360
+void Pose_SetRootsToIdentity(Pose* pose);                       // 0x821DD360
 void Pose_ResetRoots(Pose* pose, uint8_t value);               // 0x821DD3B8
 void Pose_ctor(Pose* pose, const Skeleton* skeleton);          // 0x821DD410
-void AnimNode_SetField2C(Pose* pose, uint16_t count);          // 0x821DD408
-void AnimNode_SetField2A(Pose* pose, uint16_t count);          // 0x821CB240
-void AnimNode_SetField2E(Pose* pose, uint16_t count);          // 0x8225CF78
-void AnimNode_SetField8C(Pose* pose, uint16_t* remap);         // 0x82246790
+void Pose_SetExtraChannelCount(Pose* pose, uint16_t count);          // 0x821DD408
+void Pose_SetFloatChannelCount(Pose* pose, uint16_t count);          // 0x821CB240
+void Pose_SetBoneCount(Pose* pose, uint16_t count);          // 0x8225CF78
+void Pose_SetDepthEnds(Pose* pose, uint16_t* remap);         // 0x82246790
 void Pose_SetDepth(Pose* pose, uint32_t depth);                // 0x821E1C20
 uint16_t Pose_DepthCount(const Pose* pose);                    // 0x82233098
 uint16_t Pose_BoneCount(const Pose* pose);                     // 0x82233160
-uint16_t GetU16_2A(const Pose* pose);                          // 0x82230318
-uint16_t GetU16_2C(const Pose* pose);                          // 0x8221BEA0
+uint16_t Pose_GetFloatChannelCount(const Pose* pose);                          // 0x82230318
+uint16_t Pose_GetExtraChannelCount(const Pose* pose);                          // 0x8221BEA0
 void Pose_GetBone(const Pose* pose, uint32_t index, const SkeletonBone** out); // 0x82A03888
 uint16_t Pose_BoneParent(const Pose* pose, uint32_t index);    // 0x82A02980
 uint32_t Pose_BufferSize(const Pose* pose);                    // 0x8221BE38
@@ -222,35 +222,35 @@ void Pose_AccumulateRootMotion(AnimNode* node);                // 0x82215A50
 void AnimCrossfade_DefaultFree(Pose* pose);                    // 0x82274440, frees the pose's depthEnds
 bool Pose_IsBoneSkipped(const Pose* pose, uint32_t index);     // 0x82223E88
 bool Pose_BoneInRange(const Pose* pose, uint16_t index);       // 0x82223F58
-bool Object_HasField14(const Pose* pose);                      // 0x82223F88
+bool Pose_HasLocalMatrices(const Pose* pose);                      // 0x82223F88
 void Pose_GetLocalMatrix(const Pose* pose, uint32_t index, Matrix44** out); // 0x82A03828
 void BindPoseNode_ctor(Pose* pose, const AnimNode* player);   // 0x826C9878
-void BindPoseNode_ctor_helper(const Pose* pose, uint16_t** out); // 0x82A02B60
-void AnimPlayer_ComputePose_helper(Pose* pose, const AnimBoneCallback* callbacks, void* context,
+void Pose_GetDepthEnds(const Pose* pose, uint16_t** out); // 0x82A02B60
+void Pose_SetBoneCallbacks(Pose* pose, const AnimBoneCallback* callbacks, void* context,
                                    const uint16_t* bones); // 0x82209A98
 
-void Common_util_829FBD00(Vec4* out);                                            // 0x829FBD00, the identity quaternion
-void AnimClip_util(Vec4* out, float x, float y, float z, float w);               // 0x829FBDC8
+void Quaternion_SetIdentity(Vec4* out);                                            // 0x829FBD00, the identity quaternion
+void Vector4_Set(Vec4* out, float x, float y, float z, float w);               // 0x829FBDC8
 void Vector3_Add(const float* a, const float* b, float* out);                    // 0x82215AF8
 void Vector4_Add(const float* a, const float* b, float* out);                    // 0x82215B30
 void Matrix_Translation(Matrix44* out, float x, float y, float z);              // 0x8221B5E8
 void Matrix_MultiplyReversed(const Matrix44* a, const Matrix44* b, Matrix44* out); // 0x8221B640, out = b * a
 void Matrix_Transpose(const Matrix44* m, Matrix44* out);                        // 0x8221ACB0
 void Matrix_Identity(Matrix44* out);                                            // 0x829FB540
-void RenderGraphEmitter_Update_helper(const Matrix44* from, Matrix44* to);      // 0x829FB4B0, a copy
-void RenderGraphEffects_BuildMatrixScaled_helper(Matrix44* out, float x, float y, float z); // 0x829FB618, a scaling
+void Matrix_Copy(const Matrix44* from, Matrix44* to);      // 0x829FB4B0, a copy
+void Matrix_Scaling(Matrix44* out, float x, float y, float z); // 0x829FB618, a scaling
 void Matrix_RotationAxis(Matrix44* out, char axis, float angle);                // 0x82276E90
-void Pose_ComputeBoneMatrices_helper_829FB8A0(Matrix44* out, const Vec4* q);    // 0x829FB8A0, XMMatrixRotationQuaternion
-uint32_t Get32_104(const ModelAsset_10_54* graph);                              // 0x82BC3480, its Skeleton
-uint16_t GetU16_1C(const Skeleton* skeleton);                                   // 0x82C4FB08, the float channel count
-uint16_t GetU16_1E(const Skeleton* skeleton);                                   // 0x82C4FB10, the extra channel count
-void AnimDecode_util(RenderGraphInstanceData* data, Matrix44* bones);           // 0x829FC5E0
+void Matrix_RotationQuaternion(Matrix44* out, const Vec4* q);    // 0x829FB8A0, XMMatrixRotationQuaternion
+uint32_t RenderGraph_GetSkeleton(const RenderGraph* graph);                              // 0x82BC3480, its Skeleton
+uint16_t Skeleton_GetFloatChannelCount(const Skeleton* skeleton);                                   // 0x82C4FB08, the float channel count
+uint16_t Skeleton_GetExtraChannelCount(const Skeleton* skeleton);                                   // 0x82C4FB10, the extra channel count
+void RenderGraphInstanceData_SetLastBones(RenderGraphInstanceData* data, Matrix44* bones);           // 0x829FC5E0
 
 void Pose_ComputeBoneMatrices(Pose* pose);                             // 0x822235A0
 void Pose_ComputeBoneMatricesVmx(Pose* pose, uint32_t flags);          // 0x82A02D00
-void Pose_ComputeBoneMatrices_helper_82A03090(Pose* pose, uint32_t flags); // 0x82A03090
+void Pose_ComputeBoneMatricesWithCallbacks(Pose* pose, uint32_t flags); // 0x82A03090
 void Pose_ComputeBoneMatricesScalar(Pose* pose, uint32_t flags);       // 0x82A035D0
-void Pose_ComputeBoneMatrices_helper_829FB940(Matrix44* out, float sx, float sy, float sz, float qx, float qy, float qz,
+void Matrix_FromScaleRotationTranslation(Matrix44* out, float sx, float sy, float sz, float qx, float qy, float qz,
                                               float qw, float tx, float ty, float tz); // 0x829FB940
 void Matrix44_DivideColumnsByScale(float sx, float sy, float sz, Matrix44* m); // 0x82A02BD8
 void Pose_ApplyInverseBindOffsets(Pose* pose);                         // 0x82223EB0
@@ -306,24 +306,24 @@ void AnimPlayer_PlayUnowned(AnimQueue* queue, AnimNode* node, float fade, int32_
 void AnimPlayer_Step(AnimNode* player, float dt);                                  // 0x82216218
 void AnimPlayer_ComputePose(AnimPlayer* player);                                   // 0x822122A0
 // Hooks the bone, keeping the hooks in bone order, and unhooks it again.
-void Common_util_826CA058(AnimPlayer* player, uint16_t bone, const AnimBoneHook* hook, void* context); // 0x826CA058
-void Common_util_826CA230(AnimPlayer* player, uint16_t bone);                                          // 0x826CA230
+void AnimPlayer_HookBone(AnimPlayer* player, uint16_t bone, const AnimBoneHook* hook, void* context); // 0x826CA058
+void AnimPlayer_UnhookBone(AnimPlayer* player, uint16_t bone);                                          // 0x826CA230
 void AnimPlayer_ClearBoneHooks(AnimPlayer* player); // inlined on the Xbox: unhooks them all
 void AnimPlayer_ApplyToModel(AnimPlayer* player, Matrix44* bones);                 // 0x8221AC00
 
 void* AnimPlayer_DefaultAlloc();                                          // 0x826CBA50, a BindPoseNode's block
-void AnimPlayer_util_826C99D0(Pose* pose, const ModelAsset_10_54* graph); // 0x826C99D0, the player's own pose
-uint16_t* AnimPlayer_BuildDepthRemap(const ModelAsset_10_54* graph);      // 0x826C9710
-void AnimPlayer_ctor_helper(const Skeleton* skeleton, int32_t index, uint32_t* out); // 0x82209EE8
-uint32_t AnimPlayer_shared(const ModelAsset_10_54* graph);                 // 0x82BC4478, the named parameter count
-bool AnimPlayer_Destroy_helper(const ModelAsset_10_54* graph, int32_t index, uint32_t* name); // 0x82BC4518
-bool AnimPlayer_BindNamedParameter(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, const char* name,
+void Pose_InitFromRenderGraph(Pose* pose, const RenderGraph* graph); // 0x826C99D0, the player's own pose
+uint16_t* AnimPlayer_BuildDepthRemap(const RenderGraph* graph);      // 0x826C9710
+void Skeleton_GetChannelProperties(const Skeleton* skeleton, int32_t index, uint32_t* out); // 0x82209EE8
+uint32_t RenderGraph_GetAnimPropertyCount(const RenderGraph* graph);                 // 0x82BC4478, the named parameter count
+bool RenderGraph_GetAnimPropertyName(const RenderGraph* graph, int32_t index, uint32_t* name); // 0x82BC4518
+bool AnimPlayer_BindNamedParameter(const RenderGraph* graph, RenderGraphInstanceData* data, const char* name,
                                    const void* value); // 0x82BC4400
-bool AnimPlayer_FindExtraChannel(const ModelAsset_10_54* graph, const char* name, const char* suffix,
+bool AnimPlayer_FindExtraChannel(const RenderGraph* graph, const char* name, const char* suffix,
                                  uint32_t* out); // 0x82BC3680
-uint32_t AnimPlayer_shared_82BC4AD8(const RenderGraphEffects* effects); // 0x82BC4AD8, the emitter count
-uint32_t AnimPlayer_shared_82BC4AE8(const RenderGraphEffects* effects); // 0x82BC4AE8, the colour count
-void AnimPlayer_shared_82BC4AF8(RenderGraphEffects* effects, uint32_t index, const float* u, const float* v,
+uint32_t RenderGraphEffects_GetEmitterCount(const RenderGraphEffects* effects); // 0x82BC4AD8, the emitter count
+uint32_t RenderGraphEffects_GetColourCount(const RenderGraphEffects* effects); // 0x82BC4AE8, the colour count
+void RenderGraphEffects_BindEmitterChannels(RenderGraphEffects* effects, uint32_t index, const float* u, const float* v,
                                 const float* framePosition, const float* turnX, const float* turnY,
                                 const float* rotation); // 0x82BC4AF8
 void AnimPlayer_BindEffectChannels(AnimPlayer* player, RenderGraphEffects* effects); // 0x826CA438

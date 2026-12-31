@@ -37,7 +37,7 @@ struct UserProperty
 std::vector<UserContext> UserContexts(uint32_t user);
 std::vector<UserProperty> UserProperties(uint32_t user);
 
-// What XamEnumerate_thunk (XEnumerate) works on; its handle comes from MakeHandle. One that has to wait for something
+// What XamEnumerate (XEnumerate) works on; its handle comes from MakeHandle. One that has to wait for something
 // overrides Enumerate, ends the call itself and returns kErrorIoPending.
 class Enumerator : public HandleObject
 {

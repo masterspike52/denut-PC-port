@@ -24,7 +24,7 @@ HavokReferencedObject* CreateInstance(void* bodyA, void* bodyB, HavokReferencedO
 HavokReferencedObject* CreateBallAndSocketData(const Vec4& pivotA, const Vec4& pivotB)
 {
     constexpr int32_t kDataSize = 0x50;
-    HavokReferencedObject* const data = hkpBallAndSocketConstraintData_ctor_2(AllocConstraintPart(kDataSize));
+    HavokReferencedObject* const data = hkpBallAndSocketConstraintData_ctor(AllocConstraintPart(kDataSize));
     hkpBallAndSocketConstraintData_SetInBodySpace(data, &pivotA, &pivotB);
     return data;
 }
@@ -62,9 +62,9 @@ HavokReferencedObject* Constraint_CreateRagdoll(void* bodyA, void* bodyB, const 
 {
     constexpr int32_t kDataSize = 0x140;
     const Vec4 twist = TurnToMiddle(twistA, planeA, coneMin, coneMax);
-    HavokReferencedObject* const data = hkpRagdollConstraintData_ctor_82975740(AllocConstraintPart(kDataSize));
+    HavokReferencedObject* const data = hkpRagdollConstraintData_ctor(AllocConstraintPart(kDataSize));
     hkpRagdollConstraintData_SetInBodySpace(data, &pivotA, &pivotB, &planeA, &planeB, &twist, &twistB);
-    SetF32_F8(data, maxFrictionTorque);
+    hkpRagdollConstraintData_SetMaxFrictionTorque(data, maxFrictionTorque);
     HavokRagdoll_SetLimits(data, coneMax, planeMin, planeMax, twistMin, twistMax, tau);
     HavokReferencedObject* const constraint = CreateInstance(bodyA, bodyB, data);
     HavokReferencedObject_RemoveReference(data);
@@ -80,7 +80,7 @@ HavokReferencedObject* Constraint_CreateRagdollLimits(void* bodyA, void* bodyB, 
     constexpr int32_t kDataSize = 0xC0;
     const Vec4 axis{0.0f, 0.0f, 0.0f, 0.0f};
     const Vec4 twist = TurnToMiddle(twistA, axis, coneMin, coneMax);
-    HavokReferencedObject* const data = hkpRagdollLimitsData_ctor_2(AllocConstraintPart(kDataSize));
+    HavokReferencedObject* const data = hkpRagdollLimitsData_ctor(AllocConstraintPart(kDataSize));
     hkpRagdollLimitsData_SetInBodySpace(data, &planeA, &planeB, &twist, &twistB);
     HavokRagdollLimits_SetLimits(data, coneMax, planeMin, planeMax, twistMin, twistMax, tau);
     HavokReferencedObject* const constraint = CreateInstance(bodyA, bodyB, data);
@@ -98,7 +98,7 @@ HavokReferencedObject* Constraint_CreateBallAndSocket(void* bodyA, void* bodyB, 
     return constraint;
 }
 
-// 0x82344EB0. The ball and socket's data goes inside a malleable one, whose strength SetF32_1C sets.
+// 0x82344EB0. The ball and socket's data goes inside a malleable one, whose strength hkpMalleableConstraintData_SetStrength sets.
 HavokReferencedObject* Constraint_CreateMalleableBallAndSocket(void* bodyA, void* bodyB, const Vec4& pivotA,
                                                                const Vec4& pivotB)
 {
@@ -119,14 +119,14 @@ HavokReferencedObject* Constraint_CreatePrismatic(void* bodyA, void* bodyB, cons
 {
     constexpr int32_t kDataSize = 0xD0;
     HavokReferencedObject* const data = hkpPrismaticConstraintData_ctor(AllocConstraintPart(kDataSize));
-    vehicleBlockStickyBall_util_8296D8A0(data, &pivotA, &pivotB, &axisA, &axisB, &axisAPerp, &axisBPerp);
+    hkpPrismaticConstraintData_SetInBodySpace(data, &pivotA, &pivotB, &axisA, &axisB, &axisAPerp, &axisBPerp);
     HavokPrismatic_SetLimits(data, min, max);
     HavokPrismatic_SetMaxFrictionForce(data, maxFrictionForce);
     HavokReferencedObject* position = nullptr;
     if (motor)
     {
         position = CreatePositionMotor(force);
-        vehicleBlockStickyBall_util_8296DA10(data, position);
+        hkpPrismaticConstraintData_SetMotor(data, position);
     }
     HavokReferencedObject* const constraint = CreateInstance(bodyA, bodyB, data);
     HavokReferencedObject_RemoveReference(data);
@@ -150,7 +150,7 @@ HavokReferencedObject* Constraint_CreateMotorizedLimitedHinge(void* bodyA, void*
     HavokReferencedObject* const motor = CreatePositionMotor(force);
     hkpLimitedHingeConstraintData_SetMotor(data, motor);
     HavokReferencedObject* const constraint = CreateInstance(bodyA, bodyB, data);
-    vehicleBlockWing_util_8296E678(data, constraint, true);
+    hkpLimitedHingeConstraintData_SetMotorEnabled(data, constraint, true);
     HavokLimitedHinge_SetTargetAngle(data, min);
     HavokReferencedObject_RemoveReference(data);
     HavokReferencedObject_RemoveReference(motor);

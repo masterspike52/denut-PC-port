@@ -43,4 +43,4 @@ uint32_t MemoryBundleSource_Read(uintptr_t source, uint32_t offset, uint32_t siz
 
 Caff* BundleDatabase_LoadFromMemory(void** data, uint32_t* dataSize, uint32_t* gpuSize, void** unk3,
                                     bool freeData);                       // 0x82299AE8
-void UsesStr_memoryFile_callback(Caff* caff, void* context, uint32_t errors); // 0x82299BC0
+void BundleDatabase_OnMemoryFileLoaded(Caff* caff, void* context, uint32_t errors); // 0x82299BC0

@@ -4,6 +4,7 @@
 
 #include "core/inline_array.h"
 #include "core/memory.h"
+#include "game/achievements.h"
 #include "game/app.h"
 #include "game/display.h"
 #include "game/profiles.h"
@@ -14,13 +15,12 @@ namespace
 {
 constexpr uint32_t kGetExtentsMessage = 0x7FE;
 constexpr uint32_t kSetTeletypeMessage = 0x7FF;
-constexpr uint32_t kMessage80E = 0x80E;
+constexpr uint32_t kSetRevealedLengthMessage = 0x80E;
 constexpr int32_t kLineHeight = 31;
 constexpr float kMinStep = 1.0f;
 constexpr float kEndMargin = 0.4f; // flt_82100528
-constexpr int kSpeechSettingsByte = 131; // in the first player's flag set 0
-constexpr uint8_t kSpeechSizeSet = 0x02;
-constexpr uint8_t kSpeechSizeBig = 0x04;
+constexpr uint32_t kFlagSpeechSizeSet = 0x419; // in the first player's flag set 0
+constexpr uint32_t kFlagSpeechSizeBig = 0x41A;
 
 enum HtmlStyle
 {
@@ -29,19 +29,6 @@ enum HtmlStyle
     Style_InfoBig,
     Style_InfoSmall,
 };
-
-// The first player's setting when they have made one, else whether the display is standard definition.
-bool UseBigSpeech()
-{
-    const Profile* player = g_session.hasFirstPlayer ? g_session.players[0] : nullptr;
-    if (player)
-    {
-        const uint8_t settings = player->flags->data[kSpeechSettingsByte];
-        if (settings & kSpeechSizeSet)
-            return (settings & kSpeechSizeBig) != 0;
-    }
-    return g_displaySettings.hiDef == 0;
-}
 
 // Shows none of the built text yet and restarts the typing.
 int32_t ShowBuiltText(SpeechBubble* bubble)
@@ -61,6 +48,27 @@ int32_t ShowBuiltText(SpeechBubble* bubble)
 } // namespace
 
 int32_t g_speechBubbleCount; // 0x82E1A0C4
+
+bool SpeechBubble_IsSpeechBig()
+{
+    const Profile* const player = g_session.hasFirstPlayer ? g_session.players[0] : nullptr;
+    const auto isSet = [player](uint32_t flag) { return (player->flags->data[flag >> 3] & (1u << (flag & 7))) != 0; };
+    if (player && isSet(kFlagSpeechSizeSet))
+        return isSet(kFlagSpeechSizeBig);
+    return g_displaySettings.hiDef == 0;
+}
+
+void SpeechBubble_SetSpeechBig(bool isBig)
+{
+    Profile* const player = g_session.hasFirstPlayer ? g_session.players[0] : nullptr;
+    if (!player)
+        return;
+    if (isBig)
+        Player_SetFlag(player, 0, kFlagSpeechSizeBig, true);
+    else
+        Player_ClearProgressBit(player, 0, kFlagSpeechSizeBig);
+    Player_SetFlag(player, 0, kFlagSpeechSizeSet, true);
+}
 
 void* SpeechBubble::operator new(size_t size) noexcept
 {
@@ -123,7 +131,7 @@ SpeechBubble::~SpeechBubble()
     --g_speechBubbleCount;
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t SpeechBubble::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -134,7 +142,7 @@ int32_t SpeechBubble::HandleMessage(XuiMessage* message)
 {
     constexpr uint32_t kMessageDestroy = 10;
     constexpr uint32_t kMessageInit = 19;
-    constexpr uint32_t kMessage36 = 36;
+    constexpr uint32_t kMessageKey = 36;
     switch (message->id)
     {
     case kMessageInit:
@@ -143,7 +151,7 @@ int32_t SpeechBubble::HandleMessage(XuiMessage* message)
     case kMessageDestroy:
         HtmlTextBuffer_Release(&text);
         break;
-    case kMessage36:
+    case kMessageKey:
         message->isHandled = 1;
         break;
     default:
@@ -153,34 +161,34 @@ int32_t SpeechBubble::HandleMessage(XuiMessage* message)
 }
 
 // 0x823B3E88. Message 0x7FE, whose 16 bytes of data take the control's extents.
-void SpeechBubble_XuiMessage(XuiMessage* message, int32_t* extents)
+void XuiMessage_InitGetExtents(XuiMessage* message, int32_t* extents)
 {
-    XuiObject_XuiMessage_82A661E0(message, kGetExtentsMessage);
+    XuiMessage_Init(message, kGetExtentsMessage);
     XuiObject_XuiMessageSetData(message, extents, 4 * sizeof(int32_t));
 }
 
 // 0x823B3EC0. Message 0x7FF, with the character count as its data.
-void SpeechBubble_XuiMessage_823B3EC0(XuiMessage* message, int32_t* data, int32_t count)
+void XuiMessage_InitSetTeletype(XuiMessage* message, int32_t* data, int32_t count)
 {
-    XuiObject_XuiMessage_82A661E0(message, kSetTeletypeMessage);
+    XuiMessage_Init(message, kSetTeletypeMessage);
     XuiObject_XuiMessageSetData(message, data, sizeof(int32_t));
     *data = count;
 }
 
 // 0x823B3E38. Message 0x80E, with the value as its data.
-void WorldHook4_util_helper_823B3E38(XuiMessage* message, int32_t* data, int32_t value)
+void XuiMessage_InitSetRevealedLength(XuiMessage* message, int32_t* data, int32_t value)
 {
-    XuiObject_XuiMessage_82A661E0(message, kMessage80E);
+    XuiMessage_Init(message, kSetRevealedLengthMessage);
     XuiObject_XuiMessageSetData(message, data, sizeof(int32_t));
     *data = value;
 }
 
 // 0x823B4020. Sends the control's outer object message 0x80E with the value.
-int32_t WorldHook4_util_823B4020(void* control, int32_t value)
+int32_t HtmlControl_SetRevealedLength(void* control, int32_t value)
 {
     int32_t data[4];
     XuiMessage message;
-    WorldHook4_util_helper_823B3E38(&message, data, value);
+    XuiMessage_InitSetRevealedLength(&message, data, value);
     return XuiSendMessage(XuiGetOuter(control), &message);
 }
 
@@ -189,7 +197,7 @@ int32_t HtmlControl_GetExtents(void* control, int32_t* extents)
 {
     int32_t data[4];
     XuiMessage message;
-    SpeechBubble_XuiMessage(&message, data);
+    XuiMessage_InitGetExtents(&message, data);
     const int32_t result = XuiSendMessage(XuiGetOuter(control), &message);
     if (result < 0)
         return result;
@@ -202,7 +210,7 @@ int32_t HtmlControl_SetTeletype(void* control, int32_t count)
 {
     int32_t data[4];
     XuiMessage message;
-    SpeechBubble_XuiMessage_823B3EC0(&message, data, count);
+    XuiMessage_InitSetTeletype(&message, data, count);
     return XuiSendMessage(XuiGetOuter(control), &message);
 }
 
@@ -226,7 +234,7 @@ void SpeechBubble_SetTyping(SpeechBubble* bubble, const SpeechBubbleText* text, 
 // 0x823B42D8. Sets the text in a speech style.
 int32_t SpeechBubble_ShowSpeech(SpeechBubble* bubble, const char16_t* text)
 {
-    HtmlText_Build(&bubble->text, text, 0, 1, UseBigSpeech() ? Style_SpeechBig : Style_Speech);
+    HtmlText_Build(&bubble->text, text, 0, 1, SpeechBubble_IsSpeechBig() ? Style_SpeechBig : Style_Speech);
     ShowBuiltText(bubble);
     XuiHtmlInfo info;
     XuiHtmlControl_GetInfo(bubble->object, &info);
@@ -238,7 +246,7 @@ int32_t SpeechBubble_SetText(SpeechBubble* bubble, const char16_t* text, int32_t
 {
     int32_t style;
     if (speech)
-        style = UseBigSpeech() ? Style_SpeechBig : Style_Speech;
+        style = SpeechBubble_IsSpeechBig() ? Style_SpeechBig : Style_Speech;
     else
         style = big ? Style_InfoBig : Style_InfoSmall;
     HtmlText_Build(&bubble->text, text, 0, 1, style);

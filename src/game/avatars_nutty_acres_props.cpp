@@ -38,7 +38,7 @@ EntityPropsNuttyAcresStatue* AsStatue(Entity* entity)
 // Whether flames touched it in the last half second.
 bool UpdateFlames(EntityPropsNuttyAcresCookingEgg* self)
 {
-    const float dt = Common_util_822BAB60(self);
+    const float dt = Entity_GetUnpausedFrameTime(self);
     if (HasContactOfKind(self, self->breathDamageRow))
         self->flamesTimeLeft = kFlamesLast;
     self->flamesTimeLeft = std::max(self->flamesTimeLeft - dt, 0.0f);
@@ -47,7 +47,7 @@ bool UpdateFlames(EntityPropsNuttyAcresCookingEgg* self)
 
 bool InWater(EntityPropsNuttyAcresCookingEgg* self, GameWorld* world, uint32_t kind)
 {
-    return EntityPropsNuttyAcresCookingEgg_GetClass_callback_helper_82442A88(self, world, kind) != 0;
+    return EntityPropsNuttyAcresCookingEgg_IsInWaterOfKind(self, world, kind) != 0;
 }
 
 bool Cools(EntityPropsNuttyAcresCookingEgg* self, GameWorld* world)
@@ -61,9 +61,9 @@ void StepCooked(EntityPropsNuttyAcresCookingEgg* self, GameWorld* world, float d
         self->changeProgress += dt / self->waterCoolTime;
     if (self->airCoolTime > 0.0f && !UpdateFlames(self) && !InWater(self, world, kWaterCooks))
         self->changeProgress += dt / self->airCoolTime;
-    Common_util_823A7DB0(self, &self->cookedEffects);
+    CalloutEffects_MoveToEntity(self, &self->cookedEffects);
     StopSound(self, 7);
-    Common_util_821B6020(self, &self->cookingEffects);
+    CalloutEffects_Stop(self, &self->cookingEffects);
 }
 
 void StepRaw(EntityPropsNuttyAcresCookingEgg* self, GameWorld* world, float dt)
@@ -84,12 +84,12 @@ void StepRaw(EntityPropsNuttyAcresCookingEgg* self, GameWorld* world, float dt)
     if (cooking)
     {
         StartEffectsOnce(self, kCalloutCooking, &self->cookingEffects);
-        Common_util_823A7DB0(self, &self->cookingEffects);
+        CalloutEffects_MoveToEntity(self, &self->cookingEffects);
     }
     else
     {
         StopSound(self, 7);
-        Common_util_821B6020(self, &self->cookingEffects);
+        CalloutEffects_Stop(self, &self->cookingEffects);
     }
     StopSound(self, 4);
 }
@@ -112,8 +112,8 @@ const ObjectClass* EntityPropsNuttyAcresCookingEgg_GetClass()
         table.init = EntityPropsNuttyAcresCookingEgg_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsNuttyAcresCookingEgg_HandleMessage;
-        table.step = EntityPropsNuttyAcresCookingEgg_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityPropsNuttyAcresCookingEgg_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -126,22 +126,22 @@ int32_t EntityPropsNuttyAcresCookingEgg_Init(Object* object, const ObjCreatePara
     auto* const self = AsEgg(AsEntity(object));
     const auto* const world = reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress));
     self->isCooked = 0;
-    self->unkBEC = 0;
+    self->isInFlames = 0;
     self->unkBC0 = params->unk2FC;
     self->flamesCookTime = params->flamesCookTime;
     self->waterCookTime = params->waterCookTime;
     self->airCoolTime = params->airCoolTime;
     self->waterCoolTime = params->waterCoolTime;
     self->initialSize = Size(self);
-    self->breathDamageRow = Common_util_82384E78(&world->collisionEffects, "weldarsbreath");
+    self->breathDamageRow = CollisionDamageTable_FindRow(&world->collisionEffects, "weldarsbreath");
     return 1;
 }
 
 // 0x82442418
-void EntityPropsNuttyAcresCookingEgg_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsNuttyAcresCookingEgg_Step(Entity* entity, GameWorld* world)
 {
     auto* const self = AsEgg(entity);
-    const float dt = Common_util_822BAB60(entity);
+    const float dt = Entity_GetUnpausedFrameTime(entity);
     if (self->isCooked)
         StepCooked(self, world, dt);
     else
@@ -155,12 +155,12 @@ void EntityPropsNuttyAcresCookingEgg_Slot5(Entity* entity, GameWorld* world)
     {
         if (self->isCooked)
         {
-            Common_util_82223698(entity, kCalloutCooled, nullptr);
+            Entity_RunCallouts(entity, kCalloutCooled, nullptr);
         }
         else
         {
             StartEffectsOnce(entity, kCalloutHot, &self->cookedEffects);
-            Common_util_82223698(entity, kCalloutCooked, nullptr);
+            Entity_RunCallouts(entity, kCalloutCooked, nullptr);
         }
         self->flamesTimeLeft = 0.0f;
         self->isCooked = !self->isCooked;
@@ -174,14 +174,14 @@ void EntityPropsNuttyAcresCookingEgg_Slot5(Entity* entity, GameWorld* world)
     else
     {
         self->tintWeight -= dt * 0.5f;
-        if (self->flamesTimeLeft > 0.0f || self->unkBEC)
+        if (self->flamesTimeLeft > 0.0f || self->isInFlames)
             self->tintWeight = self->tintWeight > kWarmTint ? kWarmTint : self->tintWeight + dt;
     }
     self->tintWeight = Clamp01(self->tintWeight);
     EntityPropsNuttyAcresCookingEgg_ApplyTintAndGlow(entity);
-    if (!self->isCooked && Common_util_82271610(entity, &self->cookedEffects))
-        Common_util_821B6020(entity, &self->cookedEffects);
-    props_Slot5(entity, world);
+    if (!self->isCooked && CalloutEffects_HasRunning(entity, &self->cookedEffects))
+        CalloutEffects_Stop(entity, &self->cookedEffects);
+    props_Step(entity, world);
 }
 
 // 0x824428C8
@@ -199,7 +199,7 @@ void EntityPropsNuttyAcresCookingEgg_HandleMessage(Object* object, void* message
         StartEffects(self, kCalloutHot, &self->cookedEffects);
         break;
     case kObjMsgSceneEnd:
-        Common_util_821B6020(self, &self->cookedEffects);
+        CalloutEffects_Stop(self, &self->cookedEffects);
         break;
     case kObjMsgObjectGetInteractState:
         static_cast<WorldMessageInteractState*>(message)->state = health == 0.0f ? 2 : !self->isCooked;
@@ -224,7 +224,7 @@ void EntityPropsNuttyAcresCookingEgg_ApplyTintAndGlow(Entity* entity)
 }
 
 // 0x82442A88
-int32_t EntityPropsNuttyAcresCookingEgg_GetClass_callback_helper_82442A88(Entity* entity, GameWorld* world,
+int32_t EntityPropsNuttyAcresCookingEgg_IsInWaterOfKind(Entity* entity, GameWorld* world,
                                                                           uint32_t kind)
 {
     const Vec4 position = entity->position;
@@ -233,7 +233,7 @@ int32_t EntityPropsNuttyAcresCookingEgg_GetClass_callback_helper_82442A88(Entity
     Vec4 up;
     Vec4 push;
     LevelWaterHit hit{};
-    const int32_t found = Common_util_821F4EF8(world, &position, &height, &up, &push, &hit);
+    const int32_t found = World_GetWaterAt(world, &position, &height, &up, &push, &hit);
     if (hit.waterKind != kind || !found)
         return 0;
     return height > position.y - radius - 0.5f + radius;
@@ -256,8 +256,8 @@ const ObjectClass* EntityPropsNuttyAcresStatue_GetClass()
         table.init = EntityPropsNuttyAcresStatue_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsNuttyAcresStatue_HandleMessage;
-        table.step = props_Slot5;
-        table.stepAfterPhysics = props_Slot6;
+        table.step = props_Step;
+        table.stepAfterPhysics = props_StepAfterPhysics;
         return table;
     }();
     return &objectClass;

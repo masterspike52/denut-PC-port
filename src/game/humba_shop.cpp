@@ -37,7 +37,7 @@ constexpr int32_t kShopMenus = 64;
 constexpr int32_t kNoMenus = 4094;
 constexpr float kInputDelay = 0.5f;
 constexpr int32_t kNotesCounter = 90; // index in Profile::counters, offset 0x168
-constexpr uint32_t kAchievement19 = 19;
+constexpr uint32_t kAchievementBlueprintBuyout = 19;
 constexpr uint32_t kLoadVehicleBuyMode = 3;
 constexpr uint32_t kAllGroups = 0xFFFF;
 constexpr uint8_t kAnyDatabase = 0xFF;
@@ -156,21 +156,21 @@ int32_t HumbaShop::OnInit(const void*)
     restoresButtonMenus = 0;
     inputDelay = kInputDelay;
     IngameView_ShowButtonMenu(player, kShopMenus);
-    Common_util_82552510(player, "select");
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBLabel(player, "back");
     HumbaShop_c_SetLocalizedText(this);
     pickedComponent = nullptr;
-    vf16(buyBlueprintButton, nullptr);
+    OnNavigate(buyBlueprintButton, nullptr);
     const int32_t notes = Notes();
     IngameView_ShowNotesDisplay(ScenePlayer(this), 0, 9, 1, -1, -1, -1, notes, notes, 0.0f, 0.0f, 0.2f, 0);
-    HumbaShop_util(this, settings ? &settings->greetingDialog : nullptr);
+    HumbaShop_QueueDialog(this, settings ? &settings->greetingDialog : nullptr);
     return 1;
 }
 
 // 0x825CFCC8. Humba says goodbye, and the notes display loses its hold.
-void HumbaShop::vf5()
+void HumbaShop::OnDestroy()
 {
-    HumbaShop_util(this, &settings->leaveDialog);
+    HumbaShop_QueueDialog(this, &settings->leaveDialog);
     if (settings)
     {
         Asset_Release(const_cast<HumbaShopSettings*>(settings));
@@ -181,7 +181,7 @@ void HumbaShop::vf5()
 }
 
 // 0x825CFD60. Counts down the input delay, and puts the button menus back once a pick list closed.
-void HumbaShop::vf6(float frameTime)
+void HumbaShop::Update(float frameTime)
 {
     if (inputDelay > 0.0f)
     {
@@ -194,19 +194,19 @@ void HumbaShop::vf6(float frameTime)
     Profile* const player = ScenePlayer(this);
     buttonMenus = kShopMenus;
     IngameView_ShowButtonMenu(player, kShopMenus);
-    Common_util_82552510(player, "select");
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBLabel(player, "back");
 }
 
 void HumbaShop::OnTransitionIn()
 {
-    SharedVf7_825CFE20(this);
+    UIScene_PauseWorldOnTransitionIn(this);
 }
 
-// 0x825CFE80. Raises the world's groups, then saves the first player's game when it may.
-void HumbaShop::vf9()
+// 0x825CFE80. Lets the world's groups go, then saves the first player's game when it may.
+void HumbaShop::OnTransitionedOut()
 {
-    Common_util_82383B88(&g_uiWorld->holds, kAllGroups, 1);
+    EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, kAllGroups, 1);
     Profile* const player = g_session.players[0];
     if (player->hasUnsavedProgress && g_savesInFlight.load() <= 0 && g_session.hasFirstPlayer && !player->isGuest && player->canSave &&
         !player->isSignedOut)
@@ -214,7 +214,7 @@ void HumbaShop::vf9()
 }
 
 // 0x825CFF28. Back leaves; the buy buttons open the blueprint or component pick lists, or Humba says there's none.
-int32_t HumbaShop::vf13(void* source, int32_t, uint8_t user)
+int32_t HumbaShop::OnPressing(void* source, int32_t, uint8_t user)
 {
     Profile* const player = user == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(user);
     if (inputDelay > 0.0f)
@@ -235,7 +235,7 @@ int32_t HumbaShop::vf13(void* source, int32_t, uint8_t user)
         }
         else
         {
-            HumbaShop_util(this, &settings->noBlueprintsDialog);
+            HumbaShop_QueueDialog(this, &settings->noBlueprintsDialog);
         }
         return 1;
     }
@@ -247,7 +247,7 @@ int32_t HumbaShop::vf13(void* source, int32_t, uint8_t user)
             return 0;
         if (components->end == components->begin)
         {
-            HumbaShop_util(this, &settings->noComponentsDialog);
+            HumbaShop_QueueDialog(this, &settings->noComponentsDialog);
             Mem_Free(components);
             return 0;
         }
@@ -265,7 +265,7 @@ int32_t HumbaShop::vf13(void* source, int32_t, uint8_t user)
 }
 
 // 0x825D0100. Clears the dialog queue's two delayed dialogs; navigation goes where it was going.
-void* HumbaShop::vf16(void* target, void* from)
+void* HumbaShop::OnNavigate(void* target, void* from)
 {
     for (DialogQueueTimer& delayed : g_uiWorld->level->dialogQueue->timers)
     {
@@ -312,10 +312,10 @@ void HumbaShop_c_PurchaseBlueprint(HumbaShop* scene, Profile* player)
             return false;
         if (const uint32_t flag = FlagIndex(item.gameFlagName))
             Player_SetFlag(g_session.players[0], 0, flag, true);
-        Player_AwardAchievement(player, kAchievement19);
+        Player_AwardAchievement(player, kAchievementBlueprintBuyout);
         if (scene->blueprintPrice)
             Player_SpendNotes(g_session.players[0], static_cast<int32_t>(scene->blueprintPrice));
-        HumbaShop_util(scene, &scene->settings->blueprintBoughtDialog);
+        HumbaShop_QueueDialog(scene, &scene->settings->blueprintBoughtDialog);
         bought = true;
         return true;
     });
@@ -327,7 +327,7 @@ void HumbaShop_c_PurchaseBlueprint(HumbaShop* scene, Profile* player)
     if (display)
     {
         IngameLoadVehicleDisplay_c_SetMenuMode(display, display->mode, nullptr, display->saveSize);
-        if (display->focusedList == 1 && LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->vf12() == 0)
+        if (display->focusedList == 1 && LoadVehicleDisplay_ListVehicles_c_FromHandle(display->vehicleList)->GetItemCount() == 0)
         {
             // The focused vehicles list emptied: its preview goes.
             if (BlueprintPreview* const preview = display->preview)
@@ -336,23 +336,23 @@ void HumbaShop_c_PurchaseBlueprint(HumbaShop* scene, Profile* player)
                 preview->challengeStartDisplay = nullptr;
                 preview->loadVehicleDisplay = nullptr;
                 display->preview = nullptr;
-                if (DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
+                if (XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(display->previewTexture))
                 {
                     texture->draw = nullptr;
                     texture->drawData = nullptr;
-                    Common_util_823B1100(texture);
+                    XuiClassDynamicTexture_Clear(texture);
                 }
             }
         }
         else
         {
-            remaining = LoadVehicleDisplay_ListCategories_c_FromHandle(display->categoryList)->vf12() > 0;
+            remaining = LoadVehicleDisplay_ListCategories_c_FromHandle(display->categoryList)->GetItemCount() > 0;
         }
     }
     if (remaining)
         return;
     IngameView_CloseLoadVehicle(ScenePlayer(scene));
-    HumbaShop_util(scene, &scene->settings->noBlueprintsDialog);
+    HumbaShop_QueueDialog(scene, &scene->settings->noBlueprintsDialog);
 }
 
 // 0x825D05D0. The title and the two buy buttons, from "humbashop_<text>".
@@ -360,8 +360,8 @@ void HumbaShop_c_SetLocalizedText(HumbaShop* scene)
 {
     auto text = std::make_unique<char16_t[]>(kTextSize);
     text[0] = 0;
-    LocTextReader_Get(&scene->texts, Key(Common_util_82A257D0(scene->optionsTitle)).c_str(), text.get(), kTextSize, 1);
-    Common_util_82A25780(scene->optionsTitle, text.get());
+    LocTextReader_Get(&scene->texts, Key(XuiTextElement_GetText(scene->optionsTitle)).c_str(), text.get(), kTextSize, 1);
+    XuiTextElement_SetText(scene->optionsTitle, text.get());
     for (void* const button : {scene->buyBlueprintButton, scene->buyComponentButton})
     {
         text[0] = 0;
@@ -371,7 +371,7 @@ void HumbaShop_c_SetLocalizedText(HumbaShop* scene)
 }
 
 // 0x825D06F0
-int32_t HumbaShop_util(HumbaShop* scene, const AssetId* dialog)
+int32_t HumbaShop_QueueDialog(HumbaShop* scene, const AssetId* dialog)
 {
     if (!dialog || !g_uiWorld)
         return 0;
@@ -381,7 +381,7 @@ int32_t HumbaShop_util(HumbaShop* scene, const AssetId* dialog)
     AssetKey key(*dialog);
     if (!FileManager_Contains(&key, kAnyDatabase))
         return 0;
-    return Common_util_823F0890(queue, dialog, nullptr, ScenePlayer(scene), "", 1, nullptr, 0, nullptr, 0, 0, 0,
+    return Dialog_QueueAsset(queue, dialog, nullptr, ScenePlayer(scene), "", 1, nullptr, 0, nullptr, 0, 0, 0,
                                 0) != 0;
 }
 
@@ -417,7 +417,7 @@ int32_t HumbaShop_c_CollectComponentsForSale(HumbaShop* scene, Array** component
         entry->gameFlag = FlagIndex(item.gameFlagName);
         entry->hint = item.hint;
         AssetId block = 0;
-        UsesStr_unlockable_blocksets_825546E8(entry->gameFlag, &block, &count);
+        Unlockables_GetFirstBlockOfSet(entry->gameFlag, &block, &count);
         ++added;
         entry->count = count;
         return false;
@@ -439,7 +439,7 @@ int32_t HumbaShop_c_OnBlueprintChosen(void* data, const uint32_t* blueprint, uin
     if (Movie_SameAsset(&scene->pickedBlueprint, &kNone))
         return 0;
     if (price && static_cast<uint32_t>(Notes()) < price)
-        HumbaShop_util(scene, &scene->settings->notEnoughNotesDialog);
+        HumbaShop_QueueDialog(scene, &scene->settings->notEnoughNotesDialog);
     else
         HumbaShop_c_ShowBuyBlueprintConfirm(scene);
     return 0;
@@ -476,7 +476,7 @@ bool HumbaShop_c_OnBuyComponentConfirmed(void* data, Profile* player)
     if (!info || !ComponentInfoDisplay_RemoveComponentAndRefresh(info, component))
     {
         IngameView_HideComponentInfo(g_app->layoutStack, ScenePlayer(scene));
-        HumbaShop_util(scene, &scene->settings->noComponentsDialog);
+        HumbaShop_QueueDialog(scene, &scene->settings->noComponentsDialog);
     }
     if (UIScene* const shown = IngameView_GetComponentInfoScene(g_app->layoutStack, player))
         ComponentInfoDisplay_SetupFaceButtons(static_cast<ComponentInfoDisplay*>(shown), player);
@@ -503,7 +503,7 @@ int32_t HumbaShop_c_OnComponentChosen(void* data, int32_t, ComponentInfoEntry* c
     scene->pickedComponent = component;
     const uint32_t price = component->price;
     if (price && static_cast<uint32_t>(Notes()) < price)
-        HumbaShop_util(scene, &scene->settings->notEnoughNotesDialog);
+        HumbaShop_QueueDialog(scene, &scene->settings->notEnoughNotesDialog);
     else
         HumbaShop_c_ShowBuyComponentConfirm(scene);
     return 1;

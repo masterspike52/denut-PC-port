@@ -33,7 +33,7 @@ constexpr int32_t kCalloutExplode = 77; // avatarCalloutId_Explode
 struct EntityStateCoast : ActorState
 {
     float drag;               // 0x60, its drag
-    float unk64;              // 0x64, that at the speed it started with
+    float startDrag;              // 0x64, that at the speed it started with
     float easeTimeLeft;       // 0x68, how long it takes yet to fall as fast as it's to
     float easeDuration;       // 0x6C, of this
     float easeTime;           // 0x70
@@ -95,7 +95,7 @@ struct EntityStateDisableGadgets : ActorState
     float waitTimeLeft; // 0x64, how long is left of that
     int32_t afterState; // 0x68, the state after it
     AvatarProjectile* projectile; // 0x6C, the projectile
-    uint32_t step;          // 0x70, 0 waiting, 1 once it's gone, 2 done
+    uint32_t phase;          // 0x70, 0 waiting, 1 once it's gone, 2 done
     WispTrailEffect* trail; // 0x74, the trail it shows as it waits
 };
 struct EntityStateDisableGadgetsParams : ActorStateParams
@@ -155,20 +155,20 @@ void EndTrail(EntityStateDisableGadgets* self)
         return;
     WorldMessage message;
     WorldMessage_Init(&message, kObjMsgEffectKill);
-    self->trail->vf6(&message);
+    self->trail->HandleMessage(&message);
     self->trail = nullptr;
 }
 } // namespace
 
 // 0x823A31B8
-void entityStateKnockDown_util_823A31B8(Entity* entity)
+void Entity_SendDied(Entity* entity)
 {
-    entityStateKnockDown_util(entity->body);
+    actorBody_SendDying(entity->body);
     ActorDiedMessage died;
     WorldMessage_Init(&died, kMsgSceneActorDied);
     died.entity = entity;
     died.attacker = entity->body->blamedEntity;
-    World_util_82394020(&entity->world->scriptEvents, &died, nullptr, 0.0f, 0.0f);
+    ScriptEvents_Add(&entity->world->scriptEvents, &died, nullptr, 0.0f, 0.0f);
     StateEntityMessage message;
     WorldMessage_Init(&message, kMsgActorDieDeleteNotification);
     message.entity = died.attacker;
@@ -176,12 +176,12 @@ void entityStateKnockDown_util_823A31B8(Entity* entity)
 }
 
 // 0x823A3140
-void Common_util_823A3140(Entity* entity)
+void Entity_Die(Entity* entity)
 {
-    entityStateKnockDown_util_823A31B8(entity);
-    const EntityAC8_440* const kind = entity->body->hitReactions;
-    if (!(kind && kind->staysWhenDead) && !Common_util_82206CB0(entity))
-        Common_util_82384340(entity, 0);
+    Entity_SendDied(entity);
+    const ActorHitReactions* const kind = entity->body->hitReactions;
+    if (!(kind && kind->staysWhenDead) && !Entity_IsLocalHumanPlayer(entity))
+        Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x82455998. The Xbox gives its own 192 bytes.
@@ -196,7 +196,7 @@ int32_t entityStateCoast_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateCoast*>(object);
     const auto* const own = static_cast<const EntityStateCoastParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (body->physicsKind != 1)
         return 0;
     self->drag = own->drag;
@@ -215,7 +215,7 @@ int32_t entityStateCoast_Init(Object* object, const ObjCreateParams* params)
     body->rightStickByCamera = 0;
     self->easeDuration = self->easeTime;
     self->easeTimeLeft = self->easeTime;
-    self->unk64 = self->drag * Length3(body->entity->velocity);
+    self->startDrag = self->drag * Length3(body->entity->velocity);
     return 1;
 }
 
@@ -228,7 +228,7 @@ void entityStateCoast_Destroy(Object* object)
 }
 
 // 0x82455B30
-void entityStateCoast_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateCoast_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateCoast*>(object);
     void* const havok = entity->rigidBody;
@@ -248,7 +248,7 @@ void entityStateCoast_Slot6(Object* object, EntityAC8* body, Entity* entity, Gam
     }
 
     float stick[2];
-    Common_util_82230888(entity, entity->pad, stick, 0);
+    Entity_GetStick(entity, entity->pad, stick, 0);
     if (self->moveState && std::sqrt(stick[1] * stick[1] + stick[0] * stick[0]) >= 0.1f)
     {
         self->nextState = self->moveState;
@@ -261,7 +261,7 @@ void entityStateCoast_Slot6(Object* object, EntityAC8* body, Entity* entity, Gam
         {
             Entity* const own = self->body->entity;
             Vec4 up;
-            Common_util_82257258(own, &up);
+            Entity_GetUpAxis(own, &up);
             const Vec4 moving = HavokRigidBody_LinearVelocity(own->rigidBody);
             if (-(up.x * moving.x + up.y * moving.y + up.z * moving.z) >= 0.0f)
             {
@@ -282,7 +282,7 @@ void entityStateCoast_Slot6(Object* object, EntityAC8* body, Entity* entity, Gam
     own->shiftsCenterOfMass = 1;
     const float drag = -(self->drag * 0.0099999998f);
     const Vec4 force{velocity.x * drag, velocity.y * drag, velocity.z * drag, velocity.w * drag};
-    Common_util_82256130(havok, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(havok, entity->frameTime, &force);
 }
 
 // 0x8226E218
@@ -290,8 +290,8 @@ const ObjectClass* EntityStateCoast_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateCoast_GetSize, entityStateCoast_Init,
                                                 entityStateCoast_Destroy, actorState_HandleMessage, nullptr},
-                                               actorState_Slot5,
-                                               entityStateCoast_Slot6};
+                                               actorState_Step,
+                                               entityStateCoast_LateStep};
     return &objectClass;
 }
 
@@ -307,7 +307,7 @@ int32_t entityStateDialog_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateDialog*>(object);
     const auto* const own = static_cast<const EntityStateDialogParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->activeFlag = FlagByName(own->activeFlag);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
@@ -323,7 +323,7 @@ int32_t entityStateDialog_Init(Object* object, const ObjCreateParams* params)
 void entityStateDialog_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateDialog*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (body->capsule)
         body->capsule->flags &= ~0x80u;
     if (self->activeFlag)
@@ -331,19 +331,19 @@ void entityStateDialog_Destroy(Object* object)
 }
 
 // 0x82455F80
-void entityStateDialog_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateDialog_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateDialog*>(object);
     self->runTime += entity->frameTime;
     const Entity* const other = entity->mind ? entity->mind->focusEntity : nullptr;
     if (other && other->mind && other->mind->focusEntity == entity)
-        Common_util_823A28E0(body, &other->position);
+        actorBody_TurnToPoint(body, &other->position);
     else
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
     if (self->tiltsWithGround)
-        Common_util_821E3CC0(body);
+        actorBody_TiltWithGround(body);
     if (!entity->dialogCount)
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
 }
 
 // 0x82455E08
@@ -351,7 +351,7 @@ const ObjectClass* EntityStateDialog_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateDialog_GetSize, entityStateDialog_Init,
                                                 entityStateDialog_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateDialog_Slot5,
+                                               entityStateDialog_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -368,31 +368,31 @@ int32_t entityStateDie_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateDie*>(object);
     const auto* const own = static_cast<const EntityStateDieParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     SetFlag(body, kActorBodyFlagIsDying);
     body->leftStickByCamera = 1;
     ++body->noInputCount;
     self->stayTime = own->stayTime;
-    Common_util_8227B178(body, kAllCounters);
+    actorBody_AddInvulnerability(body, kAllCounters);
     if (own->removesGridBox && entity->targetBox)
     {
-        Common_util_823A0A78(&entity->world->targets, entity->targetBox);
+        TargetBox_Destroy(&entity->world->targets, entity->targetBox);
         entity->targetBox = nullptr;
     }
-    if (Entity_AC4* const mind = entity->mind)
+    if (ActorMind* const mind = entity->mind)
     {
         mind->focusEntity = nullptr;
-        Common_util_8227E238(mind, nullptr, 0);
+        actorMind_SetTarget(mind, nullptr, 0);
         mind->secondTarget = nullptr;
     }
     self->phase = 0;
     self->unk68 = 1;
-    entityStateKnockDown_util(body);
+    actorBody_SendDying(body);
     if (body->physicsKind == 1)
     {
         float facing[3];
-        Common_util_82217FD0(entity, facing);
+        Entity_GetWorldAngles(entity, facing);
         const float angles[3] = {0.0f, facing[1], 0.0f};
         HoldRotation(body, Quat_Normalize(Quat_FromEuler(angles)));
     }
@@ -402,9 +402,9 @@ int32_t entityStateDie_Init(Object* object, const ObjCreateParams* params)
 // 0x82456680
 void entityStateDie_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<EntityStateDie*>(object)->body;
+    ActorBody* const body = static_cast<EntityStateDie*>(object)->body;
     --body->noInputCount;
-    Common_util_8227B060(body, kAllCounters);
+    actorBody_RemoveInvulnerability(body, kAllCounters);
     if (body->physicsKind == 1)
     {
         body->mover->hasGoalRotation = 0;
@@ -414,11 +414,11 @@ void entityStateDie_Destroy(Object* object)
 }
 
 // 0x824566F0
-void entityStateDie_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateDie_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateDie*>(object);
     self->runTime += entity->frameTime;
-    Common_util_822302C8(body);
+    actorBody_StandUpright(body);
     if (self->phase == 0)
     {
         if (!entity->animSlots || Avatar_IsBaseAnimFinished(entity))
@@ -432,8 +432,8 @@ void entityStateDie_Slot5(Object* object, EntityAC8* body, Entity* entity, GameW
     if (self->stayTime <= 0.0f)
     {
         if (body->physicsKind == 1)
-            Common_util_82223698(entity, kCalloutExplode, nullptr);
-        Common_util_823A3140(entity);
+            Entity_RunCallouts(entity, kCalloutExplode, nullptr);
+        Entity_Die(entity);
     }
 }
 
@@ -442,34 +442,34 @@ const ObjectClass* EntityStateDie_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateDie_GetSize, entityStateDie_Init, entityStateDie_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStateDie_Slot5,
+                                               entityStateDie_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
 
 // 0x82456AB8. 0 turns the body upright and starts the wait, 1 sends the projectile off from the entity, 2 ends it.
-void entityStateDisableGadgets_shared(EntityStateDisableGadgets* self, uint32_t step)
+void entityStateDisableGadgets_SetPhase(EntityStateDisableGadgets* self, uint32_t phase)
 {
     Entity* const entity = self->body->entity;
-    self->step = step;
-    if (step == 0)
+    self->phase = phase;
+    if (phase == 0)
     {
-        EntityAC8* const body = entity->body;
+        ActorBody* const body = entity->body;
         float facing[3];
-        Common_util_82217FD0(body->entity, facing);
+        Entity_GetWorldAngles(body->entity, facing);
         const float angles[3] = {0.0f, facing[1], 0.0f};
         body->mover->goalRotation = Quat_Normalize(Quat_FromEuler(angles));
         body->mover->hasGoalRotation = 1;
         self->waitTimeLeft = self->waitTime;
     }
-    else if (step == 1)
+    else if (phase == 1)
     {
         PlaceAt(self->projectile, entity->position);
         self->projectile->bodyFlags |= 4u;
-        entityAvatarProjectile_SetState(self->projectile, kProjectileState1);
+        entityAvatarProjectile_SetState(self->projectile, kProjectileStateLaunched);
         EndTrail(self);
     }
-    else if (step == 2)
+    else if (phase == 2)
     {
         self->nextState = self->afterState;
     }
@@ -487,9 +487,9 @@ int32_t entityStateDisableGadgets_Init(Object* object, const ObjCreateParams* pa
 {
     auto* const self = static_cast<EntityStateDisableGadgets*>(object);
     const auto* const own = static_cast<const EntityStateDisableGadgetsParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    const auto& entry = own->kinds[Common_util_82548628(body)];
+    const auto& entry = own->kinds[actorBody_GetSizeIndex(body)];
     self->waitTime = entry.waitTime;
     self->waitTimeLeft = 0.0f;
     self->afterState = StateByName(own->afterState);
@@ -502,7 +502,7 @@ int32_t entityStateDisableGadgets_Init(Object* object, const ObjCreateParams* pa
     self->trail = new WispTrailEffect(entity->world, entity, &own->trailTexture);
     body->mover->usesSphere = 1;
     body->mover->sphereUseChanged = 1;
-    entityStateDisableGadgets_shared(self, 0);
+    entityStateDisableGadgets_SetPhase(self, 0);
     return 1;
 }
 
@@ -512,7 +512,7 @@ void entityStateDisableGadgets_Destroy(Object* object)
     auto* const self = static_cast<EntityStateDisableGadgets*>(object);
     if (self->projectile)
     {
-        Common_util_82411220(self->projectile);
+        entityAvatarProjectile_Orphan(self->projectile);
         self->projectile = nullptr;
     }
     ReleaseRotation(self->body);
@@ -520,23 +520,23 @@ void entityStateDisableGadgets_Destroy(Object* object)
 }
 
 // 0x824569F8
-void entityStateDisableGadgets_Slot5(Object* object, EntityAC8*, Entity*, GameWorld*, WorldPad*)
+void entityStateDisableGadgets_Step(Object* object, ActorBody*, Entity*, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateDisableGadgets*>(object);
-    if (self->step == 1 && (!self->projectile || !self->projectile->state))
-        entityStateDisableGadgets_shared(self, 2);
+    if (self->phase == 1 && (!self->projectile || !self->projectile->state))
+        entityStateDisableGadgets_SetPhase(self, 2);
 }
 
 // 0x82456A30
-void entityStateDisableGadgets_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateDisableGadgets_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateDisableGadgets*>(object);
-    if (self->step)
+    if (self->phase)
         return;
     if (self->waitTimeLeft != 0.0f)
         self->waitTimeLeft = CountDown(self->waitTimeLeft, entity->frameTime);
     if (self->waitTimeLeft <= 0.0f)
-        entityStateDisableGadgets_shared(self, 1);
+        entityStateDisableGadgets_SetPhase(self, 1);
 }
 
 // 0x82456A80
@@ -555,8 +555,8 @@ const ObjectClass* EntityStateDisableGadgets_GetClass()
     static const ActorPartClass objectClass = {{entityStateDisableGadgets_GetSize, entityStateDisableGadgets_Init,
                                                 entityStateDisableGadgets_Destroy,
                                                 entityStateDisableGadgets_HandleMessage, nullptr},
-                                               entityStateDisableGadgets_Slot5,
-                                               entityStateDisableGadgets_Slot6};
+                                               entityStateDisableGadgets_Step,
+                                               entityStateDisableGadgets_LateStep};
     return &objectClass;
 }
 
@@ -571,7 +571,7 @@ void entityStateEat_GetSize(ObjectSizes* sizes)
 int32_t entityStateEat_Init(Object* object, const ObjCreateParams*)
 {
     auto* const self = static_cast<EntityStateEat*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const TargetBox* const target = entity->mind ? entity->mind->target : nullptr;
     if (!target)
@@ -580,7 +580,7 @@ int32_t entityStateEat_Init(Object* object, const ObjCreateParams*)
     self->food = food;
     self->foodPosition = food->position;
     self->foodScale = Vec4{food->scaleX, food->scaleY, food->scaleZ, food->scaleW};
-    self->eatTime = GetF32_8_wrapper_wrapper(entity, 0);
+    self->eatTime = Actor_GetAnimSlotDuration(entity, 0);
     self->eatTimeLeft = self->eatTime;
     if (body->physicsKind == 1)
         HoldRotation(body, entity->rotation);
@@ -591,24 +591,24 @@ int32_t entityStateEat_Init(Object* object, const ObjCreateParams*)
 void entityStateEat_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateEat*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (body->physicsKind == 1)
         ReleaseRotation(body);
     ClearFlag(body, kActorBodyFlagIsChewing);
     if (self->bodyRemoved && self->food)
     {
-        Common_util_82384340(self->food, 0);
+        Entity_RemoveWithChildren(self->food, 0);
         self->food = nullptr;
     }
 }
 
 // 0x8245E9F8. Draws what it eats in, shrinking it by the square of the time left.
-void entityStateEat_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateEat_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateEat*>(object);
     if (!self->food)
     {
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
         return;
     }
     if (self->eatTimeLeft != 0.0f)
@@ -617,7 +617,7 @@ void entityStateEat_Slot5(Object* object, EntityAC8* body, Entity* entity, GameW
         if (self->eatTimeLeft == 0.0f)
         {
             SetFlag(body, kActorBodyFlagIsChewing);
-            Common_util_82384340(self->food, 0);
+            Entity_RemoveWithChildren(self->food, 0);
             self->food = nullptr;
             self->nextState = kStateEat;
             return;
@@ -630,16 +630,16 @@ void entityStateEat_Slot5(Object* object, EntityAC8* body, Entity* entity, GameW
                               to.z + (from.z - to.z) * left, to.w + (from.w - to.w) * left});
     const float size = left * left;
     const Vec4 scale{self->foodScale.x * size, self->foodScale.y * size, self->foodScale.z * size, self->foodScale.w * size};
-    Common_util_821B8AD0(self->food, &scale, 0);
+    Entity_SetScaleVector(self->food, &scale, 0);
 }
 
 // 0x8245EBB8
-void entityStateEat_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateEat_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateEat*>(object);
     if (self->food && !self->bodyRemoved && self->food->rigidBody)
     {
-        Common_util_8229EDF8(self->food);
+        Entity_RemoveFromPhysics(self->food);
         self->bodyRemoved = 1;
     }
 }
@@ -659,15 +659,15 @@ const ObjectClass* EntityStateEat_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateEat_GetSize, entityStateEat_Init, entityStateEat_Destroy,
                                                 entityStateEat_HandleMessage, nullptr},
-                                               entityStateEat_Slot5,
-                                               entityStateEat_Slot6};
+                                               entityStateEat_Step,
+                                               entityStateEat_LateStep};
     return &objectClass;
 }
 
 // 0x824625E8
 int32_t entityStateHidden_Init(Object* object, const ObjCreateParams*)
 {
-    EntityAC8* const body = static_cast<ActorState*>(object)->body;
+    ActorBody* const body = static_cast<ActorState*>(object)->body;
     Entity* const entity = body->entity;
     ++body->stunnedCount;
     if (entity->targetBox)
@@ -675,11 +675,11 @@ int32_t entityStateHidden_Init(Object* object, const ObjCreateParams*)
     body->leftStickByCamera = 0;
     body->rightStickByCamera = 0;
     ++body->unk6F;
-    Common_util_8227B178(body, kAllCounters);
+    actorBody_AddInvulnerability(body, kAllCounters);
     ++body->noSlideCount;
     body->slideRestarted = 1;
     body->slideAmount = 0.0f;
-    Common_util_823CE4F8(body);
+    actorBody_ApplySlideAmount(body);
     ++body->noCollisionCount;
     avatar_Hide(entity, 1);
     return 1;
@@ -688,14 +688,14 @@ int32_t entityStateHidden_Init(Object* object, const ObjCreateParams*)
 // 0x824626B0
 void entityStateHidden_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<ActorState*>(object)->body;
+    ActorBody* const body = static_cast<ActorState*>(object)->body;
     Entity* const entity = body->entity;
     if (entity->targetBox)
         --entity->targetBox->untargetableCount;
     --body->unk6F;
-    Common_util_8227B060(body, kAllCounters);
+    actorBody_RemoveInvulnerability(body, kAllCounters);
     --body->noSlideCount;
-    Common_util_8227ACE8(body);
+    actorBody_EndNoCollision(body);
     avatar_Show(entity, entity->world);
     if (body->physicsKind == 1)
     {
@@ -709,7 +709,7 @@ const ObjectClass* EntityStateHidden_GetClass()
 {
     static const ActorPartClass objectClass = {{actorState_GetSize, entityStateHidden_Init, entityStateHidden_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               actorState_Slot5,
+                                               actorState_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }

@@ -11,7 +11,7 @@ struct LevelElementLists;
 class WorldPathPoint : public WorldPathPart
 {
 public:
-    void vf0(int32_t flags) override; // 0x822D0A10
+    void Destroy(int32_t flags) override; // 0x822D0A10
 
     Vec4 position{};         // 0x10, the element's position
     Vec4 innerPoint{};       // 0x20, position moved along sideDirection by the element's innerOffset
@@ -34,12 +34,12 @@ public:
 class WorldPathSegment : public WorldPathPart
 {
 public:
-    void vf0(int32_t flags) override; // 0x822D0EE0
-    virtual void vf1() = 0;
-    virtual float vf2(const Vec4& position) const; // 0x822D1300
-    virtual bool vf3(const Vec4& position, float margin) const = 0;
-    virtual float vf4(float t) const = 0;
-    virtual float vf5(const Vec4& a, const Vec4& b) const = 0;
+    void Destroy(int32_t flags) override; // 0x822D0EE0
+    virtual void BuildPlanes() = 0;
+    virtual float GetFractionAt(const Vec4& position) const; // 0x822D1300
+    virtual bool ContainsPoint(const Vec4& position, float margin) const = 0;
+    virtual float GetHeightAt(float t) const = 0;
+    virtual float GetDistanceBetween(const Vec4& a, const Vec4& b) const = 0;
 
     WorldPathPoint* startPoint = nullptr; // 0x10, its first point
     WorldPathPoint* endPoint = nullptr;   // 0x14, its second
@@ -62,27 +62,27 @@ public:
 class WorldPathGroundSegment : public WorldPathSegment
 {
 public:
-    void vf1() override;                                       // 0x822D11F0
-    bool vf3(const Vec4& position, float margin) const override; // 0x822D1358
-    float vf4(float t) const override;                         // 0x8223DA98
-    float vf5(const Vec4& a, const Vec4& b) const override;    // 0x821E41C8, Vector3_DistanceXZ
+    void BuildPlanes() override;                                       // 0x822D11F0
+    bool ContainsPoint(const Vec4& position, float margin) const override; // 0x822D1358
+    float GetHeightAt(float t) const override;                         // 0x8223DA98
+    float GetDistanceBetween(const Vec4& a, const Vec4& b) const override;    // 0x821E41C8, Vector3_DistanceXZ
 };
 
 // vtable 0x82110FBC, 112 bytes on the Xbox: a segment to a point of type 1.
 class WorldPathPointHeightSegment : public WorldPathGroundSegment
 {
 public:
-    float vf4(float t) const override; // 0x822D1420
+    float GetHeightAt(float t) const override; // 0x822D1420
 };
 
 // vtable 0x82110FA4, 160 bytes on the Xbox: a segment to a point of type 2, with floor and ceiling planes.
 class WorldPathFlyingSegment : public WorldPathSegment
 {
 public:
-    void vf1() override;                                       // 0x822D0F28
-    bool vf3(const Vec4& position, float margin) const override; // 0x82235DC8
-    float vf4(float t) const override;                         // 0x822D1420
-    float vf5(const Vec4& a, const Vec4& b) const override;    // 0x822D11A8
+    void BuildPlanes() override;                                       // 0x822D0F28
+    bool ContainsPoint(const Vec4& position, float margin) const override; // 0x82235DC8
+    float GetHeightAt(float t) const override;                         // 0x822D1420
+    float GetDistanceBetween(const Vec4& a, const Vec4& b) const override;    // 0x822D11A8
 
     Vec4 floorNormal{};        // 0x70, the floor plane's normal; floorDistance is its distance
     Vec4 ceilingNormal{};      // 0x80, the ceiling's, with ceilingDistance
@@ -90,36 +90,36 @@ public:
     float ceilingDistance = 0; // 0x94
 };
 
-WorldPath* entityMindHuman_util_822CFF10(GameWorld* world);        // 0x822CFF10
-void entityMindHuman_util_822D0110(WorldPath* path); // 0x822D0110
-void entityMindHuman_util_822D01F0(WorldPath* path); // 0x822D01F0
-void entityMindHuman_util_helper_822D0940(WorldPath* path, WorldPathPoint* from,
+WorldPath* WorldPath_Create(GameWorld* world);        // 0x822CFF10
+void WorldPath_BuildSegments(WorldPath* path); // 0x822D0110
+void WorldPath_MeasureSegments(WorldPath* path); // 0x822D01F0
+void WorldPath_AddSegment(WorldPath* path, WorldPathPoint* from,
                                           WorldPathPoint* to);        // 0x822D0940
-void entityMindHuman_util_helper_822D0B90(WorldPathSegment* segment); // 0x822D0B90
-bool World_util_helper_82545CE0(WorldPath* path, GameWorld* world, uint32_t mask,
+void WorldPathSegment_MeasureSplineLengths(WorldPathSegment* segment); // 0x822D0B90
+bool WorldPath_AddCheckpointPoints(WorldPath* path, GameWorld* world, uint32_t mask,
                                 uint16_t start);                              // 0x82545CE0
-bool World_util_helper_82549610(const LevelElementLists* lists, uint16_t id); // 0x82549610
-void World_util_82384DB8(GameWorld* world, uint32_t groups);                  // 0x82384DB8
+bool LevelElements_IsPathStartCheckpoint(const LevelElementLists* lists, uint16_t id); // 0x82549610
+void World_CreateCheckpointPaths(GameWorld* world, uint32_t groups);                  // 0x82384DB8
 
 // The path's world step: each entity's block follows it and keeps a point ahead of it to steer for.
 struct WorldPathFollower;
-void World_StepState_helper_822CFC98(WorldPath* path); // 0x822CFC98
-void World_StepState_helper_822D06F8(WorldPath* path); // 0x822D06F8
+void WorldPath_Step(WorldPath* path); // 0x822CFC98
+void WorldPath_StepFollowers(WorldPath* path); // 0x822D06F8
 // The point the distance ahead of point along the segments from segment, blended across the path; smooth follows
 // the spline. outSegment, if set, takes the segment it is on.
 void SplinePath_GetPointAtDistance(WorldPathSegment* segment, int32_t smooth, Vec4* out, WorldPathSegment** outSegment,
                                    float distance, float blend, const Vec4& point); // 0x821E3F30
-void World_StepState_helper_82235F88(WorldPath* path, WorldPathFollower* block,
+void WorldPathFollower_UpdateProgress(WorldPath* path, WorldPathFollower* block,
                                      const Vec4& position); // 0x82235F88
-void World_StepState_helper_821D8730(WorldPathFollower* block, WorldPath* path,
+void WorldPathFollower_CountLap(WorldPathFollower* block, WorldPath* path,
                                      const Vec4& position); // 0x821D8730
-int32_t World_StepState_helper_822D0820(WorldPath* path, WorldPathSegment** segment, int32_t widen,
+int32_t WorldPath_UpdateCurrentSegment(WorldPath* path, WorldPathSegment** segment, int32_t widen,
                                         const Vec4& position); // 0x822D0820
-WorldPathSegment* World_util_822D05E8(const WorldPath* path, WorldPathSegment* segment, int32_t steps,
+WorldPathSegment* WorldPath_FindSegmentNear(const WorldPath* path, WorldPathSegment* segment, int32_t steps,
                                    const Vec4& position); // 0x822D05E8
-float World_StepState_helper_822CFDB0(const WorldPath* path, const WorldPathFollower* block); // 0x822CFDB0
-void World_StepState_helper_821E41F0(WorldPath* path, WorldPathFollower* block, float distance, float lead,
+float WorldPathFollower_GetLevelPathBlend(const WorldPath* path, const WorldPathFollower* block); // 0x822CFDB0
+void WorldPathFollower_AdvanceAimPoint(WorldPath* path, WorldPathFollower* block, float distance, float lead,
                                      const Vec4& position); // 0x821E41F0
-void World_StepState_helper_821E40F8(const WorldPath* path, WorldPathFollower* block,
+void WorldPathFollower_KeepAimPointAhead(const WorldPath* path, WorldPathFollower* block,
                                      const Vec4& position); // 0x821E40F8
-void World_StepState_helper_82273708(WorldPathFollower* block, float distance, const Vec4& position); // 0x82273708
+void WorldPathFollower_PlaceAimPointAhead(WorldPathFollower* block, float distance, const Vec4& position); // 0x82273708

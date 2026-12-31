@@ -122,7 +122,7 @@ Profile::Profile(int32_t local, int32_t ai, int32_t pad, uint64_t id, const Prof
 }
 
 // 0x826C8CD0. The last reference takes the profile out of its map; nothing frees it here.
-void Profile::vf0()
+void Profile::Release()
 {
     if (--referenceCount)
         return;
@@ -157,7 +157,7 @@ Player::Player(int32_t local, int32_t ai, int32_t pad, uint64_t id, const Profil
     dlcDatabase = 255;
     contentDevice = 0;
     isContentDeviceReady = 0;
-    hasAchievement41 = 0;
+    hasDevAchievement = 0;
     gameEndTime = 0;
     isBanned = 0;
     saveDevice = 0;
@@ -205,10 +205,10 @@ Player::Player(int32_t local, int32_t ai, int32_t pad, uint64_t id, const Profil
 }
 
 // 0x821DD210
-void Player::vf0()
+void Player::Release()
 {
-    Profile::vf0();
-    Player_DetachFromSession(this, 1);
+    Profile::Release();
+    Profile_UnmountStorage(this, 1);
     Player_ReleaseStorage(this);
     if (liveListener != kNoHandle)
     {
@@ -341,7 +341,7 @@ void Profiles_PollSignIns()
                 }
                 continue;
             }
-            profile->vf0();
+            profile->Release();
         }
 
         Profile_CreateLocal(i, std::string(info.name), info.xuid, ProfileCreateArg{}, multiplayer, guest, sponsor,
@@ -362,7 +362,7 @@ void Profiles_PollSignIns()
             for (int32_t i = 0; i < kLocalProfileCount; ++i)
             {
                 if (signedOut[i])
-                    Profile_FindLocal(i)->vf0();
+                    Profile_FindLocal(i)->Release();
             }
             g_isSignOutPending = 0;
         }
@@ -392,7 +392,7 @@ Profile* Profile_FindLocal(int32_t index)
 }
 
 // 0x826C9448
-bool FnTable8211623C_util_826C9448()
+bool Profiles_IsCommunicationBlocked()
 {
     for (int32_t i = 0; i < 4; ++i)
     {
@@ -404,10 +404,10 @@ bool FnTable8211623C_util_826C9448()
 }
 
 // 0x826C9278
-int32_t Class82152810_util_826C9278(Profile* profile, const uint64_t* xuid)
+int32_t Profile_GetMuteState(Profile* profile, const uint64_t* xuid)
 {
     int32_t onList = 0;
-    const bool muted = XMsgInProcessCall_wrapper_82C523B8(static_cast<uint32_t>(profile->padIndex), *xuid, &onList) == 0 &&
+    const bool muted = XUserMuteListQuery(static_cast<uint32_t>(profile->padIndex), *xuid, &onList) == 0 &&
                        onList != 0;
     const auto it = profile->mutedXuids.find(*xuid);
     if (it == profile->mutedXuids.end())
@@ -419,18 +419,18 @@ int32_t Class82152810_util_826C9278(Profile* profile, const uint64_t* xuid)
 }
 
 // 0x826C9220
-int32_t Class82152810_util_826C9220(int32_t user, const uint64_t* xuid)
+int32_t Profile_GetMuteStateForPad(int32_t user, const uint64_t* xuid)
 {
     if (Profile* const profile = Profile_FindLocal(user))
-        return Class82152810_util_826C9278(profile, xuid);
+        return Profile_GetMuteState(profile, xuid);
     return 2;
 }
 
 // 0x826C9348
-bool Class82152810_util_826C9348(Profile* profile, const uint64_t* xuid, bool add)
+bool Profile_SetMuted(Profile* profile, const uint64_t* xuid, bool add)
 {
     int32_t onList = 0;
-    const bool muted = XMsgInProcessCall_wrapper_82C523B8(static_cast<uint32_t>(profile->padIndex), *xuid, &onList) == 0 &&
+    const bool muted = XUserMuteListQuery(static_cast<uint32_t>(profile->padIndex), *xuid, &onList) == 0 &&
                        onList != 0;
     const auto it = profile->mutedXuids.find(*xuid);
     if (it == profile->mutedXuids.end())
@@ -447,7 +447,7 @@ bool Class82152810_util_826C9348(Profile* profile, const uint64_t* xuid, bool ad
 }
 
 // 0x82287320. Makes an AI player's profile; the session's "BanjoHolder" ones come from here too.
-Profile* Profile_CreateRemote(const std::string& name)
+Profile* Profile_CreateAI(const std::string& name)
 {
     const ProfileCreateArg arg = {};
     Profile* profile = SystemClock_GetInstance()->CreateProfile(1, 1, 4, g_nextProfileKey | 0xCAFE0000, arg, name, 0,
@@ -470,7 +470,7 @@ Profile* Profile_CreateLocal(int32_t index, const std::string& name, uint64_t xu
 }
 
 // 0x826C9028. Takes a reference on a live g_remoteProfiles profile with the same arg, pad and XUID, else makes one.
-Profile* FnTable821007C8_util_826C9028(const std::string& name, const uint64_t* xuid, int32_t index,
+Profile* Profile_AcquireRemote(const std::string& name, const uint64_t* xuid, int32_t index,
                                        const ProfileCreateArg* arg)
 {
     for (const auto& [key, profile] : g_remoteProfiles)
@@ -504,55 +504,55 @@ Profile* SponsoringProfile(Profile* profile)
 } // namespace
 
 // 0x82287C68
-uint32_t Profile_FindLocal_wrapper_82287C68(Profile* profile)
+uint32_t Profile_IsDlcReady(Profile* profile)
 {
     return SponsoringProfile(profile)->isDlcReady;
 }
 
 // 0x82287AC8
-uint32_t Profile_FindLocal_wrapper_82287AC8(Profile* profile)
+uint32_t Profile_GetDlcDatabase(Profile* profile)
 {
     return SponsoringProfile(profile)->dlcDatabase;
 }
 
 // 0x822876B8
-int32_t Profile_FindLocal_wrapper(Profile* profile)
+int32_t Profile_IsContentDeviceReady(Profile* profile)
 {
     return SponsoringProfile(profile)->isContentDeviceReady;
 }
 
 // 0x82287788
-uint32_t Profile_FindLocal_wrapper_82287788(Profile* profile)
+uint32_t Profile_GetContentDatabase(Profile* profile)
 {
     return SponsoringProfile(profile)->contentDatabase;
 }
 
 // 0x822879F8
-uint32_t Profile_FindLocal_wrapper_822879F8(Profile* profile)
+uint32_t Profile_GetSaveDatabase(Profile* profile)
 {
     return SponsoringProfile(profile)->saveDatabase;
 }
 
 // 0x82287928
-int32_t Profile_FindLocal_wrapper_82287928(Profile* profile)
+int32_t Profile_IsSaveDeviceReady(Profile* profile)
 {
     return SponsoringProfile(profile)->isSaveDeviceReady;
 }
 
 // 0x82287858
-int32_t Profile_FindLocal_wrapper_82287858(Profile* profile)
+int32_t Profile_GetSaveDevice(Profile* profile)
 {
     return SponsoringProfile(profile)->saveDevice;
 }
 
 // 0x82287B98
-uint32_t Profile_FindLocal_wrapper_82287B98(Profile* profile)
+uint32_t Profile_GetDlcDevice(Profile* profile)
 {
     return SponsoringProfile(profile)->dlcDevice;
 }
 
 // 0x822874F8. The player with the key; null for -1. The key must be there.
-Profile* Class821554F8_util(uint32_t key)
+Profile* Profile_FindByKey(uint32_t key)
 {
     if (key == 0xFFFFFFFFu)
         return nullptr;
@@ -560,7 +560,7 @@ Profile* Class821554F8_util(uint32_t key)
 }
 
 // 0x826C8E98
-bool Class821554F8_util_826C8E98(const Profile* profile)
+bool Profile_HasGamercard(const Profile* profile)
 {
     if (!profile->isLocal)
         return profile->remoteHasGamercard != 0;
@@ -570,61 +570,61 @@ bool Class821554F8_util_826C8E98(const Profile* profile)
 }
 
 // 0x822875E8
-int32_t Player_Owner(Profile* profile)
+int32_t Profile_GetContentDevice(Profile* profile)
 {
     return SponsoringProfile(profile)->contentDevice;
 }
 
 // 0x82287648
-void SaveQueue_util(Profile* profile, int32_t value)
+void Profile_SetContentDeviceReady(Profile* profile, int32_t value)
 {
     SponsoringProfile(profile)->isContentDeviceReady = value;
 }
 
 // 0x822877E8
-void SaveQueue_util_822877E8(Profile* profile, int32_t value)
+void Profile_SetSaveDevice(Profile* profile, int32_t value)
 {
     SponsoringProfile(profile)->saveDevice = value;
 }
 
 // 0x822878B8
-void SaveQueue_util_822878B8(Profile* profile, int32_t value)
+void Profile_SetSaveDeviceReady(Profile* profile, int32_t value)
 {
     SponsoringProfile(profile)->isSaveDeviceReady = value;
 }
 
 // 0x82287A58
-void Player_util_82287A58(Profile* profile, uint32_t value)
+void Profile_SetDlcDatabase(Profile* profile, uint32_t value)
 {
     SponsoringProfile(profile)->dlcDatabase = value;
 }
 
 // 0x82287B28
-void Player_util_82287B28(Profile* profile, uint32_t value)
+void Profile_SetDlcDevice(Profile* profile, uint32_t value)
 {
     SponsoringProfile(profile)->dlcDevice = value;
 }
 
 // 0x82287BF8
-void Player_util_82287BF8(Profile* profile, uint32_t value)
+void Profile_SetDlcReady(Profile* profile, uint32_t value)
 {
     SponsoringProfile(profile)->isDlcReady = value;
 }
 
 // 0x82287578
-void Player_SetStorageDeviceId(Profile* profile, int32_t value)
+void Profile_SetContentDevice(Profile* profile, int32_t value)
 {
     SponsoringProfile(profile)->contentDevice = value;
 }
 
 // 0x82287718
-void Player_util_82287718(Profile* profile, uint32_t value)
+void Profile_SetContentDatabase(Profile* profile, uint32_t value)
 {
     SponsoringProfile(profile)->contentDatabase = value;
 }
 
 // 0x82287988
-void Player_util_82287988(Profile* profile, uint32_t value)
+void Profile_SetSaveDatabase(Profile* profile, uint32_t value)
 {
     SponsoringProfile(profile)->saveDatabase = value;
 }

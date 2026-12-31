@@ -60,7 +60,7 @@ GameWorld* ActiveWorld()
 // 0x82285130. True in mode 1 once a pad of the world is disconnected; g_hasPadLeft is cleared when two are.
 bool Game_ShouldEnterPadLost()
 {
-    UIManager_B4* const overlay = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const overlay = UIManager_Get()->menu;
     if (overlay && XuiElementIsShown(overlay->object))
         return false;
     if (g_gameMode != 1 || g_gameplayPauseCount || !ActiveWorld())

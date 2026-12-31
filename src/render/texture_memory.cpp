@@ -247,7 +247,7 @@ void XGSetTextureHeaderEx(uint32_t width, uint32_t height, uint32_t levels, uint
 }
 
 // 0x827E2D78
-void TextureResource_util_827E2D78(uint32_t edge, uint32_t levels, uint32_t, uint32_t format, uint32_t,
+void XGSetCubeTextureHeader(uint32_t edge, uint32_t levels, uint32_t, uint32_t format, uint32_t,
                                    uint32_t baseOffset, uint32_t mipOffset, D3DTexture* texture, uint32_t* baseSize,
                                    uint32_t* mipSize)
 {
@@ -257,7 +257,7 @@ void TextureResource_util_827E2D78(uint32_t edge, uint32_t levels, uint32_t, uin
 }
 
 // 0x827E2E48
-void XGSetTextureHeaderInternal_wrapper_827E2E48(uint32_t width, uint32_t height, uint32_t depth, uint32_t levels,
+void XGSetVolumeTextureHeader(uint32_t width, uint32_t height, uint32_t depth, uint32_t levels,
                                                  uint32_t, uint32_t format, uint32_t, uint32_t baseOffset,
                                                  uint32_t mipOffset, D3DTexture* texture, uint32_t* baseSize,
                                                  uint32_t* mipSize)
@@ -267,7 +267,7 @@ void XGSetTextureHeaderInternal_wrapper_827E2E48(uint32_t width, uint32_t height
 }
 
 // 0x827E2DE8
-void XGSetTextureHeaderInternal_wrapper(uint32_t width, uint32_t height, uint32_t slices, uint32_t levels, uint32_t,
+void XGSetArrayTextureHeader(uint32_t width, uint32_t height, uint32_t slices, uint32_t levels, uint32_t,
                                         uint32_t format, uint32_t, uint32_t baseOffset, uint32_t mipOffset,
                                         uint32_t pitch, D3DTexture* texture, uint32_t* baseSize, uint32_t* mipSize)
 {
@@ -327,14 +327,14 @@ void D3DTexture_WriteLevel(D3DTexture* texture, uint32_t level, XGTextureDesc* d
 }
 
 // 0x827E3560. There are no packed mip tails here, so it's the first level that would have been in one.
-void TextureResource_util_827E3560(D3DTexture* texture, XGTextureDesc* desc)
+void XGGetMipTailDesc(D3DTexture* texture, XGTextureDesc* desc)
 {
     const uint32_t tail = RenderGraphInstance_MipTailBaseLevel(texture->width, texture->height, 0);
     D3DTexture_WriteLevel(texture, std::min<uint32_t>(tail, texture->levels - 1u), desc);
 }
 
 // 0x827E3D28. The levels of what would be a packed tail follow each other without gaps, as in the loaders' textures.
-uint32_t TextureResource_util_827E3D28(uint32_t width, uint32_t height, uint32_t, uint32_t level, uint32_t format, bool,
+uint32_t XGGetMipTailLevelOffset(uint32_t width, uint32_t height, uint32_t, uint32_t level, uint32_t format, bool,
                                        uint32_t border)
 {
     FormatInfo info = {};
@@ -397,7 +397,7 @@ void CopyRows(const SurfaceRows& surfaces, uint32_t width, uint32_t height, cons
 } // namespace
 
 // 0x827E5428, XGUntileSurface, from a texture that isn't tiled here.
-void TextureResource_util_827E5428(void* dest, uint32_t rowPitch, const void* point, const void* source, uint32_t width,
+void XGUntileSurface(void* dest, uint32_t rowPitch, const void* point, const void* source, uint32_t width,
                                    uint32_t height, const D3DRect* rect, uint32_t texelPitch)
 {
     CopyRows({static_cast<uint8_t*>(dest), rowPitch, static_cast<const uint8_t*>(source),
@@ -406,7 +406,7 @@ void TextureResource_util_827E5428(void* dest, uint32_t rowPitch, const void* po
 }
 
 // 0x827E51C8, XGTileSurface, likewise.
-void TextureResource_util_827E51C8(void* dest, uint32_t width, uint32_t height, const void* point, const void* source,
+void XGTileSurface(void* dest, uint32_t width, uint32_t height, const void* point, const void* source,
                                    uint32_t rowPitch, const D3DRect* rect, uint32_t texelPitch)
 {
     CopyRows({static_cast<uint8_t*>(dest), Align(width, kBlockAlignment) * texelPitch,

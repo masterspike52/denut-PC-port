@@ -96,7 +96,7 @@ PlayerStrategy* Self(Object* object)
     return static_cast<PlayerStrategy*>(object);
 }
 
-bool InWater(const EntityAC8* body)
+bool InWater(const ActorBody* body)
 {
     return body->bodyMode >= kFirstWaterMode && body->bodyMode <= kLastWaterMode;
 }
@@ -108,7 +108,7 @@ bool IsCameraFree(const Entity* entity)
 }
 
 // Whether it may act: not busy with its noInputTime, nor kept from it by its two counters.
-bool IsReady(const EntityAC8* body)
+bool IsReady(const ActorBody* body)
 {
     return !body->noInputThisStep && !body->noInputCount && body->noInputTime <= 0.0f;
 }
@@ -130,7 +130,7 @@ void PlayScripted(Object* object, const char* name)
 } // namespace
 
 // 0x8248DD78. Whether it has stood long enough to idle: 15 seconds, 3 at an edge or half as many when wet.
-static bool Character_SelectIdleAnim_helper(PlayerStrategy* self, const Entity* entity, const EntityAC8* body)
+static bool entityStrategyPlayer_HasStoodLongEnough(PlayerStrategy* self, const Entity* entity, const ActorBody* body)
 {
     constexpr int32_t kNoIdleFlags[] = {kActorBodyFlagIsCarrying, kActorBodyFlagIsWaterBased,
                                         kActorBodyFlagIsInVehicle}; // 0x82124A78
@@ -150,7 +150,7 @@ static bool Character_SelectIdleAnim_helper(PlayerStrategy* self, const Entity* 
 }
 
 // 0x8248DEA0. Whether the player does something: the left stick, a button, a trigger or the camera.
-static bool Character_SelectIdleAnim_helper_8248DEA0(const Entity* entity)
+static bool entityStrategyPlayer_HasPlayerInput(const Entity* entity)
 {
     constexpr float kAtRestSq = 0.010000001f;
     const PadSample& sample = Sample(entity->pad);
@@ -159,31 +159,31 @@ static bool Character_SelectIdleAnim_helper_8248DEA0(const Entity* entity)
 }
 
 // 0x8248E1A8. Whether it's free to talk to someone.
-static bool Character_shared(const Entity* entity, const EntityAC8* body)
+static bool entityStrategyPlayer_CanTalk(const Entity* entity, const ActorBody* body)
 {
     constexpr int32_t kCanNotTalkFlags[] = {kActorBodyFlagIsDizzy, kActorBodyFlagIsEditingVehicle,
                                             kActorBodyFlagIsGrabbingLedge, kActorBodyFlagIsOnTightRope,
                                             kActorBodyFlagWrenchItActive}; // 0x82124A84
     constexpr float kFloorHeight = 0.15000001f;
-    if (Common_util_821DE6D8(body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags))) ||
+    if (actorBody_HasAnyFlag(body, kCanNotTalkFlags, static_cast<int32_t>(std::size(kCanNotTalkFlags))) ||
         !IsReady(body) || entity->ride)
     {
         return false;
     }
-    if (entity->talkTarget && entity->talkTarget == entity->standingTalkTarget)
+    if (entity->nearBoltHead && entity->nearBoltHead == entity->seenBoltHead)
         return false;
-    const EntityAC8_6F8_180* const holder = body->capsule ? body->capsule->carry : nullptr;
+    const ActorWrenchCarry* const holder = body->capsule ? body->capsule->carry : nullptr;
     if (holder && holder->spring && !holder->letsGo && holder->heldBody)
         return false;
     if (body->health == 0.0f && body->maxHealth != 0.0f)
         return false;
-    if (!Common_util_822397B0(body, kFloorHeight) && !Flag(body, kActorBodyFlagIsWaterBased))
+    if (!actorBody_IsNearFloor(body, kFloorHeight) && !Flag(body, kActorBodyFlagIsWaterBased))
         return false;
     return IsCameraFree(entity);
 }
 
 // 0x8248E318. Finds it a free place to talk from, by whoever it could talk to; whether there is one.
-static bool Character_SelectIdleAnim_helper_8248E318(const PlayerStrategy* self, Entity* entity, const EntityAC8* body,
+static bool entityStrategyPlayer_FindTalkPosition(const PlayerStrategy* self, Entity* entity, const ActorBody* body,
                                                      Vec4* out)
 {
     constexpr float kApart = 2.5f;
@@ -191,16 +191,16 @@ static bool Character_SelectIdleAnim_helper_8248E318(const PlayerStrategy* self,
     if (!setup || !entity->navigation || !entity->navigation->holder || !entity->navigation->holder->agent)
         return false;
     const Entity* const other = self->talkCandidate;
-    const Vec4 direction = self->talkAngle >= 0.0f ? Common_util_82208AE8(Vec4{}, self->talkAngle, 1.0f)
+    const Vec4 direction = self->talkAngle >= 0.0f ? Vector3_MoveAlongYaw(Vec4{}, self->talkAngle, 1.0f)
                                                : entity_mind::Forward(other);
     const float distance = other->modelScale * other->capsuleRadius * other->scaleZ + Radius(body->entity) + kApart;
     const Vec4 point = AddScaled(other->position, direction, distance);
-    return entityMindHuman_util_823A6678(entity, nullptr, &point, MindNavigation_Context(setup, entity), -1.0f, -1.0f,
+    return MindNavigation_FindFreePlace(entity, nullptr, &point, MindNavigation_Context(setup, entity), -1.0f, -1.0f,
                                          0.0f, nullptr, 0, 0, 1, out) != 0;
 }
 
 // 0x8248DF68. Looks for someone to talk to and has them prompt; whether the player starts talking.
-static bool Character_SelectIdleAnim_helper_8248DF68(PlayerStrategy* self, Entity* entity, EntityAC8* body)
+static bool entityStrategyPlayer_LookForTalk(PlayerStrategy* self, Entity* entity, ActorBody* body)
 {
     constexpr float kTalkRadius = 6.0f;
     constexpr float kTalkView = 2.0943952f; // 120 degrees
@@ -208,10 +208,10 @@ static bool Character_SelectIdleAnim_helper_8248DF68(PlayerStrategy* self, Entit
     constexpr int32_t kTalkIndicator = 117;
     constexpr uint32_t kTalkButton = 0x4000; // X
     GameWorld* const world = entity->world;
-    Challenges* const challenges = world->level->challenges;
-    if (challenges && Challenges_Includes(challenges, entity->player))
+    PitStopGarage* const garage = world->level->garage;
+    if (garage && Garage_IncludesPlayer(garage, entity->player))
         return false;
-    if (!Character_shared(entity, body))
+    if (!entityStrategyPlayer_CanTalk(entity, body))
         return false;
 
     WorldMessagePlayerTalkToQuery query{};
@@ -219,7 +219,7 @@ static bool Character_SelectIdleAnim_helper_8248DF68(PlayerStrategy* self, Entit
     query.asker = entity;
     query.maxAngle = kTalkView;
     const Vec4 position = entity->position;
-    Common_util_82395158(world, kTalkRadius, &query, &position, kGridTypeTalks);
+    World_SendMessageInRadius(world, kTalkRadius, &query, &position, kGridTypeTalks);
     self->talkAngle = query.talkAngle;
     self->talkCandidate = query.answerer;
     self->talksInPlace = static_cast<uint8_t>(query.talksInPlace);
@@ -234,13 +234,13 @@ static bool Character_SelectIdleAnim_helper_8248DF68(PlayerStrategy* self, Entit
         entity->camera->forcedDistance = 20;
     entity->mind->focusEntity = accept.acceptedBy;
     if (!self->hidesPrompt)
-        Common_util_823D06F8(entity, kTalkIndicator, reinterpret_cast<Object*>(self->talkCandidate), nullptr, 0);
+        Entity_ShowIndicator(entity, kTalkIndicator, reinterpret_cast<Object*>(self->talkCandidate), nullptr, 0);
     if (!(Sample(entity->pad).pressed & kTalkButton))
         return false;
 
     body->noInputThisStep = 1;
     self->talkTargetPosition = self->talkCandidate->position;
-    self->hasTalkPosition = Character_SelectIdleAnim_helper_8248E318(self, entity, body, &self->talkPosition);
+    self->hasTalkPosition = entityStrategyPlayer_FindTalkPosition(self, entity, body, &self->talkPosition);
     self->talkTarget = self->talkCandidate;
     WorldMessageNPCPreTalkTo talk{};
     WorldMessage_Init(&talk, kMsgActorNPCPreTalkTo);
@@ -252,7 +252,7 @@ static bool Character_SelectIdleAnim_helper_8248DF68(PlayerStrategy* self, Entit
 }
 
 // 0x8248E830. Once a minute on foot is over, tells the player about state 126 unless they have done it.
-static void Character_SelectIdleAnim_helper_8248E830(PlayerStrategy* self, Entity* entity, const EntityAC8* body,
+static void entityStrategyPlayer_UpdateSummonHint(PlayerStrategy* self, Entity* entity, const ActorBody* body,
                                                      GameWorld* world)
 {
     constexpr uint32_t kFlagDone = 1452;
@@ -265,12 +265,12 @@ static void Character_SelectIdleAnim_helper_8248E830(PlayerStrategy* self, Entit
         self->summonHintDone = 1;
         return;
     }
-    if (g_isOnline || !Character_util_8253FDE0(entity, 1) || !scene_control::HasFlag(player, kFlagNeeded))
+    if (g_isOnline || !Entity_HasAbility(entity, 1) || !scene_control::HasFlag(player, kFlagNeeded))
         return;
     WorldLevel* const level = world->level;
-    if (level->challenges && Challenges_Includes(level->challenges, player))
+    if (level->garage && Garage_IncludesPlayer(level->garage, player))
         return;
-    if (!self->summonHintDialog || Common_util_821B4678(level->dialogQueue) || level->gameId)
+    if (!self->summonHintDialog || Dialog_IsLinePlaying(level->dialogQueue) || level->gameId)
         return;
     if (entity->ride || entity->boardingVehicle || Flag(body, kActorBodyFlagIsSummoningVehicle))
     {
@@ -279,7 +279,7 @@ static void Character_SelectIdleAnim_helper_8248E830(PlayerStrategy* self, Entit
     }
     if (!CountDown(&self->summonHintDelay, entity->frameTime))
         return;
-    Common_util_823F0890(level->dialogQueue, &self->summonHintDialog, nullptr, player, "", 1, nullptr, 0, nullptr, 0, 0, 0, 0);
+    Dialog_QueueAsset(level->dialogQueue, &self->summonHintDialog, nullptr, player, "", 1, nullptr, 0, nullptr, 0, 0, 0, 0);
     self->summonHintDone = 1;
 }
 
@@ -293,13 +293,13 @@ static void entityStrategyPlayer_GetSize(ObjectSizes* sizes)
 // 0x8248DA90
 static int32_t entityStrategyPlayer_Init(Object* object, const ObjCreateParams* objParams)
 {
-    constexpr int32_t kState126 = 126;
+    constexpr int32_t kStateSummonVehicle = 126;
     PlayerStrategy* const self = Self(object);
-    const Entity_AC4* const mind = Mind(self);
-    self->hasEdgeIdle = Common_util_821B2CA8(mind, "idle_edge") != nullptr;
-    self->hasWetIdle = Common_util_821B2CA8(mind, "idle_wet") != nullptr;
-    const EntityAC8* const body = self->entity->body;
-    if (body->states.states && Common_util_821C5540(&body->states, kState126))
+    const ActorMind* const mind = Mind(self);
+    self->hasEdgeIdle = actorMind_FindActionGoals(mind, "idle_edge") != nullptr;
+    self->hasWetIdle = actorMind_FindActionGoals(mind, "idle_wet") != nullptr;
+    const ActorBody* const body = self->entity->body;
+    if (body->states.states && actorBody_FindState(&body->states, kStateSummonVehicle))
     {
         self->canSummonVehicle = 1;
         self->summonHintDialog = static_cast<const PlayerParams*>(objParams)->summonHintDialog;
@@ -319,43 +319,43 @@ static void entityStrategyPlayer_Destroy(Object* object)
 }
 
 // Port-only: the talk begins once it's there, or after ten seconds.
-static void BeginTalk(PlayerStrategy* self, Entity* entity, const EntityAC8* body, GameWorld* world)
+static void BeginTalk(PlayerStrategy* self, Entity* entity, const ActorBody* body, GameWorld* world)
 {
     Entity* const other = self->talkTarget;
     world->level->dialogQueue->levelLoadEntity = other;
     actorStrategy_SetState(self, kActorStrategyInteractive);
-    if (!other || !Character_shared(entity, body))
+    if (!other || !entityStrategyPlayer_CanTalk(entity, body))
         return;
     PlayerTalkToNPCMessage event;
     WorldMessage_Init(&event, kObjMsgDirectorPlayerTalkToNPC);
     event.player = entity->player;
     event.objectType = other->tag;
-    World_util_82394020(&world->scriptEvents, &event, nullptr, 0.0f, 0.0f);
+    ScriptEvents_Add(&world->scriptEvents, &event, nullptr, 0.0f, 0.0f);
     WorldMessage talk;
     WorldMessage_Init(&talk, kMsgActorNPCTalkTo);
     Send(other, &talk);
 }
 
 // 0x821C4E18. The strategy's step.
-static void Character_SelectIdleAnim(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void Character_SelectIdleAnim(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                      GameWorld* world)
 {
     constexpr float kWetTime = 5.0f;
     PlayerStrategy* const self = Self(object);
     const int32_t state = self->currentStrategy;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     if (self->hasWetIdle)
     {
         if (InWater(body))
             self->wetTimeLeft = kWetTime;
-        else if (Common_util_822012A8(self->entity))
+        else if (Entity_IsGroupReleased(self->entity))
             CountDown(&self->wetTimeLeft, entity->frameTime);
     }
     switch (state)
     {
     case kActorStrategyIdle:
-        Character_SelectIdleAnim_helper_8248E830(self, entity, body, world);
-        if (Character_SelectIdleAnim_helper_8248DEA0(entity))
+        entityStrategyPlayer_UpdateSummonHint(self, entity, body, world);
+        if (entityStrategyPlayer_HasPlayerInput(entity))
         {
             actorStrategy_SetState(self, kActorStrategyInteractive);
         }
@@ -371,9 +371,9 @@ static void Character_SelectIdleAnim(Object* object, Entity_AC4* mind, EntityAC8
         }
         break;
     case kActorStrategyInteractive:
-        Character_SelectIdleAnim_helper_8248E830(self, entity, body, world);
-        if (!Character_SelectIdleAnim_helper_8248DF68(self, entity, body) &&
-            Character_SelectIdleAnim_helper(self, entity, body))
+        entityStrategyPlayer_UpdateSummonHint(self, entity, body, world);
+        if (!entityStrategyPlayer_LookForTalk(self, entity, body) &&
+            entityStrategyPlayer_HasStoodLongEnough(self, entity, body))
         {
             actorStrategy_SetState(self, kActorStrategyIdle);
         }
@@ -394,7 +394,7 @@ static void Character_SelectIdleAnim(Object* object, Entity_AC4* mind, EntityAC8
 }
 
 // 0x8248E538. Sees whether nothing is between the middles of the two.
-static void entityStrategyPlayer_Slot6_helper(PlayerStrategy* self, Entity* entity, GameWorld* world)
+static void entityStrategyPlayer_CheckWayToCandidate(PlayerStrategy* self, Entity* entity, GameWorld* world)
 {
     constexpr float kRadius = 0.3f;
     constexpr uint32_t kMask = 4;
@@ -406,35 +406,35 @@ static void entityStrategyPlayer_Slot6_helper(PlayerStrategy* self, Entity* enti
     projectile::Query query(world);
     query.Ignore(self->previousCandidate);
     query.Ignore(entity);
-    if (Common_util_82394E98(query.entry, &from, &to, kRadius, kMask, 0, 1, 0) != 1)
+    if (WorldQuery_SphereCast(query.entry, &from, &to, kRadius, kMask, 0, 1, 0) != 1)
         self->isWayClear = 1;
 }
 
 // 0x8248E6A0. Whether there's a drop of ten metres just in front of it.
-static bool entityStrategyPlayer_Slot6_helper_8248E6A0(Entity* entity, GameWorld* world)
+static bool entityStrategyPlayer_IsAtEdge(Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kMask = 4;
     constexpr float kDrop = 10.0f;
     Vec4 from = entity->position;
     from.y += Height(entity) * 0.5f;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
-    Vec4 to = Common_util_82208AE8(from, angles[1], Radius(entity));
+    Entity_GetWorldAngles(entity, angles);
+    Vec4 to = Vector3_MoveAlongYaw(from, angles[1], Radius(entity));
     {
         projectile::Query ahead(world);
         ahead.Ignore(entity);
-        if (Common_util_82241C30(ahead.entry, &from, &to, kMask, 1, 0) == 1)
+        if (WorldQuery_CastRay(ahead.entry, &from, &to, kMask, 1, 0) == 1)
             return false;
     }
     from = to;
     to.y -= kDrop;
     projectile::Query below(world);
     below.Ignore(entity);
-    return Common_util_82241C30(below.entry, &from, &to, kMask, 1, 0) != 1;
+    return WorldQuery_CastRay(below.entry, &from, &to, kMask, 1, 0) != 1;
 }
 
 // 0x82274238
-static void entityStrategyPlayer_Slot6(Object* object, Entity_AC4*, EntityAC8* body, Entity* entity,
+static void entityStrategyPlayer_LateStep(Object* object, ActorMind*, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     constexpr float kEdgeTime = 2.0f;
@@ -442,7 +442,7 @@ static void entityStrategyPlayer_Slot6(Object* object, Entity_AC4*, EntityAC8* b
     self->isWayClear = 0;
     if (self->previousCandidate)
     {
-        entityStrategyPlayer_Slot6_helper(self, entity, world);
+        entityStrategyPlayer_CheckWayToCandidate(self, entity, world);
         self->previousCandidate = nullptr;
     }
     if (!self->hasEdgeIdle)
@@ -456,7 +456,7 @@ static void entityStrategyPlayer_Slot6(Object* object, Entity_AC4*, EntityAC8* b
     if (self->edgeCheckDelay <= 0.0f)
     {
         self->edgeCheckDelay += kEdgeTime;
-        self->standsAtEdge = entityStrategyPlayer_Slot6_helper_8248E6A0(entity, world);
+        self->standsAtEdge = entityStrategyPlayer_IsAtEdge(entity, world);
     }
 }
 
@@ -465,7 +465,7 @@ static void entityStrategyPlayer_HandleMessage(Object* object, void* message)
 {
     PlayerStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kVehicleMsgPortalProximity:
@@ -512,12 +512,12 @@ static void entityStrategyPlayer_HandleMessage(Object* object, void* message)
 }
 
 // Port-only: queues the goals that take it to where it talks from, then face it to who it talks to.
-static void WalkToTalk(PlayerStrategy* self, Entity_AC4* mind, const EntityAC8* body)
+static void WalkToTalk(PlayerStrategy* self, ActorMind* mind, const ActorBody* body)
 {
     ++mind->destinationIndex;
     SetDestination(mind, self->talkPosition);
     ActorGoal* const go =
-        Common_util_8225B318(mind, body->bodyMode == kLastWaterMode ? kActorGoalSwimToDestination
+        actorMind_AppendGoal(mind, body->bodyMode == kLastWaterMode ? kActorGoalSwimToDestination
                                                                   : kActorGoalWalkToDestination);
     ActorGoal_Param<int32_t>(go, 0x30) = 1;
     ActorGoal_Param<float>(go, 0x18) = 1.0f;
@@ -532,17 +532,17 @@ static void WalkToTalk(PlayerStrategy* self, Entity_AC4* mind, const EntityAC8* 
     ActorGoal_Param<float>(go, 0x54) = 0.2f;
     ActorGoal_Param<float>(go, 0x58) = 0.2f;
     ActorGoal_Param<float>(go, 0x5C) = 0.3f;
-    Common_util_8225B318(mind, kActorGoalPopDestinationPosition);
-    ActorGoal_Param<float>(Common_util_8225B318(mind, kActorGoalTurnToFaceDestination), 0x18) = 5.0f;
+    actorMind_AppendGoal(mind, kActorGoalPopDestinationPosition);
+    ActorGoal_Param<float>(actorMind_AppendGoal(mind, kActorGoalTurnToFaceDestination), 0x18) = 5.0f;
 }
 
 // 0x8248DB70
-static void entityStrategyPlayer_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyPlayer_OnEnter(Object* object, int32_t state, int32_t old)
 {
     constexpr float kGetThereTime = 10.0f;
     PlayerStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     if (state == kActorStrategyExitExclusionRegion)
     {
         ++self->busyCount;
@@ -551,16 +551,16 @@ static void entityStrategyPlayer_Slot7(Object* object, int32_t state, int32_t ol
     if (state == kActorStrategyInteractive)
     {
         self->standingTime = 0.0f;
-        Common_util_8225B318(mind, kActorGoalInteractive);
+        actorMind_AppendGoal(mind, kActorGoalInteractive);
     }
     else if (state == kActorStrategyTalking)
     {
-        EntityAC8* const body = entity->body;
-        Common_util_8227B178(body, 63);
+        ActorBody* const body = entity->body;
+        actorBody_AddInvulnerability(body, 63);
         ++body->noSlideCount;
         body->slideRestarted = 1;
         body->slideAmount = 0.0f;
-        Common_util_823CE4F8(body);
+        actorBody_ApplySlideAmount(body);
         SetDestination(mind, self->talkTargetPosition);
         SetFlag(body, kActorBodyFlagForceWalkQueryStandState);
         if (self->hasTalkPosition && !self->talksInPlace)
@@ -568,11 +568,11 @@ static void entityStrategyPlayer_Slot7(Object* object, int32_t state, int32_t ol
         self->talkWalkTimeLeft = kGetThereTime;
         ++entity->world->scriptRequests.holdCount;
     }
-    actorStrategy_Slot7(object, state, old);
+    actorStrategy_OnEnter(object, state, old);
 }
 
 // 0x821C4D80
-static void entityStrategyPlayer_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyPlayer_OnLeave(Object* object, int32_t old, int32_t)
 {
     PlayerStrategy* const self = Self(object);
     switch (old)
@@ -580,8 +580,8 @@ static void entityStrategyPlayer_Slot8(Object* object, int32_t old, int32_t)
     case kActorStrategyTalking:
     {
         Entity* const entity = self->entity;
-        EntityAC8* const body = entity->body;
-        Common_util_8227B060(body, 63);
+        ActorBody* const body = entity->body;
+        actorBody_RemoveInvulnerability(body, 63);
         --body->noSlideCount;
         ClearFlag(body, kActorBodyFlagForceWalkQueryStandState);
         self->talkTarget = nullptr;
@@ -605,8 +605,8 @@ const ObjectClass* EntityStrategyPlayer_GetClass()
         {entityStrategyPlayer_GetSize, entityStrategyPlayer_Init, entityStrategyPlayer_Destroy,
          entityStrategyPlayer_HandleMessage, nullptr},
         Character_SelectIdleAnim,
-        entityStrategyPlayer_Slot6,
-        entityStrategyPlayer_Slot7,
-        entityStrategyPlayer_Slot8};
+        entityStrategyPlayer_LateStep,
+        entityStrategyPlayer_OnEnter,
+        entityStrategyPlayer_OnLeave};
     return &objectClass;
 }

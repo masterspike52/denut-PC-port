@@ -23,7 +23,7 @@ struct Session
     Profile* remoteProfiles[kSessionPlayerCount]; // 0x94, all named "BanjoHolder"
     uint8_t remoteProfilesCreated;               // 0xB4
     uint8_t playersChanged; // 0xB5, Session_AddPlayerToSlot sets it
-    uint8_t hasFirstPlayer; // 0xB6, set once Session_util has made the first player
+    uint8_t hasFirstPlayer; // 0xB6, set once Session_SetFirstPlayer has made the first player
     int32_t signInPad;       // 0xB8, the pad index Session_UpdatePlayers showed the sign-in UI for, or -1
     void* listener;          // 0xBC, system notifications
     uint8_t systemUIVisible; // 0xC0, from XN_SYS_UI; Session_UpdatePlayers sets it when it shows the sign-in UI
@@ -31,13 +31,13 @@ struct Session
     int32_t joinBoxPad;          // 0xC4, the pad index that message box was shown for
     int32_t joinBoxScene;        // 0xC8, a scene id; Session_Reset closes it
     int32_t confirmedSlotPad;    // 0xCC, a pad index the join box confirmed, for Session_AddPlayerToSlot, or -1
-    int32_t confirmedKazooiePad; // 0xD0, a pad index the join box confirmed, for UsesStr_Kazooie, or -1
+    int32_t confirmedKazooiePad; // 0xD0, a pad index the join box confirmed, for Session_AddKazooieToSlot, or -1
     uint8_t joinConfirmed;       // 0xD4, set by the join box's confirm callbacks
     uint8_t onlineSignInShown;   // 0xD5
     uint8_t lostLocalProfile;    // 0xD6, set when a session player is no longer the local profile at its pad
     Profile* promptedPlayers[4]; // 0xD8, per pad: the session player there when the online prompt last ran
     Profile* banjoProfile;   // 0xE8, the "Banjo" profile Session_AddPlayer makes
-    Profile* kazooieProfile; // 0xEC, the "Kazooie" profile UsesStr_Kazooie makes
+    Profile* kazooieProfile; // 0xEC, the "Kazooie" profile Session_AddKazooieToSlot makes
     int32_t focusScenes[kSessionFocusSlots]; // 0xF0, scene ids, -1 for none
     uint8_t notificationsMoved;              // 0x100, set while notifications sit at position 5
 };
@@ -60,14 +60,14 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested); // 0x8
 void Session_ReleaseHolders(bool retire);                                // 0x82286CB0
 void Session_OnHostLeft();                                               // 0x8228E248
 void Session_AddPlayerToSlot(Profile* profile, uint32_t slot);           // 0x82288308
-void UsesStr_Kazooie(uint32_t index, uint32_t slot);                     // 0x822883C8
-void Session_util(Profile* profile);                                     // 0x82285AD8
-bool Common_util_82286B88(int32_t pad);                                  // 0x82286B88
-Profile* Session_util_82287408(const std::string& name, uint32_t index); // 0x82287408
-bool Session_AddPlayer_callback(void* unk, Profile* owner);              // 0x82288288
-bool Session_AddPlayer_callback_822882B8(void* unk, Profile* owner);     // 0x822882B8
-bool Session_AddPlayer_callback_822882E8(void* unk, Profile* owner);     // 0x822882E8
+void Session_AddKazooieToSlot(uint32_t index, uint32_t slot);                     // 0x822883C8
+void Session_SetFirstPlayer(Profile* profile);                                     // 0x82285AD8
+bool Session_SetFirstPlayerFromPad(int32_t pad);                                  // 0x82286B88
+Profile* Profile_CreateNamedLocal(const std::string& name, uint32_t index); // 0x82287408
+bool Session_OnJoinConfirmed(void* unk, Profile* owner);              // 0x82288288
+bool Session_OnKazooieJoinConfirmed(void* unk, Profile* owner);     // 0x822882B8
+bool Session_OnJoinCancelled(void* unk, Profile* owner);     // 0x822882E8
 void Session_UpdatePlayers();              // 0x82286150
 void Session_UpdatePresence();             // 0x82287EE0
 Profile* Session_GetLocalPlayerInSlot(uint32_t slot, bool skipReleased); // 0x82212D18
-void MultiplayerPrompts_Update_helper_82285D20();                        // 0x82285D20
+void Session_RecordPromptedPlayers();                        // 0x82285D20

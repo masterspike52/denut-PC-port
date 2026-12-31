@@ -48,10 +48,10 @@ constexpr int32_t kMsgBanjoChallengeStart = 247;               // objMsgId_Banjo
 constexpr int32_t kMsgBanjoChallengeFullyInitialised = 249;     // objMsgId_Banjo_Challenge_FullyInitialised
 constexpr int32_t kMsgBanjoChallengeNotifyFinish = 250;         // objMsgId_Banjo_Challenge_NotifyFinish
 
-struct Element47Entry;
+struct LevelElementFillerRegionEntry;
 struct WorldMessageDespawn : WorldMessage // objMsgId_Banjo_Actor_Despawn, 20 bytes on the Xbox
 {
-    const Element47Entry* element; // 0x04, whose box it asks about
+    const LevelElementFillerRegionEntry* element; // 0x04, whose box it asks about
     int32_t limit;                 // 0x08, how many may go
     int32_t despawnCount;          // 0x0C, how many said they do
     int32_t remainingCount;        // 0x10, how many past that were in the box
@@ -86,7 +86,7 @@ struct WorldMessageVehicleProximity : WorldMessage // objMsgId_Banjo_Actor_Vehic
 };
 
 // What every strategy past actorStrategy starts with, 160 bytes on the Xbox.
-struct BanjoActorStrategy : Entity_AC0
+struct BanjoActorStrategy : ActorStrategy
 {
     Entity* threateningVehicle; // 0x90, the vehicle about to run into it
     int32_t hasIndicator;       // 0x94, set while the local players have an indicator on its entity
@@ -102,19 +102,19 @@ static_assert(sizeof(BanjoActorStrategyParams) == 0x278);
 // Port-only helpers for the code the strategies inline.
 namespace entity_strategy
 {
-inline Entity_AC4* Mind(const Entity_AC0* strategy)
+inline ActorMind* Mind(const ActorStrategy* strategy)
 {
     return strategy->entity->mind;
 }
-inline bool HasGoals(const Entity_AC4* mind)
+inline bool HasGoals(const ActorMind* mind)
 {
     return mind->goals.next != nullptr;
 }
 // Queues the goals of the mind's named action; false when it has none by the name or they don't load.
-inline bool PlayAction(Entity_AC4* mind, const char* name)
+inline bool PlayAction(ActorMind* mind, const char* name)
 {
-    const AssetId* const asset = Common_util_821B2CA8(mind, name);
-    return asset && Common_util_8225B268(mind, asset) != 0;
+    const AssetId* const asset = actorMind_FindActionGoals(mind, name);
+    return asset && actorMind_AppendGoalsFromAsset(mind, asset) != 0;
 }
 // Lowers a running time by the step; true as it comes to 0.
 inline bool CountDown(float* time, float step)
@@ -170,12 +170,12 @@ inline float Radius(const Entity* entity)
     return entity->modelScale * entity->body->radius * entity->scaleZ;
 }
 // The next state once it can act, else none.
-inline void SetStateIfActive(Entity_AC0* strategy, int32_t state)
+inline void SetStateIfActive(ActorStrategy* strategy, int32_t state)
 {
-    actorStrategy_SetState(strategy, Common_util_822012A8(strategy->entity) ? state : kActorStrategyNull);
+    actorStrategy_SetState(strategy, Entity_IsGroupReleased(strategy->entity) ? state : kActorStrategyNull);
 }
 // A strategy's target dropped with its reference.
-inline void DropTarget(Entity_AC4* mind)
+inline void DropTarget(ActorMind* mind)
 {
     if (mind->target)
         --mind->target->targetedByCount;
@@ -190,9 +190,9 @@ inline void Send(Entity* entity, void* message)
 {
     Send(reinterpret_cast<Object*>(entity), message);
 }
-inline Entity_156C* Action(const Entity* vehicle) // a vehicle's hkpAction
+inline SpecospyActionBase* Action(const Entity* vehicle) // a vehicle's hkpAction
 {
-    return reinterpret_cast<Entity_156C*>(vehicle->specospyAction);
+    return reinterpret_cast<SpecospyActionBase*>(vehicle->specospyAction);
 }
 inline float ClampUnit(float value)
 {
@@ -210,21 +210,21 @@ inline Vec4 BoxMiddle(const TargetBox* box)
 void banjoactorStrategy_GetSize(ObjectSizes* sizes);                            // 0x823D3E50
 int32_t banjoactorStrategy_Init(Object* object, const ObjCreateParams* params); // 0x823D3EF8
 void banjoactorStrategy_HandleMessage(Object* object, void* message);           // 0x822318E0
-void banjoactorStrategy_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void banjoactorStrategy_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                               GameWorld* world);                       // 0x821F4BC0
-void banjoactorStrategy_Slot7(Object* object, int32_t state, int32_t old);      // 0x823D3F90
+void banjoactorStrategy_OnEnter(Object* object, int32_t state, int32_t old);      // 0x823D3F90
 const ObjectClass* BanjoactorStrategy_GetClass();                              // 0x823D3E68
 
 // Whether the other entity, going on as it does for two seconds, meets it; time gets when, or 9999.9 for never.
-bool banjoactorStrategy_util(const Entity* entity, const Entity* other, float* time); // 0x821B5EC0
-void Common_util_823D4038(BanjoActorStrategy* strategy); // 0x823D4038, takes the local players' indicators off it
-void Common_util_823D3FB0(BanjoActorStrategy* strategy, int32_t indicator); // 0x823D3FB0, puts one on, 0 none
-TargetBox* Common_util_82274130(Entity_AC0* strategy); // 0x82274130, the box its targetKinds and searchFlags find
+bool Entity_IsInWayOf(const Entity* entity, const Entity* other, float* time); // 0x821B5EC0
+void banjoactorStrategy_RemoveIndicator(BanjoActorStrategy* strategy); // 0x823D4038, takes the local players' indicators off it
+void banjoactorStrategy_SetIndicator(BanjoActorStrategy* strategy, int32_t indicator); // 0x823D3FB0, puts one on, 0 none
+TargetBox* actorStrategy_FindTarget(ActorStrategy* strategy); // 0x82274130, the box its targetKinds and searchFlags find
 // Answers a talk query for the entity unless someone else is nearer the way whoever asks faces.
-void Common_util_823AC3F0(Entity* entity, WorldMessagePlayerTalkToQuery* query, int32_t hidesPrompt, int32_t talksInPlace,
+void Entity_AnswerTalkQuery(Entity* entity, WorldMessagePlayerTalkToQuery* query, int32_t hidesPrompt, int32_t talksInPlace,
                           float talkAngle); // 0x823AC3F0
 float avatar_YawDeltaToAvatar(Entity* entity, const Entity* other); // 0x822BA768
-float Common_util_822BA7F0(Entity* entity, const TargetBox* box);   // 0x822BA7F0, the same to a box
+float avatar_YawDeltaToTarget(Entity* entity, const TargetBox* box);   // 0x822BA7F0, the same to a box
 
 // An element of the target lists the strategies keep, 8 bytes on the Xbox (4 in lists only ever given one target).
 struct StrategyTarget
@@ -254,37 +254,37 @@ struct StrategyWeapon
     float maxFireTime;       // 0x04, to here
     float minWaitTime;       // 0x08, how long it then waits, from here
     float maxWaitTime;       // 0x0C, to here
-    float closeRange;        // 0x10, a target nearer than this turns its kind 23 blocks off
-    float farRange;          // 0x14, and one farther on again
+    float closeRange;        // 0x10, a target nearer than this starts its kind 23 blocks, smoke spheres
+    float farRange;          // 0x14, with none nearer than this they stop again
     float fireTimeLeft;      // 0x18, the time left to fire
     float waitTimeLeft;      // 0x1C, and to wait
     int32_t runsCloseBlocks; // 0x20, set while the kind 23 blocks run
 };
 static_assert(sizeof(StrategyWeapon) == 0x24);
-void Common_util_8253BCE8(StrategyWeapon* weapon, const float* times); // 0x8253BCE8, from its six params
+void StrategyWeapon_Init(StrategyWeapon* weapon, const float* times); // 0x8253BCE8, from its six params
 // Fires the vehicle's blocks that have one of the targets in reach; whether any did.
-bool Common_util_8253BD70(Entity_AC0* strategy, StrategyWeapon* weapon, const Array* targets); // 0x8253BD70
-void Common_util_8253BC60(Entity* vehicle, int32_t on); // 0x8253BC60, sets the vehicle up to be driven by a strategy
+bool StrategyWeapon_FireAtTargets(ActorStrategy* strategy, StrategyWeapon* weapon, const Array* targets); // 0x8253BD70
+void Vehicle_SetUpForStrategy(Entity* vehicle, int32_t on); // 0x8253BC60, sets the vehicle up to be driven by a strategy
 
 // The boxes within radius of the entity that the target tests let through, as StrategyTarget; null for none.
-Array* Common_util_8239E390(GameWorld* world, Entity* entity, uint32_t kinds, uint32_t flags, float radius,
+Array* World_ListTargetsInRadius(GameWorld* world, Entity* entity, uint32_t kinds, uint32_t flags, float radius,
                             int32_t unk, int32_t ownSideBits, int32_t limit, int32_t type); // 0x8239E390
 
-// Each starts or stops the vehicle's blocks of a kind: fires them again, stops them, or runs their vf20.
-void entityStrategyNineBall_util_825D8BF0(Entity* vehicle, int32_t kind);         // 0x825D8BF0
-void entityStrategySpringBreak_util(Entity* vehicle, int32_t kind);               // 0x825D8C80
-void entityStrategyFatOaf_util(Entity* vehicle, int32_t kind, int32_t on);        // 0x825D8D00
-void entityStrategyNineBall_util_8253BB78(Entity* vehicle); // 0x8253BB78, sets its cars and boat up again each frame
+// Each starts or stops the vehicle's blocks of a kind: fires them again, stops them, or hands them on as a pair.
+void Vehicle_TapBlocks(Entity* vehicle, int32_t kind);         // 0x825D8BF0
+void Vehicle_StopBlocks(Entity* vehicle, int32_t kind);               // 0x825D8C80
+void Vehicle_SwitchPairedBlocks(Entity* vehicle, int32_t kind, int32_t on);        // 0x825D8D00
+void Vehicle_UpdateStrategyGrip(Entity* vehicle); // 0x8253BB78, sets its cars and boat up again each frame
 // Keeps the last three places and angles of its vehicle.
-void entityStrategyNineBall_util(Entity* entity, const Vec4& position, const float* angles); // 0x823D1118
-void Common_util_825E9890(Entity* vehicle, const void* params); // 0x825E9890, gives it its own copy of the 176 bytes
+void Entity_RecordPastPosition(Entity* entity, const Vec4& position, const float* angles); // 0x823D1118
+void Vehicle_SetSpecospyParams(Entity* vehicle, const void* params); // 0x825E9890, gives it its own copy of the 176 bytes
 extern uint8_t g_lastActionParams[0xB0]; // the last of those copied; nothing reads it
 
 // Whether the local player is within distance of its entity (100 for a negative one), as isPlayerNear then says.
-bool Common_util_821F4728(Entity_AC0* strategy, float distance); // 0x821F4728
-void Common_util_82395158(GameWorld* world, float radius, void* message, const Vec4* point,
+bool actorStrategy_UpdatePlayerNear(ActorStrategy* strategy, float distance); // 0x821F4728
+void World_SendMessageInRadius(GameWorld* world, float radius, void* message, const Vec4* point,
                           int32_t type); // 0x82395158, sends it to the entities of the grid type within radius
 // Puts the entity's navigation agent on its obstacle set, or takes it off.
-void entityStrategyCoaster_util(Entity* entity, int32_t on); // 0x8220D470
+void Entity_SetNavigationObstacle(Entity* entity, int32_t on); // 0x8220D470
 
-void entityStrategyBroomstick_util(Entity_AC0* strategy); // 0x8247BE48, puts its mind on its element's path
+void actorStrategy_JoinElementPath(ActorStrategy* strategy); // 0x8247BE48, puts its mind on its element's path

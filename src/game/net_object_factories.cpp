@@ -31,77 +31,77 @@ T* MakeRemote(const RemoteObjectParams* params)
 } // namespace
 
 // 0x8235F6C8
-void MultiRef_callback_8235F6C8(MultiplayerObject* object)
+void NetObj_Destroy(MultiplayerObject* object)
 {
     if (object->linkedObject)
         object->linkedObject->netObject = nullptr;
     if (!NetObj_IsLocal(object))
-        object->vf18();
-    object->vf0(1);
+        static_cast<ObjNetObj*>(object)->DestroyLinkedObject();
+    object->Destroy(1);
 }
 
 // 0x8235F4E0
-void UsesStr_objNetObj_c_callback(RemoteObjectParams* params)
+void ObjNetObj_Create(RemoteObjectParams* params)
 {
     MakeRemote<ObjNetObj>(params);
 }
 
 // 0x8235F530
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F530(MultiplayerObject* object)
+NetFieldBlock* ObjNetFields_Create(MultiplayerObject* object)
 {
     return new ObjNetFields(object);
 }
 
 // 0x8235F580
-void UsesStr_objNetObj_c_callback_8235F580(RemoteObjectParams* params)
+void AvatarNetObj_Create(RemoteObjectParams* params)
 {
     MakeRemote<AvatarNetObj>(params);
 }
 
 // 0x8235F5D0
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F5D0(MultiplayerObject* object)
+NetFieldBlock* AvatarNetFields_Create(MultiplayerObject* object)
 {
     return new AvatarNetFields(object);
 }
 
 // 0x8235F620
-void UsesStr_objNetObj_c_callback_8235F620(RemoteObjectParams* params)
+void ActorNetObj_Create(RemoteObjectParams* params)
 {
     MakeRemote<ActorNetObj>(params);
 }
 
 // 0x8235F740
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F740(MultiplayerObject* object)
+NetFieldBlock* ActorNetFields_Create(MultiplayerObject* object)
 {
     return new ActorNetFields(object);
 }
 
 // 0x8235F790
-void UsesStr_objNetObj_c_callback_8235F790(RemoteObjectParams* params)
+void PropsNetObj_Create(RemoteObjectParams* params)
 {
     MakeRemote<PropsNetObj>(params);
 }
 
 // 0x8235F808
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F808(MultiplayerObject* object)
+NetFieldBlock* PropNetFields_Create(MultiplayerObject* object)
 {
     return new PropNetFields(object);
 }
 
 // 0x8235F870
-void UsesStr_objNetObj_c_callback_8235F870(RemoteObjectParams* params)
+void LiveNetObject_Create(RemoteObjectParams* params)
 {
     MakeRemote<LiveNetObject>(params);
 }
 
 // 0x8235F8D8
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F8D8(MultiplayerObject* object)
+NetFieldBlock* LiveNetFields_Create(MultiplayerObject* object)
 {
     return new NetObjectFields(object);
 }
 
 // 0x8235F9C8
-NetFieldBlock* UsesStr_objNetObj_c_callback_8235F9C8(MultiplayerObject* object)
+NetFieldBlock* LobbyNetFields_Create(MultiplayerObject* object)
 {
     return new LobbyNetFields(object);
 }
@@ -113,19 +113,19 @@ void banjoactorNetObj_c_Create(RemoteObjectParams* params)
 }
 
 // 0x824C05B8
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C05B8(MultiplayerObject* object)
+NetFieldBlock* BanjoactorNetFields_Create(MultiplayerObject* object)
 {
     return new BanjoactorNetFields(object);
 }
 
 // 0x824C0608
-void UsesStr_banjoactorNetObj_c_callback_824C0608(RemoteObjectParams* params)
+void VehicleNetObj_Create(RemoteObjectParams* params)
 {
     MakeRemote<VehicleNetObj>(params);
 }
 
 // 0x824C0658
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0658(MultiplayerObject* object)
+NetFieldBlock* VehicleNetFields_Create(MultiplayerObject* object)
 {
     return new VehicleNetFields(object);
 }
@@ -137,7 +137,7 @@ void VehicleBlockNetObject_Create(RemoteObjectParams* params)
 }
 
 // 0x824C0760
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0760(MultiplayerObject* object)
+NetFieldBlock* VehicleBlockNetFields_Create(MultiplayerObject* object)
 {
     return new VehicleBlockNetFields(object);
 }
@@ -175,7 +175,7 @@ void EntityAvatarProjectileNetObj_Create(RemoteObjectParams* params)
 }
 
 // 0x824C0AD0
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0AD0(MultiplayerObject* object)
+NetFieldBlock* ProjectileNetFields_Create(MultiplayerObject* object)
 {
     return new ProjectileNetFields(object);
 }
@@ -193,13 +193,13 @@ void VehicleBlockWeaponNetObjControls_Create(RemoteObjectParams* params)
 }
 
 // 0x824C0D58
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0D58(MultiplayerObject* object)
+NetFieldBlock* WeaponControlsNetFields_Create(MultiplayerObject* object)
 {
     return new WeaponControlsNetFields(object);
 }
 
 // 0x824C0E58
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0E58(MultiplayerObject* object)
+NetFieldBlock* MatchLobbyNetFields_Create(MultiplayerObject* object)
 {
     return new MatchLobbyNetFields(object);
 }
@@ -211,58 +211,58 @@ void LevelGameObject_Create(RemoteObjectParams* params)
 }
 
 // 0x824C0F70
-NetFieldBlock* UsesStr_banjoactorNetObj_c_callback_824C0F70(MultiplayerObject* object)
+NetFieldBlock* LevelGameNetFields_Create(MultiplayerObject* object)
 {
     return new LevelGameNetFields(object);
 }
 
 // 0x825D97B8
-MultiplayerObject* Vehicle_GetClass_callback_825D97B8(MultiplayerSession* party)
+MultiplayerObject* VehicleNetObj_New(MultiplayerSession* party)
 {
     void* const block = Mem_Alloc(sizeof(VehicleNetObj));
     return block ? new (block) VehicleNetObj(party) : nullptr;
 }
 
 // 0x82CEF4F0
-void UsesStr_objNetObj_c()
+void Network_FillBaseNetObjectClasses()
 {
-    g_baseNetObjectClasses[0] = {"objNetObj_c", UsesStr_objNetObj_c_callback, MultiRef_callback_8235F6C8,
-                       UsesStr_objNetObj_c_callback_8235F530, new ObjNetFieldDescs(), 2, 1, 0};
-    g_baseNetObjectClasses[1] = {"avatarNetObj_c", UsesStr_objNetObj_c_callback_8235F580, MultiRef_callback_8235F6C8,
-                       UsesStr_objNetObj_c_callback_8235F5D0, new AvatarNetFieldDescs(), 3, 8, 0};
-    g_baseNetObjectClasses[2] = {"actorNetObj_c", UsesStr_objNetObj_c_callback_8235F620, MultiRef_callback_8235F6C8,
-                       UsesStr_objNetObj_c_callback_8235F740, new ActorNetFieldDescs(), 4, 1, 0};
-    g_baseNetObjectClasses[3] = {"propsNetObj_c", UsesStr_objNetObj_c_callback_8235F790, MultiRef_callback_8235F6C8,
-                       UsesStr_objNetObj_c_callback_8235F808, new PropNetFieldDescs(), 5, 8, 0};
-    g_baseNetObjectClasses[4] = {"liveNetObj_c", UsesStr_objNetObj_c_callback_8235F870, nullptr,
-                       UsesStr_objNetObj_c_callback_8235F8D8, new LiveNetFieldDescs(), 6, 1, 0};
-    g_baseNetObjectClasses[5] = {"liveGroupNetObj_c", UsesStr_objNetObj_c_callback_8235F928, nullptr,
-                       UsesStr_objNetObj_c_callback_8235F9C8, new LobbyNetFieldDescs(), 7, 1, 0};
+    g_baseNetObjectClasses[0] = {"objNetObj_c", ObjNetObj_Create, NetObj_Destroy,
+                       ObjNetFields_Create, new ObjNetFieldDescs(), 2, 1, 0};
+    g_baseNetObjectClasses[1] = {"avatarNetObj_c", AvatarNetObj_Create, NetObj_Destroy,
+                       AvatarNetFields_Create, new AvatarNetFieldDescs(), 3, 8, 0};
+    g_baseNetObjectClasses[2] = {"actorNetObj_c", ActorNetObj_Create, NetObj_Destroy,
+                       ActorNetFields_Create, new ActorNetFieldDescs(), 4, 1, 0};
+    g_baseNetObjectClasses[3] = {"propsNetObj_c", PropsNetObj_Create, NetObj_Destroy,
+                       PropNetFields_Create, new PropNetFieldDescs(), 5, 8, 0};
+    g_baseNetObjectClasses[4] = {"liveNetObj_c", LiveNetObject_Create, nullptr,
+                       LiveNetFields_Create, new LiveNetFieldDescs(), 6, 1, 0};
+    g_baseNetObjectClasses[5] = {"liveGroupNetObj_c", LobbyNetObject_Create, nullptr,
+                       LobbyNetFields_Create, new LobbyNetFieldDescs(), 7, 1, 0};
 }
 
 // 0x82CF06C8
-void UsesStr_banjoactorNetObj_c()
+void Network_FillGameNetObjectClasses()
 {
-    g_gameNetObjectClasses[0] = {"banjoactorNetObj_c", banjoactorNetObj_c_Create, MultiRef_callback_8235F6C8,
-                       UsesStr_banjoactorNetObj_c_callback_824C05B8, new BanjoactorNetFieldDescs(), 8, 16, 0};
-    g_gameNetObjectClasses[1] = {"vehicleNetObj_c", UsesStr_banjoactorNetObj_c_callback_824C0608, MultiRef_callback_8235F6C8,
-                       UsesStr_banjoactorNetObj_c_callback_824C0658, new VehicleNetFieldDescs(), 9, 8, 1};
-    g_gameNetObjectClasses[2] = {"vehicleBlockNetObj_c", VehicleBlockNetObject_Create, MultiRef_callback_8235F6C8,
-                       UsesStr_banjoactorNetObj_c_callback_824C0760, new VehicleBlockNetFieldDescs(), 10, 255, 0};
-    g_gameNetObjectClasses[3] = {"vehicleBlockWeaponNetObj_c", WeaponBlockNetObject_Create, MultiRef_callback_8235F6C8,
+    g_gameNetObjectClasses[0] = {"banjoactorNetObj_c", banjoactorNetObj_c_Create, NetObj_Destroy,
+                       BanjoactorNetFields_Create, new BanjoactorNetFieldDescs(), 8, 16, 0};
+    g_gameNetObjectClasses[1] = {"vehicleNetObj_c", VehicleNetObj_Create, NetObj_Destroy,
+                       VehicleNetFields_Create, new VehicleNetFieldDescs(), 9, 8, 1};
+    g_gameNetObjectClasses[2] = {"vehicleBlockNetObj_c", VehicleBlockNetObject_Create, NetObj_Destroy,
+                       VehicleBlockNetFields_Create, new VehicleBlockNetFieldDescs(), 10, 255, 0};
+    g_gameNetObjectClasses[3] = {"vehicleBlockWeaponNetObj_c", WeaponBlockNetObject_Create, NetObj_Destroy,
                        WeaponBlockNetFields_Create, new WeaponBlockNetFieldDescs(), 11, 255, 0};
-    g_gameNetObjectClasses[4] = {"entityAvatarBallNetObj_c", EntityAvatarBallNetObj_Create, MultiRef_callback_8235F6C8,
+    g_gameNetObjectClasses[4] = {"entityAvatarBallNetObj_c", EntityAvatarBallNetObj_Create, NetObj_Destroy,
                        BallNetFields_Create, new BallNetFieldDescs(), 12, 8, 1};
-    g_gameNetObjectClasses[5] = {"entityAvatarProjectileNetObj_c", EntityAvatarProjectileNetObj_Create, MultiRef_callback_8235F6C8,
-                       UsesStr_banjoactorNetObj_c_callback_824C0AD0, new ProjectileNetFieldDescs(), 13, 128, 0};
-    g_gameNetObjectClasses[6] = {"entityAvatarBuggyNetObj_c", EntityAvatarBuggyNetObj_Create, MultiRef_callback_8235F6C8,
+    g_gameNetObjectClasses[5] = {"entityAvatarProjectileNetObj_c", EntityAvatarProjectileNetObj_Create, NetObj_Destroy,
+                       ProjectileNetFields_Create, new ProjectileNetFieldDescs(), 13, 128, 0};
+    g_gameNetObjectClasses[6] = {"entityAvatarBuggyNetObj_c", EntityAvatarBuggyNetObj_Create, NetObj_Destroy,
                        BuggyNetFields_Create, new BuggyNetFieldDescs(), 14, 8, 0};
-    g_gameNetObjectClasses[7] = {"entityAvatarHoopNetObj_c", EntityAvatarHoopNetObj_Create, MultiRef_callback_8235F6C8,
+    g_gameNetObjectClasses[7] = {"entityAvatarHoopNetObj_c", EntityAvatarHoopNetObj_Create, NetObj_Destroy,
                        BallNetFields_Create, new HoopNetFieldDescs(), 15, 1, 0};
     g_gameNetObjectClasses[8] = {"vehicleBlockWeaponNetObjControls_c", VehicleBlockWeaponNetObjControls_Create, nullptr,
-                       UsesStr_banjoactorNetObj_c_callback_824C0D58, new WeaponControlsNetFieldDescs(), 16, 31, 0};
-    g_gameNetObjectClasses[9] = {"gameLiveGroupNetObj_c", UsesStr_banjoactorNetObj_c_callback_824C0DA8, nullptr,
-                       UsesStr_banjoactorNetObj_c_callback_824C0E58, new MatchLobbyNetFieldDescs(), 17, 1, 0};
+                       WeaponControlsNetFields_Create, new WeaponControlsNetFieldDescs(), 16, 31, 0};
+    g_gameNetObjectClasses[9] = {"gameLiveGroupNetObj_c", SlaveLobby_Create, nullptr,
+                       MatchLobbyNetFields_Create, new MatchLobbyNetFieldDescs(), 17, 1, 0};
     g_gameNetObjectClasses[10] = {"challengeManNetObj_c", LevelGameObject_Create, nullptr,
-                        UsesStr_banjoactorNetObj_c_callback_824C0F70, new LevelGameNetFieldDescs(), 18, 1, 0};
+                        LevelGameNetFields_Create, new LevelGameNetFieldDescs(), 18, 1, 0};
 }

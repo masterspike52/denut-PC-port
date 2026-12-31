@@ -103,7 +103,7 @@ void LoadStartTable(WorldLevel* level, const ChallengeGameRecord* record)
     FillTable(level, Asset_Get(record->soundTableId ? &record->soundTableId : nullptr, 0));
 }
 
-// Online, a player value only takes part while its flag is set and its network object's vf14 gives 0.
+// Online, a player value only takes part while its playersInRound is set and its network object's isAi is 0.
 bool TakesPart(const WorldLevel* level, uint32_t value)
 {
     if (!g_isOnline)
@@ -111,13 +111,13 @@ bool TakesPart(const WorldLevel* level, uint32_t value)
     if (!level->playersInRound[value])
         return false;
     MultiplayerObject* const net = NetPlayer_FindBySlot(static_cast<int32_t>(value));
-    return net && static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()) == 0;
+    return net && static_cast<uint8_t>(PlayerFields(net)->isAi()->GetLocalValue()) == 0;
 }
 } // namespace
 
 // 0x824FE248. Marks the player as chosen and keeps the asset in its value's score block.
 // The Xbox hands it the level's 0x1B60.
-void Class82159A48_util_824FE248(WorldLevel* level, const AssetId* id, Profile* player)
+void LevelGame_ConfirmPlayerVehicle(WorldLevel* level, const AssetId* id, Profile* player)
 {
     if (g_isOnline)
         level->playerSlotReady[Player_SlotFromController(player)] = 1;
@@ -128,10 +128,10 @@ void Class82159A48_util_824FE248(WorldLevel* level, const AssetId* id, Profile* 
 
 // 0x824FC550. Points the multiplayer objects at the level, resets the game and loads "challenge_sfx" into the 0x1B98
 // table, then enters state 0. The Xbox hands it the level's 0x1B60.
-void UsesStr_challenge_sfx(WorldLevel* level, GameWorld* world)
+void LevelGame_Init(WorldLevel* level, GameWorld* world)
 {
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         MultiplayerObject* const object = cursor.current->second;
         object->level = level;
@@ -177,12 +177,12 @@ void UsesStr_challenge_sfx(WorldLevel* level, GameWorld* world)
         camera.isSet = 0;
     }
     level->hasRounds = 0;
-    WorldHook4_util_824FEDD8(level, 0);
+    LevelGame_SetState(level, 0);
 }
 
 // 0x824FE3E0. A player who left drops out of the counts; a removed avatar leaves the game's entities, vehicles and
 // indicators. Then every objective gets the message. The Xbox hands it the level's 0x1B60.
-void WorldHook1_callback_helper_824FE3E0(WorldLevel* level, const WorldMessage* message)
+void LevelGame_HandleMessage(WorldLevel* level, const WorldMessage* message)
 {
     void* const object = static_cast<const WorldMessageObject*>(message)->object;
     if (message->type == kObjMsgLivePlayerLeft)
@@ -248,7 +248,7 @@ void WorldHook1_callback_helper_824FE3E0(WorldLevel* level, const WorldMessage* 
 
 // 0x824B1740. Online: takes the player counts from the network maps, a team game's sides from the objects, and drops
 // the values no network player has. The Xbox hands it the level's 0x1B60.
-void ScriptCommand_util_helper_824B1740(WorldLevel* level)
+void LevelGame_SetUpOnlinePlayers(WorldLevel* level)
 {
     const size_t count = g_slaveParty->netObjects->objectsByClass.at(1).size();
     const size_t count2 = g_slaveParty->netObjects->localObjectsByClass.at(1).size();
@@ -260,7 +260,7 @@ void ScriptCommand_util_helper_824B1740(WorldLevel* level)
     }
     level->sessionPlayerCount = static_cast<uint8_t>(count2);
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
     {
         MultiplayerObject* const object = cursor.current->second;
         if (Multiplayer_IsTeamGame())
@@ -278,7 +278,7 @@ void ScriptCommand_util_helper_824B1740(WorldLevel* level)
 
 // 0x82508050. Online: adds a still camera for each of the first two local players, placed and turned by the
 // level's first type 51 element. The Xbox hands it the level's 0x1B60.
-void UsesStr_MP_Challenge_Still_Camera(WorldLevel* level)
+void LevelGame_AddStillCameras(WorldLevel* level)
 {
     LevelElementLists* const lists = level->world->elementLists;
     const uint16_t id = LevelElements_FindIdByType(lists, kElementStillCamera, true, 0, true);
@@ -286,8 +286,8 @@ void UsesStr_MP_Challenge_Still_Camera(WorldLevel* level)
         return;
     Vec4 position;
     float angles[3];
-    Common_util_823936E0(lists, id, &position);
-    Common_util_82393740(lists, id, angles);
+    LevelElements_GetPosition(lists, id, &position);
+    LevelElements_GetAngles(lists, id, angles);
     angles[0] = -angles[0];
     angles[1] += kPi;
     for (uint32_t slot = 0; slot < kStillCameras; ++slot)
@@ -309,7 +309,7 @@ void UsesStr_MP_Challenge_Still_Camera(WorldLevel* level)
 
 // 0x824FDC38. Starts the level's multiplayer game from its asset: loads the records, sets up the players and each
 // one's start, then enters state 1. The Xbox hands it the level's 0x1B60; with showStart set the start display shows.
-void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t showStart)
+void LevelGame_Start(WorldLevel* level, const AssetId* id, int32_t showStart)
 {
     level->gameId = *id;
     level->gameRecords = static_cast<const ChallengeGameRecord*>(Asset_Get(id, 1));
@@ -321,7 +321,7 @@ void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t s
     level->clockStopped = 0;
     level->clockHolds = 0;
     // With showStart set and no type 1 record, the Xbox reads the record's 0x2A0 from address 0.
-    level->unk1DE4 = showStart && StartRecord(level)->awardsBingoCard == 0 ? 1 : 0;
+    level->showsEndCountdown = showStart && StartRecord(level)->awardsBingoCard == 0 ? 1 : 0;
     g_levelFlagsOverride = 0;
     level->objectParamsId = StartRecord(level)->objectParamsId;
     level->secondObjectParamsId = StartRecord(level)->secondObjectParamsId;
@@ -345,8 +345,8 @@ void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t s
         level->playerSlotReady[0] = 0;
         level->playerSlotReady[1] = 0;
         if (g_matchSettings)
-            ScriptCommand_util_helper_824B1740(level);
-        UsesStr_MP_Challenge_Still_Camera(level);
+            LevelGame_SetUpOnlinePlayers(level);
+        LevelGame_AddStillCameras(level);
     }
     else
     {
@@ -367,7 +367,7 @@ void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t s
     }
     if (!level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, 0xFFFF, 0);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, 0xFFFF, 0);
         level->holdsWorldGroups = 1;
     }
     level->playersReady = 0;
@@ -393,7 +393,7 @@ void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t s
             scores.startPosition = entity->position;
             scores.finishWait = 0.0f;
             scores.startEnclosedArea = entity->area;
-            Common_util_82217FD0(entity, scores.startAngles);
+            Entity_GetWorldAngles(entity, scores.startAngles);
         }
         else
         {
@@ -408,7 +408,7 @@ void ScriptCommand_util_824FDC38(WorldLevel* level, const AssetId* id, int32_t s
         if (showStart && !level->isRestarting)
             IngameView_ShowChallengeStart(player, id, vehicle, Movie_SameAsset(&level->nextGameId, &kNullAssetId));
         else
-            Class82159A48_util_824FE248(level, vehicle ? vehicle : &kNullAssetId, player);
+            LevelGame_ConfirmPlayerVehicle(level, vehicle ? vehicle : &kNullAssetId, player);
     }
     if (level->gameState != 1)
         level->gameState = 1;
@@ -425,8 +425,8 @@ constexpr uint32_t kSides = 2;
 
 struct GruntbotChallengeSetupMessage : WorldMessage
 {
-    int32_t elementMask; // 0x04, the level's gameRef
-    int32_t unk08;       // the start record's gruntbotSetup
+    int32_t gameRef; // 0x04, the level's gameRef
+    int32_t targetLimit;       // the start record's gruntbotSetup
 };
 
 // A type 2 record's fields.
@@ -473,7 +473,7 @@ const ChallengeGameRecord* FindAfter(const ChallengeGameRecord* record, Test tes
 
 // 0x824FFB80. Sets up the group at the index with an objective for each type 4 and up record of its id. The Xbox
 // starts that walk past the first record; objectives is left alone without any.
-void WorldHook4_helper_824FFB80(WorldLevel* level, uint32_t index, int32_t id)
+void LevelGame_SetUpObjectiveGroup(WorldLevel* level, uint32_t index, int32_t id)
 {
     ObjectiveGroup& group = level->objectiveGroups[index];
     group.isRunning = 0;
@@ -528,7 +528,7 @@ void WorldHook4_helper_824FFB80(WorldLevel* level, uint32_t index, int32_t id)
 
 // 0x824FFD58. Makes the level's 0x1DD0 entries from its type 2 records. The Xbox counts from the first record but
 // fills from the one after it.
-void WorldHook4_helper_824FFD58(WorldLevel* level)
+void LevelGame_CreateGroupLinks(WorldLevel* level)
 {
     uint32_t count = 0;
     for (const ChallengeGameRecord* record = level->gameRecords; record && record->type;
@@ -560,11 +560,11 @@ void WorldHook4_helper_824FFD58(WorldLevel* level)
 
 // 0x824FFEB8. State 1: online it waits until each chosen slot's network player is ready, then sets the game up from
 // the start record and moves to state 2, or to 4 while isRestarting is set. The Xbox uses the start record unchecked.
-void WorldHook4_helper_824FFEB8(WorldLevel* level)
+void LevelGame_StepWaitForPlayersReady(WorldLevel* level)
 {
     if (g_isOnline)
     {
-        WorldHook4_shared_825006F0(level);
+        LevelGame_CreateNetGame(level);
         uint32_t chosen = 0;
         for (uint32_t i = 0; i < kOnlineSlots; ++i)
         {
@@ -573,9 +573,9 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
         }
         uint32_t ready = 0;
         MultiplayerObjectCursor cursor;
-        for (Common_util_822B5100(&cursor); !Common_util_822B5180(&cursor); ++cursor.current)
+        for (LocalNetPlayers_Begin(&cursor); !LocalNetPlayers_IsAtEnd(&cursor); ++cursor.current)
         {
-            if (static_cast<uint8_t>(PlayerFields(cursor.current->second)->isAi()->vf14()) == 0)
+            if (static_cast<uint8_t>(PlayerFields(cursor.current->second)->isAi()->GetLocalValue()) == 0)
                 ++ready;
         }
         if (chosen == ready)
@@ -599,17 +599,17 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
     level->roundStartTime = 0;
     level->scoreRefreshTime = 0;
     level->roundEndTime = 0;
-    level->onlinePlayerCount = static_cast<uint32_t>(Common_util_82266F78(g_slaveParty->netObjects->objectsByClass, 1).size());
+    level->onlinePlayerCount = static_cast<uint32_t>(MultiplayerObjectMaps_Get(g_slaveParty->netObjects->objectsByClass, 1).size());
     level->fastestPlayer = 0;
-    level->unk20A0 = 1;
+    level->showsGameTime = 1;
     level->queuedTimeRunningOutDialog = 0;
     level->queuedFinishDialog = 0;
-    Common_util_823D5520()->state = 0;
-    Common_util_823D5590(Common_util_823D5520());
+    Multiplayer_GetPlayTimer()->state = 0;
+    PausableTimer_Run(Multiplayer_GetPlayTimer());
     level->gameEndlessResources = start->endlessResources;
     const uint8_t flag = start->wheelsNotDriven != 0;
-    std::fill(std::begin(level->playerEndlessResources), std::end(level->playerEndlessResources), flag);
-    level->endlessResources = flag;
+    std::fill(std::begin(level->playerControlsLocked), std::end(level->playerControlsLocked), flag);
+    level->controlsLocked = flag;
     std::fill(std::begin(level->playerFlightBlocked), std::end(level->playerFlightBlocked), uint8_t{0});
     level->flightBlocked = 0;
 
@@ -629,9 +629,9 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
         level->objectiveGroups =
             static_cast<ObjectiveGroup*>(Mem_Alloc(level->objectiveGroupCount * sizeof(ObjectiveGroup)));
     for (uint32_t i = 0; i < level->objectiveGroupCount; ++i)
-        WorldHook4_helper_824FFB80(level, i, reinterpret_cast<const int32_t*>(ids->begin)[i]);
+        LevelGame_SetUpObjectiveGroup(level, i, reinterpret_cast<const int32_t*>(ids->begin)[i]);
     Mem_Free(ids);
-    WorldHook4_helper_824FFD58(level);
+    LevelGame_CreateGroupLinks(level);
 
     for (auto& side : level->sides)
         side.playerCount = 0;
@@ -674,7 +674,7 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
                     ++level->sides[side].playerCount;
                 }
                 uint32_t colour;
-                place.color = static_cast<int32_t>(*Common_util_824B2B48(&colour, net));
+                place.color = static_cast<int32_t>(*NetPlayer_GetColour(&colour, net));
                 place.profile = net->profile;
             }
         }
@@ -703,7 +703,7 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
         side.finishedCount = 0;
         side.allFinished = 0;
         side.slowestTime = 0.0f;
-        const bool alone = Common_util_8226D180() && i == 1 && level->rankMode == 1 && !level->sides[1].playerCount;
+        const bool alone = Multiplayer_IsCoopGame() && i == 1 && level->rankMode == 1 && !level->sides[1].playerCount;
         side.hasNoPlayers = alone;
         if (alone)
         {
@@ -714,11 +714,11 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
 
     GruntbotChallengeSetupMessage message;
     WorldMessage_Init(&message, kObjMsgBanjoActorGruntbotChallengeSetup);
-    message.elementMask = level->gameRef;
-    message.unk08 = start->gruntbotSetup;
+    message.gameRef = level->gameRef;
+    message.targetLimit = start->gruntbotSetup;
     GameWorld* const world = level->world;
     for (WorldActorEntry* entry = world->actors; entry < world->actorsEnd; ++entry)
-        entry->actor->vf3(&message);
+        entry->actor->HandleMessage(&message);
 
     if (level->isRestarting)
     {
@@ -729,22 +729,22 @@ void WorldHook4_helper_824FFEB8(WorldLevel* level)
     {
         level->gameState = 2;
         if (LevelScript* const script = Level_CurrentScript())
-            WorldHook4_util_82527D58(script);
+            LevelScript_ReleaseRecording(script);
     }
 }
 
 // 0x824FF0A8
-void Unreferenced_shared_824FF0A8(WorldLevel* level, Profile* player, uint8_t value)
+void LevelGame_LockPlayerControls(WorldLevel* level, Profile* player, uint8_t value)
 {
     if (player)
-        level->playerEndlessResources[Session_LookupPlayerValue(player)] = value;
+        level->playerControlsLocked[Session_LookupPlayerValue(player)] = value;
     else
-        std::fill(std::begin(level->playerEndlessResources), std::end(level->playerEndlessResources), value);
-    level->endlessResources = value;
+        std::fill(std::begin(level->playerControlsLocked), std::end(level->playerControlsLocked), value);
+    level->controlsLocked = value;
 }
 
 // 0x824FF118
-void Unreferenced_shared_824FF118(WorldLevel* level, Profile* player, uint8_t value)
+void LevelGame_SetFlightBlocked(WorldLevel* level, Profile* player, uint8_t value)
 {
     if (player)
         level->playerFlightBlocked[Session_LookupPlayerValue(player)] = value;
@@ -754,7 +754,7 @@ void Unreferenced_shared_824FF118(WorldLevel* level, Profile* player, uint8_t va
 }
 
 // 0x824FEB30
-void WorldHook4_shared_824FEB30(const WorldLevel* level, int32_t side, int32_t* score, int32_t* place,
+void LevelGame_GetSideInfo(const WorldLevel* level, int32_t side, int32_t* score, int32_t* place,
                                 uint32_t* colour, char16_t* name, size_t nameSize)
 {
     if (!level->gameId)
@@ -767,7 +767,7 @@ void WorldHook4_shared_824FEB30(const WorldLevel* level, int32_t side, int32_t* 
 }
 
 // 0x824FE7C8
-void WorldHook4_shared_824FE7C8(const WorldLevel* level, int32_t value, bool* valid, bool* local,
+void LevelGame_GetPlayerInfo(const WorldLevel* level, int32_t value, bool* valid, bool* local,
                                 uintptr_t* entity, int32_t* score, int32_t* medal, uint32_t* place, int32_t* side,
                                 int32_t* colour, char16_t* name, size_t nameSize, uint64_t* xuid)
 {
@@ -789,7 +789,7 @@ void WorldHook4_shared_824FE7C8(const WorldLevel* level, int32_t value, bool* va
     {
         player = Session_FindPlayerByValue(value);
         Entity* const own = level->playerEntities ? level->playerEntities[value] : nullptr;
-        *valid = player && own && Common_util_82206CB0(own);
+        *valid = player && own && Entity_IsLocalHumanPlayer(own);
     }
     *local = player && player == first;
     if (!*valid)
@@ -802,9 +802,9 @@ void WorldHook4_shared_824FE7C8(const WorldLevel* level, int32_t value, bool* va
         {
             if (player)
             {
-                MultiplayerObject* const net = NetPlayer_FindByProfile(player);
-                if (net && net->vf17())
-                    *entity = static_cast<uintptr_t>(net->vf18());
+                auto* const net = static_cast<PlayerNetObject*>(NetPlayer_FindByProfile(player));
+                if (net && net->HasEntity())
+                    *entity = reinterpret_cast<uintptr_t>(net->GetEntity());
             }
         }
         else if (level->playerEntities && value >= 0 && value < level->playerCount)
@@ -835,8 +835,8 @@ void WorldHook4_shared_824FE7C8(const WorldLevel* level, int32_t value, bool* va
 
 namespace
 {
-constexpr uint16_t kElementType4 = 4;
-constexpr uint16_t kElementType21 = 21;
+constexpr uint16_t kElementPlayerSpawn = 4;
+constexpr uint16_t kElementCompetitorSpawn = 21;
 constexpr AssetId kLastStorageId = 1000; // the ids up to it are the player's own blueprints
 constexpr int32_t kObjMsgAvatarSetEnclosedArea = 59; // objMsgId_Avatar_SetEnclosedArea
 constexpr int32_t kSpawnedEntity = 2;
@@ -861,7 +861,7 @@ int32_t AddressOf(const Entity* entity)
 
 // 0x82549318. Whether the type 21 element is the player's online: by a type 4 element on its owner's list whose
 // spawnId is the player's value, or without an owner by the net object's aiNumber.
-bool WorldHook4_util_helper_82549318(GameWorld* world, Profile* player, const LevelElement21* element,
+bool LevelGame_IsSpawnOfOnlinePlayer(GameWorld* world, Profile* player, const LevelElementCompetitorSpawn* element,
                                      MultiplayerObject** found)
 {
     const uint32_t value = Session_LookupPlayerValue(player);
@@ -873,20 +873,20 @@ bool WorldHook4_util_helper_82549318(GameWorld* world, Profile* player, const Le
     const LevelElementLists* const lists = world->elementLists;
     if (element->groupElementId)
     {
-        if (static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()))
+        if (static_cast<uint8_t>(PlayerFields(net)->isAi()->GetLocalValue()))
             return false;
-        const auto* const owner = static_cast<const LevelElement2*>(LevelElements_FindById(lists, element->groupElementId));
+        const auto* const owner = static_cast<const LevelElementGroup*>(LevelElements_FindById(lists, element->groupElementId));
         const auto* const ids = reinterpret_cast<const Array*>(Caff_Pointer(owner->memberIds));
         for (uint32_t i = 0; i < Array_Count(ids); ++i)
         {
-            const auto* const other = static_cast<const LevelElement4*>(
+            const auto* const other = static_cast<const LevelElementPlayerSpawn*>(
                 LevelElements_FindById(lists, *static_cast<const uint16_t*>(Array_At(ids, i))));
-            if (other->type == kElementType4 && static_cast<uint32_t>(other->spawnId) == value)
+            if (other->type == kElementPlayerSpawn && static_cast<uint32_t>(other->spawnId) == value)
                 return true;
         }
         return false;
     }
-    if (!static_cast<uint8_t>(PlayerFields(net)->isAi()->vf14()) || net->aiNumber != element->spawnId)
+    if (!static_cast<uint8_t>(PlayerFields(net)->isAi()->GetLocalValue()) || net->aiNumber != element->spawnId)
         return false;
     if (found)
         *found = net;
@@ -894,10 +894,10 @@ bool WorldHook4_util_helper_82549318(GameWorld* world, Profile* player, const Le
 }
 
 // 0x82500D98. Offline with hasEntity and the start's usesPlayersVehicle set it spawns the player's own blueprint, else
-// the blueprint as it is. The Xbox doesn't check for the start record; rider to unk7 and elementId go to the spawner.
-Entity* WorldHook4_util_helper_82500D98(WorldLevel* level, Profile* player, const AssetId* blueprint,
+// the blueprint as it is. The Xbox doesn't check for the start record; everything from rider on goes to the spawner.
+Entity* LevelGame_SpawnVehicle(WorldLevel* level, Profile* player, const AssetId* blueprint,
                                         bool hasEntity, const Vec4* position, const Vec4* rotation, Entity* rider,
-                                        Entity* thirdRider, Entity* secondRider, int32_t elementMask, uint8_t unk6, int32_t unk7,
+                                        Entity* thirdRider, Entity* secondRider, int32_t gameRef, uint8_t staysAfterGame, int32_t typeBits,
                                         uint16_t elementId)
 {
     Entity* vehicle = nullptr;
@@ -905,16 +905,16 @@ Entity* WorldHook4_util_helper_82500D98(WorldLevel* level, Profile* player, cons
     {
         PlayerBlueprintSpawner spawn(level->world, position, rotation);
         spawn.player = player;
-        spawn.staysAfterGame = unk6 != 0;
+        spawn.staysAfterGame = staysAfterGame != 0;
         spawn.driver = AddressOf(rider);
         spawn.isCentred = 1;
         spawn.secondRider = AddressOf(secondRider);
         spawn.passenger = AddressOf(thirdRider);
-        spawn.gameRef = elementMask;
-        spawn.typeBits = unk7;
+        spawn.gameRef = gameRef;
+        spawn.typeBits = typeBits;
         spawn.elementId = elementId;
         spawn.blueprintId = *blueprint;
-        vehicle = Common_util_8254D428(&spawn);
+        vehicle = PlayerBlueprintSpawner_Spawn(&spawn);
     }
     else
     {
@@ -928,16 +928,16 @@ Entity* WorldHook4_util_helper_82500D98(WorldLevel* level, Profile* player, cons
         spawn.makesLooseBlocks = 1;
         spawn.isRaised = 1;
         spawn.isCentred = 1;
-        spawn.gameRef = elementMask;
-        spawn.staysAfterGame = unk6 != 0;
+        spawn.gameRef = gameRef;
+        spawn.staysAfterGame = staysAfterGame != 0;
         spawn.player = player;
-        spawn.typeBits = unk7;
+        spawn.typeBits = typeBits;
         spawn.elementId = elementId;
         spawn.driver = AddressOf(rider);
         spawn.secondRider = AddressOf(secondRider);
         spawn.passenger = AddressOf(thirdRider);
         const AssetId id = *blueprint;
-        vehicle = Common_util_8254CEF0(&spawn);
+        vehicle = BlueprintSpawner_Spawn(&spawn);
         if (vehicle)
             vehicle->spawnBlueprintId = id;
         if (asset)
@@ -950,34 +950,34 @@ Entity* WorldHook4_util_helper_82500D98(WorldLevel* level, Profile* player, cons
 
 // 0x82500B28. Sets the entity's enclosed area from the type 21 element, then with the start's seatsPlayerInVehicle puts
 // it in the vehicle by the first kind it has room for; else moves it to the start's element or position, unless zero.
-void WorldHook4_util_helper_82500B28(WorldLevel* level, Entity* entity, uint32_t value, Entity* vehicle,
+void LevelGame_PlacePlayer(WorldLevel* level, Entity* entity, uint32_t value, Entity* vehicle,
                                      const Vec4* position, const float* angles, uint16_t elementId)
 {
-    if (!Common_util_82206CB0(entity))
+    if (!Entity_IsLocalHumanPlayer(entity))
         return;
     if (elementId)
     {
         const auto* const element =
-            static_cast<const LevelElement21*>(LevelElements_FindById(EntityWorld(entity)->elementLists, elementId));
+            static_cast<const LevelElementCompetitorSpawn*>(LevelElements_FindById(EntityWorld(entity)->elementLists, elementId));
         WorldMessageSetEnclosedArea message;
         WorldMessage_Init(&message, kObjMsgAvatarSetEnclosedArea);
         message.area = element->areaId;
-        reinterpret_cast<WorldActorObject*>(entity)->vf3(&message);
+        reinterpret_cast<WorldActorObject*>(entity)->HandleMessage(&message);
         if (!element->areaId)
-            Common_util_8238B2E8(&EntityWorld(entity)->enclosedAreas, entity);
+            EnclosedAreas_RemoveEntity(&EntityWorld(entity)->enclosedAreas, entity);
     }
     const ChallengeGameRecord* const record = StartRecord(level);
     if (vehicle && record->seatsPlayerInVehicle)
     {
         for (const int32_t kind : kVehicleKinds)
         {
-            if (!Vehicle_util_825F6710(vehicle, kind, 1, 0))
+            if (!Vehicle_CountPlaces(vehicle, kind, 1, 0))
                 continue;
-            banjoactorNetObjVDTStateDriveVehicle_util_825F6540(vehicle, entity, kind, nullptr, 1);
+            Vehicle_SetRider(vehicle, entity, kind, nullptr, 1);
             level->players[value].seatKind = kind;
             return;
         }
-        Common_util_821D23E0(entity, position, angles, 0, 0);
+        Entity_MoveToPosition(entity, position, angles, 0, 0);
         return;
     }
     if (record->playerElementId)
@@ -985,16 +985,16 @@ void WorldHook4_util_helper_82500B28(WorldLevel* level, Entity* entity, uint32_t
         const LevelElement* const start =
             LevelElements_FindById(level->world->elementLists, static_cast<uint16_t>(record->playerElementId));
         const Vec4 at{start->position[0], start->position[1], start->position[2], 0.0f};
-        Common_util_821D23E0(entity, &at, start->anglesAndScale, 0, 0);
+        Entity_MoveToPosition(entity, &at, start->anglesAndScale, 0, 0);
         return;
     }
     if (position->x == 0.0f && position->y == 0.0f && position->z == 0.0f)
         return;
-    Common_util_821D23E0(entity, position, angles, 0, 0);
+    Entity_MoveToPosition(entity, position, angles, 0, 0);
 }
 
 // 0x82500FC8
-void WorldHook4_util_82500FC8(Entity* vehicle, const Vec4& position, const float* angles)
+void Vehicle_HoldAt(Entity* vehicle, const Vec4& position, const float* angles)
 {
     vehicle->hasNewTarget = 1;
     vehicle->stopsActuator = 1;
@@ -1002,7 +1002,7 @@ void WorldHook4_util_82500FC8(Entity* vehicle, const Vec4& position, const float
     vehicle->movesToTarget = 1;
     vehicle->turnsToTarget = 1;
     vehicle->targetLinearDamping = 1.0f;
-    vehicle->unk5E4 = 0.0f;
+    vehicle->targetLinearSmoothing = 0.0f;
     vehicle->targetLinearPeriod = 0.2f;
     vehicle->targetAngularDamping = 1.0f;
     vehicle->targetTorqueSmoothing = 0.0f;
@@ -1025,53 +1025,53 @@ uint32_t StartGroups(const WorldLevel* level)
     return record ? record->resetGroups : 0;
 }
 
-// Runs the world's elements with the arguments World_util_82393060 takes after the lists.
+// Runs the world's elements with the arguments World_RunElementLists takes after the lists.
 void RunElements(GameWorld* world, uint32_t mask, uint32_t groups, uint32_t excluded, bool all)
 {
-    World_util_82393060(world, world->elementLists->lowIds, world->elementLists->highIds, mask, groups, excluded, all);
+    World_RunElementLists(world, world->elementLists->lowIds, world->elementLists->highIds, mask, groups, excluded, all);
 }
 } // namespace
 
 // 0x825096F0. Takes out the world's 0x10000 types and runs them again, but for the start's groups; outside demo
 // builds it also has the world post its type 68 message.
-void WorldHook4_util_825096F0(WorldLevel* level)
+void LevelGame_RespawnResetTypes(WorldLevel* level)
 {
     GameWorld* const world = level->world;
     if (!g_demoFlag[0])
         world->physics.resetsBreakables = 1;
     const uint32_t groups = StartGroups(level);
-    ScriptCommand_util_823ACBD0(world, 0, kGroupTypesReset, true);
+    World_RemoveMatchingObjects(world, 0, kGroupTypesReset, true);
     RunElements(world, 0, kGroupTypesReset, groups, false);
 }
 
 // 0x824FCA88. Runs the game's groups, takes out the 0x80 types, makes the start's two objects, takes out the start's
 // groups, runs the 0x540 entries for the game's groups and tells the world its objects are ready.
-void WorldHook4_util_824FCA88(WorldLevel* level)
+void LevelGame_InitialiseObjects(WorldLevel* level)
 {
     GameWorld* const world = level->world;
     const uint32_t groups = level->gameRef;
     const uint32_t start = StartGroups(level);
     RunElements(world, groups, 0, 0, false);
-    WorldHook4_util_825096F0(level);
-    ScriptCommand_util_823ACBD0(world, 0, kGroupTypesOut, true);
+    LevelGame_RespawnResetTypes(level);
+    World_RemoveMatchingObjects(world, 0, kGroupTypesOut, true);
     level->groupTypesOut = 1;
     if (level->objectParamsId)
-        World_util_823849B8(&level->objectParamsId, world);
+        World_CreateObjectFromParams(&level->objectParamsId, world);
     if (level->secondObjectParamsId)
-        World_util_823849B8(&level->secondObjectParamsId, world);
+        World_CreateObjectFromParams(&level->secondObjectParamsId, world);
     if (start)
-        ScriptCommand_util_823ACBD0(world, start, 0, true);
-    World_util_82384DB8(world, groups);
+        World_RemoveMatchingObjects(world, start, 0, true);
+    World_CreateCheckpointPaths(world, groups);
     level->needsGroupReset = 1;
     alignas(16) uint8_t message[0x30];
     WorldMessage_Init(message, kObjMsgBanjoChallengeObjectsInitialised);
-    Common_util_8220B828(world, message);
+    World_SendToObjects(world, message);
     WorldMessages_Post(world, message);
 }
 
 // 0x82500900. State 7: once the game's net object is ready (offline at once), takes out an entity of each of the
 // start's removedObjectTypeNames, sets the groups up once and, online, runs the deferred elements; then state 8.
-void WorldHook4_helper_82500900(WorldLevel* level)
+void LevelGame_StepInitialiseObjects(WorldLevel* level)
 {
     if (g_isOnline && !level->netGame->isHostReady)
         return;
@@ -1094,7 +1094,7 @@ void WorldHook4_helper_82500900(WorldLevel* level)
                 level->removedObjectIds[level->removedObjectCount] = object->elementId;
                 if (level->removedObjectIds[level->removedObjectCount])
                 {
-                    Common_util_82384340(reinterpret_cast<Entity*>(entry->actor), 0);
+                    Entity_RemoveWithChildren(reinterpret_cast<Entity*>(entry->actor), 0);
                     ++level->removedObjectCount;
                     break;
                 }
@@ -1108,11 +1108,11 @@ void WorldHook4_helper_82500900(WorldLevel* level)
                 g_runsDeferredElements = 0;
                 g_deferredRun = 0;
             }
-            WorldHook4_util_824FCA88(level);
-            if (g_isOnline && g_lobby && g_lobby->vf26() && WorldHook4_util_82353878())
+            LevelGame_InitialiseObjects(level);
+            if (g_isOnline && g_lobby && g_lobby->DefersLevelElements() && SlaveParty_IsHosting())
             {
                 g_runsDeferredElements = 1;
-                WorldHook4_util_8236AA08(world);
+                LevelElements_RunDeferred(world);
                 g_runsDeferredElements = 0;
             }
         }
@@ -1122,7 +1122,7 @@ void WorldHook4_helper_82500900(WorldLevel* level)
 
 // 0x824FCBB8. Ends the scene objects flagged 0x1000; then, while the groups need it or with force, takes out the
 // game's groups and what they made, runs the start's again and puts the 0x80 types back.
-void Unreferenced_helper_824FCBB8(WorldLevel* level, bool force, bool reset)
+void LevelGame_RestoreLevelObjects(WorldLevel* level, bool force, bool reset)
 {
     GameWorld* const world = level->world;
     const uint32_t groups = level->gameRef;
@@ -1130,14 +1130,14 @@ void Unreferenced_helper_824FCBB8(WorldLevel* level, bool force, bool reset)
     {
         SceneListObject* const object = SceneListObject::FromLink(link);
         if (object->typeBits & kSceneObjectEndsOnReset)
-            EntitySceneControlSpiralMountFatBanjo_util(object);
+            SceneListObject_QueueDestroy(object);
     }
     if (!level->needsGroupReset && !force)
         return;
-    ScriptCommand_util_823ACBD0(world, groups, 0, false);
-    WorldHook2_util_823ACDD0(world, groups);
+    World_RemoveMatchingObjects(world, groups, 0, false);
+    World_DestroyEffectsWithFlags(world, groups);
     if (reset)
-        WorldHook4_util_825096F0(level);
+        LevelGame_RespawnResetTypes(level);
     const uint32_t start = StartGroups(level);
     if (start)
         RunElements(world, start, 0, 0, true);
@@ -1147,10 +1147,10 @@ void Unreferenced_helper_824FCBB8(WorldLevel* level, bool force, bool reset)
         level->groupTypesOut = 0;
     }
     if (level->gameIndicators)
-        WorldHook2_util_821ED900(level->gameIndicators, groups);
+        HudIndicators_RemoveGroups(level->gameIndicators, groups);
     WorldLevel* const owner = world->level;
-    auto* end = InlineArray_End<Element38Entry>(owner->dialogEvents);
-    for (auto* entry = InlineArray_Begin<Element38Entry>(owner->dialogEvents); entry < end; ++entry)
+    auto* end = InlineArray_End<LevelElementDialogEventEntry>(owner->dialogEvents);
+    for (auto* entry = InlineArray_Begin<LevelElementDialogEventEntry>(owner->dialogEvents); entry < end; ++entry)
     {
         if (entry->gameRef & groups)
         {
@@ -1159,28 +1159,28 @@ void Unreferenced_helper_824FCBB8(WorldLevel* level, bool force, bool reset)
             --end;
         }
     }
-    WorldHook2_util_821ED900(owner->indicators.levelSet, groups);
+    HudIndicators_RemoveGroups(owner->indicators.levelSet, groups);
     if (!g_isOnline)
-        Common_util_825424C8(world, nullptr, 0);
+        World_RemoveLocalVehicles(world, nullptr, 0);
     for (WorldPath* entry = world->paths; entry;)
     {
         WorldPath* const current = entry;
         entry = entry->next;
         if ((!groups && !current->groupMask) || (current->groupMask & groups))
-            Common_util_822CFFC0(current);
+            WorldPath_Destroy(current);
     }
     level->needsGroupReset = force;
 }
 
 // 0x825026D8. Marks the objects of the start record's two named types with its two named indicators, for each
 // local player; a marked object with isFadedFirst set gets its indicator turned off again.
-void WorldHook4_util_825026D8(WorldLevel* level)
+void LevelGame_AddObjectIndicators(WorldLevel* level)
 {
     const ChallengeGameRecord* const record = StartRecord(level);
     const int32_t type = record ? ObjType_FindByName(record->objectTypeName) : 0;
     const int32_t type2 = record ? ObjType_FindByName(record->secondObjectTypeName) : 0;
-    const int32_t indicator = record ? WorldChallenges_FindSortedName_wrapper(record->indicatorTypeName) : 0;
-    const int32_t indicator2 = record ? WorldChallenges_FindSortedName_wrapper(record->secondIndicatorTypeName) : 0;
+    const int32_t indicator = record ? HudIndicators_FindTypeByName(record->indicatorTypeName) : 0;
+    const int32_t indicator2 = record ? HudIndicators_FindTypeByName(record->secondIndicatorTypeName) : 0;
     const uint32_t groups = static_cast<uint32_t>(level->gameRef);
     GameWorld* const world = level->world;
     for (uint32_t slot = 0; slot < 2; ++slot)
@@ -1207,14 +1207,14 @@ void WorldHook4_util_825026D8(WorldLevel* level)
             }
             auto* const entity = reinterpret_cast<Entity*>(object);
             if (marked && entity->isFadedFirst)
-                Vehicle_util_8253D040(entity, level->gameIndicators, 0);
+                HudIndicators_SetActiveForLocalPlayers(entity, level->gameIndicators, 0);
         }
     }
 }
 
 // 0x824FCFD0. State 6: each player's type 21 element spawns its assets and vehicle; with placeEntities the entity is
 // put in place unless the element spawned it. The Xbox checks neither the net object, the vehicle nor the start record.
-void WorldHook4_util_824FCFD0(WorldLevel* level, bool placeEntities)
+void LevelGame_SpawnPlayerVehicles(WorldLevel* level, bool placeEntities)
 {
     GameWorld* const world = level->world;
     LevelElementLists* const lists = world->elementLists;
@@ -1231,30 +1231,30 @@ void WorldHook4_util_824FCFD0(WorldLevel* level, bool placeEntities)
         Vec4 position{0.0f, 0.0f, 0.0f, 0.0f};
         float angles[3] = {0.0f, 0.0f, 0.0f};
 
-        LevelElement21* element = nullptr;
-        uint16_t id = LevelElements_FindIdByType(lists, kElementType21, true, mask, false);
+        LevelElementCompetitorSpawn* element = nullptr;
+        uint16_t id = LevelElements_FindIdByType(lists, kElementCompetitorSpawn, true, mask, false);
         while (id)
         {
-            element = static_cast<LevelElement21*>(LevelElements_FindById(lists, id));
-            const bool mine = g_isOnline ? WorldHook4_util_helper_82549318(world, player, element, &found)
+            element = static_cast<LevelElementCompetitorSpawn*>(LevelElements_FindById(lists, id));
+            const bool mine = g_isOnline ? LevelGame_IsSpawnOfOnlinePlayer(world, player, element, &found)
                                             : static_cast<uint32_t>(element->spawnId) == value;
             if (mine)
                 break;
-            id = LevelElements_FindNextIdByType(lists, id, kElementType21, true, mask);
+            id = LevelElements_FindNextIdByType(lists, id, kElementCompetitorSpawn, true, mask);
         }
 
         if (id)
         {
-            Common_util_823936E0(lists, id, &position);
-            Common_util_82393740(lists, id, angles);
+            LevelElements_GetPosition(lists, id, &position);
+            LevelElements_GetAngles(lists, id, angles);
             const LevelElement* const self = LevelElements_FindById(lists, id);
-            const auto unk30 = static_cast<uint32_t>(self ? self->typeBits : 0);
+            const auto typeBits = static_cast<uint32_t>(self ? self->typeBits : 0);
             const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
             const uint8_t flag = element->staysAfterGame;
             const auto spawn = [&](const uint32_t* asset, const uint32_t* secondAsset, uint16_t elementId) {
                 auto* const object = reinterpret_cast<Entity*>(World_SpawnObjectFromAsset(
                     world, &position, angles, 0.0f, asset, nullptr, *secondAsset ? secondAsset : nullptr, 0, elementId, mask, flag,
-                    unk30));
+                    typeBits));
                 if (object)
                     object->driveRulesId = element->miscAssetId;
                 return object;
@@ -1270,10 +1270,10 @@ void WorldHook4_util_824FCFD0(WorldLevel* level, bool placeEntities)
                 {
                     const LevelElement* const again = LevelElements_FindById(lists, id);
                     if (again && again->sitsOnBase)
-                        Common_util_82549510(reinterpret_cast<Object*>(object3));
+                        Entity_PlaceByBase(reinterpret_cast<Object*>(object3));
                 }
                 if (g_isOnline)
-                    Common_util_8227D818(object3, found->profile);
+                    Entity_SetPlayer(object3, found->profile);
                 Entity*& own = level->playerEntities[value];
                 if (!own || own->removalLink.prev)
                 {
@@ -1289,11 +1289,11 @@ void WorldHook4_util_824FCFD0(WorldLevel* level, bool placeEntities)
 
             if (*blueprint)
             {
-                vehicle = WorldHook4_util_helper_82500D98(level, player, blueprint,
-                                                          Common_util_82206CB0(level->playerEntities[value]) != 0, &position,
+                vehicle = LevelGame_SpawnVehicle(level, player, blueprint,
+                                                          Entity_IsLocalHumanPlayer(level->playerEntities[value]) != 0, &position,
                                                           &rotation, object3, object1, object2,
                                                           static_cast<int32_t>(mask), flag,
-                                                          static_cast<int32_t>(unk30), id);
+                                                          static_cast<int32_t>(typeBits), id);
                 vehicle->onlineOwner = player;
                 ChallengePlayer& placed = level->players[value];
                 placed.vehicle = vehicle;
@@ -1302,12 +1302,12 @@ void WorldHook4_util_824FCFD0(WorldLevel* level, bool placeEntities)
                 placed.angles[1] = angles[1];
                 placed.angles[2] = angles[2];
                 if (g_isOnline)
-                    WorldHook4_util_82500FC8(placed.vehicle, position, angles);
+                    Vehicle_HoldAt(placed.vehicle, position, angles);
             }
         }
 
         if (placeEntities && place)
-            WorldHook4_util_helper_82500B28(level, before, value, vehicle, &position, angles, id);
+            LevelGame_PlacePlayer(level, before, value, vehicle, &position, angles, id);
     }
 }
 
@@ -1318,7 +1318,7 @@ namespace
 constexpr int32_t kResultPass = 1;
 constexpr int32_t kResultFail = 2;
 constexpr int32_t kObjMsgActorMoodReaction = 88; // objMsgId_Actor_MoodReaction
-constexpr uint32_t kAchievement1 = 1;
+constexpr uint32_t kAchievementPointlessCollector = 1;
 constexpr int32_t kFailCue = 24;
 constexpr int32_t kFinishedFlagSet = 4;
 constexpr float kTimeCounterScale = 10000.0f;
@@ -1331,7 +1331,7 @@ struct MoodMessage : WorldMessage
     int32_t actsOut; // 0x0C
 };
 
-// What WorldHook4_helper_82509188 sorts, 12 bytes on the Xbox.
+// What LevelGame_RankPlayers sorts, 12 bytes on the Xbox.
 struct PlaceEntry
 {
     WorldLevel* level;
@@ -1339,17 +1339,17 @@ struct PlaceEntry
     uint32_t place;
 };
 
-// Shows the player's end countdown while the level has unk1DE4 set, else marks the player done straight away.
+// Shows the player's end countdown while the level has showsEndCountdown set, else marks the player done straight away.
 void ShowEndCountdown(WorldLevel* level, Profile* player, const ChallengePlayerScores& scores, bool first,
                       bool byScore)
 {
-    if (!level->unk1DE4 || !player || player->isAI)
+    if (!level->showsEndCountdown || !player || player->isAI)
     {
         level->playersDone[Session_LookupPlayerValue(player)] = 1;
         return;
     }
     const float value = byScore ? static_cast<float>(scores.score) : scores.time;
-    WorldHook4_helper_825536E0(player, first, level, scores.medal, byScore, StartRecord(level)->nameKey,
+    LevelGame_ShowResultCountdown(player, first, level, scores.medal, byScore, StartRecord(level)->nameKey,
                                level->showsMedals, value);
 }
 
@@ -1360,25 +1360,25 @@ void SendMood(Entity* entity, int32_t mood)
     message.mood = mood;
     message.unk08 = 1;
     message.actsOut = 1;
-    reinterpret_cast<WorldActorObject*>(entity)->vf3(&message);
+    reinterpret_cast<WorldActorObject*>(entity)->HandleMessage(&message);
 }
 } // namespace
 
 // 0x825038F0. The end countdown's callback, with the level as its context: marks the player done.
-void WorldHook4_callback_825038F0(GameWorld* context, Profile* player)
+void LevelGame_OnResultCountdownDone(GameWorld* context, Profile* player)
 {
     reinterpret_cast<WorldLevel*>(context)->playersDone[Session_LookupPlayerValue(player)] = 1;
 }
 
 // 0x825536E0. Replaces the player's countdown with the end one, style 4 for a first place and 5 otherwise. The Xbox
 // r7 slot is unused and the params' replayGame is left unset (0 in the port).
-void WorldHook4_helper_825536E0(Profile* player, bool first, WorldLevel* level, int32_t medal, bool byScore,
-                                const char* name, int32_t unk2, float value)
+void LevelGame_ShowResultCountdown(Profile* player, bool first, WorldLevel* level, int32_t medal, bool byScore,
+                                const char* name, int32_t showsMedals, float value)
 {
     if (IngameView_GetCountdownScene(g_app->layoutStack, player))
         IngameView_HideCountdown(g_app->layoutStack, player, 1);
     ChallengeCountdownParams params{};
-    params.onDone = WorldHook4_callback_825038F0;
+    params.onDone = LevelGame_OnResultCountdownDone;
     params.context = reinterpret_cast<GameWorld*>(level);
     params.player = player;
     params.state = first ? 4 : 5;
@@ -1386,14 +1386,14 @@ void WorldHook4_helper_825536E0(Profile* player, bool first, WorldLevel* level, 
     params.result = value;
     params.isScore = byScore;
     params.nameKey = name;
-    params.unk20 = unk2;
+    params.showsMedals = showsMedals;
     params.endsByItself = g_isOnline != 0;
     IngameView_HideScoreTimeAward(player);
     IngameView_ShowCountdown(g_app->layoutStack, player, &params);
 }
 
 // 0x824FF188. Keeps the player's best in the start record's game counter: the score, or the time in ten thousandths.
-void WorldHook4_helper_824FF188(WorldLevel* level, Profile* player)
+void LevelGame_SaveBestResult(WorldLevel* level, Profile* player)
 {
     const ChallengeGameRecord* const record = StartRecord(level);
     const int32_t counter = WorldChallenges_FindGameCounter(record->bestResultCounterName);
@@ -1417,7 +1417,7 @@ void WorldHook4_helper_824FF188(WorldLevel* level, Profile* player)
 
 // 0x82508290. Ends the player's game once at the place, keeping its value at placedPlayers[slot]: shows the countdown,
 // then a pass records the challenge's flag, counter and best while a fail only plays cue 24. The Xbox hands it 0x1B60.
-void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t place, uint32_t slot)
+void LevelGame_FinishPlayer(WorldLevel* level, Profile* player, uint32_t place, uint32_t slot)
 {
     const uint32_t value = Session_LookupPlayerValue(player);
     ChallengePlayerScores& scores = level->playerScores[value];
@@ -1442,7 +1442,7 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
         Entity* const entity = level->playerEntities[value];
         if (!entity)
             return;
-        if (Common_util_82206CB0(entity))
+        if (Entity_IsLocalHumanPlayer(entity))
         {
             AssetId id;
             NamedAssets_Find("pointless_collecting", &id);
@@ -1451,7 +1451,7 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
                 const auto kind = static_cast<uint32_t>(scores.medal);
                 const int32_t cue = kind < 2 ? 23 : kind == 3 ? 21 : 22;
                 if (level->world)
-                    WorldHook4_util_823E7E90(level, level->world, cue);
+                    LevelGame_PlayCue(level, level->world, cue);
             }
             if (scores.medal > 2 && !StartRecord(level)->hasNoMedals)
             {
@@ -1460,12 +1460,12 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
             }
             else
             {
-                const auto flag = static_cast<uint32_t>(Common_util_823E93A0(level->gameRecords));
+                const auto flag = static_cast<uint32_t>(WorldChallenges_FindJiggyFlag(level->gameRecords));
                 if (StartRecord(level)->awardsBingoCard)
                 {
                     if (flag)
                         Player_SetFlag(player, 0, flag, true);
-                    ScriptCommand_util_824AC1C0(player, WorldChallenges_FindGameCounter(StartRecord(level)->winCounterName), 1,
+                    Player_AddToGameCounter(player, WorldChallenges_FindGameCounter(StartRecord(level)->winCounterName), 1,
                                                 0);
                 }
                 else if (flag && !(player->flags->data[flag >> 3] & (1 << (flag & 7))))
@@ -1474,13 +1474,13 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
                     level->givesPrize = !Movie_SameAsset(&level->gameId, &id);
                 }
             }
-            WorldHook4_helper_824FF188(level, player);
+            LevelGame_SaveBestResult(level, player);
         }
         else
         {
             level->playersDone[Session_LookupPlayerValue(player)] = 1;
         }
-        Common_util_824AC2D8(g_session.players[0], kFinishedFlagSet, StartRecord(level)->finishedFlag, false);
+        Player_SetProgressFlag(g_session.players[0], kFinishedFlagSet, StartRecord(level)->finishedFlag, false);
         g_hasNewProgress = 1;
         SendMood(entity, 2);
     }
@@ -1490,10 +1490,10 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
         Entity* const entity = level->playerEntities[value];
         if (!entity)
             return;
-        if (Common_util_82206CB0(entity))
+        if (Entity_IsLocalHumanPlayer(entity))
         {
             if (level->world)
-                WorldHook4_util_823E7E90(level, level->world, kFailCue);
+                LevelGame_PlayCue(level, level->world, kFailCue);
             if (!g_isOnline)
                 level->nextGameId = level->gameId;
         }
@@ -1506,7 +1506,7 @@ void WorldHook4_helper_82508290(WorldLevel* level, Profile* player, uint32_t pla
 }
 
 // 0x82509040. Orders two players for the end: passes, then fails, then the rest; then by the start record's ranking.
-int WorldHook4_helper_82509040(const void* a, const void* b)
+int LevelGame_ComparePlaceEntries(const void* a, const void* b)
 {
     const auto* const first = static_cast<const PlaceEntry*>(a);
     const auto* const second = static_cast<const PlaceEntry*>(b);
@@ -1548,7 +1548,7 @@ int WorldHook4_helper_82509040(const void* a, const void* b)
 
 // 0x82509188. Sorts the players and ends each one's game with a result, numbering places on from the first free slot
 // of placedPlayers; tied players share a place. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82509188(WorldLevel* level)
+void LevelGame_RankPlayers(WorldLevel* level)
 {
     InlineArray entries;
     InlineArray_Init(&entries, sizeof(PlaceEntry), kStartPlayerSlots, 0);
@@ -1562,7 +1562,7 @@ void WorldHook4_helper_82509188(WorldLevel* level)
     }
     if (entries.end != entries.data)
     {
-        InlineArray_Sort(&entries, WorldHook4_helper_82509040);
+        InlineArray_Sort(&entries, LevelGame_ComparePlaceEntries);
         uint32_t place = 0;
         int32_t previous = 0;
         if (first)
@@ -1580,14 +1580,14 @@ void WorldHook4_helper_82509188(WorldLevel* level)
                 Profile* const current = Session_FindPlayerByValue(static_cast<int32_t>(entry.value));
                 const PlaceEntry before{level, Session_LookupPlayerValue(Session_FindPlayerByValue(previous)), 0};
                 const PlaceEntry after{level, Session_LookupPlayerValue(current), 0};
-                if (WorldHook4_helper_82509040(&before, &after))
+                if (LevelGame_ComparePlaceEntries(&before, &after))
                     ++place;
             }
             entry.place = place;
             Profile* const player = Session_FindPlayerByValue(static_cast<int32_t>(entry.value));
             if (level->playerScores[Session_LookupPlayerValue(player)].result)
             {
-                WorldHook4_helper_82508290(level, player, entry.place, k + first);
+                LevelGame_FinishPlayer(level, player, entry.place, k + first);
                 placed = k + first + 1;
             }
             previous = static_cast<int32_t>(entry.value);
@@ -1599,12 +1599,12 @@ void WorldHook4_helper_82509188(WorldLevel* level)
 
 // 0x82503568. State 14: gives each player without a result the level's, a pass turning into a fail when the first
 // place passed, ranks them once, then moves to state 15. The Xbox hands it the level's 0x1B60.
-void WorldHook4_helper_82503568(WorldLevel* level)
+void LevelGame_StepGiveResults(WorldLevel* level)
 {
     constexpr uint32_t kAllGroups = 0xFFFF;
     if (!level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, kAllGroups, 0);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, kAllGroups, 0);
         level->holdsWorldGroups = 1;
     }
     for (DialogQueueTimer& queued : level->world->level->dialogQueue->timers)
@@ -1626,7 +1626,7 @@ void WorldHook4_helper_82503568(WorldLevel* level)
     }
     if (!level->playersPlaced)
     {
-        WorldHook4_helper_82509188(level);
+        LevelGame_RankPlayers(level);
         level->playersPlaced = 1;
     }
     level->resultDialogId = -1;
@@ -1634,7 +1634,7 @@ void WorldHook4_helper_82503568(WorldLevel* level)
     AssetId id;
     NamedAssets_Find("pointless_collecting", &id);
     if (Movie_SameAsset(&level->gameId, &id))
-        Player_AwardAchievement(level->playerEntities[0]->player, kAchievement1);
+        Player_AwardAchievement(level->playerEntities[0]->player, kAchievementPointlessCollector);
     level->isRestarting = 0;
     if (level->gameState != 15)
         level->gameState = 15;
@@ -1658,12 +1658,12 @@ const ObjectiveGroupLink* FindFollow(const WorldLevel* level, int32_t group)
     return nullptr;
 }
 
-// Raises the world's groups again when the start record's holdsGroupsAtCountdown lowered them.
-void RaiseGroups(WorldLevel* level)
+// Lets the world's groups go when the start record's holdsGroupsAtCountdown had them held.
+void ReleaseGroups(WorldLevel* level)
 {
     if (StartRecord(level)->holdsGroupsAtCountdown && level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, 0xFFFF, 1);
         level->holdsWorldGroups = 0;
     }
 }
@@ -1671,7 +1671,7 @@ void RaiseGroups(WorldLevel* level)
 
 // 0x82509570. Adds up each taking-part player's objective scores in the group: pairs in a team game, else single
 // scores. The Xbox hands it the level's 0x1B60.
-void WorldHook4_shared_helper_82509570(WorldLevel* level, ObjectiveGroup* group)
+void LevelGame_SumGroupScores(WorldLevel* level, ObjectiveGroup* group)
 {
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
@@ -1706,15 +1706,15 @@ void WorldHook4_shared_helper_82509570(WorldLevel* level, ObjectiveGroup* group)
 
 // 0x82501638. Ends the group and picks the one after it (offline by its playersResult, sending a mood when the follow
 // says), then starts that one; a follow with hasCountdown set has the players count down in state 12 first.
-void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
+void LevelGame_StartNextGroup(WorldLevel* level, ObjectiveGroup* group)
 {
     int32_t next = 0;
     bool countdown = false;
     if (group)
     {
         for (uint32_t i = 0; i < group->objectiveCount; ++i)
-            WorldHook4_shared_823D8D18(group->objectives[i]);
-        WorldHook4_shared_helper_82509570(level, group);
+            Objective_Stop(group->objectives[i]);
+        LevelGame_SumGroupScores(level, group);
         // The Xbox reads the follow unchecked.
         const ObjectiveGroupLink* const follow = FindFollow(level, group->groupId);
         countdown = follow->hasCountdown != 0;
@@ -1745,7 +1745,7 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
                         message.mood = group->results[value] == kResultPass ? 2 : 3;
                         message.unk08 = 1;
                         message.actsOut = 0;
-                        reinterpret_cast<WorldActorObject*>(entity)->vf3(&message);
+                        reinterpret_cast<WorldActorObject*>(entity)->HandleMessage(&message);
                     }
                 }
             }
@@ -1753,7 +1753,7 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
     }
 
     level->currentGroupId = next;
-    ObjectiveGroup* const started = WorldHook4_util_825015F0(level, next);
+    ObjectiveGroup* const started = LevelGame_FindObjectiveGroup(level, next);
     if (!started)
         return;
     started->endsNow = 0;
@@ -1774,7 +1774,7 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
         level->placedPlayers[i] = -1;
     }
     started->playersResult = 0;
-    started->startTime = static_cast<int64_t>(WorldHook4_util_823D5610(Common_util_823D5520()));
+    started->startTime = static_cast<int64_t>(PausableTimer_GetElapsed(Multiplayer_GetPlayTimer()));
     if (const ObjectiveGroupLink* const follow = FindFollow(level, started->groupId))
     {
         started->timeLimit = follow->timeLimit;
@@ -1784,7 +1784,7 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
     if (g_isOnline)
     {
         MultiplayerObjectCursor cursor;
-        for (Common_util_822B5100(&cursor); !Common_util_822B5180(&cursor); ++cursor.current)
+        for (LocalNetPlayers_Begin(&cursor); !LocalNetPlayers_IsAtEnd(&cursor); ++cursor.current)
         {
             SlavePlayerFieldBlock* const fields = SlavePlayerFields(cursor.current->second);
             NetField_SetByteInRange(&fields->challengeGroup, static_cast<uint8_t>(level->roundIndex));
@@ -1795,7 +1795,7 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
         return;
     if (StartRecord(level)->holdsGroupsAtCountdown && !level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, 0xFFFF, 0);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, 0xFFFF, 0);
         level->holdsWorldGroups = 1;
     }
     level->resumeState = level->gameState;
@@ -1805,60 +1805,60 @@ void WorldHook4_shared_82501638(WorldLevel* level, ObjectiveGroup* group)
         if (player->isAI)
             continue;
         const bool first = Player_SlotFromController(player) == 0;
-        WorldHook4_util_82553630(player, first ? WorldHook4_shared_callback : nullptr, first ? level : nullptr);
+        IngameView_ShowStartCountdown(player, first ? LevelGame_OnGroupCountdownDone : nullptr, first ? level : nullptr);
     }
     if (level->gameState != 12)
         level->gameState = 12;
 }
 
-// 0x82502A90. The countdown a group start waited on is over: raises the groups again, restarts the group's clock,
+// 0x82502A90. The countdown a group start waited on is over: lets the groups go again, restarts the group's clock,
 // plays cue 25 and goes back to the state the group started in.
-void WorldHook4_shared_callback(GameWorld* context, Profile*)
+void LevelGame_OnGroupCountdownDone(GameWorld* context, Profile*)
 {
     auto* const level = reinterpret_cast<WorldLevel*>(context);
-    RaiseGroups(level);
+    ReleaseGroups(level);
     // The Xbox uses the group unchecked.
-    WorldHook4_util_825015F0(level, level->currentGroupId)->startTime =
-        static_cast<int64_t>(WorldHook4_util_823D5610(Common_util_823D5520()));
+    LevelGame_FindObjectiveGroup(level, level->currentGroupId)->startTime =
+        static_cast<int64_t>(PausableTimer_GetElapsed(Multiplayer_GetPlayTimer()));
     if (level->world)
-        WorldHook4_util_823E7E90(level, level->world, kCueGroupStart);
-    WorldHook4_util_824FEDD8(level, level->resumeState);
+        LevelGame_PlayCue(level, level->world, kCueGroupStart);
+    LevelGame_SetState(level, level->resumeState);
 }
 
 // 0x82502940. State 11's countdown is over. With groups the first one starts and the game moves on (to 18 online,
 // 13 offline), raising the world's groups and playing cue 25; without, every player passes and it goes to state 14.
-void WorldHook4_callback_82502940(GameWorld* context, Profile*)
+void LevelGame_OnStartCountdownDone(GameWorld* context, Profile*)
 {
     auto* const level = reinterpret_cast<WorldLevel*>(context);
     if (!level->objectiveGroupCount)
     {
         for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
             level->playerScores[Session_LookupPlayerValue(g_session.players[i])].result = kResultPass;
-        WorldHook4_util_824FEDD8(level, 14);
+        LevelGame_SetState(level, 14);
         return;
     }
-    WorldHook4_shared_82501638(level, nullptr);
+    LevelGame_StartNextGroup(level, nullptr);
     if (g_isOnline)
     {
-        WorldHook4_util_824FEDD8(level, 18);
+        LevelGame_SetState(level, 18);
     }
     else if (level->gameState != 13)
     {
         level->gameState = 13;
         if (LevelScript* const script = Level_CurrentScript())
         {
-            WorldHook4_util_82527D58(script);
+            LevelScript_ReleaseRecording(script);
             LevelScript_OnLoaded(script);
         }
     }
-    RaiseGroups(level);
+    ReleaseGroups(level);
     if (level->world)
-        WorldHook4_util_823E7E90(level, level->world, kCueGroupStart);
+        LevelGame_PlayCue(level, level->world, kCueGroupStart);
 }
 
 // 0x825022E0. Shows the player the score and time scene with the start record's settings, then marks it shown.
 // The Xbox hands it the level's 0x1B60 and reads the start record unchecked.
-void WorldHook4_util_825022E0(WorldLevel* level, Profile* player)
+void LevelGame_ShowScoreTime(WorldLevel* level, Profile* player)
 {
     if (player->isAI)
         return;
@@ -1867,7 +1867,7 @@ void WorldHook4_util_825022E0(WorldLevel* level, Profile* player)
     for (uint32_t i = 0; i < level->groupLinkCount; ++i)
         limited = limited || level->groupLinks[i].timeLimit > 0.0f;
     const float time = g_isOnline ? 0.0f : start->timeLimit;
-    bool second = start->unk2DC != 0;
+    bool second = start->showsScore != 0;
     if (g_isOnline)
     {
         if (Multiplayer_Get()->category == 3)
@@ -1882,10 +1882,10 @@ void WorldHook4_util_825022E0(WorldLevel* level, Profile* player)
         kind = 0;
     else if (start->timeUpRule == 2)
         kind = 2;
-    const int32_t shown = start->unk2E8 ? start->unk2E8 : start->passScore;
+    const int32_t shown = start->shownPassScore ? start->shownPassScore : start->passScore;
     IngameView_ShowScoreTimeAward(player, limited, second, static_cast<uint32_t>(level->showsMedals),
-                                  static_cast<uint32_t>(start->unk2BC), static_cast<uint32_t>(start->unk2C0),
-                                  &start->unk2C4, static_cast<uint32_t>(start->rankMode), static_cast<uint32_t>(shown),
+                                  static_cast<uint32_t>(start->scoreIsPosition), static_cast<uint32_t>(start->showsHealth),
+                                  &start->scoreIcon, static_cast<uint32_t>(start->rankMode), static_cast<uint32_t>(shown),
                                   time, static_cast<uint32_t>(kind), reinterpret_cast<const uint32_t*>(level->medalMarks),
                                   level->shownLowerIsBetter == 1, g_isOnline);
     level->players[Session_LookupPlayerValue(player)].scoreTimeShown = 1;
@@ -1893,14 +1893,14 @@ void WorldHook4_util_825022E0(WorldLevel* level, Profile* player)
 
 // 0x82501D98. State 11: online waits for the game object's start, then marks every player ready. Shows each player
 // the score and time scene and counts down to the first group, then keeps the ranking settings and moves to 12.
-void WorldHook4_helper_82501D98(WorldLevel* level)
+void LevelGame_StepBeginStartCountdown(WorldLevel* level)
 {
     if (g_isOnline && level->netGame)
     {
-        if (!WorldHook4_util_823D6900(level->netGame))
+        if (!LevelGameObject_CanStart(level->netGame))
             return;
         MultiplayerObjectCursor cursor;
-        for (Common_util_822B5100(&cursor); !Common_util_822B5180(&cursor); ++cursor.current)
+        for (LocalNetPlayers_Begin(&cursor); !LocalNetPlayers_IsAtEnd(&cursor); ++cursor.current)
             NetField_SetBool(&SlavePlayerFields(cursor.current->second)->hasStartedChallenge, true);
     }
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
@@ -1909,7 +1909,7 @@ void WorldHook4_helper_82501D98(WorldLevel* level)
         const uint32_t value = Session_LookupPlayerValue(player);
         if (player->isAI)
             continue;
-        WorldHook4_util_825022E0(level, player);
+        LevelGame_ShowScoreTime(level, player);
         ChallengePlayerScores& scores = level->playerScores[value];
         float time = scores.time;
         uint32_t colour = kTimeColour;
@@ -1921,7 +1921,7 @@ void WorldHook4_helper_82501D98(WorldLevel* level)
             time = follow->timeLimit;
         }
         scores.shownTime = time;
-        App_50* const owner = g_app->layoutStack;
+        ViewportLayoutStack* const owner = g_app->layoutStack;
         if (g_isOnline)
         {
             const ChallengePlayer& placed = level->players[value];
@@ -1930,25 +1930,25 @@ void WorldHook4_helper_82501D98(WorldLevel* level)
                 name = placed.side ? g_gruntysGangName : g_banjosBearsName;
             else
                 name.assign(placed.profile->userName.begin(), placed.profile->userName.end());
-            WorldHook4_util_82553FC8(player, 0, scores.score, 0, 0xFF, static_cast<uint32_t>(placed.color),
+            ChalScoreTime_c_ShowRowForPlayer(player, 0, scores.score, 0, 0xFF, static_cast<uint32_t>(placed.color),
                                      name.c_str());
-            if (UIScene* const scene = WorldHook4_util_8225E4E8(owner, player))
+            if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(owner, player))
                 ChalScoreTime_c_SetTime(scene, time);
-            if (UIScene* const scene = WorldHook4_util_8225E4E8(owner, player))
-                WorldHook4_shared_825AFCD8(scene, 1);
+            if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(owner, player))
+                ChalScoreTime_c_HideRow(scene, 1);
         }
-        else if (UIScene* const scene = WorldHook4_util_8225E4E8(owner, player))
+        else if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(owner, player))
         {
             ChalScoreTime_c_SetScore(scene, scores.score);
             ChalScoreTime_c_SetTime(scene, time);
-            WorldHook4_shared_825AFA90(scene, static_cast<uint32_t>(scores.medal));
+            ChalScoreTime_c_LightMedal(scene, static_cast<uint32_t>(scores.medal));
         }
-        if (UIScene* const scene = WorldHook4_util_8225E4E8(owner, player))
+        if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(owner, player))
             XuiElement_SetTextColor(&static_cast<ChalScoreTime*>(scene)->elements[2], colour);
         const bool first = Player_SlotFromController(player) == 0;
-        WorldHook4_util_82553630(player, first ? WorldHook4_callback_82502940 : nullptr, first ? level : nullptr);
+        IngameView_ShowStartCountdown(player, first ? LevelGame_OnStartCountdownDone : nullptr, first ? level : nullptr);
     }
-    WorldHook4_util_825026D8(level);
+    LevelGame_AddObjectIndicators(level);
     const ChallengeGameRecord* const start = StartRecord(level);
     level->shownRankMode = start->rankMode;
     level->shownLowerIsBetter = start->lowerIsBetter;
@@ -1970,12 +1970,12 @@ void WorldHook4_helper_82501D98(WorldLevel* level)
 
 // 0x824FF978. Tears the game down: lets go of its hold and assets, queues the start record's closing dialog,
 // returns to state 0 and starts the game held in nextGameId. The Xbox hands it the level's 0x1B60.
-void WorldHook4_util_824FF978(WorldLevel* level)
+void LevelGame_TearDown(WorldLevel* level)
 {
     level->gameId = 0;
     level->gameEndlessResources = 0;
-    std::fill(std::begin(level->playerEndlessResources), std::end(level->playerEndlessResources), uint8_t{0});
-    level->endlessResources = 0;
+    std::fill(std::begin(level->playerControlsLocked), std::end(level->playerControlsLocked), uint8_t{0});
+    level->controlsLocked = 0;
     std::fill(std::begin(level->playerFlightBlocked), std::end(level->playerFlightBlocked), uint8_t{0});
     level->flightBlocked = 0;
     if (level->hasTransitionHold && --g_transitionHolds == 0)
@@ -1989,7 +1989,7 @@ void WorldHook4_util_824FF978(WorldLevel* level)
         // With no type 1 record the Xbox reads the dialog id from address 0xD4.
         const ChallengeGameRecord* const record = StartRecord(level);
         if (record && record->endDialogId && g_session.players[0])
-            Common_util_823F0890(level->world->level->dialogQueue, &record->endDialogId, nullptr, g_session.players[0], "",
+            Dialog_QueueAsset(level->world->level->dialogQueue, &record->endDialogId, nullptr, g_session.players[0], "",
                                  1, nullptr, 0, nullptr, 0, 0, 0, 0);
         level->queuesEndDialog = 0;
     }
@@ -2002,7 +2002,7 @@ void WorldHook4_util_824FF978(WorldLevel* level)
     }
     if (level->holdsWorldGroups)
     {
-        Common_util_82383B88(&level->world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&level->world->holds, 0xFFFF, 1);
         level->holdsWorldGroups = 0;
     }
     if (level->blockLimits)
@@ -2018,18 +2018,18 @@ void WorldHook4_util_824FF978(WorldLevel* level)
     level->gameVehicleId = 0;
     level->unk1DC0 = 0;
     FileStreamer_WaitForPending(1);
-    Level_util_82B48D48();
-    WorldHook4_util_824FEDD8(level, 0);
+    Audio_UnloadIdleWavebanks();
+    LevelGame_SetState(level, 0);
     if (level->nextGameId)
     {
-        ScriptCommand_util_824FDC38(level, &level->nextGameId, level->showsStartDisplay);
+        LevelGame_Start(level, &level->nextGameId, level->showsStartDisplay);
         level->nextGameId = 0;
     }
 }
 
 // 0x82503C70. State 16: queues the start record's pass or fail dialog for the first player with a live entity, then
 // tears the game down once it ends, or with playsMovieAfterDialog set moves to state 17. The Xbox hands it 0x1B60.
-void WorldHook4_helper_82503C70(WorldLevel* level)
+void LevelGame_StepResultDialog(WorldLevel* level)
 {
     RingQueueHolder* const queue = level->world->level->dialogQueue;
     if (level->resultDialogId != -1)
@@ -2038,7 +2038,7 @@ void WorldHook4_helper_82503C70(WorldLevel* level)
         if (dialog && dialog->lineIndex != -3)
             return;
         if (!level->playsMovieAfterDialog)
-            WorldHook4_util_824FF978(level);
+            LevelGame_TearDown(level);
         else if (level->gameState != 17)
             level->gameState = 17;
         return;
@@ -2048,7 +2048,7 @@ void WorldHook4_helper_82503C70(WorldLevel* level)
         Profile* const player = g_session.players[i];
         const uint32_t value = Session_LookupPlayerValue(player);
         const Entity* const entity = level->playerEntities[value];
-        if (!entity || !Common_util_82206CB0(entity))
+        if (!entity || !Entity_IsLocalHumanPlayer(entity))
             continue;
         // With no type 1 record the Xbox reads the dialog id from address 0xC8 or 0xCC.
         const ChallengeGameRecord* const record = StartRecord(level);
@@ -2065,16 +2065,16 @@ void WorldHook4_helper_82503C70(WorldLevel* level)
             id = record ? &record->failDialogId : nullptr;
         }
         if (id && *id)
-            level->resultDialogId = Common_util_823F0890(queue, id, nullptr, player, suffix, 1, nullptr, 0, nullptr, 0, 0, 0, 0);
+            level->resultDialogId = Dialog_QueueAsset(queue, id, nullptr, player, suffix, 1, nullptr, 0, nullptr, 0, 0, 0, 0);
         break;
     }
     if (level->resultDialogId == -1)
-        WorldHook4_util_824FF978(level);
+        LevelGame_TearDown(level);
 }
 
 // 0x824FE2C8. Ends the round: with the groups out it plays the fail cue and gives state 20 3.5 seconds, else it
 // clears the game away and tears it down at once.
-void Class82159A48_util_824FE2C8(WorldLevel* level, int32_t isQuitting, int32_t respawn)
+void LevelGame_Abandon(WorldLevel* level, int32_t isQuitting, int32_t respawn)
 {
     level->playsResultDialog = 0;
     level->queuesEndDialog = isQuitting && !g_isOnline;
@@ -2085,19 +2085,19 @@ void Class82159A48_util_824FE2C8(WorldLevel* level, int32_t isQuitting, int32_t 
         level->nextGameId = level->gameId;
     if (!level->needsGroupReset)
     {
-        WorldHook2_util(level, 1);
-        WorldHook4_util_824FF978(level);
+        LevelGame_Clear(level, 1);
+        LevelGame_TearDown(level);
         return;
     }
     if (level->world)
-        WorldHook4_util_823E7E90(level, level->world, kFailCue);
+        LevelGame_PlayCue(level, level->world, kFailCue);
     level->leaveDelay = 3.5f;
-    WorldHook4_util_824FEDD8(level, 20);
+    LevelGame_SetState(level, 20);
 }
 
 // 0x82509368. Spawns the player's blueprint, the best golf cart without one, at the flag 0x100 shape it fits
 // nearest the position; never in the spiral mountain act 2 second game.
-void UsesStr_aid_challenge_banjox_spiralmountain_act2(WorldLevel* level, Entity* entity, Profile* player,
+void LevelGame_RespawnPlayersVehicle(WorldLevel* level, Entity* entity, Profile* player,
                                                       const Vec4* position)
 {
     static const AssetId s_spiralMountainAct2Game = AssetId_FromName("aid_challenge_banjox_spiralmountain_act2_game2", 0); // 0x82E2961C
@@ -2113,18 +2113,18 @@ void UsesStr_aid_challenge_banjox_spiralmountain_act2(WorldLevel* level, Entity*
     Vec4 extent{0.0f, 0.0f, 0.0f, 0.0f};
     if (asset)
     {
-        Group8254B3C0(static_cast<const VehicleBlueprint*>(asset), &extent);
+        VehicleBlueprint_GetExtent(static_cast<const VehicleBlueprint*>(asset), &extent);
         Asset_Release(asset);
     }
     Vec4 at;
-    if (!EntityAvatarContactDetector_util(&level->world->levelShapes, position, &extent, &at, nullptr, nullptr))
+    if (!LevelShapes_FindPlaceThatFits(&level->world->levelShapes, position, &extent, &at, nullptr, nullptr))
         return;
     const Vec4 identity{0.0f, 0.0f, 0.0f, 1.0f}; // kDefaultRotation
     PlayerBlueprintSpawner spawn(level->world, &at, &identity);
     spawn.player = entity->player;
     spawn.isRaised = 1;
     spawn.blueprintId = *blueprint;
-    Common_util_8254D428(&spawn);
+    PlayerBlueprintSpawner_Spawn(&spawn);
 }
 
 namespace
@@ -2135,7 +2135,7 @@ void PostWorldMessage(GameWorld* world, int32_t type)
 {
     alignas(16) uint8_t message[0x30];
     WorldMessage_Init(message, type);
-    Common_util_8220B828(world, message);
+    World_SendToObjects(world, message);
     WorldMessages_Post(world, message);
 }
 
@@ -2167,7 +2167,7 @@ void ReleaseObjective(MatchObjective* objective)
 
 // 0x824FF2F0. Clears the game away: hides the players' displays, frees the objective groups and dialogs, resets the
 // groups, puts the players back (offline, respawning their vehicles) and with restoreEntities the taken-out entities.
-void WorldHook2_util(WorldLevel* level, int32_t restoreEntities)
+void LevelGame_Clear(WorldLevel* level, int32_t restoreEntities)
 {
     GameWorld* const world = level->world;
     WorldRenderer* const renderer = world->renderer;
@@ -2177,7 +2177,7 @@ void WorldHook2_util(WorldLevel* level, int32_t restoreEntities)
     if (restoreEntities && level->playedCue)
     {
         WorldMusic* const block = world->music;
-        Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+        WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
         level->playedCue = 0;
     }
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
@@ -2220,7 +2220,7 @@ void WorldHook2_util(WorldLevel* level, int32_t restoreEntities)
         level->groupLinkCount = 0;
     }
     if (level->gameRecords)
-        Unreferenced_helper_824FCBB8(level, false, true);
+        LevelGame_RestoreLevelObjects(level, false, true);
     if (level->playerEntities)
     {
         for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
@@ -2230,20 +2230,20 @@ void WorldHook2_util(WorldLevel* level, int32_t restoreEntities)
                 continue;
             const uint32_t value = Session_LookupPlayerValue(player);
             Entity* const entity = level->playerEntities[value];
-            if (!entity || !Common_util_82206CB0(entity))
+            if (!entity || !Entity_IsLocalHumanPlayer(entity))
                 continue;
             if (g_isOnline)
             {
-                Common_util_82384340(entity, 0);
+                Entity_RemoveWithChildren(entity, 0);
                 level->playerEntities[value] = nullptr;
                 continue;
             }
             ChallengePlayerScores& start = level->playerScores[value];
             if (start.hadEntity)
-                Common_util_821D23E0(entity, &start.startPosition, start.startAngles, 0,
+                Entity_MoveToPosition(entity, &start.startPosition, start.startAngles, 0,
                                      static_cast<int32_t>(Caff_Address(start.startEnclosedArea)));
             if (!g_demoFlag[0] && respawn)
-                UsesStr_aid_challenge_banjox_spiralmountain_act2(level, entity, player, &start.startPosition);
+                LevelGame_RespawnPlayersVehicle(level, entity, player, &start.startPosition);
         }
     }
     if (g_isOnline && !level->stillCameras[0].isAdded && level->stillCameras[0].isSet && Session_GetLocalPlayerInSlot(0, false))
@@ -2266,10 +2266,10 @@ void WorldHook2_util(WorldLevel* level, int32_t restoreEntities)
 }
 
 // 0x824FC790. The Xbox takes the game from the level's world; its scenes are the ones opened for that address.
-void WorldHook2_helper(WorldLevel* level, GameWorld* world)
+void LevelGame_Destroy(WorldLevel* level, GameWorld* world)
 {
     MultiplayerObjectCursor cursor;
-    for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
+    for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
         cursor.current->second->level = nullptr;
     if (LevelGameObject* const object = level->netGame)
     {
@@ -2284,11 +2284,11 @@ void WorldHook2_helper(WorldLevel* level, GameWorld* world)
         HudIndicators_DestroySet(&world->level->indicators, level->gameIndicators);
         level->gameIndicators = nullptr;
     }
-    SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfId, &level->world);
+    SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfOfWorld, &level->world);
     if (level->gameRecords)
     {
-        WorldHook2_util(level, 0);
-        WorldHook4_util_824FF978(level);
+        LevelGame_Clear(level, 0);
+        LevelGame_TearDown(level);
     }
     for (auto& view : level->stillCameras)
     {
@@ -2314,7 +2314,7 @@ constexpr int32_t kStampBits = 30;
 uint32_t ReadStamp(const NetMachine* machine)
 {
     uint8_t bytes[4] = {};
-    machine->fields->seedOrTime()->vf15(bytes);
+    machine->fields->seedOrTime()->CopyLocalBytes(bytes);
     BitStream stream = {0, 0, bytes, sizeof(bytes), bytes, sizeof(bytes)};
     return BitStream_ReadBits(&stream, kStampBits);
 }
@@ -2322,12 +2322,12 @@ uint32_t ReadStamp(const NetMachine* machine)
 
 // 0x82508B48. State 23: records each online player's result from the game object, then the sides' in a team game, and
 // shows the results; online, it first stamps them with the party clock less the earliest stamp's lag.
-void WorldHook4_helper_82508B48(WorldLevel* level)
+void LevelGame_RecordOnlineResults(WorldLevel* level)
 {
     const ChallengeGameRecord* const record = StartRecord(level);
-    Common_util_824DCC38()->gameResults = new MatchResults(level->isTeamGame, static_cast<uint32_t>(record->rankMode),
+    MultiplayerResults_Get()->gameResults = new MatchResults(level->isTeamGame, static_cast<uint32_t>(record->rankMode),
                                                        static_cast<uint32_t>(record->lowerIsBetter), record->sideScoreRule,
-                                                       record->sidePlaceRule, record->unk2B8 != 0);
+                                                       record->sidePlaceRule, record->showsDnf != 0);
     for (int32_t i = 0; i < 8; ++i)
     {
         if (!level->playerScores[i].isPlaying)
@@ -2339,12 +2339,12 @@ void WorldHook4_helper_82508B48(WorldLevel* level)
         float time = 0.0f;
         bool finished = false;
         bool stayed = false;
-        WorldHook4_util_823D7138(&LevelGameFields(level->netGame)->playerResults[i], &has, &place, &score,
+        LevelGameObject_ReadPlayerResult(&LevelGameFields(level->netGame)->playerResults[i], &has, &place, &score,
                                  reinterpret_cast<int32_t*>(scores), &time, &finished, &stayed);
         if (!has)
             continue;
         const ChallengePlayer& entry = level->players[i];
-        WorldHook4_util_824DCE18(Common_util_824DCC38(), entry.profile, entry.side, entry.color, place, score, scores,
+        MultiplayerResults_RecordPlayer(MultiplayerResults_Get(), entry.profile, entry.side, entry.color, place, score, scores,
                                  time, finished, stayed);
     }
     if (Multiplayer_IsTeamGame())
@@ -2353,18 +2353,18 @@ void WorldHook4_helper_82508B48(WorldLevel* level)
         {
             int32_t place = 0;
             int32_t score = 0;
-            WorldHook4_util_823D6B60(level->netGame, side, &place, &score);
-            MatchResults* const block = Common_util_824DCC38()->gameResults;
+            LevelGameObject_ReadTeamResult(level->netGame, side, &place, &score);
+            MatchResults* const block = MultiplayerResults_Get()->gameResults;
             block->sides[side].side = side;
             block->sides[side].place = place;
             block->sides[side].score = score;
         }
     }
-    WorldHook4_util_824DD340(Common_util_824DCC38());
+    MultiplayerResults_RankAndAward(MultiplayerResults_Get());
     MultiplayerSession* const party = g_slaveParty;
     if (party->state == 5 && party->clock.isSynced)
     {
-        const uint64_t now = WorldHook4_util_8269EFA0(&party->clock) / 1000u;
+        const uint64_t now = PartyClock_GetTime(&party->clock) / 1000u;
         uint64_t earliest = 0;
         for (const auto& [key, machine] : g_slaveParty->activeMachines)
         {
@@ -2379,12 +2379,12 @@ void WorldHook4_helper_82508B48(WorldLevel* level)
         const uint64_t local = SystemClock_GetInstance()->GetMilliseconds() - static_cast<uint64_t>(lag);
         NetField* const field = g_slaveParty->localMachine->fields->seedOrTime();
         uint8_t bytes[4] = {};
-        field->vf15(bytes);
+        field->CopyLocalBytes(bytes);
         BitStream stream = {0, 0, bytes, sizeof(bytes), bytes, sizeof(bytes)};
         BitStream_WriteBits(&stream, static_cast<uint32_t>(stamp), kStampBits);
         NetField_SetBytes4(field, bytes);
-        UIManager_16C* const ui = UIManager_Get()->partyMove;
-        if (ui->offersPartyUp || !WorldHook4_util_824D8C00(ui))
+        PartyMove* const ui = UIManager_Get()->partyMove;
+        if (ui->offersPartyUp || !PartyMove_CanPartyUp(ui))
         {
             ui->offersPartyUp = 0;
             ui->offerTime = 0;
@@ -2399,7 +2399,7 @@ void WorldHook4_helper_82508B48(WorldLevel* level)
         ui->isMoving = 0;
         ui->wantsPartyUp = 0;
     }
-    UsesStr_dialog_results_teammatchwin(Common_util_824DCC38(), level);
+    MultiplayerResults_ShowMatchResults(MultiplayerResults_Get(), level);
 }
 
 namespace
@@ -2428,7 +2428,7 @@ int32_t Clamp(int32_t value)
 
 // 0x82508988. Adds the player's group scores and pairs into its totals and says whether they reached the target: the
 // side's targetScore for pairs, the start record's passScore online for the score. Online they stay in -100 to 65435.
-bool WorldHook4_shared_82508988(WorldLevel* level, Profile* player)
+bool LevelGame_UpdatePlayerTotals(WorldLevel* level, Profile* player)
 {
     const uint32_t value = Session_LookupPlayerValue(player);
     ChallengePlayerScores& scores = level->playerScores[value];
@@ -2446,7 +2446,7 @@ bool WorldHook4_shared_82508988(WorldLevel* level, Profile* player)
             int32_t& pair = placed.sideScores[k];
             pair += group.scorePairs[value][k];
             const int32_t target = level->sides[k].targetScore;
-            if (Common_util_8226D180())
+            if (Multiplayer_IsCoopGame())
             {
                 reached = pair > target;
             }
@@ -2474,9 +2474,9 @@ bool WorldHook4_shared_82508988(WorldLevel* level, Profile* player)
 
 // 0x825088E0. Whether the result ends the game: the started group's follow has no group after it for the result, or
 // there's no follow. The Xbox reads the started group unchecked.
-bool WorldHook4_shared_helper_825088E0(WorldLevel* level, int32_t result)
+bool LevelGame_IsGameEndingResult(WorldLevel* level, int32_t result)
 {
-    const int32_t id = WorldHook4_util_825015F0(level, level->currentGroupId)->groupId;
+    const int32_t id = LevelGame_FindObjectiveGroup(level, level->currentGroupId)->groupId;
     const ObjectiveGroupLink* const follow = FindFollow(level, id);
     if (follow)
     {
@@ -2490,14 +2490,14 @@ bool WorldHook4_shared_helper_825088E0(WorldLevel* level, int32_t result)
 
 // 0x82508168. Records the player's result in the group; when it ends the game for a player with a mind, it's also
 // the player's, a pass turning into a fail when the first place passed. The Xbox also copies the scores onto themselves.
-void WorldHook4_shared_helper_82508168(WorldLevel* level, Profile* player, int32_t groupId, int32_t result,
+void LevelGame_SetGroupResult(WorldLevel* level, Profile* player, int32_t groupId, int32_t result,
                                        bool last)
 {
     const uint32_t value = Session_LookupPlayerValue(player);
-    WorldHook4_shared_82508988(level, player);
-    WorldHook4_util_825015F0(level, groupId)->results[value] = result;
+    LevelGame_UpdatePlayerTotals(level, player);
+    LevelGame_FindObjectiveGroup(level, groupId)->results[value] = result;
     const Entity* const entity = level->playerEntities[value];
-    if (!entity || !Common_util_82206CB0(entity) || !last)
+    if (!entity || !Entity_IsLocalHumanPlayer(entity) || !last)
         return;
     const int32_t top = level->placedPlayers[0];
     if (result == kResultPass && top != -1 && level->playerScores[top].result == kResultPass)
@@ -2507,7 +2507,7 @@ void WorldHook4_shared_helper_82508168(WorldLevel* level, Profile* player, int32
 
 // 0x82501CD0. Folds an objective's result into the running one: mode 0 needs the first, mode 1 any, 2 and 3 are
 // those with a pass and fail swapped. The Xbox passes two more words it doesn't read.
-int32_t WorldHook4_shared_82501CD0(uint32_t value, uint32_t mode, int32_t current)
+int32_t LevelGame_CombineResults(uint32_t value, uint32_t mode, int32_t current)
 {
     if (mode == kCombineFirst)
     {
@@ -2527,7 +2527,7 @@ int32_t WorldHook4_shared_82501CD0(uint32_t value, uint32_t mode, int32_t curren
     }
     if (mode > 3)
         return 0;
-    const int32_t folded = WorldHook4_shared_82501CD0(value, mode == 2 ? kCombineFirst : kCombineAny, current);
+    const int32_t folded = LevelGame_CombineResults(value, mode == 2 ? kCombineFirst : kCombineAny, current);
     if (folded == kResultFail)
         return kResultPass;
     return folded == kResultPass ? kResultFail : 0;
@@ -2535,7 +2535,7 @@ int32_t WorldHook4_shared_82501CD0(uint32_t value, uint32_t mode, int32_t curren
 
 // 0x82504A98. Steps the group's objectives for each taking-part player still open with an entity, adds up their
 // scores, and records a pass or fail once they decide one (online also when the totals reach the target).
-void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float dt)
+void LevelGame_StepObjectives(WorldLevel* level, ObjectiveGroup* group, float dt)
 {
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
@@ -2554,7 +2554,7 @@ void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float 
             MatchObjective* const objective = group->objectives[k];
             const ObjectiveKind& kind = kObjectiveKinds[objective->kind];
             if (objective->hasElementPlacement)
-                Common_util_82279770(objective->playerBody, &objective->elementPosition, &objective->elementRotation);
+                ActorBody_SetCameraPlacement(objective->playerBody, &objective->elementPosition, &objective->elementRotation);
             else if (objective->playerBody && objective->playerBody->placesCamera)
             {
                 objective->playerBody->cameraJumps = 1;
@@ -2575,7 +2575,7 @@ void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float 
             {
                 score += kind.getScore(objective, player);
             }
-            current = WorldHook4_shared_82501CD0(static_cast<uint32_t>(current), static_cast<uint32_t>(objective->combineMode),
+            current = LevelGame_CombineResults(static_cast<uint32_t>(current), static_cast<uint32_t>(objective->combineMode),
                                                  got);
         }
         group->scores[value] = score;
@@ -2583,7 +2583,7 @@ void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float 
         group->scorePairs[value][1] = pair[1];
         if (g_isOnline)
         {
-            const bool reached = WorldHook4_shared_82508988(level, player);
+            const bool reached = LevelGame_UpdatePlayerTotals(level, player);
             if (!Multiplayer_IsTeamGame() && reached)
                 current = kResultPass;
         }
@@ -2591,13 +2591,13 @@ void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float 
             continue;
         if (g_isOnline)
         {
-            FnTable82122488_util(level, value);
+            LevelGame_ReportPlayerFinished(level, value);
             group->results[value] = current;
         }
         else
         {
-            const bool last = WorldHook4_shared_helper_825088E0(level, current);
-            WorldHook4_shared_helper_82508168(level, player, group->groupId, current, last);
+            const bool last = LevelGame_IsGameEndingResult(level, current);
+            LevelGame_SetGroupResult(level, player, group->groupId, current, last);
             group->resultsReported[value] = 1;
         }
     }
@@ -2605,10 +2605,10 @@ void WorldHook4_shared_82504A98(WorldLevel* level, ObjectiveGroup* group, float 
 
 // 0x82501B48. Steps the group's objectives and finishTimeLeft, then folds the players' results by the follow's
 // combineMode (0 any, 1 or 2 the first): playersResult with a mind, othersResult without; one decides the group.
-void WorldHook4_helper_82501B48(WorldLevel* level, ObjectiveGroup* group,
+void LevelGame_StepGroup(WorldLevel* level, ObjectiveGroup* group,
                                 const ObjectiveGroupLink* follow, float dt)
 {
-    WorldHook4_shared_82504A98(level, group, dt);
+    LevelGame_StepObjectives(level, group, dt);
     if (level->finishTimeLeft > 0.0f)
     {
         level->finishTimeLeft -= dt;
@@ -2638,13 +2638,13 @@ void WorldHook4_helper_82501B48(WorldLevel* level, ObjectiveGroup* group,
             continue;
         const auto result = static_cast<uint32_t>(group->results[i]);
         open += result == 0;
-        current = WorldHook4_shared_82501CD0(result, mode, current);
+        current = LevelGame_CombineResults(result, mode, current);
         if (const Entity* const entity = level->playerEntities[i])
         {
-            if (Common_util_82206CB0(entity))
-                group->playersResult = WorldHook4_shared_82501CD0(result, mode, current);
+            if (Entity_IsLocalHumanPlayer(entity))
+                group->playersResult = LevelGame_CombineResults(result, mode, current);
             else
-                group->othersResult = WorldHook4_shared_82501CD0(result, mode, current);
+                group->othersResult = LevelGame_CombineResults(result, mode, current);
         }
         ++counted;
     }
@@ -2656,7 +2656,7 @@ void WorldHook4_helper_82501B48(WorldLevel* level, ObjectiveGroup* group,
 
 // 0x82503F78. For each player with an entity and a pad: online, holding BACK starts the player's replay playback and
 // letting go stops it; START opens the pause menu while it's closed. The Xbox hands PauseMenu_Open the 0x1B60.
-void WorldHook4_shared_82503F78(WorldLevel* level)
+void LevelGame_UpdatePauseAndRewind(WorldLevel* level)
 {
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
@@ -2666,16 +2666,16 @@ void WorldHook4_shared_82503F78(WorldLevel* level)
             continue;
         const PadState& pad = entity->pad->state;
         const PadSample& sample = pad.samples[pad.latestIndex];
-        if (Common_util_821B4CD0() && g_session.hasFirstPlayer && entity->player)
+        if (Multiplayer_CanRewind() && g_session.hasFirstPlayer && entity->player)
         {
             const uint8_t held = (sample.held & kHeldBack) != 0;
-            PlayerRewind* const entry = &Common_util_82261A88()->entries[entity->player->padIndex];
+            PlayerRewind* const entry = &PlayerRewinds_Get()->entries[entity->player->padIndex];
             if (entry->isActive && entry->chunks.size() >= 2 && held != entry->isPlaying)
             {
                 if (held)
-                    WorldHook4_shared_helper_824DC180(entry);
+                    PlayerRewind_StartPlayback(entry);
                 else
-                    ReplaySaving_util_824DC340(entry);
+                    PlayerRewind_StopPlayback(entry);
             }
         }
         if (sample.pressed & kPressedStart && g_pauseScene == 0xFFFFFFFFu)
@@ -2685,7 +2685,7 @@ void WorldHook4_shared_82503F78(WorldLevel* level)
 
 // 0x825094C8. Adds the frame's time plus extra to the counter, counting down when the start record has a time limit;
 // the time stands still while clockStopped is set or the world's group 1 is held.
-void WorldHook4_helper_825094C8(WorldLevel* level, float dt, float extra, float* counter)
+void LevelGame_AdvanceClock(WorldLevel* level, float dt, float extra, float* counter)
 {
     const GameWorld* const world = level->world;
     if (level->clockStopped || world->holds.holdCounts[1] || world->holds.releaseTimers[1] > 0.0f)
@@ -2697,7 +2697,7 @@ void WorldHook4_helper_825094C8(WorldLevel* level, float dt, float extra, float*
 
 // 0x82503220. Gives each player a pass when its score reaches the start record's passScore, or with lowerIsBetter set
 // when it stays under it, else a fail.
-void WorldHook4_helper_82503220(WorldLevel* level)
+void LevelGame_SetResultsByScore(WorldLevel* level)
 {
     const ChallengeGameRecord* const record = StartRecord(level);
     const int32_t target = record->passScore;
@@ -2711,7 +2711,7 @@ void WorldHook4_helper_82503220(WorldLevel* level)
 
 // 0x825040D0. Runs the players' clocks and the game's, then when the game's runs out sets the result by the start
 // record's timeUpRule (0 a fail, 1 a pass, 2 by score) and sends the timer's end; true then.
-bool WorldHook4_helper_825040D0(WorldLevel* level, float dt)
+bool LevelGame_StepClocks(WorldLevel* level, float dt)
 {
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
@@ -2719,11 +2719,11 @@ bool WorldHook4_helper_825040D0(WorldLevel* level, float dt)
         if (level->playerScores[value].result || level->players[value].hasFinished[0])
             continue;
         float& time = level->playerScores[value].time;
-        WorldHook4_helper_825094C8(level, dt, level->addedTime, &time);
+        LevelGame_AdvanceClock(level, dt, level->addedTime, &time);
         if (time < 0.0f)
             time = 0.0f;
     }
-    WorldHook4_helper_825094C8(level, dt, level->addedTime, &level->gameTime);
+    LevelGame_AdvanceClock(level, dt, level->addedTime, &level->gameTime);
     level->addedTime = 0.0f;
     if (level->gameTime >= 0.0f)
         return false;
@@ -2738,20 +2738,20 @@ bool WorldHook4_helper_825040D0(WorldLevel* level, float dt)
     }
     else if (end == 2)
     {
-        WorldHook4_helper_82503220(level);
+        LevelGame_SetResultsByScore(level);
         level->defaultResult = 0;
     }
     level->gameTime = 0.0f;
     TimerExpiredMessage message;
     WorldMessage_Init(&message, kObjMsgTimerExpired);
     message.isPass = end != 0;
-    Common_util_82395100(level->world, &message, kTimerObjectType);
+    World_SendToObjectsOfType(level->world, &message, kTimerObjectType);
     return true;
 }
 
 // 0x82503318. The player's medal from the start record's four marks at 0x2C8: 3, 2 or 1 for the band its score (by
 // score) or time falls in, else 1 or 3 by which side of the second mark it's on.
-void WorldHook4_helper_82503318(WorldLevel* level, Profile* player)
+void LevelGame_UpdateMedal(WorldLevel* level, Profile* player)
 {
     const ChallengeGameRecord* const record = StartRecord(level);
     ChallengePlayerScores& scores = level->playerScores[Session_LookupPlayerValue(player)];
@@ -2773,12 +2773,12 @@ void WorldHook4_helper_82503318(WorldLevel* level, Profile* player)
 
 // 0x82502B68. State 13, offline: runs the players' wait after a finish, the clocks and the group, shows each player's
 // score, time and medal, and once the group is decided picks the next or ends the game at state 14.
-void WorldHook4_helper_82502B68(WorldLevel* level)
+void LevelGame_StepPlaying(WorldLevel* level)
 {
     const GameWorld* const world = level->world;
     const float dt = level->clockHolds || world->clock.stopTime > 0.0f ? 0.0f : world->clock.timeScale * g_frameTime;
     // The Xbox uses the group unchecked.
-    ObjectiveGroup* const group = WorldHook4_util_825015F0(level, level->currentGroupId);
+    ObjectiveGroup* const group = LevelGame_FindObjectiveGroup(level, level->currentGroupId);
     const ObjectiveGroupLink* const follow = FindFollow(level, level->currentGroupId);
 
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
@@ -2792,37 +2792,37 @@ void WorldHook4_helper_82502B68(WorldLevel* level)
             group->isRunning = 0;
             group->playersResult = kResultFail;
             level->defaultResult = kResultFail;
-            WorldHook4_helper_82503318(level, g_session.players[i]);
-            WorldHook4_util_824FEDD8(level, 14);
+            LevelGame_UpdateMedal(level, g_session.players[i]);
+            LevelGame_SetState(level, 14);
         }
         return;
     }
 
-    WorldHook4_shared_82503F78(level);
-    const bool timedOut = WorldHook4_helper_825040D0(level, dt);
+    LevelGame_UpdatePauseAndRewind(level);
+    const bool timedOut = LevelGame_StepClocks(level, dt);
     group->elapsedTime += dt;
     const bool timeUp = group->timeLimit > 0.0f && group->elapsedTime > group->timeLimit;
-    WorldHook4_helper_82501B48(level, group, follow, dt);
+    LevelGame_StepGroup(level, group, follow, dt);
 
     const ChallengeGameRecord* const record = StartRecord(level);
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
         Profile* const player = g_session.players[i];
         const uint32_t value = Session_LookupPlayerValue(player);
-        WorldHook4_shared_82508988(level, player);
-        WorldHook4_helper_82503318(level, player);
+        LevelGame_UpdatePlayerTotals(level, player);
+        LevelGame_UpdateMedal(level, player);
         ChallengePlayerScores& scores = level->playerScores[value];
         float time = scores.time;
         if (group->hasTimeLimit)
         {
             time = group->timeLimit - group->elapsedTime;
             if (!record->isTimeLimited && !player->isAI)
-                WorldHook4_util_82554128(player, true);
+                ChalScoreTime_c_ShowTimeForPlayer(player, true);
         }
         else
         {
             if (!player->isAI)
-                WorldHook4_util_82554128(player, record->isTimeLimited || record->rankMode != 1);
+                ChalScoreTime_c_ShowTimeForPlayer(player, record->isTimeLimited || record->rankMode != 1);
             const float limit = record->timeLimit;
             if (limit > 0.0f && limit - time < 0.0f)
                 time = limit;
@@ -2834,25 +2834,25 @@ void WorldHook4_helper_82502B68(WorldLevel* level)
         NamedAssets_Find("pointless_collecting", &id);
         if (Movie_SameAsset(&level->gameId, &id))
         {
-            auto* const scene = static_cast<ChalScoreTime*>(WorldHook4_util_8225E4E8(g_app->layoutStack, player));
+            auto* const scene = static_cast<ChalScoreTime*>(IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player));
             if (!scene)
                 continue;
             char16_t text[0x800] = {};
             WString_Printf(text, std::size(text), u"%d", std::max(level->playerScores[0].score, 0));
-            Common_util_82A25780(scene->elements[(0x174 - 0xC0) / 4], text);
+            XuiTextElement_SetText(scene->elements[(0x174 - 0xC0) / 4], text);
             WString_Printf(text, std::size(text), u"%d", std::max(level->playerScores[1].score, 0));
-            Common_util_82A25780(scene->elements[(0x178 - 0xC0) / 4], text);
+            XuiTextElement_SetText(scene->elements[(0x178 - 0xC0) / 4], text);
             ChalScoreTime_c_SetTime(scene, time);
             continue;
         }
         const auto medal = static_cast<uint32_t>(scores.medal);
-        UIScene* const scene = WorldHook4_util_8225E4E8(g_app->layoutStack, player);
+        UIScene* const scene = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player);
         if (!scene)
             continue;
         ChalScoreTime_c_SetScore(scene, scores.score);
         ChalScoreTime_c_SetTime(scene, time);
         // The Xbox has this inlined.
-        WorldHook4_shared_825AFA90(scene, medal);
+        ChalScoreTime_c_LightMedal(scene, medal);
     }
 
     if (group->endsNow || timedOut || timeUp)
@@ -2866,7 +2866,7 @@ void WorldHook4_helper_82502B68(WorldLevel* level)
         }
         else if (timeUp)
         {
-            WorldHook4_shared_82501638(level, group);
+            LevelGame_StartNextGroup(level, group);
         }
         else if (group->playersResult == kResultPass)
         {
@@ -2877,12 +2877,12 @@ void WorldHook4_helper_82502B68(WorldLevel* level)
             }
             else
             {
-                WorldHook4_shared_82501638(level, group);
+                LevelGame_StartNextGroup(level, group);
             }
         }
         else if (follow->nextGroupOnFail != -1)
         {
-            WorldHook4_shared_82501638(level, group);
+            LevelGame_StartNextGroup(level, group);
         }
         else
         {
@@ -2895,22 +2895,22 @@ void WorldHook4_helper_82502B68(WorldLevel* level)
         if (end)
         {
             for (uint32_t i = 0; i < group->objectiveCount; ++i)
-                WorldHook4_shared_823D8D18(group->objectives[i]);
+                Objective_Stop(group->objectives[i]);
             for (int32_t i = 0; i < level->playerCount; ++i)
             {
                 const uint32_t value = Session_LookupPlayerValue(Session_FindPlayerByValue(i));
                 if (!level->playerScores[value].result && group->results[i])
                     level->playerScores[i].result = group->results[i];
             }
-            WorldHook4_util_824FEDD8(level, 14);
+            LevelGame_SetState(level, 14);
         }
     }
 
     for (uint32_t i = 0; i < level->sessionPlayerCount; ++i)
     {
-        // The Xbox hands Common_util_82206CB0 the entity unchecked.
+        // The Xbox hands Entity_IsLocalHumanPlayer the entity unchecked.
         const Entity* const entity = level->playerEntities[Session_LookupPlayerValue(g_session.players[i])];
-        if (Common_util_82206CB0(entity) && entity->body->isRecovering)
+        if (Entity_IsLocalHumanPlayer(entity) && entity->body->isRecovering)
             level->playerScores[i].finishWait = 1.0f;
     }
 }

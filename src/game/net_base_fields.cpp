@@ -37,25 +37,25 @@ void CacheTransform(Field* field, bool before)
 PositionNetField::~PositionNetField() = default;
 
 // 0x8235D208
-void PositionNetField::vf3()
+void PositionNetField::OnRemoteChanged()
 {
     TellWatcher(this, false);
 }
 
 // 0x8235A7F0
-void PositionNetField::vf5()
+void PositionNetField::OnReceiving()
 {
     CacheTransform(this, true);
 }
 
 // 0x8235A810
-void PositionNetField::vf7()
+void PositionNetField::OnReceived()
 {
     CacheTransform(this, false);
 }
 
 // 0x8235D228
-void PositionNetField::vf11()
+void PositionNetField::OnLocalChanged()
 {
     TellWatcher(this, true);
 }
@@ -65,25 +65,25 @@ void PositionNetField::vf11()
 RotationNetField::~RotationNetField() = default;
 
 // 0x8235D208
-void RotationNetField::vf3()
+void RotationNetField::OnRemoteChanged()
 {
     TellWatcher(this, false);
 }
 
 // 0x8235A7F0
-void RotationNetField::vf5()
+void RotationNetField::OnReceiving()
 {
     CacheTransform(this, true);
 }
 
 // 0x8235A810
-void RotationNetField::vf7()
+void RotationNetField::OnReceived()
 {
     CacheTransform(this, false);
 }
 
 // 0x8235D228
-void RotationNetField::vf11()
+void RotationNetField::OnLocalChanged()
 {
     TellWatcher(this, true);
 }
@@ -93,13 +93,13 @@ void RotationNetField::vf11()
 VelocityNetField::~VelocityNetField() = default;
 
 // 0x8235D208
-void VelocityNetField::vf3()
+void VelocityNetField::OnRemoteChanged()
 {
     TellWatcher(this, false);
 }
 
 // 0x8235D228
-void VelocityNetField::vf11()
+void VelocityNetField::OnLocalChanged()
 {
     TellWatcher(this, true);
 }
@@ -109,27 +109,27 @@ void VelocityNetField::vf11()
 HideNetField::~HideNetField() = default;
 
 // 0x8235D208
-void HideNetField::vf3()
+void HideNetField::OnRemoteChanged()
 {
     TellWatcher(this, false);
 }
 
 // 0x8235D228
-void HideNetField::vf11()
+void HideNetField::OnLocalChanged()
 {
     TellWatcher(this, true);
 }
 
 uint32_t NetCounter_Delta(NetField* field, uint32_t* seen)
 {
-    uint32_t count = static_cast<uint32_t>(field->vf14());
+    uint32_t count = static_cast<uint32_t>(field->GetLocalValue());
     if (count < *seen)
     {
         const uint32_t most = field->desc->maxWord;
         if (*seen - count >= (most + 1) >> 1)
             count += most + 1;
         else
-            *seen = static_cast<uint32_t>(field->vf14());
+            *seen = static_cast<uint32_t>(field->GetLocalValue());
     }
     return count - *seen;
 }
@@ -138,26 +138,26 @@ uint32_t NetCounter_Delta(NetField* field, uint32_t* seen)
 WarpSignalField::~WarpSignalField() = default;
 
 // 0x8235E5F0
-void WarpSignalField::vf3()
+void WarpSignalField::OnRemoteChanged()
 {
-    WarpSignalField_vf3_helper(this);
+    WarpSignalField_OnChanged(this);
 }
 
 // 0x8235E5F0
-void WarpSignalField::vf11()
+void WarpSignalField::OnLocalChanged()
 {
-    WarpSignalField_vf3_helper(this);
+    WarpSignalField_OnChanged(this);
 }
 
 // 0x8235F1F0
-void WarpSignalField_vf3_helper(WarpSignalField* field)
+void WarpSignalField_OnChanged(WarpSignalField* field)
 {
     const uint32_t delta = NetCounter_Delta(field, &field->lastCount);
     auto* const net = static_cast<AvatarNetObj*>(Watcher(field->watcher));
     if (net && field == &net->Fields()->warpSignal && net->linkedObject && delta)
     {
         Entity* const entity = net->GetEntity();
-        if (EntityAvatarTerroriumMudMonster_util_822B2CC0(net, net->linkedObject, &net->netPosition, &net->netRotation))
+        if (AvatarNetObj_WarpEntity(net, net->linkedObject, &net->netPosition, &net->netRotation))
         {
             net->warpHoldEndTime = SystemClock_GetInstance()->GetMilliseconds() + kWarpHoldMs;
             if (entity->world)
@@ -169,7 +169,7 @@ void WarpSignalField_vf3_helper(WarpSignalField* field)
             }
         }
     }
-    field->lastCount = static_cast<uint32_t>(field->vf14());
+    field->lastCount = static_cast<uint32_t>(field->GetLocalValue());
 }
 
 // 0x8235A740, the deleting destructor
@@ -177,14 +177,14 @@ void WarpSignalField_vf3_helper(WarpSignalField* field)
 ObjNetFieldDescs::~ObjNetFieldDescs() = default;
 
 // 0x8236B090
-void ObjNetFieldDescs::vf1()
+void ObjNetFieldDescs::AddFields()
 {
     NetDef_SetRange(&assetHash, 0, 0, 255);
-    Group8267B128(&assetHash, this, "Asset hash");
+    NetDef_AddToBlock(&assetHash, this, "Asset hash");
     NetDef_SetRange(&flags, 0, 0, 0xFFFFFFFF);
-    Group8267B128(&flags, this, "Flags");
+    NetDef_AddToBlock(&flags, this, "Flags");
     NetDef_SetRange(&criticalId, 0, 0, 31);
-    Group8267B128(&criticalId, this, "Critical ID");
+    NetDef_AddToBlock(&criticalId, this, "Critical ID");
 }
 
 // 0x8235A588
@@ -195,15 +195,15 @@ ObjNetFields::ObjNetFields(MultiplayerObject* object) : NetObjectFields(object) 
 ObjNetFields::~ObjNetFields() = default;
 
 // 0x8236B1D0. The fields start at their descriptions' defaults.
-void ObjNetFields::vf2()
+void ObjNetFields::InstallFields()
 {
     auto* const descs = static_cast<ObjNetFieldDescs*>(this->descs);
     InstallField(this, &assetHash, &descs->assetHash);
-    Common_util_8227F428(&assetHash.current, &descs->assetHash.defaultValue);
+    NetFieldValue_Assign(&assetHash.current, &descs->assetHash.defaultValue);
     InstallField(this, &flags, &descs->flags);
-    Common_util_8227F428(&flags.current, &descs->flags.defaultValue);
+    NetFieldValue_Assign(&flags.current, &descs->flags.defaultValue);
     InstallField(this, &criticalId, &descs->criticalId);
-    Common_util_8227F428(&criticalId.current, &descs->criticalId.defaultValue);
+    NetFieldValue_Assign(&criticalId.current, &descs->criticalId.defaultValue);
 }
 
 // 0x8235A830
@@ -218,9 +218,9 @@ AvatarNetFieldDescs::~AvatarNetFieldDescs() = default;
 BallNetFieldDescs::~BallNetFieldDescs() = default;
 
 // 0x823F3230
-void BallNetFieldDescs::vf1()
+void BallNetFieldDescs::AddFields()
 {
-    AvatarNetFieldDescs::vf1();
+    AvatarNetFieldDescs::AddFields();
     NetDef_SetRange(&lastContactId, 8, 0, 8);
-    Group8267B128(&lastContactId, this, "Last Contact ID");
+    NetDef_AddToBlock(&lastContactId, this, "Last Contact ID");
 }

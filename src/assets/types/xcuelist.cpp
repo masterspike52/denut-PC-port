@@ -1,6 +1,6 @@
 #include "assets/record_types.h"
 
-// The cue list: AudioSystemData in game/r1_audio.h, which AudioSystem_c::vf2 reads.
+// The cue list: AudioSystemData in game/r1_audio.h, which AudioSystem_c::LoadSystemData reads.
 namespace assets
 {
 namespace

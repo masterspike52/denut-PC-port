@@ -18,7 +18,7 @@ struct VehicleBlockWeaponParams : VehicleBlockParams
     float minShotDelay;      // 0x3C8, the least time between shots
     float maxShotDelay;      // 0x3CC, and the most, never below the least
     float ammoPerShot;       // 0x3D0, the ammo a shot takes
-    int32_t unk3D4;          // 0x3D4
+    int32_t skipsPartList;          // 0x3D4
     int32_t disabledByEmp;   // 0x3D8, set, it won't fire while the vehicle has flag 1
     int32_t findsTargets;    // 0x3DC, set, it takes flag 2: it finds and fires at targets by itself
     float targetRange;       // 0x3E0, how far it looks for them
@@ -29,7 +29,7 @@ struct VehicleBlockWeaponParams : VehicleBlockParams
     float maxPitch;   // 0x3FC, and most
     float yawSpeed;   // 0x400, how fast its yaw turns, in degrees
     float pitchSpeed; // 0x404, and its pitch
-    Entity_1390_Record sounds[5]; // 0x408, its sounds
+    BlockSoundRecord sounds[5]; // 0x408, its sounds
     int32_t weaponKind;           // 0x548, its kind; 10 gives flag 0x800
     int32_t spinsWhileFiring;     // 0x54C, set, its bones 77 and 78 spin while it fires
     float spinAcceleration;       // 0x550, how fast they speed up, in turns a minute
@@ -45,8 +45,8 @@ struct VehicleBlockWeaponParams : VehicleBlockParams
     float aiAngle;                // 0x578, in degrees
     float aiRange;                // 0x57C
     int32_t firesAlongY;          // 0x580, set, it fires along its point's y axis
-    int32_t unk584;               // 0x584, set, it takes flag 0x200: the vehicle's flag 2 doesn't stop it
-    int32_t unk588;               // 0x588, and 0x400: nor does its probeIdFlags entry
+    int32_t firesWhileFrozen;               // 0x584, gives it flag 0x200
+    int32_t firesUnderWater;               // 0x588, gives it flag 0x400
     int32_t fitsFireAnimation;    // 0x58C, set, its firing animation plays in the time between shots
     int32_t aimsByCrosshair;      // 0x590, set, it takes flag 0x80 and its gunner aims it by the crosshair
     int32_t keepsOwnState;        // 0x594, set, its state is only its own to change
@@ -70,14 +70,14 @@ struct VehicleBlockWeapon : VehicleBlock
     float recoil;            // 0x488, its recoil
     int32_t triggerIsHeld;   // 0x48C, set while its trigger is held
     int32_t shotLeftToOther; // 0x490, set when a shot was left to another machine
-    int32_t unk494;          // 0x494
+    int32_t skipsPartList;          // 0x494
     int32_t disabledByEmp;   // 0x498
-    Entity_1390_Record sounds[5]; // 0x49C, its sounds
-    Entity_1390_Handle* shotSoundHandle;      // 0x5DC, a shot's
-    Entity_1390_Handle* emptySoundHandle;     // 0x5E0, having nothing to fire
-    Entity_1390_Handle* turnSoundHandle;      // 0x5E4, its turning
-    Entity_1390_Handle* explosionSoundHandle; // 0x5E8, its projectiles' explosions
-    Entity_1390_Handle* readySoundHandle;     // 0x5EC, played while someone could fire it
+    BlockSoundRecord sounds[5]; // 0x49C, its sounds
+    BlockSoundHandle* shotSoundHandle;      // 0x5DC, a shot's
+    BlockSoundHandle* emptySoundHandle;     // 0x5E0, having nothing to fire
+    BlockSoundHandle* turnSoundHandle;      // 0x5E4, its turning
+    BlockSoundHandle* explosionSoundHandle; // 0x5E8, its projectiles' explosions
+    BlockSoundHandle* readySoundHandle;     // 0x5EC, played while someone could fire it
     float emptySoundDelay;    // 0x5F0, how long until emptySoundHandle plays again
     float turnSoundTimeLeft;  // 0x5F4, how long turnSoundHandle plays on
     float smoothedYawSpeed;   // 0x5F8, how fast its yaw turns, smoothed
@@ -151,62 +151,62 @@ void vehicleBlockWeapon_InitClass(VehicleBlockTable* table);                // 0
 void vehicleBlockWeapon_GetSize(ObjectSizes* sizes);                        // 0x82625000
 int32_t vehicleBlockWeapon_Init(Object* object, const ObjCreateParams* params); // 0x826251E8
 void vehicleBlockWeapon_Destroy(Object* object);                            // 0x826257A0
-void vehicleBlockWeapon_InitClass_callback_82260C08(Object* object, void* message); // 0x82260C08, its messages
-MultiplayerObject* vehicleBlockWeapon_Slot4(MultiplayerSession* party);         // 0x82625130
-int32_t vehicleBlockWeapon_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+void vehicleBlockWeapon_HandleMessage(Object* object, void* message); // 0x82260C08, its messages
+MultiplayerObject* vehicleBlockWeapon_CreateNetObject(MultiplayerSession* party);         // 0x82625130
+int32_t vehicleBlockWeapon_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags);          // 0x82625810
-void vehicleBlockWeapon_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82625B40
-void vehicleBlockWeapon_InitClass_callback(VehicleBlock* block, Entity* vehicle, float dt); // 0x821D0B30, slot 7
-void vehicleBlockWeapon_Slot8(VehicleBlock* block, Entity* vehicle, float dt); // 0x82625E28
-void vehicleBlockWeapon_Slot13(VehicleBlock* block, Entity* vehicle); // 0x82625D50
-void vehicleBlockWeapon_Slot14(VehicleBlock* block, Entity* vehicle); // 0x82625DD0
-void vehicleBlockWeapon_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82625F18
-void vehicleBlockWeapon_Slot19(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82625F28
-int32_t vehicleBlockWeapon_Slot24(VehicleBlock* block, Entity* vehicle); // 0x82625F38
+void vehicleBlockWeapon_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82625B40
+void vehicleBlockWeapon_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x821D0B30
+void vehicleBlockWeapon_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt); // 0x82625E28
+void vehicleBlockWeapon_OnDriverEntered(VehicleBlock* block, Entity* vehicle); // 0x82625D50
+void vehicleBlockWeapon_OnDriverLeft(VehicleBlock* block, Entity* vehicle); // 0x82625DD0
+void vehicleBlockWeapon_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82625F18
+void vehicleBlockWeapon_StopFire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x82625F28
+int32_t vehicleBlockWeapon_CanFire(VehicleBlock* block, Entity* vehicle); // 0x82625F38
 
-void UsesStr_servo_yaw_826261A0(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void vehicleBlockWeapon_SetTurnSoundSliders(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                 Vec4* position); // 0x826261A0
-void vehicleBlockWeapon_InitClass_callback_821D0B20(Entity_1390_Handle* handle, int32_t index,
+void vehicleBlockWeapon_PlaceExplosionSound(BlockSoundHandle* handle, int32_t index,
                                                     VehicleBlock* block, Vec4* position); // 0x821D0B20
 
-bool vehicleBlockWeapon_shared(const VehicleBlockWeapon* block); // 0x82625FD0, whether it can fire now
-bool vehicleBlockWeapon_shared_826265B0(Entity* vehicle, VehicleBlockWeapon* block,
+bool vehicleBlockWeapon_CanFireNow(const VehicleBlockWeapon* block); // 0x82625FD0, whether it can fire now
+bool vehicleBlockWeapon_FireOrHoldShot(Entity* vehicle, VehicleBlockWeapon* block,
                                         float dt); // 0x826265B0, fires it, or holds a projectile for shotHoldTime
-void vehicleBlockWeapon_shared_helper(MultiplayerObject* net); // 0x826282B8, counts the shot for the other machines
+void VehicleBlockNetObject_SignalShot(MultiplayerObject* net); // 0x826282B8, counts the shot for the other machines
 // Moves the field's value one on, going round past its greatest.
-void Common_util_826171E8(class NetField* field); // 0x826171E8
-AvatarProjectile* vehicleBlockWeapon_shared_826266E8(Entity* vehicle, VehicleBlockWeapon* block, float dt,
+void NetField_IncrementWrapping(class NetField* field); // 0x826171E8
+AvatarProjectile* vehicleBlockWeapon_FireShot(Entity* vehicle, VehicleBlockWeapon* block, float dt,
                                                      bool held); // 0x826266E8, null when nothing left
-AvatarProjectile* vehicleBlockWeapon_shared_helper_82626268(VehicleBlockWeapon* block, Entity* vehicle,
+AvatarProjectile* vehicleBlockWeapon_LaunchProjectile(VehicleBlockWeapon* block, Entity* vehicle,
                                                             TargetBox* target, int32_t online,
                                                             const Vec4& position, const Vec4& rotation,
                                                             const Vec4& direction,
                                                             const Vec4& velocity); // 0x82626268, launches one
-void vehicleBlockWeapon_shared_helper_82626E08(Entity* vehicle, VehicleBlockWeapon* block, AvatarProjectile* projectile,
+void vehicleBlockWeapon_OnShotFired(Entity* vehicle, VehicleBlockWeapon* block, AvatarProjectile* projectile,
                                                float dt, bool held, const Vec4& position,
                                                const Vec4& direction); // 0x82626E08, a shot's effects and recoil
-void UsesStr_fireParticles(Entity* vehicle, VehicleBlock* block); // 0x826270A8
-void vehicleBlockWeapon_shared_82626FF8(Entity* vehicle, VehicleBlockWeapon* block,
+void vehicleBlockWeapon_StartFireParticles(Entity* vehicle, VehicleBlock* block); // 0x826270A8
+void vehicleBlockWeapon_PlayEmptyFire(Entity* vehicle, VehicleBlockWeapon* block,
                                         const Vec4* position);      // 0x82626FF8, it had nothing to fire
-void vehicleBlockWeapon_shared_82627230(VehicleBlockWeapon* block); // 0x82627230, its firing animation
+void vehicleBlockWeapon_PlayFireAnimation(VehicleBlockWeapon* block); // 0x82627230, its firing animation
 void vehicleBlockWeapon_CreateProjectiles(VehicleBlockWeapon* block, Entity* vehicle); // 0x82627368, once
-void vehicleBlockWeapon_InitClass_callback_helper_82627508(Entity* vehicle, VehicleBlockWeapon* block,
+void vehicleBlockWeapon_UpdateFiringSpin(Entity* vehicle, VehicleBlockWeapon* block,
                                                            float dt);  // 0x82627508, its firing spin
-void vehicleBlockWeapon_InitClass_callback_helper_82627688(VehicleBlockWeapon* block, float dt); // 0x82627688
-void vehicleBlockWeapon_InitClass_callback_helper_82627788(VehicleBlockWeapon* block, float dt); // 0x82627788
+void vehicleBlockWeapon_UpdateDrivenSpin(VehicleBlockWeapon* block, float dt); // 0x82627688
+void vehicleBlockWeapon_UpdateMuzzle(VehicleBlockWeapon* block, float dt); // 0x82627788
 // Where a weapon's shots leave from, by the next of its points 19 to 22 its model has from firePoint on.
-int32_t entityMindHuman_util_8225E700(VehicleBlock* block, Vec4* position, Vec4* direction, Vec4* rotation,
+int32_t vehicleBlock_GetMuzzlePlacement(VehicleBlock* block, Vec4* position, Vec4* direction, Vec4* rotation,
                                       const Vec4* axis);                              // 0x8225E700
-void vehicleBlockWeapon_InitClass_callback_helper_826278E0(VehicleBlockWeapon* block); // 0x826278E0, places aimOrigin
-void vehicleBlockWeapon_shared_82627B40(Entity* vehicle, VehicleBlockWeapon* block);   // 0x82627B40, stops its sounds
-void vehicleBlockWeapon_InitClass_callback_helper_82627BD8(Entity* vehicle,
+void vehicleBlockWeapon_UpdateAimOrigin(VehicleBlockWeapon* block); // 0x826278E0, places aimOrigin
+void vehicleBlockWeapon_StopShotSounds(Entity* vehicle, VehicleBlockWeapon* block);   // 0x82627B40, stops its sounds
+void vehicleBlockWeapon_AimByCrosshair(Entity* vehicle,
                                                            VehicleBlockWeapon* block); // 0x82627BD8, by the crosshair
 // The player's shown cursor on screen; with centred set, from its middle and over its height.
-int32_t vehicleBlockWeapon_InitClass_callback_helper_8255A700(const LevelDisplay* cursors,
+int32_t LevelDisplay_GetCrosshairPoint(const LevelDisplay* cursors,
                                                               const Entity* player, float* out,
                                                               int32_t centred); // 0x8255A700
-void vehicleBlockWeapon_InitClass_callback_helper_82628038(Entity* vehicle,
+void vehicleBlockWeapon_UpdateCrosshairPoint(Entity* vehicle,
                                                            VehicleBlockWeapon* block); // 0x82628038, sets crosshairPoint
-void vehicleBlockWeapon_InitClass_callback_helper_823A8320(const float* point, float depth,
+void Viewport_PointToWorld(const float* point, float depth,
                                                            Vec4* out); // 0x823A8320, a screen point in the world
-bool vehicleBlockWeapon_InitClass_callback_helper(VehicleBlock* block); // 0x82550120, whether it hits its own vehicle
+bool vehicleBlockWeapon_IsOwnVehicleInLine(VehicleBlock* block); // 0x82550120, whether it hits its own vehicle

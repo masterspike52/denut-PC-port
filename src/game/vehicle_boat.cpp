@@ -89,7 +89,7 @@ float Remaining(double keep, float deltaTime)
 }
 
 // Who drives the vehicle; null while its disabledCount, or one of its attached entities', is positive.
-const Entity_18E8_08* Driver(const Entity* vehicle)
+const VehicleDriverPad* Driver(const Entity* vehicle)
 {
     if (vehicle->disabledCount > 0)
         return nullptr;
@@ -98,25 +98,25 @@ const Entity_18E8_08* Driver(const Entity* vehicle)
         if ((*other)->disabledCount > 0)
             return nullptr;
     }
-    return Common_util_82201350(vehicle, false);
+    return Vehicle_GetDriverPad(vehicle, false);
 }
 
 // The driver's two triggers' difference, 0 with no driver.
-float DriverThrottle(const Entity* vehicle, const Entity_18E8_08* driver)
+float DriverThrottle(const Entity* vehicle, const VehicleDriverPad* driver)
 {
     if (!driver)
         return 0.0f;
-    const float on = Common_util_825DC468(vehicle, driver, 1);
-    return on - Common_util_825DC468(vehicle, driver, 0);
+    const float on = Vehicle_GetTriggerInput(vehicle, driver, 1);
+    return on - Vehicle_GetTriggerInput(vehicle, driver, 0);
 }
 
-// v by the body's inertia inverse, as its motion's vf6 gives it.
+// v by the body's inertia inverse, as HavokMotion_GetInertiaWorld gives it.
 Vec4 ByInertia(void* body, const Vec4& v)
 {
     Matrix44 inertia{};
-    HavokMotion_Vf6(HavokEntity_Motion(body), &inertia);
+    HavokMotion_GetInertiaWorld(HavokEntity_Motion(body), &inertia);
     Vec4 out;
-    hkVector4_setRotatedDir_8291BCF0(&out, &inertia, &v);
+    hkVector4_setMulMatrix3(&out, &inertia, &v);
     return out;
 }
 
@@ -156,13 +156,13 @@ void ClampPitch(Vec4* v)
         return;
     const float angles[3] = {std::min(std::max(pitch, kLeast), 0.0f), yaw, 0.0f};
     if (angles[0] != pitch)
-        *v = Scale(Common_util_82234CA8(angles, kForward), length);
+        *v = Scale(Vector3_RotateByEulerXYZ(angles, kForward), length);
 }
 } // namespace
 
 // ---- The boat ----
 
-VehicleBoat1068::VehicleBoat1068(Entity* vehicle)
+VehicleBoat::VehicleBoat(Entity* vehicle)
 {
     this->vehicle = vehicle;
     wasMadeInWater = vehicle->vehicleState & 1;
@@ -170,41 +170,41 @@ VehicleBoat1068::VehicleBoat1068(Entity* vehicle)
     NamedAssets_Find("fxBlobsVehicleWake", &wakeEffect);
 }
 
-// 0x825DC698. The listener is left to vf3; the Xbox frees the boat here too.
-VehicleBoat1068::~VehicleBoat1068()
+// 0x825DC698. The listener is left to Stop; the Xbox frees the boat here too.
+VehicleBoat::~VehicleBoat()
 {
     unk134 = 0;
 }
 
 // 0x825DC6E8. Makes the listener, then puts it on the vehicle's probe.
-void VehicleBoat1068::vf1()
+void VehicleBoat::Start()
 {
     if (!listener)
         listener = new VehicleBoatListener;
     if (listener)
-        Common_util_825F75C0(vehicle, listener);
+        Vehicle_AddProbeListener(vehicle, listener);
 }
 
 // 0x825DC808
-void VehicleBoat1068::vf2(bool on)
+void VehicleBoat::SetEnabled(bool on)
 {
     if (listener)
         listener->isEnabled = on;
 }
 
 // 0x825DC820
-void VehicleBoat1068::vf3()
+void VehicleBoat::Stop()
 {
     if (!listener)
         return;
-    Common_util_825F7620(vehicle, listener);
+    Vehicle_RemoveProbeListener(vehicle, listener);
     delete listener;
     listener = nullptr;
 }
 
 // 0x821D64E8. Counts activity up to 1 while the vehicle's flag 1 is set, only to 0.5 with 8 or 0x40 and not 0x1000,
 // and down to 0 without it.
-void VehicleBoat1068::vf5(float deltaTime)
+void VehicleBoat::Step(float deltaTime)
 {
     const uint32_t flags = vehicle->vehicleState;
     if (!(flags & 1))
@@ -226,7 +226,7 @@ void VehicleBoat1068::vf5(float deltaTime)
 }
 
 // 0x821D3528
-void VehicleBoat1068::vf6(float deltaTime)
+void VehicleBoat::UpdateControls(float deltaTime)
 {
     const Entity* const vehicle = this->vehicle;
     if (vehicle->selfPoweredJetCount || (vehicle->engineJetCount && vehicle->engineCount))
@@ -238,19 +238,19 @@ void VehicleBoat1068::vf6(float deltaTime)
     else
         propulsion = 3;
 
-    const Entity_18E8_08* const driver = Driver(vehicle);
-    Class82003548_vf6_helper_821D2110(this, driver, deltaTime);
-    Class82003548_vf6_helper(this, driver, deltaTime);
-    Class82003548_vf6_helper_821D1FC0(this, driver, deltaTime);
+    const VehicleDriverPad* const driver = Driver(vehicle);
+    VehicleBoat_UpdateSteering(this, driver, deltaTime);
+    VehicleBoat_UpdateStickPitch(this, driver, deltaTime);
+    VehicleBoat_UpdateThrottle(this, driver, deltaTime);
 }
 
 // 0x821D2110. Reverse starts with the brake full on while it goes backwards, and ends with the throttle full on or
 // with any while it goes forwards.
-void Class82003548_vf6_helper_821D2110(VehicleBoat1068* boat, const Entity_18E8_08* driver, float deltaTime)
+void VehicleBoat_UpdateSteering(VehicleBoat* boat, const VehicleDriverPad* driver, float deltaTime)
 {
     float sticks[2] = {};
     if (driver)
-        Common_util_825DC418(boat->vehicle, driver, sticks);
+        Vehicle_GetStickInput(boat->vehicle, driver, sticks);
     float steer = sticks[0];
 
     if (const Entity* const vehicle = boat->vehicle)
@@ -284,14 +284,14 @@ void Class82003548_vf6_helper_821D2110(VehicleBoat1068* boat, const Entity_18E8_
 }
 
 // 0x821D1E90. It only follows the driver while the boat sinks.
-void Class82003548_vf6_helper(VehicleBoat1068* boat, const Entity_18E8_08* driver, float deltaTime)
+void VehicleBoat_UpdateStickPitch(VehicleBoat* boat, const VehicleDriverPad* driver, float deltaTime)
 {
     float lost = 0.04f;
     if (boat->isSinking)
     {
         float sticks[2] = {};
         if (driver)
-            Common_util_825DC418(boat->vehicle, driver, sticks);
+            Vehicle_GetStickInput(boat->vehicle, driver, sticks);
         if (sticks[1] != 0.0f)
         {
             boat->stickPitch += (sticks[1] * 45.0f - boat->stickPitch) * (1.0f - Remaining(1.0 - 0.025f, deltaTime));
@@ -305,7 +305,7 @@ void Class82003548_vf6_helper(VehicleBoat1068* boat, const Entity_18E8_08* drive
 }
 
 // 0x821D1FC0. It heads for a tenth of itself at least, and falls faster than it rises.
-void Class82003548_vf6_helper_821D1FC0(VehicleBoat1068* boat, const Entity_18E8_08* driver, float deltaTime)
+void VehicleBoat_UpdateThrottle(VehicleBoat* boat, const VehicleDriverPad* driver, float deltaTime)
 {
     float target = DriverThrottle(boat->vehicle, driver);
     const float current = boat->throttle;
@@ -326,13 +326,13 @@ void Class82003548_vf6_helper_821D1FC0(VehicleBoat1068* boat, const Entity_18E8_
 
 // 0x821D96A8. Gives the listener what it steps with and takes back whether the vehicle sinks, which sets its
 // vehicleState bit 28.
-void VehicleBoat1068::vf7(float deltaTime)
+void VehicleBoat::StepAfterPhysicsWhileActive(float deltaTime)
 {
     constexpr uint16_t kBuoyancyKind = 32;
     if (!this->listener)
         return;
     Entity* const vehicle = this->vehicle;
-    const Entity_18E8_08* const driver = Driver(vehicle);
+    const VehicleDriverPad* const driver = Driver(vehicle);
     VehicleBoatListener* const listener = this->listener;
 
     constexpr float kShortestStep = 0.0001f; // a 30th on the Xbox, where no frame is shorter
@@ -344,14 +344,14 @@ void VehicleBoat1068::vf7(float deltaTime)
     listener->isReversing = isReversing;
     if (driver)
     {
-        Common_util_825DC418(vehicle, driver, listener->sticks);
+        Vehicle_GetStickInput(vehicle, driver, listener->sticks);
     }
     else
     {
         listener->sticks[0] = 0.0f;
         listener->sticks[1] = 0.0f;
     }
-    listener->hasDriver = Common_util_8223EBF0(vehicle, 2) > 0;
+    listener->hasDriver = Vehicle_CountRiders(vehicle, 2) > 0;
     listener->isLocal = !g_isOnline || (vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0);
     listener->isOffGround = !(vehicle->vehicleState & (8 | 0x20));
     listener->isInWater = vehicle->vehicleState & 1;
@@ -359,11 +359,11 @@ void VehicleBoat1068::vf7(float deltaTime)
     listener->unk44 = 1;
 
     int32_t pair[2] = {};
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if ((entry->flags & 0x10000) && entry->block->kind == kBuoyancyKind)
         {
-            reinterpret_cast<VehicleBlockClass*>(entry->block)->vf21(vehicle, pair);
+            reinterpret_cast<VehicleBlockClass*>(entry->block)->FillNetPair(vehicle, pair);
             break;
         }
     }
@@ -384,7 +384,7 @@ void VehicleBoat1068::vf7(float deltaTime)
 }
 
 // 0x825DC878
-void VehicleBoat1068::vf8(float)
+void VehicleBoat::StepAfterPhysics(float)
 {
     if (!listener)
         return;
@@ -392,14 +392,14 @@ void VehicleBoat1068::vf8(float)
     listener->propulsion = propulsion;
     listener->pushThrottle = throttle;
     if (!hasTuning)
-        Class82003548_util(this);
+        VehicleBoat_BlendTuning(this);
     listener->tuning = &tuning;
     listener->alignMinSpeed = alignMinSpeed;
 }
 
 // 0x825DC8F8. out is a turned by c, moved by d and placed on the vehicle; out2 is b turned the same way. Unless e
 // is set b is scaled by the throttle and split, out4 also taking the steering's push.
-float VehicleBoat1068::vf9(int32_t, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d, int32_t e, int32_t,
+float VehicleBoat::GetBlockForce(int32_t, const Vec4* a, const Vec4* b, const Vec4* c, const Vec4* d, int32_t e, int32_t,
                            int32_t g, float, Vec4* out, Vec4* out2, Vec4* out3, Vec4* out4)
 {
     const Entity* const vehicle = this->vehicle;
@@ -422,22 +422,22 @@ float VehicleBoat1068::vf9(int32_t, const Vec4* a, const Vec4* b, const Vec4* c,
     }
 
     if (!hasTuning)
-        Class82003548_util(this);
+        VehicleBoat_BlendTuning(this);
     Vec4 push = Scale(direction, throttle);
     Vec4 up;
     Vec4 level;
     Vec4 rest;
-    Class82003548_vf9_helper_82266748(&push, &up, &level, &rest);
-    Class82003548_vf9_helper(&push, this, &rotation);
+    VehicleBoat_SplitPush(&push, &up, &level, &rest);
+    VehicleBoat_GetTurnPush(&push, this, &rotation);
     *out2 = Sandwich(rotation, up);
     *out3 = Sandwich(rotation, level);
     *out4 = Add(rest, push);
-    Class82003548_vf9_helper_821C50D8(out2, out3);
+    VehicleBoat_ClampPushPitches(out2, out3);
     return throttle;
 }
 
 // 0x82266748. The Xbox measures the zeroed up as well, which never passes its 0.001.
-void Class82003548_vf9_helper_82266748(const Vec4* v, Vec4* up, Vec4* level, Vec4* out)
+void VehicleBoat_SplitPush(const Vec4* v, Vec4* up, Vec4* level, Vec4* out)
 {
     const Vec4 whole = *v;
     *up = kZero;
@@ -450,7 +450,7 @@ void Class82003548_vf9_helper_82266748(const Vec4* v, Vec4* up, Vec4* level, Vec
 }
 
 // 0x821BFA88
-Vec4* Class82003548_vf9_helper(Vec4* out, const VehicleBoat1068* boat, const Vec4* rotation)
+Vec4* VehicleBoat_GetTurnPush(Vec4* out, const VehicleBoat* boat, const Vec4* rotation)
 {
     const float up = std::max(Sandwich(*rotation, kUp).y, 0.0f);
     const float push = up * up * up * up * boat->vehicle->mass * boat->steering * boat->tuning.turnPushScale;
@@ -459,28 +459,28 @@ Vec4* Class82003548_vf9_helper(Vec4* out, const VehicleBoat1068* boat, const Vec
 }
 
 // 0x821C50D8
-void Class82003548_vf9_helper_821C50D8(Vec4* a, Vec4* b)
+void VehicleBoat_ClampPushPitches(Vec4* a, Vec4* b)
 {
     ClampPitch(a);
     ClampPitch(b);
 }
 
 // 0x825DCFF8. The speed from the most turn: the blended row read the other way round.
-float VehicleBoat1068::vf11(uint32_t value)
+float VehicleBoat::GetSpeedForTurn(uint32_t value)
 {
     const float x = static_cast<float>(value) * kPerTurn;
     if (!hasTuning)
-        Class82003548_util(this);
+        VehicleBoat_BlendTuning(this);
     return Math_Remap(x, tuning.lowSpeedTurn, tuning.highSpeedTurn, tuning.lowTurnSpeed, tuning.highTurnSpeed);
 }
 
 // 0x825DD068
-void Class82003548_util(VehicleBoat1068* boat)
+void VehicleBoat_BlendTuning(VehicleBoat* boat)
 {
     float speed = boat->topSpeed;
     if (speed == 0.0f)
     {
-        const Vec4 thrust = Class82003548_util_helper(boat->vehicle);
+        const Vec4 thrust = Vehicle_GetJetEngineThrust(boat->vehicle);
         speed = Length3(thrust) / std::max(boat->vehicle->blockWeight, 1.0f);
     }
 
@@ -505,17 +505,17 @@ void Class82003548_util(VehicleBoat1068* boat)
     boat->hasTuning = 1;
 }
 
-// 0x825EE3B0. An engine whose wing has a thrustShare takes that share of the vehicle's total instead of its own
+// 0x825EE3B0. An engine whose entry has a thrustShare takes that share of the vehicle's total instead of its own
 // thrust.
-Vec4 Class82003548_util_helper(const Entity* vehicle)
+Vec4 Vehicle_GetJetEngineThrust(const Entity* vehicle)
 {
     Vec4 total = kZero;
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->block->kind != kJetEngineKind)
             continue;
         const auto* const engine = static_cast<const VehicleBlockJetEngine*>(entry->block);
-        const float share = engine->wingEntry.thrustShare;
+        const float share = engine->thrusterEntry.thrustShare;
         float thrust = 0.0f;
         if (share == 0.0f)
         {
@@ -524,10 +524,10 @@ Vec4 Class82003548_util_helper(const Entity* vehicle)
         else if (vehicle->engineCount && vehicle->driveSummary.thrustShareSum > 0.0f)
         {
             const float most = std::min(vehicle->driveSummary.torque * 30.0f, 27000.0f);
-            thrust = most * vehicle->driveSummary.wingForceShare * (share / vehicle->driveSummary.thrustShareSum);
+            thrust = most * vehicle->driveSummary.thrusterForceShare * (share / vehicle->driveSummary.thrustShareSum);
         }
         Vec4 direction;
-        vehicleBlockJetEngine_util_82611EE0(engine, &direction, static_cast<int32_t>(engine->setting));
+        vehicleBlockJetEngine_GetThrustDirection(engine, &direction, static_cast<int32_t>(engine->setting));
         total = Add(Scale(direction, thrust), total);
     }
     return total;
@@ -536,26 +536,26 @@ Vec4 Class82003548_util_helper(const Entity* vehicle)
 // ---- Its listener ----
 
 // 0x825DD240
-void VehicleBoatListener::vf0(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime)
+void VehicleBoatListener::AdjustForces(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime)
 {
     if (!isEnabled)
         return;
-    DataRef_helper_825DD5B0(this, deltaTime);
-    DataRef_helper_825DD6D0(this, body, probe, deltaTime);
+    VehicleBoatListener_UpdateDragScales(this, deltaTime);
+    VehicleBoatListener_UpdateLiftScale(this, body, probe, deltaTime);
     if (strength >= 0.5f)
     {
         if (!steeringIsOff)
-            DataRef_helper_825DDB08(this, body, transform, probe, deltaTime);
+            VehicleBoatListener_Steer(this, body, transform, probe, deltaTime);
         if (isInWater)
         {
-            DataRef_helper_825DDE20(this, body, probe);
+            VehicleBoatListener_DampRise(this, body, probe);
         }
         else if (tuning)
         {
             const Vec4 push = Scale(kUp, -(tuning->downforce * hkpRigidBody_getMass(HavokEntity_Motion(body))));
-            VehicleFlightListener_util(probe, 3, -5, &push);
+            RigidBodyProbe_AddLinearImpulse(probe, 3, -5, &push);
         }
-        DataRef_helper_825DDED8(this, body, probe);
+        VehicleBoatListener_ScaleDrag(this, body, probe);
         if (isLocal)
         {
             probe->dampsSpin = 1;
@@ -564,35 +564,35 @@ void VehicleBoatListener::vf0(void* body, const Matrix44* transform, RigidBodyPr
         if (propulsion == 2 && !wheelsTouch && unk44 > 0)
         {
             const Vec4 push = Scale(RotateDir(HavokRigidBody_Rotation(body), kForward), pushThrottle * 1000.0f);
-            VehicleFlightListener_util(probe, 3, -5, &push);
+            RigidBodyProbe_AddLinearImpulse(probe, 3, -5, &push);
         }
     }
 
     if (liftScale < 1.0f)
     {
-        if (InlineArray* const list = probe->vf7(0))
-            Group8234C6A0(list, liftScale);
+        if (InlineArray* const list = probe->GetImpulseList(0))
+            ProbeImpulse_ScaleList(list, liftScale);
     }
-    DataRef_helper_825DE160(this, body, probe, deltaTime);
+    VehicleBoatListener_LimitLift(this, body, probe, deltaTime);
     if (extraGravity > 0.0f)
     {
         const Vec4 push = Scale(HavokWorld_Gravity(HavokEntity_World(body)), extraGravity);
         const Vec4 point = HavokEntity_CenterOfMass(body);
-        if (InlineArray* const list = probe->vf7(3))
-            SphereBodyProbe_util(list, -3, &point, &push, 0);
+        if (InlineArray* const list = probe->GetImpulseList(3))
+            ProbeImpulse_AddToList(list, -3, &point, &push, 0);
     }
     submergedVolume = probe->underwaterVolume;
 }
 
 // 0x825DD560
-void VehicleBoatListener::vf1(void* body, RigidBodyProbe*, float deltaTime)
+void VehicleBoatListener::OnForcesApplied(void* body, RigidBodyProbe*, float deltaTime)
 {
     if (isEnabled && strength >= 0.5f && (isOffGround || (isInWater && !wheelsTouch)))
-        Unreferenced_helper_825DE370(this, body, deltaTime);
+        VehicleBoatListener_AlignVelocity(this, body, deltaTime);
 }
 
 // 0x825DD5B0. Driven, the two scales go to their throttle or idle values; without a driver up to 1 and 2.
-void DataRef_helper_825DD5B0(VehicleBoatListener* listener, float deltaTime)
+void VehicleBoatListener_UpdateDragScales(VehicleBoatListener* listener, float deltaTime)
 {
     const float step = deltaTime * 3.0f;
     if (listener->hasDriver)
@@ -606,9 +606,9 @@ void DataRef_helper_825DD5B0(VehicleBoatListener* listener, float deltaTime)
     listener->dragScale = std::min(std::max(listener->dragScale + step, 0.2f), 2.0f);
 }
 
-// 0x825DD6D0. liftScale falls over 3 seconds to the share of the weight nothing under water holds up, never below
-// 0.05, and rises to 1 in 1.5 without the vehicle's flag 1.
-void DataRef_helper_825DD6D0(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime)
+// 0x825DD6D0. In water, liftScale falls over 3 seconds to the share of the weight the floats hold up, never below 0.05.
+// Out of it, it rises to 1 in 1.5.
+void VehicleBoatListener_UpdateLiftScale(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime)
 {
     if (!listener->isInWater)
     {
@@ -662,7 +662,7 @@ void DataRef_helper_825DD6D0(VehicleBoatListener* listener, void* body, RigidBod
 }
 
 // 0x825DDB08. Turns the body towards the turn rate the steering asks for at its speed, then brings it upright.
-void DataRef_helper_825DDB08(VehicleBoatListener* listener, void* body, const Matrix44* transform, RigidBodyProbe* probe,
+void VehicleBoatListener_Steer(VehicleBoatListener* listener, void* body, const Matrix44* transform, RigidBodyProbe* probe,
                              float deltaTime)
 {
     const Vec4 axis = Scale(kUp, -1.0f);
@@ -695,13 +695,13 @@ void DataRef_helper_825DDB08(VehicleBoatListener* listener, void* body, const Ma
         const float length = Length3(impulse);
         if (length > kMostImpulse)
             impulse = Scale(Scale(impulse, 1.0f / length), kMostImpulse);
-        VehicleFlightListener_util_8234C4F8(probe, -1, &impulse);
+        RigidBodyProbe_AddAngularImpulse(probe, -1, &impulse);
     }
-    DataRef_helper_825DD930(body, transform, probe, deltaTime);
+    VehicleBoatListener_BringUpright(body, transform, probe, deltaTime);
 }
 
 // 0x825DD930. The up it's brought to leans away from the way it goes, 0.4 across at most.
-void DataRef_helper_825DD930(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime)
+void VehicleBoatListener_BringUpright(void* body, const Matrix44* transform, RigidBodyProbe* probe, float deltaTime)
 {
     constexpr float kLean = 0.0089479936f;
     constexpr float kMostLean = 0.4f;
@@ -717,11 +717,11 @@ void DataRef_helper_825DD930(void* body, const Matrix44* transform, RigidBodyPro
     if (Length3(turn) <= 0.01f)
         return;
     const Vec4 impulse = Scale(ByInertia(body, turn), deltaTime * 22.0f);
-    VehicleFlightListener_util_8234C4F8(probe, -1, &impulse);
+    RigidBodyProbe_AddAngularImpulse(probe, -1, &impulse);
 }
 
 // 0x825DDE20. Damps the rise and fall, by its square over 1.
-void DataRef_helper_825DDE20(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe)
+void VehicleBoatListener_DampRise(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe)
 {
     if (!listener->tuning)
         return;
@@ -730,12 +730,12 @@ void DataRef_helper_825DDE20(VehicleBoatListener* listener, void* body, RigidBod
     if (std::fabs(rise) > 1.0f)
         rise *= std::fabs(rise);
     const Vec4 push = Scale(kUp, -(rise * damping));
-    VehicleFlightListener_util(probe, 3, -5, &push);
+    RigidBodyProbe_AddLinearImpulse(probe, 3, -5, &push);
 }
 
 // 0x825DDED8. Takes some of the drag against the vehicle's way off list 1, then scales it; a vehicle that isn't
 // local has none.
-void DataRef_helper_825DDED8(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe)
+void VehicleBoatListener_ScaleDrag(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe)
 {
     const auto* const vehicle = static_cast<const Entity*>(HavokEntity_UserData(body));
     const float drag = !vehicle || listener->isLocal ? listener->dragScale : 0.0f;
@@ -745,13 +745,13 @@ void DataRef_helper_825DDED8(VehicleBoatListener* listener, void* body, RigidBod
         const Vec4 forward = Sandwich(HavokRigidBody_Rotation(body), kForward);
         for (int32_t i = 0;; ++i)
         {
-            InlineArray* const list = probe->vf7(1);
+            InlineArray* const list = probe->GetImpulseList(1);
             int32_t id;
             float length;
             Vec4 point;
             Vec4 impulse;
             uint32_t flags;
-            if (!list || !Common_util_8234C330(i, &id, &length, &point, &impulse, &flags, list))
+            if (!list || !ProbeImpulse_GetFromList(i, &id, &length, &point, &impulse, &flags, list))
                 break;
             if (length <= 0.0f)
                 continue;
@@ -759,19 +759,19 @@ void DataRef_helper_825DDED8(VehicleBoatListener* listener, void* body, RigidBod
             if (along >= 0.0f)
                 continue;
             impulse = Sub(impulse, Scale(forward, (1.0f - listener->forwardDragShare) * along));
-            if (InlineArray* const entries = probe->vf7(1))
-                FnTable82004F20_util(i, id, &point, &impulse, flags, entries);
+            if (InlineArray* const entries = probe->GetImpulseList(1))
+                ProbeImpulse_SetInList(i, id, &point, &impulse, flags, entries);
         }
     }
     if (scale != 1.0f)
     {
-        if (InlineArray* const list = probe->vf7(1))
-            Group8234C6A0(list, scale);
+        if (InlineArray* const list = probe->GetImpulseList(1))
+            ProbeImpulse_ScaleList(list, scale);
     }
 }
 
 // 0x825DE160. Keeps the lift from throwing the body out of the water faster than 4.5.
-void DataRef_helper_825DE160(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime)
+void VehicleBoatListener_LimitLift(VehicleBoatListener* listener, void* body, RigidBodyProbe* probe, float deltaTime)
 {
     constexpr float kMostRise = 4.5f;
     listener->isSinking = 0;
@@ -781,14 +781,14 @@ void DataRef_helper_825DE160(VehicleBoatListener* listener, void* body, RigidBod
         return;
 
     Vec4 sum;
-    const float lift = BoxBodyProbe_util_8234C5C0(probe, &sum);
+    const float lift = RigidBodyProbe_GetBuoyancy(probe, &sum);
     const float mass = hkpRigidBody_getMass(HavokEntity_Motion(body));
     if (lift > 0.0f)
     {
         const float fall = Dot3(HavokRigidBody_LinearVelocity(body), Scale(gravity, 1.0f / pull));
         const float most = (kMostRise + fall) / deltaTime * mass + pull * mass;
         const float share = most > 0.0f ? std::min(most, lift) / lift : 0.0f;
-        InlineArray* const list = share < 1.0f ? probe->vf7(0) : nullptr;
+        InlineArray* const list = share < 1.0f ? probe->GetImpulseList(0) : nullptr;
         if (list)
         {
             for (auto* impulse = InlineArray_Begin<ProbeImpulse>(*list);
@@ -807,7 +807,7 @@ void DataRef_helper_825DE160(VehicleBoatListener* listener, void* body, RigidBod
 
 // 0x825DE370. From alignMinSpeed mph up to 60, turns the way the body goes towards the way it faces, backwards in
 // reverse.
-void Unreferenced_helper_825DE370(VehicleBoatListener* listener, void* body, float deltaTime)
+void VehicleBoatListener_AlignVelocity(VehicleBoatListener* listener, void* body, float deltaTime)
 {
     const Vec4 velocity = HavokRigidBody_LinearVelocity(body);
     const float mph = Length3(velocity) * kMilesPerHour;
@@ -846,5 +846,5 @@ void Unreferenced_helper_825DE370(VehicleBoatListener* listener, void* body, flo
     const Vec4 wanted{speed * sine, 0.0f, speed * cosine, 0.0f};
     const float perTime = hkpRigidBody_getMass(HavokEntity_Motion(body)) / deltaTime;
     const Vec4 force = Scale(Sub(wanted, flat), perTime);
-    Common_util_82256130(body, deltaTime, &force);
+    HavokRigidBody_ApplyForce(body, deltaTime, &force);
 }

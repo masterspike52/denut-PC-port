@@ -292,7 +292,7 @@ const char* const kCalloutNames[268] = {
 };
 
 // 0x82223760
-int32_t Common_util_82223760(const char* name)
+int32_t AvatarCallout_FindId(const char* name)
 {
     if (!*name)
         return 0;
@@ -302,7 +302,7 @@ int32_t Common_util_82223760(const char* name)
 
 // 0x82223698. Runs the entity's callouts with the id, block by block; a block where one ran ends the search unless
 // one of those has continuesToNextBlock set. False when none ran, or without an id or a world.
-bool Common_util_82223698(Entity* entity, int32_t id, ParticleSpawnParams* params)
+bool Entity_RunCallouts(Entity* entity, int32_t id, ParticleSpawnParams* params)
 {
     if (!id || !entity || !entity->world)
         return false;
@@ -311,9 +311,9 @@ bool Common_util_82223698(Entity* entity, int32_t id, ParticleSpawnParams* param
     bool goOn = false;
     while (callout)
     {
-        if (Common_util_82223760(callout->name) == id)
+        if (AvatarCallout_FindId(callout->name) == id)
         {
-            Group822755D0_82275780(callout, params, entity);
+            AvatarCallout_Run(callout, params, entity);
             ran = true;
             if (callout->continuesToNextBlock)
                 goOn = true;
@@ -341,14 +341,14 @@ constexpr uint32_t kSpawnScale = 0x40;
 constexpr uint32_t kSpawnPad = 0x80;
 constexpr uint32_t kFxTurned = 4;          // AvatarAttachedFx::flags
 constexpr uint32_t kFxScaled = 0x10;
-constexpr uint32_t kEmitterFlag8 = 8;      // ParticleEmitter::flags, set on the one-shot entries' emitters
+constexpr uint32_t kEmitterFlagEndWhenDone = 8;      // ParticleEmitter::flags, set on the one-shot entries' emitters
 constexpr int32_t kFxBone = 0;
 constexpr int32_t kFxModelNode = 1;
 constexpr int32_t kFxAttached = 2;
 
 } // namespace
 
-ParticleSpawnParams g_attachedFxSpawnParams; // 0x82E2B760, Group822755D0_823A5F08's and avatar_SpawnAttachedFx's
+ParticleSpawnParams g_attachedFxSpawnParams; // 0x82E2B760, avatar_FillFxSpawnParams's and avatar_SpawnAttachedFx's
 
 namespace
 {
@@ -418,17 +418,17 @@ void PlayWorldCue(Entity* entity, const uint32_t* cue, const Vec4* position)
         return;
     }
     Audio_PlayCueHash(cue, world->audioWorkspace, 1.0f);
-    Common_util_822617F0(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
 }
 } // namespace
 
 // 0x82275780. Kinds 2, 3 and 9 do nothing.
-void Group822755D0_82275780(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity)
+void AvatarCallout_Run(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity)
 {
     switch (callout->kind)
     {
     case 1:
-        Group822755D0(callout, params, entity, nullptr);
+        AvatarCallout_PlayCueAndParticles(callout, params, entity, nullptr);
         break;
     case 4:
     {
@@ -442,26 +442,26 @@ void Group822755D0_82275780(AvatarCallout* callout, ParticleSpawnParams* params,
         avatar_AttachFxToModelNode(callout, params, entity);
         break;
     case 6:
-        Group822755D0_8229C9F0(callout, params, entity);
+        avatar_AttachFxToEntity(callout, params, entity);
         break;
     case 7:
         if (entity->netObject ? NetObj_IsLocal(entity->netObject) : entity->isLocal != 0)
-            Group822755D0_8229CBD0(callout, params, entity);
+            AvatarCallout_RumblePad(callout, params, entity);
         break;
     case 8:
     {
         const Vec4 position = SpawnPositionOr(params, entity->position);
-        ScriptCommand_util_822BD4D0(CalloutData<uint32_t>(callout, 0x48), &position);
+        CameraEffects_StartFromAsset(CalloutData<uint32_t>(callout, 0x48), &position);
         break;
     }
     case 10:
-        Group822755D0_8229CCC8(callout, params, entity, nullptr, nullptr, nullptr);
+        AvatarCallout_PlayCueAndEffect(callout, params, entity, nullptr, nullptr, nullptr);
         break;
     case 11:
-        Group822755D0_8229CAC8(callout, entity);
+        AvatarCallout_SpawnSprite(callout, entity);
         break;
     case 12:
-        Common_util_8239F790(
+        AudioEmitter_Release(
             &reinterpret_cast<WorldEntityObject*>(entity)->soundSlots[CalloutValue<int32_t>(callout, 0x48)].handle,
             true, 0);
         break;
@@ -472,7 +472,7 @@ void Group822755D0_82275780(AvatarCallout* callout, ParticleSpawnParams* params,
 
 // 0x822755D0. The cue at 0x48 on the world when 0x50 is set (placed when 0x4C is), else on sound slot 0x4C; then
 // the particles at 0x54 at params or the entity, their emitter flagged 8.
-int32_t Group822755D0(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity, int32_t* out)
+int32_t AvatarCallout_PlayCueAndParticles(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity, int32_t* out)
 {
     const uint32_t* const cue = CalloutData<uint32_t>(callout, 0x48);
     const int32_t slot = CalloutValue<int32_t>(callout, 0x4C);
@@ -498,9 +498,9 @@ int32_t Group822755D0(const AvatarCallout* callout, ParticleSpawnParams* params,
     {
         ParticleManager* const emitters = &entity->world->particles;
         handle = ParticleManager_SpawnFromAsset(emitters, particles,
-                                                params ? params : Group822755D0_823A5F08(entity));
+                                                params ? params : avatar_FillFxSpawnParams(entity));
         if (handle != -1)
-            EmitterAt(emitters, handle)->flags |= kEmitterFlag8;
+            EmitterAt(emitters, handle)->flags |= kEmitterFlagEndWhenDone;
     }
     if (out)
         *out = handle;
@@ -508,7 +508,7 @@ int32_t Group822755D0(const AvatarCallout* callout, ParticleSpawnParams* params,
 }
 
 // 0x823A5F08. Both of the Xbox's fsel picks come out at 1 over the scale.
-ParticleSpawnParams* Group822755D0_823A5F08(Entity* entity)
+ParticleSpawnParams* avatar_FillFxSpawnParams(Entity* entity)
 {
     ParticleSpawnParams& params = g_attachedFxSpawnParams;
     params.position[0] = entity->position.x;
@@ -516,7 +516,7 @@ ParticleSpawnParams* Group822755D0_823A5F08(Entity* entity)
     params.position[2] = entity->position.z;
     params.flags = kSpawnPosition;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     params.flags |= kSpawnAngles;
     params.angles[0] = angles[0];
     params.angles[1] = angles[1];
@@ -598,7 +598,7 @@ int32_t avatar_AttachFxToModelNode(const AvatarCallout* callout, const ParticleS
     const AssetId* const asset = CalloutData<AssetId>(callout, 0x48);
     if (!*asset)
         return 0;
-    const EntityAudioPoint10* const node =
+    const ModelNode* const node =
         avatar_FindModelNodeById(entity, static_cast<uint16_t>(CalloutValue<uint32_t>(callout, 0x4C)));
     if (!node)
         return 0;
@@ -613,7 +613,7 @@ int32_t avatar_AttachFxToModelNode(const AvatarCallout* callout, const ParticleS
 }
 
 // 0x8229C9F0. Kind 6: the particles at 0x48 attached to the entity with kinds 0x50 (-1 when 0x4C is set), flags 0x54.
-int32_t Group822755D0_8229C9F0(const AvatarCallout* callout, const ParticleSpawnParams* params, Entity* entity)
+int32_t avatar_AttachFxToEntity(const AvatarCallout* callout, const ParticleSpawnParams* params, Entity* entity)
 {
     const int32_t kinds = CalloutValue<int32_t>(callout, 0x4C) ? -1 : CalloutValue<int32_t>(callout, 0x50);
     const AssetId* const asset = CalloutData<AssetId>(callout, 0x48);
@@ -665,9 +665,9 @@ bool avatar_SpawnAttachedFx(Entity* entity, AvatarAttachedFx* fx)
     {
         ParticleEmitter* const emitter = EmitterAt(emitters, handle);
         if (once)
-            emitter->flags |= kEmitterFlag8;
+            emitter->flags |= kEmitterFlagEndWhenDone;
         else
-            emitter->flags &= ~kEmitterFlag8;
+            emitter->flags &= ~kEmitterFlagEndWhenDone;
         spawned = true;
     }
     return once ? false : spawned;
@@ -680,23 +680,23 @@ void avatar_GetAttachedFxPlacement(Entity* entity, const AvatarAttachedFx* fx, V
     const bool turned = (fx->flags & kFxTurned) != 0;
     if (fx->kind == kFxBone && fx->bone != -1)
     {
-        const int32_t slot = Common_util_82219C48(entity, fx->bone);
+        const int32_t slot = Entity_GetSkeletonBoneIndex(entity, fx->bone);
         if (slot != -1)
-            Common_util_82220750(entity, static_cast<uint16_t>(slot), position);
+            Entity_GetBonePosition(entity, static_cast<uint16_t>(slot), position);
         if (turned)
         {
-            const int32_t again = Common_util_82219C48(entity, fx->bone);
+            const int32_t again = Entity_GetSkeletonBoneIndex(entity, fx->bone);
             if (again != -1)
-                Common_util_822366E8(entity, static_cast<uint16_t>(again), angles);
+                Entity_GetBoneAngles(entity, static_cast<uint16_t>(again), angles);
             return;
         }
     }
     else if (fx->kind == kFxModelNode)
     {
-        Common_util_821EE470(fx->modelNode, &entity->transform, EntityBoneSlot(entity), position);
+        ModelNode_GetPosition(fx->modelNode, &entity->transform, EntityBoneSlot(entity), position);
         if (turned)
         {
-            actorBody_util(fx->modelNode, &entity->transform, EntityBoneSlot(entity), angles);
+            ModelNode_GetAngles(fx->modelNode, &entity->transform, EntityBoneSlot(entity), angles);
             return;
         }
     }
@@ -705,7 +705,7 @@ void avatar_GetAttachedFxPlacement(Entity* entity, const AvatarAttachedFx* fx, V
         *position = entity->position;
         if (turned)
         {
-            Common_util_82217FD0(entity, angles);
+            Entity_GetWorldAngles(entity, angles);
             return;
         }
     }
@@ -715,7 +715,7 @@ void avatar_GetAttachedFxPlacement(Entity* entity, const AvatarAttachedFx* fx, V
 }
 
 // 0x8229CBD0. The rumble at 0x48 on the params' pad (flag 0x80) or the entity's; with 0x4C set, only with a pad.
-void Group822755D0_8229CBD0(const AvatarCallout* callout, const ParticleSpawnParams* params, Entity* entity)
+void AvatarCallout_RumblePad(const AvatarCallout* callout, const ParticleSpawnParams* params, Entity* entity)
 {
     const Vec4 position = SpawnPositionOr(params, entity->position);
     const int32_t pad = params && (params->flags & kSpawnPad) ? params->padIndex : entity->padIndex;
@@ -723,21 +723,21 @@ void Group822755D0_8229CBD0(const AvatarCallout* callout, const ParticleSpawnPar
         return;
     const GameWorld* const world = entity->world;
     if (world->holds.holdCounts[1] == 0 && world->holds.releaseTimers[1] <= 0.0f)
-        avatar_util_821CB3B0(CalloutData<uint32_t>(callout, 0x48), &position, 1.0f, static_cast<uint32_t>(pad));
+        RumbleEffects_Play(CalloutData<uint32_t>(callout, 0x48), &position, 1.0f, static_cast<uint32_t>(pad));
 }
 
 // 0x8229CCC8. Placed at params, the model node 0x58 names (when 0x5C is set) and then bone 0x60 (when 0x64 is set,
-// also written back to params): the cue as Group822755D0 plays it, then the effect at 0x54.
-int32_t Group822755D0_8229CCC8(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
-                               int32_t* result, Effect** effect, const EntityAudioPoint10** node)
+// also written back to params): the cue as AvatarCallout_PlayCueAndParticles plays it, then the effect at 0x54.
+int32_t AvatarCallout_PlayCueAndEffect(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
+                               int32_t* result, Effect** effect, const ModelNode** node)
 {
     Vec4 position = SpawnPositionOr(params, entity->position);
-    const EntityAudioPoint10* found = nullptr;
+    const ModelNode* found = nullptr;
     if (CalloutValue<int32_t>(callout, 0x5C))
     {
         found = avatar_FindModelNodeById(entity, static_cast<uint16_t>(CalloutValue<uint32_t>(callout, 0x58)));
         if (found)
-            Common_util_821EE470(found, &entity->transform, EntityBoneSlot(entity), &position);
+            ModelNode_GetPosition(found, &entity->transform, EntityBoneSlot(entity), &position);
     }
     const uint32_t* const cue = CalloutData<uint32_t>(callout, 0x48);
     if (*cue)
@@ -755,9 +755,9 @@ int32_t Group822755D0_8229CCC8(const AvatarCallout* callout, ParticleSpawnParams
         const int32_t bone = CalloutValue<int32_t>(callout, 0x60);
         if (bone != -1)
         {
-            const int32_t slot = Common_util_82219C48(entity, static_cast<int16_t>(bone));
+            const int32_t slot = Entity_GetSkeletonBoneIndex(entity, static_cast<int16_t>(bone));
             if (slot != -1)
-                Common_util_82220750(entity, static_cast<uint16_t>(slot), &position);
+                Entity_GetBonePosition(entity, static_cast<uint16_t>(slot), &position);
         }
         if (params)
         {
@@ -768,7 +768,7 @@ int32_t Group822755D0_8229CCC8(const AvatarCallout* callout, ParticleSpawnParams
         }
     }
     const int32_t spawned =
-        Group822755D0_8229CF18(entity, CalloutData<AssetId>(callout, 0x54), params, effect, &position);
+        avatar_SpawnCalloutEffect(entity, CalloutData<AssetId>(callout, 0x54), params, effect, &position);
     if (result)
         *result = spawned;
     return spawned;
@@ -776,7 +776,7 @@ int32_t Group822755D0_8229CCC8(const AvatarCallout* callout, ParticleSpawnParams
 
 // 0x8229CF18. The effect at params, the position or the entity, along params' direction or the view's z when the
 // effect asset (types 0 and 3) asks; held open (-1) when out wants it.
-int32_t Group822755D0_8229CF18(Entity* entity, const AssetId* asset, const ParticleSpawnParams* params,
+int32_t avatar_SpawnCalloutEffect(Entity* entity, const AssetId* asset, const ParticleSpawnParams* params,
                                Effect** out, const Vec4* position)
 {
     if (!*asset)
@@ -814,7 +814,7 @@ int32_t Group822755D0_8229CF18(Entity* entity, const AssetId* asset, const Parti
 
 // 0x8229CAC8. Kind 11: textures 0x48 and 0x4C (optional), facing the eye when 0x50 is set; pixel constant 0x60, size
 // 0x54 growing by 0x58 over life 0x5C, fade start 0x64, gravity 0x68, aspect 0x6C, colour 0x70 at full alpha.
-void Group822755D0_8229CAC8(const AvatarCallout* callout, Entity* entity)
+void AvatarCallout_SpawnSprite(const AvatarCallout* callout, Entity* entity)
 {
     const AssetId* const texture = CalloutData<AssetId>(callout, 0x48);
     if (!*texture)

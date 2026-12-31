@@ -59,11 +59,11 @@ constexpr int32_t kVehicleMsgGetConnectedVehicle = 333;       // objMsgId_Banjo_
 
 struct VehicleMessageInt : WorldMessage // the ones with one word, 8 bytes on the Xbox
 {
-    int32_t unk04;
+    int32_t value;
 };
 struct VehicleMessageFloat : WorldMessage // likewise
 {
-    float unk04;
+    float seconds;
 };
 struct VehicleMessageEntity : WorldMessage // VehicleDrop, GetConnectedVehicle and RustBallDetached
 {
@@ -100,7 +100,7 @@ struct VehicleMessageFxOverrides : WorldMessage // CheckCollisionFxOverrides, 32
 struct VehicleMessageEnterVehicle : WorldMessage // 16 bytes on the Xbox
 {
     Entity* vehicle;                 // 0x04, the vehicle
-    const struct Entity_C40* seat; // 0x08, the seat
+    const struct VehicleSeat* seat; // 0x08, the seat
     uint8_t entersAtOnce;                 // 0x0C, the rider's
 };
 struct VehicleMessageImpact : WorldMessage // VehicleImpact, 48 bytes on the Xbox

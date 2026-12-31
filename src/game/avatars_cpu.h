@@ -21,7 +21,7 @@ static_assert(sizeof(EntityAvatarCPUBrightnessControlUnitParams) == 0x1C8);
 const ObjectClass* EntityAvatarCPUBrightnessControlUnit_GetClass();                               // 0x823FFEC0
 void EntityAvatarCPUBrightnessControlUnit_GetSize(ObjectSizes* sizes);                            // 0x823FFEA8
 int32_t EntityAvatarCPUBrightnessControlUnit_Init(Object* object, const ObjCreateParams* params); // 0x823FFF48
-void EntityAvatarCPUBrightnessControlUnit_Slot5(Entity* entity, GameWorld* world);                // 0x823FFF70
+void EntityAvatarCPUBrightnessControlUnit_Step(Entity* entity, GameWorld* world);                // 0x823FFF70
 void EntityAvatarCPUBrightnessControlUnit_HandleMessage(Object* object, void* message);           // 0x82400058
 
 struct EntityAvatarCPUBugZapperParams : AvatarParams
@@ -39,11 +39,11 @@ const ObjectClass* EntityAvatarCPUBugZapper_GetClass();                         
 void EntityAvatarCPUBugZapper_GetSize(ObjectSizes* sizes);                            // 0x824001E0
 int32_t EntityAvatarCPUBugZapper_Init(Object* object, const ObjCreateParams* params); // 0x82400288
 void EntityAvatarCPUBugZapper_Destroy(Object* object);                                // 0x82400380
-void EntityAvatarCPUBugZapper_Slot5(Entity* entity, GameWorld* world);                // 0x824003E8
-void EntityAvatarCPUBugZapper_Slot6(Entity* entity, GameWorld* world);                // 0x82400538
+void EntityAvatarCPUBugZapper_Step(Entity* entity, GameWorld* world);                // 0x824003E8
+void EntityAvatarCPUBugZapper_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82400538
 void EntityAvatarCPUBugZapper_HandleMessage(Object* object, void* message);           // 0x82400870
 void EntityAvatarCPUBugZapper_SetState(Entity* entity, int32_t state); // 0x824009B8, 0 turns it on and 1 off
-void UsesStr_effectLocator1(Entity* entity, int32_t value); // 0x82400C10, hands the value to those effects
+void EntityAvatarCPUBugZapper_ShowEffects(Entity* entity, int32_t value); // 0x82400C10, hands the value to those effects
 
 struct EntityAvatarCPUConsoleAccessHatchParams : AvatarParams
 {
@@ -74,8 +74,8 @@ static_assert(sizeof(EntityAvatarCPULiftParams) == 0x1E4);
 const ObjectClass* EntityAvatarCPULift_GetClass();                               // 0x824031E0
 void EntityAvatarCPULift_GetSize(ObjectSizes* sizes);                            // 0x824031C8
 int32_t EntityAvatarCPULift_Init(Object* object, const ObjCreateParams* params); // 0x82403270
-void EntityAvatarCPULift_Slot5(Entity* entity, GameWorld* world);                // 0x82403430
-void EntityAvatarCPULift_Slot6(Entity* entity, GameWorld* world);                // 0x82403498
+void EntityAvatarCPULift_Step(Entity* entity, GameWorld* world);                // 0x82403430
+void EntityAvatarCPULift_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82403498
 void EntityAvatarCPULift_HandleMessage(Object* object, void* message);           // 0x82403540
 void EntityAvatarCPULift_UpdateMotion(Entity* entity); // 0x824037A0, its animation and sound for where it is
 
@@ -89,6 +89,6 @@ static_assert(sizeof(EntityAvatarCPUSpinningDiskParams) == 0x1E0);
 const ObjectClass* EntityAvatarCPUSpinningDisk_GetClass();                               // 0x82403BB0
 void EntityAvatarCPUSpinningDisk_GetSize(ObjectSizes* sizes);                            // 0x822EF468
 int32_t EntityAvatarCPUSpinningDisk_Init(Object* object, const ObjCreateParams* params); // 0x82403C40
-void EntityAvatarCPUSpinningDisk_Slot5(Entity* entity, GameWorld* world);                // 0x82403CB0
-void EntityAvatarCPUSpinningDisk_Slot6(Entity* entity, GameWorld* world);                // 0x82403DE8
+void EntityAvatarCPUSpinningDisk_Step(Entity* entity, GameWorld* world);                // 0x82403CB0
+void EntityAvatarCPUSpinningDisk_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82403DE8
 void EntityAvatarCPUSpinningDisk_HandleMessage(Object* object, void* message);           // 0x82403E38

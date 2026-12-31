@@ -27,9 +27,9 @@ constexpr float kTwoPi = 6.2831855f;
 // The air gate's states: hidden, two orange and three green, the last with the picture.
 constexpr int32_t kGateHidden = 0;
 constexpr int32_t kGateOrange = 1;
-constexpr int32_t kGateOrange2 = 2;
+constexpr int32_t kGateOrangeLast = 2;
 constexpr int32_t kGateGreen = 3;
-constexpr int32_t kGateGreen2 = 4;
+constexpr int32_t kGateGreenFirst = 4;
 constexpr int32_t kGatePicture = 5;
 
 constexpr uint32_t kDrawHidden = 0x400; // a draw entry's per-viewport flags
@@ -56,18 +56,18 @@ struct EventGateState
     int32_t state;
 };
 
-Entity_AC0AirGate& AirGate(Entity* entity)
+EntityAvatarAirGateState& AirGate(Entity* entity)
 {
     return entity->airGate;
 }
 
-Entity_AC0TimedGate& TimedGate(Entity* entity)
+EntityAvatarTimedGateState& TimedGate(Entity* entity)
 {
     return entity->timedGate;
 }
 
 // A point on the rectangle's edge, that far along it from the bottom left corner.
-Vec4 AlongRectangle(const Entity_AC0AirGate& own, float distance)
+Vec4 AlongRectangle(const EntityAvatarAirGateState& own, float distance)
 {
     const float height = own.halfHeight * 2.0f;
     const float width = own.radius * 2.0f;
@@ -113,9 +113,9 @@ const ObjectClass* EntityAvatarAirGate_GetClass()
         table.init = EntityAvatarAirGate_Init;
         table.destroy = EntityAvatarAirGate_Destroy;
         table.handleMessage = EntityAvatarAirGate_HandleMessage;
-        table.step = EntityAvatarAirGate_Slot5;
+        table.step = EntityAvatarAirGate_Step;
         table.stepAfterPhysics = ObjectClass_DoNothing;
-        table.addToDrawList = EntityAvatarAirGate_Slot12;
+        table.addToDrawList = EntityAvatarAirGate_AddToDrawList;
         return table;
     }();
     return &objectClass;
@@ -132,7 +132,7 @@ void EntityAvatarAirGate_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarAirGate_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0AirGate& own = AirGate(entity);
+    EntityAvatarAirGateState& own = AirGate(entity);
     const auto& gate = *static_cast<const EntityAvatarAirGateParams*>(params);
     const int32_t count = gate.trailCount;
     InlineArray_Init(&own.trails, sizeof(AirGateTrail), static_cast<uint32_t>(count), 0);
@@ -146,7 +146,7 @@ int32_t EntityAvatarAirGate_Init(Object* object, const ObjCreateParams* params)
     {
         own.playerLooks[slot].trailAngle = 0.0f;
         own.playerLooks[slot].state = kGateHidden;
-        EntityAvatarAirGate_shared_823F20F0(entity, kGateHidden, slot);
+        EntityAvatarAirGate_SetState(entity, kGateHidden, slot);
     }
 
     const float spacing =
@@ -163,8 +163,8 @@ int32_t EntityAvatarAirGate_Init(Object* object, const ObjCreateParams* params)
         own.gateEffect->gateHalfWidth = own.radius;
         own.gateEffect->gateHalfHeight = own.halfHeight;
     }
-    EntityAvatarAirGate_shared(entity, 0, 0.0f);
-    EntityAvatarAirGate_shared(entity, 1, 0.0f);
+    EntityAvatarAirGate_MoveTrails(entity, 0, 0.0f);
+    EntityAvatarAirGate_MoveTrails(entity, 1, 0.0f);
     entity->sphereRadius = (std::max(own.radius, own.halfHeight) * 1.41f + own.trailSize) / (entity->scaleZ * entity->modelScale);
     own.time = 0.0f;
     return 1;
@@ -177,14 +177,14 @@ void EntityAvatarAirGate_Destroy(Object* object)
 }
 
 // 0x823F19B0
-void EntityAvatarAirGate_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarAirGate_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0AirGate& own = AirGate(entity);
+    EntityAvatarAirGateState& own = AirGate(entity);
     const float step = entity->frameTime;
     own.time += step;
     for (int32_t slot = 0; slot < 2; ++slot)
     {
-        Entity_AC0AirGate_30& state = own.playerLooks[slot];
+        EntityAvatarAirGatePlayerLook& state = own.playerLooks[slot];
         const int32_t active = state.state != kGateHidden;
         if (own.gateEffect)
         {
@@ -192,32 +192,32 @@ void EntityAvatarAirGate_Slot5(Entity* entity, GameWorld* world)
             own.gateEffect->drawsTrails[slot] = active;
         }
         if (active)
-            EntityAvatarAirGate_shared(entity, slot, step);
+            EntityAvatarAirGate_MoveTrails(entity, slot, step);
         if (state.isFadingOut && state.opacity != 0.0f)
             state.opacity = std::max(state.opacity - step, 0.0f);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x823F1A98. Draws the model at every trail, each player slot's only in its own viewport.
-WorldDrawEntry* EntityAvatarAirGate_Slot12(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* EntityAvatarAirGate_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                         WorldDrawList* list)
 {
-    Entity_AC0AirGate& own = AirGate(entity);
+    EntityAvatarAirGateState& own = AirGate(entity);
     WorldDrawEntry* entry = nullptr;
     const Matrix44 rotation = Matrix44_RotationQuaternion(entity->rotation);
     for (int32_t slot = 0; slot < 2; ++slot)
     {
         if (!g_viewportCameras[slot])
             continue;
-        const Entity_AC0AirGate_30& state = own.playerLooks[slot];
+        const EntityAvatarAirGatePlayerLook& state = own.playerLooks[slot];
         const float opacity = state.isFadingOut ? state.opacity : 1.0f;
         if (!(opacity > 0.0f))
             continue;
         for (const auto* trail = InlineArray_Begin<AirGateTrail>(own.trails);
              trail < InlineArray_End<AirGateTrail>(own.trails); ++trail)
         {
-            entry = Common_util_82219FD8(entity, localPlayers, list);
+            entry = Entity_AddToDrawList(entity, localPlayers, list);
             const float scale = own.trailSize * opacity;
             Matrix44 frame = Matrix44_Multiply(Matrix44_Scaling(scale, scale, scale), rotation);
             const Vec4& position = trail->positions[slot];
@@ -243,25 +243,25 @@ void EntityAvatarAirGate_HandleMessage(Object* object, void* message)
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgGeneralActivate:
-        EntityAvatarAirGate_shared_823F20F0(entity, kGateGreen, 0);
-        EntityAvatarAirGate_shared_823F20F0(entity, kGateGreen, 1);
+        EntityAvatarAirGate_SetState(entity, kGateGreen, 0);
+        EntityAvatarAirGate_SetState(entity, kGateGreen, 1);
         break;
     case kObjMsgGeneralDeactivate:
-        EntityAvatarAirGate_shared_823F20F0(entity, kGateHidden, 0);
-        EntityAvatarAirGate_shared_823F20F0(entity, kGateHidden, 1);
+        EntityAvatarAirGate_SetState(entity, kGateHidden, 0);
+        EntityAvatarAirGate_SetState(entity, kGateHidden, 1);
         break;
     case kVehicleMsgSceneReplayCreateFunctional:
-        static_cast<VehicleMessageInt*>(message)->unk04 = 11;
+        static_cast<VehicleMessageInt*>(message)->value = 11;
         return;
     case kObjMsgBanjoAvatarGateChangeState:
     {
         const auto& change = *static_cast<const WorldMessageGateState*>(message);
-        EntityAvatarAirGate_shared_823F20F0(entity, change.state, static_cast<int32_t>(change.playerSlot));
+        EntityAvatarAirGate_SetState(entity, change.state, static_cast<int32_t>(change.playerSlot));
         break;
     }
     case kMsgGateFadeOut:
     {
-        Entity_AC0AirGate_30& state =
+        EntityAvatarAirGatePlayerLook& state =
             AirGate(entity).playerLooks[static_cast<const WorldMessageGateFadeOut*>(message)->playerSlot];
         state.isFadingOut = 1;
         state.opacity = 1.0f;
@@ -274,16 +274,16 @@ void EntityAvatarAirGate_HandleMessage(Object* object, void* message)
 }
 
 // 0x823F1E48
-void EntityAvatarAirGate_shared(Entity* entity, int32_t slot, float time)
+void EntityAvatarAirGate_MoveTrails(Entity* entity, int32_t slot, float time)
 {
-    Entity_AC0AirGate& own = AirGate(entity);
+    EntityAvatarAirGateState& own = AirGate(entity);
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const float turn = own.trailSpeed * time;
     const float perimeter = (own.halfHeight + own.radius) * 4.0f;
     float step = 0.0f;
     if (own.isRectangle)
-        step = Common_util_821D66C8(turn) * own.radius;
+        step = Math_Tan(turn) * own.radius;
     else
         own.playerLooks[slot].trailAngle += turn;
 
@@ -319,9 +319,9 @@ void EntityAvatarAirGate_shared(Entity* entity, int32_t slot, float time)
 }
 
 // 0x823F20F0. Sets the player slot's state and the look that goes with it, recording it for the slot's own player.
-void EntityAvatarAirGate_shared_823F20F0(Entity* entity, int32_t state, int32_t slot)
+void EntityAvatarAirGate_SetState(Entity* entity, int32_t state, int32_t slot)
 {
-    Entity_AC0AirGate& own = AirGate(entity);
+    EntityAvatarAirGateState& own = AirGate(entity);
     LevelScript* const script = RecordingScript(entity);
     if (script && g_session.hasFirstPlayer &&
         Player_SlotFromController(g_session.players[0]) == static_cast<uint32_t>(slot))
@@ -332,13 +332,13 @@ void EntityAvatarAirGate_shared_823F20F0(Entity* entity, int32_t state, int32_t 
             if (script->isRecording)
             {
                 const EventGateState event{handle->id, state};
-                script->recorder->vf4(script, kEventGateState, &event);
+                script->recorder->RecordEvent(script, kEventGateState, &event);
             }
         }
     }
 
-    Entity_AC0AirGate_30& look = own.playerLooks[slot];
-    const bool wasGreen = look.state == kGateGreen || look.state == kGateGreen2;
+    EntityAvatarAirGatePlayerLook& look = own.playerLooks[slot];
+    const bool wasGreen = look.state == kGateGreen || look.state == kGateGreenFirst;
     look.state = state;
     look.isFadingOut = 0;
     look.opacity = 1.0f;
@@ -357,11 +357,11 @@ void EntityAvatarAirGate_shared_823F20F0(Entity* entity, int32_t state, int32_t 
     switch (state)
     {
     case kGateOrange:
-    case kGateOrange2:
+    case kGateOrangeLast:
         look.colour = 0xFF8000FF;
         break;
     case kGateGreen:
-    case kGateGreen2:
+    case kGateGreenFirst:
     case kGatePicture:
         look.colour = 0x00FF00FF;
         break;
@@ -388,8 +388,8 @@ const ObjectClass* EntityAvatarTimedGate_GetClass()
         table.init = EntityAvatarTimedGate_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarTimedGate_HandleMessage;
-        table.step = EntityAvatarTimedGate_Slot5;
-        table.stepAfterPhysics = EntityAvatarTimedGate_Slot6;
+        table.step = EntityAvatarTimedGate_Step;
+        table.stepAfterPhysics = EntityAvatarTimedGate_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -405,12 +405,12 @@ void EntityAvatarTimedGate_GetSize(ObjectSizes* sizes)
 // 0x8242E770. The Xbox leaves the phantom, the action and the water's body to the handler.
 int32_t EntityAvatarTimedGate_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0TimedGate& own = TimedGate(AsEntity(object));
+    EntityAvatarTimedGateState& own = TimedGate(AsEntity(object));
     const auto& gate = *static_cast<const EntityAvatarTimedGateParams*>(params);
     own.requests = 0;
     own.visitor = nullptr;
     own.levelShape = gate.levelShape;
-    own.unk08 = gate.unk1C4;
+    own.unk08 = gate.cutscene;
     own.openScript = gate.openScript;
     own.waterDropScript = gate.waterDropScript;
     own.waterBackScript = gate.waterBackScript;
@@ -429,9 +429,9 @@ int32_t EntityAvatarTimedGate_Init(Object* object, const ObjCreateParams* params
 }
 
 // 0x8242E878. Lets the water back in once its time is up.
-void EntityAvatarTimedGate_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarTimedGate_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TimedGate& own = TimedGate(entity);
+    EntityAvatarTimedGateState& own = TimedGate(entity);
     if (own.dialogDelay != 0.0f)
         own.dialogDelay = std::max(own.dialogDelay - entity->frameTime, 0.0f);
     if (own.isWaterDown)
@@ -441,21 +441,21 @@ void EntityAvatarTimedGate_Slot5(Entity* entity, GameWorld* world)
         {
             if (own.waterBody > -1)
             {
-                Common_util_82385458(entity->world->water, own.waterBody, 1, 0.0f, own.waterDropTime, 0);
+                LevelWater_SetLayerLevel(entity->world->water, own.waterBody, 1, 0.0f, own.waterDropTime, 0);
                 if (own.waterBackScript)
-                    Common_util_82399958(&entity->world->scriptRequests, &own.waterBackScript, 1);
+                    WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.waterBackScript, 1);
                 own.isWaterDown = 0;
             }
             own.waterDownTimeLeft = 0.0f;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8242E960
-void EntityAvatarTimedGate_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarTimedGate_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0TimedGate& own = TimedGate(entity);
+    EntityAvatarTimedGateState& own = TimedGate(entity);
     if (own.requests & kFlagOpen)
     {
         if (own.liftAction)
@@ -469,7 +469,7 @@ void EntityAvatarTimedGate_Slot6(Entity* entity, GameWorld* world)
     {
         own.isRising = 0;
         StopSound(entity, kOpeningSound);
-        Common_util_82223698(entity, kCalloutOpened, nullptr);
+        Entity_RunCallouts(entity, kCalloutOpened, nullptr);
     }
     if (!own.state && own.phantom)
     {
@@ -481,32 +481,32 @@ void EntityAvatarTimedGate_Slot6(Entity* entity, GameWorld* world)
                 own.isRising = 1;
                 own.state = kStateOpen;
                 own.requests |= kFlagOpen;
-                Common_util_82399958(&world->scriptRequests, &own.openScript, 1);
-                Common_util_82223698(entity, kCalloutOpening, nullptr);
+                WorldScriptRequests_RequestScript(&world->scriptRequests, &own.openScript, 1);
+                Entity_RunCallouts(entity, kCalloutOpening, nullptr);
             }
             else if (own.dialogDelay <= 0.0f && found->tag == kTagVehicle)
             {
                 own.dialogDelay = kTellAgain;
-                Common_util_823999D0(&world->scriptRequests, &own.shutDialog, 1);
+                WorldScriptRequests_RequestDialog(&world->scriptRequests, &own.shutDialog, 1);
             }
         }
         own.visitor = found;
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8242EB90
 void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0TimedGate& own = TimedGate(entity);
+    EntityAvatarTimedGateState& own = TimedGate(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
     {
         avatar_HandleMessage(object, message);
         GameWorld* const world = static_cast<const WorldMessageWorld*>(message)->world;
-        own.waterBody = FnTable821007C8_util_823853C0(world->water, own.waterId);
+        own.waterBody = LevelWater_FindBodyForSheet(world->water, own.waterId);
         if (own.levelShape)
         {
             if (const LevelShape* const shape = ShapeById(world->levelShapes, own.levelShape))
@@ -515,7 +515,7 @@ void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
                 Vec4 max{};
                 LevelShape_GetAabb(shape, &min, &max);
                 own.phantom = NewPhantom(min, max);
-                Common_util_8238EB08(&world->physics, own.phantom, 0);
+                WorldPhysics_AddPhantom(&world->physics, own.phantom, 0);
             }
         }
 
@@ -529,7 +529,7 @@ void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
         own.liftAction->memSizeAndFlags = sizeof(HavokActionLift);
         own.liftAction->isRunning = 0;
         hkpArrayAction_AddEntity(own.liftAction, body);
-        Common_util_8296A518(body, 1);
+        hkpRigidBody_SetDeactivatorType(body, 1);
         hkpEntity_Activate(body);
         AddAction(&entity->world->physics, own.liftAction);
         ++entity->noCarryCount;
@@ -555,12 +555,12 @@ void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
         break;
     }
     case kObjMsgSceneBegin:
-        Common_util_82542F10(entity, 1, 1, 0, 0.0f, 0.0f, 0);
+        Entity_RegisterBoltHead(entity, 1, 1, 0, 0.0f, 0.0f, 0);
         if (own.startOpenFlag && PlayerHasFlag(own.startOpenFlag))
         {
             own.state = kStateOpen;
             own.requests |= kFlagOpen;
-            Common_util_82399958(&entity->world->scriptRequests, &own.openScript, 1);
+            WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.openScript, 1);
         }
         break;
     case kObjMsgBanjoBoltHeadActivated:
@@ -568,10 +568,10 @@ void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
         {
             if (own.isWaterDown != 1)
             {
-                Common_util_82385458(entity->world->water, own.waterBody, 1, -own.waterDrop, own.waterDropTime, 0);
+                LevelWater_SetLayerLevel(entity->world->water, own.waterBody, 1, -own.waterDrop, own.waterDropTime, 0);
                 own.waterDownTimeLeft = own.waterDownTime;
                 if (own.waterDropScript)
-                    Common_util_82399958(&entity->world->scriptRequests, &own.waterDropScript, 1);
+                    WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.waterDropScript, 1);
                 own.isWaterDown = 1;
             }
         }
@@ -579,9 +579,9 @@ void EntityAvatarTimedGate_HandleMessage(Object* object, void* message)
         {
             own.state = kStateOpen;
             own.requests |= kFlagOpen;
-            Common_util_82223698(entity, kCalloutOpening, nullptr);
+            Entity_RunCallouts(entity, kCalloutOpening, nullptr);
             own.isRising = 1;
-            Common_util_82399958(&entity->world->scriptRequests, &own.openScript, 1);
+            WorldScriptRequests_RequestScript(&entity->world->scriptRequests, &own.openScript, 1);
         }
         break;
     default:

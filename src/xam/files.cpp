@@ -191,7 +191,7 @@ int32_t GetOverlappedResult(void*, XFileOverlapped* overlapped, uint32_t* transf
 }
 
 // 0x82274F48. The audio system's reads: internalHigh is all ones until the bytes are there.
-int32_t j_SetLastError_wrapper(void*, void* overlapped, uint32_t* transferred, int32_t)
+int32_t XactFile_GetOverlappedResult(void*, void* overlapped, uint32_t* transferred, int32_t)
 {
     const uintptr_t bytes = static_cast<const XactOverlapped*>(overlapped)->internalHigh;
     if (bytes == ~uintptr_t{0})
@@ -206,7 +206,7 @@ int32_t j_SetLastError_wrapper(void*, void* overlapped, uint32_t* transferred, i
 }
 
 // 0x826F1A78
-uint32_t j_GetLastError()
+uint32_t XGetLastError()
 {
     return platform::LastError();
 }
@@ -250,7 +250,7 @@ bool FileTimeToSystemTime(const uint64_t* fileTime, XSystemTime* time)
 }
 
 // 0x826F4388. CompareFileTime.
-int32_t Class8212503C_util_826F4388(const uint64_t* a, const uint64_t* b)
+int32_t CompareFileTime(const uint64_t* a, const uint64_t* b)
 {
     return *a < *b ? -1 : *a > *b ? 1 : 0;
 }

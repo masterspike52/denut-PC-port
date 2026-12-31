@@ -15,12 +15,12 @@ struct CollisionContact;
 struct TargetBox;
 
 // The states a projectile goes through, each run by its class's own slot.
-constexpr int32_t kProjectileState0 = 0; // out of the way: off the entity tree, and gone once orphaned
-constexpr int32_t kProjectileState1 = 1; // launched this step
-constexpr int32_t kProjectileState2 = 2; // in flight
-constexpr int32_t kProjectileState3 = 3; // it hit, and its explosion runs
-constexpr int32_t kProjectileState4 = 4; // it ran out of time
-constexpr int32_t kProjectileState5 = 5; // over, waiting for its sounds
+constexpr int32_t kProjectileStateIdle = 0; // out of the way: off the entity tree, and gone once orphaned
+constexpr int32_t kProjectileStateLaunched = 1; // launched this step
+constexpr int32_t kProjectileStateFlight = 2; // in flight
+constexpr int32_t kProjectileStateExploding = 3; // it hit, and its explosion runs
+constexpr int32_t kProjectileStateTimedOut = 4; // it ran out of time
+constexpr int32_t kProjectileStateOver = 5; // over, waiting for its sounds
 constexpr int32_t kProjectileState6 = 6;
 constexpr int32_t kProjectileState7 = 7; // nothing runs
 
@@ -85,7 +85,7 @@ struct AvatarProjectile : Entity
     int32_t ownerHit;              // 0xCF8, set: there it hit, at ownerHitPosition
     Entity* hitVehicle;            // 0xCFC, the vehicle it hit
     uint32_t takesBodyFromAsset;   // 0xD00, its params'
-    int32_t unkD04;                // 0xD04, their unk24C
+    int32_t skipsNetTransform;                // 0xD04, likewise
     int32_t aimsAtLaunch;          // 0xD08, set, it's aimed at a target as it's launched
     float aimRange;                // 0xD0C, how far that looks
     float fullAimAngleScale;       // 0xD10, scales aimAngle to the angle it's turned all the way at
@@ -114,7 +114,7 @@ struct AvatarProjectileParams : AvatarParams
     uint32_t firedFrom;      // 0x240, as a 32-bit address
     uint32_t firingBlock;    // 0x244, as a 32-bit address
     int32_t usesNetObject;   // 0x248, set, a weapon's shots get net objects online
-    int32_t unk24C;          // 0x24C, unkD04
+    int32_t skipsNetTransform;          // 0x24C
     int32_t aimsAtLaunch;    // 0x250
     float aimRange;          // 0x254
     float fullAimAngleScale; // 0x258
@@ -128,49 +128,49 @@ void entityAvatarProjectile_GetSize(ObjectSizes* sizes);               // 0x8241
 int32_t entityAvatarProjectile_Init(Object* object, const ObjCreateParams* params); // 0x8240FC00
 void entityAvatarProjectile_Destroy(Object* object);                                // 0x8240FE70
 void entityAvatarProjectile_HandleMessage(Object* object, void* message);           // 0x82410390
-MultiplayerObject* entityAvatarProjectile_Slot4(MultiplayerSession* party);         // 0x82411CD8
-void entityAvatarProjectile_Slot5(Entity* entity, GameWorld* world);                // 0x8240FEC8
-void entityAvatarProjectile_Slot6(Entity* entity, GameWorld* world);                // 0x82410020
-void entityAvatarProjectile_Slot13(AvatarProjectile* projectile, int32_t state, int32_t old); // 0x82410820
-void entityAvatarProjectile_Slot14(AvatarProjectile* projectile, int32_t old, int32_t state); // 0x82410AA8
-void entityAvatarProjectile_Slot17(AvatarProjectile* projectile);                     // 0x82410BC0
-void entityAvatarProjectile_Slot19(AvatarProjectile* projectile);                     // 0x82410BD0
-void entityAvatarProjectile_Slot20(AvatarProjectile* projectile);                     // 0x82410C38
-void entityAvatarProjectile_Slot21(AvatarProjectile* projectile);                     // 0x82410C90
+MultiplayerObject* entityAvatarProjectile_CreateNetObject(MultiplayerSession* party);         // 0x82411CD8
+void entityAvatarProjectile_Step(Entity* entity, GameWorld* world);                // 0x8240FEC8
+void entityAvatarProjectile_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82410020
+void entityAvatarProjectile_EnterState(AvatarProjectile* projectile, int32_t state, int32_t old); // 0x82410820
+void entityAvatarProjectile_LeaveState(AvatarProjectile* projectile, int32_t old, int32_t state); // 0x82410AA8
+void entityAvatarProjectile_StepLaunched(AvatarProjectile* projectile);                     // 0x82410BC0
+void entityAvatarProjectile_StepExploding(AvatarProjectile* projectile);                     // 0x82410BD0
+void entityAvatarProjectile_StepTimedOut(AvatarProjectile* projectile);                     // 0x82410C38
+void entityAvatarProjectile_StepOver(AvatarProjectile* projectile);                     // 0x82410C90
 
 void entityAvatarProjectile_SetState(AvatarProjectile* projectile, int32_t state);        // 0x82410790
-void entityAvatarProjectile_SetState_helper(AvatarProjectile* projectile, int32_t state); // 0x82410690
+void entityAvatarProjectile_WriteNetState(AvatarProjectile* projectile, int32_t state); // 0x82410690
 // Scales its velocity as it enters or leaves the water, with a splash.
 void entityAvatarProjectile_UpdateWaterEntry(AvatarProjectile* projectile); // 0x82410CE0
 // Checks the way out of the barrel: 0 when something in it was hit, 2 when it may not be fired, else 1. ignoreShooter
 // is set for firedFrom to join what it flies through.
-int32_t entityAvatarProjectile_Slot6_helper(AvatarProjectile* projectile, int32_t* ignoreShooter); // 0x82411378
+int32_t entityAvatarProjectile_CheckMuzzle(AvatarProjectile* projectile, int32_t* ignoreShooter); // 0x82411378
 
 // Launches it from the position along the direction, at its speed on top of velocity; with exact set, at velocity.
-void Common_util_82410E60(AvatarProjectile* projectile, const Vec4* position, const Vec4* rotation,
+void entityAvatarProjectile_Launch(AvatarProjectile* projectile, const Vec4* position, const Vec4* rotation,
                           const Vec4* direction, const Vec4* velocity, uint32_t kinds, uint32_t flags, Entity* actor,
                           TargetBox* target, bool exact); // 0x82410E60
 // Turns the direction toward its target, looking for one first.
-void Common_util_helper_82411A98(AvatarProjectile* projectile, const Vec4* position, Vec4* direction); // 0x82411A98
-void Common_util_82411220(AvatarProjectile* projectile); // 0x82411220, what fired it is gone
+void entityAvatarProjectile_AimAtTarget(AvatarProjectile* projectile, const Vec4* position, Vec4* direction); // 0x82411A98
+void entityAvatarProjectile_Orphan(AvatarProjectile* projectile); // 0x82411220, what fired it is gone
 // Tells who fired it how they feel about the hit.
-void Common_util_824112C8(AvatarProjectile* projectile, const Entity* entity); // 0x824112C8
+void entityAvatarProjectile_SendMoodReaction(AvatarProjectile* projectile, const Entity* entity); // 0x824112C8
 // Has it touch the entity at the hit, with the velocity times scale as the impulse.
-CollisionContact* Common_util_823AC578(AvatarProjectile* projectile, Entity* entity, const Vec4* velocity, float scale,
+CollisionContact* entityAvatarProjectile_AddHitContact(AvatarProjectile* projectile, Entity* entity, const Vec4* velocity, float scale,
                                        const CastHit* hit, uint32_t flags, void** part); // 0x823AC578
 // Whether it hits the entity at the point: anything but what fired it, and that once it has left it.
-bool Common_util_823AC618(const AvatarProjectile* projectile, const Entity* entity, const Vec4& point); // 0x823AC618
+bool entityAvatarProjectile_CanHitEntity(const AvatarProjectile* projectile, const Entity* entity, const Vec4& point); // 0x823AC618
 // Adds the entity to an array of IgnoredEntity once, the world's avatar only with always set; false if it was there.
-bool Common_util_823AA040(InlineArray* array, const GameWorld* world, Entity* entity,
+bool IgnoredEntities_Add(InlineArray* array, const GameWorld* world, Entity* entity,
                           int32_t always); // 0x823AA040
-bool Common_util_823A5608(Entity* entity, const Vec4* point, const Vec4* normal); // 0x823A5608, its callouts for a hit
+bool Entity_RunHitCallouts(Entity* entity, const Vec4* point, const Vec4* normal); // 0x823A5608, its callouts for a hit
 
-void entityAvatarProjectile_Slot5_helper(EntityAvatarProjectileNetObj* net);          // 0x82416B00
-bool entityAvatarProjectile_Slot5_helper_82416EE8(EntityAvatarProjectileNetObj* net); // 0x82416EE8, all machines done
-void entityAvatarProjectile_SetState_helper_82417000(EntityAvatarProjectileNetObj* net, const Entity* hit); // 0x82417000
+void EntityAvatarProjectileNetObj_Step(EntityAvatarProjectileNetObj* net);          // 0x82416B00
+bool EntityAvatarProjectileNetObj_IsFinished(EntityAvatarProjectileNetObj* net); // 0x82416EE8, all machines done
+void EntityAvatarProjectileNetObj_WriteHit(EntityAvatarProjectileNetObj* net, const Entity* hit); // 0x82417000
 void entityAvatarProjectile_WriteNetTransform(EntityAvatarProjectileNetObj* net);                            // 0x82417170
 // Whether it hit an object that has a net object.
-bool EntityAvatarProjectileNetObj_util_82417278(EntityAvatarProjectileNetObj* net); // 0x82417278
+bool EntityAvatarProjectileNetObj_HasHitNetObject(EntityAvatarProjectileNetObj* net); // 0x82417278
 
 // Inlined all over the projectiles.
 namespace projectile

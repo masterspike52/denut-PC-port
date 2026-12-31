@@ -20,7 +20,7 @@ struct KlungosArcadeSprite
 {
     KlungosArcadeSprite();                   // 0x8244C1C8
     KlungosArcadeSprite(D3DTexture* texture, D3DRect rect, KlungosArcadeSprite* parent); // 0x8244C2C0
-    virtual const char* vf0() { return "Sprite"; } // 0x823C1458, shared with KlungosDLCSprite
+    virtual const char* GetTypeName() { return "Sprite"; } // 0x823C1458, shared with KlungosDLCSprite
     virtual void Update(float) {}   // 0x824E3AD0, does nothing
     virtual ~KlungosArcadeSprite(); // 0x8244CB48, its deleting form 0x8244C268
 
@@ -56,10 +56,10 @@ void KlungosArcadeSprite_SetTextureRect(KlungosArcadeSprite* sprite, D3DTexture*
 void KlungosArcadeSprite_SetPivot(KlungosArcadeSprite* sprite, const D3DXVector2* pivot);                // 0x8244C788
 
 // The arcade's player (vtable 0x82123BC4), 368 bytes on the Xbox.
-struct KlungosArcade_104 : KlungosArcadeSprite
+struct KlungosArcadePlayer : KlungosArcadeSprite
 {
-    KlungosArcade_104(EntitySceneControlBanjoXKlungosArcade* arcade, float speed); // 0x82449158
-    ~KlungosArcade_104() override = default; // its deleting form 0x824492E0
+    KlungosArcadePlayer(EntitySceneControlBanjoXKlungosArcade* arcade, float speed); // 0x82449158
+    ~KlungosArcadePlayer() override = default; // its deleting form 0x824492E0
 
     EntitySceneControlBanjoXKlungosArcade* arcadeGame; // 0x110, the arcade
     uint8_t canCrash;          // 0x114, set while the machine can still crash
@@ -85,10 +85,10 @@ struct KlungosArcade_104 : KlungosArcadeSprite
 };
 
 // An arcade sprite (vtable 0x82123BB8), 368 bytes on the Xbox, that the last level resets.
-struct KlungosArcade_108 : KlungosArcadeSprite
+struct KlungosArcadeBoss : KlungosArcadeSprite
 {
-    explicit KlungosArcade_108(EntitySceneControlBanjoXKlungosArcade* arcade); // the arcade's constructor's own
-    ~KlungosArcade_108() override; // its deleting form 0x82448B18
+    explicit KlungosArcadeBoss(EntitySceneControlBanjoXKlungosArcade* arcade); // the arcade's constructor's own
+    ~KlungosArcadeBoss() override; // its deleting form 0x82448B18
 
     EntitySceneControlBanjoXKlungosArcade* arcadeGame; // 0x110, the arcade
     int32_t state;                   // 0x114, 0 throwing its sprite, 1 falling, 2 down
@@ -136,10 +136,10 @@ struct KlungosArcadeEnemy : KlungosArcadeSprite
 };
 
 // Draws the arcade's sprites (vtable 0x82124430), 128 bytes on the Xbox.
-struct KlungosArcade_C8
+struct KlungosArcadeRenderer
 {
-    explicit KlungosArcade_C8(D3DDevice* device); // the arcade's constructor's own
-    virtual ~KlungosArcade_C8() = default;        // its deleting form 0x8244CCB0
+    explicit KlungosArcadeRenderer(D3DDevice* device); // the arcade's constructor's own
+    virtual ~KlungosArcadeRenderer() = default;        // its deleting form 0x8244CCB0
 
     Matrix44 projection;                    // 0x10, screen pixels to clip space
     D3DDevice* renderDevice;                // 0x50
@@ -155,7 +155,7 @@ struct KlungosArcade_C8
 };
 
 // A level, 36 bytes on the Xbox, read from its text layout.
-struct KlungosArcade_CC
+struct KlungosArcadeLevel
 {
     EntitySceneControlBanjoXKlungosArcade* arcadeGame; // 0x00, the arcade
     int32_t width;                  // 0x04, the width in pixels
@@ -169,7 +169,7 @@ struct KlungosArcade_CC
 };
 
 // Resets it as the last level starts.
-void Group82448B98(KlungosArcade_108* sprite); // 0x82448B98
+void KlungosArcadeBoss_Reset(KlungosArcadeBoss* sprite); // 0x82448B98
 
 // The Klungo's Arcade machine's game, 296 bytes on the Xbox. Offsets in comments are the Xbox's.
 struct EntitySceneControlBanjoXKlungosArcade
@@ -193,7 +193,7 @@ struct EntitySceneControlBanjoXKlungosArcade
     GameWorld* world;                 // 0x50, its world, whose audioWorkspace the cues play on
     uint8_t playerSlot;               // 0x54, the player slot the splash screen was opened for
     uint8_t unk55[3];
-    int32_t currentScreen;   // 0x58, where Common_util_8244AD20 last went
+    int32_t currentScreen;   // 0x58, where KlungosArcade_ShowScreen last went
     int32_t requestedScreen; // 0x5C, the same
     int32_t crashOdds;       // 0x60, each tick has one chance in this many to crash
     float crashOddsScale;    // 0x64, what crashOdds is multiplied by after a crash
@@ -218,16 +218,16 @@ struct EntitySceneControlBanjoXKlungosArcade
     D3DTexture* gameTexture;      // 0xBC, the game's render texture
     D3DSurface* gameTarget;       // 0xC0, its render target
     D3DTexture* spriteSheet;      // 0xC4, the sprite sheet
-    KlungosArcade_C8* renderer;          // 0xC8
-    KlungosArcade_CC* levels[5];         // 0xCC, the levels
+    KlungosArcadeRenderer* renderer;          // 0xC8
+    KlungosArcadeLevel* levels[5];         // 0xCC, the levels
     KlungosArcadeSprite* tileSprites[4]; // 0xE0, a sprite per tile
     KlungosArcadeSprite* gameSprite;   // 0xF0, the render texture on screen
     KlungosArcadeSprite* crashOverlay; // 0xF4, shown over it once the machine crashed
     KlungosArcadeSprite* crashSprite;  // 0xF8, shown in it then
     float timeSinceCrash;              // 0xFC, the time since the crash
     float crashDialogDelay;            // 0x100, when its dialog queues
-    KlungosArcade_104* player;    // 0x104, the player
-    KlungosArcade_108* levelBoss; // 0x108, the sprite the last level resets
+    KlungosArcadePlayer* player;    // 0x104, the player
+    KlungosArcadeBoss* levelBoss; // 0x108, the sprite the last level resets
     KlungosArcadeSprite* background;  // 0x10C, the background
     uint8_t isDialogOpen; // 0x110, the won level's scene stays up while it's set
     uint8_t isPaused;     // 0x111, set while the game is paused
@@ -251,52 +251,52 @@ extern EntitySceneControlBanjoXKlungosArcade* g_klungosArcade; // the arcade bei
 void EntitySceneControlBanjoXKlungosArcade_PlaySound(const EntitySceneControlBanjoXKlungosArcade* arcade,
                                                      const uint32_t* cue); // 0x8244A7A8
 // Sets the player's state, placing it for the states 0, 2 and 5.
-void EntitySceneControlBanjoXKlungosArcade_util(KlungosArcade_104* player, int32_t state); // 0x82449338
+void KlungosArcadePlayer_SetState(KlungosArcadePlayer* player, int32_t state); // 0x82449338
 // Goes where a scene closed with: a menu, the credits, a level or out.
-void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t result); // 0x8244AD20
+void KlungosArcade_ShowScreen(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t result); // 0x8244AD20
 // After a won level: the next level's menu, or the credits after the last.
-void KlungosArcadeLevelWon_c_vf3_helper_8244AFC8(EntitySceneControlBanjoXKlungosArcade* arcade); // 0x8244AFC8
+void KlungosArcade_GoToNextLevel(EntitySceneControlBanjoXKlungosArcade* arcade); // 0x8244AFC8
 // Awards a newly won level: its dialog, its notes, the progress and the last level's achievement.
-void KlungosArcadeLevelWon_c_vf6_helper(EntitySceneControlBanjoXKlungosArcade* arcade); // 0x8244B070
+void KlungosArcade_AwardLevelWin(EntitySceneControlBanjoXKlungosArcade* arcade); // 0x8244B070
 // The won level's dialog's callback: the scene can close.
-void KlungosArcadeLevelWon_c_vf6_callback(void* dialog); // 0x8244AFB0
+void KlungosArcade_OnLevelWonDialogDone(void* dialog); // 0x8244AFB0
 
 // The arcade's game (klungos_arcade_game.cpp).
-void EntitySceneControlBanjoXKlungosArcade_util_8244CCF8(KlungosArcade_C8* renderer, int32_t width,
+void KlungosArcadeRenderer_SetScreenSize(KlungosArcadeRenderer* renderer, int32_t width,
                                                          int32_t height);                       // 0x8244CCF8
-void EntitySceneControlBanjoXKlungosArcade_BeginSpriteRender(KlungosArcade_C8* renderer);       // 0x8244CFF0
-void EntitySceneControlBanjoXKlungosArcade_DrawSpriteTree(KlungosArcade_C8* renderer, KlungosArcadeSprite* sprite,
+void EntitySceneControlBanjoXKlungosArcade_BeginSpriteRender(KlungosArcadeRenderer* renderer);       // 0x8244CFF0
+void EntitySceneControlBanjoXKlungosArcade_DrawSpriteTree(KlungosArcadeRenderer* renderer, KlungosArcadeSprite* sprite,
                                                           Matrix44 parent);                     // 0x8244D1A8
-void EntitySceneControlBanjoXKlungosArcade_DrawSprite(KlungosArcade_C8* renderer, KlungosArcadeSprite* sprite,
+void EntitySceneControlBanjoXKlungosArcade_DrawSprite(KlungosArcadeRenderer* renderer, KlungosArcadeSprite* sprite,
                                                       Matrix44 parent);                         // 0x8244D540
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244D5C0(KlungosArcade_C8* renderer,
+void KlungosArcadeRenderer_DrawScreenSprite(KlungosArcadeRenderer* renderer,
                                                                              KlungosArcadeSprite* sprite); // 0x8244D5C0
-void EntitySceneControlBanjoXKlungosArcade_EndSpriteRender(KlungosArcade_C8* renderer);         // 0x8244D618
+void EntitySceneControlBanjoXKlungosArcade_EndSpriteRender(KlungosArcadeRenderer* renderer);         // 0x8244D618
 // 0x8244B748. Reads a level's text: X, T and F are tiles, a digit that many enemies on top of each other.
-int32_t EntitySceneControlBanjoXKlungosArcade_ParseLevelLayout(KlungosArcade_CC* level, const char* layout);
-void EntitySceneControlBanjoXKlungosArcade_DrawLevelTiles(KlungosArcade_CC* level, KlungosArcade_C8* renderer,
+int32_t EntitySceneControlBanjoXKlungosArcade_ParseLevelLayout(KlungosArcadeLevel* level, const char* layout);
+void EntitySceneControlBanjoXKlungosArcade_DrawLevelTiles(KlungosArcadeLevel* level, KlungosArcadeRenderer* renderer,
                                                           Matrix44 view);                       // 0x8244BA80
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244BD48(KlungosArcade_CC* level,
+void KlungosArcadeLevel_UpdateEnemies(KlungosArcadeLevel* level,
                                                                              float frameTime);  // 0x8244BD48
 // Moves a box by velocity through the level's solid tiles, giving the move made and whether it landed or hit its head.
-void EntitySceneControlBanjoXKlungosArcade_CollideWithTiles(const KlungosArcade_CC* level, D3DXVector2 position,
+void EntitySceneControlBanjoXKlungosArcade_CollideWithTiles(const KlungosArcadeLevel* level, D3DXVector2 position,
                                                             D3DXVector2 half, D3DXVector2 velocity,
                                                             D3DXVector2* moved, bool* floor,
                                                             bool* ceiling);                     // 0x8244BE28
 // The last level's sprite, throwing its own at the player, then falling.
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_82448D80(KlungosArcade_108* sprite); // 0x82448D80
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_82449010(KlungosArcade_108* sprite); // 0x82449010
+void KlungosArcadeBoss_UpdateThrowing(KlungosArcadeBoss* sprite); // 0x82448D80
+void KlungosArcadeBoss_UpdateFalling(KlungosArcadeBoss* sprite); // 0x82449010
 // The player's credits walk, running, last level's stand, move and update.
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_824494A8(KlungosArcade_104* player); // 0x824494A8
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_824495A0(KlungosArcade_104* player); // 0x824495A0
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_824499D0(KlungosArcade_104* player); // 0x824499D0
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_82449AC8(KlungosArcade_104* player); // 0x82449AC8
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_82449C70(KlungosArcade_104* player); // 0x82449C70
+void KlungosArcadePlayer_UpdateCreditsWalk(KlungosArcadePlayer* player); // 0x824494A8
+void KlungosArcadePlayer_UpdateRunning(KlungosArcadePlayer* player); // 0x824495A0
+void KlungosArcadePlayer_UpdateLastLevel(KlungosArcadePlayer* player); // 0x824499D0
+void KlungosArcadePlayer_Move(KlungosArcadePlayer* player); // 0x82449AC8
+void KlungosArcadePlayer_Update(KlungosArcadePlayer* player); // 0x82449C70
 // Starts the music named once nothing plays, or lets it go on.
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244A800(
+void KlungosArcade_UpdateMusic(
     EntitySceneControlBanjoXKlungosArcade* arcade);                                             // 0x8244A800
 // Queues the crash's dialog.
-void EntitySceneControlBanjoXKlungosArcade_GetClass_callback_helper_8244B178(
+void KlungosArcade_ShowCrashDialog(
     EntitySceneControlBanjoXKlungosArcade* arcade);                                             // 0x8244B178
 void EntitySceneControlBanjoXKlungosArcade_OnDialogDone(void* dialog);                          // 0x8244AF28
 struct EntitySceneControlBanjoXKlungosArcadeParams;
@@ -313,13 +313,13 @@ struct KlungosArcadeSplashScreen : UIScene
 {
     KlungosArcadeSplashScreen() : UIScene(38) {}
     ~KlungosArcadeSplashScreen() override;                // 0x825D4DF0, its deleting form 0x825D4DA0
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825D4E40, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D5010
+    void Update(float frameTime) override;                   // 0x825D5010
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
-    int32_t nextScreen = 0;         // 0xC4, what it closed with, handed to Common_util_8244AD20
+    int32_t nextScreen = 0;         // 0xC4, what it closed with, handed to KlungosArcade_ShowScreen
     void* titleText = nullptr;      // 0xC8, "titleText"
     void* copyrightText = nullptr;  // 0xCC, "copyrightText"
     void* pressStartText = nullptr; // 0xD0, "pressStartText"
@@ -332,12 +332,12 @@ struct KlungosArcadeMainMenu : UIScene
     ~KlungosArcadeMainMenu() override;                    // 0x825D4930, its deleting form 0x825D48E0
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825D4850
     int32_t OnInit(const void* data) override;            // 0x825D4980, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D4C78
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825D4C10
+    void Update(float frameTime) override;                   // 0x825D4C78
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825D4C10
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
-    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to Common_util_8244AD20
+    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to KlungosArcade_ShowScreen
     void* titleText = nullptr;     // 0xC8, "titleText"
     void* acceptText = nullptr;    // 0xCC, "acceptText"
     void* levelsButton = nullptr;  // 0xD0, "menuButton1"
@@ -353,12 +353,12 @@ struct KlungosArcadeLevelMenu : UIScene
     ~KlungosArcadeLevelMenu() override;                   // 0x825D3F50, its deleting form 0x825D3F00
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825D3E58
     int32_t OnInit(const void* data) override;            // 0x825D3FA0, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D4410
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825D4368
+    void Update(float frameTime) override;                   // 0x825D4410
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825D4368
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
-    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to Common_util_8244AD20
+    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to KlungosArcade_ShowScreen
     void* titleText = nullptr;     // 0xC8, "titleText"
     void* acceptText = nullptr;    // 0xCC, "acceptText"
     void* backText = nullptr;      // 0xD0, "backText"
@@ -373,13 +373,13 @@ struct KlungosArcadeCredits : UIScene
 {
     KlungosArcadeCredits() : UIScene(41) {}
     ~KlungosArcadeCredits() override;                     // 0x825D3560, its deleting form 0x825D3510
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825D35C0, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D37F8
+    void Update(float frameTime) override;                   // 0x825D37F8
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
-    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to Common_util_8244AD20
+    int32_t nextScreen = 0;        // 0xC4, what it closed with, handed to KlungosArcade_ShowScreen
     float scrollSpeed = 60.0f;     // 0xC8, how fast the credits scroll up
     void* creditsWindow = nullptr; // 0xCC, "CreditsWindow"
     void* creditsScroll = nullptr; // 0xD0, its "CreditsScroll"
@@ -394,9 +394,9 @@ struct KlungosArcadeLevelWon : UIScene
 {
     KlungosArcadeLevelWon() : UIScene(42) {}
     ~KlungosArcadeLevelWon() override;                    // 0x825D45C8, its deleting form 0x825D4578
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825D4620, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D4718
+    void Update(float frameTime) override;                   // 0x825D4718
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
@@ -410,9 +410,9 @@ struct KlungosArcadeGamePaused : UIScene
 {
     KlungosArcadeGamePaused() : UIScene(43) {}
     ~KlungosArcadeGamePaused() override;                  // 0x825D3B00, its deleting form 0x825D3AB0
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825D3B60, data is the arcade
-    void vf6(float frameTime) override;                   // 0x825D3CA0
+    void Update(float frameTime) override;                   // 0x825D3CA0
 
     uint8_t unkB1[0xF];
     EntitySceneControlBanjoXKlungosArcade* arcadeGame = nullptr; // 0xC0, the arcade
@@ -428,9 +428,9 @@ struct KlungosDLCSplashScreen : UIScene
 {
     KlungosDLCSplashScreen() : UIScene(44) {}
     ~KlungosDLCSplashScreen() override;                   // 0x825C1C60, its deleting form 0x825C1C10
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825C1CB0, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C1E90
+    void Update(float frameTime) override;                   // 0x825C1E90
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -447,8 +447,8 @@ struct KlungosDLCMainMenu : UIScene
     ~KlungosDLCMainMenu() override;                       // 0x825C16E8, its deleting form 0x825C1698
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825C1608
     int32_t OnInit(const void* data) override;            // 0x825C1738, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C19D0
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825D4C10, shared with KlungosArcadeMainMenu
+    void Update(float frameTime) override;                   // 0x825C19D0
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825D4C10, shared with KlungosArcadeMainMenu
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -468,8 +468,8 @@ struct KlungosDLCLevelMenu : UIScene
     ~KlungosDLCLevelMenu() override;                      // 0x825C0B78, its deleting form 0x825C0B28
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825C0B00
     int32_t OnInit(const void* data) override;            // 0x825C0BC8, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C1120
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825C0F98
+    void Update(float frameTime) override;                   // 0x825C1120
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825C0F98
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -488,9 +488,9 @@ struct KlungosDLCCredits : UIScene
 {
     KlungosDLCCredits();                                  // CreateInstance's, at 0x825BFE30
     ~KlungosDLCCredits() override;                        // 0x825BFF68, its deleting form 0x825BFF18
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825BFFD8, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C0298
+    void Update(float frameTime) override;                   // 0x825C0298
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -519,9 +519,9 @@ struct KlungosDLCLevelWon : UIScene
 {
     KlungosDLCLevelWon() : UIScene(48) {}
     ~KlungosDLCLevelWon() override;                       // 0x825C1380, its deleting form 0x825C1330
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825C13D8, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C14D0
+    void Update(float frameTime) override;                   // 0x825C14D0
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -535,9 +535,9 @@ struct KlungosDLCGamePaused : UIScene
 {
     KlungosDLCGamePaused() : UIScene(49) {}
     ~KlungosDLCGamePaused() override;                     // 0x825C0790, its deleting form 0x825C0740
-    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessage_wrapper
+    int32_t ProcessMessage(XuiMessage* message) override; // UIScene_ProcessMessageExceptFocus
     int32_t OnInit(const void* data) override;            // 0x825C07F0, data is the machine
-    void vf6(float frameTime) override;                   // 0x825C0930
+    void Update(float frameTime) override;                   // 0x825C0930
 
     uint8_t unkB1[0xF];
     KlungosDLC* dlcGame = nullptr; // 0xC0, the machine
@@ -549,7 +549,7 @@ struct KlungosDLCGamePaused : UIScene
 };
 
 // The Klungo scenes' ProcessMessage: a notify 2 is swallowed, the rest go to UIScene's.
-int32_t UIScene_ProcessMessage_wrapper(UIScene* scene, XuiMessage* message); // 0x825C1BE8
+int32_t UIScene_ProcessMessageExceptFocus(UIScene* scene, XuiMessage* message); // 0x825C1BE8
 
 int32_t KlungosArcadeSplashScreen_c_CreateInstance(void* object, void** instance); // 0x825D4D18
 int32_t KlungosArcadeMainMenu_c_CreateInstance(void* object, void** instance);     // 0x825D47B8
@@ -572,12 +572,12 @@ int32_t KlungosDLCLevelWon_c_CreateInstance(void* object, void** instance);     
 int32_t KlungosDLCGamePaused_c_CreateInstance(void* object, void** instance);   // 0x825C06B8
 void KlungosDLCCredits_c_LocalizeTexts(KlungosDLCCredits* scene);          // 0x825C0158
 // The queued end dialog's callback: the credits go on to close.
-void KlungosDLCCredits_c_vf6_callback(void* dialog);                       // 0x825C0280
+void KlungosDLCCredits_OnDialogDone(void* dialog);                       // 0x825C0280
 // Marks each level button won, not won or locked, enabling the open ones.
 void KlungosDLCLevelMenu_c_UpdateLevelButtons(KlungosDLCLevelMenu* scene); // 0x825C0CE0
 // Labels the menu and its level buttons, then focuses the picked level.
 void KlungosDLCLevelMenu_c_SetupTexts(KlungosDLCLevelMenu* scene);         // 0x825C0E00
 // Dims every status but the newly focused open level's, playing the move cue.
-int32_t KlungosDLCLevelMenu_c_vf1_helper(KlungosDLCLevelMenu* scene, void* source); // 0x825C1040
+int32_t KlungosDLCLevelMenu_OnFocusMoved(KlungosDLCLevelMenu* scene, void* source); // 0x825C1040
 void KlungosDLCMainMenu_c_LocalizeTexts(KlungosDLCMainMenu* scene);         // 0x825C1830
 void KlungosDLCSplashScreen_c_LocalizeTexts(KlungosDLCSplashScreen* scene); // 0x825C1D70

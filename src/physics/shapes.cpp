@@ -276,7 +276,7 @@ const JPH::Shape* HavokListShape::Build(bool moving) const
     return Combine(parts, &m_soleKey[moving && MovingDiffers() ? 1 : 0]);
 }
 
-HavokReferencedObject* hkpListShape_ctor_8292AA18(void* shape, HavokReferencedObject* const* shapes, int32_t count)
+HavokReferencedObject* hkpListShape_ctor(void* shape, HavokReferencedObject* const* shapes, int32_t count)
 {
     return new (shape) HavokListShape(shapes, count);
 }
@@ -786,7 +786,7 @@ void ShapeBox(const HavokShape* shape, const Matrix44& transform, float toleranc
 } // namespace physics
 
 // 0x8292ACF0
-void hkpSphereShape_ctor_8292ACF0(HavokSphereShape* shape, float radius)
+void hkpSphereShape_ctor(HavokSphereShape* shape, float radius)
 {
     auto* const made = new (static_cast<void*>(shape)) physics::SphereShape(radius);
     made->memSizeAndFlags = 0;
@@ -800,7 +800,7 @@ HavokReferencedObject* hkpCylinderShape_ctor(void* shape, const Vec4* vertexA, c
 }
 
 // 0x82934918
-HavokReferencedObject* hkpBoxShape_ctor_2(void* shape, const Vec4* halfExtents, float radius)
+HavokReferencedObject* hkpBoxShape_ctor(void* shape, const Vec4* halfExtents, float radius)
 {
     return new (shape) physics::BoxShape(*halfExtents, radius);
 }
@@ -811,7 +811,7 @@ HavokReferencedObject* hkpCapsuleShape_ctor(void* shape, const Vec4& vertexA, co
     return new (shape) physics::CapsuleShape(vertexA, vertexB, radius);
 }
 
-HavokReferencedObject* Common_util_helper_8292B3A0(void* shape, HavokReferencedObject* child, const Vec4* translation)
+HavokReferencedObject* hkpConvexTranslateShape_ctor(void* shape, HavokReferencedObject* child, const Vec4* translation)
 {
     return new (shape) physics::ConvexTranslateShape(static_cast<const HavokShape*>(child), *translation);
 }
@@ -821,7 +821,7 @@ HavokReferencedObject* hkpConvexTransformShape_ctor(void* shape, const void* chi
     return new (shape) physics::ConvexTransformShape(physics::AsShape(child), *transform);
 }
 
-HavokReferencedObject* hkpExtendedMeshShape_ctor_8292CC40(void* shape, float radius, int32_t keyBits)
+HavokReferencedObject* hkpExtendedMeshShape_ctor(void* shape, float radius, int32_t keyBits)
 {
     return new (shape) physics::ExtendedMeshShape(radius, keyBits);
 }
@@ -883,7 +883,7 @@ HavokReferencedObject* hkpMoppUtility_buildCode(void*, const HavokMoppCompilerIn
     return code;
 }
 
-HavokReferencedObject* hkMoppBvTreeShapeBase_dtor_2(void* shape, HavokReferencedObject* shapes, HavokReferencedObject*)
+HavokReferencedObject* hkpMoppBvTreeShape_ctor(void* shape, HavokReferencedObject* shapes, HavokReferencedObject*)
 {
     return new (shape) physics::MoppTreeShape(static_cast<const HavokShape*>(shapes));
 }
@@ -925,7 +925,7 @@ const Vec4* HavokTriangleShape_Vertices(const void* shape)
     return static_cast<const physics::TriangleShape*>(physics::AsShape(shape))->vertices;
 }
 
-const void* HavokShape_Vf5Mesh(const void* shape)
+const void* HavokShape_GetMesh(const void* shape)
 {
     return physics::MeshOf(physics::AsShape(shape));
 }

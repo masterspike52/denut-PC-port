@@ -20,15 +20,15 @@ struct VehicleBlockBlowerParams : VehicleBlockParams
     float suckPush;                  // 0x3D0
     float suckFadeTime;              // 0x3D4
     float suckKindTime;              // 0x3D8
-    Entity_1390_Record suckSound;    // 0x3DC
-    Entity_1390_Record suckEndSound; // 0x41C
+    BlockSoundRecord suckSound;    // 0x3DC
+    BlockSoundRecord suckEndSound; // 0x41C
     int32_t suckPushKind;            // 0x45C
     float suckDirectShare;           // 0x460
     float blowPush;                  // 0x464
     float blowFadeTime;              // 0x468
     float blowKindTime;              // 0x46C
-    Entity_1390_Record blowSound;    // 0x470
-    Entity_1390_Record blowEndSound; // 0x4B0
+    BlockSoundRecord blowSound;    // 0x470
+    BlockSoundRecord blowEndSound; // 0x4B0
     int32_t blowPushKind;            // 0x4F0
     float recoil;                    // 0x4F4
     float fanRpm;                    // 0x4F8, its fan's speed in turns a minute
@@ -49,15 +49,15 @@ struct VehicleBlockBlower : VehicleBlock
     float suckPush;          // 0x498, its push while it sucks
     float suckFadeTime;      // 0x49C, how long that takes to die down
     float suckKindTime;      // 0x4A0, how long it has suckPushKind on
-    Entity_1390_Handle* suckSoundHandle;    // 0x4A4, while it sucks
-    Entity_1390_Handle* suckEndSoundHandle; // 0x4A8, as that ends
+    BlockSoundHandle* suckSoundHandle;    // 0x4A4, while it sucks
+    BlockSoundHandle* suckEndSoundHandle; // 0x4A8, as that ends
     int32_t suckPushKind;  // 0x4AC, goes to pusher's nextSpreads
     float suckDirectShare; // 0x4B0, goes to pusher's straightPushShare
     float blowPush;        // 0x4B4, suckPush to suckPushKind for while it blows
     float blowFadeTime;    // 0x4B8
     float blowKindTime;    // 0x4BC
-    Entity_1390_Handle* blowSoundHandle;    // 0x4C0
-    Entity_1390_Handle* blowEndSoundHandle; // 0x4C4
+    BlockSoundHandle* blowSoundHandle;    // 0x4C0
+    BlockSoundHandle* blowEndSoundHandle; // 0x4C4
     int32_t blowPushKind;  // 0x4C8
     float recoil;          // 0x4CC, how much of its push its own vehicle gets back
     float kindTimeLeft;    // 0x4D0, the time left of suckKindTime or blowKindTime
@@ -78,10 +78,10 @@ struct VehicleBlockBlower : VehicleBlock
     float fanAngle;        // 0x534, that one's angle
     int16_t secondFanBone; // 0x538, and of role 77
     float secondFanAngle;  // 0x53C
-    Entity_1390_Record suckSound;    // 0x540
-    Entity_1390_Record suckEndSound; // 0x580
-    Entity_1390_Record blowSound;    // 0x5C0
-    Entity_1390_Record blowEndSound; // 0x600
+    BlockSoundRecord suckSound;    // 0x540
+    BlockSoundRecord suckEndSound; // 0x580
+    BlockSoundRecord blowSound;    // 0x5C0
+    BlockSoundRecord blowEndSound; // 0x600
     WindFunnelEffect* funnels; // 0x640, its funnels, or null
     int32_t showsBubbles;      // 0x644, set while it shows its "bubbles" in place of those
 };
@@ -96,24 +96,24 @@ int32_t vehicleBlockBlower_AttachToVehicle(VehicleBlock* block, Entity* vehicle,
 void vehicleBlockBlower_DetachFromVehicle(VehicleBlock* block, Entity* vehicle,
                                           GameWorld* world);                    // 0x82602CC0
 void vehicleBlockBlower_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x82602DD8
-void vehicleBlockBlower_InitClass_callback_826032E0(VehicleBlock* block, Entity* vehicle,
-                                                    float dt); // 0x826032E0, slot 8
-void vehicleBlockBlower_InitClass_callback_82603628(VehicleBlock* block, Entity* vehicle,
-                                                    GameWorld* world); // 0x82603628, slot 9
-void vehicleBlockBlower_InitClass_callback_82603760(VehicleBlock* block, Entity* vehicle,
-                                                    GameWorld* world); // 0x82603760, slot 10
-void vehicleBlockBlower_InitClass_callback_826037E8(VehicleBlock* block, Entity* vehicle,
-                                                    int32_t index); // 0x826037E8, slot 18
-void vehicleBlockBlower_InitClass_callback_826038A0(VehicleBlock* block, Entity* vehicle,
-                                                    int32_t index); // 0x826038A0, slot 19
-void vehicleBlockBlower_InitClass_callback_826038A8(VehicleBlock* block, Entity* vehicle,
-                                                    int32_t* pair); // 0x826038A8, slot 21
-void vehicleBlockBlower_InitClass_callback_826038D0(VehicleBlock* block, Entity* vehicle,
-                                                    int32_t* pair); // 0x826038D0, slot 20
+void vehicleBlockBlower_SecondUpdate(VehicleBlock* block, Entity* vehicle,
+                                                    float dt); // 0x826032E0
+void vehicleBlockBlower_EnterWorld(VehicleBlock* block, Entity* vehicle,
+                                                    GameWorld* world); // 0x82603628
+void vehicleBlockBlower_LeaveWorld(VehicleBlock* block, Entity* vehicle,
+                                                    GameWorld* world); // 0x82603760
+void vehicleBlockBlower_Fire(VehicleBlock* block, Entity* vehicle,
+                                                    int32_t index); // 0x826037E8
+void vehicleBlockBlower_StopFire(VehicleBlock* block, Entity* vehicle,
+                                                    int32_t index); // 0x826038A0
+void vehicleBlockBlower_FillNetPair(VehicleBlock* block, Entity* vehicle,
+                                                    int32_t* pair); // 0x826038A8
+void vehicleBlockBlower_TakeNetPair(VehicleBlock* block, Entity* vehicle,
+                                                    int32_t* pair); // 0x826038D0
 // Shows its funnels, or its bubbles under water.
-void vehicleBlockBlower_shared(VehicleBlock* block, GameWorld* world); // 0x826038D8
+void vehicleBlockBlower_StartAirEffect(VehicleBlock* block, GameWorld* world); // 0x826038D8
 // Ends either; fades has the funnels fade out first.
-void vehicleBlockBlower_shared_82603B28(VehicleBlock* block, GameWorld* world,
+void vehicleBlockBlower_StopAirEffect(VehicleBlock* block, GameWorld* world,
                                         int32_t fades); // 0x82603B28
-void vehicleBlockBlower_shared_82603BA0(VehicleBlock* block, int32_t mode); // 0x82603BA0, 2 for off
+void vehicleBlockBlower_SetMode(VehicleBlock* block, int32_t mode); // 0x82603BA0, 2 for off
 void vehicleBlockBlower_UpdateFanRotation(VehicleBlock* block, float dt);   // 0x82603E88

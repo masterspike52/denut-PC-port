@@ -9,7 +9,7 @@ inline void DebugConsole_PrintError(const char*, ...)
 }
 
 // 0x82222348. Prints a warning, in yellow.
-inline void meFileReadNow_util(const char*, ...)
+inline void DebugConsole_PrintWarning(const char*, ...)
 {
 }
 

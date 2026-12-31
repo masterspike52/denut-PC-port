@@ -30,7 +30,7 @@ constexpr int kPadKindUser = 3;
 constexpr uint32_t kFlagCameraXFlip = 0x3E;   // Player_SetFlag's set 1; flips the camera stick's x
 constexpr int kCameraDistanceCounter = 5;     // the profile's game state counter that picks the distance
 constexpr uint32_t kStickButton = 0x80;       // the right stick's press
-constexpr int32_t kLevelScriptEvent51 = 51;   // replay event 51: the camera's new target
+constexpr int32_t kLevelScriptEventCameraTarget = 51;   // replay event 51: the camera's new target
 constexpr float kReplayStep = 0.04f;          // flt_821004F4
 constexpr float kJumpDistance = 30.0f;        // flt_821024E0
 constexpr float kFlickTime = 0.4f;            // flt_82100528
@@ -46,7 +46,7 @@ constexpr uint32_t kMaterialExcludable = 0xFEF1BFFF;
 constexpr uint32_t kMaterialRequired = 0x10E4000;
 constexpr uint32_t kPropertySkippedNear = 8228; // skipped when the target has type 385 and is inside its box
 constexpr uint32_t kPropertySmall = 8209;       // uses the probe's minSmallVolume for the smallest volume
-constexpr uint32_t kPropertyNoCamera = 8203;    // never blocks the camera
+constexpr uint32_t kPropertyCollectable = 8203;    // never blocks the camera
 constexpr int32_t kShapeTriangle = 4;
 constexpr int32_t kShapeBvTree = 11;
 constexpr int32_t kShapeExtendedMesh = 15;
@@ -145,7 +145,7 @@ void ResetSkipped(PlayerCameraProbe* probe)
     probe->skippedEntities.count = 0;
 }
 
-// What DataRef_helper_822BE820 copies into a hit record whole: CastHit's 0x30 to 0x70.
+// What PlayerCameraProbe_RecordHit copies into a hit record whole: CastHit's 0x30 to 0x70.
 struct ProbeHitShape
 {
     int32_t shapeKind = 0; // 0x00, the record's
@@ -155,14 +155,14 @@ struct ProbeHitShape
 };
 
 // 0x822BE820. Fills the probe's hit record and adds the hit to hits.
-int32_t DataRef_helper_822BE820(PlayerCameraProbe* probe, CastHit* hit, Entity* userData, void* entity,
+int32_t PlayerCameraProbe_RecordHit(PlayerCameraProbe* probe, CastHit* hit, Entity* userData, void* entity,
                                 uint8_t material, uint32_t flags, const ProbeHitShape& shape, const Vec4& point,
                                 const Vec4& normal)
 {
     hit->surface = material;
     hit->surfaceFlags = flags;
     hit->position = point;
-    hit->unk20 = 0;
+    hit->bone = 0;
     hit->normal = normal;
     hit->shapeKind = shape.shapeKind;
     hit->unk34 = shape.unk04;
@@ -183,7 +183,7 @@ int32_t DataRef_helper_822BE820(PlayerCameraProbe* probe, CastHit* hit, Entity* 
 class ProbeRayCollector final : public HavokRayHitCollector
 {
 public:
-    void vf0(const HavokCdBody* body, const HavokRayHit* hit) override;
+    void AddRayHit(const HavokCdBody* body, const HavokRayHit* hit) override;
 
     Vec4 from{};                        // 0x10, from
     Vec4 to{};                          // 0x20, to
@@ -197,7 +197,7 @@ public:
 class ProbeCastCollector final : public HavokCdPointCollector
 {
 public:
-    void vf1(const HavokCdPoint* point) override;
+    void AddCdPoint(const HavokCdPoint* point) override;
 
     uint32_t includedFlags = 0;         // 0x10, the material flags it takes
     uint32_t excludedFlags = 0;         // 0x14, those it excludes
@@ -205,7 +205,7 @@ public:
     int32_t unk20 = 0;                  // 0x20
     uint8_t hasHit = 0;                 // 0x24, set on a hit
     PlayerCameraProbe* probe = nullptr; // 0x30
-    int32_t unk34 = 0;                  // 0x34, cameraModeGame_util_822BE988's unk
+    int32_t unk34 = 0;                  // 0x34, PlayerCameraProbe_Cast's unk
     Vec4 direction{};                   // 0x40, to less from
     Vec4 from{};                        // 0x50, from
     Vec4 to{};                          // 0x60, to
@@ -213,7 +213,7 @@ public:
 
 // 0x821C73D8. Records the nearest hit the probe lets block it: a point off most shapes, or an extended mesh's
 // triangle whose material passes (its corners untransformed).
-void ProbeRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
+void ProbeRayCollector::AddRayHit(const HavokCdBody* body, const HavokRayHit* hit)
 {
     void* const entity = RootEntity(body);
     if (!entity || !(hit->hitFraction < earlyOutFraction))
@@ -224,7 +224,7 @@ void ProbeRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
     const float s = 1.0f - t;
     const Vec4 point{t * to.x + s * from.x, t * to.y + s * from.y, t * to.z + s * from.z,
                      t * to.w + s * from.w};
-    if (!hkpWorldRayCaster_util(probe, userData, entity))
+    if (!PlayerCameraProbe_IsBlockedBy(probe, userData, entity))
         return;
     CastHit* const record = &probe->hit;
     if (type == kShapeTriangle)
@@ -235,7 +235,7 @@ void ProbeRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
         const HavokMeshMaterial* const material = hkpExtendedMeshShape_getMeshMaterial(mesh, HavokCdBody_ShapeKey(body));
         // Written before the material is tested, as on the Xbox.
         record->surface = material->surface;
-        record->unk20 = 0;
+        record->bone = 0;
         record->surfaceFlags = material->flags;
         if (!MaterialPasses(material->flags, includedFlags, excludedFlags))
             return;
@@ -257,7 +257,7 @@ void ProbeRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
         record->normal = hit->normal;
         record->surfaceFlags = 4;
         record->surface = 0;
-        record->unk20 = 0;
+        record->bone = 0;
         record->shapeKind = 5;
         record->unk34 = 64;
         record->unk38 = 1;
@@ -275,9 +275,9 @@ void ProbeRayCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
     record->isHit = 1;
 }
 
-// 0x821F3DB8 (DataRef_82000C64). Records every hit the probe lets block it, a triangle's corners in world space;
+// 0x821F3DB8. Records every hit the probe lets block it, a triangle's corners in world space;
 // once one is recorded, each later point it is shown pulls the cast's distance in.
-void ProbeCastCollector::vf1(const HavokCdPoint* point)
+void ProbeCastCollector::AddCdPoint(const HavokCdPoint* point)
 {
     const HavokCdBody* const body = point->hitBody;
     const int32_t type = BodyShapeType(body);
@@ -285,7 +285,7 @@ void ProbeCastCollector::vf1(const HavokCdPoint* point)
     if (!entity)
         return;
     auto* const userData = static_cast<Entity*>(HavokEntity_UserData(entity));
-    if (!hkpWorldRayCaster_util(probe, userData, entity))
+    if (!PlayerCameraProbe_IsBlockedBy(probe, userData, entity))
         return;
     CastHit* const record = &probe->hit;
     ProbeHitShape shape;
@@ -298,7 +298,7 @@ void ProbeCastCollector::vf1(const HavokCdPoint* point)
         const int32_t parentType = HavokShape_Type(parent);
         const void* mesh = nullptr;
         if (parentType == kShapeBvTree)
-            mesh = HavokShape_Vf5Mesh(parent);
+            mesh = HavokShape_GetMesh(parent);
         else if (parentType == kShapeExtendedMesh)
             mesh = parent;
         if (mesh)
@@ -307,7 +307,7 @@ void ProbeCastCollector::vf1(const HavokCdPoint* point)
             if (MaterialPasses(found->flags, includedFlags, excludedFlags))
             {
                 Matrix44 transform;
-                Rope_util_8234AB60(&transform, entity);
+                HavokRigidBody_GetCurrentTransform(&transform, entity);
                 const Vec4* const corners = HavokTriangleShape_Vertices(HavokCdBody_Shape(body));
                 for (int i = 0; i < 3; ++i)
                     hkVector4_setTransformedPos(&shape.points[i], &transform, &corners[i]);
@@ -329,7 +329,7 @@ void ProbeCastCollector::vf1(const HavokCdPoint* point)
     {
         shape.unk04 = 64;
         shape.unk08 = 1;
-        hasHit = static_cast<uint8_t>(DataRef_helper_822BE820(probe, record, userData, entity, material, flags, shape,
+        hasHit = static_cast<uint8_t>(PlayerCameraProbe_RecordHit(probe, record, userData, entity, material, flags, shape,
                                                              point->position, point->normal));
     }
     if (hasHit)
@@ -340,7 +340,7 @@ void ProbeCastCollector::vf1(const HavokCdPoint* point)
 // 0x82368170
 float Math_EaseInOutSine(float t)
 {
-    return (Math_Sin_8221C130(t * 3.1415927f - 1.5707964f) + 1.0f) * 0.5f;
+    return (Math_PolynomialSin(t * 3.1415927f - 1.5707964f) + 1.0f) * 0.5f;
 }
 
 // 0x821B42B8. The right stick's x past its 0.1 dead zone, rescaled to reach 1 and flipped for the user's setting.
@@ -363,7 +363,7 @@ float Pad_GetCameraStickX(WorldPad* pad)
 }
 
 // 0x821B4128. Without a pad the timers run twice, as on the Xbox.
-int32_t entityMindPlayer_util_helper(PlayerCameraStick* stick, WorldPad* pad, float dt)
+int32_t PlayerCameraStick_Update(PlayerCameraStick* stick, WorldPad* pad, float dt)
 {
     float x;
     if (pad)
@@ -408,7 +408,7 @@ int32_t entityMindPlayer_util_helper(PlayerCameraStick* stick, WorldPad* pad, fl
 }
 
 // 0x822BDE00
-void cameraModeString_util(const Vec4* from, const Vec4* to, Vec4* rotation)
+void PlayerCamera_GetLookRotation(const Vec4* from, const Vec4* to, Vec4* rotation)
 {
     float pitch;
     float yaw;
@@ -418,10 +418,10 @@ void cameraModeString_util(const Vec4* from, const Vec4* to, Vec4* rotation)
 }
 
 // 0x82216F80. The entity's box in world space, w 0.
-void Common_util_82216F80(void* entity, Vec4* min, Vec4* max)
+void HavokEntity_GetBox(void* entity, Vec4* min, Vec4* max)
 {
     Matrix44 transform;
-    Rope_util_8234AB60(&transform, entity);
+    HavokRigidBody_GetCurrentTransform(&transform, entity);
     Vec4 aabb[2];
     HavokShape_GetAabb(HavokEntity_Shape(entity), &transform, 0.0f, aabb);
     *min = Vec4{aabb[0].x, aabb[0].y, aabb[0].z, 0.0f};
@@ -430,11 +430,11 @@ void Common_util_82216F80(void* entity, Vec4* min, Vec4* max)
 
 // 0x821C7690. Fixed and keyframed bodies block unless marked; a moving one must be big enough, not the probe's
 // alsoSkipped and far enough from the target.
-bool hkpWorldRayCaster_util(PlayerCameraProbe* probe, Entity* userData, void* entity)
+bool PlayerCameraProbe_IsBlockedBy(PlayerCameraProbe* probe, Entity* userData, void* entity)
 {
     Vec4 min;
     Vec4 max;
-    Common_util_82216F80(entity, &min, &max);
+    HavokEntity_GetBox(entity, &min, &max);
     if (!userData)
         return false;
     auto* const end = InlineArray_End<Entity*>(probe->skippedEntities);
@@ -473,11 +473,11 @@ bool hkpWorldRayCaster_util(PlayerCameraProbe* probe, Entity* userData, void* en
         if (!probe->ignoresSkipDistance && Dot3(offset, offset) < probe->skipDistance * probe->skipDistance)
             return false;
     }
-    return !HavokEntity_HasProperty(entity, kPropertyNoCamera);
+    return !HavokEntity_HasProperty(entity, kPropertyCollectable);
 }
 
 // 0x822BF768. Whether the cast, grown by the radius, fits the phantom's box.
-bool cameraModeGame_util_helper(const PlayerCameraProbe* probe, const Vec4* to, float radius, const Vec4& from)
+bool PlayerCameraProbe_FitsPhantom(const PlayerCameraProbe* probe, const Vec4* to, float radius, const Vec4& from)
 {
     if (!probe->phantom || !probe->usesPhantom || radius == 0.0f)
         return false;
@@ -493,7 +493,7 @@ bool cameraModeGame_util_helper(const PlayerCameraProbe* probe, const Vec4* to, 
 
 // 0x822BE988. frontHit is set when the hit faces the cast (or the cast has no length); with blockingOnly only such a
 // hit counts. hitPoint gets where a sweep stops.
-int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, int32_t blockingOnly, Vec4* hitPoint,
+int32_t PlayerCameraProbe_Cast(PlayerCameraProbe* probe, const Vec4* to, int32_t blockingOnly, Vec4* hitPoint,
                                      int32_t* frontHit, int32_t unk, float radius, const Vec4& from)
 {
     GameWorld* const world = probe->world;
@@ -506,7 +506,7 @@ int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, i
     Vec4 result = to ? *to : from;
     if (radius < 0.0f)
         radius = probe->radius;
-    const bool phantom = cameraModeGame_util_helper(probe, to, radius, from);
+    const bool phantom = PlayerCameraProbe_FitsPhantom(probe, to, radius, from);
     const Vec4* const extents = HavokWorld_BroadPhaseBox(physics);
     if (!FitsBox(extents[0], extents[1], from, from, radius))
         return 0;
@@ -545,7 +545,7 @@ int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, i
     else
     {
         HavokSphereShape sphere;
-        hkpSphereShape_ctor_8292ACF0(&sphere, radius);
+        hkpSphereShape_ctor(&sphere, radius);
         Matrix44 transform{};
         transform.r[0].x = 1.0f;
         transform.r[1].y = 1.0f;
@@ -573,7 +573,7 @@ int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, i
             if (phantom)
                 hkpAabbPhantom__linearCast(probe->phantom, &collidable, &input, &collector, &collector);
             else
-                hkpWorldLinearCaster_dtor(physics, &collidable, &input, &collector, &collector);
+                hkpWorld_LinearCast(physics, &collidable, &input, &collector, &collector);
         }
         else
         {
@@ -591,7 +591,7 @@ int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, i
         if (to)
         {
             const Vec4 delta = Sub(*to, from);
-            if (Dot3(banjoactorBody_util_82264788(&probe->hit), delta) < 0.0f || Dot3(delta, delta) == 0.0f)
+            if (Dot3(CastHit_GetFaceNormal(&probe->hit), delta) < 0.0f || Dot3(delta, delta) == 0.0f)
                 front = 1;
         }
     }
@@ -607,21 +607,21 @@ int32_t cameraModeGame_util_822BE988(PlayerCameraProbe* probe, const Vec4* to, i
 
 // 0x822BEE50. Whether the probe touches something at the point: a sphere there hits something within its radius, or
 // what lies between it and castTarget faces away.
-bool cameraModeGame_util_822BEE50(PlayerCameraProbe* probe, const Vec4& point)
+bool PlayerCameraProbe_IsTouching(PlayerCameraProbe* probe, const Vec4& point)
 {
     if (!probe->world || !probe->isEnabled)
         return false;
-    if (cameraModeGame_util_822BE988(probe, nullptr, 0, nullptr, nullptr, 0, -1.0f, point) &&
+    if (PlayerCameraProbe_Cast(probe, nullptr, 0, nullptr, nullptr, 0, -1.0f, point) &&
         !(Length3(Sub(probe->hitPoint, point)) > probe->radius))
         return true;
     int32_t frontHit = 0;
-    if (!cameraModeGame_util_822BE988(probe, &probe->castTarget, 0, nullptr, &frontHit, 0, -1.0f, point))
+    if (!PlayerCameraProbe_Cast(probe, &probe->castTarget, 0, nullptr, &frontHit, 0, -1.0f, point))
         return false;
     return frontHit == 0;
 }
 
 // 0x822C10A8. Makes the mode's object from its params unless the current one can stay for them; 1 when made.
-int32_t entityMindPlayer_util_helper_822C10A8(PlayerCamera* camera, int32_t mode)
+int32_t PlayerCamera_ChangeModeObject(PlayerCamera* camera, int32_t mode)
 {
     const char* const name = kCameraModeNames[mode];
     CameraObjParams* params = nullptr;
@@ -655,11 +655,11 @@ int32_t entityMindPlayer_util_helper_822C10A8(PlayerCamera* camera, int32_t mode
 }
 
 // 0x822C1240. Applies the view to the camera, turned further by its angles, and keeps it as appliedView.
-void entityMindPlayer_util_helper_822C1240(PlayerCamera* camera, const PlayerCameraView* view)
+void PlayerCamera_ApplyView(PlayerCamera* camera, const PlayerCameraView* view)
 {
     camera->camera.position = view->position;
     const Vec4 rotation = Quat_Multiply(view->rotation, Quat_Normalize(Quat_FromEuler(view->extraAngles)));
-    Common_util_821B8DF8(&camera->camera, &rotation);
+    Camera_SetRotation(&camera->camera, &rotation);
     camera->camera.velocity = view->velocity;
     camera->camera.lookAt = view->lookAt;
     camera->appliedView = *view;
@@ -667,20 +667,20 @@ void entityMindPlayer_util_helper_822C1240(PlayerCamera* camera, const PlayerCam
 
 // 0x822C1798. Eases modeView from blendStart over the first second of the mode; a position where the
 // probe touches something ends the blend.
-void entityMindPlayer_util_helper_822C1798(PlayerCamera* camera)
+void PlayerCamera_BlendView(PlayerCamera* camera)
 {
     float t = Fsel(camera->modeTime, camera->modeTime, 0.0f);
     t = Fsel(t - 1.0f, 1.0f, t);
     const float s = Math_EaseInOutSine(t);
     const Vec4 position = MulAdd(Sub(camera->modeView.position, camera->blendStart.position), s, camera->blendStart.position);
-    if (cameraModeGame_util_822BEE50(&camera->probe, position))
+    if (PlayerCameraProbe_IsTouching(&camera->probe, position))
         camera->isBlending = 0;
     camera->modeView.position = position;
     camera->modeView.rotation = Quat_Slerp(camera->blendStart.rotation, camera->modeView.rotation, s);
 }
 
 // 0x822C1928. Takes the distance from the user's setting when the target changes between type 385 and others.
-void entityMindPlayer_util_helper_822C1928(PlayerCamera* camera, WorldPad* pad)
+void PlayerCamera_TakeDistanceSetting(PlayerCamera* camera, WorldPad* pad)
 {
     const bool brawl = camera->target->tag == kBrawlObjectType;
     if ((!camera->targetIsBrawler && brawl) || (!camera->targetIsNotBrawler && !brawl))
@@ -700,7 +700,7 @@ void entityMindPlayer_util_helper_822C1928(PlayerCamera* camera, WorldPad* pad)
 }
 
 // 0x82528EA8. Records the target with the level script when the camera is the first player's.
-void entityMindPlayer_util_helper_82528EA8(PlayerCamera* camera, Entity* target)
+void PlayerCamera_RecordTarget(PlayerCamera* camera, Entity* target)
 {
     LevelScript* const script = Level_CurrentScript();
     if (!script || !script->isRecording || script->isReplay || !g_session.hasFirstPlayer)
@@ -710,12 +710,12 @@ void entityMindPlayer_util_helper_82528EA8(PlayerCamera* camera, Entity* target)
     if (const ScriptHandle* const entry = ScriptHandles_Find(&script->handles, target, 0))
     {
         const uint32_t event[4] = {entry->id};
-        script->recorder->vf4(script, kLevelScriptEvent51, event);
+        script->recorder->RecordEvent(script, kLevelScriptEventCameraTarget, event);
     }
 }
 
 // 0x82265A00. Whether the camera is under the water, or inside its group's box when the group's entry asks for it.
-bool entityMindPlayer_util_helper_82265A00(GameWorld* world, const PlayerCamera* camera)
+bool PlayerCamera_IsUnderWater(GameWorld* world, const PlayerCamera* camera)
 {
     if (camera->cameraOverWater && camera->cameraWaterHeight > camera->appliedView.position.y)
         return true;
@@ -743,7 +743,7 @@ bool entityMindPlayer_util_helper_82265A00(GameWorld* world, const PlayerCamera*
 }
 
 // 0x822C0448
-bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t mode, GameWorld* world,
+bool PlayerCamera_Update(PlayerCamera* camera, WorldPad* pad, int32_t mode, GameWorld* world,
                                     Entity* target, Entity* follow, float dt)
 {
     if (Entity* const standIn = camera->standInTarget)
@@ -782,13 +782,13 @@ bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t
     if (camera->requestedMode > 0 && camera->requestedMode < kCameraModeCount)
         mode = camera->requestedMode;
     if (camera->lastTarget != target)
-        entityMindPlayer_util_helper_82528EA8(camera, target);
+        PlayerCamera_RecordTarget(camera, target);
     if (camera->frameFlags & 0x100)
         camera->requestedDistance = 2;
     if (mode != camera->mode)
     {
         camera->blendStart = camera->appliedView;
-        const int32_t made = entityMindPlayer_util_helper_822C10A8(camera, mode);
+        const int32_t made = PlayerCamera_ChangeModeObject(camera, mode);
         camera->stick = PlayerCameraStick{};
         camera->modeTime = 0.0f;
         camera->mode = mode;
@@ -796,13 +796,13 @@ bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t
         camera->isBlending = camera->distance != 2 && made && !camera->viewJumped;
     }
 
-    entityMindPlayer_util_helper_822C1928(camera, pad);
+    PlayerCamera_TakeDistanceSetting(camera, pad);
     PlayerCameraStick& stick = camera->stick;
     stick.wasTapped = 0;
     stick.startedLongHold = 0;
     if (pad)
     {
-        entityMindPlayer_util_helper(&stick, pad, dt);
+        PlayerCameraStick_Update(&stick, pad, dt);
         const PadSample& sample = pad->state.samples[pad->state.latestIndex];
         if (stick.isHeld)
         {
@@ -855,22 +855,22 @@ bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t
     {
         view.lookAt = camera->forcedLookAt;
         if (!camera->forcesRotation)
-            cameraModeString_util(&view.position, &view.lookAt, &view.rotation);
+            PlayerCamera_GetLookRotation(&view.position, &view.lookAt, &view.rotation);
     }
     if (camera->forcesVelocity)
         view.velocity = camera->forcedVelocity;
     camera->forcedPositionBefore = camera->forcesPosition;
     if (camera->isBlending && camera->modeTime < 1.0f && !(camera->frameFlags & 0x100) && camera->distance != 2)
-        entityMindPlayer_util_helper_822C1798(camera);
+        PlayerCamera_BlendView(camera);
     else
         camera->isBlending = 0;
     probe.followed = nullptr;
     probe.isUpdatingMode = 0;
     probe.target = nullptr;
     ResetSkipped(&probe);
-    entityMindPlayer_util_helper_822C1240(camera, &view);
+    PlayerCamera_ApplyView(camera, &view);
 
-    const bool inside = entityMindPlayer_util_helper_82265A00(world, camera);
+    const bool inside = PlayerCamera_IsUnderWater(world, camera);
     if (inside)
     {
         camera->camera.flags |= 0x20;
@@ -917,7 +917,7 @@ bool entityMindPlayer_util_822C0448(PlayerCamera* camera, WorldPad* pad, int32_t
 
 // 0x82522E48. Without a target, or while a replay object hands the camera's placement, the camera takes cameraPosition
 // and cameraRotation; otherwise it follows followedEntity, followedInstead or the picked row's entity.
-void WorldHook7_helper_82522E48(LevelScript* script)
+void LevelScript_UpdateReplayCamera(LevelScript* script)
 {
     PlayerCamera* const camera = script->replayCamera;
     if (!camera)
@@ -926,7 +926,7 @@ void WorldHook7_helper_82522E48(LevelScript* script)
     {
         camera->camera.position = script->cameraPosition;
         camera->appliedView.position = script->cameraPosition;
-        Common_util_821B8DF8(&camera->camera, &script->cameraRotation);
+        Camera_SetRotation(&camera->camera, &script->cameraRotation);
         camera->appliedView.rotation = script->cameraRotation;
         return;
     }
@@ -944,18 +944,18 @@ void WorldHook7_helper_82522E48(LevelScript* script)
     }
     const float height = target->modelScale * target->capsuleHeight * target->scaleZ * 0.5f;
     camera->lookPoint = Vec4{target->position.x, target->position.y + height, target->position.z, target->position.w};
-    entityMindPlayer_util_822C0448(camera, script->replayPads, kCameraModeReplay, script->world, target,
+    PlayerCamera_Update(camera, script->replayPads, kCameraModeReplay, script->world, target,
                                    script->followedEntity, kReplayStep);
 }
 
 // 0x822C0A90
-void entityMindPlayer_util_822C0A90(PlayerCamera* camera, const float* angles)
+void PlayerCamera_SetAngles(PlayerCamera* camera, const float* angles)
 {
     camera->camera.pitch = angles[0];
     camera->camera.yaw = angles[1];
     camera->camera.roll = angles[2];
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
-    Common_util_821B8DF8(&camera->camera, &rotation);
+    Camera_SetRotation(&camera->camera, &rotation);
     camera->appliedView.rotation = rotation;
 }
 
@@ -1004,9 +1004,9 @@ PlayerCamera* PlayerCamera_Create(const char* name, const AssetId* settings, con
     camera->camera.position = *position;
     camera->appliedView.position = *position;
     camera->modeView.position = *position;
-    entityMindPlayer_util_822C0A90(camera, angles);
+    PlayerCamera_SetAngles(camera, angles);
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
-    Common_util_821B8DF8(&camera->camera, &rotation);
+    Camera_SetRotation(&camera->camera, &rotation);
     camera->cameraWaterHeight = 0.0f;
     camera->frameFlags = 0;
     camera->targetWaterHeight = 0.0f;
@@ -1076,7 +1076,7 @@ void PlayerCamera_Destroy(PlayerCamera** slot)
         {
             if (segment->owner == &camera->camera)
             {
-                InlineArray_Remove_822ED9F0(&world->enclosedAreaSegments, segment);
+                InlineArray_RemoveUnordered(&world->enclosedAreaSegments, segment);
                 break;
             }
         }

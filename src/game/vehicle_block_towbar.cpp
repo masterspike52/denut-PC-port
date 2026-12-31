@@ -21,7 +21,7 @@ namespace
 constexpr uint32_t kHitByEmp = 1; // the vehicle's vehicleFlags
 constexpr int32_t kMagnetPoint = 19;
 constexpr int32_t kNotARopes = 2;  // the end's which, for one that isn't a rope's
-constexpr int32_t kDrivers = 2;    // what Common_util_8223EBF0 counts
+constexpr int32_t kDrivers = 2;    // what Vehicle_CountRiders counts
 constexpr uint8_t kJoinedValue = 0; // its model's value
 
 VehicleBlockTowbar* Towbar(VehicleBlock* block)
@@ -29,9 +29,9 @@ VehicleBlockTowbar* Towbar(VehicleBlock* block)
     return static_cast<VehicleBlockTowbar*>(block);
 }
 
-RopeEndKind1* Magnet(const VehicleBlockTowbar* self)
+RopeEndMagnet* Magnet(const VehicleBlockTowbar* self)
 {
-    return static_cast<RopeEndKind1*>(self->magnet);
+    return static_cast<RopeEndMagnet*>(self->magnet);
 }
 
 void StopBeam(VehicleBlockTowbar* self)
@@ -43,7 +43,7 @@ void StopBeam(VehicleBlockTowbar* self)
 }
 
 // The inlined switch of whether it looks for others and others may take it.
-void SetLooking(RopeEndKind1* magnet, int32_t looking)
+void SetLooking(RopeEndMagnet* magnet, int32_t looking)
 {
     magnet->seeksOthers = looking;
     magnet->acceptsOthers = looking;
@@ -80,15 +80,15 @@ void vehicleBlockTowbar_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockTowbar_Init;
     table->destroy = vehicleBlockTowbar_Destroy;
     table->handleMessage = vehicleBlockTowbar_HandleMessage;
-    table->attachToVehicle = vehicleBlockTowbar_Slot5;
-    table->detachFromVehicle = vehicleBlockTowbar_Slot6;
-    table->update = vehicleBlockTowbar_Slot7;
-    table->secondUpdate = vehicleBlockTowbar_Slot8;
-    table->enterWorld = vehicleBlockTowbar_Slot9;
-    table->leaveWorld = vehicleBlockTowbar_Slot10;
-    table->fire = vehicleBlockTowbar_Slot18;
-    table->stopFire = vehicleBlockTowbar_Slot19;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->attachToVehicle = vehicleBlockTowbar_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockTowbar_DetachFromVehicle;
+    table->update = vehicleBlockTowbar_Update;
+    table->secondUpdate = vehicleBlockTowbar_SecondUpdate;
+    table->enterWorld = vehicleBlockTowbar_EnterWorld;
+    table->leaveWorld = vehicleBlockTowbar_LeaveWorld;
+    table->fire = vehicleBlockTowbar_Fire;
+    table->stopFire = vehicleBlockTowbar_StopFire;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x82621D48
@@ -98,7 +98,7 @@ int32_t vehicleBlockTowbar_Init(Object* object, const ObjCreateParams* created)
     const auto* const params = static_cast<const VehicleBlockTowbarParams*>(created);
     self->magnetPointKind = kMagnetPoint;
     if (!g_isOnline)
-        self->magnet = Rope_util_82543A78(params->magnetReach, params->magnetRadius);
+        self->magnet = RopeEndMagnet_Create(params->magnetReach, params->magnetRadius);
     self->unk48C = 0;
     self->magnetTurn = params->magnetTurn;
     self->showsJoined = 0;
@@ -107,7 +107,7 @@ int32_t vehicleBlockTowbar_Init(Object* object, const ObjCreateParams* created)
     self->joinedSound = params->joinedSound;
     self->partSound = params->partSound;
     self->joinSound = params->joinSound;
-    Common_util_8260FDC8(self, kJoinedValue, 0);
+    vehicleBlock_SetModelValue(self, kJoinedValue, 0);
     return 1;
 }
 
@@ -116,7 +116,7 @@ void vehicleBlockTowbar_Destroy(Object* object)
 {
     auto* const self = static_cast<VehicleBlockTowbar*>(object);
     if (self->magnet)
-        Rope_util_callback(self->magnet);
+        RopeEndMagnet_Destroy(self->magnet);
     StopBeam(self);
 }
 
@@ -124,14 +124,14 @@ void vehicleBlockTowbar_Destroy(Object* object)
 void vehicleBlockTowbar_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<VehicleBlockTowbar*>(object);
-    RopeEndKind1* const magnet = Magnet(self);
+    RopeEndMagnet* const magnet = Magnet(self);
     switch (*static_cast<const int32_t*>(message))
     {
     case kObjMsgSceneRigidBodyRemoved:
     {
         const void* const body = static_cast<const WorldMessageRigidBody*>(message)->body;
         if (magnet && (!body || body == self->vehicle->rigidBody || (magnet->isJoined && body == magnet->partnerBody)))
-            vehicleBlockTowbar_Detach(magnet);
+            RopeEndMagnet_LetGo(magnet);
         break;
     }
     case kObjMsgBanjoAvatarFindMagnet:
@@ -158,7 +158,7 @@ void vehicleBlockTowbar_HandleMessage(Object* object, void* message)
         }
         else
         {
-            connected->block = vehicleBlockTowbar_shared(self, self->vehicle);
+            connected->block = vehicleBlockTowbar_FindFacedTowbar(self, self->vehicle);
             if (connected->block)
                 connected->vehicle = self->vehicle;
         }
@@ -171,38 +171,38 @@ void vehicleBlockTowbar_HandleMessage(Object* object, void* message)
 }
 
 // 0x826222C8
-int32_t vehicleBlockTowbar_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockTowbar_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                  uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0xA03;
     auto* const self = Towbar(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->joinedSoundHandle = Block_MakeSound(vehicle, self->joinedSound, MultiRef_callback_825F9878);
-    self->partSoundHandle = Block_MakeSound(vehicle, self->partSound, MultiRef_callback_825F9878);
-    self->joinSoundHandle = Block_MakeSound(vehicle, self->joinSound, MultiRef_callback_825F9878);
+    self->joinedSoundHandle = Block_MakeSound(vehicle, self->joinedSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->partSoundHandle = Block_MakeSound(vehicle, self->partSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->joinSoundHandle = Block_MakeSound(vehicle, self->joinSound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x82622388
-void vehicleBlockTowbar_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockTowbar_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Towbar(block);
     Block_DropSound(vehicle, self, self->joinedSoundHandle);
     Block_DropSound(vehicle, self, self->partSoundHandle);
     Block_DropSound(vehicle, self, self->joinSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82622410
-void vehicleBlockTowbar_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockTowbar_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kJoinTime = 1.3334f;
     auto* const self = Towbar(block);
-    if (RopeEndKind1* const magnet = Magnet(self))
+    if (RopeEndMagnet* const magnet = Magnet(self))
     {
-        vehicleBlockTowbar_InitClass_callback_helper(magnet, dt);
-        const bool faced = vehicleBlockTowbar_shared(self, self->vehicle) != nullptr;
+        RopeEndMagnet_Step(magnet, dt);
+        const bool faced = vehicleBlockTowbar_FindFacedTowbar(self, self->vehicle) != nullptr;
         const bool joined = magnet->isJoined || faced;
         if (self->showsJoined && joined)
         {
@@ -212,7 +212,7 @@ void vehicleBlockTowbar_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
                 if (self->joinedSoundDelay <= 0.0f)
                 {
                     Block_StopSound(vehicle, self, self->joinSoundHandle);
-                    if (Common_util_8223EBF0(vehicle, kDrivers))
+                    if (Vehicle_CountRiders(vehicle, kDrivers))
                         Block_PlayAtBlock(vehicle, self, self->joinedSoundHandle);
                 }
             }
@@ -220,17 +220,17 @@ void vehicleBlockTowbar_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
         else if (self->showsJoined)
         {
             Block_StopSound(vehicle, self, self->joinSoundHandle);
-            if (Common_util_8223EBF0(vehicle, kDrivers))
+            if (Vehicle_CountRiders(vehicle, kDrivers))
                 Block_PlayAtBlock(vehicle, self, self->partSoundHandle);
-            Common_util_8260FDC8(self, kJoinedValue, 0);
+            vehicleBlock_SetModelValue(self, kJoinedValue, 0);
             StopBeam(self);
             self->showsJoined = 0;
         }
         else if (joined)
         {
-            if (Common_util_8223EBF0(vehicle, kDrivers))
+            if (Vehicle_CountRiders(vehicle, kDrivers))
                 Block_PlayAtBlock(vehicle, self, self->joinSoundHandle);
-            Common_util_8260FDC8(self, kJoinedValue, 1);
+            vehicleBlock_SetModelValue(self, kJoinedValue, 1);
             self->beam = Block_IsReplaying()
                                ? nullptr
                                : new GravityGunBeam(vehicle->world, nullptr, nullptr, 1, 1, 2, false, nullptr, false);
@@ -238,18 +238,18 @@ void vehicleBlockTowbar_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
             self->joinedSoundDelay = kJoinTime;
         }
     }
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82622700. Lets go or looks again, lays the beam and has the magnet follow the block.
-void vehicleBlockTowbar_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockTowbar_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Towbar(block);
-    if (RopeEndKind1* const magnet = Magnet(self))
+    if (RopeEndMagnet* const magnet = Magnet(self))
     {
         if (vehicle->vehicleFlags & kHitByEmp)
         {
-            vehicleBlockTowbar_Detach(magnet);
+            RopeEndMagnet_LetGo(magnet);
             SetLooking(magnet, 0);
         }
         else if (vehicle->editorCount > 0)
@@ -263,7 +263,7 @@ void vehicleBlockTowbar_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
         }
         else
         {
-            vehicleBlockTowbar_Detach(magnet);
+            RopeEndMagnet_LetGo(magnet);
             SetLooking(magnet, 0);
         }
 
@@ -276,15 +276,15 @@ void vehicleBlockTowbar_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
             beam->start = position;
             beam->end = other ? other->transform.r[3] : self->facesOwnTowbar ? self->facedPosition : position;
             GravityGunBeam_UpdateLocators(beam, true);
-            vehicleBlockTowbar_util(beam);
+            GravityGunBeam_SnapBoltsToTargets(beam);
         }
-        vehicleBlockTowbar_InitClass_callback_helper_82543D30(magnet, &position, &rotation);
+        RopeEndMagnet_LateStep(magnet, &position, &rotation);
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82622AD8. Puts the magnet into the world, unless a block of the vehicle covers it.
-void vehicleBlockTowbar_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockTowbar_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Towbar(block);
     if (self->magnet)
@@ -294,36 +294,36 @@ void vehicleBlockTowbar_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* w
         if (!VehicleBlockGrid_GetCell(&vehicle->blockGrid, &cell))
         {
             Vec4 pivot;
-            vehicleBlockBlower_util(self, static_cast<uint16_t>(self->magnetPointKind), &pivot, nullptr, nullptr, nullptr);
-            vehicleBlockTowbar_InitClass_callback_helper_82544098(self->magnet, vehicle, nullptr, self,
+            vehicleBlock_GetPointPlacement(self, static_cast<uint16_t>(self->magnetPointKind), &pivot, nullptr, nullptr, nullptr);
+            RopeEndMagnet_AddToWorld(self->magnet, vehicle, nullptr, self,
                                                                   vehicle->rigidBody, self->model, &pivot, kNotARopes);
         }
     }
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x82622C50
-void vehicleBlockTowbar_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockTowbar_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     if (RopeEnd* const magnet = Towbar(block)->magnet)
-        vehicleBlockTowbar_util_82544100(magnet);
-    vehicleBlock_Slot10(block, vehicle, world);
+        RopeEndMagnet_RemoveFromWorld(magnet);
+    vehicleBlock_LeaveWorld(block, vehicle, world);
 }
 
 // 0x82622CB8
-void vehicleBlockTowbar_Slot18(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockTowbar_Fire(VehicleBlock* block, Entity*, int32_t)
 {
     Towbar(block)->buttonIsHeld = 1;
 }
 
 // 0x82622CC8
-void vehicleBlockTowbar_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockTowbar_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     Towbar(block)->buttonIsHeld = 0;
 }
 
 // 0x82622CD8
-VehicleBlock* vehicleBlockTowbar_shared(VehicleBlockTowbar* towbar, Entity* vehicle)
+VehicleBlock* vehicleBlockTowbar_FindFacedTowbar(VehicleBlockTowbar* towbar, Entity* vehicle)
 {
     constexpr uint16_t kTowbarBlueprint = 7; // a towbar's kind
     constexpr float kFacing = -0.9f;

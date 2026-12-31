@@ -28,11 +28,11 @@ const ObjectClass* EntityStrategyTestPathEngine_GetClass(); // 0x82494048
 const ObjectClass* EntityStrategyTestPC_GetClass();         // 0x82494460
 
 // The slots several of them share.
-void entityStrategyBroomstick_Slot8(Object* object, int32_t old, int32_t state); // 0x8247BE10
-void entityStrategyFatOaf_Slot6(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyBroomstick_OnLeave(Object* object, int32_t old, int32_t state); // 0x8247BE10
+void entityStrategyFatOaf_LateStep(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                 GameWorld* world);                             // 0x82492188
-void entityStrategyFortress_Slot7(Object* object, int32_t state, int32_t old); // 0x824916D8
-void entityStrategyFortress_Slot8(Object* object, int32_t old, int32_t state); // 0x8248B458
+void entityStrategyFortress_OnEnter(Object* object, int32_t state, int32_t old); // 0x824916D8
+void entityStrategyFortress_OnLeave(Object* object, int32_t old, int32_t state); // 0x8248B458
 void entityStrategySpringBreak_Destroy(Object* object);                        // 0x824925C8
 
 struct WorldMessageVehicleImpact: WorldMessage // objMsgId_Banjo_Actor_VehicleImpact
@@ -41,7 +41,7 @@ struct WorldMessageVehicleImpact: WorldMessage // objMsgId_Banjo_Actor_VehicleIm
     Entity* vehicle; // 0x24, a vehicle
 };
 
-constexpr uint32_t kVehicleStateBit24 = 0x1000000;     // in a vehicle's vehicleState
+constexpr uint32_t kVehicleHandbrakeOn = 0x1000000;     // in a vehicle's vehicleState
 constexpr uint32_t kVehicleStateBits17To20 = 0x1E0000; // replay event 31's bits 17 to 20
 constexpr uint32_t kShapeQueryFlags = 0x1400;          // the shape flags 0x400 and 0x1000
 
@@ -64,8 +64,8 @@ inline void SetStick(Entity* entity, float x, float y)
     sample.leftX = x;
     sample.leftY = y;
 }
-// Leaves the counter actorStrategy_Slot7 raised for the state as it was.
-inline void LeaveState(Entity_AC0* strategy, int32_t old)
+// Leaves the counter actorStrategy_OnEnter raised for the state as it was.
+inline void LeaveState(ActorStrategy* strategy, int32_t old)
 {
     if (old == kActorStrategyDying || old == kActorStrategyExitExclusionRegion || old == kActorStrategyStall)
         --strategy->busyCount;
@@ -74,28 +74,28 @@ inline void LeaveState(Entity_AC0* strategy, int32_t old)
 inline void EnsureTargetBox(const Entity* entity)
 {
     if (!entity->targetBox)
-        Common_util_82279710(entity->body);
+        actorBody_AddTargetBox(entity->body);
 }
 // The mind's target, or a new one the search finds, which it then follows.
-inline TargetBox* FindTarget(Entity_AC0* strategy, Entity_AC4* mind)
+inline TargetBox* FindTarget(ActorStrategy* strategy, ActorMind* mind)
 {
     if (mind->target)
         return mind->target;
-    TargetBox* const found = Common_util_82274130(strategy);
+    TargetBox* const found = actorStrategy_FindTarget(strategy);
     if (found)
-        Common_util_8227E238(mind, found, 0);
+        actorMind_SetTarget(mind, found, 0);
     return found;
 }
 // The boxes its search takes, or null while it looks for none.
-inline Array* ListTargets(const Entity_AC0* strategy)
+inline Array* ListTargets(const ActorStrategy* strategy)
 {
     Entity* const own = strategy->entity;
     return strategy->findsNoTarget ? nullptr
-                           : Common_util_8239E390(own->world, own, strategy->targetKinds, strategy->searchFlags, strategy->searchRadius, 1,
+                           : World_ListTargetsInRadius(own->world, own, strategy->targetKinds, strategy->searchFlags, strategy->searchRadius, 1,
                                                   own->targetKind, static_cast<int32_t>(strategy->maxTargetPursuers), strategy->targetObjectType);
 }
 // Every period lists its targets again, and fires at them if its weapon does.
-inline void FireAtTargets(Entity_AC0* strategy, StrategyWeapon* weapon, Array** targets, float* time, float period,
+inline void FireAtTargets(ActorStrategy* strategy, StrategyWeapon* weapon, Array** targets, float* time, float period,
                           float step)
 {
     *time -= step;
@@ -107,9 +107,9 @@ inline void FireAtTargets(Entity_AC0* strategy, StrategyWeapon* weapon, Array** 
         *targets = ListTargets(strategy);
     }
     if (weapon->maxFireTime > 0.0f)
-        Common_util_8253BD70(strategy, weapon, *targets);
+        StrategyWeapon_FireAtTargets(strategy, weapon, *targets);
 }
-void JoinElementPath(Entity_AC4* mind, const Entity* owner); // the path the owner's level element belongs to
+void JoinElementPath(ActorMind* mind, const Entity* owner); // the path the owner's level element belongs to
 
 void FireBlocks(Entity* vehicle, int32_t kind); // the vehicle's blocks of the kind that fire
 // The angles a vehicle turns to, and what the turn keeps of its last step.
@@ -145,8 +145,8 @@ inline float WrapAngle(float angle) // to within pi of 0
 // Turns the vehicle off its own controls and gives its action the params.
 inline void entity_strategy_TakeControls(Entity* vehicle, const void* params)
 {
-    Common_util_825DC3A0(vehicle, 1);
+    Vehicle_SetControllersOff(vehicle, 1);
     vehicle->wantsSpecospyAction = 1;
     vehicle->vehicleState &= ~kVehicleStateBits17To20;
-    Common_util_825E9890(vehicle, params);
+    Vehicle_SetSpecospyParams(vehicle, params);
 }

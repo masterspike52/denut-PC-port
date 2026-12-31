@@ -277,7 +277,7 @@ PathEngineRootInterface::PathEngineRootInterface(PathErrorHandler* handler)
 
 int32_t PathEngineRootInterface::Error(const char* type, const char* description, const char* const* attributes) const
 {
-    return errorHandler ? errorHandler->vf1(type, description, attributes) : 0;
+    return errorHandler ? errorHandler->HandleError(type, description, attributes) : 0;
 }
 
 void PathEngineRootInterface::Seed(uint32_t seed)
@@ -301,7 +301,7 @@ uint32_t PathEngineRootInterface::Random()
 }
 
 // 0x82BC99D0. What the game left behind.
-void PathEngineRootInterface_vf18(PathEngineRootInterface*)
+void PathEngineRootInterface_DestroyAllObjects(PathEngineRootInterface*)
 {
     const std::lock_guard guard(Lock());
     const std::vector<PathEngineObject*> left(Objects().begin(), Objects().end());

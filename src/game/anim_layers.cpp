@@ -107,8 +107,8 @@ void ReleaseEvents(AnimSlot* slot)
     if (!slot->events)
         return;
     if (slot->advanceCount && slot->eventAnimation)
-        AnimPlayer_util(slot->eventAnimation, slot->index, slot->events, slot->eventCallback, slot->leaveCallback, slot->callbackContext);
-    Asset_Release_wrapper(slot);
+        AnimEvents_FireOnLeave(slot->eventAnimation, slot->index, slot->events, slot->eventCallback, slot->leaveCallback, slot->callbackContext);
+    AnimSlot_ReleaseEvents(slot);
 }
 
 // Whether the root motion of the node's pose turns it.
@@ -174,7 +174,7 @@ AnimNodeGraph::AnimNodeGraph(const AnimNode* poseSource) : AnimNode(&graphPose, 
 // 0x826CA818, the deleting destructor; the Xbox inlines the rest.
 AnimNodeGraph::~AnimNodeGraph()
 {
-    EntityAnimSlots_util_826CAF18(this);
+    AnimNodeGraph_DeleteNodes(this);
     AnimCrossfade_DefaultFree(&graphPose);
 }
 
@@ -196,7 +196,7 @@ void AnimNodeGraph::Update(float dt)
         }
     }
     if (!(currentFlags & 2) || !(currentFlags & 1))
-        SharedVf1_helper_826CA9A0(this);
+        AnimNodeGraph_RebuildOrder(this);
 }
 
 // 0x82215830. The root's motion becomes the graph's; without a root it doesn't move.
@@ -321,7 +321,7 @@ uint32_t AnimNodeGraph::ScratchSize()
 }
 
 // 0x826CAF18
-void EntityAnimSlots_util_826CAF18(AnimNodeGraph* graph)
+void AnimNodeGraph_DeleteNodes(AnimNodeGraph* graph)
 {
     for (int32_t i = graph->nodeCount - 1; i >= 0; --i)
         if (Bit16(graph->ownedBits, i) && graph->nodes[i])
@@ -331,7 +331,7 @@ void EntityAnimSlots_util_826CAF18(AnimNodeGraph* graph)
 }
 
 // 0x826CA8C0. The last node added that no other node has as a child; with every node a child it stays.
-void SharedVf1_helper_826CA8C0(AnimNodeGraph* graph)
+void AnimNodeGraph_PickRoot(AnimNodeGraph* graph)
 {
     if (!graph->nodeCount)
         graph->rootIndex = 0xFFFF;
@@ -351,10 +351,10 @@ void SharedVf1_helper_826CA8C0(AnimNodeGraph* graph)
 
 // 0x826CA9A0. Orders what the root reaches, then each other tree, and gathers the children the graph's
 // node has: the nodes only copied, and the outside children of the rest.
-void SharedVf1_helper_826CA9A0(AnimNodeGraph* graph)
+void AnimNodeGraph_RebuildOrder(AnimNodeGraph* graph)
 {
     if (!(graph->currentFlags & 2))
-        SharedVf1_helper_826CA8C0(graph);
+        AnimNodeGraph_PickRoot(graph);
     graph->evaluatedCount = 0;
     graph->advancedCount = 0;
     graph->poseCount = 0;
@@ -364,7 +364,7 @@ void SharedVf1_helper_826CA9A0(AnimNodeGraph* graph)
         const uint16_t count = graph->nodeCount;
         const uint16_t all = count == 0 ? 0 : count < 16 ? static_cast<uint16_t>((1u << count) - 1) : 0xFFFF;
         uint16_t available = static_cast<uint16_t>(~graph->copiedBits & all);
-        SharedVf1_helper_826CAFC0(graph, graph->rootIndex, &available, graph->order, &graph->evaluatedCount, &graph->parallelNodes);
+        AnimNodeGraph_OrderTree(graph, graph->rootIndex, &available, graph->order, &graph->evaluatedCount, &graph->parallelNodes);
         // The Xbox stores 1 over the width just found: r8 still points at parallelNodes.
         graph->parallelNodes = 1;
         graph->advancedCount = graph->evaluatedCount;
@@ -376,7 +376,7 @@ void SharedVf1_helper_826CA9A0(AnimNodeGraph* graph)
                     continue;
                 uint16_t added;
                 uint16_t width;
-                SharedVf1_helper_826CAFC0(graph, i, &available, &graph->order[graph->advancedCount], &added, &width);
+                AnimNodeGraph_OrderTree(graph, i, &available, &graph->order[graph->advancedCount], &added, &width);
                 graph->advancedCount += added;
             }
         }
@@ -429,7 +429,7 @@ void SharedVf1_helper_826CA9A0(AnimNodeGraph* graph)
 
 // 0x826CAFC0. Every available node the start reaches, each at its deepest depth below it, shallowest first;
 // width is the most nodes sharing a depth. The ones listed stop being available.
-void SharedVf1_helper_826CAFC0(const AnimNodeGraph* graph, uint32_t start, uint16_t* available,
+void AnimNodeGraph_OrderTree(const AnimNodeGraph* graph, uint32_t start, uint16_t* available,
                                AnimNodeGraph::Order* out, uint16_t* count, uint16_t* width)
 {
     *count = 0;
@@ -514,7 +514,7 @@ AnimSlot::AnimSlot(const AnimNode* poseSource, int32_t index) : AnimQueue(poseSo
 // 0x82283248, the deleting destructor; AnimQueue's follows.
 AnimSlot::~AnimSlot()
 {
-    Asset_Release_wrapper(this);
+    AnimSlot_ReleaseEvents(this);
 }
 
 // 0x82215748. The first step fires the events it skipped; held still by isHeldStill it doesn't move.
@@ -523,7 +523,7 @@ void AnimSlot::Advance(float dt)
     if (animation)
     {
         if (events && !advanceCount && eventAnimation)
-            AnimPlayer_vf2_helper(eventAnimation, index, events, eventCallback, callbackContext);
+            AnimEvents_FireSkipped(eventAnimation, index, events, eventCallback, callbackContext);
         timeSincePlay += dt;
         ++advanceCount;
     }
@@ -533,11 +533,11 @@ void AnimSlot::Advance(float dt)
 }
 
 // 0x822832E8
-void AnimSlot::vf6(AnimNode* node)
+void AnimSlot::Play(AnimNode* node)
 {
     const bool lock = eventAnimation && TurnsRoot(eventAnimation);
     ReleaseEvents(this);
-    const float fade = AnimPlayer_util_82265B60(this);
+    const float fade = AnimSlot_GetPlayFade(this);
     eventAnimation = nullptr;
     animation = nullptr;
     advanceCount = 0;
@@ -550,28 +550,28 @@ void AnimSlot::vf6(AnimNode* node)
 }
 
 // 0x822833F8
-void AnimSlot::vf7(AnimNode* node)
+void AnimSlot::PlayBorrowed(AnimNode* node)
 {
     const bool lock = eventAnimation && TurnsRoot(eventAnimation);
     ReleaseEvents(this);
-    const float fade = AnimPlayer_util_82265B60(this);
+    const float fade = AnimSlot_GetPlayFade(this);
     eventAnimation = nullptr;
     animation = nullptr;
     advanceCount = 0;
     animEntry = 0;
     timeSincePlay = 0.0f;
-    Common_util_826CB8B8(this, node, fade, 0);
+    AnimPlayer_PlayBorrowed(this, node, fade, 0);
     switchIds.isParsed = 0;
     if (lock)
         LockNewestFadeRoot(this);
 }
 
 // 0x82283508
-void AnimSlot::vf8(AnimNode* node)
+void AnimSlot::PlayUnowned(AnimNode* node)
 {
     const bool lock = eventAnimation && TurnsRoot(eventAnimation);
     ReleaseEvents(this);
-    const float fade = AnimPlayer_util_82265B60(this);
+    const float fade = AnimSlot_GetPlayFade(this);
     eventAnimation = nullptr;
     animation = nullptr;
     advanceCount = 0;
@@ -681,7 +681,7 @@ void EntityAnimSlots_ClearLayer(EntityAnimSlots* slots, int32_t layer)
 {
     AnimSlot* const slot = slots->slots[layer];
     ReleaseEvents(slot);
-    EntityAnimSlots_shared(slot, 0.0f);
+    AnimQueue_GoToIdle(slot, 0.0f);
     slot->animation = nullptr;
     slot->eventAnimation = nullptr;
     if (layer)
@@ -706,7 +706,7 @@ void EntityAnimSlots_FadeOutLayer(EntityAnimSlots* slots, int32_t layer, float f
         return;
     AnimSlot* const slot = slots->slots[layer];
     ReleaseEvents(slot);
-    EntityAnimSlots_shared(slot, fade);
+    AnimQueue_GoToIdle(slot, fade);
     slot->animation = nullptr;
     slot->eventAnimation = nullptr;
     slots->slotEndFlags[layer] = 1;
@@ -719,10 +719,10 @@ bool EntityAnimSlots_LayerCrossedTime(const EntityAnimSlots* slots, int32_t laye
     if (!animation)
         return false;
     float now = AnimPlayhead_GetTime_thisadj(&animation->clip);
-    float last = GetF32_4_wrapper(&animation->clip);
+    float last = AnimClip_GetPreviousTime(&animation->clip);
     if (now == last)
         return false;
-    if (GetF32_8_wrapper(&animation->clip) < 0.0f)
+    if (AnimClip_GetSpeed(&animation->clip) < 0.0f)
         std::swap(now, last);
     if (now <= last)
         return !(time < last && time >= now);
@@ -730,7 +730,7 @@ bool EntityAnimSlots_LayerCrossedTime(const EntityAnimSlots* slots, int32_t laye
 }
 
 // 0x826CB6E8. With a fade the slot goes back to idle after it; an idle slot with older nodes drops them at once.
-void EntityAnimSlots_shared(AnimQueue* queue, float fade)
+void AnimQueue_GoToIdle(AnimQueue* queue, float fade)
 {
     const uint32_t extra = (queue->newest - queue->oldest) & 3;
     const bool newestIdle = QueueNewestIdle(queue);
@@ -768,7 +768,7 @@ void EntityAnimSlots_shared(AnimQueue* queue, float fade)
 }
 
 // 0x826CB8B8. The node is neither deleted nor only copied by the queue.
-void Common_util_826CB8B8(AnimQueue* queue, AnimNode* node, float fade, int32_t flags)
+void AnimPlayer_PlayBorrowed(AnimQueue* queue, AnimNode* node, float fade, int32_t flags)
 {
     AnimPlayer_Push(queue, node, fade, flags);
     const uint8_t bit = static_cast<uint8_t>(1 << (queue->newest & 7));
@@ -777,7 +777,7 @@ void Common_util_826CB8B8(AnimQueue* queue, AnimNode* node, float fade, int32_t 
 }
 
 // 0x82265B60. None while the slot is idle with nothing older.
-float AnimPlayer_util_82265B60(const AnimSlot* slot)
+float AnimSlot_GetPlayFade(const AnimSlot* slot)
 {
     if (((slot->newest - slot->oldest) & 3) == 0 && QueueNewestIdle(slot))
         return 0.0f;
@@ -785,7 +785,7 @@ float AnimPlayer_util_82265B60(const AnimSlot* slot)
 }
 
 // 0x821CD3E0
-void Asset_Release_wrapper(AnimSlot* slot)
+void AnimSlot_ReleaseEvents(AnimSlot* slot)
 {
     if (!slot->eventsAreBorrowed && slot->events)
         Asset_Release(const_cast<AnimMixEvent*>(slot->events));
@@ -795,16 +795,16 @@ void Asset_Release_wrapper(AnimSlot* slot)
 }
 
 // 0x821EF338. The clip is moved to its end for the events that fire on a skip; each then goes to leave.
-void AnimPlayer_util(AnimClipNode* node, int32_t index, const AnimMixEvent* events, AnimMixEventCallback callback,
+void AnimEvents_FireOnLeave(AnimClipNode* node, int32_t index, const AnimMixEvent* events, AnimMixEventCallback callback,
                      AnimMixEventLeave leave, void* context)
 {
     if (!callback)
         return;
     AnimClip* const clip = &node->clip;
     const float time = AnimPlayhead_GetTime_thisadj(clip);
-    const float last = GetF32_4_wrapper(clip);
-    AnimClipNode_SetTime(node, GetF32_8_wrapper(clip) >= 0.0f ? 1.0f : 0.0f, false);
-    ModelAttachments_util(clip, time);
+    const float last = AnimClip_GetPreviousTime(clip);
+    AnimClipNode_SetTime(node, AnimClip_GetSpeed(clip) >= 0.0f ? 1.0f : 0.0f, false);
+    AnimClip_SetPreviousTime(clip, time);
     for (const AnimMixEvent* event = events; event->type; event = NextEvent(event))
     {
         if (((event->flags | TypeFlags(event)) & 1) && !event->skipsOnClear)
@@ -813,22 +813,22 @@ void AnimPlayer_util(AnimClipNode* node, int32_t index, const AnimMixEvent* even
             leave(event, index, AnimPlayhead_GetTime_thisadj(clip), context);
     }
     AnimClipNode_SetTime(node, time, false);
-    ModelAttachments_util(clip, last);
+    AnimClip_SetPreviousTime(clip, last);
 }
 
 // 0x822085D0. From the clip's start, the events that fire on a skip.
-void AnimPlayer_vf2_helper(AnimClipNode* node, int32_t index, const AnimMixEvent* events,
+void AnimEvents_FireSkipped(AnimClipNode* node, int32_t index, const AnimMixEvent* events,
                            AnimMixEventCallback callback, void* context)
 {
     if (!callback)
         return;
     AnimClip* const clip = &node->clip;
-    const float last = GetF32_4_wrapper(clip);
-    ModelAttachments_util(clip, GetF32_8_wrapper(clip) >= 0.0f ? 0.0f : 1.0f);
+    const float last = AnimClip_GetPreviousTime(clip);
+    AnimClip_SetPreviousTime(clip, AnimClip_GetSpeed(clip) >= 0.0f ? 0.0f : 1.0f);
     for (const AnimMixEvent* event = events; event->type; event = NextEvent(event))
         if ((event->flags | TypeFlags(event)) & 1)
             AnimEvents_FireOne(node, index, event, callback, context);
-    ModelAttachments_util(clip, last);
+    AnimClip_SetPreviousTime(clip, last);
 }
 
 // 0x82208530
@@ -870,10 +870,10 @@ bool Animation_Passed(const AnimClipNode* node, float time)
 {
     const AnimClip* const clip = &node->clip;
     float now = AnimPlayhead_GetTime_thisadj(clip);
-    float last = GetF32_4_wrapper(clip);
+    float last = AnimClip_GetPreviousTime(clip);
     if (now == last)
         return false;
-    if (GetF32_8_wrapper(clip) < 0.0f || Animation_shared(clip))
+    if (AnimClip_GetSpeed(clip) < 0.0f || AnimClip_IsReversed(clip))
         std::swap(now, last);
     if (now > last)
         return time >= last && time < now;
@@ -881,9 +881,9 @@ bool Animation_Passed(const AnimClipNode* node, float time)
 }
 
 // 0x822087A8
-float GetF32_4_wrapper(const AnimClip* clip)
+float AnimClip_GetPreviousTime(const AnimClip* clip)
 {
-    return GetF32_4(&clip->playhead);
+    return AnimPlayhead_GetPreviousTime(&clip->playhead);
 }
 
 // 0x821CD260. Each third-block channel is named SWITCH_ID_ and its switch's number.
@@ -894,28 +894,28 @@ void SwitchIdList_Parse(SwitchIdList* list, const AnimClipNode* node)
     {
         uint32_t name = 0;
         uint32_t value = 0;
-        avatar_util_829FB1E0(&node->clip, 3, i, &name, &value);
+        AnimClip_GetProperty(&node->clip, 3, i, &name, &value);
         list->ids[i] = static_cast<uint32_t>(std::atoi(CaffAt<const char>(name) + std::strlen("SWITCH_ID_")));
     }
     list->isParsed = 1;
 }
 
 // 0x829FB1E0
-bool avatar_util_829FB1E0(const AnimClip* clip, int32_t group, uint32_t index, uint32_t* name, uint32_t* value)
+bool AnimClip_GetProperty(const AnimClip* clip, int32_t group, uint32_t index, uint32_t* name, uint32_t* value)
 {
     const auto* const properties = CaffAt<const RenderGraphProperties>(clip->asset->groupProperties[group]);
-    const uint32_t count = AnimPlayer_util_82A038C8(properties);
+    const uint32_t count = RenderGraphProperties_GetCount(properties);
     if (!count || index >= count)
         return false;
     const RenderGraphProperty* property = nullptr;
-    AnimPlayer_util_822702F8(properties, static_cast<int32_t>(index), &property);
+    RenderGraphProperties_GetAt(properties, static_cast<int32_t>(index), &property);
     *name = property->name;
-    AnimPlayer_util_82A03910(property, value);
+    RenderGraphProperty_GetValue(property, value);
     return true;
 }
 
 // 0x821C0840
-EntityAnimSlots* avatar_util(Entity* entity, int32_t slots)
+EntityAnimSlots* Entity_GetOrCreateAnimSlots(Entity* entity, int32_t slots)
 {
     if (!entity->animPlayer)
         entity->animPlayer = AnimPlayer_Create(reinterpret_cast<ModelInstance*>(entity->model));
@@ -923,14 +923,14 @@ EntityAnimSlots* avatar_util(Entity* entity, int32_t slots)
     {
         EntityAnimSlots* const created = EntityAnimSlots_Create(entity->animPlayer, static_cast<uint32_t>(slots));
         entity->animSlots = created;
-        Common_util_826CB8B8(entity->animPlayer, created, 0.0f, 0x12);
+        AnimPlayer_PlayBorrowed(entity->animPlayer, created, 0.0f, 0x12);
         if (entity->ragdoll)
-            avatar_util_822A96A8(entity, created, created->rootIndex == 0xFFFF ? nullptr : created->nodes[created->rootIndex]);
+            Entity_CreateRagdollNode(entity, created, created->rootIndex == 0xFFFF ? nullptr : created->nodes[created->rootIndex]);
         for (uint32_t i = 0; i < created->slotCount; ++i)
         {
             AnimSlot* const slot = created->slots[i];
-            slot->eventCallback = avatar_util_callback;
-            slot->leaveCallback = avatar_util_callback_8229B760;
+            slot->eventCallback = Entity_SendAnimEvent;
+            slot->leaveCallback = Entity_SendAnimEventKilled;
             slot->callbackContext = entity;
         }
     }
@@ -938,7 +938,7 @@ EntityAnimSlots* avatar_util(Entity* entity, int32_t slots)
 }
 
 // 0x8229B6F8
-void avatar_util_callback(const AnimMixEvent* event, int32_t index, float time, void* context, int32_t phase)
+void Entity_SendAnimEvent(const AnimMixEvent* event, int32_t index, float time, void* context, int32_t phase)
 {
     AvatarAnimationEventMessage message;
     WorldMessage_Init(&message, kObjMsgAvatarAnimationEvent);
@@ -946,30 +946,30 @@ void avatar_util_callback(const AnimMixEvent* event, int32_t index, float time, 
     message.index = index;
     message.event = event;
     message.phase = phase;
-    static_cast<WorldActorObject*>(context)->vf3(&message);
+    static_cast<WorldActorObject*>(context)->HandleMessage(&message);
 }
 
 // 0x8229B760
-void avatar_util_callback_8229B760(const AnimMixEvent* event, int32_t index, float time, void* context)
+void Entity_SendAnimEventKilled(const AnimMixEvent* event, int32_t index, float time, void* context)
 {
     AvatarAnimationEventKillMessage message;
     WorldMessage_Init(&message, kObjMsgAvatarAnimationEventKillAnim);
     message.time = time;
     message.index = index;
     message.event = event;
-    static_cast<WorldActorObject*>(context)->vf3(&message);
+    static_cast<WorldActorObject*>(context)->HandleMessage(&message);
 }
 
 namespace
 {
 
-const Entity_7B0_04_Entry& RootBody(const Entity_7B0* bodies)
+const RagdollBody& RootBody(const EntityRagdoll* bodies)
 {
     return bodies->bodies[bodies->ragdoll->rootEntry->bodyIndex];
 }
 
 // A body's bone's frame in the world.
-Matrix44 BodyBoneFrame(const Entity_7B0_04_Entry& body)
+Matrix44 BodyBoneFrame(const RagdollBody& body)
 {
     return Matrix44_Multiply(body.source->boneInBody, body.pose);
 }
@@ -990,11 +990,11 @@ Vec4 PoseRotation(const uint8_t* buffer, uint32_t bone)
 } // namespace
 
 // 0x82372450. Starts at the root bone's frame and sets the bodies' +0xB4 and +0xB8 to 4 and 24.
-PhysicsPoseNode::PhysicsPoseNode(Entity* entity, Entity_7B0* bodies, AnimNode* source)
+PhysicsPoseNode::PhysicsPoseNode(Entity* entity, EntityRagdoll* bodies, AnimNode* source)
     : AnimNode(&ownPose, 1, childStorage)
 {
     auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
-    AnimPlayer_util_826C99D0(&ownPose, reinterpret_cast<const RenderGraphInstance*>(model->renderGraph)->graph);
+    Pose_InitFromRenderGraph(&ownPose, reinterpret_cast<const RenderGraphInstance*>(model->renderGraph)->graph);
     this->entity = entity;
     this->model = model;
     this->bodies = bodies;
@@ -1005,7 +1005,7 @@ PhysicsPoseNode::PhysicsPoseNode(Entity* entity, Entity_7B0* bodies, AnimNode* s
         ++childrenVersion;
     }
     Matrix44 frame;
-    PhysicsPoseNode_util(&frame, entity, static_cast<uint16_t>(RootBody(bodies).source->bone));
+    Entity_GetBoneFrame(&frame, entity, static_cast<uint16_t>(RootBody(bodies).source->bone));
     rootBonePosition = frame.r[3];
     startRotation = Quat_Normalize(Quat_FromMatrix(frame));
     rootBoneRotation = startRotation;
@@ -1023,10 +1023,10 @@ PhysicsPoseNode::~PhysicsPoseNode()
 // 0x823727E0. Leaves its child be: keeps entityPosition on the root body and moves rootBonePosition by the root motion.
 void PhysicsPoseNode::Advance(float)
 {
-    const Entity_7B0_04_Entry& root = RootBody(bodies);
+    const RagdollBody& root = RootBody(bodies);
     const Matrix44 frame = BodyBoneFrame(root);
     Matrix44 unused;
-    PhysicsPoseNode_util(&unused, entity, static_cast<uint16_t>(root.source->bone));
+    Entity_GetBoneFrame(&unused, entity, static_cast<uint16_t>(root.source->bone));
     RootTransform* transform;
     Pose_GetRootTransform(pose, &transform);
     const Vec4 motion{transform->translation[0], transform->translation[1], transform->translation[2], 0.0f};
@@ -1050,7 +1050,7 @@ void PhysicsPoseNode::Evaluate()
 
     for (int32_t k = bodies->keptBoneCount - 1; k >= 0; --k)
     {
-        const Entity_7B0_08_Entry& kept = bodies->keptBones[k];
+        const RagdollKeptBone& kept = bodies->keptBones[k];
         Pose_GetBuffer(pose, &buffer);
         std::memcpy(buffer + sizeof(PoseBone) * kept.bone, &kept.pose, sizeof(PoseBone));
     }
@@ -1063,10 +1063,10 @@ void PhysicsPoseNode::Evaluate()
     const float maxForce = std::bit_cast<float>(0x7F7FFFEEu); // flt_82109980
     for (int32_t i = static_cast<int32_t>(bodies->ragdoll->entryCount) - 1; i >= 0; --i)
     {
-        Entity_7B0_04_Entry* const body = &bodies->bodies[i];
+        RagdollBody* const body = &bodies->bodies[i];
         HavokRigidBody_SetDamping(body->rigidBody, bodies->linearDamping, bodies->angularDamping);
         Pose_GetBuffer(pose, &buffer);
-        const Entity_7B0_00_Entry* const entry = body->source;
+        const RagdollBone* const entry = body->source;
         PoseBone* const out = reinterpret_cast<PoseBone*>(buffer) + entry->bone;
         const Matrix44 frame = Matrix44_Multiply(entry->boneInBody, body->pose);
         if (body->parent)
@@ -1076,11 +1076,11 @@ void PhysicsPoseNode::Evaluate()
                 const Vec4 bone = Quat_Normalize(PoseRotation(source, entry->bone));
                 const Matrix44 target = Matrix44_Multiply(entry->boneToJointTarget, Matrix44_RotationQuaternion(bone));
                 const Vec4 rotation = Quat_Normalize(Quat_FromMatrix(target));
-                PhysicsPoseNode_vf3_helper(bodies->poweredChain, entry->chainLink, &rotation);
+                hkpPoweredChainMapper_SetTargetRotation(bodies->poweredChain, entry->chainLink, &rotation);
                 for (int32_t axis = 0; axis < 3; ++axis)
-                    PhysicsPoseNode_vf3_helper_829DD710(bodies->poweredChain, entry->chainLink, axis, minForce, maxForce);
+                    hkpPoweredChainMapper_SetForceLimits(bodies->poweredChain, entry->chainLink, axis, minForce, maxForce);
             }
-            avatar_util_82370F68(bones, entry->bone, frame, Matrix44_Multiply(body->jointFrame, body->parent->pose),
+            SkeletonBone_GetLocalPose(bones, entry->bone, frame, Matrix44_Multiply(body->jointFrame, body->parent->pose),
                                  out);
             continue;
         }
@@ -1090,21 +1090,21 @@ void PhysicsPoseNode::Evaluate()
         {
             if (source)
                 rootBoneRotation = Quat_Multiply(startRotation, Quat_Normalize(PoseRotation(source, entry->bone)));
-            avatar_util_82370F68(bones, entry->bone, frame, entity->transform, out);
+            SkeletonBone_GetLocalPose(bones, entry->bone, frame, entity->transform, out);
             continue;
         }
         // The root bone has a parent: parentInRootBone and firstBoneInRootBone place it and bone 0 by the root body.
         const Matrix44 parent = Matrix44_Multiply(bodies->parentInRootBone, frame);
         const Matrix44 boneZero = Matrix44_Multiply(bodies->firstBoneInRootBone, frame);
         Pose_GetBuffer(pose, &buffer);
-        avatar_util_82370F68(bones, rootBone, frame, parent, reinterpret_cast<PoseBone*>(buffer) + rootBone);
+        SkeletonBone_GetLocalPose(bones, rootBone, frame, parent, reinterpret_cast<PoseBone*>(buffer) + rootBone);
         Pose_GetBuffer(pose, &buffer);
-        avatar_util_82370F68(bones, 0, boneZero, entity->transform, reinterpret_cast<PoseBone*>(buffer));
+        SkeletonBone_GetLocalPose(bones, 0, boneZero, entity->transform, reinterpret_cast<PoseBone*>(buffer));
     }
 }
 
 // 0x82370F68. Takes each bone's bind rotation off its frame and its parent's, then the frame against the parent's.
-void avatar_util_82370F68(const SkeletonBone* bones, uint32_t index, Matrix44 world, Matrix44 parent, PoseBone* out)
+void SkeletonBone_GetLocalPose(const SkeletonBone* bones, uint32_t index, Matrix44 world, Matrix44 parent, PoseBone* out)
 {
     const SkeletonBone& bone = bones[index];
     const Matrix44 frame = Matrix44_Multiply(Matrix_Inverse(Matrix44_RotationQuaternion(BoneRotation(bone))), world);
@@ -1121,7 +1121,7 @@ void avatar_util_82370F68(const SkeletonBone* bones, uint32_t index, Matrix44 wo
 }
 
 // 0x822A96A8. The body node goes over the root, then a fade over both blends the body node's bones in.
-AnimNode* avatar_util_822A96A8(Entity* entity, EntityAnimSlots* slots, AnimNode* root)
+AnimNode* Entity_CreateRagdollNode(Entity* entity, EntityAnimSlots* slots, AnimNode* root)
 {
     if (entity->ragdollNode)
         delete entity->ragdollNode;
@@ -1139,7 +1139,7 @@ AnimNode* avatar_util_822A96A8(Entity* entity, EntityAnimSlots* slots, AnimNode*
 }
 
 // 0x82249C80
-void avatar_util_82249C80(EntityAnimSlots* slots, int32_t slot, Animation* animation, const AnimMixParams* params)
+void EntityAnimSlots_PlayAnimation(EntityAnimSlots* slots, int32_t slot, Animation* animation, const AnimMixParams* params)
 {
     float start = params->startTime;
     if (start == -1.0f)
@@ -1153,22 +1153,22 @@ void avatar_util_82249C80(EntityAnimSlots* slots, int32_t slot, Animation* anima
         start = std::bit_cast<float>((g_randomSeed & 0x7FFFFF) | 0x3F800000) - 1.0f;
     }
     AnimClipNode_SetTime(animation, start, true);
-    ModelAttachments_util(&animation->clip, start);
-    NetMessage_vf18_thisadj(&animation->clip, params->wrapMode);
+    AnimClip_SetPreviousTime(&animation->clip, start);
+    AnimClip_SetWrapMode(&animation->clip, params->wrapMode);
     if (params->speed == 0.0f)
         AnimClipNode_SetSpeed(animation, 1.0f);
     else
-        AnimClipNode_SetSignedSpeed(animation, params->speed);
+        AnimClipNode_SetDuration(animation, params->speed);
 
     AnimSlot* const target = slots->slots[slot];
     target->playFade = params->playFade;
     if (params->events)
-        avatar_util_helper_8224A568(target, animation, static_cast<const AnimMixEvent*>(params->events),
+        AnimSlot_PlayAnimation(target, animation, static_cast<const AnimMixEvent*>(params->events),
                                     static_cast<int32_t>(params->animEntry));
     else
     {
         const auto* const events = static_cast<const AnimMixEvent*>(Asset_Get(&params->eventsId, 0));
-        avatar_util_helper_8224A568(target, animation, events, static_cast<int32_t>(params->animEntry));
+        AnimSlot_PlayAnimation(target, animation, events, static_cast<int32_t>(params->animEntry));
         target->eventsAreBorrowed = 0;
         target->eventsId = params->eventsId;
     }
@@ -1199,13 +1199,13 @@ void avatar_util_82249C80(EntityAnimSlots* slots, int32_t slot, Animation* anima
 }
 
 // 0x8224A568. Plays the animation with its events; a root turn on either side keeps the fade's root locked.
-void avatar_util_helper_8224A568(AnimSlot* slot, Animation* animation, const AnimMixEvent* events, int32_t animEntry)
+void AnimSlot_PlayAnimation(AnimSlot* slot, Animation* animation, const AnimMixEvent* events, int32_t animEntry)
 {
     bool lock = slot->eventAnimation && TurnsRoot(slot->eventAnimation);
     if (TurnsRoot(animation))
         lock = true;
     ReleaseEvents(slot);
-    const float fade = AnimPlayer_util_82265B60(slot);
+    const float fade = AnimSlot_GetPlayFade(slot);
     slot->eventAnimation = animation;
     slot->animation = animation;
     slot->advanceCount = 0;
@@ -1220,7 +1220,7 @@ void avatar_util_helper_8224A568(AnimSlot* slot, Animation* animation, const Ani
 }
 
 // 0x82204A88. Each slot's switch channels set the model's switches.
-void avatar_util_helper(EntityAnimSlots* slots, ModelInstance* model)
+void EntityAnimSlots_ApplySwitches(EntityAnimSlots* slots, ModelInstance* model)
 {
     for (uint32_t s = 0; s < slots->slotCount; ++s)
     {
@@ -1228,14 +1228,14 @@ void avatar_util_helper(EntityAnimSlots* slots, ModelInstance* model)
         if (!slot->animation || !slot->switchIds.isParsed)
             continue;
         const AnimClip* const clip = &slot->animation->clip;
-        const uint16_t count = Object_GetU16E0(clip);
+        const uint16_t count = AnimClip_GetSwitchCount(clip);
         for (uint32_t i = 0; i < count; ++i)
         {
             uint32_t name = 0;
             uint32_t value = 0;
-            avatar_util_829FB1E0(clip, 3, i, &name, &value);
+            AnimClip_GetProperty(clip, 3, i, &name, &value);
             const float f = value ? *CaffAt<const float>(value) : 0.0f;
-            Common_util_822E8258(&model->objectValues, static_cast<uint8_t>(slot->switchIds.ids[i]),
+            ModelObjectValues_Set(&model->objectValues, static_cast<uint8_t>(slot->switchIds.ids[i]),
                                  static_cast<uint8_t>(static_cast<int32_t>(f)));
         }
     }

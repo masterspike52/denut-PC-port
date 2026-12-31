@@ -63,7 +63,7 @@ struct EntityStatePush : ActorState
     SteeredSpeed steeredSpeed;      // 0x12C
     StateButtons ceilingPressState; // 0x134
     int32_t waterTopState;          // 0x13C, a state
-    StateOffFloor offFloorState;    // 0x140
+    StateOnFloor onFloorState;    // 0x140
     StateInteractions interactions; // 0x14C
 };
 struct EntityStatePushParams : ActorStateParams
@@ -98,9 +98,9 @@ struct EntityStatePushParams : ActorStateParams
     char waterTopState[0x40];              // 0x3B8
     char ceilingPressState[0x40];          // 0x3F8
     uint32_t ceilingPressButtons;          // 0x438
-    char offFloorState[0x40];              // 0x43C
-    int32_t offFloorIgnoresMovable;        // 0x47C
-    int32_t offFloorIgnoresTarget;         // 0x480
+    char onFloorState[0x40];              // 0x43C
+    int32_t onFloorIgnoresMovable;        // 0x47C
+    int32_t onFloorIgnoresTarget;         // 0x480
     StateInteractionsParams interactions;  // 0x484
     uint8_t unk590[4];
 };
@@ -115,20 +115,20 @@ void entityStatePush_GetSize(ObjectSizes* sizes)
 }
 
 // 0x8246C0F8
-void entityStatePush_UpdateAnimSpeed(ActorState* state, EntityAC8* body)
+void entityStatePush_UpdateAnimSpeed(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStatePush*>(state);
     Entity* const entity = body->entity;
     const Vec4 velocity = entity->velocity;
     const float speed = self->hasSteering ? Length3(velocity) : LengthXZ(velocity);
     float rate;
-    if (!Common_util_821EACB0(body, speed, &rate))
+    if (!actorBody_GetAnimDurationForSpeed(body, speed, &rate))
     {
         const float scale = body->carrySpeedScale * body->speedLimitScale * body->speedScale;
         const float fastest = std::min(self->fastSpeed, scale * (self->hasSteering ? body->swimSpeed : body->runSpeed));
         rate = Math_Remap(speed, 0.0f, fastest, self->slowAnimationSpeed, self->fastAnimationSpeed) * (body->baseRunSpeed / TopSpeed(body));
     }
-    Actor_SetAnimSlotSpeed(entity, 0, rate);
+    Actor_SetAnimSlotDuration(entity, 0, rate);
 }
 
 // 0x8246B728
@@ -136,7 +136,7 @@ int32_t entityStatePush_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStatePush*>(object);
     const auto* const own = static_cast<const EntityStatePushParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const bool local = IsLocal(entity);
     self->pushAnimation = FindAnimation(body, own->pushAnimation);
@@ -153,18 +153,18 @@ int32_t entityStatePush_Init(Object* object, const ObjCreateParams* params)
     self->speedScaleBefore = body->speedScale;
     body->speedScale = own->fixedSpeedScale;
     PushTurnRecords(body);
-    Common_util_8227C5C0(body, own->turnScale);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
+    actorBody_ScaleTurnRecords(body, own->turnScale);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
     self->pressState = {StateByName(own->pressState), own->pressButtons};
     self->slideState = StateByName(own->slideState);
     self->fallState = StateByName(own->fallState);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    self->hasSteering = Common_util_82540DF0(&self->steering, &own->steering);
-    Common_util_825410B0(&self->steeredSpeed, body);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    self->hasSteering = StickSteering_LoadAsset(&self->steering, &own->steering);
+    SteeredSpeed_Init(&self->steeredSpeed, body);
     self->ceilingPressState = {StateByName(own->ceilingPressState), own->ceilingPressButtons};
     self->waterTopState = StateByName(own->waterTopState);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     SetFlag(body, kActorBodyFlagIsWalking);
     self->pushStrength = 1.0f;
     self->maxPushStrength = own->maxPushStrength;
@@ -200,7 +200,7 @@ int32_t entityStatePush_Init(Object* object, const ObjCreateParams* params)
     }
     if (body->targetVelocity[0] == 0.0f && body->targetVelocity[1] == 0.0f && body->targetVelocity[2] == 0.0f)
         self->startedStill = 1;
-    Common_util_821C5848(entity, self->pushAnimation);
+    Entity_PlayAnimEntry(entity, self->pushAnimation);
     body->rightStickByCamera = 0;
     body->leftStickByCamera = self->hasSteering == 0;
     entityStatePush_UpdateAnimSpeed(self, body);
@@ -211,7 +211,7 @@ int32_t entityStatePush_Init(Object* object, const ObjCreateParams* params)
 void entityStatePush_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStatePush*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
     ClearFlag(body, kActorBodyFlagIsWalking);
@@ -234,17 +234,17 @@ void entityStatePush_Destroy(Object* object)
 }
 
 // 0x8246BFE0. Steers it, turned to what pushes it when it started without going anywhere.
-void entityStatePush_Slot5_helper(ActorState* state, EntityAC8* body, WorldPad* pad)
+void entityStatePush_Steer(ActorState* state, ActorBody* body, WorldPad* pad)
 {
     constexpr float kLeastPushSq = 0.36000001f;
     const auto* const self = static_cast<const EntityStatePush*>(state);
     if (self->startedStill)
     {
-        const EntityAC8_6F8* const physics = body->capsule;
+        const ActorCapsule* const physics = body->capsule;
         if (Dot(physics->decayingPush, physics->decayingPush) > kLeastPushSq)
         {
             float angles[3];
-            Common_util_82218850(body->entity, angles);
+            Entity_GetWantedAngles(body->entity, angles);
             Vec4 from = physics->decayingPush;
             if (physics->decayingPusher)
             {
@@ -254,19 +254,19 @@ void entityStatePush_Slot5_helper(ActorState* state, EntityAC8* body, WorldPad* 
             float yaw;
             if (Vector3_ToYaw(&yaw, from))
                 angles[1] = yaw + kPi;
-            Common_util_822276F0(body->entity, angles);
+            Entity_SetWantedAngles(body->entity, angles);
         }
     }
-    Common_util_82230808(body, pad, self->maxStickAmount, self->tiltsWithGround, 1, 0, 1, 0.0f, 0);
+    actorBody_MoveByStick(body, pad, self->maxStickAmount, self->tiltsWithGround, 1, 0, 1, 0.0f, 0);
 }
 
 // 0x8246C450. Pushes harder while it goes slower than it heads for, over a third of a second.
-void entityStatePush_Slot5_helper_8246C450(ActorState* state, EntityAC8* body)
+void entityStatePush_UpdatePushStrength(ActorState* state, ActorBody* body)
 {
     constexpr int32_t kSteps = 25;
     auto* const self = static_cast<EntityStatePush*>(state);
     const float wanted = LengthXZ(TargetVelocity(body));
-    const float speed = LengthXZ(Common_util_8227C4F0(&body->velocityHistory, kSteps));
+    const float speed = LengthXZ(VelocityHistory_GetAverage(&body->velocityHistory, kSteps));
     const float step = (self->maxPushStrength - 1.0f) * 0.33333334f * body->entity->frameTime;
     float push = self->pushStrength + (wanted - speed > wanted * 0.15000001f ? step : -step);
     push = std::min(std::max(push, 1.0f), self->maxPushStrength);
@@ -276,31 +276,31 @@ void entityStatePush_Slot5_helper_8246C450(ActorState* state, EntityAC8* body)
 }
 
 // 0x8246C240
-void entityStatePush_Slot5_helper_8246C240(ActorState* state, WorldPad* pad)
+void entityStatePush_ChooseNextState(ActorState* state, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStatePush*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    if (Common_util_821F3118(self, &self->slideState, 0) || Common_util_821F3368(entity, self, pad, &self->interactions) ||
-        Common_util_821F2E00(self, pad, &self->flagPressState))
+    if (actorState_ChangeOnSliding(self, &self->slideState, 0) || actorState_UpdateInteractions(entity, self, pad, &self->interactions) ||
+        actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState))
         return;
     if (self->isInWater)
     {
-        if (Common_util_82540360(self, &self->waterTopState) || Common_util_825403D8(self, pad, &self->ceilingPressState) ||
-            (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState)))
+        if (actorState_ChangeAtWaterTop(self, &self->waterTopState) || actorState_ChangeOnPressOrCeilingHit(self, pad, &self->ceilingPressState) ||
+            (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState)))
             return;
     }
     else
     {
-        if (Common_util_821F31D0(self, &self->waterState))
+        if (actorState_ChangeOnEnteringWater(self, &self->waterState))
             return;
-        if (self->fallState && Common_util_821E8B38(body, 1.0f))
+        if (self->fallState && actorBody_IsOverDrop(body, 1.0f))
         {
             self->nextState = self->fallState;
             return;
         }
     }
-    if (Common_util_821F2EC0(self, pad, &self->pressState, self->isInWater, 1) || !self->stopState || self->startedStill)
+    if (actorState_ChangeOnRecentPress(self, pad, &self->pressState, self->isInWater, 1) || !self->stopState || self->startedStill)
         return;
     const auto lengthSq = [&](const Vec4& v)
     {
@@ -312,32 +312,32 @@ void entityStatePush_Slot5_helper_8246C240(ActorState* state, WorldPad* pad)
 }
 
 // 0x8246BD78
-void entityStatePush_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStatePush_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStatePush*>(object);
     const float time = self->runTime;
     self->runTime += entity->frameTime;
     if (self->hasSteering)
     {
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
         float stick[2];
-        Common_util_82230888(body->entity, pad, stick, 0);
-        Common_util_82540E68(body, stick, &self->steering);
-        Common_util_82540F98(body, stick, &self->steering);
-        Common_util_82541138(&self->steeredSpeed, body, pad, self->steering.boostButtons);
+        Entity_GetStick(body->entity, pad, stick, 0);
+        actorBody_SteerYawAndRoll(body, stick, &self->steering);
+        actorBody_SteerPitch(body, stick, &self->steering);
+        SteeredSpeed_Step(&self->steeredSpeed, body, pad, self->steering.boostButtons);
     }
     else
     {
-        entityStatePush_Slot5_helper(self, body, pad);
+        entityStatePush_Steer(self, body, pad);
     }
     if (time >= 1.0f)
-        entityStatePush_Slot5_helper_8246C450(self, body);
+        entityStatePush_UpdatePushStrength(self, body);
     entityStatePush_UpdateAnimSpeed(self, body);
-    entityStatePush_Slot5_helper_8246C240(self, pad);
+    entityStatePush_ChooseNextState(self, pad);
 }
 
 // 0x8246BE58
-void entityStatePush_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStatePush_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     constexpr float kOffTheWall = 0.30000001f;
     auto* const self = static_cast<EntityStatePush*>(object);
@@ -367,7 +367,7 @@ void entityStatePush_Slot6(Object* object, EntityAC8* body, Entity* entity, Game
     }
     if (StepFlip(self, &self->interactions) || self->runTime < 0.0f)
         return;
-    if (Common_util_825407A0(self, self->startedStill))
+    if (actorState_IsRunningIntoWall(self, self->startedStill))
     {
         self->offWallTime = 0.0f;
         return;
@@ -382,8 +382,8 @@ const ObjectClass* EntityStatePush_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStatePush_GetSize, entityStatePush_Init, entityStatePush_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStatePush_Slot5,
-                                               entityStatePush_Slot6};
+                                               entityStatePush_Step,
+                                               entityStatePush_LateStep};
     return &objectClass;
 }
 
@@ -474,7 +474,7 @@ int32_t entityStateRolling_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateRolling*>(object);
     const auto* const own = static_cast<const EntityStateRollingParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     const Entity* const entity = body->entity;
     if (body->physicsKind != 1)
         return 0;
@@ -499,7 +499,7 @@ int32_t entityStateRolling_Init(Object* object, const ObjCreateParams* params)
     self->swingsInAir = own->swingsInAir;
     self->noDownForceOnFloor = own->noDownForceOnFloor;
     self->swingsOnlyWhenHeading = own->swingsOnlyWhenHeading;
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->afterState = 0;
     self->coastDelay = 0.5f;
     body->leftStickByCamera = 1;
@@ -523,23 +523,23 @@ int32_t entityStateRolling_Init(Object* object, const ObjCreateParams* params)
 // 0x8246CD20
 void entityStateRolling_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<ActorState*>(object)->body;
+    ActorBody* const body = static_cast<ActorState*>(object)->body;
     ClearFlag(body, kActorBodyFlagPushAgainstContactAvatars);
     ClearFlag(body, kActorBodyFlagIsRolling);
 }
 
 // 0x8246CD48
-void entityStateRolling_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateRolling_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateRolling*>(object);
     self->runTime += entity->frameTime;
-    if (Common_util_821F31D0(self, &self->waterState))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
     if (self->phase == 1)
     {
         if (AnimationDone(entity))
         {
-            Common_util_821C5848(body->entity, self->rollAnimation);
+            Entity_PlayAnimEntry(body->entity, self->rollAnimation);
             self->phase = 2;
         }
     }
@@ -564,18 +564,18 @@ void entityStateRolling_Slot5(Object* object, EntityAC8* body, Entity* entity, G
             return;
         }
     }
-    Common_util_82230808(body, pad, 1.0f, 0, 0, 0, 1, 0.0f, 0);
+    actorBody_MoveByStick(body, pad, 1.0f, 0, 0, 0, 1, 0.0f, 0);
 }
 
 // 0x8246D0F8. Moves it the way it heads, with a hop now and then.
-void entityStateRolling_Slot6_helper(ActorState* state, EntityAC8* body)
+void entityStateRolling_MoveAndHop(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
     if (!entity->rigidBody)
         return;
     const Vec4 force = Capped(Times(Vec3_Normalize(TargetVelocity(body)), self->moveForce));
-    Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
     const float hopChance = 1.0f / static_cast<float>(self->hopOdds + 1);
     if (self->hopOdds && Random() < Frame_ShareOver(hopChance, entity->frameTime))
     {
@@ -585,7 +585,7 @@ void entityStateRolling_Slot6_helper(ActorState* state, EntityAC8* body)
 }
 
 // 0x8246D310. Rolls it that way.
-void entityStateRolling_Slot6_helper_8246D310(ActorState* state, EntityAC8* body)
+void entityStateRolling_ApplyRollTorque(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
@@ -595,22 +595,22 @@ void entityStateRolling_Slot6_helper_8246D310(ActorState* state, EntityAC8* body
     if (self->lagAddsTorque)
         torque = Times(torque, self->speedLag * 0.25f + 1.0f);
     torque = Capped(torque);
-    Common_util_82257300(entity->rigidBody, entity->frameTime, &torque);
+    HavokRigidBody_ApplyTorque(entity->rigidBody, entity->frameTime, &torque);
 }
 
 // 0x8246D4B8. Holds it down.
-void entityStateRolling_Slot6_helper_8246D4B8(ActorState* state, EntityAC8* body)
+void entityStateRolling_ApplyDownForce(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
     if (!entity->rigidBody)
         return;
     const Vec4 force = Capped(Times(kDown, self->downForce));
-    Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
 }
 
 // 0x8246D590. Slows it while it goes the other way.
-void entityStateRolling_Slot6_helper_8246D590(ActorState* state, EntityAC8* body)
+void entityStateRolling_ApplyReverseForce(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
@@ -618,15 +618,15 @@ void entityStateRolling_Slot6_helper_8246D590(ActorState* state, EntityAC8* body
     const float cosine = Dot(Vec3_Normalize(velocity), Vec3_Normalize(Flat(TargetVelocity(body))));
     if (cosine >= 0.0f)
         return;
-    Vec4 force = Times(velocity, Math_Sin_8221C130(Math_Acos(cosine)));
+    Vec4 force = Times(velocity, Math_PolynomialSin(Math_Acos(cosine)));
     if (Dot(force, velocity) > 0.0f)
         force = Times(force, -1.0f);
     force = Capped(Times(force, self->reverseForce));
-    Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
 }
 
 // 0x8246D7A0. Swings the way it goes round to the way it heads, harder the further off that is.
-void entityStateRolling_Slot6_helper_8246D7A0(ActorState* state, EntityAC8* body)
+void entityStateRolling_ApplySwingForce(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
@@ -639,11 +639,11 @@ void entityStateRolling_Slot6_helper_8246D7A0(ActorState* state, EntityAC8* body
     const Vec4 axis = Dot(wanted, Vec3_Cross(velocity, kUp)) <= 0.0f ? kDown : kUp;
     const float amount = Math_Remap(angle, 0.0f, kPi, 0.0f, 2.0f) * self->swingForce;
     const Vec4 force = Capped(Times(Vec3_Cross(velocity, axis), amount));
-    Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
 }
 
 // 0x8246D9E8. Keeps its spin down, and stops it while it heads nowhere.
-void entityStateRolling_Slot6_helper_8246D9E8(ActorState* state, EntityAC8* body)
+void entityStateRolling_LimitSpinAndStop(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
@@ -662,18 +662,18 @@ void entityStateRolling_Slot6_helper_8246D9E8(ActorState* state, EntityAC8* body
     if (self->stopForce != 0.0f && body->targetVelocity[0] == 0.0f && body->targetVelocity[1] == 0.0f && body->targetVelocity[2] == 0.0f)
     {
         const Vec4 force = Capped(Times(HavokRigidBody_LinearVelocity(havok), -self->stopForce));
-        Common_util_82256130(havok, entity->frameTime, &force);
+        HavokRigidBody_ApplyForce(havok, entity->frameTime, &force);
     }
 }
 
 // 0x8246DBD0. Turns its axle square to the way it heads, and level.
-void entityStateRolling_Slot6_helper_8246DBD0(ActorState* state, EntityAC8* body)
+void entityStateRolling_AlignAxle(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateRolling*>(state);
     Entity* const entity = body->entity;
     void* const havok = entity->rigidBody;
     Vec4 axle;
-    Common_util_822BA6C0(entity, &axle);
+    Entity_GetSideAxis(entity, &axle);
     const Vec4 way = Vec3_Normalize(HavokRigidBody_LinearVelocity(havok));
     const Vec4 wanted = Vec3_Normalize(TargetVelocity(body));
     const Vec4 level = Vec3_Normalize(Flat(wanted));
@@ -683,12 +683,12 @@ void entityStateRolling_Slot6_helper_8246DBD0(ActorState* state, EntityAC8* body
     const Vec4 turning = Capped(Times(kUp, Dot(axle, way) >= 0.0f ? -turn : turn));
     const float lay = self->levelTorque * mass * Dot(Vec3_Cross(kUp, level), axle);
     const Vec4 laying = Capped(Times(level, Dot(kUp, axle) >= 0.0f ? -lay : lay));
-    Common_util_82257300(havok, entity->frameTime, &turning);
-    Common_util_82257300(havok, entity->frameTime, &laying);
+    HavokRigidBody_ApplyTorque(havok, entity->frameTime, &turning);
+    HavokRigidBody_ApplyTorque(havok, entity->frameTime, &laying);
 }
 
 // 0x8246CF00
-void entityStateRolling_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateRolling_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateRolling*>(object);
     const bool onFloor = Flag(body, kActorBodyFlagIsOnTheFloor);
@@ -706,25 +706,25 @@ void entityStateRolling_Slot6(Object* object, EntityAC8* body, Entity* entity, G
     }
     if (onFloor || self->offFloorGraceLeft != 0.0f || forced)
     {
-        entityStateRolling_Slot6_helper(self, body);
-        entityStateRolling_Slot6_helper_8246D310(self, body);
-        entityStateRolling_Slot6_helper_8246D590(self, body);
-        entityStateRolling_Slot6_helper_8246D7A0(self, body);
-        entityMoveSpecOSpy_util_82548470(entity);
+        entityStateRolling_MoveAndHop(self, body);
+        entityStateRolling_ApplyRollTorque(self, body);
+        entityStateRolling_ApplyReverseForce(self, body);
+        entityStateRolling_ApplySwingForce(self, body);
+        Entity_LimitBodySpeed(entity);
         if (!self->noDownForceOnFloor && !forced)
-            entityStateRolling_Slot6_helper_8246D4B8(self, body);
+            entityStateRolling_ApplyDownForce(self, body);
     }
     else
     {
         if (self->rollsInAir)
-            entityStateRolling_Slot6_helper_8246D310(self, body);
+            entityStateRolling_ApplyRollTorque(self, body);
         if (self->swingsInAir)
-            entityStateRolling_Slot6_helper_8246D7A0(self, body);
+            entityStateRolling_ApplySwingForce(self, body);
     }
     if (!onFloor && !forced)
-        entityStateRolling_Slot6_helper_8246D4B8(self, body);
-    entityStateRolling_Slot6_helper_8246D9E8(self, body);
-    entityStateRolling_Slot6_helper_8246DBD0(self, body);
+        entityStateRolling_ApplyDownForce(self, body);
+    entityStateRolling_LimitSpinAndStop(self, body);
+    entityStateRolling_AlignAxle(self, body);
 }
 
 // 0x8246CA70
@@ -732,8 +732,8 @@ const ObjectClass* EntityStateRolling_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateRolling_GetSize, entityStateRolling_Init,
                                                 entityStateRolling_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateRolling_Slot5,
-                                               entityStateRolling_Slot6};
+                                               entityStateRolling_Step,
+                                               entityStateRolling_LateStep};
     return &objectClass;
 }
 
@@ -795,7 +795,7 @@ void entityStatePinballBumper_GetSize(ObjectSizes* sizes)
 // 0x8246B5B0
 void entityStatePinballBumper_SetPhase(EntityStatePinballBumper* self, int32_t phase)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->phase = phase;
     const EntityAnimEntry* animation = nullptr;
@@ -825,7 +825,7 @@ void entityStatePinballBumper_SetPhase(EntityStatePinballBumper* self, int32_t p
         animation = self->afterAnimation;
     }
     if (animation)
-        Common_util_821C5848(entity, animation);
+        Entity_PlayAnimEntry(entity, animation);
 }
 
 // 0x8246A878
@@ -833,11 +833,11 @@ int32_t entityStatePinballBumper_Init(Object* object, const ObjCreateParams* par
 {
     auto* const self = static_cast<EntityStatePinballBumper*>(object);
     const auto* const own = static_cast<const EntityStatePinballBumperParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     constexpr uint32_t kContacts = 16;
 
-    const EntityStatePinballBumperParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    const EntityStatePinballBumperParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->minBumpAngle = kind.minBumpAngle;
     self->maxBumpAngle = kind.maxBumpAngle;
     self->chargeTime = kind.chargeTime;
@@ -897,7 +897,7 @@ void entityStatePinballBumper_HandleMessage(Object* object, void* message)
         while (contact != InlineArray_End<CollisionContact>(self->contacts))
         {
             if (contact->otherEntity == removed)
-                InlineArray_Remove_822ED9F0(&self->contacts, contact);
+                InlineArray_RemoveUnordered(&self->contacts, contact);
             else
                 ++contact;
         }
@@ -906,7 +906,7 @@ void entityStatePinballBumper_HandleMessage(Object* object, void* message)
 }
 
 // 0x8246AEC8
-void entityStatePinballBumper_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStatePinballBumper_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStatePinballBumper*>(object);
     Entity* const own = body->entity;
@@ -914,7 +914,7 @@ void entityStatePinballBumper_Slot5(Object* object, EntityAC8* body, Entity* ent
     {
         if ((!self->chargeAnimation || AnimationDone(entity)) && self->bumpAnimation && !self->bumpAnimationPlayed)
         {
-            Common_util_821C5848(own, self->bumpAnimation);
+            Entity_PlayAnimEntry(own, self->bumpAnimation);
             self->bumpAnimationPlayed = 1;
         }
         if (self->chargeTimeLeft != 0.0f)
@@ -939,12 +939,12 @@ void entityStatePinballBumper_Slot5(Object* object, EntityAC8* body, Entity* ent
     }
     else if (self->phase == kPinballEnds && self->afterAnimation && AnimationDone(entity))
     {
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
     }
 }
 
 // 0x8246B270. Bumps the other away from the normal, turned up by the angle when it has a body.
-void entityStatePinballBumper_Slot6_helper(EntityStatePinballBumper* self, EntityAC8* body, Entity* other,
+void entityStatePinballBumper_BumpEntity(EntityStatePinballBumper* self, ActorBody* body, Entity* other,
                                            const Vec4* normal, float speed, float strength, float angle)
 {
     if (void* const havok = other->rigidBody)
@@ -979,16 +979,16 @@ void entityStatePinballBumper_Slot6_helper(EntityStatePinballBumper* self, Entit
 }
 
 // 0x8246B0D8
-void entityStatePinballBumper_Slot6(Object* object, EntityAC8* body, Entity*, GameWorld*)
+void entityStatePinballBumper_LateStep(Object* object, ActorBody* body, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStatePinballBumper*>(object);
     while (InlineArray_Begin<CollisionContact>(self->contacts) != InlineArray_End<CollisionContact>(self->contacts))
     {
         auto* const contact = InlineArray_Begin<CollisionContact>(self->contacts);
         const float angle = (self->minBumpAngle + (self->maxBumpAngle - self->minBumpAngle) * Random()) * kPinballDegrees;
-        entityStatePinballBumper_Slot6_helper(self, body, static_cast<Entity*>(contact->otherEntity), &contact->normal,
+        entityStatePinballBumper_BumpEntity(self, body, static_cast<Entity*>(contact->otherEntity), &contact->normal,
                                               contact->impulse, self->bumpStrength, angle);
-        InlineArray_Remove_822ED9F0(&self->contacts, contact);
+        InlineArray_RemoveUnordered(&self->contacts, contact);
     }
 }
 
@@ -998,7 +998,7 @@ const ObjectClass* EntityStatePinballBumper_GetClass()
     static const ActorPartClass objectClass = {{entityStatePinballBumper_GetSize, entityStatePinballBumper_Init,
                                                 entityStatePinballBumper_Destroy,
                                                 entityStatePinballBumper_HandleMessage, nullptr},
-                                               entityStatePinballBumper_Slot5,
-                                               entityStatePinballBumper_Slot6};
+                                               entityStatePinballBumper_Step,
+                                               entityStatePinballBumper_LateStep};
     return &objectClass;
 }

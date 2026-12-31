@@ -15,8 +15,8 @@ struct VehicleBlockRamParams : VehicleBlockParams
     float onSpeed;               // 0x404, the speed that turns it on, in miles an hour
     float mostFastTime;          // 0x408, the block's
     float unk40C;                // 0x40C, and its unk49C
-    Entity_1390_Record offSound; // 0x410, the sound as it goes off
-    Entity_1390_Record onSound;  // 0x450, and on
+    BlockSoundRecord offSound; // 0x410, the sound as it goes off
+    BlockSoundRecord onSound;  // 0x450, and on
     AssetId effects[6];          // 0x490, its effects
     float effectInterval;        // 0x4A8 to 0x4B0, the block's
     int32_t pushesAway;          // 0x4AC
@@ -37,10 +37,10 @@ struct VehicleBlockRam : VehicleBlock
     float mostFastTime;   // 0x498, the most of that
     float unk49C;         // 0x49C
     int32_t onDamageType; // 0x4A0, the damage type of its hits while on
-    Entity_1390_Handle* offSoundHandle; // 0x4A4
-    Entity_1390_Handle* onSoundHandle;  // 0x4A8
-    Entity_1390_Record offSound;        // 0x4AC
-    Entity_1390_Record onSound;         // 0x4EC
+    BlockSoundHandle* offSoundHandle; // 0x4A4
+    BlockSoundHandle* onSoundHandle;  // 0x4A8
+    BlockSoundRecord offSound;        // 0x4AC
+    BlockSoundRecord onSound;         // 0x4EC
     AssetId weakHitEffect;       // 0x52C, the effect of a weak hit
     AssetId strongHitEffect;     // 0x530, and of a strong one
     AssetId unk534;              // 0x534
@@ -64,11 +64,11 @@ const ObjectClass* VehicleBlockRam_GetClass();                               // 
 void VehicleBlockRam_GetSize(ObjectSizes* sizes);                            // 0x82617548
 int32_t VehicleBlockRam_Init(Object* object, const ObjCreateParams* params); // 0x82617608
 void VehicleBlockRam_HandleMessage(Object* object, void* message);           // 0x82617818
-int32_t VehicleBlockRam_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t VehicleBlockRam_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                               uint32_t* shift, uint32_t flags);              // 0x82617D20
-void VehicleBlockRam_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82617DF0
-void VehicleBlockRam_Slot7(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82617E60
-void VehicleBlockRam_Slot8(VehicleBlock* block, Entity* vehicle, float dt);         // 0x826181C0
+void VehicleBlockRam_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82617DF0
+void VehicleBlockRam_Update(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82617E60
+void VehicleBlockRam_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt);         // 0x826181C0
 // Shows a hit's effects at the ram, by the surface hit and how hard.
-void VehicleBlockRam_GetClass_callback_helper(VehicleBlock* block, const Entity* vehicle, int32_t surface,
+void VehicleBlockRam_SpawnHitEffects(VehicleBlock* block, const Entity* vehicle, int32_t surface,
                                               float strength); // 0x826185E8

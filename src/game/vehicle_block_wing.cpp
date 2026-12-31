@@ -71,7 +71,7 @@ HavokReferencedObject* MakePhantom(const Vec4& half)
     const Matrix44 transform{
         {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}}};
     HavokReferencedObject* const box =
-        hkpBoxShape_ctor_2(AllocHavokObject(kBoxSize, kShapeMemoryClass), &half, 0.0f);
+        hkpBoxShape_ctor(AllocHavokObject(kBoxSize, kShapeMemoryClass), &half, 0.0f);
     HavokReferencedObject* const phantom = hkpSimpleShapePhantom_ctor(
         AllocHavokObject(kPhantomSize, kPhantomMemoryClass), box, &transform, kPhantomFilter);
     HavokReferencedObject_RemoveReference(box);
@@ -86,7 +86,7 @@ float Toward(float value, float target, float step)
 // The sine that many whole turns into its wobble.
 float Wave(float turns)
 {
-    return Math_Sin_8221C130((turns - std::nearbyint(turns)) * 6.2831855f);
+    return Math_PolynomialSin((turns - std::nearbyint(turns)) * 6.2831855f);
 }
 
 // How far the tip bends t into its wobble, which dies away.
@@ -100,27 +100,27 @@ float TipWobble(float t)
 void ShowLocators(const VehicleBlockWing* self)
 {
     if (self->vapourTrail)
-        Common_util_821DDB40(self->vapourTrail);
+        Effect_Activate(self->vapourTrail);
     if (self->barrelRollVapourTrail)
-        Common_util_821DDB40(self->barrelRollVapourTrail);
+        Effect_Activate(self->barrelRollVapourTrail);
 }
 
 void HideLocators(const VehicleBlockWing* self)
 {
     if (self->vapourTrail)
-        Common_util_821DA768(self->vapourTrail);
+        Effect_Deactivate(self->vapourTrail);
     if (self->barrelRollVapourTrail)
-        Common_util_821DA768(self->barrelRollVapourTrail);
+        Effect_Deactivate(self->barrelRollVapourTrail);
 }
 
 // Calls the visitor with each of the block's surfaces on the vehicle's flight.
 template <typename Visitor>
 void VisitSurfaces(const Entity* vehicle, int32_t id, Visitor visitor)
 {
-    const auto* const flight = static_cast<const VehicleFlight1064*>(vehicle->controllers[1]);
+    const auto* const flight = static_cast<const VehicleFlight*>(vehicle->controllers[1]);
     if (!flight)
         return;
-    auto** const surfaces = static_cast<VehicleSurface82160ACC**>(flight->surfaces.data);
+    auto** const surfaces = static_cast<VehicleFlightSurface**>(flight->surfaces.data);
     for (int32_t i = 0; i < flight->surfaces.size; ++i)
     {
         if (surfaces[i]->blockId == id)
@@ -131,7 +131,7 @@ void VisitSurfaces(const Entity* vehicle, int32_t id, Visitor visitor)
 void SwitchSurfaces(const VehicleBlockWing* self, const Entity* vehicle)
 {
     VisitSurfaces(vehicle, self->id,
-                  [self](VehicleSurface82160ACC* surface) { surface->isEnabled = self->isUnfolded != 0; });
+                  [self](VehicleFlightSurface* surface) { surface->isEnabled = self->isUnfolded != 0; });
 }
 
 // Has the vehicle's probe take in the block's shapes only while it's out.
@@ -148,18 +148,18 @@ void SwitchProbeShift(const VehicleBlockWing* self, const Entity* vehicle)
 }
 
 // Who steers the vehicle; null while its disabledCount, or an attached one's, is positive.
-const Entity_18E8_08* Driver(const Entity* vehicle)
+const VehicleDriverPad* Driver(const Entity* vehicle)
 {
     if (vehicle->disabledCount > 0 || std::any_of(vehicle->attached, vehicle->attachedEnd,
                                             [](const Entity* attached) { return attached->disabledCount > 0; }))
         return nullptr;
-    return Common_util_82201350(vehicle, false);
+    return Vehicle_GetDriverPad(vehicle, false);
 }
 
 void SwitchOffWings(Entity* vehicle)
 {
     constexpr uint16_t kFoldingWing = 9;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         VehicleBlock* const block = entry->block;
         if (block->kind != kFoldingWing)
@@ -176,9 +176,9 @@ void PlaceHinges(VehicleBlockWing* self, Entity* vehicle)
     const Vec4 rotation = Quat_Multiply(turn, kBlockTurns[self->hingeTurn]);
     if (vehicle->editorCount > 0 || vehicle->isPickedUp)
         return;
-    vehicleBlockWing_InitClass_callback_helper_8254A2E8(&self->hinges, vehicle, vehicle->rigidBody, &position, &rotation);
+    WingHinges_AddToWorld(&self->hinges, vehicle, vehicle->rigidBody, &position, &rotation);
     self->hinges.unkF0 = self->unk734;
-    vehicleBlockWing_InitClass_callback_helper_8254AC90(&self->hinges);
+    WingHinges_Fold(&self->hinges);
     WingHinges_Unfold(&self->hinges);
 }
 
@@ -193,7 +193,7 @@ void StepFolding(VehicleBlockWing* self, Entity* vehicle, float dt)
         self->unfoldRequests += self->switchedOn ? 1 : -1;
     }
     if ((self->isUnfolded != 0) != (self->unfoldRequests > 0))
-        vehicleBlockWing_InitClass_callback_helper_8262C248(vehicle, self);
+        vehicleBlockWing_ToggleUnfolded(vehicle, self);
     if (self->foldTimeLeft <= 0.0f)
         return;
     self->foldTimeLeft = ToZero(self->foldTimeLeft, vehicle->frameTime);
@@ -203,13 +203,13 @@ void StepFolding(VehicleBlockWing* self, Entity* vehicle, float dt)
         if (self->isUnfolded)
         {
             vehicleBlockWing_DestroyHinges(&self->hinges);
-            Common_util_8260FDC8(self, kFoldingValue, 1);
+            vehicleBlock_SetModelValue(self, kFoldingValue, 1);
         }
         return;
     }
-    vehicleBlockWing_InitClass_callback_helper(&self->hinges, dt);
+    WingHinges_Step(&self->hinges, dt);
     if (self->isUnfolded)
-        vehicleBlockWing_InitClass_callback_helper_8262CA88(self, TransformPoint(Scale(kAxisX, kRoot), self->transform),
+        vehicleBlockWing_FoldIfBlocked(self, TransformPoint(Scale(kAxisX, kRoot), self->transform),
                                                             TransformPoint(Scale(kAxisX, kTip), self->transform));
 }
 } // namespace
@@ -235,22 +235,22 @@ void vehicleBlockWing_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockWing_Init;
     table->destroy = vehicleBlockWing_Destroy;
     table->handleMessage = vehicleBlockWing_HandleMessage;
-    table->attachToVehicle = vehicleBlockWing_Slot5;
-    table->detachFromVehicle = vehicleBlockWing_Slot6;
-    table->update = vehicleBlockWing_Slot7;
-    table->secondUpdate = vehicleBlockWing_InitClass_callback;
-    table->enterWorld = vehicleBlockWing_Slot9;
-    table->leaveWorld = vehicleBlockWing_Slot10;
-    table->addShapes = vehicleBlockWing_Slot11;
-    table->onMerged = vehicleBlock_Slot13;
-    table->onSplit = vehicleBlock_Slot14;
-    table->addToPhysicsLists = vehicleBlockWing_Slot15;
-    table->readPhysicsLists = vehicleBlockWing_Slot16;
-    table->fire = vehicleBlockWing_Slot18;
-    table->takeNetPair = vehicleBlockWing_Slot20;
-    table->fillNetPair = vehicleBlockWing_InitClass_callback_821E2F30;
+    table->attachToVehicle = vehicleBlockWing_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockWing_DetachFromVehicle;
+    table->update = vehicleBlockWing_Update;
+    table->secondUpdate = vehicleBlockWing_SecondUpdate;
+    table->enterWorld = vehicleBlockWing_EnterWorld;
+    table->leaveWorld = vehicleBlockWing_LeaveWorld;
+    table->addShapes = vehicleBlockWing_AddShapes;
+    table->onDriverEntered = vehicleBlock_OnDriverEntered;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->addToPhysicsLists = vehicleBlockWing_AddToPhysicsLists;
+    table->readPhysicsLists = vehicleBlockWing_ReadPhysicsLists;
+    table->fire = vehicleBlockWing_Fire;
+    table->takeNetPair = vehicleBlockWing_TakeNetPair;
+    table->fillNetPair = vehicleBlockWing_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockHorn_Slot24;
+    table->canFire = vehicleBlock_CanFireUnlessEmp;
 }
 
 // 0x8262B030
@@ -277,11 +277,11 @@ int32_t vehicleBlockWing_Init(Object* object, const ObjCreateParams* created)
     if (self->folds)
     {
         Block_ChangeState(self, kFolding, kLocked);
-        Common_util_8260FDC8(self, kFoldingValue, 0);
+        vehicleBlock_SetModelValue(self, kFoldingValue, 0);
         self->hinges.isInWorld = 0;
         self->hinges.hinge = kNoHinge;
         self->hinges.params = params->hingeParams;
-        UsesStr_vapourTrailLocator_helper(&self->hinges);
+        WingHinges_CreateBodies(&self->hinges);
         self->hingeRoot = Vec4{params->hingeRoot[0], params->hingeRoot[1], params->hingeRoot[2], 0.0f};
         self->hingeTurn = params->hingeTurn;
         self->unk734 = params->unk4C0;
@@ -324,7 +324,7 @@ void vehicleBlockWing_HandleMessage(Object* object, void* message)
         self->wobbleTime = kWobbleTime;
         break;
     case kObjMsgBanjoVehicleBlockBeingEditedChange:
-        self->unfoldRequests += static_cast<const VehicleMessageInt*>(message)->unk04 ? 1 : -1;
+        self->unfoldRequests += static_cast<const VehicleMessageInt*>(message)->value ? 1 : -1;
         break;
     case kObjMsgBanjoVehicleBlockGetFreezeProperties:
         static_cast<WorldMessageFreezeProperties*>(message)->hidesCrystal = self->isUnfolded == 0;
@@ -336,7 +336,7 @@ void vehicleBlockWing_HandleMessage(Object* object, void* message)
 }
 
 // 0x8262B598
-int32_t vehicleBlockWing_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockWing_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x603003;
@@ -350,15 +350,15 @@ int32_t vehicleBlockWing_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t po
         if (self->foldTimeLeft > 0.0f)
             ++vehicle->activeCounts[3];
     }
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags))
         return 0;
-    self->unfoldSoundHandle = Block_MakeSound(vehicle, self->unfoldSound, MultiRef_callback_825F9890);
-    self->foldSoundHandle = Block_MakeSound(vehicle, self->foldSound, MultiRef_callback_825F9890);
+    self->unfoldSoundHandle = Block_MakeSound(vehicle, self->unfoldSound, vehicleBlock_PlaceAndDuckSound);
+    self->foldSoundHandle = Block_MakeSound(vehicle, self->foldSound, vehicleBlock_PlaceAndDuckSound);
     return 1;
 }
 
 // 0x8262B678
-void vehicleBlockWing_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWing_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Wing(block);
     --vehicle->weightCounts[1];
@@ -366,14 +366,14 @@ void vehicleBlockWing_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* wor
     Block_DropSound(vehicle, self, self->foldSoundHandle);
     if (self->folds && self->foldTimeLeft > 0.0f)
         --vehicle->activeCounts[3];
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82254928
-void vehicleBlockWing_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockWing_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Wing(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     Block_TakeNetPair(self, vehicle);
     const bool allOut = self->isUnfolded && self->foldTimeLeft == 0.0f;
     if (self->folds)
@@ -388,10 +388,10 @@ void vehicleBlockWing_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
 }
 
 // 0x821D9B68
-void vehicleBlockWing_InitClass_callback(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockWing_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Wing(block);
-    const Entity_18E8_08* const driver = Driver(vehicle);
+    const VehicleDriverPad* const driver = Driver(vehicle);
     if (!self->hasStepped)
     {
         self->hasStepped = 1;
@@ -404,22 +404,22 @@ void vehicleBlockWing_InitClass_callback(VehicleBlock* block, Entity* vehicle, f
         Matrix44 transform;
         hkRotation_setFromQuaternion(&transform, &rotation);
         transform.r[3] = TransformPoint(self->roomCentre, self->transform);
-        Common_util_829784F8(self->roomPhantom, &transform);
+        hkpShapePhantom_setTransform(self->roomPhantom, &transform);
     }
-    VisitSurfaces(vehicle, self->id, [self](const VehicleSurface82160ACC* surface) {
-        const auto* const own = static_cast<const VehicleSurface82003CF8*>(surface);
+    VisitSurfaces(vehicle, self->id, [self](const VehicleFlightSurface* surface) {
+        const auto* const own = static_cast<const VehicleWingSurface*>(surface);
         self->firstFlapTarget = own->firstFlapTarget;
         self->secondFlapTarget = own->secondFlapTarget;
     });
-    vehicleBlockWing_InitClass_callback_helper_8262BB40(vehicle, self, dt, driver);
+    vehicleBlockWing_UpdateFlapsAndTip(vehicle, self, dt, driver);
     if (self->folds)
         StepFolding(self, vehicle, dt);
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
     self->usesFoldedPhantom = 1;
 }
 
 // 0x8262B720
-void vehicleBlockWing_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWing_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Wing(block);
     if (self->roomPhantom)
@@ -428,11 +428,11 @@ void vehicleBlockWing_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* wor
         HavokWorldObject_SetUserData(self->roomPhantom, vehicle);
         self->foldedPhantom = self->roomPhantom;
     }
-    vehicleBlock_Slot9(self, vehicle, world);
+    vehicleBlock_EnterWorld(self, vehicle, world);
 }
 
 // 0x8262B780
-void vehicleBlockWing_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockWing_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Wing(block);
     if (self->folds)
@@ -444,17 +444,17 @@ void vehicleBlockWing_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* wo
             hkpWorld_RemovePhantom(physics, self->roomPhantom);
         self->foldedPhantom = nullptr;
     }
-    vehicleBlock_Slot10(self, vehicle, world);
+    vehicleBlock_LeaveWorld(self, vehicle, world);
 }
 
 // 0x8262B800. Its surface lies as the block does, its area that of its shapes' faces.
-void vehicleBlockWing_Slot11(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockWing_AddShapes(VehicleBlock* block, Entity* vehicle)
 {
     constexpr float kLeast = 0.01f;
     auto* const self = Wing(block);
     Vec4 position;
     VehicleBlockGrid_GridPosToCentroidSpace(&vehicle->blockGrid, &self->cell, &position);
-    const int32_t up = vehicleBlockWeapon_util_82367EF0(kBlockTurnYAxes[self->turn]);
+    const int32_t up = Axis_GetSignedIndex(kBlockTurnYAxes[self->turn]);
     self->isUpsideDown = up == 2 || up == 3 || up == 4;
     const float side = self->isUpsideDown ? -1.0f : 1.0f;
 
@@ -470,11 +470,11 @@ void vehicleBlockWing_Slot11(VehicleBlock* block, Entity* vehicle)
     surface.along[0] = along.x;
     surface.along[1] = along.y;
     surface.along[2] = along.z;
-    surface.unk18 = 0.0f;
+    surface.liftArea = 0.0f;
     for (auto* record = InlineArray_Begin<VehicleBlockShape>(self->shapes);
          record < InlineArray_End<VehicleBlockShape>(self->shapes); ++record)
     {
-        const ProbeShape* const shape = Common_util_8234E620(record->kind);
+        const ProbeShape* const shape = ProbeShape_Get(record->kind);
         for (int32_t i = 0; i < 6; ++i)
         {
             ProbeFaceParams& face = record->faces[i];
@@ -485,21 +485,21 @@ void vehicleBlockWing_Slot11(VehicleBlock* block, Entity* vehicle)
             face.waterLift = Scale(record->secondFaceDirections[i], side);
             face.waterLift.w = kept;
             if (divisor > kLeast)
-                surface.unk18 += shape->faces[i].area / divisor;
+                surface.liftArea += shape->faces[i].area / divisor;
         }
     }
     surface.block = self;
-    vehicleBlock_Slot11(self, vehicle);
+    vehicleBlock_AddShapes(self, vehicle);
 }
 
 // 0x8262BA48
-void vehicleBlockWing_Slot15(VehicleBlock* block, VehiclePhysicsLists* lists)
+void vehicleBlockWing_AddToPhysicsLists(VehicleBlock* block, VehiclePhysicsLists* lists)
 {
     *static_cast<VehicleSurfaceEntry*>(InlineArray_Push(&lists->surfaces)) = Wing(block)->surfaceEntry;
 }
 
 // 0x8262BA88
-void vehicleBlockWing_Slot16(VehicleBlock* block, VehiclePhysicsLists*)
+void vehicleBlockWing_ReadPhysicsLists(VehicleBlock* block, VehiclePhysicsLists*)
 {
     const auto* const self = Wing(block);
     if (self->folds)
@@ -507,7 +507,7 @@ void vehicleBlockWing_Slot16(VehicleBlock* block, VehiclePhysicsLists*)
 }
 
 // 0x8262BAF8. Nothing switches while one of the vehicle's wings is on its way, or an EMP has it.
-void vehicleBlockWing_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockWing_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     auto* const self = Wing(block);
     if (self->folds && !vehicle->activeCounts[3] && !(vehicle->vehicleFlags & 1))
@@ -515,44 +515,44 @@ void vehicleBlockWing_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
 }
 
 // 0x8262BB30
-void vehicleBlockWing_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockWing_TakeNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     Wing(block)->switchedOn = pair[0];
 }
 
 // 0x821E2F30
-void vehicleBlockWing_InitClass_callback_821E2F30(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockWing_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     pair[0] = Wing(block)->countedSwitch;
     pair[1] = 0;
 }
 
 // 0x8262BB40
-void vehicleBlockWing_InitClass_callback_helper_8262BB40(Entity* vehicle, VehicleBlockWing* wing, float dt,
-                                                         const Entity_18E8_08* driver)
+void vehicleBlockWing_UpdateFlapsAndTip(Entity* vehicle, VehicleBlockWing* wing, float dt,
+                                                         const VehicleDriverPad* driver)
 {
     constexpr float kTipAngle = 0.05236f;
     constexpr float kFlapAngle = 0.7853982f; // flt_82DA32F4
     const float side = wing->isUpsideDown ? -1.0f : 1.0f;
-    vehicleBlockWing_InitClass_callback_helper_8262BC70(vehicle, wing, dt, side, driver);
-    vehicleBlockWing_InitClass_callback_helper_8262BFC8(wing, dt, driver);
+    vehicleBlockWing_UpdateTipBend(vehicle, wing, dt, side, driver);
+    vehicleBlockWing_UpdateFlaps(wing, dt, driver);
     if (!Block_Bones(wing))
         return;
     for (const int32_t bone : wing->tipBones)
     {
         if (bone != kNoBone)
-            Common_util_82211AD0(wing, static_cast<uint32_t>(bone), kAxisZ, wing->tipBend * side * kTipAngle);
+            vehicleBlock_TurnBone(wing, static_cast<uint32_t>(bone), kAxisZ, wing->tipBend * side * kTipAngle);
     }
     for (const auto& flap : wing->flaps)
     {
         if (flap.bone != kNoBone)
-            Common_util_82211AD0(wing, static_cast<uint32_t>(flap.bone), kAxisX, flap.angle * side * kFlapAngle);
+            vehicleBlock_TurnBone(wing, static_cast<uint32_t>(flap.bone), kAxisX, flap.angle * side * kFlapAngle);
     }
 }
 
 // 0x8262BC70. Out, the tip bends against the way the block moves up or down.
-void vehicleBlockWing_InitClass_callback_helper_8262BC70(Entity* vehicle, VehicleBlockWing* wing, float dt,
-                                                         float side, const Entity_18E8_08* driver)
+void vehicleBlockWing_UpdateTipBend(Entity* vehicle, VehicleBlockWing* wing, float dt,
+                                                         float side, const VehicleDriverPad* driver)
 {
     constexpr float kWobbleTime = 2.0f;
     constexpr float kHit = 2.0f;
@@ -567,7 +567,7 @@ void vehicleBlockWing_InitClass_callback_helper_8262BC70(Entity* vehicle, Vehicl
     {
     case kUnfolding:
     case kFolding:
-        wing->tipBend = TipWobble(vehicleBlockWing_util(wing));
+        wing->tipBend = TipWobble(vehicleBlock_GetAnimTime(wing));
         break;
     case kOut:
     {
@@ -589,8 +589,8 @@ void vehicleBlockWing_InitClass_callback_helper_8262BC70(Entity* vehicle, Vehicl
 }
 
 // 0x8262BFC8. Its flaps try themselves out as it unfolds, then follow its flight surface.
-void vehicleBlockWing_InitClass_callback_helper_8262BFC8(VehicleBlockWing* wing, float dt,
-                                                         const Entity_18E8_08* driver)
+void vehicleBlockWing_UpdateFlaps(VehicleBlockWing* wing, float dt,
+                                                         const VehicleDriverPad* driver)
 {
     constexpr float kFlapRate = 6.0f;
     constexpr float kMeanRate = 2.0f;
@@ -601,7 +601,7 @@ void vehicleBlockWing_InitClass_callback_helper_8262BFC8(VehicleBlockWing* wing,
     float& third = wing->flaps[2].angle;
     if (wing->animState == kUnfolding)
     {
-        const float t = vehicleBlockWing_util(wing);
+        const float t = vehicleBlock_GetAnimTime(wing);
         first = Wave(t * 4.0f) * t;
         second = Wave(t * 2.0f) * t;
         third = Wave(t) * t;
@@ -628,14 +628,14 @@ void vehicleBlockWing_InitClass_callback_helper_8262BFC8(VehicleBlockWing* wing,
 }
 
 // 0x8262C248
-void vehicleBlockWing_InitClass_callback_helper_8262C248(Entity* vehicle, VehicleBlockWing* wing)
+void vehicleBlockWing_ToggleUnfolded(Entity* vehicle, VehicleBlockWing* wing)
 {
     constexpr uint32_t kReplayOut = 2;
     constexpr uint32_t kReplayIn = 4;
     constexpr int32_t kLocked = 3;
     wing->isUnfolded = wing->isUnfolded == 0;
     const bool out = wing->isUnfolded != 0;
-    vehicleBlockStickyBall_util_824DCA88(Common_util_82261A88(), vehicle, out ? kReplayOut : kReplayIn);
+    PlayerRewinds_AddVehicleFlags(PlayerRewinds_Get(), vehicle, out ? kReplayOut : kReplayIn);
     SwitchSurfaces(wing, vehicle);
     SwitchProbeShift(wing, vehicle);
     if (wing->foldTimeLeft == 0.0f)
@@ -648,14 +648,14 @@ void vehicleBlockWing_InitClass_callback_helper_8262C248(Entity* vehicle, Vehicl
     else
     {
         HideLocators(wing);
-        Common_util_8260FDC8(wing, kFoldingValue, 0);
+        vehicleBlock_SetModelValue(wing, kFoldingValue, 0);
         wing->hinges.unkF0 = 0.0f;
         vehicleBlockWing_DestroyHinges(&wing->hinges);
     }
 
-    Common_util_821C95F8(wing, 0);
+    vehicleBlock_SetAnimMode(wing, 0);
     Block_ChangeState(wing, out ? kUnfolding : kFolding, kLocked);
-    Entity_1390_Handle* const sound = out ? wing->unfoldSoundHandle : wing->foldSoundHandle;
+    BlockSoundHandle* const sound = out ? wing->unfoldSoundHandle : wing->foldSoundHandle;
     Block_StopSound(vehicle, wing, out ? wing->foldSoundHandle : wing->unfoldSoundHandle);
     Block_PlayAtVehicle(vehicle, wing, sound);
     Block_SetSlider(vehicle, wing, sound, "editing_duck", vehicle->editingDuck);
@@ -676,16 +676,16 @@ void vehicleBlockWing_UpdateVapourTrails(Entity* vehicle, VehicleBlockWing* wing
     if (vehicle->isFlyingLevel)
     {
         wing->barrelRollVapourTrail->strength = strength;
-        Common_util_821DDB40(wing->barrelRollVapourTrail);
+        Effect_Activate(wing->barrelRollVapourTrail);
     }
     else
     {
-        Common_util_821DA768(wing->barrelRollVapourTrail);
+        Effect_Deactivate(wing->barrelRollVapourTrail);
     }
 }
 
 // 0x8262C9B8
-void vehicleBlockWing_InitClass_callback_helper_8262C9B8(Entity* vehicle)
+void Vehicle_FoldAllWings(Entity* vehicle)
 {
     SwitchOffWings(vehicle);
     for (Entity** attached = vehicle->attached; attached < vehicle->attachedEnd; ++attached)
@@ -693,24 +693,24 @@ void vehicleBlockWing_InitClass_callback_helper_8262C9B8(Entity* vehicle)
 }
 
 // 0x8262CA88
-int32_t vehicleBlockWing_InitClass_callback_helper_8262CA88(VehicleBlockWing* wing, const Vec4& from, const Vec4& to)
+int32_t vehicleBlockWing_FoldIfBlocked(VehicleBlockWing* wing, const Vec4& from, const Vec4& to)
 {
     constexpr uint32_t kLayers = 0x2010F8BE;
     constexpr uint32_t kMask = 4;
     constexpr float kSpan = 3.8f;
     constexpr float kMargin = 1.5f;
     Entity* const vehicle = wing->vehicle;
-    if (!vehicleBlockWing_util_8260F288(wing))
+    if (!vehicleBlock_IsUnfoldingBlocked(wing))
         return 1;
     int32_t clear = 1;
-    WorldQuery* const query = Common_util_8223A330(vehicle->world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(vehicle->world->queries);
     query->collisionLayers = kLayers;
     *static_cast<void**>(InlineArray_Push(&query->ignored)) = vehicle;
     Vec4 hit = to;
-    if (Common_util_82241C30(query, &from, &hit, kMask, 1, 0) &&
+    if (WorldQuery_CastRay(query, &from, &hit, kMask, 1, 0) &&
         Length3(Sub(from, hit)) < (1.0f - wing->foldTimeLeft / kFoldTime) * kSpan + kMargin)
     {
-        vehicleBlockWing_InitClass_callback_helper_8262C9B8(vehicle);
+        Vehicle_FoldAllWings(vehicle);
         clear = 0;
     }
     query->ignored.count = 0;

@@ -28,7 +28,7 @@ static_assert(sizeof(EntityPropsCPUChipParams) == 0x2C8);
 const ObjectClass* EntityPropsCPUChip_GetClass();                               // 0x824401A0
 void EntityPropsCPUChip_GetSize(ObjectSizes* sizes);                            // 0x82440188
 int32_t EntityPropsCPUChip_Init(Object* object, const ObjCreateParams* params); // 0x82440230
-void EntityPropsCPUChip_Slot5(Entity* entity, GameWorld* world);                // 0x824402E8
+void EntityPropsCPUChip_Step(Entity* entity, GameWorld* world);                // 0x824402E8
 void EntityPropsCPUChip_HandleMessage(Object* object, void* message);           // 0x82440440
 void EntityPropsCPUChip_UpdateBitQuantiseEffect(Entity* entity);                // 0x824405D8
 
@@ -53,8 +53,8 @@ static_assert(sizeof(EntityPropsCPUFanUnitParams) == 0x234);
 const ObjectClass* EntityPropsCPUFanUnit_GetClass();                               // 0x82440880
 void EntityPropsCPUFanUnit_GetSize(ObjectSizes* sizes);                            // 0x82440868
 int32_t EntityPropsCPUFanUnit_Init(Object* object, const ObjCreateParams* params); // 0x82440910
-void EntityPropsCPUFanUnit_Slot5(Entity* entity, GameWorld* world);                // 0x82440A80
+void EntityPropsCPUFanUnit_Step(Entity* entity, GameWorld* world);                // 0x82440A80
 void EntityPropsCPUFanUnit_HandleMessage(Object* object, void* message);           // 0x82440D90
-void EntityPropsCPUFanUnit_GetClass_callback_helper(Entity* entity); // 0x824412B8, its glow, sound and blades
+void EntityPropsCPUFanUnit_UpdateGlowAndBlades(Entity* entity); // 0x824412B8, its glow, sound and blades
 // Shows the effects of its state: "windLocator1" while it blows, the "effectLocator"s while it's hot.
-void UsesStr_windLocator1(Entity* entity, int32_t state); // 0x82441440
+void EntityPropsCPUFanUnit_ShowStateLocators(Entity* entity, int32_t state); // 0x82441440

@@ -1154,7 +1154,7 @@ void* hkpEntity_GetConstraint(void* entity, int32_t index)
 }
 
 // 0x829D3AB0
-int32_t UsesStr_Unsupported_type_of_constraint_in_prepar(void* constraint, Vec4* pivotA, Vec4* pivotB)
+int32_t hkpConstraintUtils_GetConstraintPivots(void* constraint, Vec4* pivotA, Vec4* pivotB)
 {
     constexpr int32_t kWarning = 1;
     constexpr uint32_t kId = 0xABBABF3B;
@@ -1172,7 +1172,7 @@ int32_t UsesStr_Unsupported_type_of_constraint_in_prepar(void* constraint, Vec4*
         *pivotB = HavokConstraintData_FrameB(data).r[3];
         return 0;
     default:
-        g_havokError->vf3(kWarning, kId, "Unsupported type of constraint in prepareSystemForRagdoll()",
+        g_havokError->Message(kWarning, kId, "Unsupported type of constraint in prepareSystemForRagdoll()",
                             ".\\Constraint\\Bilateral\\hkpConstraintUtils.cpp", kLine);
         return 1;
     }

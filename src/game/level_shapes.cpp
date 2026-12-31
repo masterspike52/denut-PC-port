@@ -47,7 +47,7 @@ constexpr float kTrigLimit = 0x1.639DEp+27f;
 } // namespace
 
 // 0x8221C130. The Xbox inlines a polynomial sin.
-float Math_Sin_8221C130(float angle)
+float Math_PolynomialSin(float angle)
 {
     if (std::fabs(angle) >= kTrigLimit)
         return std::numeric_limits<float>::quiet_NaN();
@@ -55,7 +55,7 @@ float Math_Sin_8221C130(float angle)
 }
 
 // 0x8221C298. The Xbox inlines a polynomial cos.
-float Math_Cos_8221C298(float angle)
+float Math_PolynomialCos(float angle)
 {
     if (std::fabs(angle) >= kTrigLimit)
         return std::numeric_limits<float>::quiet_NaN();
@@ -82,7 +82,7 @@ Vec4 Vector3_RotateByEuler(const float* angles, const Vec4& v)
 }
 
 // 0x82201138
-Vec4 WorldHook7_util(const Vec4& v, float angle)
+Vec4 Vector3_RotateAboutY(const Vec4& v, float angle)
 {
     float s;
     float c;
@@ -91,7 +91,7 @@ Vec4 WorldHook7_util(const Vec4& v, float angle)
 }
 
 // 0x82208AE8. Moves v the distance along the yaw angle.
-Vec4 Common_util_82208AE8(const Vec4& v, float angle, float distance)
+Vec4 Vector3_MoveAlongYaw(const Vec4& v, float angle, float distance)
 {
     float s;
     float c;
@@ -100,7 +100,7 @@ Vec4 Common_util_82208AE8(const Vec4& v, float angle, float distance)
 }
 
 // 0x82398EA8. A type past the polygon leaves out untouched.
-void Common_util_82398EA8(const LevelShape* shape, Vec4* out)
+void LevelShape_GetHalfSizes(const LevelShape* shape, Vec4* out)
 {
     switch (shape->type)
     {
@@ -139,8 +139,8 @@ int32_t LevelShape_GetAabb(const LevelShape* shape, Vec4* min, Vec4* max)
     case kLevelShapeBox:
     {
         const Vec4 half{shape->extents[0], shape->extents[1], shape->extents[2], 0.0f};
-        const Vec4 low = WorldHook7_util(Vec4{-half.x, -half.y, -half.z, 0.0f}, shape->extents[3]);
-        const Vec4 high = WorldHook7_util(half, shape->extents[3]);
+        const Vec4 low = Vector3_RotateAboutY(Vec4{-half.x, -half.y, -half.z, 0.0f}, shape->extents[3]);
+        const Vec4 high = Vector3_RotateAboutY(half, shape->extents[3]);
         const Vec4 a{low.x + centre.x, low.y + centre.y, low.z + centre.z, low.w + centre.w};
         const Vec4 b{high.x + centre.x, high.y + centre.y, high.z + centre.z, high.w + centre.w};
         *min = Vec4{std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z), std::min(a.w, b.w)};
@@ -160,7 +160,7 @@ int32_t LevelShape_GetAabb(const LevelShape* shape, Vec4* min, Vec4* max)
 }
 
 // 0x8222FAE8. Writes how far outside the shape the point is when it isn't inside.
-int32_t actor_util_8222FAE8(const LevelShape* shape, const Vec4* point, float* distance)
+int32_t LevelShape_CylinderContainsPoint(const LevelShape* shape, const Vec4* point, float* distance)
 {
     const float height = shape->extents[0];
     const float radius = shape->extents[2];
@@ -202,7 +202,7 @@ int32_t LevelShape_BoxContainsPoint(const LevelShape* shape, const Vec4* point, 
     Vec4 local = Sub(*point, shape->center);
     const float yaw = shape->extents[3];
     if (yaw != 0.0f)
-        local = WorldHook7_util(local, -yaw);
+        local = Vector3_RotateAboutY(local, -yaw);
 
     const float halfX = shape->extents[0];
     const float halfZ = shape->extents[2];
@@ -253,7 +253,7 @@ int32_t LevelShape_BoxContainsPointXZ(const LevelShape* shape, const Vec4* point
     Vec4 local = Sub(*point, shape->center);
     const float yaw = shape->extents[3];
     if (yaw != 0.0f)
-        local = WorldHook7_util(local, -yaw);
+        local = Vector3_RotateAboutY(local, -yaw);
 
     const float halfX = shape->extents[0];
     if (-halfX - local.x > 0.0f || local.x - halfX > 0.0f)
@@ -326,7 +326,7 @@ int32_t LevelShape_ContainsPoint(const Vec4* point, const LevelShape* shape)
     switch (shape->type)
     {
     case kLevelShapeCylinder:
-        return actor_util_8222FAE8(shape, point, &distance);
+        return LevelShape_CylinderContainsPoint(shape, point, &distance);
     case kLevelShapeBox:
         return LevelShape_BoxContainsPoint(shape, point, &distance);
     case kLevelShapePolygon:
@@ -365,7 +365,7 @@ int32_t LevelShape_RandomPointInside(const LevelShapes*, const LevelShape* shape
     const auto randomAround = [shape](float radius) {
         const float distance = actor_state::Random() * radius;
         const float angle = actor_state::Random() * kTwoPi;
-        return Common_util_82208AE8(shape->center, angle, distance);
+        return Vector3_MoveAlongYaw(shape->center, angle, distance);
     };
     const auto randomWithin = [](float half) { return (half - -half) * actor_state::Random() - half; };
     switch (shape->type)
@@ -434,7 +434,7 @@ void SetPolygonEdge(LevelShapeVertex* corner, const Vec4& next)
 
 // 0x82397CD0. Centres the shape on the points' mean; its radius reaches the farthest point, raised or not, and its
 // height range spans the points' y with the height added on top. The sum starts from a VMX constant taken as zero.
-void LevelElement8_Run_helper(LevelShapes* shapes, uint8_t id, uint32_t flags, uint16_t elementId, Array* points, uint8_t,
+void LevelShapes_AddPolygon(LevelShapes* shapes, uint8_t id, uint32_t flags, uint16_t elementId, Array* points, uint8_t,
                               uint8_t cameraMode, uint8_t cameraDistanceKind, float height, uint8_t unk1E, uint8_t unk1F,
                               int32_t objectType, int32_t unk18, uint16_t amount)
 {
@@ -513,7 +513,7 @@ void LevelShapes_CollectContainingPoint(const LevelShapes* shapes, const Vec4* p
         float distance = 0.0f;
         int32_t inside;
         if (shape->type == kLevelShapeCylinder)
-            inside = actor_util_8222FAE8(shape, point, &distance);
+            inside = LevelShape_CylinderContainsPoint(shape, point, &distance);
         else if (shape->type == kLevelShapeBox)
             inside = LevelShape_BoxContainsPoint(shape, point, &distance);
         else if (shape->type == kLevelShapePolygon)
@@ -539,7 +539,7 @@ LevelShape* LevelShapes_FindContainingOrNearest(const LevelShapes* shapes, const
         switch (shape->type)
         {
         case kLevelShapeCylinder:
-            inside = actor_util_8222FAE8(shape, point, &distance);
+            inside = LevelShape_CylinderContainsPoint(shape, point, &distance);
             break;
         case kLevelShapeBox:
             inside = LevelShape_BoxContainsPoint(shape, point, &distance);
@@ -562,7 +562,7 @@ LevelShape* LevelShapes_FindContainingOrNearest(const LevelShapes* shapes, const
 }
 
 // 0x82206B70. The first shape with any of the flags that holds the point; objectType 0 takes any shape's.
-LevelShape* Common_util_82206B70(const LevelShapes* shapes, const Vec4* point, uint32_t flags, int32_t objectType)
+LevelShape* LevelShapes_FindByFlagsContainingPoint(const LevelShapes* shapes, const Vec4* point, uint32_t flags, int32_t objectType)
 {
     if (!(shapes->allFlags & flags))
         return nullptr;
@@ -577,7 +577,7 @@ LevelShape* Common_util_82206B70(const LevelShapes* shapes, const Vec4* point, u
         switch (shape->type)
         {
         case kLevelShapeCylinder:
-            inside = actor_util_8222FAE8(shape, point, &distance);
+            inside = LevelShape_CylinderContainsPoint(shape, point, &distance);
             break;
         case kLevelShapeBox:
             inside = LevelShape_BoxContainsPoint(shape, point, &distance);
@@ -596,7 +596,7 @@ LevelShape* Common_util_82206B70(const LevelShapes* shapes, const Vec4* point, u
 
 // 0x82398070. Of the flag 0x100 shapes big enough for the extent, the first holding the point, else the nearest by
 // the last distance a test wrote; the Xbox starts that distance unset and polygons leave it stale.
-int32_t EntityAvatarContactDetector_util(const LevelShapes* shapes, const Vec4* point, const Vec4* extent,
+int32_t LevelShapes_FindPlaceThatFits(const LevelShapes* shapes, const Vec4* point, const Vec4* extent,
                                          Vec4* position, Vec4* rotation, int32_t* flag)
 {
     const LevelShape* best = nullptr;
@@ -629,7 +629,7 @@ int32_t EntityAvatarContactDetector_util(const LevelShapes* shapes, const Vec4* 
         switch (shape->type)
         {
         case kLevelShapeCylinder:
-            inside = actor_util_8222FAE8(shape, point, &distance);
+            inside = LevelShape_CylinderContainsPoint(shape, point, &distance);
             break;
         case kLevelShapeBox:
             inside = LevelShape_BoxContainsPoint(shape, point, &distance);

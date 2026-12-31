@@ -89,7 +89,7 @@ void Bounce(EntitySceneControlBanjoXKlungoPong* self, const EntitySceneControlBa
 void DrawBlock(float x, float y)
 {
     const float centre[2] = {x, y};
-    EntitySceneControlBanjoXKlungoPong_GetClass_callback_helper_824484E0(centre);
+    EntitySceneControlBanjoXKlungoPong_DrawBlock(centre);
 }
 
 void ClearScreen(uint32_t colour)
@@ -171,7 +171,7 @@ static void EntitySceneControlBanjoXKlungoPong_Tick(EntitySceneControlBanjoXKlun
 }
 
 // 0x82447AF0. The computer follows the ball while it's coming; the right paddle always does.
-void EntitySceneControlBanjoXKlungoPong_Slot5(Object* object, GameWorld*, float frameTime)
+void EntitySceneControlBanjoXKlungoPong_Step(Object* object, GameWorld*, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXKlungoPong*>(object);
     for (int32_t due = self->ticks.Advance(frameTime); due > 0; --due)
@@ -235,7 +235,7 @@ void EntitySceneControlBanjoXKlungoPong_ResetBall(EntitySceneControlBanjoXKlungo
 }
 
 // 0x82447FE0
-void EntitySceneControlBanjoXKlungoPong_Slot7(Object* object, const RenderFrameMessage*)
+void EntitySceneControlBanjoXKlungoPong_RenderFrame(Object* object, const RenderFrameMessage*)
 {
     EntitySceneControlBanjoXKlungoPong_Draw(static_cast<EntitySceneControlBanjoXKlungoPong*>(object));
 }
@@ -300,10 +300,10 @@ void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungo
     D3DDevice_SetVertexShaderConstantF(device, 0, scale[0], 4, 1ull << 63);
     std::fill(std::begin(device->pixelConstant0), std::end(device->pixelConstant0), 1.0f);
     device->dirtyPixelConstants |= 1ull << 63;
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBit30(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
     device->colourWriteMask = 0xF;
@@ -314,7 +314,7 @@ void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungo
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
     device->dirtyStates |= 0x20800;
-    Common_util_8225D188(device, 0);
+    D3DDevice_SetClipPlaneEnable(device, 0);
     device->vertexDeclaration = g_position2ColourDecl;
     device->dirtyStates |= 0x80000;
     D3DDevice_SetVertexShader(device, g_diffuseVertexShader);
@@ -322,7 +322,7 @@ void EntitySceneControlBanjoXKlungoPong_BeginDraw(EntitySceneControlBanjoXKlungo
 }
 
 // 0x824484E0
-void EntitySceneControlBanjoXKlungoPong_GetClass_callback_helper_824484E0(const float* centre)
+void EntitySceneControlBanjoXKlungoPong_DrawBlock(const float* centre)
 {
     struct Vertex
     {
@@ -358,8 +358,8 @@ const ObjectClass* EntitySceneControlBanjoXKlungoPong_GetClass()
         table.init = EntitySceneControlBanjoXKlungoPong_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlBanjoXKlungoPong_HandleMessage;
-        table.step = EntitySceneControlBanjoXKlungoPong_Slot5;
-        table.renderFrame = EntitySceneControlBanjoXKlungoPong_Slot7;
+        table.step = EntitySceneControlBanjoXKlungoPong_Step;
+        table.renderFrame = EntitySceneControlBanjoXKlungoPong_RenderFrame;
         return table;
     }();
     return &objectClass;
@@ -401,13 +401,13 @@ void EntitySceneControlBanjoXKlungosArcade_Destroy(Object* object)
 }
 
 // 0x824487B8. While the game is paused only its music is.
-void EntitySceneControlBanjoXKlungosArcade_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXKlungosArcade_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXKlungosArcadeObject*>(object);
     EntitySceneControlBanjoXKlungosArcade* const arcade = self->game.arcade;
     if (g_gameplayState == kGameplayPaused)
     {
-        if (arcade->currentMusic && !EntitySceneControlBanjoXKlungosArcade_util_82B48A08(arcade->musicEmitter.emitter))
+        if (arcade->currentMusic && !Audio_IsSoundPaused(arcade->musicEmitter.emitter))
             Audio_PauseSound(arcade->musicEmitter.emitter, true);
         return;
     }
@@ -420,7 +420,7 @@ void EntitySceneControlBanjoXKlungosArcade_Slot5(Object* object, GameWorld* worl
 }
 
 // 0x82448880
-void EntitySceneControlBanjoXKlungosArcade_Slot7(Object* object, const RenderFrameMessage*)
+void EntitySceneControlBanjoXKlungosArcade_RenderFrame(Object* object, const RenderFrameMessage*)
 {
     ClearScreen(kBlack);
     EntitySceneControlBanjoXKlungosArcade_RenderGame(
@@ -433,12 +433,12 @@ void EntitySceneControlBanjoXKlungosArcade_HandleMessage(Object* object, void* m
     auto* const self = static_cast<EntitySceneControlBanjoXKlungosArcadeObject*>(object);
     if (MessageType(message) == kObjMsgSceneBegin)
     {
-        Common_util_82383B88(&self->world->holds, 0xFFFF, 0);
+        EntityGroupPauses_HoldOrRelease(&self->world->holds, 0xFFFF, 0);
         g_drawsBloom = 0;
     }
     else if (MessageType(message) == kObjMsgSceneEnd)
     {
-        Common_util_82383B88(&self->world->holds, 0xFFFF, 1);
+        EntityGroupPauses_HoldOrRelease(&self->world->holds, 0xFFFF, 1);
         g_drawsBloom = 1;
     }
     sceneControlObj_HandleMessage(object, message);
@@ -455,8 +455,8 @@ const ObjectClass* EntitySceneControlBanjoXKlungosArcade_GetClass()
         table.init = EntitySceneControlBanjoXKlungosArcade_Init;
         table.destroy = EntitySceneControlBanjoXKlungosArcade_Destroy;
         table.handleMessage = EntitySceneControlBanjoXKlungosArcade_HandleMessage;
-        table.step = EntitySceneControlBanjoXKlungosArcade_Slot5;
-        table.renderFrame = EntitySceneControlBanjoXKlungosArcade_Slot7;
+        table.step = EntitySceneControlBanjoXKlungosArcade_Step;
+        table.renderFrame = EntitySceneControlBanjoXKlungosArcade_RenderFrame;
         return table;
     }();
     return &objectClass;
@@ -497,29 +497,29 @@ void EntitySceneControlBanjoXKlungosDLC_Destroy(Object* object)
 }
 
 // 0x8244D9C0. While the game is paused only its music is.
-void EntitySceneControlBanjoXKlungosDLC_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXKlungosDLC_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXKlungosArcadeObject*>(object);
     KlungosDLC* const dlc = self->game.dlc;
     if (g_gameplayState == kGameplayPaused)
     {
-        if (dlc->currentMusic && !EntitySceneControlBanjoXKlungosArcade_util_82B48A08(dlc->musicEmitter.emitter))
+        if (dlc->currentMusic && !Audio_IsSoundPaused(dlc->musicEmitter.emitter))
             Audio_PauseSound(dlc->musicEmitter.emitter, true);
         return;
     }
     if (!dlc->world)
         dlc->world = world;
     dlc->Update(frameTime);
-    if (dlc->vf2())
+    if (dlc->HasQuit())
         Level_Unload(reinterpret_cast<uintptr_t>(world), 0);
     self->age += frameTime;
 }
 
 // 0x8244DAA0
-void EntitySceneControlBanjoXKlungosDLC_Slot7(Object* object, const RenderFrameMessage*)
+void EntitySceneControlBanjoXKlungosDLC_RenderFrame(Object* object, const RenderFrameMessage*)
 {
     ClearScreen(kBlack);
-    static_cast<EntitySceneControlBanjoXKlungosArcadeObject*>(object)->game.dlc->vf1();
+    static_cast<EntitySceneControlBanjoXKlungosArcadeObject*>(object)->game.dlc->Draw();
 }
 
 // 0x8244D758
@@ -533,8 +533,8 @@ const ObjectClass* EntitySceneControlBanjoXKlungosDLC_GetClass()
         table.init = EntitySceneControlBanjoXKlungosDLC_Init;
         table.destroy = EntitySceneControlBanjoXKlungosDLC_Destroy;
         table.handleMessage = EntitySceneControlBanjoXKlungosArcade_HandleMessage;
-        table.step = EntitySceneControlBanjoXKlungosDLC_Slot5;
-        table.renderFrame = EntitySceneControlBanjoXKlungosDLC_Slot7;
+        table.step = EntitySceneControlBanjoXKlungosDLC_Step;
+        table.renderFrame = EntitySceneControlBanjoXKlungosDLC_RenderFrame;
         return table;
     }();
     return &objectClass;

@@ -21,7 +21,7 @@ constexpr uint32_t kPathCapacity = 0x200;
 constexpr uint32_t kRatingProperty = 0x20000004; // XPROPERTY_RATING, an int64
 constexpr uint32_t kExtraProperty = 0x10008011;
 constexpr uint32_t kScoreFlip = 10000000;
-constexpr int32_t kOfflineReason = 0x1F; // the leave reasons this hands Class82150178_util_82691D98
+constexpr int32_t kOfflineReason = 0x1F; // the leave reasons this hands MultiplayerSession_RequestLeave
 constexpr int32_t kDoneReason = 0x29;
 constexpr uint32_t kFail = 0x80004005;     // E_FAIL
 constexpr uint32_t kDownloadSpare = 0x10000;
@@ -54,7 +54,7 @@ void ResetScore(LeaderboardUpload* upload)
 } // namespace
 
 // 0x824E6CC8. The download state, made on first use.
-ReplayDownloader* Network_util_824E6CC8()
+ReplayDownloader* ReplayDownloader_GetInstance()
 {
     static ReplayDownloader download;
     return &download;
@@ -77,7 +77,7 @@ ReplayDownloader::~ReplayDownloader()
 }
 
 // 0x824E6B98. Starts the download asked for when the first player may play online, then clears the ask.
-void ReplaySaving_util_824E6B98(ReplayDownloader* download)
+void ReplayDownloader_StartRequested(ReplayDownloader* download)
 {
     Profile* const player = g_session.hasFirstPlayer ? g_session.players[0] : nullptr;
     if (player && player->multiplayerPrivilege)
@@ -104,7 +104,7 @@ void ReplaySaving_util_824E6B98(ReplayDownloader* download)
         task->buffer = download->buffer;
         task->leaderboardId = download->requestedLeaderboardId;
         task->bufferSize = download->bufferSize;
-        ReplaySaving_util_helper_826C6028(download->transfer);
+        ReplayTransfer_StartDownload(download->transfer);
     }
     download->requestedLeaderboardId = 0;
     download->requestedSize = 0;
@@ -112,7 +112,7 @@ void ReplaySaving_util_824E6B98(ReplayDownloader* download)
 }
 
 // 0x826C5E38. Once the running download finishes, sets its state and reports it.
-void ReplaySaving_shared_826C5E38(ReplayTransfer* download)
+void ReplayTransfer_Poll(ReplayTransfer* download)
 {
     if (download->state != 1 || download->overlapped.state == kIoPending)
         return;
@@ -124,17 +124,17 @@ void ReplaySaving_shared_826C5E38(ReplayTransfer* download)
 }
 
 // 0x826C6028. Builds the replay's server path and starts reading it into the buffer.
-void ReplaySaving_util_helper_826C6028(ReplayTransfer* download)
+void ReplayTransfer_StartDownload(ReplayTransfer* download)
 {
     char16_t path[kPathCapacity] = {};
     uint32_t pathLength = kPathCapacity;
     download->needsFullSize = 0; // the Xbox wants the buffer filled, but here it has room to spare
-    uint32_t result = ReplaySaving_util_helper_82A05868(download->ownerXuid, kGameClipFacility, &download->leaderboardId,
+    uint32_t result = XStorageBuildServerPathByXuid(download->ownerXuid, kGameClipFacility, &download->leaderboardId,
                                                         sizeof(download->leaderboardId), u"", path, &pathLength);
     download->overlapped = XOverlapped{};
     if (result == 0)
     {
-        result = ReplaySaving_util_82A04490(download->pad, path, download->bufferSize, download->buffer, kResultsSize,
+        result = XStorageDownloadToMemory(download->pad, path, download->bufferSize, download->buffer, kResultsSize,
                                             download, &download->overlapped);
         if (result == kIoPending)
         {
@@ -149,18 +149,18 @@ void ReplaySaving_util_helper_826C6028(ReplayTransfer* download)
 }
 
 // 0x826C60D8. 0 when the progress can't be had; both of the Xbox's branches on needsFullSize make the same call.
-int32_t Group826C60D8(ReplayTransfer* download)
+int32_t ReplayTransfer_GetProgress(ReplayTransfer* download)
 {
     if (download->state != 1)
         return 100;
     uint32_t percent = 0;
-    if (Group826C60D8_82A057C8(&download->overlapped, &percent, nullptr, nullptr) != 0)
+    if (XStorageGetProgress(&download->overlapped, &percent, nullptr, nullptr) != 0)
         return 0;
     return static_cast<int32_t>(percent);
 }
 
 // 0x826C5C30
-void ReplaySaving_util_826C5C30(StatsUpload* upload)
+void StatsUpload_FreeEntries(StatsUpload* upload)
 {
     if (!upload->entries)
         return;
@@ -180,9 +180,9 @@ void ReplaySaving_util_826C5C30(StatsUpload* upload)
 }
 
 // 0x823D4E10
-void ReplaySaving_util_823D4E10(StatsUpload* upload)
+void StatsUpload_Destroy(StatsUpload* upload)
 {
-    ReplaySaving_util_826C5C30(upload);
+    StatsUpload_FreeEntries(upload);
     upload->state = 0;
     upload->entryCount = 0;
     upload->xuid = 0;
@@ -193,7 +193,7 @@ void ReplaySaving_util_823D4E10(StatsUpload* upload)
 }
 
 // 0x826C5948
-StatsUpload* ReplaySaving_util_826C5948(StatsUpload* upload, void** session, void* (*alloc)(uint32_t size),
+StatsUpload* StatsUpload_Init(StatsUpload* upload, void** session, void* (*alloc)(uint32_t size),
                                           void (*release)(void* memory))
 {
     upload->session = session;
@@ -201,7 +201,7 @@ StatsUpload* ReplaySaving_util_826C5948(StatsUpload* upload, void** session, voi
     upload->deallocate = release;
     upload->error = 0;
     upload->entries = nullptr;
-    ReplaySaving_util_826C5C30(upload);
+    StatsUpload_FreeEntries(upload);
     upload->state = 0;
     upload->entryCount = 0;
     upload->xuid = 0;
@@ -212,7 +212,7 @@ StatsUpload* ReplaySaving_util_826C5948(StatsUpload* upload, void** session, voi
 }
 
 // 0x826C59C0
-void ReplaySaving_util_826C59C0(StatsUpload* upload)
+void StatsUpload_Poll(StatsUpload* upload)
 {
     if (upload->state != 1 || upload->overlapped.state == kIoPending)
         return;
@@ -223,18 +223,18 @@ void ReplaySaving_util_826C59C0(StatsUpload* upload)
     else
     {
         upload->state = 2;
-        upload->error = XGetOverlappedResult_826F0620(&upload->overlapped);
+        upload->error = XGetOverlappedExtendedError(&upload->overlapped);
     }
     if (upload->callback)
         upload->callback(upload, upload->callbackContext, upload->state != 2);
 }
 
 // 0x826C5A60
-uint32_t ReplaySaving_util_826C5A60(StatsUpload* upload)
+uint32_t StatsUpload_Start(StatsUpload* upload)
 {
     upload->overlapped = XOverlapped{};
     const uint32_t result =
-        ReplaySaving_util_helper_82C52200(*upload->session, upload->xuid, upload->entryCount, upload->entries, &upload->overlapped);
+        XSessionWriteStats(*upload->session, upload->xuid, upload->entryCount, upload->entries, &upload->overlapped);
     if (result == kIoPending)
     {
         upload->state = 1;
@@ -250,7 +250,7 @@ uint32_t ReplaySaving_util_826C5A60(StatsUpload* upload)
 }
 
 // 0x826C5AE8
-void ReplaySaving_util_826C5AE8(StatsUpload* upload, uint32_t view, uint32_t count)
+void StatsUpload_ReserveProperties(StatsUpload* upload, uint32_t view, uint32_t count)
 {
     for (uint32_t i = 0; i < upload->entryCount; ++i)
     {
@@ -278,9 +278,9 @@ void ReplaySaving_util_826C5AE8(StatsUpload* upload, uint32_t view, uint32_t cou
 }
 
 // 0x826C5CD0
-bool ReplaySaving_util_826C5CD0(StatsUpload* upload, uint32_t view, uint32_t property, int32_t value)
+bool StatsUpload_SetInt32(StatsUpload* upload, uint32_t view, uint32_t property, int32_t value)
 {
-    XUserData* const data = ReplaySaving_util_826C5D30(upload, view, property);
+    XUserData* const data = StatsUpload_FindOrAddProperty(upload, view, property);
     if (!data)
         return false;
     data->payload.asInt32 = value;
@@ -289,7 +289,7 @@ bool ReplaySaving_util_826C5CD0(StatsUpload* upload, uint32_t view, uint32_t pro
 }
 
 // 0x826C5D30
-XUserData* ReplaySaving_util_826C5D30(StatsUpload* upload, uint32_t view, uint32_t property)
+XUserData* StatsUpload_FindOrAddProperty(StatsUpload* upload, uint32_t view, uint32_t property)
 {
     if (!upload->entries)
         return nullptr;
@@ -314,7 +314,7 @@ XUserData* ReplaySaving_util_826C5D30(StatsUpload* upload, uint32_t view, uint32
 }
 
 // 0x821BCFB8. The upload state, made on first use.
-LeaderboardUpload* Common_util_821BCFB8()
+LeaderboardUpload* LeaderboardUpload_GetInstance()
 {
     static LeaderboardUpload upload;
     return &upload;
@@ -325,7 +325,7 @@ LeaderboardUpload::~LeaderboardUpload()
 {
     if (statsWrite)
     {
-        ReplaySaving_util_823D4E10(statsWrite);
+        StatsUpload_Destroy(statsWrite);
         statsWrite = nullptr;
     }
     if (transfer)
@@ -337,28 +337,28 @@ LeaderboardUpload::~LeaderboardUpload()
 
 // 0x823D4E70. The rating holds invertedRating's low 4 bits on top, the score (flipped by invertsScore) above and
 // -timeMs below.
-bool ReplaySaving_Update_helper_823D4E70(LeaderboardUpload* upload)
+bool LeaderboardUpload_WriteScore(LeaderboardUpload* upload)
 {
     LiveSession* const session = g_statsParty->session;
     void** const handle = session ? &session->handle : nullptr;
     if (upload->statsWrite || !handle)
         return false;
     void* const block = Mem_Alloc(sizeof(StatsUpload));
-    upload->statsWrite = block ? ReplaySaving_util_826C5948(static_cast<StatsUpload*>(block), handle, Mem_Alloc_thunk,
-                                                       j_Mem_Free)
+    upload->statsWrite = block ? StatsUpload_Init(static_cast<StatsUpload*>(block), handle, Mem_DefaultAlloc,
+                                                       Mem_DefaultFree)
                           : nullptr;
     StatsUpload* const write = upload->statsWrite;
     const uint64_t xuid = upload->xuid;
     // The Xbox goes on through a null write when the allocation fails.
-    ReplaySaving_util_826C5C30(write);
+    StatsUpload_FreeEntries(write);
     write->entries = static_cast<StatsWriteEntry*>(write->allocate(sizeof(StatsWriteEntry)));
     *write->entries = {};
     write->entryCount = 1;
     write->xuid = xuid;
-    ReplaySaving_util_826C5AE8(write, upload->leaderboardView, upload->writesReplaySize ? 2 : 1);
+    StatsUpload_ReserveProperties(write, upload->leaderboardView, upload->writesReplaySize ? 2 : 1);
     const uint64_t top = static_cast<uint64_t>(upload->invertedRating & 0xF) << 60;
     const uint32_t score = upload->invertsScore ? kScoreFlip - upload->score : upload->score;
-    if (XUserData* const rating = ReplaySaving_util_826C5D30(write, upload->leaderboardView, kRatingProperty))
+    if (XUserData* const rating = StatsUpload_FindOrAddProperty(write, upload->leaderboardView, kRatingProperty))
     {
         rating->type = 2;
         const uint64_t value =
@@ -366,21 +366,21 @@ bool ReplaySaving_Update_helper_823D4E70(LeaderboardUpload* upload)
         rating->payload.asInt64 = static_cast<int64_t>(value);
     }
     if (upload->writesReplaySize)
-        ReplaySaving_util_826C5CD0(write, upload->leaderboardView, kExtraProperty, upload->replaySize);
-    ReplaySaving_util_826C5A60(write);
+        StatsUpload_SetInt32(write, upload->leaderboardView, kExtraProperty, upload->replaySize);
+    StatsUpload_Start(write);
     return true;
 }
 
 // 0x82267A00
-void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload)
+void LeaderboardUpload_Update(LeaderboardUpload* upload)
 {
     MultiplayerSession* const party = g_statsParty;
     Profile* const player = g_session.hasFirstPlayer ? g_session.players[0] : nullptr;
     if (upload->statsWrite)
-        ReplaySaving_util_826C59C0(upload->statsWrite);
+        StatsUpload_Poll(upload->statsWrite);
     if (upload->transfer)
     {
-        ReplaySaving_shared_826C5E38(upload->transfer);
+        ReplayTransfer_Poll(upload->transfer);
         const int32_t state = upload->transfer->state;
         if (state == 0 || state == 2)
         {
@@ -400,7 +400,7 @@ void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload)
     if (!player || !player->multiplayerPrivilege)
     {
         if (party->state)
-            Class82150178_util_82691D98(party, kOfflineReason);
+            MultiplayerSession_RequestLeave(party, kOfflineReason);
         if (upload->hasPendingScore)
         {
             ResetScore(upload);
@@ -435,12 +435,12 @@ void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload)
         if ((!session || !session->startState) && !upload->playerCreated)
         {
             upload->playerCreated = 1;
-            Common_util_8267BB18(party->vf2(player, party->mode != 3));
+            NetObj_SendCreateToAll(party->CreatePlayer(player, party->mode != 3));
             // The Xbox reads the session again without checking it.
             if (party->session->mode == 1)
                 party->session->shouldBeStarted = 1;
         }
-        else if (session && session->startState == 2 && ReplaySaving_Update_helper_823D4E70(upload))
+        else if (session && session->startState == 2 && LeaderboardUpload_WriteScore(upload))
         {
             ResetScore(upload);
         }
@@ -455,21 +455,21 @@ void ReplaySaving_Update_helper_82267A00(LeaderboardUpload* upload)
             return;
         if (write->state < 3)
         {
-            ReplaySaving_util_823D4E10(write);
+            StatsUpload_Destroy(write);
             upload->statsWrite = nullptr;
         }
     }
     if (party->session && party->session->startState == 2)
-        party->session->vf9();
+        party->session->RequestEnd();
     if (!party->session || !party->session->startState)
-        Class82150178_util_82691D98(party, kDoneReason);
+        MultiplayerSession_RequestLeave(party, kDoneReason);
 }
 
 // 0x823D4FF8. The board read's verdict: 1 when the rating beats a row above the player's own. The Xbox also takes it for
 // an empty board, denut for one with fewer rows than kReplayPlaces and none of the player's.
-void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bool success)
+void LeaderboardUpload_OnBoardRead(StatsReadTask* task, int32_t, bool success)
 {
-    LeaderboardUpload* const upload = Common_util_821BCFB8();
+    LeaderboardUpload* const upload = LeaderboardUpload_GetInstance();
     uint32_t result = 2;
     if (!success)
     {
@@ -478,13 +478,13 @@ void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bo
     else
     {
         const uint32_t viewId = task->specCount ? task->specList[0].viewId : 0;
-        const XUserStatsView* const view = MultiplayerPrompts_util_826C4F60(task, viewId);
+        const XUserStatsView* const view = StatsReadTask_FindView(task, viewId);
         const uint32_t count = view ? view->rowCount : 0;
         if (count < kReplayPlaces)
             result = 1;
         for (uint32_t i = 0; i < count; ++i)
         {
-            const XUserStatsView* const found = MultiplayerPrompts_util_826C4F60(task, viewId);
+            const XUserStatsView* const found = StatsReadTask_FindView(task, viewId);
             const bool inView = found && i < found->rowCount;
             const uint64_t xuid = inView ? found->rows[i].xuid : 0;
             const int64_t rating = inView ? found->rows[i].rating : 0;
@@ -504,7 +504,7 @@ void UsesStr_leaderboard_upload_replay_callback(StatsReadTask* task, int32_t, bo
 }
 
 // 0x823D5100. Packs the blueprint and the replay behind a 12-byte header and starts writing it to the board's view.
-void UsesStr_leaderboard_upload_replay_helper(LeaderboardUpload* upload, void* buffer, uint32_t size, uint32_t view,
+void LeaderboardUpload_SendReplay(LeaderboardUpload* upload, void* buffer, uint32_t size, uint32_t view,
                                               void* blueprint, uint32_t blueprintSize)
 {
     upload->transferFailed = 0;
@@ -533,23 +533,23 @@ void UsesStr_leaderboard_upload_replay_helper(LeaderboardUpload* upload, void* b
     task->leaderboardId = view;
     task->buffer = upload->buffer;
     task->pad = static_cast<uint32_t>(player->padIndex);
-    UsesStr_leaderboard_upload_replay_helper_826C5EF0(upload->transfer);
+    ReplayTransfer_StartUpload(upload->transfer);
 }
 
 // 0x826C5EF0. Builds the board's server path and starts writing the buffer there.
-void UsesStr_leaderboard_upload_replay_helper_826C5EF0(ReplayTransfer* upload)
+void ReplayTransfer_StartUpload(ReplayTransfer* upload)
 {
     char16_t path[kPathCapacity] = {};
     uint32_t pathLength = kPathCapacity;
     upload->needsFullSize = 0;
-    uint32_t result = Group824C3C58(upload->pad)
-                          ? Group82A057D0(upload->pad, kGameClipFacility, &upload->leaderboardId, sizeof(upload->leaderboardId), u"",
+    uint32_t result = OnlineServices_IsSignedInToLive(upload->pad)
+                          ? XStorageBuildServerPath(upload->pad, kGameClipFacility, &upload->leaderboardId, sizeof(upload->leaderboardId), u"",
                                           path, &pathLength)
                           : kFail;
     upload->overlapped = XOverlapped{};
     if (result == 0)
     {
-        result = UsesStr_leaderboard_upload_replay_helper_82A049F8(upload->pad, path, upload->bufferSize, upload->buffer,
+        result = XStorageUploadFromMemory(upload->pad, path, upload->bufferSize, upload->buffer,
                                                                     &upload->overlapped);
         if (result == kIoPending)
         {
@@ -567,11 +567,11 @@ void UsesStr_leaderboard_upload_replay_helper_826C5EF0(ReplayTransfer* upload)
 StatsReadRequest::~StatsReadRequest() = default;
 
 // 0x824E6218. Returns the read's id; the callback finds the player by it.
-int32_t MultiplayerPrompts_Update_helper_824E6218(StatsReadQueue* reads, uint64_t xuid)
+int32_t StatsReadQueue_AddSkillRead(StatsReadQueue* reads, uint64_t xuid)
 {
     StatsReadRequest read;
     read.kind = kSkillRead;
-    read.callback = MultiplayerPrompts_Update_callback_824CB4B8;
+    read.callback = MultiplayerPrompts_OnSkillRead;
     read.id = reads->nextId++;
     read.xuids.push_back(xuid);
     read.viewIds.push_back(kSkillView);
@@ -583,7 +583,7 @@ int32_t MultiplayerPrompts_Update_helper_824E6218(StatsReadQueue* reads, uint64_
 }
 
 // 0x824E60C0
-int32_t Class8214D060_util_824E60C0(StatsReadQueue* reads, uint32_t view, uint32_t count, uint32_t start,
+int32_t StatsReadQueue_AddReadFromRank(StatsReadQueue* reads, uint32_t view, uint32_t count, uint32_t start,
                                     StatsTaskCallback callback)
 {
     StatsReadRequest read;
@@ -598,7 +598,7 @@ int32_t Class8214D060_util_824E60C0(StatsReadQueue* reads, uint32_t view, uint32
 }
 
 // 0x824E6158
-int32_t Class8214D060_util_helper_824E6158(StatsReadQueue* reads, uint32_t view, uint32_t count, uint64_t xuid)
+int32_t StatsReadQueue_AddReadAroundXuid(StatsReadQueue* reads, uint32_t view, uint32_t count, uint64_t xuid)
 {
     StatsReadRequest read;
     read.kind = 2;
@@ -613,7 +613,7 @@ int32_t Class8214D060_util_helper_824E6158(StatsReadQueue* reads, uint32_t view,
 }
 
 // 0x824E5F08
-int32_t Class8214D060_util_helper_824E5F08(StatsReadQueue* reads, uint32_t view, uint32_t count,
+int32_t StatsReadQueue_AddReadByXuids(StatsReadQueue* reads, uint32_t view, uint32_t count,
                                            const uint64_t* xuids)
 {
     StatsReadRequest read;
@@ -628,7 +628,7 @@ int32_t Class8214D060_util_helper_824E5F08(StatsReadQueue* reads, uint32_t view,
 }
 
 // 0x824E6A28. Drops the first queued read with the id; one that's already running goes on.
-void Class8214D060_util(StatsReadQueue* reads, int32_t id)
+void StatsReadQueue_RemoveRequest(StatsReadQueue* reads, int32_t id)
 {
     for (auto it = reads->requests.begin(); it != reads->requests.end(); ++it)
     {
@@ -641,7 +641,7 @@ void Class8214D060_util(StatsReadQueue* reads, int32_t id)
 }
 
 // 0x8226C0B8. The read queue, made on first use.
-StatsReadQueue* Common_util_8226C0B8()
+StatsReadQueue* StatsReadQueue_GetInstance()
 {
     static StatsReadQueue reads;
     return &reads;
@@ -670,7 +670,7 @@ template <class Task> void StepTask(Task*& task)
         return;
     if (task->state == 1)
     {
-        task->vf1();
+        task->Update();
     }
     else
     {
@@ -695,13 +695,13 @@ void AddXuid(StatsReadByXuids* task, uint64_t xuid)
 } // namespace
 
 // 0x8225E598. With no task, starts the next queued read a second after the last one; else steps the tasks.
-void ReplaySaving_Update_helper(StatsReadQueue* reads)
+void StatsReadQueue_Update(StatsReadQueue* reads)
 {
     if (!reads->xuidsRead && !reads->aroundRead && !reads->rankRead)
     {
         const uint32_t now = static_cast<uint32_t>(SystemClock_GetInstance()->GetMilliseconds());
         if (now - reads->lastStartTime > kReadInterval && !reads->requests.empty())
-            ReplaySaving_Update_helper_824E65D0(reads);
+            StatsReadQueue_StartNextRead(reads);
         return;
     }
     StepTask(reads->xuidsRead);
@@ -710,7 +710,7 @@ void ReplaySaving_Update_helper(StatsReadQueue* reads)
 }
 
 // 0x824E65D0. Makes the front read's task, fills and starts it, then drops the read from the queue.
-void ReplaySaving_Update_helper_824E65D0(StatsReadQueue* reads)
+void StatsReadQueue_StartNextRead(StatsReadQueue* reads)
 {
     const StatsReadRequest& read = reads->requests.front();
     StatsReadTask* task = nullptr;
@@ -745,16 +745,16 @@ void ReplaySaving_Update_helper_824E65D0(StatsReadQueue* reads)
     }
     if (task)
     {
-        ReplaySaving_Update_helper_826C4B20(task, static_cast<uint32_t>(read.viewIds.size()));
-        ReplaySaving_Update_helper_824E62F8(task, &read);
-        task->vf2(read.callback, read.id);
+        StatsReadTask_AllocateSpecs(task, static_cast<uint32_t>(read.viewIds.size()));
+        StatsReadTask_AddSpecs(task, &read);
+        task->Start(read.callback, read.id);
     }
     reads->lastStartTime = static_cast<uint32_t>(SystemClock_GetInstance()->GetMilliseconds());
     reads->requests.pop_front();
 }
 
 // 0x824E62F8. Adds a spec for each view the read asks for, holding the read's columns.
-void ReplaySaving_Update_helper_824E62F8(StatsReadTask* task, const StatsReadRequest* read)
+void StatsReadTask_AddSpecs(StatsReadTask* task, const StatsReadRequest* read)
 {
     for (const uint32_t view : read->viewIds)
     {

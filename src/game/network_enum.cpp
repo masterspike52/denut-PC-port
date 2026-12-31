@@ -44,7 +44,7 @@ uint32_t NetworkEnum_FindIndex(const AssetId* id)
 }
 
 // 0x82358CD0
-bool Common_util_helper_82358CD0(const AssetId* id)
+bool NetworkEnum_HasNetObj(const AssetId* id)
 {
     if (g_networkEnumIndices.find(*id) == g_networkEnumIndices.end())
         return false;

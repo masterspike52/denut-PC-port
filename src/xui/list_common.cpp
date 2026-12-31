@@ -95,17 +95,17 @@ void XuiCommonList_UpdateItems(XuiCommonListData* list)
     const std::vector<std::u16string> images = XuiCommonList_SplitItemString(list->itemsImage);
     const std::vector<std::u16string> paths = XuiCommonList_SplitItemString(list->itemsNavPath);
     void* const object = list->object;
-    const auto had = static_cast<int32_t>(Common_util_823B1660(object));
+    const auto had = static_cast<int32_t>(XuiList_GetItemCount(object));
     const auto count = static_cast<int32_t>(std::max({texts.size(), images.size(), paths.size()}));
     if (count > had)
-        XuiCommonList_util(object, had, count - had);
+        XuiList_InsertItems(object, had, count - had);
     else
-        Common_util_823B1758(object, count, had - count);
+        XuiList_DeleteItems(object, count, had - count);
 
     void* const outer = XuiGetOuter(object);
-    Common_util_82570CA0(outer, 0);
-    if (!Common_util_823B1600(object, nullptr))
-        XuiList_util(outer, 0);
+    XuiList_SetCurrentItem(outer, 0);
+    if (!XuiList_GetCurrentItemAndControl(object, nullptr))
+        XuiList_SetTopItem(outer, 0);
 
     const auto line = [](const std::vector<std::u16string>& lines, int32_t index) {
         return static_cast<size_t>(index) < lines.size() ? lines[static_cast<size_t>(index)].c_str() : nullptr;
@@ -115,7 +115,7 @@ void XuiCommonList_UpdateItems(XuiCommonListData* list)
     for (int32_t i = 0; i < count; ++i)
         XuiCommonList_SetItemImage(object, i, line(images, i));
     for (int32_t i = 0; i < count; ++i)
-        XuiSend_XM_2052(object, i, line(paths, i), 0, 0, 0);
+        XuiControl_SetNavigationInfo(object, i, line(paths, i), 0, 0, 0);
 }
 
 int32_t CountItems(const XuiCommonListData* list, XuiMessage* message)
@@ -142,7 +142,7 @@ int32_t InsertOrDelete(XuiCommonListData* list, const XuiMessage* message)
     if (index < 0 || count <= 0 || index > size)
         return kXuiErrorArgument;
     const auto place = list->items.begin() + index;
-    if (message->id == kXm2013)
+    if (message->id == kXmInsertItems)
     {
         list->items.insert(place, static_cast<size_t>(count), XuiCommonListItem{});
         return 0;
@@ -157,8 +157,8 @@ int32_t InsertOrDelete(XuiCommonListData* list, const XuiMessage* message)
 int32_t AskOrSetFlag(XuiCommonListData* list, XuiMessage* message)
 {
     auto* const pair = static_cast<int32_t*>(message->payload);
-    const bool check = message->id == kXm2019 || message->id == kXm2020;
-    const bool ask = message->id == kXm2019 || message->id == kXm2024;
+    const bool check = message->id == kXmGetItemCheck || message->id == kXmSetItemCheck;
+    const bool ask = message->id == kXmGetItemCheck || message->id == kXmGetItemEnable;
     if (ask)
         message->isHandled = 1; // the other two go on to the list, which shows it
     XuiCommonListItem* const item = list->At(pair[0]);
@@ -211,7 +211,7 @@ int32_t OnNavigation(XuiCommonListData* list, XuiMessage* message)
     XuiCommonListItem* const item = list->At(info->itemIndex);
     if (!item)
         return kXuiErrorArgument;
-    if (message->id == kXm2051)
+    if (message->id == kXmGetNavigationInfo)
     {
         info->path = TextOf(item->path);
         info->staysVisible = item->stayVisible;
@@ -232,23 +232,23 @@ int32_t XuiCommonList_ProcessMessage(void*, XuiMessage* message, void* instance)
     auto* const list = static_cast<XuiCommonListData*>(instance);
     switch (message->id)
     {
-    case kXm2012:
+    case kXmCountItems:
         return CountItems(list, message);
-    case kXm2013:
-    case kXm2014:
+    case kXmInsertItems:
+    case kXmDeleteItems:
         return InsertOrDelete(list, message);
     case kXmControlGetText:
     case kXmControlSetText:
     case kXmControlGetImage:
     case kXmControlSetImage:
         return OnItemContent(list, message);
-    case kXm2019:
-    case kXm2020:
-    case kXm2024:
-    case kXm2025:
+    case kXmGetItemCheck:
+    case kXmSetItemCheck:
+    case kXmGetItemEnable:
+    case kXmSetItemEnable:
         return AskOrSetFlag(list, message);
-    case kXm2051:
-    case kXm2052:
+    case kXmGetNavigationInfo:
+    case kXmSetNavigationInfo:
         return OnNavigation(list, message);
     default:
         return 0;

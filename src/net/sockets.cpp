@@ -77,7 +77,7 @@ bool Find(uint32_t socket, GameSocket* out)
     return true;
 }
 
-// Does the plain socket's bind that NetDll_bind_thunk put off.
+// Does the plain socket's bind that Socket_Bind put off.
 bool BindNow(uint32_t socket)
 {
     std::lock_guard lock(s_mutex);
@@ -130,7 +130,7 @@ int32_t WSAStartup(uint16_t version, WsaData* data)
 }
 
 // 0x82A05540. The last one closes the sockets.
-int32_t NetDll_WSACleanup_thunk()
+int32_t Socket_Cleanup()
 {
     std::map<uint32_t, GameSocket> closed;
     {
@@ -146,13 +146,13 @@ int32_t NetDll_WSACleanup_thunk()
 }
 
 // 0x821CB248
-int32_t j_NetDll_WSAGetLastError()
+int32_t Socket_GetLastError()
 {
     return s_lastError;
 }
 
 // 0x82A05548. Sockets never block here, which is how the game sets them.
-uint32_t NetDll_socket_thunk(int32_t family, int32_t type, int32_t protocol)
+uint32_t Socket_Open(int32_t family, int32_t type, int32_t protocol)
 {
     GameSocket socket;
     {
@@ -188,7 +188,7 @@ uint32_t NetDll_socket_thunk(int32_t family, int32_t type, int32_t protocol)
 }
 
 // 0x82A05580
-int32_t NetDll_ioctlsocket_thunk(uint32_t socket, uint32_t command, uint32_t* value)
+int32_t Socket_Ioctl(uint32_t socket, uint32_t command, uint32_t* value)
 {
     GameSocket found;
     if (!Find(socket, &found))
@@ -215,7 +215,7 @@ int32_t setsockopt(uint32_t socket, int32_t level, int32_t option, const void* v
 
 // 0x82A05608. A secure socket's port only marks the packets' sender. The game binds the plain one at startup, but
 // Windows' firewall question should wait for network play, so that's put off until it sends or a session is there.
-int32_t NetDll_bind_thunk(uint32_t socket, const SockAddrIn* address, int32_t length)
+int32_t Socket_Bind(uint32_t socket, const SockAddrIn* address, int32_t length)
 {
     if (!address || length < static_cast<int32_t>(sizeof(SockAddrIn)))
         return Fail(udp::kErrorInvalid);
@@ -340,20 +340,20 @@ int32_t XNetStartup(const XNetStartupParams*)
 }
 
 // 0x82A04F98
-int32_t NetDll_XNetCleanup_thunk()
+int32_t XNetCleanup()
 {
     net::Shutdown();
     return 0;
 }
 
 // 0x82A05190. XOnlineStartup, which also succeeds on an Xbox that's never been on Live.
-int32_t ContentService_util_82A05190()
+int32_t XOnlineStartup()
 {
     return 0;
 }
 
 // 0x821BF598
-uint32_t NetDll_XNetGetEthernetLinkStatus_thunk()
+uint32_t XNetGetEthernetLinkStatus()
 {
     constexpr uint64_t kFast = 100'000'000;
     const std::vector<udp::Adapter> adapters = udp::Adapters();
@@ -365,7 +365,7 @@ uint32_t NetDll_XNetGetEthernetLinkStatus_thunk()
 }
 
 // 0x82A050E8
-uint32_t NetDll_XNetGetTitleXnAddr_thunk(XnAddr* addr)
+uint32_t XNetGetTitleXnAddr(XnAddr* addr)
 {
     *addr = net::LocalXnAddr();
     const std::vector<udp::Adapter> adapters = udp::Adapters();
@@ -375,31 +375,31 @@ uint32_t NetDll_XNetGetTitleXnAddr_thunk(XnAddr* addr)
 }
 
 // 0x82A04FB0
-int32_t NetDll_XNetXnAddrToInAddr_thunk(const XnAddr* xnAddr, const XnKid* session, uint32_t* address)
+int32_t XNetXnAddrToInAddr(const XnAddr* xnAddr, const XnKid* session, uint32_t* address)
 {
     return net::AddressOf(*xnAddr, *session, address);
 }
 
 // 0x82A04FE0
-int32_t NetDll_XNetInAddrToXnAddr_thunk(uint32_t address, XnAddr* xnAddr, XnKid* session)
+int32_t XNetInAddrToXnAddr(uint32_t address, XnAddr* xnAddr, XnKid* session)
 {
     return net::MachineOf(address, xnAddr, session);
 }
 
 // 0x82A05010
-int32_t NetDll_XNetUnregisterInAddr_thunk(uint32_t address)
+int32_t XNetUnregisterInAddr(uint32_t address)
 {
     return net::Unregister(address);
 }
 
 // 0x82A05020
-int32_t NetDll_XNetConnect_thunk(uint32_t address)
+int32_t XNetConnect(uint32_t address)
 {
     return net::Connect(address);
 }
 
 // 0x82A05030
-int32_t NetDll_XNetGetConnectStatus_thunk(uint32_t address)
+int32_t XNetGetConnectStatus(uint32_t address)
 {
     return net::StatusOf(address);
 }

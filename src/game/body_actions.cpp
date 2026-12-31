@@ -77,12 +77,12 @@ void BlimpAction::ApplyAction(const HavokStepInfo* step)
     if (timeSincePick > pickInterval)
     {
         const float angle = Random_AngleInRange(0.0f, kTwoPi);
-        targetPush = cameraModeGame_util_8221EEB8(Vec4{}, 0.0f, angle, banjoland::Random() * kMostPush);
+        targetPush = Vector3_MoveAlongAngles(Vec4{}, 0.0f, angle, banjoland::Random() * kMostPush);
         timeSincePick = 0.0f;
     }
     push = Vec4_AddScaled(push, Vec4_Sub(targetPush, push), Frame_ShareOver(kClosing, step->deltaTime, kXboxStepRate));
     const Vec4 force = Vec4_AddScaled(push, showdown_town::kUnitY, lift);
-    Common_util_82256130(entity, step->deltaTime, &force);
+    HavokRigidBody_ApplyForce(entity, step->deltaTime, &force);
 }
 
 DoorSpringAction::DoorSpringAction(void* body, HavokReferencedObject* constraint, const Vec4& axis)
@@ -114,7 +114,7 @@ void DoorSpringAction::ApplyAction(const HavokStepInfo* step)
     turnSpeed = speed;
     isTurningBack = speed * turn < 0.0f;
     const Vec4 torque = Vec4_Scaled(axis, strength * turn - damping * speed);
-    Common_util_82257300(entity, step->deltaTime, &torque);
+    HavokRigidBody_ApplyTorque(entity, step->deltaTime, &torque);
     torqueSize = Vec4_Length3(torque);
 }
 
@@ -184,13 +184,13 @@ void GravityModifierAction::ApplyAction(const HavokStepInfo* step)
         if (swingTime > period)
             swingTime -= period;
         const float angle = Math_Remap(swingTime, 0.0f, period, 0.0f, kTwoPi);
-        gravityFactor = Math_Remap(Math_Cos_8221C298(angle), -1.0f, 1.0f, lowFactor, highFactor);
+        gravityFactor = Math_Remap(Math_PolynomialCos(angle), -1.0f, 1.0f, lowFactor, highFactor);
     }
     const Vec4 force = Vec4_Scaled(weight, gravityFactor);
     if (usesForcePoint)
-        Common_util_8234ADF0(body, &forcePoint, &force, step->deltaTime);
+        HavokRigidBody_ApplyForceAtPoint(body, &forcePoint, &force, step->deltaTime);
     else
-        Common_util_82256130(body, step->deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
 }
 
 // 0x82337438. The Xbox gives it no name.
@@ -233,7 +233,7 @@ void HoverAction::ApplyAction(const HavokStepInfo* step)
         const float lost = 1.0f - static_cast<float>(std::pow(horizontalSpeedKept, frames));
         Vec4 force = Vec4_Scaled(relative, -(Mass(body) / deltaTime * lost));
         force.y = 0.0f;
-        Common_util_82256130(body, deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, deltaTime, &force);
     }
     if (verticalSpeedKept != 1.0f)
     {
@@ -241,18 +241,18 @@ void HoverAction::ApplyAction(const HavokStepInfo* step)
         Vec4 force = Vec4_Scaled(relative, -(Mass(body) / deltaTime * lost));
         force.x = 0.0f;
         force.z = 0.0f;
-        Common_util_82256130(body, deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, deltaTime, &force);
     }
     if (bobs)
     {
         bobPhase += bobRate * deltaTime;
         const float weights = bobSize * std::sin(bobPhase * kTwoPi) + lift;
         const Vec4 force = Vec4_Scaled(Gravity(body), -(Mass(body) * weights));
-        Common_util_82256130(body, deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, deltaTime, &force);
     }
     if (Vec4_Length3(stepForce) > 0.0f)
     {
-        Common_util_82256130(body, deltaTime, &stepForce);
+        HavokRigidBody_ApplyForce(body, deltaTime, &stepForce);
         stepForce = Vec4{};
     }
     if (turnSpeedKept != 1.0f)
@@ -293,7 +293,7 @@ void RotateAction::ApplyAction(const HavokStepInfo*)
         void* const constraint = hkpEntity_GetConstraint(entities[i], 0);
         if (!constraint || HavokConstraint_Data(constraint) != hinge)
             continue;
-        vehicleBlockWing_util_8296E678(hinge, constraint, true);
+        hkpLimitedHingeConstraintData_SetMotorEnabled(hinge, constraint, true);
         HavokLimitedHinge_SetMotorTarget(hinge, speed);
     }
 }
@@ -352,7 +352,7 @@ void VortexAction::ApplyAction(const HavokStepInfo* step)
         const Vec4 outward = Vec4_Scaled(offset, 1.0f / distance);
         const float strength = this->strength * static_cast<float>(std::pow(distance, power));
         const Vec4 force = Vec4_Scaled(Vec4_AddScaled(Vec3_Cross(axis, outward), outward, -inward), strength);
-        Common_util_82256130(body, step->deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
     }
 
     // The next step's list: its owner, then every entity overlapping the phantom now.
@@ -410,15 +410,15 @@ void WeightPlatformAction::ApplyAction(const HavokStepInfo* step)
         this->speed = speed;
         springForce = std::clamp(strength * offset - damping * speed, -maxForce, maxForce);
         const Vec4 force = Vec4_Scaled(axis, springForce);
-        Common_util_82256130(body, step->deltaTime, &force);
+        HavokRigidBody_ApplyForce(body, step->deltaTime, &force);
     }
     const Vec4 lift = Vec4_Scaled(axis, -Vec4_Dot3(Gravity(body), axis) * Mass(body));
-    Common_util_82256130(body, step->deltaTime, &lift);
+    HavokRigidBody_ApplyForce(body, step->deltaTime, &lift);
 }
 
 // 0x8234ADF0
-void Common_util_8234ADF0(void* body, const Vec4* point, const Vec4* force, float deltaTime)
+void HavokRigidBody_ApplyForceAtPoint(void* body, const Vec4* point, const Vec4* force, float deltaTime)
 {
     hkpEntity_Activate(body);
-    HavokMotion_Vf21(HavokEntity_Motion(body), deltaTime, force, point);
+    HavokMotion_ApplyPointForce(HavokEntity_Motion(body), deltaTime, force, point);
 }

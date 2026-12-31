@@ -15,10 +15,10 @@ struct MultiPlayerMenu_MatchStarting_c : UIScene
     MultiPlayerMenu_MatchStarting_c();           // 0x82569790
     ~MultiPlayerMenu_MatchStarting_c() override; // 0x82569890, its deleting form 0x82569840
     int32_t OnInit(const void* data) override;   // 0x82569908
-    void vf5() override;                         // 0x82569BD0
-    void vf6(float frameTime) override;          // 0x82569C80
-    int32_t vf12(void* source, int32_t key, uint8_t user) override; // 0x82569F38
-    void OnPackageGone(uintptr_t world) override; // 0x8256A058
+    void OnDestroy() override;                         // 0x82569BD0
+    void Update(float frameTime) override;          // 0x82569C80
+    int32_t OnPress(void* source, int32_t key, uint8_t user) override; // 0x82569F38
+    void OnWorldReturned(uintptr_t world) override; // 0x8256A058
 
     uint8_t unkB1[0xF];
     int32_t boxType = 0;   // 0xC0, the box's type: 5 the host starting the match

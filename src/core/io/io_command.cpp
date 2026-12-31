@@ -28,7 +28,7 @@ IoResult* IoResult_Create(IoResult** out, uint32_t* ownedByCommand, void* buffer
 }
 
 // 0x82294618
-void IoResult_Free_82294618(IoResult* result)
+void IoResult_Delete(IoResult* result)
 {
     IoFree(result);
 }
@@ -71,7 +71,7 @@ void IoCommand_Complete(IoCommand* command, uint32_t status)
 }
 
 // 0x826D3770
-void AsyncCore_util_826D3770(IoCommand* command)
+void IoCommand_CompleteWithSuccess(IoCommand* command)
 {
     IoCommand_Complete(command, kIoSuccess);
 }
@@ -82,7 +82,7 @@ uint32_t AsyncIo_RejectCommand(AsyncCore*, IoCommand* command, IoResult** caller
     if (callerResult)
         result->status.store(kIoShutdown, std::memory_order_release);
     else if (result)
-        IoResult_Free_82294618(result);
+        IoResult_Delete(result);
 
     delete command;
     return kIoShutdown;

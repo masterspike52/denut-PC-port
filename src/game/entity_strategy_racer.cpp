@@ -17,7 +17,7 @@ namespace
 constexpr float kRadiansPerDegree = 0.017453292f;
 constexpr float kMetresPerMile = 0.4470278f; // miles per hour as metres per second
 constexpr float kListTime = 3.0f;            // how often they list their targets again
-constexpr int32_t kPauseScene = 75;          // entityStrategyJogger_util's scene
+constexpr int32_t kCommonShopScene = 75;          // the common shop's, for IngameView_FindFullViewportScene
 constexpr uint32_t kShapeWait = 0x20;
 constexpr uint32_t kButtonA = 0x1000;
 constexpr uint32_t kGridTypeAsks = 0x20; // of an entity a player may talk to
@@ -35,7 +35,7 @@ struct JoggerStrategy : BanjoActorStrategy // 284 bytes on the Xbox
     float courseSpeed;               // 0xDC, its NavigateCourse goal's 0x1C
     float offPathLimit;              // 0xE0, and 0x20
     int32_t isMovedAlongPath;        // 0xE4, and 0x18; set, its vehicle's noSplitCount goes up too
-    int32_t setsUpVehicle;           // 0xE8, what Common_util_8253BC60 gets
+    int32_t setsUpVehicle;           // 0xE8, what Vehicle_SetUpForStrategy gets
     int32_t showsIndicator;          // 0xEC, set, the local players get its indicator
     int32_t avoidsVehicles;          // 0xF0, set, it gets out of a vehicle's way
     const LevelShape* currentShape;  // 0xF4, the shape it's in
@@ -79,7 +79,7 @@ struct RacerStrategy : BanjoActorStrategy // 248 bytes on the Xbox
     float raceSpeed;          // 0xA0, how fast it goes in miles an hour, 0 to leave its body's
     float offPathLimit;       // 0xA4, its goals' speed
     int32_t isMovedAlongPath; // 0xA8, its NavigateCourse goal's 0x18; set, its vehicle's noSplitCount goes up too
-    int32_t setsUpVehicle;    // 0xAC, what Common_util_8253BC60 gets
+    int32_t setsUpVehicle;    // 0xAC, what Vehicle_SetUpForStrategy gets
     uint8_t unkB0[4];
     int32_t keepsLevelWithPlayers; // 0xB4, set, the next four go to its block on its path
     float levelBlend;              // 0xB8
@@ -117,10 +117,10 @@ struct SumoStrategy : BanjoActorStrategy // 208 bytes on the Xbox
 };
 
 // Turns to get out of the way of the vehicle about to run into it.
-void Evade(JoggerStrategy* self, Entity_AC4* mind, Entity* entity)
+void Evade(JoggerStrategy* self, ActorMind* mind, Entity* entity)
 {
     entity->targetVehicle = self->threateningVehicle;
-    Common_util_8227E078(mind, nullptr);
+    actorMind_ClearGoals(mind, nullptr);
     actorStrategy_SetState(self, kActorStrategyEvadeVehicle);
 }
 } // namespace
@@ -146,7 +146,7 @@ static int32_t entityStrategyJogger_Init(Object* object, const ObjCreateParams* 
     self->chaseAngle = params->chaseAngle * kRadiansPerDegree;
     self->unkB4 = params->unk290;
     self->listDelay = kListTime;
-    Common_util_8253BCE8(&self->weapon, params->weaponTimes);
+    StrategyWeapon_Init(&self->weapon, params->weaponTimes);
     self->courseSpeed = params->courseSpeed;
     self->isMovedAlongPath = params->isMovedAlongPath;
     self->setsUpVehicle = params->setsUpVehicle;
@@ -166,13 +166,13 @@ static int32_t entityStrategyJogger_Init(Object* object, const ObjCreateParams* 
 static void entityStrategyJogger_Destroy(Object* object)
 {
     auto* const self = static_cast<JoggerStrategy*>(object);
-    Common_util_8227E2C0(Mind(self), nullptr);
+    actorMind_SetPath(Mind(self), nullptr);
     if (self->targets)
         Mem_Free(self->targets);
 }
 
 // 0x82489630. Whether it has just come into a shape it wasn't in last; the shape or its params say how long it waits.
-static bool entityStrategyJogger_Slot5_helper(JoggerStrategy* self, const Entity* entity)
+static bool entityStrategyJogger_HasEnteredWaitShape(JoggerStrategy* self, const Entity* entity)
 {
     if (self->currentShape)
     {
@@ -183,7 +183,7 @@ static bool entityStrategyJogger_Slot5_helper(JoggerStrategy* self, const Entity
         }
         return false;
     }
-    const LevelShape* const shape = Common_util_82206B70(&entity->world->levelShapes, &entity->position, kShapeWait, 0);
+    const LevelShape* const shape = LevelShapes_FindByFlagsContainingPoint(&entity->world->levelShapes, &entity->position, kShapeWait, 0);
     if (!shape || shape == self->previousShape)
         return false;
     self->currentShape = shape;
@@ -192,7 +192,7 @@ static bool entityStrategyJogger_Slot5_helper(JoggerStrategy* self, const Entity
 }
 
 // 0x82489700. Presses A while it faces its target.
-static void entityStrategyJogger_Slot5_helper_82489700(const JoggerStrategy* self, Entity* entity)
+static void entityStrategyJogger_ChaseFacedTarget(const JoggerStrategy* self, Entity* entity)
 {
     const TargetBox* const target = entity->mind->target;
     if (!target)
@@ -204,24 +204,24 @@ static void entityStrategyJogger_Slot5_helper_82489700(const JoggerStrategy* sel
 }
 
 // 0x82488E58
-static void entityStrategyJogger_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyJogger_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     auto* const self = static_cast<JoggerStrategy*>(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyDriveBuggyRoundCourse:
         if (self->targetGoals && !mind->target)
         {
-            if (TargetBox* const found = Common_util_82274130(self))
+            if (TargetBox* const found = actorStrategy_FindTarget(self))
             {
-                Common_util_8227E238(mind, found, 0);
-                actorMind_util_8227E720(mind, &self->targetGoals);
+                actorMind_SetTarget(mind, found, 0);
+                actorMind_PrependGoalsFromAsset(mind, &self->targetGoals);
             }
         }
         if (self->chasesFacedTarget)
-            entityStrategyJogger_Slot5_helper_82489700(self, entity);
+            entityStrategyJogger_ChaseFacedTarget(self, entity);
         if (!HasGoals(mind))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
@@ -255,8 +255,8 @@ static void entityStrategyJogger_Slot5(Object* object, Entity_AC4* mind, EntityA
     case kActorStrategyIdle:
         if (HasGoals(mind))
             break;
-        if (entityStrategyJogger_util(kPauseScene))
-            Common_util_8225B268(mind, &self->shapeGoals);
+        if (IngameView_FindFullViewportScene(kCommonShopScene))
+            actorMind_AppendGoalsFromAsset(mind, &self->shapeGoals);
         else
             actorStrategy_SetState(self, kActorStrategyPatrol);
         break;
@@ -264,14 +264,14 @@ static void entityStrategyJogger_Slot5(Object* object, Entity_AC4* mind, EntityA
         FireAtTargets(self, &self->weapon, &self->targets, &self->listDelay, kListTime, entity->frameTime);
         break;
     case kActorStrategyPatrol:
-        if (self->shapeGoals && entityStrategyJogger_Slot5_helper(self, entity))
+        if (self->shapeGoals && entityStrategyJogger_HasEnteredWaitShape(self, entity))
         {
             if (self->waitTimeLeft > 0.0f)
             {
                 actorStrategy_SetState(self, kActorStrategyPatrolWait);
                 break;
             }
-            actorMind_util_8227E720(mind, &self->shapeGoals);
+            actorMind_PrependGoalsFromAsset(mind, &self->shapeGoals);
         }
         if (self->avoidsVehicles && self->threateningVehicle)
             Evade(self, mind, entity);
@@ -282,7 +282,7 @@ static void entityStrategyJogger_Slot5(Object* object, Entity_AC4* mind, EntityA
         if (entity_strategy::CountDown(&self->waitTimeLeft, entity->frameTime))
             actorStrategy_SetState(self, kActorStrategyPatrol);
         else if (!HasGoals(mind))
-            Common_util_8225B268(mind, &self->shapeGoals);
+            actorMind_AppendGoalsFromAsset(mind, &self->shapeGoals);
         break;
     default:
         break;
@@ -291,16 +291,16 @@ static void entityStrategyJogger_Slot5(Object* object, Entity_AC4* mind, EntityA
 }
 
 // 0x82489518
-static void entityStrategyJogger_HandleMessage_helper(JoggerStrategy* self)
+static void entityStrategyJogger_JoinPath(JoggerStrategy* self)
 {
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     if (mind->path)
         return;
     Entity* owner = entity;
     if (!entity->elementId)
     {
-        owner = Common_util_822179F0(entity);
+        owner = Entity_GetParent(entity);
         if (!owner && entity->body->physicsKind == 1)
             owner = entity->buggy;
     }
@@ -309,28 +309,28 @@ static void entityStrategyJogger_HandleMessage_helper(JoggerStrategy* self)
 }
 
 // 0x82489860. Someone talks to it: while it waits its script begins, else its dialog.
-static void entityStrategyJogger_HandleMessage_helper_82489860(JoggerStrategy* self)
+static void entityStrategyJogger_StartTalk(JoggerStrategy* self)
 {
     Entity* const entity = self->entity;
     GameWorld* const world = entity->world;
-    if (self->currentStrategy == kActorStrategyPatrolWait && Common_util_823998F0(world))
+    if (self->currentStrategy == kActorStrategyPatrolWait && World_CanTakeScriptRequest(world))
     {
         if (!self->talkScript)
             return;
         void* const script = Asset_Get(&self->talkScript, 0);
         if (!script)
             return;
-        Common_util_823A1658(world, script, 1);
-        Common_util_82399828(&world->scriptRequests, script, &self->talkScript);
-        Common_util_8227E078(entity->mind, nullptr);
+        World_PushScriptOnNewStack(world, script, 1);
+        WorldScriptRequests_NoteStartedScript(&world->scriptRequests, script, &self->talkScript);
+        actorMind_ClearGoals(entity->mind, nullptr);
         actorStrategy_SetState(self, kActorStrategyIdle);
         return;
     }
-    if (!self->talkDialog || !Common_util_823998F0(world))
+    if (!self->talkDialog || !World_CanTakeScriptRequest(world))
         return;
     RingQueueHolder* const queue = world->level->dialogQueue;
     if (!RingQueue_Count(queue))
-        Common_util_823F0890(queue, &self->talkDialog, reinterpret_cast<SceneListObject*>(entity),
+        Dialog_QueueAsset(queue, &self->talkDialog, reinterpret_cast<SceneListObject*>(entity),
                              g_session.players[0], "", 1, nullptr, 0, nullptr, 0, 0, 0, 0);
 }
 
@@ -346,19 +346,19 @@ static void entityStrategyJogger_HandleMessage(Object* object, void* message)
         static_cast<StateEntityMessage*>(message)->entity = self->entity;
         break;
     case kMsgActorNPCTalkTo:
-        entityStrategyJogger_HandleMessage_helper_82489860(self);
+        entityStrategyJogger_StartTalk(self);
         break;
     case kMsgActorPlayerTalkToQuery:
         if (self->answersTalk)
-            Common_util_823AC3F0(self->entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 1, -1.0f);
+            Entity_AnswerTalkQuery(self->entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 1, -1.0f);
         break;
     case kObjMsgSceneBegin:
-        entityStrategyJogger_HandleMessage_helper(self);
+        entityStrategyJogger_JoinPath(self);
         if (self->isTarget)
             EnsureTargetBox(self->entity);
         if (vehicle)
         {
-            Common_util_8253BC60(vehicle, self->setsUpVehicle);
+            Vehicle_SetUpForStrategy(vehicle, self->setsUpVehicle);
             if (self->isMovedAlongPath)
                 ++vehicle->noSplitCount;
         }
@@ -368,11 +368,11 @@ static void entityStrategyJogger_HandleMessage(Object* object, void* message)
             RemoveTarget(self->targets, static_cast<const WorldMessageTargetRemoved*>(message)->target);
         break;
     case kMsgBanjoChallengeFullyInitialised:
-        entityStrategyJogger_HandleMessage_helper(self);
+        entityStrategyJogger_JoinPath(self);
         break;
     case kObjMsgBanjoSceneVehicleBreakUp:
         if (vehicle == static_cast<const WorldMessageObject*>(message)->object)
-            Common_util_8253BC60(vehicle, self->setsUpVehicle);
+            Vehicle_SetUpForStrategy(vehicle, self->setsUpVehicle);
         break;
     default:
         break;
@@ -380,11 +380,11 @@ static void entityStrategyJogger_HandleMessage(Object* object, void* message)
 }
 
 // 0x824893B0
-static void entityStrategyJogger_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyJogger_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<JoggerStrategy*>(object);
     const Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     switch (state)
     {
     case kActorStrategyDriveBuggyRoundCourse:
@@ -397,40 +397,40 @@ static void entityStrategyJogger_Slot7(Object* object, int32_t state, int32_t ol
         break;
     case kActorStrategyNavigateCourse:
     {
-        ActorGoal* const goal = Common_util_8225B318(mind, kActorGoalNavigateCourse);
+        ActorGoal* const goal = actorMind_AppendGoal(mind, kActorGoalNavigateCourse);
         ActorGoal_Param<int32_t>(goal, 0x18) = self->isMovedAlongPath;
         ActorGoal_Param<float>(goal, 0x1C) = self->courseSpeed;
         ActorGoal_Param<float>(goal, 0x20) = self->offPathLimit;
         if (self->showsIndicator)
-            Common_util_823D3FB0(self, entity->strategyIndicator);
+            banjoactorStrategy_SetIndicator(self, entity->strategyIndicator);
         break;
     }
     case kActorStrategyPatrol:
         if (self->showsIndicator)
-            Common_util_823D3FB0(self, entity->strategyIndicator);
+            banjoactorStrategy_SetIndicator(self, entity->strategyIndicator);
         PlayAction(mind, "jog");
         break;
     case kActorStrategyPatrolWait:
         if (self->showsIndicator)
-            Common_util_823D3FB0(self, entity->strategyIndicator);
+            banjoactorStrategy_SetIndicator(self, entity->strategyIndicator);
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x824894B8
-static void entityStrategyJogger_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyJogger_OnLeave(Object* object, int32_t old, int32_t)
 {
     auto* const self = static_cast<JoggerStrategy*>(object);
     if (old == kActorStrategyNavigateCourse || old == kActorStrategyPatrol || old == kActorStrategyPatrolWait)
     {
         if (self->showsIndicator)
-            Common_util_823D4038(self);
+            banjoactorStrategy_RemoveIndicator(self);
     }
     else
     {
@@ -444,10 +444,10 @@ const ObjectClass* EntityStrategyJogger_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyJogger_GetSize, entityStrategyJogger_Init, entityStrategyJogger_Destroy,
          entityStrategyJogger_HandleMessage, nullptr},
-        entityStrategyJogger_Slot5,
-        entityStrategyFatOaf_Slot6,
-        entityStrategyJogger_Slot7,
-        entityStrategyJogger_Slot8};
+        entityStrategyJogger_Step,
+        entityStrategyFatOaf_LateStep,
+        entityStrategyJogger_OnEnter,
+        entityStrategyJogger_OnLeave};
     return &objectClass;
 }
 
@@ -473,7 +473,7 @@ static int32_t entityStrategyRacer_Init(Object* object, const ObjCreateParams* o
     self->behindRange = params->behindRange;
     self->aheadRange = params->aheadRange;
     self->levelRange = params->levelRange;
-    Common_util_8253BCE8(&self->weapon, params->weaponTimes);
+    StrategyWeapon_Init(&self->weapon, params->weaponTimes);
     ++self->entity->noCarryCount;
     return 1;
 }
@@ -488,11 +488,11 @@ static void entityStrategyRacer_Destroy(Object* object)
 }
 
 // 0x82490458
-static void entityStrategyRacer_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyRacer_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                       GameWorld* world)
 {
     auto* const self = static_cast<RacerStrategy*>(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyFar:
@@ -525,7 +525,7 @@ static void entityStrategyRacer_HandleMessage(Object* object, void* message)
         EnsureTargetBox(self->entity);
         if (vehicle)
         {
-            Common_util_8253BC60(vehicle, self->setsUpVehicle);
+            Vehicle_SetUpForStrategy(vehicle, self->setsUpVehicle);
             if (self->isMovedAlongPath)
                 ++vehicle->noSplitCount;
         }
@@ -536,7 +536,7 @@ static void entityStrategyRacer_HandleMessage(Object* object, void* message)
         break;
     case kObjMsgBanjoSceneVehicleBreakUp:
         if (vehicle == static_cast<const WorldMessageObject*>(message)->object)
-            Common_util_8253BC60(vehicle, self->setsUpVehicle);
+            Vehicle_SetUpForStrategy(vehicle, self->setsUpVehicle);
         break;
     default:
         break;
@@ -545,18 +545,18 @@ static void entityStrategyRacer_HandleMessage(Object* object, void* message)
 }
 
 // 0x824906C8
-static void entityStrategyRacer_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyRacer_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<RacerStrategy*>(object);
     const Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
-    EntityAC8* const body = entity->body;
+    ActorMind* const mind = entity->mind;
+    ActorBody* const body = entity->body;
     switch (state)
     {
     case kActorStrategyNavigateCourse:
     {
         WorldPathFollower* const block = mind->pathFollower;
-        ActorGoal* const goal = Common_util_8225B318(mind, kActorGoalNavigateCourse);
+        ActorGoal* const goal = actorMind_AppendGoal(mind, kActorGoalNavigateCourse);
         ActorGoal_Param<int32_t>(goal, 0x18) = self->isMovedAlongPath;
         ActorGoal_Param<float>(goal, 0x1C) = self->raceSpeed;
         ActorGoal_Param<float>(goal, 0x20) = self->offPathLimit;
@@ -569,18 +569,18 @@ static void entityStrategyRacer_Slot7(Object* object, int32_t state, int32_t old
             block->levelBlend = self->levelBlend;
             block->levelRange = self->levelRange;
         }
-        Common_util_823D3FB0(self, entity->strategyIndicator);
+        banjoactorStrategy_SetIndicator(self, entity->strategyIndicator);
         break;
     }
     case kActorStrategyPatrol:
     {
-        ActorGoal* const goal = Common_util_8225B318(mind, kActorGoalWalkAroundCourse);
+        ActorGoal* const goal = actorMind_AppendGoal(mind, kActorGoalWalkAroundCourse);
         ActorGoal_Param<float>(goal, 0x18) = 1.0f;
         ActorGoal_Param<float>(goal, 0x1C) = 0.0f;
         ActorGoal_Param<float>(goal, 0x28) = self->offPathLimit;
         if (body->physicsKind == 1 && !Flag(body, kActorBodyFlagSupressAttackReactions) &&
             std::none_of(std::begin(body->invulnerableCounts), std::end(body->invulnerableCounts), [](uint8_t count) { return count != 0; }))
-            Common_util_8227B178(body, 63);
+            actorBody_AddInvulnerability(body, 63);
         if (self->raceSpeed != 0.0f)
         {
             const float speed = self->raceSpeed * kMetresPerMile;
@@ -589,24 +589,24 @@ static void entityStrategyRacer_Slot7(Object* object, int32_t state, int32_t old
             body->surfaceSwimSpeed = speed;
             body->flySpeed = speed;
         }
-        Common_util_823D3FB0(self, entity->strategyIndicator);
+        banjoactorStrategy_SetIndicator(self, entity->strategyIndicator);
         break;
     }
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x82490838
-static void entityStrategyRacer_Slot8(Object* object, int32_t old, int32_t)
+static void entityStrategyRacer_OnLeave(Object* object, int32_t old, int32_t)
 {
     auto* const self = static_cast<RacerStrategy*>(object);
     if (old == kActorStrategyNavigateCourse || old == kActorStrategyPatrol)
-        Common_util_823D4038(self);
+        banjoactorStrategy_RemoveIndicator(self);
     else
         LeaveState(self, old);
 }
@@ -617,19 +617,19 @@ const ObjectClass* EntityStrategyRacer_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyRacer_GetSize, entityStrategyRacer_Init, entityStrategyRacer_Destroy,
          entityStrategyRacer_HandleMessage, nullptr},
-        entityStrategyRacer_Slot5,
-        entityStrategyFatOaf_Slot6,
-        entityStrategyRacer_Slot7,
-        entityStrategyRacer_Slot8};
+        entityStrategyRacer_Step,
+        entityStrategyFatOaf_LateStep,
+        entityStrategyRacer_OnEnter,
+        entityStrategyRacer_OnLeave};
     return &objectClass;
 }
 
 // 0x82490908
-static void entityStrategyRammer_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyRammer_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     auto* const self = static_cast<BanjoActorStrategy*>(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     if (self->currentStrategy == kActorStrategyAttackFromVehicle)
     {
         if (!mind->target)
@@ -642,7 +642,7 @@ static void entityStrategyRammer_Slot5(Object* object, Entity_AC4* mind, EntityA
 }
 
 // 0x82490998
-static void entityStrategyRammer_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyRammer_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<BanjoActorStrategy*>(object);
     switch (state)
@@ -656,7 +656,7 @@ static void entityStrategyRammer_Slot7(Object* object, int32_t state, int32_t ol
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -667,10 +667,10 @@ const ObjectClass* EntityStrategyRammer_GetClass()
     static const ActorStrategyClass objectClass = {
         {banjoactorStrategy_GetSize, ObjectClass_ReturnOne, ObjectClass_DoNothing, banjoactorStrategy_HandleMessage,
          nullptr},
-        entityStrategyRammer_Slot5,
+        entityStrategyRammer_Step,
         ObjectClass_DoNothing,
-        entityStrategyRammer_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyRammer_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }
 
@@ -682,13 +682,13 @@ static void entityStrategySumo_GetSize(ObjectSizes* sizes)
 }
 
 // 0x82492340
-static void entityStrategySumo_Slot5_helper(SumoStrategy* self)
+static void entityStrategySumo_MeasureEdge(SumoStrategy* self)
 {
     Entity* const entity = self->entity;
     Vec4 middle;
     if (Flag(entity->body, kActorBodyFlagIsDriver))
     {
-        const Entity* const vehicle = Common_util_822179F0(entity);
+        const Entity* const vehicle = Entity_GetParent(entity);
         const Vec4 size = Sub(vehicle->localBoxMax, vehicle->localBoxMin);
         middle = TransformPoint(AddScaled(vehicle->localBoxMin, size, 0.5f), vehicle->transform);
     }
@@ -700,21 +700,21 @@ static void entityStrategySumo_Slot5_helper(SumoStrategy* self)
 }
 
 // 0x82492078
-static void entityStrategySumo_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategySumo_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                      GameWorld* world)
 {
     constexpr float kNearEdge = 20.0f;
     constexpr float kAtEdge = 10.0f;
     auto* const self = static_cast<SumoStrategy*>(object);
-    entityStrategySumo_Slot5_helper(self);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    entityStrategySumo_MeasureEdge(self);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyAttackFromVehicle:
         if (!mind->target)
             actorStrategy_SetState(self, kActorStrategyFar);
         else if (self->edgeDistance < kNearEdge &&
-                 (self->edgeDistance < kAtEdge || Common_util_822BA7F0(entity, mind->target) > kSumoFacing))
+                 (self->edgeDistance < kAtEdge || avatar_YawDeltaToTarget(entity, mind->target) > kSumoFacing))
             actorStrategy_SetState(self, kActorStrategyRetreat);
         break;
     case kActorStrategyFar:
@@ -745,25 +745,25 @@ static void entityStrategySumo_HandleMessage(Object* object, void* message)
             if (shape->type <= kLevelShapePolygon)
                 self->ringCentre = shape->center;
             Vec4 size;
-            Common_util_82398EA8(shape, &size);
+            LevelShape_GetHalfSizes(shape, &size);
             self->ringRadius = size.x;
         }
         EnsureTargetBox(entity);
         if (vehicle)
-            Common_util_8253BC60(vehicle, 0);
+            Vehicle_SetUpForStrategy(vehicle, 0);
     }
     else if (type == kObjMsgBanjoSceneVehicleBreakUp &&
              vehicle == static_cast<const WorldMessageObject*>(message)->object)
     {
-        Common_util_8253BC60(vehicle, 0);
+        Vehicle_SetUpForStrategy(vehicle, 0);
     }
 }
 
 // 0x82492260
-static void entityStrategySumo_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategySumo_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<SumoStrategy*>(object);
-    Entity_AC4* const mind = Mind(self);
+    ActorMind* const mind = Mind(self);
     switch (state)
     {
     case kActorStrategyAttackFromVehicle:
@@ -781,7 +781,7 @@ static void entityStrategySumo_Slot7(Object* object, int32_t state, int32_t old)
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -792,9 +792,9 @@ const ObjectClass* EntityStrategySumo_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategySumo_GetSize, ObjectClass_ReturnOne, ObjectClass_DoNothing, entityStrategySumo_HandleMessage,
          nullptr},
-        entityStrategySumo_Slot5,
-        entityStrategyFatOaf_Slot6,
-        entityStrategySumo_Slot7,
-        actorStrategy_Slot8};
+        entityStrategySumo_Step,
+        entityStrategyFatOaf_LateStep,
+        entityStrategySumo_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }

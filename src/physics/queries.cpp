@@ -227,7 +227,7 @@ public:
             normal = -normal;
         const BodyChain chain(m_target.root, path, true);
         const HavokRayHit out{FromJolt(m_target.centre.Multiply3x3(normal)), hit.mFraction};
-        m_collector.vf0(chain.Leaf(), &out);
+        m_collector.AddRayHit(chain.Leaf(), &out);
         LimitTo(*this, m_collector.earlyOutFraction);
     }
 
@@ -301,7 +301,7 @@ void ClosestPoints(const World& world, const Probe& probe, const Target& target,
                    [&](const HavokCdBody* own, const HavokCdBody* other) {
                        const HavokCdPoint point{FromJolt(hit.mContactPointOn2),
                                                 FromJolt(NormalOf(hit), -hit.mPenetrationDepth), own, other};
-                       collector.vf1(&point);
+                       collector.AddCdPoint(&point);
                    });
         return true;
     });
@@ -321,7 +321,7 @@ void Penetrations(const World& world, const Probe& probe, const std::vector<Cand
             if (hit.mPenetrationDepth > 0.0f)
             {
                 WithLeaves(world, probe, hit.mSubShapeID1, target, hit.mSubShapeID2,
-                           [&](const HavokCdBody* own, const HavokCdBody* other) { collector.vf1(own, other); });
+                           [&](const HavokCdBody* own, const HavokCdBody* other) { collector.AddCdBodyPair(own, other); });
             }
             return collector.endsEarly == 0;
         });
@@ -355,7 +355,7 @@ public:
                    [&](const HavokCdBody* own, const HavokCdBody* other) {
                        const HavokCdPoint point{FromJolt(hit.mContactPointOn2), FromJolt(NormalOf(hit), hit.mFraction),
                                                 own, other};
-                       m_collector.vf1(&point);
+                       m_collector.AddCdPoint(&point);
                    });
         LimitTo(*this, m_collector.earlyOutDistance);
     }
@@ -400,13 +400,13 @@ void LinearCast(const World& world, const Probe& probe, const std::vector<Candid
                        [&](const HavokCdBody* own, const HavokCdBody* other) {
                            HavokCdPoint point{FromJolt(hit.mContactPointOn2), FromJolt(normal, distance), own, other};
                            if (start && distance < input.startTolerance)
-                               start->vf1(&point);
+                               start->AddCdPoint(&point);
                            if (!isNear || distance + along > 0.0f || input.maxExtraPenetration + along >= 0.0f)
                                return;
                            if (distance > 0.0f && distance > -along * collector.earlyOutDistance)
                                return;
                            point.normal.w = 0.0f;
-                           collector.vf1(&point);
+                           collector.AddCdPoint(&point);
                        });
             return true;
         });
@@ -441,7 +441,7 @@ void hkpAabbPhantom_CastRayWithCollector(void* phantom, const HavokRayCastInput*
 }
 
 // 0x82963190
-void hkpWorldLinearCaster_dtor(void* world, const HavokCollidable* collidable, const HavokLinearCastInput* input,
+void hkpWorld_LinearCast(void* world, const HavokCollidable* collidable, const HavokLinearCastInput* input,
                                HavokCdPointCollector* collector, HavokCdPointCollector* start)
 {
     const World& own = *AsWorld(world);
@@ -498,13 +498,13 @@ void HavokPhantom_GetPenetrations(void* phantom, HavokCdBodyPairCollector* colle
         Penetrations(*own.world, Probe(own.collidable), OverlapsOf(own), *collector);
 }
 
-void HavokPhantom_Vf15(void* phantom, HavokCdBodyPairCollector* collector, const void*)
+void HavokPhantom_GetPenetrationsWithInput(void* phantom, HavokCdBodyPairCollector* collector, const void*)
 {
     HavokPhantom_GetPenetrations(phantom, collector);
 }
 
 // 0x8292E308
-void HavokClosestRayHitCollector::vf0(const HavokCdBody* body, const HavokRayHit* hit)
+void HavokClosestRayHitCollector::AddRayHit(const HavokCdBody* body, const HavokRayHit* hit)
 {
     constexpr int32_t kMostKeys = static_cast<int32_t>(sizeof(shapeKeys) / sizeof(shapeKeys[0])) - 1;
     if (!(hit->hitFraction < fraction))
@@ -524,7 +524,7 @@ void HavokClosestRayHitCollector::vf0(const HavokCdBody* body, const HavokRayHit
     earlyOutFraction = hit->hitFraction;
 }
 
-void HavokClosestCdPointCollector::vf1(const HavokCdPoint* point)
+void HavokClosestCdPointCollector::AddCdPoint(const HavokCdPoint* point)
 {
     if (!(point->normal.w < earlyOutDistance))
         return;

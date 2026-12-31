@@ -30,7 +30,7 @@
 MultiPlayerResults* g_multiplayerResults = nullptr;
 uint64_t g_nextGameTime = 0;
 uint32_t g_resultsButtonBar = kNoScene;
-uint32_t dword_82D8B810 = kNoScene;
+uint32_t g_unusedResultsBox = kNoScene; // 0x82D8B810
 uint32_t g_noSpaceBox = kNoScene;
 int32_t g_pickedReplay = -1;
 uint32_t g_replayAlbumScene = kNoScene;
@@ -53,7 +53,7 @@ constexpr int32_t kLeagueTable = 3;
 constexpr int32_t kNoPrompt = 6;
 constexpr int32_t kPromptCount = 6;
 constexpr int32_t kSides = 2;
-constexpr int32_t kTeamGame = 1; // the results' gameKind in a team game
+constexpr int32_t kTeamGame = 1; // the results' sidePlaceRule in a team game
 constexpr int32_t kTimeMode = 0;
 constexpr int32_t kScoreMode = 1;
 constexpr int32_t kBothMode = 2;
@@ -143,7 +143,7 @@ void CloseScene(MultiPlayerResults* scene)
 {
     if (scene->childSceneId != kNoScene && (scene->childSceneId & 0xFFFF0000u) < kSceneIdLimit)
     {
-        Common_util_823B37A0(UIScene_FromObject(App_FindScene(scene->app, scene->childSceneId)), 1);
+        UIScene_Destroy(UIScene_FromObject(App_FindScene(scene->app, scene->childSceneId)), 1);
         scene->childSceneId = kNoScene;
     }
     App_CloseScene(scene->app, &scene->sceneId, 1);
@@ -174,9 +174,9 @@ void ShowPartyUpIcon(void* control, bool show)
 Profile* RowPlayer(const MultiPlayerResults_List* list, uint32_t index)
 {
     if (list->seriesResults)
-        return Class821554F8_util(Common_util_824DFB10(list->seriesResults, index).playerId);
+        return Profile_FindByKey(SeriesResults_GetPlayerByRank(list->seriesResults, index).playerId);
     if (list->gameResults)
-        return Class821554F8_util(Class821554F8_util_824DF8E0(list->gameResults, index).playerId);
+        return Profile_FindByKey(MatchResults_GetResult(list->gameResults, index).playerId);
     return nullptr;
 }
 
@@ -194,13 +194,13 @@ void SaveReplay(MultiPlayerResults* scene, ReplayAlbum* album, int32_t entry)
         return;
     char16_t title[kTitleSize] = {};
     GameText_GetIngame("saving_failed_title", title, kTitleSize, 1);
-    Common_util_8255A9D8(Owner(scene), title, "replay_saving_done_button", nullptr, nullptr, 0, nullptr, nullptr);
+    IngameView_ShowMsgBoxOneButton(Owner(scene), title, "replay_saving_done_button", nullptr, nullptr, 0, nullptr, nullptr);
 }
 
 void ShowGamercard(uint8_t user, const Profile* player)
 {
     Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-    XamShowGamerCardUIForXUID_thunk(user, player->xuid);
+    XamShowGamerCardUIForXUID(user, player->xuid);
 }
 } // namespace
 
@@ -337,15 +337,15 @@ MultiPlayerResults::~MultiPlayerResults()
 }
 
 // 0x82588498, MultiPlayerResults_CloseSubScenes. Forgets itself as the results scene and closes its bar and boxes.
-void MultiPlayerResults::vf5()
+void MultiPlayerResults::OnDestroy()
 {
     const uint32_t id = sceneId;
     g_multiplayerResults = nullptr;
-    MultiplayerResultsState* const prompts = Common_util_824DCC38();
+    MultiplayerResultsState* const prompts = MultiplayerResults_Get();
     if (id == prompts->sceneId)
         prompts->sceneId = kNoScene;
     CloseBox(g_resultsButtonBar);
-    CloseBox(dword_82D8B810);
+    CloseBox(g_unusedResultsBox);
     CloseBox(g_noSpaceBox);
     if (g_replayAlbumScene != kNoScene)
     {
@@ -390,13 +390,13 @@ int32_t MultiPlayerResults::OnInit(const void* data)
     partyUpPrompt = kNoPrompt;
     showsPartyUp = 0;
     XuiElementSetShow(partyUpText, 0);
-    Common_util_82A25780(partyUpText, u"");
+    XuiTextElement_SetText(partyUpText, u"");
     XuiElementSetShow(partyUpBackdrop, showsPartyUp);
     owner = Owner(this);
     if (!fromLoading && g_resultsButtonBar == kNoScene && !ScriptPaused())
     {
-        g_resultsButtonBar = Common_util_825553C8(owner, kBarA, 1);
-        Common_util_82555650(g_resultsButtonBar, "", "", "", "", "", "", "");
+        g_resultsButtonBar = ButtonBar_Open(owner, kBarA, 1);
+        ButtonBar_SetAllLabels(g_resultsButtonBar, "", "", "", "", "", "", "");
     }
 
     const uint64_t now = NowMs();
@@ -416,39 +416,39 @@ int32_t MultiPlayerResults::OnInit(const void* data)
         g_nextGameTime = now + untilNext;
     }
     XuiElementSetShow(nextGameGroup, 0);
-    Common_util_8225F050(StatusDial_FromHandle(nextGameDial), static_cast<float>(untilNext) * 0.001f, true);
+    StatusDial_SetBandForValue(StatusDial_FromHandle(nextGameDial), static_cast<float>(untilNext) * 0.001f, true);
 
     char16_t text[kTextSize] = {};
     LocTextReader_Get(&g_multiplayerText, "results_timetillnextgame", text, kTextSize, 1);
-    Common_util_82A25780(nextGameText, text);
+    XuiTextElement_SetText(nextGameText, text);
     openTime = now;
-    dword_82D8B810 = kNoScene;
+    g_unusedResultsBox = kNoScene;
     g_noSpaceBox = kNoScene;
     return 1;
 }
 
 // 0x82588AB0. While the frontend's script is paused only the gamercard label is kept. Otherwise it
 // leaves once asked, when the party's search ends or the series' countdown runs out, and labels its button bar.
-void MultiPlayerResults::vf6(float)
+void MultiPlayerResults::Update(float)
 {
     if (FrontendScriptPaused())
     {
         if (!g_session.hasFirstPlayer)
             return;
-        Common_util_825525F0(g_session.players[0], "");
+        FullButtonMenu_SetXLabel(g_session.players[0], "");
         const MultiPlayerResults_List* const list = shownList;
         if (!list)
             return;
-        const int32_t current = XuiSend_XM_2007(list->object);
+        const int32_t current = XuiList_GetCurrentItem(list->object);
         if (current < 0)
             return;
         const Profile* const player = RowPlayer(list, static_cast<uint32_t>(current));
         if (!player)
             return;
         Profile* const owner = g_session.players[0];
-        if (!owner || g_isSignOutPending || owner->profileViewingPrivilege || !owner->multiplayerPrivilege || !Class821554F8_util_826C8E98(player))
+        if (!owner || g_isSignOutPending || owner->profileViewingPrivilege || !owner->multiplayerPrivilege || !Profile_HasGamercard(player))
             return;
-        Common_util_825525F0(owner, "mpfrontend_gamercard");
+        FullButtonMenu_SetXLabel(owner, "mpfrontend_gamercard");
         return;
     }
 
@@ -461,28 +461,28 @@ void MultiPlayerResults::vf6(float)
         bool searchDone = false;
         if (g_partyParty->state == kConnected)
         {
-            const UIManager_168* const search = UIManager_Get()->matchmaking;
-            searchDone = search->manager->party->state == kConnected && Common_util_824D1E18(search);
+            const MatchmakingState* const search = UIManager_Get()->matchmaking;
+            searchDone = search->manager->party->state == kConnected && MultiplayerPrompts_GetHostMachineMMState(search);
         }
         wantsLeave = wantsLeave || searchDone;
         if (searchDone)
             continuesSeries = 0;
         const uint64_t now = NowMs();
-        const MultiplayerResultsState* const prompts = Common_util_824DCC38();
+        const MultiplayerResultsState* const prompts = MultiplayerResults_Get();
         if (InSeries() && prompts->isSeries &&
-            static_cast<uint32_t>(Common_util_824DCC38()->seriesResults->finishedRounds) <
+            static_cast<uint32_t>(MultiplayerResults_Get()->seriesResults->finishedRounds) <
                 static_cast<uint32_t>(Multiplayer_GetInfo()->seriesGames))
         {
             XuiElementSetShow(nextGameGroup, 1);
             const uint64_t left = g_nextGameTime > now ? g_nextGameTime - now : 0;
             StatusDial* const dial = StatusDial_FromHandle(nextGameDial);
-            Common_util_82256190(dial, static_cast<float>(left) * 0.001f, &dial->targetNeedle);
+            StatusDial_ValueToNeedle(dial, static_cast<float>(left) * 0.001f, &dial->targetNeedle);
             wantsLeave = wantsLeave || left == 0;
         }
     }
     if (wantsLeave)
     {
-        Class821554F8_vf6_helper(this);
+        MultiPlayerResults_LeaveOrContinue(this);
         wantsLeave = 0;
     }
     if (isLeaving)
@@ -494,13 +494,13 @@ void MultiPlayerResults::vf6(float)
     }
 
     if (seriesList)
-        seriesList->vf4();
+        seriesList->OnUpdate();
     if (teamList)
-        teamList->vf4();
+        teamList->OnUpdate();
     if (g_resultsButtonBar != kNoScene)
     {
         ButtonBarLabels labels;
-        Common_util_82568308(&labels);
+        ButtonBarLabels_Clear(&labels);
         if (shownList)
             MultiPlayerResults_AddGamercardButtonLabels(this, &labels);
         const uint64_t elapsed = NowMs() - openTime;
@@ -510,17 +510,17 @@ void MultiPlayerResults::vf6(float)
         bool canContinue = true;
         if (shownTable != kLeagueTable)
         {
-            const bool alone = g_partyParty->state != kConnected || Class821554F8_util_8268CEA0(g_partyParty) <= 1;
+            const bool alone = g_partyParty->state != kConnected || MultiplayerSession_CountPresentMachines(g_partyParty) <= 1;
             canContinue = !(partyUp && joining) && (alone || elapsed > autoContinue);
         }
         offersContinue = canContinue;
         if (canContinue)
             labels.a = "continue";
         Profile* const first = g_session.players[0];
-        if (Level_CurrentScript_wrapper(Script()) && g_session.hasFirstPlayer && !first->isGuest && !first->isSignedOut &&
-            Profile_FindLocal_wrapper(first) && shownTable != kLeagueTable && XuiControlIsEnabled(bButton))
+        if (LevelScript_CanSaveReplay(Script()) && g_session.hasFirstPlayer && !first->isGuest && !first->isSignedOut &&
+            Profile_IsContentDeviceReady(first) && shownTable != kLeagueTable && XuiControlIsEnabled(bButton))
             labels.b = "mpfrontend_savereplay";
-        Common_util_82555650(g_resultsButtonBar, labels.a.c_str(), labels.b.c_str(), labels.x.c_str(),
+        ButtonBar_SetAllLabels(g_resultsButtonBar, labels.a.c_str(), labels.b.c_str(), labels.x.c_str(),
                              labels.y.c_str(), labels.rightBumper.c_str(), "", "");
 
         // Until continue is offered, A counts down to it.
@@ -543,9 +543,9 @@ void MultiPlayerResults::vf6(float)
                     Frontend_FullButtonMenu_c_FromHandle(App_FindScene(g_app, g_resultsButtonBar)))
             {
                 menu->labelHidden[0] = 0;
-                Common_util_821E81A0(menu->buttons[0], 1.0f);
-                Common_util_82A25780(menu->labels[8], text);
-                Common_util_82A25780(menu->labels[12], text);
+                XuiElementSetOpacity(menu->buttons[0], 1.0f);
+                XuiTextElement_SetText(menu->labels[8], text);
+                XuiTextElement_SetText(menu->labels[12], text);
             }
         }
     }
@@ -559,11 +559,11 @@ void MultiPlayerResults_UpdatePartyUpPrompt(MultiPlayerResults* scene)
 {
     if (InSeries())
         return;
-    const UIManager_16C* const ui = UIManager_Get()->partyMove;
+    const PartyMove* const ui = UIManager_Get()->partyMove;
     if (!ui->offersPartyUp)
     {
         if (g_resultsButtonBar != kNoScene)
-            Class8214D060_util_82555570(g_resultsButtonBar, "");
+            ButtonBar_SetXLabel(g_resultsButtonBar, "");
         if (ui->isMoving)
         {
             MultiPlayerResults_SetPartyUpText(scene, 3);
@@ -579,13 +579,13 @@ void MultiPlayerResults_UpdatePartyUpPrompt(MultiPlayerResults* scene)
     {
         if (ui->wantsPartyUp)
         {
-            Class8214D060_util_82555570(g_resultsButtonBar, "");
+            ButtonBar_SetXLabel(g_resultsButtonBar, "");
             MultiPlayerResults_SetPartyUpText(scene, 1);
         }
         else
         {
             if (g_resultsButtonBar != kNoScene)
-                Class8214D060_util_82555570(g_resultsButtonBar, "mpfrontend_partyup");
+                ButtonBar_SetXLabel(g_resultsButtonBar, "mpfrontend_partyup");
             MultiPlayerResults_SetPartyUpText(scene, 0);
         }
         return;
@@ -593,7 +593,7 @@ void MultiPlayerResults_UpdatePartyUpPrompt(MultiPlayerResults* scene)
     else
     {
         if (g_resultsButtonBar != kNoScene)
-            Class8214D060_util_82555570(g_resultsButtonBar, "");
+            ButtonBar_SetXLabel(g_resultsButtonBar, "");
         if (ui->wantsPartyUp)
         {
             MultiPlayerResults_SetPartyUpText(scene, 2);
@@ -623,26 +623,26 @@ void MultiPlayerResults_SetPartyUpText(MultiPlayerResults* scene, uint32_t index
         return;
     char16_t text[kTextSize];
     LocTextReader_Get(&g_multiplayerText, kPromptKeys[index], text, kTextSize, 1);
-    Common_util_82A25780(scene->partyUpText, text);
+    XuiTextElement_SetText(scene->partyUpText, text);
     scene->partyUpPrompt = static_cast<int32_t>(index);
 }
 
 // 0x82589528
-void Class821554F8_vf6_helper(MultiPlayerResults* scene)
+void MultiPlayerResults_LeaveOrContinue(MultiPlayerResults* scene)
 {
     if (scene->isLeaving)
         return;
     scene->isLeaving = 1;
     if (scene->continuesSeries)
     {
-        const SeriesResults* const series = Common_util_824DCC38()->seriesResults;
+        const SeriesResults* const series = MultiplayerResults_Get()->seriesResults;
         if (!InSeries() && static_cast<uint32_t>(series->finishedRounds) != series->roundCount)
             scene->continuesSeries = 0;
     }
     if (!scene->continuesSeries || scene->shownTable == kLeagueTable)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kBackSound);
-        Common_util_82353820(kLeaveReason);
+        SlaveParty_Leave(kLeaveReason);
         scene->hasContinued = 0;
         CloseBox(g_resultsButtonBar);
         CloseScene(scene);
@@ -683,7 +683,7 @@ void MultiPlayerResults_ShowResultsTable(MultiPlayerResults* scene)
 {
     char16_t text[kTextSize];
     LocTextReader_Get(&g_multiplayerText, "results_tablecaption", text, kTextSize, 1);
-    Common_util_82A25780(scene->titleText, text);
+    XuiTextElement_SetText(scene->titleText, text);
     XuiElementSetShow(scene->resultsListElement, 1);
     MultiPlayerResultsList_SetSource(scene->playerList, scene->gameResults, scene->seriesResults, scene->gameResults->resultCount);
     if (scene->gameResults->hasSides)
@@ -691,7 +691,7 @@ void MultiPlayerResults_ShowResultsTable(MultiPlayerResults* scene)
         XuiElementSetShow(scene->teamResultsListElement, 1);
         MultiPlayerResultsList_SetSource(scene->teamList, scene->gameResults, scene->seriesResults, kSides);
     }
-    j_XuiElementSetUserFocus(scene->resultsListElement, scene->userIndex);
+    XuiElement_FocusForUser(scene->resultsListElement, scene->userIndex);
     scene->shownListElement = scene->resultsListElement;
     scene->shownList = scene->playerList;
 }
@@ -705,7 +705,7 @@ void MultiPlayerResults_ShowLeagueTable(MultiPlayerResults* scene)
     const SeriesResults* const series = scene->seriesResults;
     char16_t text[kTextSize];
     WString_Printf(text, kTextSize, format, series->currentRound, series->roundCount);
-    Common_util_82A25780(scene->titleText, text);
+    XuiTextElement_SetText(scene->titleText, text);
     XuiElementSetShow(scene->seriesListElement, 1);
     MultiPlayerResultsList_SetSource(scene->seriesList, scene->gameResults, scene->seriesResults,
                                      static_cast<int32_t>(scene->seriesResults->players.size()));
@@ -714,24 +714,24 @@ void MultiPlayerResults_ShowLeagueTable(MultiPlayerResults* scene)
         XuiElementSetShow(scene->teamSeriesListElement, 1);
         MultiPlayerResultsList_SetSource(scene->teamSeriesList, scene->gameResults, scene->seriesResults, kSides);
     }
-    j_XuiElementSetUserFocus(scene->seriesListElement, scene->userIndex);
+    XuiElement_FocusForUser(scene->seriesListElement, scene->userIndex);
     scene->shownListElement = scene->seriesListElement;
     scene->shownList = scene->seriesList;
 }
 
 // 0x82589928. While the frontend's script is paused only X's gamercard works; otherwise the
 // table's own presses, the game's while no box is up.
-int32_t MultiPlayerResults::vf13(void* source, int32_t, uint8_t user)
+int32_t MultiPlayerResults::OnPressing(void* source, int32_t, uint8_t user)
 {
     if (FrontendScriptPaused())
     {
         if (source != xButton)
             return 1;
-        const int32_t current = XuiSend_XM_2007(resultsListElement);
+        const int32_t current = XuiList_GetCurrentItem(resultsListElement);
         const Profile* const player =
-            Class821554F8_util(Class821554F8_util_824DF8E0(gameResults, static_cast<uint32_t>(current)).playerId);
+            Profile_FindByKey(MatchResults_GetResult(gameResults, static_cast<uint32_t>(current)).playerId);
         const Profile* const me = Profile_FindLocal(user);
-        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && me->multiplayerPrivilege && Class821554F8_util_826C8E98(player))
+        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && me->multiplayerPrivilege && Profile_HasGamercard(player))
             ShowGamercard(user, player);
         else
             Audio_PlayCueFromTable(g_frontendSounds, kErrorSound);
@@ -740,18 +740,18 @@ int32_t MultiPlayerResults::vf13(void* source, int32_t, uint8_t user)
     if (shownTable == kResultsTable || shownTable == kScoresTable)
     {
         if (g_noSpaceBox == kNoScene)
-            Class821554F8_vf13_helper(this, source, user);
+            MultiPlayerResults_HandleResultsPress(this, source, user);
     }
     else if (shownTable == kLeagueTable)
     {
-        Class821554F8_vf13_helper_82589EE8(this, source, user);
+        MultiPlayerResults_HandleLeaguePress(this, source, user);
     }
     return 1;
 }
 
 // 0x82589A78. A on the list continues once offered; Y shows the row's gamercard, RB its player review, X parties up,
 // and B, for the first player, saves the replay or opens the album to save over one when it's full.
-int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8_t user)
+int32_t MultiPlayerResults_HandleResultsPress(MultiPlayerResults* scene, void* source, uint8_t user)
 {
     if (source == scene->resultsListElement)
     {
@@ -766,11 +766,11 @@ int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8
     }
     if (source == scene->yButton)
     {
-        const int32_t current = XuiSend_XM_2007(scene->resultsListElement);
+        const int32_t current = XuiList_GetCurrentItem(scene->resultsListElement);
         const Profile* const player =
-            Class821554F8_util(Class821554F8_util_824DF8E0(scene->gameResults, static_cast<uint32_t>(current)).playerId);
+            Profile_FindByKey(MatchResults_GetResult(scene->gameResults, static_cast<uint32_t>(current)).playerId);
         const Profile* const me = Profile_FindLocal(user);
-        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && Class821554F8_util_826C8E98(player))
+        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && Profile_HasGamercard(player))
         {
             ShowGamercard(user, player);
             return 1;
@@ -780,13 +780,13 @@ int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8
     }
     if (source == scene->rightShoulderButton)
     {
-        const int32_t current = XuiSend_XM_2007(scene->resultsListElement);
+        const int32_t current = XuiList_GetCurrentItem(scene->resultsListElement);
         const Profile* const player =
-            Class821554F8_util(Class821554F8_util_824DF8E0(scene->gameResults, static_cast<uint32_t>(current)).playerId);
-        if (Class821554F8_util_826C8E98(player))
+            Profile_FindByKey(MatchResults_GetResult(scene->gameResults, static_cast<uint32_t>(current)).playerId);
+        if (Profile_HasGamercard(player))
         {
             Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-            j_XamShowPlayerReviewUI(user, player->xuid);
+            XamShowPlayerReviewUI(user, player->xuid);
             return 1;
         }
         Audio_PlayCueFromTable(g_frontendSounds, kErrorSound);
@@ -794,18 +794,18 @@ int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8
     }
     if (source == scene->xButton)
     {
-        UIManager_16C* const ui = UIManager_Get()->partyMove;
+        PartyMove* const ui = UIManager_Get()->partyMove;
         if (ui->offersPartyUp && !ui->wantsPartyUp)
         {
             Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-            Class82154FB0_util(ui);
+            PartyMove_RequestPartyUp(ui);
             XuiSend_XM_CONTROL_SET_ENABLE(scene->xButton, 0);
             return 1;
         }
         Audio_PlayCueFromTable(g_frontendSounds, kErrorSound);
         return 1;
     }
-    if (source != scene->bButton || Profile_FindLocal(user) != g_session.players[0] || !Class821554F8_shared(scene))
+    if (source != scene->bButton || Profile_FindLocal(user) != g_session.players[0] || !MultiPlayerResults_CanSaveReplay(scene))
         return 1;
 
     Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
@@ -832,7 +832,7 @@ int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8
     g_pickedReplay = -1;
     ++scene->hideCount;
     CloseBox(g_resultsButtonBar);
-    const AlbumSceneParams params{Class821554F8_vf13_callback, scene, 1, &g_pickedReplay};
+    const AlbumSceneParams params{MultiPlayerResults_OnReplayAlbumClosed, scene, 1, &g_pickedReplay};
     g_replayAlbumScene = App_OpenScene(g_app, kReplayAlbumScene, &params, static_cast<uint32_t>(owner->padIndex), 0,
                                    0, 0, 0, 0);
     return 1;
@@ -840,7 +840,7 @@ int32_t Class821554F8_vf13_helper(MultiPlayerResults* scene, void* source, uint8
 
 // 0x82589EE8. In the series' table, A on the list continues once offered; Y shows the row's gamercard and RB its
 // player review, the latter not from the loading scene. Unhandled presses return 0.
-int32_t Class821554F8_vf13_helper_82589EE8(MultiPlayerResults* scene, void* source, uint8_t user)
+int32_t MultiPlayerResults_HandleLeaguePress(MultiPlayerResults* scene, void* source, uint8_t user)
 {
     if (source == scene->seriesListElement)
     {
@@ -851,31 +851,31 @@ int32_t Class821554F8_vf13_helper_82589EE8(MultiPlayerResults* scene, void* sour
     }
     if (source == scene->yButton)
     {
-        const int32_t current = XuiSend_XM_2007(scene->seriesListElement);
+        const int32_t current = XuiList_GetCurrentItem(scene->seriesListElement);
         const Profile* const player =
-            Class821554F8_util(Common_util_824DFB10(scene->seriesResults, static_cast<uint32_t>(current)).playerId);
+            Profile_FindByKey(SeriesResults_GetPlayerByRank(scene->seriesResults, static_cast<uint32_t>(current)).playerId);
         const Profile* const me = Profile_FindLocal(user);
-        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && Class821554F8_util_826C8E98(player))
-            XamShowGamerCardUIForXUID_thunk(user, player->xuid);
+        if (me && !g_isSignOutPending && !me->profileViewingPrivilege && Profile_HasGamercard(player))
+            XamShowGamerCardUIForXUID(user, player->xuid);
         return 1;
     }
     if (source != scene->rightShoulderButton || scene->fromLoading)
         return 0;
-    const int32_t current = XuiSend_XM_2007(scene->seriesListElement);
+    const int32_t current = XuiList_GetCurrentItem(scene->seriesListElement);
     const Profile* const player =
-        Class821554F8_util(Common_util_824DFB10(scene->seriesResults, static_cast<uint32_t>(current)).playerId);
-    if (Class821554F8_util_826C8E98(player))
-        j_XamShowPlayerReviewUI(user, player->xuid);
+        Profile_FindByKey(SeriesResults_GetPlayerByRank(scene->seriesResults, static_cast<uint32_t>(current)).playerId);
+    if (Profile_HasGamercard(player))
+        XamShowPlayerReviewUI(user, player->xuid);
     return 1;
 }
 
 // 0x8258A020. The first player can save: signed in, kept, with storage and room for the recording, which the level
 // allows and the script's replaySave doesn't hold back. Without room it says so once.
-bool Class821554F8_shared(MultiPlayerResults* scene)
+bool MultiPlayerResults_CanSaveReplay(MultiPlayerResults* scene)
 {
     char16_t text[kTextSize] = {};
     Profile* const first = g_session.players[0];
-    if (!g_session.hasFirstPlayer || first->isGuest || first->isSignedOut || !Profile_FindLocal_wrapper(first))
+    if (!g_session.hasFirstPlayer || first->isGuest || first->isSignedOut || !Profile_IsContentDeviceReady(first))
         return false;
     if (!Storage_HasFreeSpace(first, Replay_CalcRecordingSize(), 0))
     {
@@ -917,7 +917,7 @@ void MultiPlayerResults_OnReplaySaved(bool succeeded, void*)
 
 // 0x8258A290. Once the album closes on the open results scene, its bar comes back and the replay is saved over the
 // entry picked, if any.
-void Class821554F8_vf13_callback(void* data)
+void MultiPlayerResults_OnReplayAlbumClosed(void* data)
 {
     MultiPlayerResults* const scene = g_multiplayerResults;
     if (scene != data || !scene)
@@ -926,10 +926,10 @@ void Class821554F8_vf13_callback(void* data)
     --scene->hideCount;
     if (g_resultsButtonBar == kNoScene)
     {
-        g_resultsButtonBar = Common_util_825553C8(scene->owner, kBarA, 1);
-        Common_util_82555650(g_resultsButtonBar, "", "", "", "", "", "", "");
+        g_resultsButtonBar = ButtonBar_Open(scene->owner, kBarA, 1);
+        ButtonBar_SetAllLabels(g_resultsButtonBar, "", "", "", "", "", "", "");
     }
-    if (!Class821554F8_shared(g_multiplayerResults) || g_pickedReplay < 0)
+    if (!MultiPlayerResults_CanSaveReplay(g_multiplayerResults) || g_pickedReplay < 0)
         return;
     SaveReplay(g_multiplayerResults, ReplayAlbum_Get(), g_pickedReplay);
 }
@@ -980,43 +980,43 @@ void MultiPlayerResultsList_SetSource(MultiPlayerResults_List* list, const Match
                 list->showsSeriesPoints = 1;
         }
     }
-    if (series && Common_util_824DCC38()->seriesResults->finishedRounds == 1)
+    if (series && MultiplayerResults_Get()->seriesResults->finishedRounds == 1)
         list->showsPlaceChange = 0;
-    Common_util_823B2130(list, list->itemCount);
+    XuiClassList_InsertItemsAtTop(list, list->itemCount);
 }
 
 // 0x8258A6D0. Quitters are greyed with the quit icon, and their colour at half strength.
-int32_t MultiPlayerResults_List::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerResults_List::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kFillTextSize] = {};
     char key[kFillTextSize] = {};
     MultiPlayerResultsEntry entry;
-    vf23(index, &entry);
-    void* const control = XuiSend_XM_2009(object, index);
+    FillEntry(index, &entry);
+    void* const control = XuiList_GetItemControl(object, index);
     if (showsPartyUp)
         ShowPartyUpIcon(control, false);
     if (entry.stayed)
     {
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 6);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 6);
     }
     else
     {
-        Common_util_821E81A0(control, 0.5f);
+        XuiElementSetOpacity(control, 0.5f);
         ListItem_SetImageAsset(item, 6, &quitIcon);
     }
     if (showsPlaceChange)
         ListItem_SetImageAsset(item, 0, entry.placesRisen ? (entry.placesRisen > 0 ? &placeRiseIcon : &placeFallIcon) : &placeSameIcon);
     else
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 0);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 0);
     if (showsTrueSkill)
         ListItem_SetText(item, 8, Widen(std::to_string(entry.trueSkill)).c_str());
-    ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 2);
+    ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 2);
 
     const bool bothMode = gameResults && gameResults->scoreMode == kBothMode;
     if (showsFinished && (entry.finished || (entry.isSide && bothMode)))
         ListItem_SetImageAsset(item, 3, &finishedIcon);
     else
-        ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 3);
+        ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 3);
     if (showsSeriesPoints && entry.isSide)
         ListItem_SetText(item, 5, Widen(std::to_string(entry.seriesPoints)).c_str());
     if (showsTime && !entry.isSide)
@@ -1033,7 +1033,7 @@ int32_t MultiPlayerResults_List::vf10(int32_t index, GameListItem* item)
         }
     }
 
-    const bool teamGame = !entry.isSide && gameResults && gameResults->gameKind == kTeamGame;
+    const bool teamGame = !entry.isSide && gameResults && gameResults->sidePlaceRule == kTeamGame;
     if (showsScore)
     {
         if (teamGame)
@@ -1049,8 +1049,8 @@ int32_t MultiPlayerResults_List::vf10(int32_t index, GameListItem* item)
         {
             WString_Printf(text, kFillTextSize, u"%d", entry.score);
             ListItem_SetText(item, 3, text);
-            ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 4);
-            ListItem_ClearImage(XuiSend_XM_2009(object, index), item, 5);
+            ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 4);
+            ListItem_ClearImage(XuiList_GetItemControl(object, index), item, 5);
         }
     }
     if (showsLastPoints)
@@ -1070,19 +1070,19 @@ int32_t MultiPlayerResults_List::vf10(int32_t index, GameListItem* item)
         GameText_GetChallenge(key, text, kFillTextSize, 1);
         ListItem_SetText(item, 0, text);
     }
-    void* row = XuiSend_XM_2009(object, index);
-    UsesStr_new_bg(&row, entry.colour, entry.stayed ? 1.0f : 0.5f);
+    void* row = XuiList_GetItemControl(object, index);
+    ListItem_SetBackgroundColour(&row, entry.colour, entry.stayed ? 1.0f : 0.5f);
     return 1;
 }
 
-// 0x8258AC58, SharedVf4_8258AC58. Each player's trueSkill, voice icon and party up icon as they stand now.
-void MultiPlayerResults_List::vf4()
+// 0x8258AC58. Each player's trueSkill, voice icon and party up icon as they stand now.
+void MultiPlayerResults_List::OnUpdate()
 {
-    const uint32_t count = Common_util_823B1660(object);
+    const uint32_t count = XuiList_GetItemCount(object);
     for (uint32_t i = 0; i < count; ++i)
     {
         MultiPlayerResultsEntry entry;
-        vf23(static_cast<int32_t>(i), &entry);
+        FillEntry(static_cast<int32_t>(i), &entry);
         if (entry.isSide)
             continue;
         GameListItem* const item = Item(static_cast<int32_t>(i));
@@ -1093,13 +1093,13 @@ void MultiPlayerResults_List::vf4()
         if (MultiplayerObject* const player = profile ? NetPlayer_FindByProfile(profile) : nullptr)
         {
             if (NetMachine* const machine = player->fields->owner)
-                partyUp = SharedVf4_helper(UIManager_Get(), machine);
+                partyUp = UIManager_HasPartyAskedToPartyUp(UIManager_Get(), machine);
             if (showsVoice)
             {
-                const int32_t voice = Class82155C60_shared_82590740(player);
+                const int32_t voice = NetPlayer_GetVoiceIcon(player);
                 if (voice != shownVoiceIcons[i])
                 {
-                    ListItem_ClearImage(XuiSend_XM_2009(object, static_cast<int32_t>(i)), item, 1);
+                    ListItem_ClearImage(XuiList_GetItemControl(object, static_cast<int32_t>(i)), item, 1);
                     constexpr int32_t kQuiet = 1;
                     constexpr int32_t kSpeaking = 2;
                     constexpr int32_t kMuted = 3;
@@ -1114,27 +1114,27 @@ void MultiPlayerResults_List::vf4()
             }
         }
         if (showsPartyUp)
-            ShowPartyUpIcon(XuiSend_XM_2009(object, static_cast<int32_t>(i)), partyUp);
+            ShowPartyUpIcon(XuiList_GetItemControl(object, static_cast<int32_t>(i)), partyUp);
     }
 }
 
 // 0x8258AFF0 is the deleting form: the base's destructor and Mem_Free.
 MultiPlayerResults_List::~MultiPlayerResults_List() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t MultiPlayerResults_List::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t MultiPlayerResults_List::vf12()
+// 0x82CC58A8, shared
+int32_t MultiPlayerResults_List::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x8258AF00. A side's place, score and finished count, by its name.
-void MultiPlayerTeamResults_List::vf23(int32_t index, MultiPlayerResultsEntry* entry)
+void MultiPlayerTeamResults_List::FillEntry(int32_t index, MultiPlayerResultsEntry* entry)
 {
     const auto& side = gameResults->sides[index];
     entry->place = static_cast<uint8_t>(side.place);
@@ -1150,12 +1150,12 @@ void MultiPlayerTeamResults_List::vf23(int32_t index, MultiPlayerResultsEntry* e
 }
 
 // 0x8258B048. A team game keeps both of the result's side scores.
-void MultiPlayerPlayerResults_List::vf23(int32_t index, MultiPlayerResultsEntry* entry)
+void MultiPlayerPlayerResults_List::FillEntry(int32_t index, MultiPlayerResultsEntry* entry)
 {
-    const PlayerMatchResult& result = Class821554F8_util_824DF8E0(gameResults, static_cast<uint32_t>(index));
-    const Profile* const player = Class821554F8_util(result.playerId);
+    const PlayerMatchResult& result = MatchResults_GetResult(gameResults, static_cast<uint32_t>(index));
+    const Profile* const player = Profile_FindByKey(result.playerId);
     entry->place = static_cast<uint8_t>(result.place);
-    if (gameResults->gameKind == kTeamGame)
+    if (gameResults->sidePlaceRule == kTeamGame)
     {
         entry->firstSideScore = result.firstSideScore;
         entry->secondSideScore = result.secondSideScore;
@@ -1176,10 +1176,10 @@ void MultiPlayerPlayerResults_List::vf23(int32_t index, MultiPlayerResultsEntry*
 }
 
 // 0x8258B130
-void MultiPlayerSeriesPlayerResults_List::vf23(int32_t index, MultiPlayerResultsEntry* entry)
+void MultiPlayerSeriesPlayerResults_List::FillEntry(int32_t index, MultiPlayerResultsEntry* entry)
 {
-    const SeriesPlayerTotal& row = Common_util_824DFB10(seriesResults, static_cast<uint32_t>(index));
-    const Profile* const player = Class821554F8_util(row.playerId);
+    const SeriesPlayerTotal& row = SeriesResults_GetPlayerByRank(seriesResults, static_cast<uint32_t>(index));
+    const Profile* const player = Profile_FindByKey(row.playerId);
     entry->place = static_cast<uint8_t>(row.place);
     entry->placesRisen = static_cast<int8_t>(row.previousPlace - row.place);
     entry->score = row.points;
@@ -1193,7 +1193,7 @@ void MultiPlayerSeriesPlayerResults_List::vf23(int32_t index, MultiPlayerResults
 }
 
 // 0x8258B1F0. The sides in order of points.
-void MultiPlayerSeriesTeamResults_List::vf23(int32_t index, MultiPlayerResultsEntry* entry)
+void MultiPlayerSeriesTeamResults_List::FillEntry(int32_t index, MultiPlayerResultsEntry* entry)
 {
     const auto& side = seriesResults->sides[seriesResults->sidesByPoints.at(static_cast<size_t>(index))];
     entry->place = static_cast<uint8_t>(side.place);

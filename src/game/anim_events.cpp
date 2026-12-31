@@ -39,13 +39,13 @@ void AnimEvent_OnCameraEvent(Cutscene* cutscene, CutsceneEventState*, CutsceneEv
 
     if (!event->dialogOrMessage || cutscene->isHeldByDialog || !g_session.hasFirstPlayer)
         return;
-    const DialogCallback callback = (event->holdsCutscene || event->endsCutscene) ? AnimEvent_OnCameraEvent_callback : nullptr;
-    const int32_t dialog = Common_util_823F0890(DialogQueue(cutscene), &event->dialogOrMessage, 0, g_session.players[0], "", 1,
+    const DialogCallback callback = (event->holdsCutscene || event->endsCutscene) ? Dialog_ReleaseHeldCutscene : nullptr;
+    const int32_t dialog = Dialog_QueueAsset(DialogQueue(cutscene), &event->dialogOrMessage, 0, g_session.players[0], "", 1,
                                                 callback, 0, 0, 0, 0, 0, 1);
     if (dialog == kNoDialog)
         return;
     cutscene->dialogId = dialog;
-    cutscene->stopDialog = AnimEvent_OnCameraEvent_callback_823E92C8;
+    cutscene->stopDialog = Cutscene_StopDialog;
     cutscene->seeksToEnd = event->endsCutscene;
     if (event->holdsCutscene)
     {
@@ -65,12 +65,12 @@ void AnimEvent_OnMessageEvent(Cutscene* cutscene, CutsceneEventState*, CutsceneE
     if (!queue || queue->tail == queue->capacity)
         return;
     if (void* front = queue->data + queue->head * queue->elementSize)
-        WorldHook4_util_823EB620(static_cast<Dialog*>(front), event->dialogOrMessage, phase == 0);
+        Dialog_ClearLineMessage(static_cast<Dialog*>(front), event->dialogOrMessage, phase == 0);
 }
 
 // 0x823EB620. Clears the message from the playing line and the lines after it: startMessage when atStart is set, else
 // endMessage. Only the playing line notes the arrival in endMessageArrived.
-void WorldHook4_util_823EB620(Dialog* dialog, uint32_t message, bool atStart)
+void Dialog_ClearLineMessage(Dialog* dialog, uint32_t message, bool atStart)
 {
     Array* const lines = dialog->lines;
     if (!lines)
@@ -116,7 +116,7 @@ void WorldHook4_util_823EB620(Dialog* dialog, uint32_t message, bool atStart)
 
 // 0x823E9278. Lets go of the held cutscene once the dialog is done and seeks it to the end or to seekTime.
 // The Xbox passes on Dialog_Release's dialog pointer as dispatchEvents, which only walks the events.
-void AnimEvent_OnCameraEvent_callback(void* dialog)
+void Dialog_ReleaseHeldCutscene(void* dialog)
 {
     Cutscene* const cutscene = static_cast<Dialog*>(dialog)->world->cutscenePlayer->current;
     if (!cutscene)
@@ -127,7 +127,7 @@ void AnimEvent_OnCameraEvent_callback(void* dialog)
 }
 
 // 0x823E92C8
-void AnimEvent_OnCameraEvent_callback_823E92C8(Cutscene* cutscene)
+void Cutscene_StopDialog(Cutscene* cutscene)
 {
     if (cutscene->dialogId == kNoDialog)
         return;

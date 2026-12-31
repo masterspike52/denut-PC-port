@@ -14,10 +14,10 @@ struct VehicleBlockVacomaticParams : VehicleBlockParams
 {
     char takeInCallout[0x40];         // 0x3C0, the callout as it takes something in
     char blowOutCallout[0x40];        // 0x400, and as it blows it out
-    Entity_1390_Record onSound;       // 0x440, the block's sounds
-    Entity_1390_Record secondOnSound; // 0x480
-    Entity_1390_Record blockedSound;  // 0x4C0
-    Entity_1390_Record offSound;      // 0x500
+    BlockSoundRecord onSound;       // 0x440, the block's sounds
+    BlockSoundRecord secondOnSound; // 0x480
+    BlockSoundRecord blockedSound;  // 0x4C0
+    BlockSoundRecord offSound;      // 0x500
     float blowOutSpeed;               // 0x540, how fast what it blows out goes
     float unk544;                     // 0x544
     float pullBoxSize[3];             // 0x548, the size of the box what's in is pulled
@@ -65,14 +65,14 @@ struct VehicleBlockVacomatic : VehicleBlock
     Vec4 blowPosition;                       // 0x520, and blowPointKind
     Vec4 suckDirection;                      // 0x530, the ways they face
     Vec4 blowDirection;                      // 0x540
-    Entity_1390_Handle* onSoundHandle;       // 0x550, the sounds while it's on
-    Entity_1390_Record onSound;              // 0x554
-    Entity_1390_Handle* secondOnSoundHandle; // 0x594
-    Entity_1390_Record secondOnSound;        // 0x598
-    Entity_1390_Handle* blockedSoundHandle;  // 0x5D8, as it's blocked
-    Entity_1390_Record blockedSound;         // 0x5DC
-    Entity_1390_Handle* offSoundHandle;      // 0x61C, as it's turned off
-    Entity_1390_Record offSound;             // 0x620
+    BlockSoundHandle* onSoundHandle;       // 0x550, the sounds while it's on
+    BlockSoundRecord onSound;              // 0x554
+    BlockSoundHandle* secondOnSoundHandle; // 0x594
+    BlockSoundRecord secondOnSound;        // 0x598
+    BlockSoundHandle* blockedSoundHandle;  // 0x5D8, as it's blocked
+    BlockSoundRecord blockedSound;         // 0x5DC
+    BlockSoundHandle* offSoundHandle;      // 0x61C, as it's turned off
+    BlockSoundRecord offSound;             // 0x620
     float blowOutSpeed;                      // 0x660, its params'
     float unk664;                            // 0x664, their unk544
     int32_t onRequests;                      // 0x668, how many turned it on
@@ -90,14 +90,14 @@ void vehicleBlockVacomatic_GetSize(ObjectSizes* sizes);                         
 int32_t vehicleBlockVacomatic_Init(Object* object, const ObjCreateParams* params);  // 0x82623298
 void vehicleBlockVacomatic_Destroy(Object* object);                                 // 0x826236D8
 void vehicleBlockVacomatic_HandleMessage(Object* object, void* message);            // 0x82623828
-int32_t vehicleBlockVacomatic_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
+int32_t vehicleBlockVacomatic_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position, int32_t rotation,
                                     uint32_t* shift, uint32_t flags);               // 0x82623970
-void vehicleBlockVacomatic_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82623A60
-void vehicleBlockVacomatic_Slot7(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82623B08
-void vehicleBlockVacomatic_Slot8(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82623D78
-void vehicleBlockVacomatic_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82624820
-void vehicleBlockVacomatic_Slot10(VehicleBlock* block, Entity* vehicle,
+void vehicleBlockVacomatic_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82623A60
+void vehicleBlockVacomatic_Update(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82623B08
+void vehicleBlockVacomatic_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt);         // 0x82623D78
+void vehicleBlockVacomatic_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x82624820
+void vehicleBlockVacomatic_LeaveWorld(VehicleBlock* block, Entity* vehicle,
                                   GameWorld* world);                     // 0x82624D28
-void vehicleBlockVacomatic_Slot13(VehicleBlock* block, Entity* vehicle); // 0x82624DA8
-void vehicleBlockVacomatic_Slot14(VehicleBlock* block, Entity* vehicle); // 0x82624E60
-void vehicleBlockVacomatic_InitClass_callback_helper(VehicleBlockVacomatic* vacomatic); // 0x82624F48, stops its sounds
+void vehicleBlockVacomatic_OnDriverEntered(VehicleBlock* block, Entity* vehicle); // 0x82624DA8
+void vehicleBlockVacomatic_OnDriverLeft(VehicleBlock* block, Entity* vehicle); // 0x82624E60
+void vehicleBlockVacomatic_StopSounds(VehicleBlockVacomatic* vacomatic); // 0x82624F48, stops its sounds

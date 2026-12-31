@@ -28,9 +28,9 @@ struct ComponentInfoDisplay_ListCategories : XuiClassList
 {
     ComponentInfoDisplay_ListCategories();
     ~ComponentInfoDisplay_ListCategories() override;     // 0x825B1960, its deleting form 0x825B1910
-    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825B19B0
-    int32_t vf12() override;                                       // Get32_1C
+    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825B19B0
+    int32_t GetItemCount() override;                                       // 0x8291DFD8
 
     int32_t itemCount = 0;  // 0x1C, how many it lists
     InlineArray categories; // 0x20, ComponentInfoCategory entries
@@ -40,9 +40,9 @@ struct ComponentInfoDisplay_ListCategories : XuiClassList
 struct ComponentInfoDisplay_ListSettings : XuiClassList
 {
     ~ComponentInfoDisplay_ListSettings() override;       // 0x825B1CA0, its deleting form
-    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825B1D00
-    int32_t vf12() override;                                       // Get32_1C
+    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825B1D00
+    int32_t GetItemCount() override;                                       // 0x8291DFD8
 
     int32_t itemCount = 0;                         // 0x1C, how many it lists
     const ComponentInfoSetting* settings = nullptr; // 0x20
@@ -52,9 +52,9 @@ struct ComponentInfoDisplay_ListSettings : XuiClassList
 struct ComponentInfoDisplay_ListComponents : XuiClassList
 {
     ~ComponentInfoDisplay_ListComponents() override;     // 0x825B1E50, its deleting form
-    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825B1EC0
-    int32_t vf12() override;                                       // Get32_1C
+    int32_t HandleMessage(XuiMessage* message) override; // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825B1EC0
+    int32_t GetItemCount() override;                                       // 0x8291DFD8
 
     int32_t itemCount = 0;        // 0x1C, how many it lists
     int32_t showsCountInName = 0; // 0x20, set to put a count over one after the name
@@ -71,10 +71,10 @@ struct ComponentInfoDisplay : UIScene
     ~ComponentInfoDisplay() override;                               // 0x825B08F0, its deleting form 0x825B08A0
     int32_t ProcessMessage(XuiMessage* message) override;           // 0x825B05E8
     int32_t OnInit(const void* data) override;                      // 0x825B09F0
-    void vf6(float frameTime) override;                             // 0x825B0E38
+    void Update(float frameTime) override;                             // 0x825B0E38
     void OnTransitionIn() override;                                 // 0x825B0DA0
-    void vf9() override;                                            // 0x825B0E08
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825B0EE8
+    void OnTransitionedOut() override;                                            // 0x825B0E08
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825B0EE8
 
     uint8_t unkB1[0xF];
     void* numComponentsText = nullptr;       // 0xC0, "numComponentsText"
@@ -128,7 +128,7 @@ int32_t ComponentInfoDisplay_ListSettings_c_CreateInstance(void* object, void** 
 ComponentInfoDisplay_ListComponents* ComponentInfoDisplay_ListComponents_c_FromHandle(void* object); // 0x825B07A0
 int32_t ComponentInfoDisplay_ListComponents_c_CreateInstance(void* object, void** instance); // 0x825B0818
 // The lists' focus notify: a setting gives the model its colour, a component is shown.
-int32_t ComponentInfoDisplay_util_825B1118(ComponentInfoDisplay* scene, void* source); // 0x825B1118
+int32_t ComponentInfoDisplay_c_OnItemFocused(ComponentInfoDisplay* scene, void* source); // 0x825B1118
 // Drops the component and relists the rest; whether any are left.
 int32_t ComponentInfoDisplay_RemoveComponentAndRefresh(ComponentInfoDisplay* scene,
                                                        ComponentInfoEntry* component); // 0x825B1228

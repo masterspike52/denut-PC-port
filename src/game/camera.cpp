@@ -124,7 +124,7 @@ void CameraEffects_Update()
 
 // 0x822BD5B0. The Xbox walks the previous links from the head first; nothing sets the head's, so the effect goes in
 // right after the head.
-CameraEffect* avatar_util_822BD5B0(uint8_t kind)
+CameraEffect* CameraEffects_Add(uint8_t kind)
 {
     auto* const effect = static_cast<CameraEffect*>(Mem_Alloc(sizeof(CameraEffect))); // 0x90 bytes on the Xbox
     std::memset(effect, 0, sizeof(CameraEffect));
@@ -158,14 +158,14 @@ struct CameraEffectAsset
 
 // 0x822BD4D0. Starts the camera effect in the asset, placed at the position when one is given; null without the
 // asset.
-CameraEffect* ScriptCommand_util_822BD4D0(const AssetId* id, const Vec4* position)
+CameraEffect* CameraEffects_StartFromAsset(const AssetId* id, const Vec4* position)
 {
     if (!id || !*id)
         return nullptr;
     auto* const asset = static_cast<const CameraEffectAsset*>(Asset_Get(id, 0));
     if (!asset)
         return nullptr;
-    CameraEffect* const effect = avatar_util_822BD5B0(static_cast<uint8_t>(asset->kind));
+    CameraEffect* const effect = CameraEffects_Add(static_cast<uint8_t>(asset->kind));
     effect->offset = asset->offset;
     effect->decay = asset->decay;
     if (position && asset->farDistance > 0.0f)
@@ -188,7 +188,7 @@ void Camera_Init(Camera* camera, const char* name, uint32_t flags)
     camera->flags = flags;
     camera->position = kZero;
     camera->lookAt = kZero;
-    if (flags & kCameraFlag1)
+    if (flags & kCameraFlagUsesAngles)
     {
         camera->roll = 0.0f;
         camera->yaw = 0.0f;
@@ -228,7 +228,7 @@ void CameraSystem_Init()
     g_viewportIsStale = 1;
     dword_82E1B6D0 = 0;
     if (g_app)
-        AudioListener_Attach(g_app->layoutStack, g_uiWorld, 0);
+        ViewportLayoutStack_SetLayout(g_app->layoutStack, g_uiWorld, 0);
     g_displayAspectMode = g_isWidescreen != 0;
     g_viewportViews[0].isActive = 0;
     g_viewportViews[1].isActive = 0;
@@ -287,7 +287,7 @@ void SplitScreen_Update()
         return;
     }
     if (g_app)
-        AudioListener_Attach(g_app->layoutStack, g_uiWorld, layout);
+        ViewportLayoutStack_SetLayout(g_app->layoutStack, g_uiWorld, layout);
 }
 
 // 0x822DB248. Makes each viewport's camera current in turn to record its values, then restores the current one.
@@ -340,7 +340,7 @@ bool CameraSystem_IsSplitScreen()
 }
 
 // 0x822BC888. Copies the viewport's camera viewport into out, if the viewport is in use.
-bool memcpy_wrapper_822BC888(int32_t viewport, D3DViewport* out)
+bool Viewport_CopyCameraViewport(int32_t viewport, D3DViewport* out)
 {
     if (!g_isViewportUsed[viewport])
         return false;
@@ -351,23 +351,23 @@ bool memcpy_wrapper_822BC888(int32_t viewport, D3DViewport* out)
 // 0x8225CF80
 float Camera_LodScaleSquared(float angle, float height)
 {
-    const float scale = height / (Common_util_821D66C8(angle * 0.5f) * 2.0f);
+    const float scale = height / (Math_Tan(angle * 0.5f) * 2.0f);
     return scale * scale;
 }
 
-// 0x821D66C8. The Xbox calls the CRT's double tan (Group821EAE98, 0x821EAE98) and rounds the result.
-float Common_util_821D66C8(float x)
+// 0x821D66C8. The Xbox calls the CRT's double tan (0x821EAE98) and rounds the result.
+float Math_Tan(float x)
 {
     return static_cast<float>(std::tan(static_cast<double>(x)));
 }
 
 // 0x823B8178. Tells the scenes the old top's world is left, then pushes an entry for the world.
-App_50_Entry* AudioListener_SetWorld(App_50* owner, GameWorld* world)
+ViewportLayoutEntry* ViewportLayoutStack_PushWorld(ViewportLayoutStack* owner, GameWorld* world)
 {
-    const App_50_Entry* const top = App_50_Top(owner);
+    const ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
     if (top && top->world != world)
         SceneTable_ForEach(g_app->sceneTable, Scene_OnWorldLeft, top->world);
-    auto* const entry = static_cast<App_50_Entry*>(InlineArray_Push(&owner->entries));
+    auto* const entry = static_cast<ViewportLayoutEntry*>(InlineArray_Push(&owner->entries));
     entry->world = world;
     entry->viewportCount = 0;
     entry->sceneId = kNoScene;
@@ -389,11 +389,11 @@ App_50_Entry* AudioListener_SetWorld(App_50* owner, GameWorld* world)
 
 // 0x823B8250. Pops the top entry, closing its scenes; the entry below becomes the frontend world's unless it's
 // the world going.
-void Level_Destroy_helper_823B8250(App_50* owner, GameWorld* world)
+void ViewportLayoutStack_PopWorld(ViewportLayoutStack* owner, GameWorld* world)
 {
-    if (App_50_Entry* const top = App_50_Top(owner))
+    if (ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner))
     {
-        Level_util_823B8348(owner, top);
+        IngameView_CloseViewportScenes(owner, top);
         if (top->sceneId != kNoScene)
         {
             App_CloseScene(owner->app, &top->sceneId, 0);
@@ -401,7 +401,7 @@ void Level_Destroy_helper_823B8250(App_50* owner, GameWorld* world)
         }
         InlineArray_Remove(&owner->entries, top);
     }
-    const App_50_Entry* const next = App_50_Top(owner);
+    const ViewportLayoutEntry* const next = ViewportLayoutStack_GetTop(owner);
     if (!next || next->world == world)
         return;
     GameWorld* const shown = next->world;
@@ -411,17 +411,17 @@ void Level_Destroy_helper_823B8250(App_50* owner, GameWorld* world)
         if (g_app)
             g_app->activeWorld = shown;
     }
-    SceneTable_ForEach(g_app->sceneTable, sceneControlObj_callback, shown);
+    SceneTable_ForEach(g_app->sceneTable, Scene_OnWorldReturned, shown);
 }
 
 // 0x823B85B8. Opens the scene for the viewport layout on the top entry, then tells the world when it changed.
-void AudioListener_Attach(App_50* owner, GameWorld* world, int32_t layout)
+void ViewportLayoutStack_SetLayout(ViewportLayoutStack* owner, GameWorld* world, int32_t layout)
 {
-    App_50_Entry* const entry = App_50_Top(owner);
+    ViewportLayoutEntry* const entry = ViewportLayoutStack_GetTop(owner);
     if (!entry)
         return;
 
-    const int32_t scene = AudioListener_Attach_helper(owner, entry, layout);
+    const int32_t scene = ViewportLayoutEntry_SetUpSlots(owner, entry, layout);
     if (layout == entry->layout)
         return;
 
@@ -448,12 +448,12 @@ void AudioListener_Attach(App_50* owner, GameWorld* world, int32_t layout)
     alignas(16) uint8_t message[0x40];
     WorldMessage_Init(message, 126);
     for (WorldActorEntry* it = world->actors; it < world->actorsEnd; ++it)
-        it->actor->vf3(message);
+        it->actor->HandleMessage(message);
     WorldMessages_Post(world, message);
 }
 
 // 0x823B8728. Sets the entry's viewport slots for the layout and returns the scene to open, 0 for none.
-int32_t AudioListener_Attach_helper(App_50* owner, App_50_Entry* entry, int32_t layout)
+int32_t ViewportLayoutEntry_SetUpSlots(ViewportLayoutStack* owner, ViewportLayoutEntry* entry, int32_t layout)
 {
     uint32_t count;
     int32_t scene = 0;
@@ -472,7 +472,7 @@ int32_t AudioListener_Attach_helper(App_50* owner, App_50_Entry* entry, int32_t 
         scene = 10;
         break;
     default:
-        Level_util_823B8348(owner, entry);
+        IngameView_CloseViewportScenes(owner, entry);
         count = 0;
         break;
     }
@@ -509,7 +509,7 @@ int32_t ViewportsInUse()
     return count;
 }
 
-// The shared tail of Game_util_82208C50 and Game_util_822050D0: modes 0 and 2 are 4:3 and 2.35:1, or the display's
+// The shared tail of Viewport_GetCameraAspect and Viewport_GetDisplayAspect: modes 0 and 2 are 4:3 and 2.35:1, or the display's
 // shape if that's wider still. The rest have the display's, which was always 16:9 on the Xbox.
 float AspectForMode(uint32_t mode)
 {
@@ -527,8 +527,8 @@ float AspectForMode(uint32_t mode)
         width = 2.35f;
         height = 1.0f;
     }
-    const float perColumn = width / Game_shared_822BC550();
-    return perColumn / (height / Game_shared_822BC5E0());
+    const float perColumn = width / SplitScreen_GetColumnCount();
+    return perColumn / (height / SplitScreen_GetRowCount());
 }
 
 float ViewportOffset(uint32_t origin, uint32_t outer, uint32_t inner)
@@ -538,7 +538,7 @@ float ViewportOffset(uint32_t origin, uint32_t outer, uint32_t inner)
 } // namespace
 
 // 0x822BC550
-float Game_shared_822BC550()
+float SplitScreen_GetColumnCount()
 {
     g_wantsStackedSplit = 1;
     const int32_t needed = g_splitIsStacked ? 3 : 2;
@@ -546,7 +546,7 @@ float Game_shared_822BC550()
 }
 
 // 0x822BC5E0
-float Game_shared_822BC5E0()
+float SplitScreen_GetRowCount()
 {
     g_wantsStackedSplit = 1;
     const int32_t needed = g_splitIsStacked ? 2 : 3;
@@ -554,7 +554,7 @@ float Game_shared_822BC5E0()
 }
 
 // 0x82208C50. Mode 3 defers to g_displayAspectMode.
-float Game_util_82208C50()
+float Viewport_GetCameraAspect()
 {
     uint32_t mode = g_currentCamera->aspectMode;
     if (mode == 3)
@@ -563,7 +563,7 @@ float Game_util_82208C50()
 }
 
 // 0x822050D0
-float Game_util_822050D0()
+float Viewport_GetDisplayAspect()
 {
     return AspectForMode(static_cast<uint32_t>(g_displayAspectMode));
 }
@@ -687,8 +687,8 @@ void Viewport_ApplyAspect()
 {
     if (!g_viewportIsStale)
         return;
-    const float aspect = Game_util_82208C50();
-    const float target = Game_util_822050D0();
+    const float aspect = Viewport_GetCameraAspect();
+    const float target = Viewport_GetDisplayAspect();
     const auto* viewport = reinterpret_cast<const D3DViewport*>(&g_currentCamera->viewportX);
     g_currentViewport = *viewport;
     Viewport_FitAspectRect(&g_currentViewport, viewport, aspect, target);
@@ -832,7 +832,7 @@ void Restart_Begin()
     g_currentCamera->projectionScale = cosine / sine * height * 0.5f;
 
     Camera* const camera = g_currentCamera;
-    if (camera->flags & kCameraFlag1)
+    if (camera->flags & kCameraFlagUsesAngles)
         camera->rotation = QuaternionFromAngles(camera->pitch, camera->yaw, camera->roll);
 
     // The view: move by the negated position, then turn by the conjugate.
@@ -844,7 +844,7 @@ void Restart_Begin()
                                 {-position.x, -position.y, -position.z, 1.0f}}};
     g_viewMatrix =
         Matrix44_Multiply(translation, Matrix44_RotationQuaternion(Vec4{-q.x, -q.y, -q.z, q.w}));
-    Common_util_82200498(context, &g_viewMatrix);
+    DrawContext_SetView(context, &g_viewMatrix);
 
     // v68, (0, 0, -1, 0), turned by the camera.
     constexpr Vec4 kForward{kVecNegUnitZ.x, kVecNegUnitZ.y, kVecNegUnitZ.z, kVecNegUnitZ.w};
@@ -865,10 +865,10 @@ void Restart_Finish()
         g_currentCamera->farPlane = kFarLimit;
     const float farZ = g_currentCamera->farPlane;
     const float nearZ = g_currentCamera->nearPlane;
-    const float aspect = Game_util_82208C50();
+    const float aspect = Viewport_GetCameraAspect();
     float sine;
     float cosine;
-    Common_util_82209700(&sine, &cosine, g_cameraFov * kDegreesToRadians * 0.5f);
+    Math_SinCosWrapped(&sine, &cosine, g_cameraFov * kDegreesToRadians * 0.5f);
     const float yScale = cosine / sine;
     const float zScale = farZ / (nearZ - farZ);
     g_projectionMatrix = Matrix44{{{yScale / aspect, 0.0f, 0.0f, 0.0f},
@@ -879,8 +879,8 @@ void Restart_Finish()
 
     const float helperFar = g_currentCamera->farPlane;
     const float helperNear = g_currentCamera->nearPlane;
-    Restart_Finish_helper(g_cameraFov, Game_util_82208C50(), helperNear, helperFar, &g_inverseViewMatrix, &g_cameraFrustum);
-    Common_util_82239C18(context, &g_projectionMatrix);
+    Frustum_FromCamera(g_cameraFov, Viewport_GetCameraAspect(), helperNear, helperFar, &g_inverseViewMatrix, &g_cameraFrustum);
+    DrawContext_SetProjection(context, &g_projectionMatrix);
     g_projectionIsStale = 0;
 }
 
@@ -893,7 +893,7 @@ float Dot3(const float* a, const float* b)
 } // namespace
 
 // 0x8221DE68. Builds the corners and planes of the view volume, then moves them by the matrix's rows.
-void Restart_Finish_helper(float fov, float aspect, float nearZ, float farZ, const Matrix44* matrix,
+void Frustum_FromCamera(float fov, float aspect, float nearZ, float farZ, const Matrix44* matrix,
                            Frustum* out)
 {
     float sine;
@@ -938,7 +938,7 @@ void Restart_Finish_helper(float fov, float aspect, float nearZ, float farZ, con
 
 // 0x82A03D50. Tests the box between corners a and b against the outward planes: 0 when it's wholly outside one,
 // 1 when it crosses one, 2 when it's inside all six.
-int32_t ParticleEmitterObject_util_82A03D50(const Frustum* view, const Vec4* a, const Vec4* b)
+int32_t Frustum_TestBox(const Frustum* view, const Vec4* a, const Vec4* b)
 {
     const float boxA[3] = {a->x, a->y, a->z};
     const float boxB[3] = {b->x, b->y, b->z};
@@ -976,17 +976,17 @@ bool CameraList_SelectByName(uint32_t viewport, const char* name)
     if ((camera->flags & 2) && active && !(active->flags & 4))
     {
         camera->position = active->position;
-        if (camera->flags & kCameraFlag1)
+        if (camera->flags & kCameraFlagUsesAngles)
         {
             Vec4 direction;
-            entityMindPlayer_util_8221E908(g_viewportCameras[viewport], &direction);
+            Camera_GetDirection(g_viewportCameras[viewport], &direction);
             const Vec4 back{-direction.x, -direction.y, -direction.z, -direction.w};
             Vector3_ToPitchYaw(&camera->pitch, &camera->yaw, back);
             camera->roll = 0.0f;
         }
         else
         {
-            Common_util_82261F10(g_viewportCameras[viewport], &camera->rotation);
+            Camera_GetRotation(g_viewportCameras[viewport], &camera->rotation);
         }
     }
     g_viewportCameras[viewport] = camera;
@@ -1024,9 +1024,9 @@ void CameraSystem_AddCamera(uint32_t viewport, Camera* camera, int32_t priority)
 }
 
 // 0x821B8DF8. With flag 1 the camera takes the rotation as angles, turned half way round; otherwise as is.
-void Common_util_821B8DF8(Camera* camera, const Vec4* rotation)
+void Camera_SetRotation(Camera* camera, const Vec4* rotation)
 {
-    if (!(camera->flags & kCameraFlag1))
+    if (!(camera->flags & kCameraFlagUsesAngles))
     {
         camera->rotation = *rotation;
         return;
@@ -1042,13 +1042,13 @@ void Common_util_821B8DF8(Camera* camera, const Vec4* rotation)
 }
 
 // 0x822BD840. Turns the camera to face the point and keeps the point in lookAt; with flag 1 it takes the angles.
-void WorldHook7_util_822BD840(Camera* camera, const Vec4* target)
+void Camera_LookAt(Camera* camera, const Vec4* target)
 {
     float pitch;
     float yaw;
     Vector3_ToPitchYaw(&pitch, &yaw, Vec4{camera->position.x - target->x, camera->position.y - target->y,
                                           camera->position.z - target->z, camera->position.w - target->w});
-    if (camera->flags & kCameraFlag1)
+    if (camera->flags & kCameraFlagUsesAngles)
     {
         camera->pitch = pitch;
         camera->yaw = yaw;
@@ -1057,7 +1057,7 @@ void WorldHook7_util_822BD840(Camera* camera, const Vec4* target)
     else
     {
         const Vec4 rotation = QuaternionFromAngles(pitch, yaw, 0.0f);
-        Common_util_821B8DF8(camera, &rotation);
+        Camera_SetRotation(camera, &rotation);
     }
     camera->lookAt = *target;
 }
@@ -1154,7 +1154,7 @@ void CameraSystem_LayoutSplitScreen()
     }
 }
 
-int32_t s_ignoresCameraEffects; // 0x82DE97D4, read by Game_shared_helper_8226EE40; nothing sets it
+int32_t s_ignoresCameraEffects; // 0x82DE97D4, read by CameraEffects_Apply; nothing sets it
 
 namespace
 {
@@ -1172,15 +1172,15 @@ Vec4 CameraQuatFromAngles(const float* angles)
 
 // 0x822BC8E8. Makes the camera current. With update it runs the camera effects on its angles (flag 1) or its
 // rotation, and with a world passes its depthOfField values to the world's; true when there's a world.
-bool Game_shared_822BC8E8(GameWorld* world, int32_t viewport, Camera* camera, int32_t update)
+bool Camera_MakeCurrent(GameWorld* world, int32_t viewport, Camera* camera, int32_t update)
 {
     if (!camera)
         return false;
     if (update)
     {
-        if (camera->flags & kCameraFlag1)
+        if (camera->flags & kCameraFlagUsesAngles)
         {
-            Game_shared_helper_8226EE40(&camera->position, &camera->pitch);
+            CameraEffects_Apply(&camera->position, &camera->pitch);
             camera->rotation = Quat_Normalize(Quat_FromEuler(&camera->pitch));
         }
         else
@@ -1188,13 +1188,13 @@ bool Game_shared_822BC8E8(GameWorld* world, int32_t viewport, Camera* camera, in
             const Vec4 rotation = camera->rotation;
             float angles[3];
             Euler_FromQuaternion(&rotation, 0, &angles[0], &angles[1], &angles[2]);
-            Game_shared_helper_8226EE40(&camera->position, angles);
+            CameraEffects_Apply(&camera->position, angles);
             camera->rotation = Quat_Normalize(CameraQuatFromAngles(angles));
         }
         if (world)
         {
             WorldDepthOfField* const block = world->depthOfField;
-            const bool values = (camera->flags & kCameraFlag10) && !(camera->flags & 0xA0);
+            const bool values = (camera->flags & kCameraFlagDepthOfField) && !(camera->flags & 0xA0);
             if (values)
             {
                 for (int i = 0; i < 5; ++i)
@@ -1220,10 +1220,10 @@ bool Game_shared_822BC8E8(GameWorld* world, int32_t viewport, Camera* camera, in
 }
 
 // 0x82248958. Fits the camera's near and far planes to the world through the current view, then applies them.
-bool Game_shared_82248958(GameWorld* world, int32_t viewport, Camera* camera)
+bool Camera_FitDepthToWorld(GameWorld* world, int32_t viewport, Camera* camera)
 {
     const Matrix44 view = g_viewMatrix;
-    Game_shared_helper_82249490(world, &view, &camera->nearPlane, &camera->farPlane);
+    World_GetDepthRange(world, &view, &camera->nearPlane, &camera->farPlane);
     g_currentCamera->nearPlane = camera->nearPlane;
     g_currentCamera->farPlane = camera->farPlane;
     g_projectionIsStale = 1;
@@ -1233,7 +1233,7 @@ bool Game_shared_82248958(GameWorld* world, int32_t viewport, Camera* camera)
 
 // 0x82249490. The near plane is 0.1; the far plane reaches 10 past the world's farthest corner in view, or is 150
 // without corners.
-void Game_shared_helper_82249490(const GameWorld* world, const Matrix44* view, float* nearZ, float* farZ)
+void World_GetDepthRange(const GameWorld* world, const Matrix44* view, float* nearZ, float* farZ)
 {
     float farthest = 150.0f; // flt_82107E08
     if (world->bounds.isSet)
@@ -1265,7 +1265,7 @@ void Game_shared_helper_82249490(const GameWorld* world, const Matrix44* view, f
 
 // 0x8226EE40. Adds each running camera effect to the position or angles, scaled down with distance when it has a
 // position.
-void Game_shared_helper_8226EE40(Vec4* position, float* angles)
+void CameraEffects_Apply(Vec4* position, float* angles)
 {
     if (s_ignoresCameraEffects)
         return;
@@ -1294,12 +1294,12 @@ void Game_shared_helper_8226EE40(Vec4* position, float* angles)
             amount = effect->offsetSign * effect->offset;
         else
             continue;
-        Game_shared_helper_822BD650(effect->kind, position, angles, amount * scale);
+        CameraEffect_ApplyOffset(effect->kind, position, angles, amount * scale);
     }
 }
 
 // 0x822BD650. Kinds 0 to 2 move the position along y, x or z turned by the angles; kind 3 adds to the second angle.
-void Game_shared_helper_822BD650(uint8_t kind, Vec4* position, float* angles, float amount)
+void CameraEffect_ApplyOffset(uint8_t kind, Vec4* position, float* angles, float amount)
 {
     if (kind < 3)
     {
@@ -1310,7 +1310,7 @@ void Game_shared_helper_822BD650(uint8_t kind, Vec4* position, float* angles, fl
             offset.x = amount;
         else
             offset.z = amount;
-        const Vec4 turned = Common_util_82234CA8(angles, offset);
+        const Vec4 turned = Vector3_RotateByEulerXYZ(angles, offset);
         *position = Vec4{position->x + turned.x, position->y + turned.y, position->z + turned.z,
                          position->w + turned.w};
     }

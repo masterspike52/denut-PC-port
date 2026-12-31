@@ -38,7 +38,7 @@ constexpr const char* kLocators[4] = {"MANSIONCONNECT12", "MANSIONCONNECT13", "M
                                       "MANSIONCONNECT34"};
 constexpr int32_t kOtherLocators[4][4] = {{0, 0, 1, 0}, {0, 0, 0, 2}, {0, 1, 0, 3}, {0, 2, 3, 0}};
 
-Entity_AC0BanjolandMansionPiece& Piece(Entity* entity)
+EntityAvatarBanjolandMansionPieceState& Piece(Entity* entity)
 {
     return entity->banjolandMansionPiece;
 }
@@ -68,30 +68,30 @@ Vec4 RotationAlong(const Vec4& direction)
 // Puts it where it goes for good.
 void PutInPlace(Entity* entity, const Vec4& target)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
-    entity->translation = Common_util_82217A50(entity) ? ThroughMatrix(target, entity->attachment->inverseParentFrame) : target;
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
+    entity->translation = Entity_GetParentKind(entity) ? ThroughMatrix(target, entity->attachment->inverseParentFrame) : target;
     entity->wantedPosition = entity->translation;
     entity->hasTransform = 0;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
     entity->hasTransform = 0;
     entity->rotation = Quat_Normalize(own.placeFrame.rotation);
     entity->wantedRotation = entity->rotation;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
     entity->mass = 0.0f;
-    avatar_util_8229ED40(entity);
+    avatar_CreateWorldPhysics(entity);
     own.isInPlace = 1;
     ++entity->keyframedCount;
     own.placingTime = -1.0f;
-    Common_util_82223698(entity, kCalloutAccept, nullptr);
+    Entity_RunCallouts(entity, kCalloutAccept, nullptr);
 }
 
 // Makes the box where it goes, on the entity its place is given on.
 void MakeBox(Entity* entity)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     Vec4 min;
     Vec4 max;
-    Common_util_822052E8(entity, &min, &max);
+    Entity_GetScaledLocalBox(entity, &min, &max);
     const Vec4 size = Subtract(max, min);
     float angles[3];
     QuaternionToAngles(own.placeFrame.rotation, angles);
@@ -100,19 +100,19 @@ void MakeBox(Entity* entity)
     middle.y += size.y * 0.5f;
     middle = Add(middle, offset);
     const Vec4 relative = Subtract(middle, own.placeFrame.entity->position);
-    Common_util_823A7450(&own.placePhantom, own.placeFrame.entity, size.x, size.y, size.z, &relative, angles, 1, 2);
-    Common_util_823A7500(&own.placePhantom);
+    EntityPhantom_SetUpBox(&own.placePhantom, own.placeFrame.entity, size.x, size.y, size.z, &relative, angles, 1, 2);
+    EntityPhantom_AddToWorld(&own.placePhantom);
     own.placeAngles[0] = angles[0];
     own.placeAngles[1] = angles[1];
     own.placeAngles[2] = angles[2];
     own.placeMiddle = middle;
-    Common_util_821F4F80(&own.placePhantom, nullptr, nullptr);
+    EntityPhantom_Update(&own.placePhantom, nullptr, nullptr);
 }
 
 // Another piece tells of itself: takes it as the one of a join that goes with it, or keeps it.
 void TakePiece(Entity* entity, WorldMessageMansionPieceNotify* message)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     message->isInPlace = own.isInPlace;
     own.hasQueuedDialog |= message->hasQueuedDialog;
     for (BanjolandMansionJoin& join : own.joins)
@@ -120,7 +120,7 @@ void TakePiece(Entity* entity, WorldMessageMansionPieceNotify* message)
         if (join.otherFrame.entity == message->sender || join.isJoined || join.otherPiece != message->senderPiece)
             continue;
         join.otherFrame.entity = message->sender;
-        EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5DD0(entity, &join);
+        EntityAvatarBanjolandMansionPiece_SetOtherJoinFrame(entity, &join);
         ++message->joinedCount;
         return;
     }
@@ -146,8 +146,8 @@ const ObjectClass* EntityAvatarBanjolandMansionPiece_GetClass()
         table.init = EntityAvatarBanjolandMansionPiece_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarBanjolandMansionPiece_HandleMessage;
-        table.step = avatar_Slot5;
-        table.stepAfterPhysics = EntityAvatarBanjolandMansionPiece_Slot6;
+        table.step = avatar_Step;
+        table.stepAfterPhysics = EntityAvatarBanjolandMansionPiece_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -158,7 +158,7 @@ int32_t EntityAvatarBanjolandMansionPiece_Init(Object* object, const ObjCreatePa
 {
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarBanjolandMansionPieceParams*>(createParams);
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     own.piece = params->piece;
     own.blockedDialog = params->blockedDialog;
     for (int32_t i = 0; i < 2; ++i)
@@ -173,15 +173,15 @@ int32_t EntityAvatarBanjolandMansionPiece_Init(Object* object, const ObjCreatePa
 }
 
 // 0x823F50F0. Tells the others of itself until the pieces it joins have taken it.
-void EntityAvatarBanjolandMansionPiece_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarBanjolandMansionPiece_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     if (own.joinedCount != (own.piece == kLastPiece ? 2 : 1))
     {
         WorldMessageMansionPieceNotify message = NotifyFrom(entity);
-        Common_util_8220B828(world, &message);
+        World_SendToObjects(world, &message);
         own.joinedCount += message.joinedCount;
-        avatar_Slot6(entity, world);
+        avatar_StepAfterPhysics(entity, world);
         return;
     }
 
@@ -189,13 +189,13 @@ void EntityAvatarBanjolandMansionPiece_Slot6(Entity* entity, GameWorld* world)
     const Vec4 middle = ThroughMatrix(
         AddScaled(entity->localBoxMin, Subtract(entity->localBoxMax, entity->localBoxMin), 0.5f), entity->transform);
     Vec4 target;
-    EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5C78(&own.placeFrame, &target);
+    BanjolandMansionFrame_GetWorldPosition(&own.placeFrame, &target);
     const Vec4 delta = Subtract(target, middle);
     const float distance = std::sqrt(Dot3(delta, delta));
     if (own.isInPlace && entity->keyframedCount)
     {
         const Vec4 position = own.placeFrame.position;
-        Common_util_829DBDC0(&position, &own.placeFrame.rotation, 1.0f / entity->frameTime, entity->rigidBody);
+        hkpKeyFrameUtility_applyHardKeyFrame(&position, &own.placeFrame.rotation, 1.0f / entity->frameTime, entity->rigidBody);
     }
     else if (own.isNearPlace)
     {
@@ -204,39 +204,39 @@ void EntityAvatarBanjolandMansionPiece_Slot6(Entity* entity, GameWorld* world)
     }
     else if (distance < kNear)
     {
-        if (EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5B08(entity))
+        if (EntityAvatarBanjolandMansionPiece_IsPlaceClear(entity))
         {
             own.isNearPlace = 1;
             own.placingTime = 0.0f;
             own.nearMiddle = middle;
             own.nearRotation = rotation;
-            Common_util_8229EDF8(entity);
-            Common_util_822B0CC0(entity, 1, 0, false);
+            Entity_RemoveFromPhysics(entity);
+            Entity_SetModelValue(entity, 1, 0, false);
         }
         else if (!own.hasQueuedDialog && EntityAvatarBanjolandMansionPiece_TryStartDialog(entity))
         {
             WorldMessageMansionPieceNotify message = NotifyFrom(entity);
             message.hasQueuedDialog = 1;
-            Common_util_8220B828(entity->world, &message);
+            World_SendToObjects(entity->world, &message);
             own.hasQueuedDialog = 1;
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x823F5490
 void EntityAvatarBanjolandMansionPiece_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarInserted:
         avatar_HandleMessage(object, message);
         if (static_cast<const WorldMessageAvatarInserted*>(message)->object == entity)
         {
-            Common_util_822B0CC0(entity, 1, 1, false);
-            EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F6330(entity);
+            Entity_SetModelValue(entity, 1, 1, false);
+            EntityAvatarBanjolandMansionPiece_SetOwnJoinFrames(entity);
             own.placeFrame.entity = static_cast<Entity*>(entity->world->background);
             MakeBox(entity);
         }
@@ -244,9 +244,9 @@ void EntityAvatarBanjolandMansionPiece_HandleMessage(Object* object, void* messa
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&own.placePhantom, removed);
+        EntityPhantom_DropEntity(&own.placePhantom, removed);
         if (removed == entity)
-            Common_util_823A75A0(&own.placePhantom);
+            EntityPhantom_TearDown(&own.placePhantom);
         break;
     }
     case kObjMsgObjectGetInteractState:
@@ -275,10 +275,10 @@ int32_t EntityAvatarBanjolandMansionPiece_TryStartDialog(Entity* entity)
 }
 
 // 0x823F5B08
-bool EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5B08(Entity* entity)
+bool EntityAvatarBanjolandMansionPiece_IsPlaceClear(Entity* entity)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
-    Common_util_821F4F80(&own.placePhantom, nullptr, nullptr);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
+    EntityPhantom_Update(&own.placePhantom, nullptr, nullptr);
     Entity* const* const end = InlineArray_End<Entity*>(own.placePhantom.entities);
     for (Entity* const* entry = InlineArray_Begin<Entity*>(own.placePhantom.entities); entry < end; ++entry)
     {
@@ -303,13 +303,13 @@ bool EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5B08(Entity*
 }
 
 // 0x823F5C78
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5C78(const BanjolandMansionFrame* frame, Vec4* out)
+void BanjolandMansionFrame_GetWorldPosition(const BanjolandMansionFrame* frame, Vec4* out)
 {
     *out = Add(Quat_Rotate(frame->entity->rotation, frame->position), frame->entity->position);
 }
 
 // 0x823F5DD0
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5DD0(Entity* entity, BanjolandMansionJoin* join)
+void EntityAvatarBanjolandMansionPiece_SetOtherJoinFrame(Entity* entity, BanjolandMansionJoin* join)
 {
     const char* const name = kLocators[kOtherLocators[Piece(entity).piece - 1][join->otherPiece - 1]];
     const Effect* const locator = LocatorList_FindByName(&Model(join->otherFrame.entity)->effects, name);
@@ -320,9 +320,9 @@ void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F5DD0(Entity*
 }
 
 // 0x823F6330. Both passes set the first join's rotation, from its own direction; the second's stays unset.
-void EntityAvatarBanjolandMansionPiece_GetClass_callback_helper_823F6330(Entity* entity)
+void EntityAvatarBanjolandMansionPiece_SetOwnJoinFrames(Entity* entity)
 {
-    Entity_AC0BanjolandMansionPiece& own = Piece(entity);
+    EntityAvatarBanjolandMansionPieceState& own = Piece(entity);
     for (int32_t i = 0; i < 2; ++i)
     {
         const Effect* const locator =

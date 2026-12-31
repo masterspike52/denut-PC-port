@@ -92,32 +92,32 @@ void StoreAmbient(RenderGraphInstance* graph)
 } // namespace
 
 // 0x82218AC8
-void avatar_Slot5(Entity* entity, GameWorld* world)
+void avatar_Step(Entity* entity, GameWorld* world)
 {
-    if (Common_util_82217A50(entity))
-        Common_util_82217AC8(entity);
-    avatar_util_82219B88(entity);
-    Common_util_82218BA0(entity);
-    avatar_util_8221AB58(entity, world);
+    if (Entity_GetParentKind(entity))
+        Entity_UpdateTransform(entity);
+    avatar_UpdateVisibilityAndPulse(entity);
+    Entity_StepAnimPlayer(entity);
+    Entity_PoseModel(entity, world);
     avatar_SpawnWaterImpactBubbles(entity, world);
     avatar_UpdateAttachedFx(entity, world);
-    avatar_util_82219660(entity);
-    avatar_util_8221AA80(entity, 0);
-    actor_util_82216700(entity);
-    avatar_util_822165E0(entity);
-    Common_util_8221A8A0(entity);
-    avatar_util_82349728(&entity->movingPartList, entity->world);
+    avatar_UpdateModelAndTint(entity);
+    avatar_StepNavigation(entity, 0);
+    avatar_StepNetObject(entity);
+    avatar_UpdateNetFollow(entity);
+    Entity_UpdateCollisionSoundsAndEffects(entity);
+    MovingPartList_UpdateSoundsAndEffects(&entity->movingPartList, entity->world);
     entity->age += entity->frameTime;
     ++entity->stepCount;
-    avatar_util_82218CD8(entity);
+    avatar_UpdateAmbientLight(entity);
 }
 
 // 0x82219B88
-void avatar_util_82219B88(Entity* entity)
+void avatar_UpdateVisibilityAndPulse(Entity* entity)
 {
     Vec4 middle;
     float radius;
-    EntityGenerateEffect_util(entity, &middle, &radius);
+    Entity_GetDrawSphere(entity, &middle, &radius);
     int32_t visible = 0;
     for (int i = 0; i < 2; ++i)
         if (g_viewportCameras[i] && Frustum_SphereVisible(&g_viewportFrustums[i], &middle, radius))
@@ -156,8 +156,8 @@ void avatar_SpawnWaterImpactBubbles(Entity* entity, GameWorld* world)
     if (entity->leastWaterDepth < kBubbleDepth || entity->bubbleFrames >= kBubbleFrames)
         return;
     int32_t index = entity->bubbleFrames;
-    for (const auto* it = InlineArray_Begin<Entity_630>(entity->waterContacts);
-         it < InlineArray_End<Entity_630>(entity->waterContacts); ++it, ++index)
+    for (const auto* it = InlineArray_Begin<WaterContact>(entity->waterContacts);
+         it < InlineArray_End<WaterContact>(entity->waterContacts); ++it, ++index)
     {
         if (index & 3)
             continue;
@@ -208,7 +208,7 @@ void avatar_UpdateAttachedFx(Entity* entity, GameWorld* world)
 }
 
 // 0x82219660
-void avatar_util_82219660(Entity* entity)
+void avatar_UpdateModelAndTint(Entity* entity)
 {
     if (ModelInstance* const model = Model(entity))
     {
@@ -216,24 +216,24 @@ void avatar_util_82219660(Entity* entity)
         WorldEnvironment* const environment = entity->world->environment;
         const Matrix44 transform = entity->transform;
         for (int32_t i = 0; i < model->lightCount; ++i)
-            Vehicle_util(environment, model->lightHandles[i], transform, model);
+            WorldEnvironment_UpdateLight(environment, model->lightHandles[i], transform, model);
     }
     if (entity->world->environment && entity->environmentIndex >= 0)
-        Vehicle_util_823534C0(entity->world->environment->lightBoxes->boxes, entity->environmentIndex, entity->position, 1.0f);
+        SortedBoxes_Move(entity->world->environment->lightBoxes->boxes, entity->environmentIndex, entity->position, 1.0f);
     if (entity->tintFrames > 0 && --entity->tintFrames == 0)
     {
         entity->colour = Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-        Common_util_825299F8(entity);
+        LevelScript_RecordColour(entity);
     }
 }
 
 // 0x82216700. A local object's state has its world's slot, 2 when no slot has the world.
-void actor_util_82216700(Entity* entity)
+void avatar_StepNetObject(Entity* entity)
 {
     MultiplayerObject* const net = entity->netObject;
     if (!net)
         return;
-    actor_util_helper_822B1A20(net);
+    AvatarNetObj_Step(net);
     if (!NetObj_IsLocal(net) || net->tellsLinks || !entity->world)
         return;
     uint8_t value = 2;
@@ -246,21 +246,21 @@ void actor_util_82216700(Entity* entity)
         }
     }
     NetField_SetByteInRange(&static_cast<AvatarNetFields*>(net->fields)->sceneId, value);
-    banjoactor_util_8236A890(entity);
+    avatar_SendNetChanges(entity);
 }
 
 // 0x8236A890
-void banjoactor_util_8236A890(Entity* entity)
+void avatar_SendNetChanges(Entity* entity)
 {
-    MultiplayerObject* const net = entity->netObject;
-    if (!net || !NetObj_IsLocal(net) || !g_sendsNetObjects || !net->vf16())
+    auto* const net = static_cast<ObjNetObj*>(entity->netObject);
+    if (!net || !NetObj_IsLocal(net) || !g_sendsNetObjects || !net->CanBeSent())
         return;
-    net->vf22();
-    Common_util_8267BB18(net);
+    net->WriteBlockList();
+    NetObj_SendCreateToAll(net);
 }
 
 // 0x822165E0. Once the time to get there is up, one that is still or told to go on keeps to the last update.
-void avatar_util_822165E0(Entity* entity)
+void avatar_UpdateNetFollow(Entity* entity)
 {
     if (!entity->followsNet)
         return;
@@ -283,9 +283,9 @@ void avatar_util_822165E0(Entity* entity)
 }
 
 // 0x8221A8A0
-void Common_util_8221A8A0(Entity* entity)
+void Entity_UpdateCollisionSoundsAndEffects(Entity* entity)
 {
-    for (auto* it = InlineArray_Begin<Entity_490>(entity->swings); it < InlineArray_End<Entity_490>(entity->swings);
+    for (auto* it = InlineArray_Begin<EntitySwing>(entity->swings); it < InlineArray_End<EntitySwing>(entity->swings);
          ++it)
         SwingSound_Update(&it->sound, entity, &it->position, &it->relativeSpin, it->angle, it->minAngle, it->maxAngle);
 
@@ -300,7 +300,7 @@ void Common_util_8221A8A0(Entity* entity)
                              InlineArray_End<CollisionContactRecord>(info->records),
                              [](const CollisionContactRecord& record) { return !(record.flags & 4); });
             if (found < end)
-                DataRef_82004B5C(handle->kindId, script, handle, false);
+                ScriptHandleKind_SendCurrentTransform(handle->kindId, script, handle, false);
         }
     }
 
@@ -310,20 +310,20 @@ void Common_util_8221A8A0(Entity* entity)
     if (info->flags & (kInfoSounds | kInfoEffects))
     {
         const Vec4 middle{entity->capsuleBase.x, entity->capsuleHeight * 0.5f + entity->capsuleBase.y, entity->capsuleBase.z, 0.0f};
-        Common_util_822052E8(entity, &low, &high);
+        Entity_GetScaledLocalBox(entity, &low, &high);
         const Vec4 turned = Vec3_TransformNormal(middle, entity->transform);
         const Vec4& origin = entity->transform.r[3];
         soundPosition = Vec4{turned.x + origin.x, turned.y + origin.y, turned.z + origin.z, turned.w + origin.w};
     }
     const PhysicsWaterState water{entity->probeAction != nullptr, entity->totalVolume, entity->submergedVolume, entity->isProbeInWater,
                                   &entity->waterContacts};
-    avatar_util_8221A668(info, entity, &water, entity->mass, low, high, entity->velocity, entity->angularVelocity, soundPosition);
+    CollisionInfo_UpdateSoundsAndEffects(info, entity, &water, entity->mass, low, high, entity->velocity, entity->angularVelocity, soundPosition);
 }
 
 // 0x82349728
-void avatar_util_82349728(InlineArray* parts, GameWorld* world)
+void MovingPartList_UpdateSoundsAndEffects(InlineArray* parts, GameWorld* world)
 {
-    for (auto* part = InlineArray_Begin<Entity_758>(*parts); part < InlineArray_End<Entity_758>(*parts); ++part)
+    for (auto* part = InlineArray_Begin<MovingPart>(*parts); part < InlineArray_End<MovingPart>(*parts); ++part)
     {
         if (part->worldState != 1)
             continue;
@@ -339,19 +339,19 @@ void avatar_util_82349728(InlineArray* parts, GameWorld* world)
                                  InlineArray_End<CollisionContact>(info->contacts),
                                  [](const CollisionContact& contact) { return !(contact.flags & 4); });
                 if (found < end)
-                    DataRef_82004B5C(handle->kindId, script, handle, false);
+                    ScriptHandleKind_SendCurrentTransform(handle->kindId, script, handle, false);
             }
         }
-        avatar_util_helper_8221C8F8(part);
+        MovingPart_MoveNavigationAgent(part);
         const PhysicsWaterState water{part->probe.probeAction != nullptr, part->totalVolume, part->submergedVolume, part->isInWater,
                                       &part->probePoints};
-        avatar_util_8221A668(info, part->entity, &water, part->mass, part->boxMin, part->boxMax, part->velocity,
+        CollisionInfo_UpdateSoundsAndEffects(info, part->entity, &water, part->mass, part->boxMin, part->boxMax, part->velocity,
                              part->angularVelocity, info->position);
     }
 }
 
 // 0x8221A668
-void avatar_util_8221A668(CollisionInfo* info, Entity* entity, const PhysicsWaterState* water, float mass,
+void CollisionInfo_UpdateSoundsAndEffects(CollisionInfo* info, Entity* entity, const PhysicsWaterState* water, float mass,
                           const Vec4& low, const Vec4& high, const Vec4& velocity, const Vec4& angularVelocity,
                           const Vec4& soundPosition)
 {
@@ -366,7 +366,7 @@ void avatar_util_8221A668(CollisionInfo* info, Entity* entity, const PhysicsWate
             const Vec4 toInfo = Sub(info->position, camera->position);
             nearest = std::min(nearest, Dot3(toInfo, toInfo));
             Vec4 forward;
-            entityMindPlayer_util_8221E908(camera, &forward);
+            Camera_GetDirection(camera, &forward);
             facing = std::max(facing, Dot3(toInfo, forward));
         }
     }
@@ -379,7 +379,7 @@ void avatar_util_8221A668(CollisionInfo* info, Entity* entity, const PhysicsWate
                             velocity, angularVelocity, soundPosition);
     const bool unseen = far || facing <= 0.0f;
     if ((info->flags & kInfoEffects) && (!unseen || info->effects.mayPlay))
-        avatar_util_helper_822A2840(&info->effects, entity, begin, unseen ? begin : end, water, mass, info, unseen,
+        CollisionEffects_Update(&info->effects, entity, begin, unseen ? begin : end, water, mass, info, unseen,
                                     info->position, info->rotation, low, high, velocity);
 
     if (info->contacts.count)
@@ -393,28 +393,28 @@ void avatar_util_8221A668(CollisionInfo* info, Entity* entity, const PhysicsWate
 }
 
 // 0x82218CD8
-void avatar_util_82218CD8(Entity* entity)
+void avatar_UpdateAmbientLight(Entity* entity)
 {
     const ModelInstance* const model = Model(entity);
     if (!model)
         return;
     GameWorld* const world = entity->world;
-    avatar_util_helper_82218D60(world->lightProbes, model->renderGraph, &entity->transform);
+    RenderGraph_SetAmbientLight(world->lightProbes, model->renderGraph, &entity->transform);
     if (entity->drawFlags & 0x40)
         return;
     if (!world->environment->isApplied)
         WorldEnvironment_Apply(world->environment);
-    avatar_util_helper_822E7228(model, world->lightProbes);
+    ModelInstance_LightAttachments(model, world->lightProbes);
     entity->drawFlags |= 0x40;
 }
 
 // 0x82218D60. The light where the model is, or for a flagged graph the probes' own or the world's.
-void avatar_util_helper_82218D60(LightProbes* probes, RenderGraphInstance* graph, const Matrix44* transform)
+void RenderGraph_SetAmbientLight(LightProbes* probes, RenderGraphInstance* graph, const Matrix44* transform)
 {
     constexpr size_t kRowSize = 0x40;
     if (!(graph->flags & kGraphWorldAmbient))
     {
-        Vehicle_util_82218E98(probes, transform, AmbientRow(graph, 0), AmbientRow(graph, 1), AmbientRow(graph, 2), 1,
+        LightProbes_GetLighting(probes, transform, AmbientRow(graph, 0), AmbientRow(graph, 1), AmbientRow(graph, 2), 1,
                               2);
     }
     else if (probes->isOn && probes->isLoaded)
@@ -435,7 +435,7 @@ void avatar_util_helper_82218D60(LightProbes* probes, RenderGraphInstance* graph
 }
 
 // 0x822E7228
-void avatar_util_helper_822E7228(const ModelInstance* instance, LightProbes* probes)
+void ModelInstance_LightAttachments(const ModelInstance* instance, LightProbes* probes)
 {
     for (int32_t i = 0; i < instance->attachmentCount; ++i)
     {
@@ -444,8 +444,8 @@ void avatar_util_helper_822E7228(const ModelInstance* instance, LightProbes* pro
             attachment.firstChild ? Vec4{attachment.centre.x, attachment.centre.y, attachment.centre.z, 1.0f}
                              : attachment.firstFrame->r[3];
         RenderGraphInstance* const graph = attachment.instance->renderGraph;
-        Vehicle_util_82218F80(probes, &position, AmbientRow(graph, 0), AmbientRow(graph, 1), AmbientRow(graph, 2), 0);
+        LightProbes_BlendAtPosition(probes, &position, AmbientRow(graph, 0), AmbientRow(graph, 1), AmbientRow(graph, 2), 0);
         StoreAmbient(graph);
-        avatar_util_helper_822E7228(attachment.instance, probes);
+        ModelInstance_LightAttachments(attachment.instance, probes);
     }
 }

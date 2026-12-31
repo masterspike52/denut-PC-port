@@ -17,35 +17,35 @@ constexpr uint32_t kBareBytes = 8; // kinds 6 and 8 are only their two words
 
 void VisitPickStep(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.I32("unk0C", at + 0x0C);
-    c.I32("unk10", at + 0x10);
-    c.I32("unk14", at + 0x14);
+    c.Aid("block", at + 0x08);
+    c.I32("cursorX", at + 0x0C);
+    c.I32("cursorY", at + 0x10);
+    c.I32("cursorZ", at + 0x14);
 }
 
 void VisitDialogStep(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.F32("unk0C", at + 0x0C);
-    c.I32("unk10", at + 0x10);
+    c.Aid("dialog", at + 0x08);
+    c.F32("time", at + 0x0C);
+    c.I32("entersExitMode", at + 0x10);
 }
 
 void VisitPlaceStep(Codec& c, uint32_t at)
 {
-    c.I32("unk08", at + 0x08);
-    c.I32("unk0C", at + 0x0C);
-    c.I32("unk10", at + 0x10);
-    c.I32("unk14", at + 0x14);
-    c.I32("unk18", at + 0x18);
-    c.I32("unk1C", at + 0x1C);
-    c.I32("unk20", at + 0x20);
-    c.Aid("unk24", at + 0x24);
+    c.I32("targetX", at + 0x08);
+    c.I32("targetY", at + 0x0C);
+    c.I32("targetZ", at + 0x10);
+    c.I32("checksTurn", at + 0x14);
+    c.I32("turn", at + 0x18);
+    c.I32("allowsOtherTurn", at + 0x1C);
+    c.I32("otherTurn", at + 0x20);
+    c.Aid("placeDialog", at + 0x24);
 }
 
 void VisitMovieStep(Codec& c, uint32_t at)
 {
-    c.Aid("unk08", at + 0x08);
-    c.Aid("unk0C", at + 0x0C);
+    c.Aid("movie", at + 0x08);
+    c.Aid("dialog", at + 0x0C);
 }
 } // namespace
 
@@ -55,12 +55,16 @@ void VisitGarageTutorial(Codec& c, uint32_t at)
     while (c.Ok() && at < c.Size())
     {
         c.BeginItem();
-        const uint32_t kind = c.U32("unk00", at);
-        const uint32_t size = c.U32("unk04", at + 0x04);
+        const uint32_t kind = c.U32("kind", at);
+        const uint32_t size = c.U32("size", at + 0x04);
         if (kind == kPickStep)
             VisitPickStep(c, at);
-        else if (kind == kModeStep || kind == kPageStep || kind == kFlagStep)
-            c.I32("unk08", at + 0x08);
+        else if (kind == kModeStep)
+            c.I32("mode", at + 0x08);
+        else if (kind == kPageStep)
+            c.I32("page", at + 0x08);
+        else if (kind == kFlagStep)
+            c.I32("editorBits", at + 0x08);
         else if (kind == kDialogStep)
             VisitDialogStep(c, at);
         else if (kind == kPlaceStep)

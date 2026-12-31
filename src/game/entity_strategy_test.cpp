@@ -8,7 +8,7 @@ using namespace entity_strategy;
 
 namespace
 {
-constexpr int32_t kState118 = 118; // the actorBodyStateId_ Common_util_822495A8 is given
+constexpr int32_t kStateStand = 118; // the actorBodyStateId_ actorBody_ChangeState is given
 constexpr uint32_t kBodyPlaced = 4;
 
 // An entity it has been in, 12 bytes on the Xbox.
@@ -52,7 +52,7 @@ void ForgetUsed(TestPCStrategy* self)
     }
 }
 
-// The level's first entity it hasn't been in that Common_util_8223EBF0 lets through.
+// The level's first entity it hasn't been in that Vehicle_CountRiders lets through.
 Entity* FindUnused(const TestPCStrategy* self, const Entity* entity)
 {
     const InlineArray& entities = entity->world->level->vehicles;
@@ -61,13 +61,13 @@ Entity* FindUnused(const TestPCStrategy* self, const Entity* entity)
         const WorldLink* link = self->usedVehicles.next;
         while (link && static_cast<const UsedVehicle*>(link)->vehicle != *it)
             link = link->next;
-        if (!link && !Common_util_8223EBF0(*it, 2))
+        if (!link && !Vehicle_CountRiders(*it, 2))
             return *it;
     }
     return nullptr;
 }
 
-bool HasGoal(const Entity_AC4* mind, int32_t type)
+bool HasGoal(const ActorMind* mind, int32_t type)
 {
     for (const WorldLink* it = mind->goals.next; it; it = it->next)
     {
@@ -103,28 +103,28 @@ static void entityStrategyTestPC_Destroy(Object* object)
 }
 
 // 0x82494950. Finds a new target, near enough for targetRange and its search's radius.
-static TargetBox* entityStrategyTestPC_Slot5_helper(const TestPCStrategy* self, Entity_AC4* mind, Entity* entity)
+static TargetBox* entityStrategyTestPC_FindNewTarget(const TestPCStrategy* self, ActorMind* mind, Entity* entity)
 {
     constexpr float kRadius = 50.0f;
     DropTarget(mind);
     float distance;
-    TargetBox* const found = Common_util_8239E058(&entity->world->targets, entity, kRadius, &distance, self->targetKinds,
+    TargetBox* const found = TargetSearch_FindNearest(&entity->world->targets, entity, kRadius, &distance, self->targetKinds,
                                                        self->searchFlags, 0, -1, 0);
     if (!found)
         return nullptr;
     if ((self->searchRadius > 0.0f && distance > self->searchRadius) || distance > self->targetRange)
         return nullptr;
-    Common_util_8227E238(mind, found, 0);
+    actorMind_SetTarget(mind, found, 0);
     return found;
 }
 
 // 0x824946E0
-static void entityStrategyTestPC_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyTestPC_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                        GameWorld* world)
 {
     constexpr float kReach = 1.5f;
     TestPCStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyApproach:
@@ -155,7 +155,7 @@ static void entityStrategyTestPC_Slot5(Object* object, Entity_AC4* mind, EntityA
         if (actor_state::Flag(entity->body, kActorBodyFlagIsJumping) ||
             HasGoal(entity->mind, kActorGoalJumpToPoint) || HasGoal(entity->mind, kActorGoalTraverseClimbPole))
             break;
-        if (entityStrategyTestPC_Slot5_helper(self, mind, entity))
+        if (entityStrategyTestPC_FindNewTarget(self, mind, entity))
             actorStrategy_SetState(self, kActorStrategyAttackKnockDown);
         else if (!HasGoals(mind))
             actorStrategy_SetState(self, kActorStrategyFar);
@@ -176,7 +176,7 @@ static void entityStrategyTestPC_HandleMessage(Object* object, void* message)
 }
 
 // 0x82494A10. A vehicle it hasn't been in; once it has been in all, any.
-static Entity* entityStrategyTestPC_Slot7_helper(TestPCStrategy* self, const Entity* entity)
+static Entity* entityStrategyTestPC_ChooseUnusedVehicle(TestPCStrategy* self, const Entity* entity)
 {
     if (Entity* const found = FindUnused(self, entity))
         return found;
@@ -185,15 +185,15 @@ static Entity* entityStrategyTestPC_Slot7_helper(TestPCStrategy* self, const Ent
 }
 
 // 0x82494598
-static void entityStrategyTestPC_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyTestPC_OnEnter(Object* object, int32_t state, int32_t old)
 {
     TestPCStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     switch (state)
     {
     case kActorStrategyApproach:
-        self->vehicle = entityStrategyTestPC_Slot7_helper(self, entity);
+        self->vehicle = entityStrategyTestPC_ChooseUnusedVehicle(self, entity);
         if (!self->vehicle)
         {
             actorStrategy_SetState(self, kActorStrategyFar);
@@ -214,7 +214,7 @@ static void entityStrategyTestPC_Slot7(Object* object, int32_t state, int32_t ol
         break;
     case kActorStrategyFar:
         if (actor_state::Flag(entity->body, kActorBodyFlagIsInVehicle))
-            Common_util_822495A8(entity->body, kState118);
+            actorBody_ChangeState(entity->body, kStateStand);
         PlayAction(mind, "far");
         break;
     case kActorStrategyNear:
@@ -224,7 +224,7 @@ static void entityStrategyTestPC_Slot7(Object* object, int32_t state, int32_t ol
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -235,19 +235,19 @@ const ObjectClass* EntityStrategyTestPC_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyTestPC_GetSize, entityStrategyTestPC_Init, entityStrategyTestPC_Destroy,
          entityStrategyTestPC_HandleMessage, nullptr},
-        entityStrategyTestPC_Slot5,
+        entityStrategyTestPC_Step,
         ObjectClass_DoNothing,
-        entityStrategyTestPC_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyTestPC_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }
 
 // 0x824940D8. Starts its state's action again each time it's through.
-static void entityStrategyTestPathEngine_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyTestPathEngine_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                GameWorld* world)
 {
-    auto* const self = static_cast<Entity_AC0*>(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    auto* const self = static_cast<ActorStrategy*>(object);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     const int32_t state = self->currentStrategy;
     if (state != kActorStrategyEvade && state != kActorStrategyFar && state != kActorStrategyFollow &&
         state != kActorStrategyWait)
@@ -259,9 +259,9 @@ static void entityStrategyTestPathEngine_Slot5(Object* object, Entity_AC4* mind,
 }
 
 // 0x824941A0
-static void entityStrategyTestPathEngine_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyTestPathEngine_OnEnter(Object* object, int32_t state, int32_t old)
 {
-    auto* const self = static_cast<Entity_AC0*>(object);
+    auto* const self = static_cast<ActorStrategy*>(object);
     switch (state)
     {
     case kActorStrategyEvade:
@@ -280,13 +280,13 @@ static void entityStrategyTestPathEngine_Slot7(Object* object, int32_t state, in
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x82494250. Puts the position on what is between just below it and 100 above, if that is elsewhere.
-static bool entityStrategyTestPathEngine_Slot6_helper(const Entity_AC0* self, GameWorld* world, Vec4* position)
+static bool entityStrategyTestPathEngine_LiftToSurface(const ActorStrategy* self, GameWorld* world, Vec4* position)
 {
     constexpr float kLift = 0.05f;
     constexpr float kSame = 0.01f; // flt_821051C0
@@ -296,11 +296,11 @@ static bool entityStrategyTestPathEngine_Slot6_helper(const Entity_AC0* self, Ga
     Vec4 to = *position;
     to.y += 100.0f;
     bool moved = false;
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     query->ignored.count = 0;
     query->ignored.end = query->ignored.data;
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = entity;
-    if (Common_util_82241C30(query, &from, &to, 0xFFFFFFFF, 0, 0))
+    if (WorldQuery_CastRay(query, &from, &to, 0xFFFFFFFF, 0, 0))
     {
         const Vec4 hit = reinterpret_cast<const CastHit*>(query->results[0].hits->begin)->position;
         const Vec4 delta = Sub(*position, hit);
@@ -318,20 +318,20 @@ static bool entityStrategyTestPathEngine_Slot6_helper(const Entity_AC0* self, Ga
 }
 
 // 0x82494378
-static void entityStrategyTestPathEngine_Slot6(Object* object, Entity_AC4*, EntityAC8*, Entity* entity,
+static void entityStrategyTestPathEngine_LateStep(Object* object, ActorMind*, ActorBody*, Entity* entity,
                                                GameWorld* world)
 {
     if (!(entity->bodyFlags & kBodyPlaced))
         return;
     Vec4 position = entity->position;
-    if (!entityStrategyTestPathEngine_Slot6_helper(static_cast<Entity_AC0*>(object), world, &position))
+    if (!entityStrategyTestPathEngine_LiftToSurface(static_cast<ActorStrategy*>(object), world, &position))
         return;
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
         position = TransformPoint(position, entity->attachment->inverseParentFrame);
     entity->translation = position;
     entity->wantedPosition = position;
     entity->hasTransform = 0;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
 }
 
 // 0x82494048
@@ -340,9 +340,9 @@ const ObjectClass* EntityStrategyTestPathEngine_GetClass()
     static const ActorStrategyClass objectClass = {
         {banjoactorStrategy_GetSize, ObjectClass_ReturnOne, ObjectClass_DoNothing, banjoactorStrategy_HandleMessage,
          nullptr},
-        entityStrategyTestPathEngine_Slot5,
-        entityStrategyTestPathEngine_Slot6,
-        entityStrategyTestPathEngine_Slot7,
-        actorStrategy_Slot8};
+        entityStrategyTestPathEngine_Step,
+        entityStrategyTestPathEngine_LateStep,
+        entityStrategyTestPathEngine_OnEnter,
+        actorStrategy_OnLeave};
     return &objectClass;
 }

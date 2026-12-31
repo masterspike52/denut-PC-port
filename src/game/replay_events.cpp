@@ -64,20 +64,21 @@ bool Reversing(const LevelScript* script)
 }
 
 // What record types 39 to 41 carry: a cue started plain, at a position, or between two.
-struct CueEvent39
+struct CueEventStarted
 {
     uint32_t cue;
     float volume; // 0x04
     int32_t id;   // 0x08, the replay object it's kept as, or negative
 };
-struct CueEvent40
+// Record type 40's.
+struct CueEventStartedAt
 {
     Vec4 position;
     uint32_t cue; // 0x10
     int32_t id;   // 0x14
     float volume; // 0x18
 };
-struct CueEvent41
+struct CueEventStartedBetween
 {
     Vec4 position;
     Vec4 direction; // 0x10
@@ -106,18 +107,18 @@ namespace
 constexpr uint32_t kReplaySpawnHidden = 0x8000; // the entity flag the spawns clear
 
 // Word 18's params: the avatar's and one more word.
-struct ReplayParams18 : AvatarParams
+struct ReplayScoreboardParams : AvatarParams
 {
-    uint32_t unk1C0; // 0x1C0
+    uint32_t lightTexture; // 0x1C0
 };
-static_assert(sizeof(ReplayParams18) == 0x1C4);
+static_assert(sizeof(ReplayScoreboardParams) == 0x1C4);
 
 // Word 22's params, copied whole.
-struct ReplayParams22 : AvatarParams
+struct ReplayMrPatchParams : AvatarParams
 {
     uint8_t unk1C0[0x54];
 };
-static_assert(sizeof(ReplayParams22) == 0x214);
+static_assert(sizeof(ReplayMrPatchParams) == 0x214);
 
 bool AssetPresent(AssetId id)
 {
@@ -127,9 +128,9 @@ bool AssetPresent(AssetId id)
 } // namespace
 
 // 0x8251C060. Fresh avatar params with the stored ones' placement, assets and a few settings.
-void SlaveNetParty_util_8251C060(AvatarParams* params, const AvatarParams* stored)
+void Replay_BuildSpawnParams(AvatarParams* params, const AvatarParams* stored)
 {
-    Common_util_822B9B40(params);
+    AvatarParams_InitDefaults(params);
     params->position[0] = stored->position[0];
     params->position[1] = stored->position[1];
     params->position[2] = stored->position[2];
@@ -148,7 +149,7 @@ void SlaveNetParty_util_8251C060(AvatarParams* params, const AvatarParams* store
 }
 
 // 0x82524160. False while one of the params' three assets isn't in a database.
-bool SlaveNetParty_util_82524160(const AvatarParams* params)
+bool AvatarParams_HasAllAssets(const AvatarParams* params)
 {
     if (params->modelId && !AssetPresent(params->modelId))
         return false;
@@ -157,8 +158,8 @@ bool SlaveNetParty_util_82524160(const AvatarParams* params)
     return !params->animSetId || AssetPresent(params->animSetId);
 }
 
-// 0x821EF490. Sets the entity's unk198, recording it with event 16 while the script records.
-void FnTable821007C8_util_821EF490(Entity* entity, int32_t value)
+// 0x821EF490. Sets whether root motion moves the entity, recording it with event 16 while the script records.
+void Entity_SetUsesRootMotion(Entity* entity, int32_t value)
 {
     constexpr int32_t kEvent = 16;
     if (LevelScript* const script = Level_CurrentScript(); script && script->isRecording && !script->isReplay)
@@ -166,22 +167,22 @@ void FnTable821007C8_util_821EF490(Entity* entity, int32_t value)
         if (const ScriptHandle* const handle = ScriptHandles_Find(&script->handles, entity, 0))
         {
             const uint32_t event[2] = {handle->id, static_cast<uint32_t>(value)};
-            script->recorder->vf4(script, kEvent, event);
+            script->recorder->RecordEvent(script, kEvent, event);
         }
     }
-    entity->unk198 = value;
+    entity->usesRootMotion = value;
 }
 
-// 0x8251A650. Words 3 and 17's vf23: spawns an avatar from the stored params. The Xbox doesn't check that one was
+// 0x8251A650. For words 2 and 17: spawns an avatar from the stored params. The Xbox doesn't check that one was
 // made before touching it.
-Entity* SlaveNetParty_vf51(LevelScript* script, const AvatarParams* stored)
+Entity* Replay_SpawnAvatar(LevelScript* script, const AvatarParams* stored)
 {
     constexpr int32_t kScaledType = 69;
     constexpr int32_t kCountedType = 40;
     AvatarParams params;
-    SlaveNetParty_util_8251C060(&params, stored);
+    Replay_BuildSpawnParams(&params, stored);
     params.worldAddress = Caff_Address(script->world);
-    if (!SlaveNetParty_util_82524160(&params))
+    if (!AvatarParams_HasAllAssets(&params))
         return nullptr;
     auto* const entity = reinterpret_cast<Entity*>(
         Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(&params)), &params, nullptr));
@@ -191,43 +192,43 @@ Entity* SlaveNetParty_vf51(LevelScript* script, const AvatarParams* stored)
     if (ObjectTypes_Find(storedClass) == kCountedType)
     {
         ++entity->hiddenCount;
-        Common_util_82529A80(entity);
+        LevelScript_RecordVisibility(entity);
     }
     entity->typeBits &= ~kReplaySpawnHidden;
     return entity;
 }
 
-// 0x8251A590. Word 18's vf23: as words 3 and 17's, as a type 129 object tagged 414 with the stored unk1C0. The
-// Xbox doesn't check that one was made.
-Entity* DataRef_8214AB44(LevelScript* script, const AvatarParams* stored)
+// 0x8251A590. For word 18: as for words 2 and 17, as a type 129 object tagged 414 with the stored lightTexture.
+// The Xbox doesn't check that one was made.
+Entity* Replay_SpawnScoreboard(LevelScript* script, const AvatarParams* stored)
 {
-    constexpr uint16_t kSize = sizeof(ReplayParams18);
+    constexpr uint16_t kSize = sizeof(ReplayScoreboardParams);
     constexpr int32_t kTag = 414;
     constexpr int32_t kType = 129;
-    ReplayParams18 params;
-    SlaveNetParty_util_8251C060(&params, stored);
+    ReplayScoreboardParams params;
+    Replay_BuildSpawnParams(&params, stored);
     params.worldAddress = Caff_Address(script->world);
-    if (!SlaveNetParty_util_82524160(&params))
+    if (!AvatarParams_HasAllAssets(&params))
         return nullptr;
     params.size = kSize;
     ObjCreateParams_SetTag(&params, kTag);
     std::snprintf(params.definitionName, sizeof(params.definitionName), "objDefId_%s", ObjectType_Name(kType));
-    params.unk1C0 = static_cast<const ReplayParams18*>(stored)->unk1C0;
+    params.lightTexture = static_cast<const ReplayScoreboardParams*>(stored)->lightTexture;
     auto* const entity = reinterpret_cast<Entity*>(
         Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(&params)), &params, nullptr));
     entity->typeBits &= ~kReplaySpawnHidden;
     return entity;
 }
 
-// 0x8251A4F8. Word 22's vf23: spawns from a copy of the stored params.
-Entity* DataRef_8214AE1C(LevelScript* script, const AvatarParams* stored)
+// 0x8251A4F8. For word 22: spawns from a copy of the stored params.
+Entity* Replay_SpawnMrPatch(LevelScript* script, const AvatarParams* stored)
 {
-    ReplayParams22 params;
+    ReplayMrPatchParams params;
     std::memcpy(&params, stored, sizeof(params));
     params.takesBodyFromAsset = 0;
     params.hasCollisionSound = 0;
     params.worldAddress = Caff_Address(script->world);
-    if (!SlaveNetParty_util_82524160(&params))
+    if (!AvatarParams_HasAllAssets(&params))
         return nullptr;
     auto* const entity = reinterpret_cast<Entity*>(
         Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(&params)), &params, nullptr));
@@ -240,9 +241,9 @@ Entity* DataRef_8214AE1C(LevelScript* script, const AvatarParams* stored)
     return entity;
 }
 
-// 0x8251C110. Brings back the entity object with the id: shows it, or hides it going back; else spawns one through
-// the kind's vf23 when the stored class derives from type 2.
-ReplayObject* FnTable821007C8_shared(LevelScript* script, uint32_t id, const AvatarParams* stored, int32_t kind)
+// 0x8251C110. Brings back the entity object with the id: shows it, or hides it going back; else spawns one by
+// its kind when the stored class derives from type 2.
+ReplayObject* Replay_ShowOrSpawnAvatar(LevelScript* script, uint32_t id, const AvatarParams* stored, int32_t kind)
 {
     constexpr int32_t kEntityType = 2;
     if (Reversing(script))
@@ -267,13 +268,13 @@ ReplayObject* FnTable821007C8_shared(LevelScript* script, uint32_t id, const Ava
     {
     case 3:
     case 17:
-        entity = SlaveNetParty_vf51(script, stored);
+        entity = Replay_SpawnAvatar(script, stored);
         break;
     case 18:
-        entity = DataRef_8214AB44(script, stored);
+        entity = Replay_SpawnScoreboard(script, stored);
         break;
     case 22:
-        entity = DataRef_8214AE1C(script, stored);
+        entity = Replay_SpawnMrPatch(script, stored);
         break;
     default:
         return nullptr; // no record spawns the other kinds
@@ -285,20 +286,20 @@ ReplayObject* FnTable821007C8_shared(LevelScript* script, uint32_t id, const Ava
     object->isShown = 1;
     object->shownChanged = 0;
     object->objectType = ObjType_FindByName(stored->tagName);
-    FnTable821007C8_util_821EF490(entity, 0);
+    Entity_SetUsesRootMotion(entity, 0);
     return object;
 }
 
 namespace
 {
-// Record types 2 and 3's: an entity's movingParts entry as SlaveNetParty_util_helper_8252D890 and 8252DC48 send it.
+// Record types 2 and 3's: an entity's movingParts entry as LevelScript_RecordMovingPart and 8252DC48 send it.
 struct PartRecord
 {
     uint32_t owner;
     int32_t path[3];  // 0x04, the path to the entry's attachment
     uint32_t bone;    // 0x10
     uint32_t id;      // 0x14
-    uint8_t isAvatar; // 0x18, type 2's
+    uint8_t isDartboardPlatform; // 0x18, type 2's
     char name[0x100]; // 0x19, type 2's
 };
 
@@ -315,7 +316,7 @@ bool FindPart(LevelScript* script, const PartRecord* event, Entity** entity, voi
     *entity = static_cast<Entity*>(owner->key);
     auto* const root = reinterpret_cast<ModelInstance*>((*entity)->model);
     ModelInstance* model = nullptr;
-    if (!root || !FnTable821007C8_shared_825272B0(root, event->path, &model, attachment) || !model)
+    if (!root || !ModelInstance_FollowAttachmentPath(root, event->path, &model, attachment) || !model)
         return false;
     *slots = model->boneSlots;
     const auto* const bones = static_cast<const EntityBones*>((*slots)[script->world->frameIndex]);
@@ -325,7 +326,7 @@ bool FindPart(LevelScript* script, const PartRecord* event, Entity** entity, voi
 
 // 0x825272B0. Follows the attachment path from the model, giving the model it ends at and its last attachment;
 // false when an attachment or model on the way is missing.
-bool FnTable821007C8_shared_825272B0(ModelInstance* model, const int32_t* path, ModelInstance** end,
+bool ModelInstance_FollowAttachmentPath(ModelInstance* model, const int32_t* path, ModelInstance** end,
                                      ModelInstanceAttachment** attachment)
 {
     *end = nullptr;
@@ -352,7 +353,7 @@ bool FnTable821007C8_shared_825272B0(ModelInstance* model, const int32_t* path, 
 
 // 0x8251BEB8. Adds the record's key and the next four the object has (the previous ones, reversing); an object
 // that already has keys takes only the fifth.
-int32_t FnTable821007C8_1(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_AddKeys(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     constexpr uint32_t kAhead = 4; // dword_82E28D68, set by the static initialiser 0x82CF15D8
     ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const KeyRecord*>(data)->id);
@@ -367,19 +368,19 @@ int32_t FnTable821007C8_1(LevelScript* script, const ReplayRecord* record, void*
             // The Xbox takes w from a vector register this function doesn't set.
             const Vec4 position{key->position[0], key->position[1], key->position[2], 0.0f};
             Vec4 rotation;
-            Quaternion_Decompress32_825260C0(key->rotation, &rotation);
+            Quaternion_DecompressAxisAngle(key->rotation, &rotation);
             if (Reversing(script))
-                FnTable821007C8_1_helper_82526468(object, record->time, &position, &rotation, key->order);
+                ReplayObject_AddEarlierKey(object, record->time, &position, &rotation, key->order);
             else
-                FnTable821007C8_1_helper_82526340(object, record->time, &position, &rotation, key->order);
+                ReplayObject_AddLaterKey(object, record->time, &position, &rotation, key->order);
         }
         record = Reversing(script) ? key->previous : key->next;
     }
     return 0;
 }
 
-// 0x82519E90. Keeps the owner's bone as a word 7 object, with the recorded name and the movingParts entry it matches.
-int32_t FnTable821007C8_2(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x82519E90. Keeps the owner's bone as a kind 7 object, with the recorded name and the movingParts entry it matches.
+int32_t ReplayEvent_AddMovingPart(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 7;
     const auto* const event = static_cast<const PartRecord*>(data);
@@ -390,23 +391,23 @@ int32_t FnTable821007C8_2(LevelScript* script, const ReplayRecord*, void* data, 
         return 0;
     ReplayObject* const object = ReplayObjects_Create(script, kKind, event->id, nullptr, 0);
     ReplayObjects_InitKeyBuffer(object);
-    object->kind7.boneSlots = slots;
-    object->kind7.entity = entity;
-    object->kind7.part = nullptr;
-    object->kind7.bone = event->bone;
-    object->kind7.attachment = attachment;
-    object->kind7.skipsPlacement = event->isAvatar;
-    object->kind7.offsetsByBody = 0;
-    std::strncpy(object->kind7.partName, event->name, sizeof(object->kind7.partName));
-    object->kind7.partName[sizeof(object->kind7.partName) - 1] = '\0';
+    object->movingPart.boneSlots = slots;
+    object->movingPart.entity = entity;
+    object->movingPart.part = nullptr;
+    object->movingPart.bone = event->bone;
+    object->movingPart.attachment = attachment;
+    object->movingPart.skipsPlacement = event->isDartboardPlatform;
+    object->movingPart.offsetsByBody = 0;
+    std::strncpy(object->movingPart.partName, event->name, sizeof(object->movingPart.partName));
+    object->movingPart.partName[sizeof(object->movingPart.partName) - 1] = '\0';
     if (entity->world)
     {
-        for (Entity_758* it = entity->movingParts; it < entity->movingPartsEnd; ++it)
+        for (MovingPart* it = entity->movingParts; it < entity->movingPartsEnd; ++it)
         {
             if (it->boneSets != slots || it->bone != event->bone)
                 continue;
-            object->kind7.part = it;
-            if (event->isAvatar)
+            object->movingPart.part = it;
+            if (event->isDartboardPlatform)
                 it->isReplayed = 1;
         }
     }
@@ -415,8 +416,8 @@ int32_t FnTable821007C8_2(LevelScript* script, const ReplayRecord*, void* data, 
     return 0;
 }
 
-// 0x8251A100. As event 2 for a word 16 object of type 4.
-int32_t FnTable821007C8_3(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x8251A100. As event 2 for a kind 16 object of type 4.
+int32_t ReplayEvent_AddMovingPartBone(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 16;
     constexpr int32_t kType = 4;
@@ -428,10 +429,10 @@ int32_t FnTable821007C8_3(LevelScript* script, const ReplayRecord*, void* data, 
         return 0;
     ReplayObject* const object = ReplayObjects_Create(script, kKind, event->id, nullptr, kType);
     ReplayObjects_InitKeyBuffer(object);
-    object->kind16.boneSlots = slots;
-    object->kind16.entity = entity;
-    object->kind16.bone = event->bone;
-    object->kind16.attachment = attachment;
+    object->movingPartBone.boneSlots = slots;
+    object->movingPartBone.entity = entity;
+    object->movingPartBone.bone = event->bone;
+    object->movingPartBone.attachment = attachment;
     if (attachment)
         attachment->flags |= 0x80000000;
     return 0;
@@ -445,14 +446,14 @@ struct BackgroundEvent
     uint8_t unk000[0x284];
     uint32_t model; // 0x284
     uint8_t unk288[4];
-    uint32_t unk28C; // 0x28C
+    uint32_t animationId; // 0x28C
     uint8_t unk290[0xF8];
-    float unk388[5]; // 0x388
+    float boundsAndTint[5]; // 0x388
 };
 } // namespace
 
 // 0x8251C368. Keeps the world's avatar as a kind 5 object under the id, raising its two counts.
-int32_t FnTable821007C8_59(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddBackground(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 5;
     const uint32_t id = *static_cast<const uint32_t*>(data);
@@ -472,16 +473,16 @@ int32_t FnTable821007C8_59(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251C2A0. Copies the record's background settings into the world's.
-int32_t FnTable821007C8_60(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_CopyBackgroundSettings(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const BackgroundEvent*>(data);
     GameWorld* const world = script->world;
     WorldBackground* const background = world->setup.background;
     for (int i = 0; i < 5; ++i)
-        background->unk14[i] = event->unk388[i];
+        background->boundsAndTint[i] = event->boundsAndTint[i];
     background->modelId = event->model;
     background->animationEventsId = 0;
-    background->animationId = event->unk28C;
+    background->animationId = event->animationId;
     if (!background->paramsId)
         NamedAssets_Find("background_params", &background->paramsId);
     world->textureGrid.grid.wantedCellSizeX = 20;
@@ -492,7 +493,7 @@ int32_t FnTable821007C8_60(LevelScript* script, const ReplayRecord*, void* data,
 
 // 0x8251C440. Asks the kind 1 object with the first id for its sticky ball's rope, kept as a kind 14 object
 // under the second id; 2 when there's none.
-int32_t FnTable821007C8_61(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddStickyBallRope(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kOwnerKind = 1;
     constexpr int32_t kKind = 14;
@@ -504,7 +505,7 @@ int32_t FnTable821007C8_61(LevelScript* script, const ReplayRecord*, void* data,
         return 0;
     WorldMessageObject message;
     WorldMessage_Init(&message, kObjMsgBanjoVehicleBlockGetStickyballRope);
-    static_cast<WorldActorObject*>(owner->key)->vf3(&message);
+    static_cast<WorldActorObject*>(owner->key)->HandleMessage(&message);
     if (!message.object)
         return 2;
     ReplayObject* const object = ReplayObjects_Create(script, kKind, ids[1], message.object, 0);
@@ -516,19 +517,19 @@ int32_t FnTable821007C8_61(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251C240
-int32_t FnTable821007C8_21(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnAvatar(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const words = static_cast<const uint32_t*>(data);
-    FnTable821007C8_shared(script, words[0], reinterpret_cast<const AvatarParams*>(words + 1), 3);
+    Replay_ShowOrSpawnAvatar(script, words[0], reinterpret_cast<const AvatarParams*>(words + 1), 3);
     return 0;
 }
 
 // 0x825215A8. Also sets the spawned object's bodyHeight and bodyRadius from the record.
-int32_t FnTable821007C8_23(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnAvatarWithBody(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const words = static_cast<const uint32_t*>(data);
     const auto* const params = reinterpret_cast<const AvatarParams*>(words + 1);
-    if (ReplayObject* const object = FnTable821007C8_shared(script, words[0], params, 17))
+    if (ReplayObject* const object = Replay_ShowOrSpawnAvatar(script, words[0], params, 17))
     {
         const auto* const extra = reinterpret_cast<const float*>(words + 0x71);
         object->bodyHeight = extra[0];
@@ -538,18 +539,18 @@ int32_t FnTable821007C8_23(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251C270
-int32_t FnTable821007C8_58(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnScoreboard(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const words = static_cast<const uint32_t*>(data);
-    FnTable821007C8_shared(script, words[0], reinterpret_cast<const AvatarParams*>(words + 0x71), 18);
+    Replay_ShowOrSpawnAvatar(script, words[0], reinterpret_cast<const AvatarParams*>(words + 0x71), 18);
     return 0;
 }
 
 // 0x82521578
-int32_t FnTable821007C8_91(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnMrPatch(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const words = static_cast<const uint32_t*>(data);
-    FnTable821007C8_shared(script, words[0], reinterpret_cast<const AvatarParams*>(words + 0x71), 22);
+    Replay_ShowOrSpawnAvatar(script, words[0], reinterpret_cast<const AvatarParams*>(words + 0x71), 22);
     return 0;
 }
 
@@ -564,16 +565,16 @@ void Replay_TrackPlayingCue(LevelScript* script, void* sound, const uint32_t* cu
     ReplayObject* const object = ReplayObjects_Create(script, kSoundKind, static_cast<uint32_t>(id), sound,
                                                       kScriptHandleCue);
     ReplayObjects_InitKeyBuffer(object);
-    object->kind12.lifeLeft = FnTable821007C8_util(*cue) ? kLoopingLife : kLife;
+    object->sound.lifeLeft = Audio_IsCueLooping(*cue) ? kLoopingLife : kLife;
     for (int i = 0; i < 6; ++i)
     {
-        object->kind12.sliderNames[i][0] = '\0';
-        object->kind12.sliderHasCurve[i] = 0;
-        object->kind12.sliderIsUsed[i] = 0;
-        object->kind12.lastSliderValues[i] = kUnsetSlider;
+        object->sound.sliderNames[i][0] = '\0';
+        object->sound.sliderHasCurve[i] = 0;
+        object->sound.sliderIsUsed[i] = 0;
+        object->sound.lastSliderValues[i] = kUnsetSlider;
     }
-    object->kind12.volumeIsUsed = 0;
-    object->kind12.lastVolume = -1.0f;
+    object->sound.volumeIsUsed = 0;
+    object->sound.lastVolume = -1.0f;
 }
 
 // 0x8251DDC8. Plays the cue, kept under the id when it's not negative; going back it stops the kept one instead.
@@ -655,7 +656,7 @@ void SetCurve(const LevelScript* script, ReplayCurve* curve, const ReplayRecord*
 } // namespace
 
 // 0x8251DF28. Names the sound object's slider and clears its curve.
-int32_t FnTable821007C8_44(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_NameCueSlider(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (Reversing(script))
         return 0;
@@ -663,35 +664,35 @@ int32_t FnTable821007C8_44(LevelScript* script, const ReplayRecord*, void* data,
     ReplayObject* const object = ReplayObjects_FindById(script, event->id);
     if (!object || event->slider >= kSoundSliders)
         return 0;
-    char* const name = object->kind12.sliderNames[event->slider];
-    std::strncpy(name, event->name, sizeof(object->kind12.sliderNames[0]) - 1);
-    name[sizeof(object->kind12.sliderNames[0]) - 1] = '\0';
-    object->kind12.sliderCurves[event->slider] = ReplayCurve{0.0f, 0.0f, 0.0f, 0.0f};
+    char* const name = object->sound.sliderNames[event->slider];
+    std::strncpy(name, event->name, sizeof(object->sound.sliderNames[0]) - 1);
+    name[sizeof(object->sound.sliderNames[0]) - 1] = '\0';
+    object->sound.sliderCurves[event->slider] = ReplayCurve{0.0f, 0.0f, 0.0f, 0.0f};
     return 0;
 }
 
 // 0x8251DFF0. Marks the slider used and sets its curve.
-int32_t FnTable821007C8_45(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetCueSlider(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     const auto* const event = static_cast<const SliderValueRecord*>(data);
     ReplayObject* const object = ReplayObjects_FindById(script, event->id);
     if (!object || event->slider >= kSoundSliders)
         return 0;
-    object->kind12.sliderHasCurve[event->slider] = 1;
-    object->kind12.sliderIsUsed[event->slider] = 1;
-    SetCurve(script, &object->kind12.sliderCurves[event->slider], record, event);
+    object->sound.sliderHasCurve[event->slider] = 1;
+    object->sound.sliderIsUsed[event->slider] = 1;
+    SetCurve(script, &object->sound.sliderCurves[event->slider], record, event);
     return 0;
 }
 
 // 0x8251E130. Marks the volume used and sets its curve.
-int32_t FnTable821007C8_46(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetCueVolume(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     const auto* const event = static_cast<const VolumeRecord*>(data);
     ReplayObject* const object = ReplayObjects_FindById(script, event->id);
     if (!object)
         return 0;
-    object->kind12.volumeIsUsed = 1;
-    SetCurve(script, &object->kind12.volumeCurve, record, event);
+    object->sound.volumeIsUsed = 1;
+    SetCurve(script, &object->sound.volumeCurve, record, event);
     return 0;
 }
 
@@ -713,7 +714,7 @@ struct LayerFloatRecord
 };
 
 // Type 4's: the play as recorded, and the record that played the layer before.
-struct PlayAnimRecord : LevelScriptEvent4
+struct PlayAnimRecord : LevelScriptEventAnimPlayed
 {
     const ReplayRecord* previous; // 0x40, 32 bits on the Xbox
 };
@@ -737,13 +738,13 @@ void TurnLayerBack(Entity* entity, int32_t layer)
     if (!entity->animSlots)
         return;
     const Animation* const animation = entity->animSlots->slots[layer]->animation;
-    const float speed = animation ? GetF32_8_wrapper(&animation->clip) : 1.0f;
+    const float speed = animation ? AnimClip_GetSpeed(&animation->clip) : 1.0f;
     Avatar_SetAnimLayerDirection(entity, layer, speed >= 0.0f);
 }
 } // namespace
 
 // 0x8251D0F0. Plays the recorded animation in the layer, from its end going back, at the replay's speed.
-void Replay_ApplyAvatarPlayAnim(LevelScript* script, const LevelScriptEvent4* event)
+void Replay_ApplyAvatarPlayAnim(LevelScript* script, const LevelScriptEventAnimPlayed* event)
 {
     constexpr float kReversedStart = 0.99f;
     Entity* const entity = LayerEntity(script, event->id, event->slot);
@@ -761,7 +762,7 @@ void Replay_ApplyAvatarPlayAnim(LevelScript* script, const LevelScriptEvent4* ev
     if (entity->animSlots)
     {
         const Animation* const animation = entity->animSlots->slots[event->slot]->animation;
-        speed = animation ? GetF32_8_wrapper(&animation->clip) : 1.0f;
+        speed = animation ? AnimClip_GetSpeed(&animation->clip) : 1.0f;
     }
     Avatar_SetAnimLayerSpeed(entity, event->slot, script->speed * speed);
 }
@@ -775,7 +776,7 @@ int32_t ReplayEvent_AvatarPlayAnim(LevelScript* script, const ReplayRecord*, voi
     if (!Reversing(script))
         Replay_ApplyAvatarPlayAnim(script, event);
     else if (event->previous)
-        Replay_ApplyAvatarPlayAnim(script, static_cast<const LevelScriptEvent4*>(event->previous->payload));
+        Replay_ApplyAvatarPlayAnim(script, static_cast<const LevelScriptEventAnimPlayed*>(event->previous->payload));
     return 0;
 }
 
@@ -802,11 +803,11 @@ int32_t ReplayEvent_AvatarSetAnimLayerSpeed(LevelScript* script, const ReplayRec
 }
 
 // 0x8251D2F0
-int32_t FnTable821007C8_7(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarSetAnimLayerWrapMode(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerRecord*>(data);
     if (Entity* const entity = LayerEntity(script, event->id, event->layer))
-        Common_util_8229B1C8(entity, event->layer, event->value);
+        Avatar_SetAnimLayerWrapMode(entity, event->layer, event->value);
     return 0;
 }
 
@@ -823,34 +824,34 @@ int32_t ReplayEvent_AvatarSetAnimLayerDirection(LevelScript* script, const Repla
 }
 
 // 0x8251D4F0
-int32_t FnTable821007C8_9(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarSetAnimLayerTime(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerFloatRecord*>(data);
     if (Entity* const entity = LayerEntity(script, event->id, event->layer))
-        Common_util_822084C8(entity, event->layer, event->value);
+        Avatar_SetAnimLayerTime(entity, event->layer, event->value);
     return 0;
 }
 
 // 0x8251D560. Divided by the replay's speed when it isn't 0; going back, the layer is turned around.
-int32_t ReplayEvent_AvatarSetAnimSlotSpeed(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarSetAnimSlotDuration(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerFloatRecord*>(data);
     Entity* const entity = LayerEntity(script, event->id, event->layer);
     if (!entity)
         return 0;
     const float rate = script->speed;
-    Actor_SetAnimSlotSpeed(entity, event->layer, rate == 0.0f ? event->value : event->value / std::fabs(rate));
+    Actor_SetAnimSlotDuration(entity, event->layer, rate == 0.0f ? event->value : event->value / std::fabs(rate));
     if (Reversing(script))
         TurnLayerBack(entity, event->layer);
     return 0;
 }
 
 // 0x8251D660
-int32_t FnTable821007C8_11(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarSetAnimLayerPlayFade(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerFloatRecord*>(data);
     if (Entity* const entity = LayerEntity(script, event->id, event->layer))
-        entityStateKnockDown_util_8229B440(entity, event->layer, event->value, event->unk);
+        Avatar_SetAnimLayerPlayFade(entity, event->layer, event->value, event->unk);
     return 0;
 }
 
@@ -864,30 +865,30 @@ int32_t ReplayEvent_AvatarFadeOutAnimLayer(LevelScript* script, const ReplayReco
 }
 
 // 0x8251D750. Going back, clears the layer's isHeldStill instead.
-int32_t FnTable821007C8_13(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarHoldAnimLayer(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerRecord*>(data);
     Entity* const entity = LayerEntity(script, event->id, event->layer);
     if (!entity)
         return 0;
     if (Reversing(script))
-        Common_util_8229B650(entity, event->layer);
+        Avatar_ReleaseAnimLayer(entity, event->layer);
     else
-        Common_util_8229B5A8(entity, event->layer);
+        Avatar_HoldAnimLayer(entity, event->layer);
     return 0;
 }
 
 // 0x8251D7E8
-int32_t FnTable821007C8_14(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AvatarReleaseAnimLayer(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const LayerRecord*>(data);
     if (Entity* const entity = LayerEntity(script, event->id, event->layer))
-        Common_util_8229B650(entity, event->layer);
+        Avatar_ReleaseAnimLayer(entity, event->layer);
     return 0;
 }
 
 // 0x8251D858. Looks the object up and does nothing with it.
-int32_t FnTable821007C8_15(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SkipUnrecorded(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObjects_FindById(script, *static_cast<const uint32_t*>(data));
     return 0;
@@ -919,7 +920,7 @@ struct ColorRecord
     const ReplayRecord* previous; // 0x20, 32 bits on the Xbox
 };
 
-// Type 20's, as Common_util_8229D7C8 records it.
+// Type 20's, as Entity_SetTintAndGlow records it.
 struct GlowRecord
 {
     uint32_t id;
@@ -956,7 +957,7 @@ int32_t ReplayEvent_SetObjectTint(LevelScript* script, const ReplayRecord*, void
 }
 
 // 0x8251D988. Sets the entity's scale; going back, the scale before.
-int32_t FnTable821007C8_18(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetObjectScale(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* event = static_cast<const ScaleRecord*>(data);
     Entity* const entity = ObjectEntity(script, event->id);
@@ -970,12 +971,12 @@ int32_t FnTable821007C8_18(LevelScript* script, const ReplayRecord*, void* data,
     }
     // The Xbox's w is a register the function never sets; the port keeps the entity's.
     const Vec4 scale{event->scale[0], event->scale[1], event->scale[2], entity->scaleW};
-    Common_util_821B8AD0(entity, &scale, 0);
+    Entity_SetScaleVector(entity, &scale, 0);
     return 0;
 }
 
 // 0x8251DA60. Sets the entity's colour at full weight; going back, the colour before.
-int32_t FnTable821007C8_19(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetObjectColour(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* event = static_cast<const ColorRecord*>(data);
     Entity* const entity = ObjectEntity(script, event->id);
@@ -988,13 +989,13 @@ int32_t FnTable821007C8_19(LevelScript* script, const ReplayRecord*, void* data,
         event = static_cast<const ColorRecord*>(event->previous->payload);
     }
     entity->colour = event->color;
-    Common_util_825299F8(entity);
+    LevelScript_RecordColour(entity);
     entity->colourWeight = 1.0f;
     return 0;
 }
 
 // 0x8251DB00. Sets the entity's glow; going back, the glow before, or off.
-int32_t FnTable821007C8_20(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetObjectGlow(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* event = static_cast<const GlowRecord*>(data);
     Entity* const entity = ObjectEntity(script, event->id);
@@ -1004,19 +1005,19 @@ int32_t FnTable821007C8_20(LevelScript* script, const ReplayRecord*, void* data,
     {
         if (!event->previous)
         {
-            Common_util_8229D7C8(entity, 0, 0xFFFFFFFFu, 0.0f, 1.0f, 4.0f, 1, 1);
+            Entity_SetTintAndGlow(entity, 0, 0xFFFFFFFFu, 0.0f, 1.0f, 4.0f, 1, 1);
             return 0;
         }
         event = static_cast<const GlowRecord*>(event->previous->payload);
     }
-    Common_util_8229D7C8(entity, event->on, event->color, event->strength, event->seconds, event->scale, event->once,
+    Entity_SetTintAndGlow(entity, event->on, event->color, event->strength, event->seconds, event->scale, event->once,
                          event->pulse);
     return 0;
 }
 
 // 0x8251FE20. Hides the object's entity and the kind 15 objects that go with it, or going back shows them; a
 // replay that ignores handles updates the score rows of that entity.
-int32_t ReplayEvent_HideAvatar(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_RemoveAvatar(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kAvatarKind = 5;
     constexpr int32_t kPartKind = 15;
@@ -1037,11 +1038,11 @@ int32_t ReplayEvent_HideAvatar(LevelScript* script, const ReplayRecord*, void* d
         for (ReplayObject* part = ReplayObjects_FirstOfType(script, &cursor, kPartKind); part;
              part = ReplayObjects_NextOfType(script, &cursor))
         {
-            if (part->kind15.ownerId == object->id)
+            if (part->objectPart.ownerId == object->id)
                 apply(part->key);
         }
     }
-    if (!ScriptCommand_util_82517158(script) || !entity)
+    if (!LevelScript_IsOnlineReplay(script) || !entity)
         return 0;
     for (int32_t i = 0; i < 8; ++i)
     {
@@ -1056,7 +1057,7 @@ int32_t ReplayEvent_HideAvatar(LevelScript* script, const ReplayRecord*, void* d
 }
 
 // 0x8251D8B8. Types 16 and 37: looks the object up and does nothing with it.
-int32_t FnTable821007C8_16(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SkipObjectValue(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObjects_FindById(script, *static_cast<const uint32_t*>(data));
     return 0;
@@ -1065,23 +1066,23 @@ int32_t FnTable821007C8_16(LevelScript* script, const ReplayRecord*, void* data,
 // 0x8251DE78
 int32_t ReplayEvent_PlayCue(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    const auto* const event = static_cast<const CueEvent39*>(data);
+    const auto* const event = static_cast<const CueEventStarted*>(data);
     Replay_ApplyPlayCueEvent(script, &event->cue, event->id, nullptr, nullptr, event->volume);
     return 0;
 }
 
 // 0x8251DEB8
-int32_t FnTable821007C8_40(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_PlayCueAt(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    const auto* const event = static_cast<const CueEvent40*>(data);
+    const auto* const event = static_cast<const CueEventStartedAt*>(data);
     Replay_ApplyPlayCueEvent(script, &event->cue, event->id, &event->position, nullptr, event->volume);
     return 0;
 }
 
 // 0x8251DEF0
-int32_t FnTable821007C8_41(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_PlayCueWithDirection(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    const auto* const event = static_cast<const CueEvent41*>(data);
+    const auto* const event = static_cast<const CueEventStartedBetween*>(data);
     Replay_ApplyPlayCueEvent(script, &event->cue, event->id, &event->position, &event->direction, event->volume);
     return 0;
 }
@@ -1109,14 +1110,14 @@ int32_t ReplayEvent_StopCue(LevelScript* script, const ReplayRecord*, void* data
     {
     case 39:
     {
-        const auto* const start = static_cast<const CueEvent39*>(event->start->payload);
+        const auto* const start = static_cast<const CueEventStarted*>(event->start->payload);
         cue = &start->cue;
         volume = start->volume;
         break;
     }
     case 40:
     {
-        const auto* const start = static_cast<const CueEvent40*>(event->start->payload);
+        const auto* const start = static_cast<const CueEventStartedAt*>(event->start->payload);
         cue = &start->cue;
         position = &start->position;
         volume = start->volume;
@@ -1124,7 +1125,7 @@ int32_t ReplayEvent_StopCue(LevelScript* script, const ReplayRecord*, void* data
     }
     case 41:
     {
-        const auto* const start = static_cast<const CueEvent41*>(event->start->payload);
+        const auto* const start = static_cast<const CueEventStartedBetween*>(event->start->payload);
         cue = &start->cue;
         position = &start->position;
         direction = &start->direction;
@@ -1141,35 +1142,35 @@ int32_t ReplayEvent_StopCue(LevelScript* script, const ReplayRecord*, void* data
 }
 
 // 0x8251F0C8
-int32_t FnTable821007C8_53(LevelScript* script, const ReplayRecord*, void*, int32_t)
+int32_t ReplayEvent_EnterChallenges(LevelScript* script, const ReplayRecord*, void*, int32_t)
 {
     script->isInChallenges = !Reversing(script);
     return 0;
 }
 
 // 0x8251F0F0
-int32_t FnTable821007C8_54(LevelScript* script, const ReplayRecord*, void*, int32_t)
+int32_t ReplayEvent_LeaveChallenges(LevelScript* script, const ReplayRecord*, void*, int32_t)
 {
     script->isInChallenges = Reversing(script);
     return 0;
 }
 
 // 0x8251F118
-int32_t FnTable821007C8_55(LevelScript* script, const ReplayRecord*, void*, int32_t)
+int32_t ReplayEvent_EnterCutscene(LevelScript* script, const ReplayRecord*, void*, int32_t)
 {
     script->isInCutscene = !Reversing(script);
     return 0;
 }
 
 // 0x8251F140
-int32_t FnTable821007C8_56(LevelScript* script, const ReplayRecord*, void*, int32_t)
+int32_t ReplayEvent_LeaveCutscene(LevelScript* script, const ReplayRecord*, void*, int32_t)
 {
     script->isInCutscene = Reversing(script);
     return 0;
 }
 
 // 0x8251EFE0. Makes the camera object, keyed by cameraPosition.
-int32_t FnTable821007C8_57(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddCamera(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObjects_InitKeyBuffer(
         ReplayObjects_Create(script, kCameraKind, *static_cast<const uint32_t*>(data), &script->cameraPosition, 0));
@@ -1177,7 +1178,7 @@ int32_t FnTable821007C8_57(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x82521F88. Sets a score row's score while the display is on.
-int32_t FnTable821007C8_100(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetPlayerScore(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const ScoreEvent*>(data);
     if (script->scoresAreSetUp)
@@ -1186,14 +1187,14 @@ int32_t FnTable821007C8_100(LevelScript* script, const ReplayRecord*, void* data
 }
 
 // 0x82522730. Lets the replay controls read the pad.
-int32_t FnTable821007C8_107(LevelScript* script, const ReplayRecord*, void*, int32_t)
+int32_t ReplayEvent_EnableControls(LevelScript* script, const ReplayRecord*, void*, int32_t)
 {
     script->controlsAreOn = 1;
     return 0;
 }
 
 // 0x82519DC8. Makes the world's ten model instances from the record's ids, unless it has any already.
-int32_t DataRef_82100980(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_CreateDigitModels(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     WorldObjectHolder* const objects = script->world->objectHolder;
     for (const ModelInstance* instance : objects->digitModels)
@@ -1201,7 +1202,7 @@ int32_t DataRef_82100980(LevelScript* script, const ReplayRecord*, void* data, i
         if (instance)
             return 0;
     }
-    ScriptCommand_util_8238B130(objects, static_cast<const AssetId*>(data));
+    WorldObjectHolder_CreateDigitModels(objects, static_cast<const AssetId*>(data));
     return 0;
 }
 
@@ -1217,7 +1218,7 @@ struct ScoreShowEvent
 } // namespace
 
 // 0x82519E18. Shows or hides the first player's score scene; going back, as the previous record had it.
-int32_t DataRef_82100984(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_ShowScoreScene(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (!g_session.hasFirstPlayer)
         return 0;
@@ -1225,12 +1226,12 @@ int32_t DataRef_82100984(LevelScript* script, const ReplayRecord*, void* data, i
     bool show = event->show != 0;
     if (Reversing(script))
         show = !event->previous || static_cast<const ScoreShowEvent*>(event->previous->payload)->show;
-    WorldHook4_util_82554128(g_session.players[0], show);
+    ChalScoreTime_c_ShowTimeForPlayer(g_session.players[0], show);
     return 0;
 }
 
 // 0x82522070. Sets the end entries' firstSideScore and secondSideScore.
-int32_t DataRef_8210098C(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetResultSideScores(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const words = static_cast<const int32_t*>(data);
     for (int i = 0; i < 8; ++i)
@@ -1280,19 +1281,19 @@ const Event* StateToApply(const LevelScript* script, const void* data)
 }
 } // namespace
 
-// 0x8251CD38. Sets the object's kind4.unk10 to the recorded entity damageStage, or going back to the previous one's.
-int32_t FnTable821007C8_26(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x8251CD38. Sets the vehicle's damage stage to the recorded one, or going back to the one before.
+int32_t ReplayEvent_SetVehicleDamageStage(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const WordEvent*>(data)->id);
     if (!object)
         return 0;
     const WordEvent* const state = StateToApply<WordEvent>(script, data);
-    object->kind4.unk10 = state ? state->value : 0;
+    object->vehicle.damageStage = state ? state->value : 0;
     return 0;
 }
 
 // 0x8251CCF0
-int32_t FnTable821007C8_27(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetVehicleFlashTime(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const FloatEvent*>(data);
     if (const ReplayObject* const object = ReplayObjects_FindById(script, event->id))
@@ -1301,7 +1302,7 @@ int32_t FnTable821007C8_27(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251CC68. As event 26 for the object's damageStage, a vehicle block's.
-int32_t FnTable821007C8_28(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetBlockDamageStage(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const WordEvent*>(data)->id);
     if (!object)
@@ -1312,16 +1313,16 @@ int32_t FnTable821007C8_28(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251CC20
-int32_t FnTable821007C8_29(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetBlockFlashTime(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const FloatEvent*>(data);
     if (const ReplayObject* const object = ReplayObjects_FindById(script, event->id))
-        static_cast<Entity*>(object->key)->unk27C = event->value;
+        static_cast<VehicleBlock*>(object->key)->flashTime = event->value;
     return 0;
 }
 
 // 0x825212C0. Sets the block's model value, keeping the one it replaces in the record to put back going back.
-int32_t FnTable821007C8_34(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetBlockModelValue(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct ModelValueEvent
     {
@@ -1344,26 +1345,26 @@ int32_t FnTable821007C8_34(LevelScript* script, const ReplayRecord*, void* data,
             model ? (model->objectValues.firstSlotValues[event->index >> 1] >> ((event->index & 1) * 4)) & 0xF : 0;
         value = event->value;
     }
-    Common_util_8260FDC8(block, event->index, value);
+    vehicleBlock_SetModelValue(block, event->index, value);
     return 0;
 }
 
 // 0x8251EB70. Type 35's record sets the block's state and plays its animation from the start; type 36's plays it
 // as recorded.
-void FnTable821007C8_shared_8251EB70(VehicleBlock* block, const ReplayRecord* record, const void* data)
+void Replay_ApplyBlockAnimState(VehicleBlock* block, const ReplayRecord* record, const void* data)
 {
     constexpr int32_t kStateEvent = 35;
     constexpr float kStoppedTime = 2.0f; // flt_820FF0B0
     const auto* const words = static_cast<const uint32_t*>(data);
     const auto state = static_cast<int32_t>(words[1]);
-    Common_util_821C95F8(block, 0);
+    vehicleBlock_SetAnimMode(block, 0);
     if (record->type != kStateEvent)
     {
         float time;
         float speed;
         std::memcpy(&time, &words[2], sizeof(time));
         std::memcpy(&speed, &words[3], sizeof(speed));
-        vehicleBlockWeapon_util_826004A0(block, state, time, speed, static_cast<int32_t>(words[4]),
+        vehicleBlock_PlayAnimStateWithSpeed(block, state, time, speed, static_cast<int32_t>(words[4]),
                                          static_cast<int32_t>(words[5]), 1);
     }
     else if (block->animMode != 3 && block->animMode != 1)
@@ -1373,7 +1374,7 @@ void FnTable821007C8_shared_8251EB70(VehicleBlock* block, const ReplayRecord* re
         if (block->stateAnimations[state].animation)
         {
             const int32_t mode = state == 0 ? 0 : state == 2 ? block->closesBackwards != 0 : 1;
-            Common_util_82600600(block, &block->stateAnimations[state].animation, &block->stateAnimations[state].heldAsset, mode, 0.0f, 1.0f,
+            vehicleBlock_PlayAnimation(block, &block->stateAnimations[state].animation, &block->stateAnimations[state].heldAsset, mode, 0.0f, 1.0f,
                                  0);
             LevelScript* const current = Level_CurrentScript();
             if (current && current->isRecording && !current->isReplay)
@@ -1381,7 +1382,7 @@ void FnTable821007C8_shared_8251EB70(VehicleBlock* block, const ReplayRecord* re
                 if (const ScriptHandle* const entry = ScriptHandles_Find(&current->handles, block, 0))
                 {
                     const uint32_t event[3] = {entry->id, static_cast<uint32_t>(state), 1};
-                    current->recorder->vf4(current, kStateEvent, event);
+                    current->recorder->RecordEvent(current, kStateEvent, event);
                 }
             }
         }
@@ -1400,11 +1401,11 @@ void FnTable821007C8_shared_8251EB70(VehicleBlock* block, const ReplayRecord* re
                 block->animStateTimeLeft = kStoppedTime;
         }
     }
-    Common_util_821C95F8(block, 3);
+    vehicleBlock_SetAnimMode(block, 3);
 }
 
 // 0x8251ED48. Type 35: going back, the previous record's state.
-int32_t FnTable821007C8_35(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetBlockAnimState(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     struct StateEvent
     {
@@ -1419,14 +1420,14 @@ int32_t FnTable821007C8_35(LevelScript* script, const ReplayRecord* record, void
         return 0;
     auto* const block = static_cast<VehicleBlock*>(object->key);
     if (!Reversing(script))
-        FnTable821007C8_shared_8251EB70(block, record, data);
+        Replay_ApplyBlockAnimState(block, record, data);
     else if (event->previous)
-        FnTable821007C8_shared_8251EB70(block, event->previous, event->previous->payload);
+        Replay_ApplyBlockAnimState(block, event->previous, event->previous->payload);
     return 0;
 }
 
 // 0x8251EDB8. Type 36, as 35.
-int32_t FnTable821007C8_36(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_PlayBlockAnim(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     struct AnimEvent
     {
@@ -1444,15 +1445,15 @@ int32_t FnTable821007C8_36(LevelScript* script, const ReplayRecord* record, void
         return 0;
     auto* const block = static_cast<VehicleBlock*>(object->key);
     if (!Reversing(script))
-        FnTable821007C8_shared_8251EB70(block, record, data);
+        Replay_ApplyBlockAnimState(block, record, data);
     else if (event->previous)
-        FnTable821007C8_shared_8251EB70(block, event->previous, event->previous->payload);
+        Replay_ApplyBlockAnimState(block, event->previous, event->previous->payload);
     return 0;
 }
 
 namespace
 {
-// Types 47 and 48's: a water entry's settings from swellScale on, then a body layer as Common_util_82385458 takes it.
+// Types 47 and 48's: a water entry's settings from swellScale on, then a body layer as LevelWater_SetLayerLevel takes it.
 struct WaterRecord
 {
     uint8_t entry[0x11C];
@@ -1466,16 +1467,16 @@ struct WaterRecord
 
 // 0x8251EE28. Adds a water entry with the recorded settings, what it builds itself cleared. One without its textures,
 // as denut's first replays have it, stays out.
-int32_t FnTable821007C8_47(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddWaterSheet(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    constexpr size_t kTextures = offsetof(LevelWaterBody54, textureAssets) - offsetof(LevelWaterBody54, swellScale);
+    constexpr size_t kTextures = offsetof(LevelWaterSheet, textureAssets) - offsetof(LevelWaterSheet, swellScale);
     AssetId swell = 0;
     std::memcpy(&swell, static_cast<const uint8_t*>(data) + kTextures, sizeof(swell));
     const AssetKey key(swell);
     if (!swell || !FileManager_Contains(&key, 0xFF))
         return 0;
     LevelWater* const water = script->world->water;
-    auto* const entry = static_cast<LevelWaterBody54*>(Array_Push(&water->sheets));
+    auto* const entry = static_cast<LevelWaterSheet*>(Array_Push(&water->sheets));
     std::memcpy(&entry->swellScale, data, sizeof(WaterRecord::entry));
     auto* const built = reinterpret_cast<uint8_t*>(&entry->isBuilt);
     std::memset(built, 0, reinterpret_cast<uint8_t*>(&entry->swellScale) - built);
@@ -1484,19 +1485,19 @@ int32_t FnTable821007C8_47(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251EF00. Sets the entry's body's layer.
-int32_t FnTable821007C8_48(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetWaterLayerLevel(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const event = static_cast<const WaterRecord*>(data);
     LevelWater* const water = script->world->water;
     if (event->index < 0 || event->index >= static_cast<int32_t>(Array_Count(water->sheets)))
         return 0;
-    Common_util_82385458(water, FnTable821007C8_util_823853C0(water, event->index), event->layer, event->value,
+    LevelWater_SetLayerLevel(water, LevelWater_FindBodyForSheet(water, event->index), event->layer, event->value,
                          event->value2, event->mode);
     return 0;
 }
 
 // 0x8251EE98. Sets the environment's lights with the id; going back, as the previous record had them.
-int32_t FnTable821007C8_49(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SwitchLights(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct LightRecord
     {
@@ -1514,12 +1515,12 @@ int32_t FnTable821007C8_49(LevelScript* script, const ReplayRecord*, void* data,
             return 0;
         event = static_cast<const LightRecord*>(event->previous->payload);
     }
-    EntitySceneControlRegionalLightsAnims_util(environment, event->id, event->value);
+    WorldEnvironment_SwitchLights(environment, event->id, event->value);
     return 0;
 }
 
 // 0x8251EF80. Points the replay camera at the object's entity, or at none.
-int32_t FnTable821007C8_50(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetFollowedEntity(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (Reversing(script))
         return 0;
@@ -1539,7 +1540,7 @@ struct IdEvent
 } // namespace
 
 // 0x8251F168. Sets followedInstead to the object's entity; going back to the first record, to none.
-int32_t FnTable821007C8_51(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetCameraTarget(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const IdEvent* const state = StateToApply<IdEvent>(script, data);
     if (!state)
@@ -1553,7 +1554,7 @@ int32_t FnTable821007C8_51(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x8251F028. Points ride at the object's entity while the record's flag is set.
-int32_t FnTable821007C8_52(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetRide(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     script->isRiding = 0;
     script->ride = nullptr;
@@ -1588,7 +1589,7 @@ struct EffectSpawnRecord
     uint32_t type;    // 0x120
 };
 
-// Record types 63 and 64's: an effect of a model's, as SlaveNetParty_util_8252F538 sends it.
+// Record types 63 and 64's: an effect of a model's, as LevelScript_RecordModelEffects sends it.
 struct ModelEffectRecord
 {
     uint32_t owner;
@@ -1653,7 +1654,7 @@ int32_t ReplayEvent_SpawnEffect(LevelScript* script, const ReplayRecord*, void* 
         auto* const effect = static_cast<Effect*>(object->key);
         ReplayObjects_Destroy(script, id);
         if (EffectManager* const manager = script->world->effectManager)
-            Common_util_821ED860(manager, effect);
+            EffectManager_RemoveEffect(manager, effect);
         return 0;
     }
     Effect* const effect = Replay_SpawnEventEffect(script, data);
@@ -1669,7 +1670,7 @@ int32_t ReplayEvent_SpawnEffect(LevelScript* script, const ReplayRecord*, void* 
 
 // 0x8251F4F8. Makes a replay object of an effect of the owner's model, an entity's when entity is set, else a
 // vehicle block's; only going forward, and only once per id.
-void FnTable821007C8_shared_8251F4F8(LevelScript* script, uint32_t id, uint32_t ownerId, bool entity, int32_t index,
+void Replay_AddModelEffect(LevelScript* script, uint32_t id, uint32_t ownerId, bool entity, int32_t index,
                                      const int32_t* path)
 {
     if (Reversing(script) || ReplayObjects_FindById(script, id))
@@ -1681,7 +1682,7 @@ void FnTable821007C8_shared_8251F4F8(LevelScript* script, uint32_t id, uint32_t 
                                        : static_cast<VehicleBlock*>(owner->key)->model;
     ModelInstance* model = nullptr;
     ModelInstanceAttachment* attachment = nullptr;
-    if (!root || !FnTable821007C8_shared_825272B0(root, path, &model, &attachment))
+    if (!root || !ModelInstance_FollowAttachmentPath(root, path, &model, &attachment))
         return;
     Effect** const effects = model->effects.effects;
     if (!effects || index >= static_cast<int32_t>(model->effects.effectCount) || !effects[index])
@@ -1695,18 +1696,18 @@ void FnTable821007C8_shared_8251F4F8(LevelScript* script, uint32_t id, uint32_t 
 }
 
 // 0x8251F5F8
-int32_t FnTable821007C8_63(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddEntityEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const ModelEffectRecord*>(data);
-    FnTable821007C8_shared_8251F4F8(script, record->id, record->owner, true, record->index, record->path);
+    Replay_AddModelEffect(script, record->id, record->owner, true, record->index, record->path);
     return 0;
 }
 
 // 0x8251F638
-int32_t FnTable821007C8_64(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddBlockEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const ModelEffectRecord*>(data);
-    FnTable821007C8_shared_8251F4F8(script, record->id, record->owner, false, record->index, record->path);
+    Replay_AddModelEffect(script, record->id, record->owner, false, record->index, record->path);
     return 0;
 }
 
@@ -1724,7 +1725,7 @@ int32_t ReplayEvent_RemoveEffect(LevelScript* script, const ReplayRecord*, void*
         record->flagged = effect->isActive != 0;
         ReplayObjects_Destroy(script, record->id);
         if (EffectManager* const manager = script->world->effectManager)
-            Common_util_821ED860(manager, effect);
+            EffectManager_RemoveEffect(manager, effect);
         return 0;
     }
     if (!record->previous)
@@ -1740,22 +1741,22 @@ int32_t ReplayEvent_RemoveEffect(LevelScript* script, const ReplayRecord*, void*
     ReplayObjects_InitKeyBuffer(object);
     object->isShown = 1;
     if (record->flagged && script->world->effectManager)
-        SetEffectFlag(script, Common_util_821DDB40, object->key);
+        SetEffectFlag(script, Effect_Activate, object->key);
     return 0;
 }
 
 // 0x8251F968. Sets the effect's isActive; going back, clears it.
-int32_t FnTable821007C8_66(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_ActivateEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const ReplayObject* const object = ReplayObjects_FindById(script, *static_cast<const uint32_t*>(data));
     if (object)
-        SetEffectFlag(script, Reversing(script) ? Common_util_821DA768 : Common_util_821DDB40, object->key);
+        SetEffectFlag(script, Reversing(script) ? Effect_Deactivate : Effect_Activate, object->key);
     return 0;
 }
 
 // 0x8251FA70. Hands the effect's instance the parameter's value. Going back, only parameters 4, 7, 9, 10, 11, 14
 // and 20, and 7 only with a value between 0 and 3.
-void FnTable821007C8_shared_8251FA70(LevelScript* script, uint32_t id, int32_t param, uintptr_t value)
+void Replay_ApplyEffectParam(LevelScript* script, uint32_t id, int32_t param, uintptr_t value)
 {
     constexpr int32_t kTimedParam = 7;
     constexpr float kTimedMax = 3.0f;
@@ -1777,7 +1778,7 @@ void FnTable821007C8_shared_8251FA70(LevelScript* script, uint32_t id, int32_t p
         if (!(time > 0.0f && time < kTimedMax))
             return;
     }
-    target->vf1(param, value);
+    target->SetParameter(param, value);
 }
 
 namespace
@@ -1797,39 +1798,39 @@ void SetEffectParamBlock(LevelScript* script, const void* data)
     const auto* const record = static_cast<const EffectParamRecord*>(data);
     alignas(16) uint8_t block[Size];
     std::memcpy(block, record->value, Size);
-    FnTable821007C8_shared_8251FA70(script, record->id, record->param, reinterpret_cast<uintptr_t>(block));
+    Replay_ApplyEffectParam(script, record->id, record->param, reinterpret_cast<uintptr_t>(block));
 }
 } // namespace
 
 // 0x8251FB68
-int32_t FnTable821007C8_68(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEffectParamToShortBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     SetEffectParamBlock<0x10>(script, data);
     return 0;
 }
 
 // 0x8251FC58
-int32_t FnTable821007C8_69(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEffectParamToLongBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     SetEffectParamBlock<0x20>(script, data);
     return 0;
 }
 
 // 0x8251FBC8
-int32_t FnTable821007C8_70(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEffectParamToNull(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const EffectParamRecord*>(data);
-    FnTable821007C8_shared_8251FA70(script, record->id, record->param, 0);
+    Replay_ApplyEffectParam(script, record->id, record->param, 0);
     return 0;
 }
 
 // 0x8251FC00. Hands the parameter the record's word, read a byte at a time.
-int32_t FnTable821007C8_71(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEffectParamToWord(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const EffectParamRecord*>(data);
     uint32_t word;
     std::memcpy(&word, record->value, sizeof(word));
-    FnTable821007C8_shared_8251FA70(script, record->id, record->param, word);
+    Replay_ApplyEffectParam(script, record->id, record->param, word);
     return 0;
 }
 
@@ -1859,7 +1860,7 @@ void* BoneKey(const ReplayObject* owner, int32_t bone)
 } // namespace
 
 // 0x8251F308. Makes a replay object posing a bone of the owner entity's model, once per id.
-int32_t FnTable821007C8_72(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddEntityBone(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 9;
     constexpr float kBlend = 0.0001f; // under kind11's 0.001: the keys scale the bone
@@ -1870,21 +1871,21 @@ int32_t FnTable821007C8_72(LevelScript* script, const ReplayRecord*, void* data,
     if (!owner)
         return 0;
     auto* const entity = static_cast<Entity*>(owner->key);
-    if (!entity->model || record->bone >= Common_util_82210708(entity->model))
+    if (!entity->model || record->bone >= ModelInstance_GetBoneCount(entity->model))
         return 0;
     ReplayObject* const object = ReplayObjects_Create(script, kKind, record->id, BoneKey(owner, record->bone), 1);
     if (!object)
         return 0;
     ReplayObjects_InitKeyBuffer(object);
-    object->kind11.bone = static_cast<uint32_t>(record->bone);
-    object->kind11.scale = kBlend;
-    object->kind11.entity = entity;
+    object->entityBone.bone = static_cast<uint32_t>(record->bone);
+    object->entityBone.scale = kBlend;
+    object->entityBone.entity = entity;
     return 0;
 }
 
 // 0x8251F1E0. Makes a replay object posing a bone of the owner vehicle block's model, once per id. The Xbox's
 // check of the block's model tests the address of its boneSlots, which is never null.
-int32_t FnTable821007C8_73(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddBlockBone(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 8;
     const auto* const record = static_cast<const BoneRecord*>(data);
@@ -1897,14 +1898,14 @@ int32_t FnTable821007C8_73(LevelScript* script, const ReplayRecord*, void* data,
     if (!object)
         return 0;
     ReplayObjects_InitKeyBuffer(object);
-    object->kind8.bone = static_cast<uint32_t>(record->bone);
-    object->kind8.block = static_cast<VehicleBlock*>(owner->key);
-    object->kind8.givesScale = record->scale;
+    object->blockBone.bone = static_cast<uint32_t>(record->bone);
+    object->blockBone.block = static_cast<VehicleBlock*>(owner->key);
+    object->blockBone.givesScale = record->scale;
     return 0;
 }
 
 // 0x8251F280. Sets a posed bone's blend, keeping the one it replaces to put back going back.
-int32_t FnTable821007C8_74(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEntityBoneScale(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     auto* const record = static_cast<BoneBlendRecord*>(data);
     ReplayObject* const object = ReplayObjects_FindById(script, record->id);
@@ -1912,26 +1913,26 @@ int32_t FnTable821007C8_74(LevelScript* script, const ReplayRecord*, void* data,
         return 0;
     if (Reversing(script))
     {
-        object->kind11.scale = record->previous < 0.0f ? record->value : record->previous;
+        object->entityBone.scale = record->previous < 0.0f ? record->value : record->previous;
         return 0;
     }
-    record->previous = object->kind11.scale;
-    object->kind11.scale = record->value;
+    record->previous = object->entityBone.scale;
+    object->entityBone.scale = record->value;
     return 0;
 }
 
 // 0x8251F3B8. Sets the world's sky entries as a keyframe recorded them, skipping those with no model.
-int32_t FnTable821007C8_75(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetSkyModels(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     // As a keyframe records them.
     struct SkyRecord
     {
         AssetId model;
-        float unk04;
+        float scale;
         float angleRates[3]; // 0x14, 0x08
-        uint32_t unk24;      // 0x14
+        uint32_t staysAtOrigin;      // 0x14
         uint32_t unk28;      // 0x18
-        int32_t unk2C;       // 0x1C
+        int32_t marksStencil;       // 0x1C
     };
     const auto* const entries = static_cast<const SkyRecord*>(data);
     SkyModels* const sky = script->world->skyModels;
@@ -1940,16 +1941,16 @@ int32_t FnTable821007C8_75(LevelScript* script, const ReplayRecord*, void* data,
         const SkyRecord& entry = entries[i];
         if (!entry.model)
             continue;
-        ScriptCommand_util_8239FBB0(sky, i, &entry.model, entry.unk04, entry.unk2C);
-        ScriptCommand_util_8239FC90(sky, i, entry.angleRates);
-        sky->models[i].staysAtOrigin = entry.unk24;
+        SkyModels_SetModel(sky, i, &entry.model, entry.scale, entry.marksStencil);
+        SkyModels_SetSpinRates(sky, i, entry.angleRates);
+        sky->models[i].staysAtOrigin = entry.staysAtOrigin;
         sky->models[i].unk28 = entry.unk28;
     }
     return 0;
 }
 
 // 0x8251FCB8. Loads the script asset and pushes it on the world's script stack.
-int32_t FnTable821007C8_76(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_PushWorldScript(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const id = static_cast<const AssetId*>(data);
     if (!*id)
@@ -1958,8 +1959,8 @@ int32_t FnTable821007C8_76(LevelScript* script, const ReplayRecord*, void* data,
     if (!asset)
         return 0;
     GameWorld* const world = script->world;
-    Array_Push_wrapper_823A15F8(world, asset, 1);
-    Common_util_82399828(&world->scriptRequests, asset, id);
+    World_PushScript(world, asset, 1);
+    WorldScriptRequests_NoteStartedScript(&world->scriptRequests, asset, id);
     return 0;
 }
 
@@ -1986,25 +1987,25 @@ int32_t ReplayEvent_LoadAssetBundleStream(LevelScript* script, const ReplayRecor
 }
 
 // 0x82520308. Makes the world's decal shader entry of the record's type unless it has one.
-int32_t FnTable821007C8_79(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_CreateDecalSet(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    // As FnTable821007C8_util_82331788 records it.
+    // As VolumetricDecals_CreateSet records it.
     const auto* const record = static_cast<const AssetId*>(data);
     GameWorld* const world = script->world;
     const uint32_t type = record[0];
-    for (const WorldPartFE8_Entry* entry = world->decalEntries; entry; entry = entry->next)
+    for (const VolumetricDecalSet* entry = world->decalEntries; entry; entry = entry->next)
     {
         if (entry->type == type)
             return 0;
     }
-    FnTable821007C8_util_82331788(world, &record[1], &record[2], &record[3], &record[4], type);
+    VolumetricDecals_CreateSet(world, &record[1], &record[2], &record[3], &record[4], type);
     return 0;
 }
 
 // 0x82520368. Adds the record's decal going forward, its time made relative to the replay's.
-int32_t FnTable821007C8_80(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddDecal(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    // As FnTable821007C8_util_helper records it.
+    // As VolumetricDecals_RecordDecal records it.
     struct DecalRecord
     {
         float matrix[16];
@@ -2023,11 +2024,11 @@ int32_t FnTable821007C8_80(LevelScript* script, const ReplayRecord*, void* data,
         return 0;
     const auto* const record = static_cast<const DecalRecord*>(data);
     GameWorld* const world = script->world;
-    WorldPartFE8_Entry* const entry = FnTable821007C8_80_helper(world, record->type);
+    VolumetricDecalSet* const entry = VolumetricDecals_GetOrCreateSet(world, record->type);
     if (!entry)
         return 0;
     const float time = (record->time - script->replayTime) + world->clock.time;
-    FnTable821007C8_util_821CE068(entry, record->matrix, record->sizeX, record->sizeY, record->sizeZ, record->strength,
+    VolumetricDecalSet_AddDecal(entry, record->matrix, record->sizeX, record->sizeY, record->sizeZ, record->strength,
                                   time, record->lifetime, record->fadeInShare, record->startGrowth, record->growsWithAge);
     return 0;
 }
@@ -2049,7 +2050,7 @@ void SetObjectShown(LevelScript* script, uint32_t id, bool shown)
 } // namespace
 
 // 0x825216A0. Hides the object; going back, shows it again when the record before was an event 88 or there was none.
-int32_t FnTable821007C8_87(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_HideObject(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct HideRecord
     {
@@ -2064,7 +2065,7 @@ int32_t FnTable821007C8_87(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x82521600. Shows the object; going back, keeps it shown only when the record before was an event 88 too.
-int32_t FnTable821007C8_88(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_ShowObject(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const IdEvent*>(data);
     const bool shown = !Reversing(script) || (record->previous && record->previous->type == kShowEvent);
@@ -2074,7 +2075,7 @@ int32_t FnTable821007C8_88(LevelScript* script, const ReplayRecord*, void* data,
 
 // 0x82521380. Sends the gate object the recorded state for the first player, once the session has one; going
 // back, the state before, or 0.
-int32_t FnTable821007C8_90(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetGateState(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (!g_session.hasFirstPlayer)
         return 0;
@@ -2087,15 +2088,15 @@ int32_t FnTable821007C8_90(LevelScript* script, const ReplayRecord*, void* data,
     WorldMessage_Init(&message, kObjMsgBanjoAvatarGateChangeState);
     message.playerSlot = Player_SlotFromController(g_session.players[0]);
     message.state = state ? static_cast<int32_t>(state->value) : 0;
-    static_cast<WorldActorObject*>(object->key)->vf3(&message);
+    static_cast<WorldActorObject*>(object->key)->HandleMessage(&message);
     return 0;
 }
 
 // 0x8251A050. Makes a kind 23 object for an entry of the owner entity's ragdoll, once per id.
-int32_t FnTable821007C8_92(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddRagdollBody(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 23;
-    // As DataRef_8214AE24 records it.
+    // As ScriptHandleKind_RecordMrPatchKeyframe records it.
     struct EntryRecord
     {
         uint32_t id;
@@ -2113,20 +2114,20 @@ int32_t FnTable821007C8_92(LevelScript* script, const ReplayRecord*, void* data,
     if (!object)
         return 0;
     ReplayObjects_InitKeyBuffer(object);
-    object->kind23.entity = entity;
-    object->kind23.bodyIndex = -1;
-    object->kind23.bodyBone = record->value;
-    if (const Entity_7B0* const list = entity->ragdoll)
+    object->ragdollBody.entity = entity;
+    object->ragdollBody.bodyIndex = -1;
+    object->ragdollBody.bodyBone = record->value;
+    if (const EntityRagdoll* const list = entity->ragdoll)
     {
         const uint32_t* const map = list->ragdoll->replayNumbers;
-        object->kind23.bodyIndex = static_cast<int32_t>(map ? map[record->value] : record->value);
+        object->ragdollBody.bodyIndex = static_cast<int32_t>(map ? map[record->value] : record->value);
     }
     return 0;
 }
 
 // 0x82523220. Pairs the shown row with its nearest neighbour for the two-row display: shownRows[1] gets the row
 // placed above it, or with no position shownRows[0] keeps it and shownRows[1] the closest row.
-void FnTable821007C8_util_82523220(LevelScript* script)
+void Replay_PickShownRows(LevelScript* script)
 {
     constexpr int32_t kRows = 8;
     constexpr int32_t kStart = 10;
@@ -2167,8 +2168,8 @@ void FnTable821007C8_util_82523220(LevelScript* script)
     }
 }
 
-// 0x82523110. As FnTable821007C8_util_82523220 for the shown row's scoreCurves entry, into shownCurves.
-void FnTable821007C8_util_82523110(LevelScript* script)
+// 0x82523110. As Replay_PickShownRows for the shown row's scoreCurves entry, into shownCurves.
+void Replay_PickShownCurves(LevelScript* script)
 {
     constexpr uint32_t kCurves = 2;
     constexpr int32_t kStart = 10;
@@ -2218,9 +2219,9 @@ void PairScoreRows(LevelScript* script)
     if (!script->showsTwoRows)
         return;
     if (script->showsSides)
-        FnTable821007C8_util_82523110(script);
+        Replay_PickShownCurves(script);
     else
-        FnTable821007C8_util_82523220(script);
+        Replay_PickShownRows(script);
 }
 
 // The record the score setup events carry; 56-byte rows and 260-byte curves on the Xbox too.
@@ -2283,7 +2284,7 @@ std::string NarrowName(const char16_t* name)
 
 // 0x825218B8. Sets up the score display from the record once its shown row is used: the rows with their profiles
 // and name scenes, and the curves; then pairs the rows and shows the controls' button bar if it's up.
-int32_t FnTable821007C8_util_825218B8(LevelScript* script, const void* data)
+int32_t Replay_SetUpScoreDisplay(LevelScript* script, const void* data)
 {
     constexpr int32_t kRows = 8;
     constexpr int32_t kCurves = 2;
@@ -2292,7 +2293,7 @@ int32_t FnTable821007C8_util_825218B8(LevelScript* script, const void* data)
     // The Xbox doesn't bound the shown row from above.
     if (setup->shownRow < 0 || setup->shownRow >= kRows || !setup->rows[setup->shownRow].shown)
         return 0;
-    script->unk122A = setup->used;
+    script->hasGame = setup->used;
     script->showsSides = setup->byCurve;
     script->showsTwoRows = setup->twoRows;
     script->ownRow = setup->shownRow;
@@ -2321,12 +2322,12 @@ int32_t FnTable821007C8_util_825218B8(LevelScript* script, const void* data)
             const std::string name = NarrowName(row.name);
             if (source.xuid)
             {
-                row.profile = FnTable821007C8_util_826C9028(name, &row.xuid, 4, &arg);
+                row.profile = Profile_AcquireRemote(name, &row.xuid, 4, &arg);
                 row.profile->remoteHasGamercard = 1;
             }
             else
             {
-                row.profile = Session_util_82287408(name, 4);
+                row.profile = Profile_CreateNamedLocal(name, 4);
             }
         }
         if (source.id >= 0)
@@ -2347,7 +2348,7 @@ int32_t FnTable821007C8_util_825218B8(LevelScript* script, const void* data)
             continue;
         const std::string name = NarrowName(row.name);
         if (UIScene* const scene = App_FindSceneInstance(g_app->sceneTable, row.nameScene))
-            ReplaySaving_util_825C94C8(static_cast<MPPlayerText*>(scene), name.c_str(), row.fillColour);
+            MPPlayerText_SetNameAndColour(static_cast<MPPlayerText*>(scene), name.c_str(), row.fillColour);
     }
     for (int32_t i = 0; i < kCurves; ++i)
     {
@@ -2365,7 +2366,7 @@ int32_t FnTable821007C8_util_825218B8(LevelScript* script, const void* data)
 }
 
 // 0x82521C10. The older score setup: converts it to the current record first.
-int32_t FnTable821007C8_96(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetUpScoresFromOldRecord(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const old = static_cast<const ScoreSetupV1*>(data);
     ScoreSetup setup;
@@ -2391,20 +2392,20 @@ int32_t FnTable821007C8_96(LevelScript* script, const ReplayRecord*, void* data,
     }
     if (!setup.used)
         return 0;
-    return FnTable821007C8_util_825218B8(script, &setup);
+    return Replay_SetUpScoreDisplay(script, &setup);
 }
 
 // 0x82521D08
-int32_t DataRef_82100988(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetUpScores(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (!*static_cast<const uint8_t*>(data))
         return 0;
-    return FnTable821007C8_util_825218B8(script, data);
+    return Replay_SetUpScoreDisplay(script, data);
 }
 
 // 0x82522648. Shows the session's first player the score and time award a keyframe recorded (see
-// WorldHook4_util_8252D7D0) while playing forward, and tints the score with the record's colour.
-int32_t FnTable821007C8_93(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// LevelScript_RecordScoreTimeAward) while playing forward, and tints the score with the record's colour.
+int32_t ReplayEvent_ShowScoreTimeAward(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct AwardRecord
     {
@@ -2412,7 +2413,7 @@ int32_t FnTable821007C8_93(LevelScript* script, const ReplayRecord*, void* data,
         uint32_t unused;
         uint32_t score; // 0x08
         float time;     // 0x0C
-        uint32_t unk10;
+        uint32_t timeUpKind;
         uint32_t showsTime;       // 0x14
         uint32_t showsScore;      // 0x18
         uint32_t showsRanking;    // 0x1C
@@ -2420,7 +2421,7 @@ int32_t FnTable821007C8_93(LevelScript* script, const ReplayRecord*, void* data,
         uint32_t showsHealth;     // 0x24
         uint32_t rankMode;        // 0x28
         uint32_t barValues[4];    // 0x2C
-        uint32_t unk3C;
+        uint32_t lowerIsBetter;
         uint32_t online; // 0x40
     };
     constexpr uint32_t kNoColour = 232133;
@@ -2430,11 +2431,11 @@ int32_t FnTable821007C8_93(LevelScript* script, const ReplayRecord*, void* data,
     const auto* const event = static_cast<const AwardRecord*>(data);
     Profile* const player = g_session.players[0];
     IngameView_ShowScoreTimeAward(player, event->showsTime, event->showsScore, event->showsRanking, event->scoreIsPosition, event->showsHealth, &kZero,
-                                  event->rankMode, event->score, event->time, event->unk10, event->barValues, event->unk3C,
+                                  event->rankMode, event->score, event->time, event->timeUpKind, event->barValues, event->lowerIsBetter,
                                   event->online);
     if (event->colour != kNoColour)
     {
-        if (UIScene* const scene = WorldHook4_util_8225E4E8(g_app->layoutStack, player))
+        if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player))
             XuiElement_SetTextColor(&static_cast<ChalScoreTime*>(scene)->elements[2], event->colour);
     }
     script->scoreSceneIsMade = 1;
@@ -2442,7 +2443,7 @@ int32_t FnTable821007C8_93(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x82521D28. Sets the curve of the time shown over the replay's, while the score display is used.
-int32_t FnTable821007C8_97(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetShownTime(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     struct TimeRecord
     {
@@ -2456,7 +2457,7 @@ int32_t FnTable821007C8_97(LevelScript* script, const ReplayRecord* record, void
 }
 
 // 0x82521DC0. Sets a score curve's values, while the score display is used.
-int32_t FnTable821007C8_98(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetSideScore(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     struct ScoreRecord
     {
@@ -2472,7 +2473,7 @@ int32_t FnTable821007C8_98(LevelScript* script, const ReplayRecord* record, void
 }
 
 // 0x82521EF8. Sets a score curve's position, then re-pairs the rows.
-int32_t FnTable821007C8_99(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetSidePlace(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct PositionRecord
     {
@@ -2490,7 +2491,7 @@ int32_t FnTable821007C8_99(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x82521FB8. Sets a score row's medal and position, then re-pairs the rows.
-int32_t FnTable821007C8_101(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetPlayerMedalAndPlace(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct RowRecord
     {
@@ -2514,7 +2515,7 @@ int32_t FnTable821007C8_101(LevelScript* script, const ReplayRecord*, void* data
 
 // 0x825225A8. Sets the replay's end entries and sidePlacesAndScores as a keyframe recorded them; hasResults is raised
 // by any entry with hasResult set.
-int32_t FnTable821007C8_102(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetResults(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     struct EndRecord
     {
@@ -2525,8 +2526,8 @@ int32_t FnTable821007C8_102(LevelScript* script, const ReplayRecord*, void* data
             int32_t place; // 0x04
             int32_t score; // 0x08
             float time;    // 0x0C
-            uint8_t unk10;
-            uint8_t unk11;
+            uint8_t hasFinished;
+            uint8_t isInRound;
             uint8_t unk12[2];
         } entries[8];
         int32_t sideResults[4]; // 0x182C, 0xA0
@@ -2540,8 +2541,8 @@ int32_t FnTable821007C8_102(LevelScript* script, const ReplayRecord*, void* data
         entry.place = source.place;
         entry.score = source.score;
         entry.time = source.time;
-        entry.unk18 = source.unk10;
-        entry.unk19 = source.unk11;
+        entry.hasFinished = source.hasFinished;
+        entry.isInRound = source.isInRound;
         script->hasResults = script->hasResults || source.hasResult;
     }
     for (int i = 0; i < 4; ++i)
@@ -2676,7 +2677,7 @@ Entity* Replay_SpawnEventObject(LevelScript* script, const void* data)
     }
 
     AvatarParams params;
-    Common_util_822B9B40(&params);
+    AvatarParams_InitDefaults(&params);
     params.position[0] = record->position.x;
     params.position[1] = record->position.y;
     params.position[2] = record->position.z;
@@ -2697,9 +2698,9 @@ Entity* Replay_SpawnEventObject(LevelScript* script, const void* data)
     if (ReplayObject* const object = ReplayObjects_Create(script, kKind, record->id, entity, 0))
     {
         ReplayObjects_InitKeyBuffer(object);
-        object->kind15.ownerId = record->owner;
-        object->kind15.spins = Asset_IsNoteModel(&record->model);
-        FnTable821007C8_util_821EF490(entity, 0);
+        object->objectPart.ownerId = record->owner;
+        object->objectPart.spins = Asset_IsNoteModel(&record->model);
+        Entity_SetUsesRootMotion(entity, 0);
     }
     return entity;
 }
@@ -2717,7 +2718,7 @@ int32_t ReplayEvent_SpawnObject(LevelScript* script, const ReplayRecord*, void* 
     {
         auto* const entity = static_cast<Entity*>(object->key);
         ReplayObjects_Destroy(script, object->id);
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
     }
     return 0;
 }
@@ -2736,7 +2737,7 @@ int32_t ReplayEvent_DestroyObject(LevelScript* script, const ReplayRecord*, void
     {
         auto* const entity = static_cast<Entity*>(object->key);
         ReplayObjects_Destroy(script, object->id);
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
     }
     return 0;
 }
@@ -2811,21 +2812,21 @@ int32_t ReplayEvent_SpawnGate(LevelScript* script, const ReplayRecord*, void* da
 }
 
 // 0x8251F9F0. Clears the effect's isActive; going back, sets it. Only with the world's effect manager.
-int32_t FnTable821007C8_67(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_DeactivateEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const ReplayObject* const object = ReplayObjects_FindById(script, *static_cast<const uint32_t*>(data));
     if (object && script->world->effectManager)
-        SetEffectFlag(script, Reversing(script) ? Common_util_821DDB40 : Common_util_821DA768, object->key);
+        SetEffectFlag(script, Reversing(script) ? Effect_Activate : Effect_Deactivate, object->key);
     return 0;
 }
 
 // 0x8251E270. Sets the world's box and bounds as a keyframe recorded them, the bounds widened by 100.
-int32_t FnTable821007C8_38(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetWorldBounds(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr float kMargin = 100.0f; // flt_82000AD8
     const auto* const bounds = static_cast<const Vec4*>(data);
     GameWorld* const world = script->world;
-    Background_util_8238BA98(&world->bounds, &bounds[0], &bounds[1]);
+    WorldBounds_Set(&world->bounds, &bounds[0], &bounds[1]);
     world->bounds.hasGridBounds = 1;
     world->lowCorner.x = bounds[2].x - kMargin;
     world->lowCorner.y = bounds[2].y - kMargin;
@@ -2837,7 +2838,7 @@ int32_t FnTable821007C8_38(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x825220B0. Sets the wantsShown of a world object in bucket 24 (a hologram), recording a change.
-int32_t DataRef_82100990(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_ShowHologram(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 24;
     const ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FlagEvent*>(data)->id);
@@ -2853,13 +2854,13 @@ int32_t DataRef_82100990(LevelScript* script, const ReplayRecord*, void* data, i
     if (hologram->wantsShown != state->value)
     {
         hologram->wantsShown = state->value;
-        Common_util_82529638(hologram);
+        LevelScript_RecordHologramShown(hologram);
     }
     return 0;
 }
 
 // 0x825224D0. Sets the entity's alpha, flagging it translucent below 1; with nothing before, opaque.
-int32_t DataRef_82100994(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetObjectOpacity(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr uint32_t kTranslucent = 0x20;
     const ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FloatEvent*>(data)->id);
@@ -2878,16 +2879,16 @@ int32_t DataRef_82100994(LevelScript* script, const ReplayRecord*, void* data, i
 }
 
 // 0x825223A0. Sets the vehicle block's chameleon state; with nothing before, off and held.
-int32_t DataRef_82100998(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetVehicleChameleon(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FlagEvent*>(data)->id);
     if (!object)
         return 0;
     auto* const vehicle = static_cast<Entity*>(object->key);
     if (const FlagEvent* const state = StateToApply<FlagEvent>(script, data))
-        vehicleBlockChameleon_util(vehicle, state->value, state->value2);
+        Vehicle_SetChameleon(vehicle, state->value, state->value2);
     else
-        vehicleBlockChameleon_util(vehicle, 0, 1);
+        Vehicle_SetChameleon(vehicle, 0, 1);
     return 0;
 }
 
@@ -2904,7 +2905,7 @@ struct VehicleSpawnRecord
 } // namespace
 
 // 0x8251C528. Shows the vehicle again, or hides it going back; with none yet, spawns one where it was recorded.
-int32_t FnTable821007C8_24(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnVehicle(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kKind = 4;
     const auto* const record = static_cast<const VehicleSpawnRecord*>(data);
@@ -2923,7 +2924,7 @@ int32_t FnTable821007C8_24(LevelScript* script, const ReplayRecord*, void* data,
     const Vec4 position{record->position[0], record->position[1], record->position[2], 0.0f};
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(record->angles));
     VehicleSpawner spawn(script->world, &position, &rotation);
-    Entity* const vehicle = FnTable821007C8_util_8254CB50(&spawn);
+    Entity* const vehicle = VehicleSpawner_Spawn(&spawn);
     if (!vehicle)
         return 0;
     ++vehicle->noSplitCount;
@@ -2937,13 +2938,13 @@ int32_t FnTable821007C8_24(LevelScript* script, const ReplayRecord*, void* data,
     object->shownChanged = 0;
     object->isShown = 1;
     object->objectType = 3;
-    object->kind4.unk10 = 0;
-    object->kind4.wasSpawned = 1;
+    object->vehicle.damageStage = 0;
+    object->vehicle.isWhole = 1;
     return 0;
 }
 
 // 0x8251CAD8. Played forward, adds the recorded quad to the entity's quads list once.
-int32_t FnTable821007C8_25(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_AddSkidQuad(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr float kStep = 0.03f; // 0.029999999
     auto* const record = static_cast<QuadRecord*>(data);
@@ -2956,12 +2957,12 @@ int32_t FnTable821007C8_25(LevelScript* script, const ReplayRecord*, void* data,
     Vec4 corners[4];
     for (int i = 0; i < 4; ++i)
         corners[i] = Vec4{record->corners[i][0], record->corners[i][1], record->corners[i][2], 0.0f};
-    const Vec4 values{record->unk30[0], record->unk30[0], record->unk30[1], record->unk30[1]};
+    const Vec4 values{record->endDarkness[0], record->endDarkness[0], record->endDarkness[1], record->endDarkness[1]};
     const float t = record->stripStart;
     const float uvs[8] = {0.0f, t + kStep, 1.0f, t + kStep, 1.0f, t, 0.0f, t};
     if (list)
     {
-        FnTable821007C8_util_822FFE58(script->world, list, corners, &values, uvs, record->lifetime);
+        DecalBatch_AddCornerQuad(script->world, list, corners, &values, uvs, record->lifetime);
         record->wasAdded = 1;
     }
     return 0;
@@ -2977,7 +2978,7 @@ void ReplayObjects_DestroyForObject(LevelScript* script, VehicleBlock* block)
     for (ReplayObject* object = ReplayObjects_First(script, &objects); object;
          object = ReplayObjects_Next(script, &objects))
     {
-        if (object->kind != kBoneKind || object->kind8.block != block)
+        if (object->kind != kBoneKind || object->blockBone.block != block)
             continue;
         if (auto* const slot = static_cast<uint32_t*>(FixedPool_Alloc(&ids)))
             *slot = object->id;
@@ -2987,17 +2988,17 @@ void ReplayObjects_DestroyForObject(LevelScript* script, VehicleBlock* block)
     if (ids.arena.first.start && ids.arena.first.start < ids.arena.first.cur)
     {
         cursor.element = ids.arena.first.start - ids.elementSize;
-        slot = reinterpret_cast<const uint32_t*>(Common_util_822EDC18(&ids, &cursor));
+        slot = reinterpret_cast<const uint32_t*>(FixedPool_NextUsedBlock(&ids, &cursor));
     }
-    for (; slot; slot = reinterpret_cast<const uint32_t*>(Common_util_822EDC18(&ids, &cursor)))
+    for (; slot; slot = reinterpret_cast<const uint32_t*>(FixedPool_NextUsedBlock(&ids, &cursor)))
         ReplayObjects_Destroy(script, *slot);
-    Common_util_822732D8(&ids.arena);
-    if (const ReplayObject* const own = FnTable821007C8_util_82519A50(script, block))
+    ChunkedArena_Free(&ids.arena);
+    if (const ReplayObject* const own = ReplayObjects_FindByKey(script, block))
         ReplayObjects_Destroy(script, own->id);
 }
 
 // 0x82522FF8. At the scene's end every flame the kind 13 replay objects hold finishes and lets its light go.
-void WorldHook1_callback_helper_82522FF8(LevelScript* script)
+void Replay_StopFlames(LevelScript* script)
 {
     constexpr int32_t kEffectKind = 13;
     constexpr int32_t kFlameBucket = 20;
@@ -3015,9 +3016,9 @@ void WorldHook1_callback_helper_82522FF8(LevelScript* script)
     if (objects.arena.first.start && objects.arena.first.start < objects.arena.first.cur)
     {
         cursor.element = objects.arena.first.start - objects.elementSize;
-        slot = reinterpret_cast<void* const*>(Common_util_822EDC18(&objects, &cursor));
+        slot = reinterpret_cast<void* const*>(FixedPool_NextUsedBlock(&objects, &cursor));
     }
-    for (; slot; slot = reinterpret_cast<void* const*>(Common_util_822EDC18(&objects, &cursor)))
+    for (; slot; slot = reinterpret_cast<void* const*>(FixedPool_NextUsedBlock(&objects, &cursor)))
     {
         auto* const effect = static_cast<WorldObject*>(*slot);
         if (effect->bucket != kFlameBucket)
@@ -3030,7 +3031,7 @@ void WorldHook1_callback_helper_82522FF8(LevelScript* script)
             flame->lightHandle = -1;
         }
     }
-    Common_util_822732D8(&objects.arena);
+    ChunkedArena_Free(&objects.arena);
 }
 
 namespace
@@ -3081,7 +3082,7 @@ void Replay_ApplyEventChain(LevelScript* script, const ReplayRecord* record)
 
 namespace
 {
-// Type 30's, as SlaveNetParty_util_8252F538 sends it: the block's id and its asset.
+// Type 30's, as LevelScript_RecordModelEffects sends it: the block's id and its asset.
 struct BlockSpawnRecord
 {
     uint32_t id;
@@ -3090,7 +3091,7 @@ struct BlockSpawnRecord
     const ReplayRecord* previous; // 0x0C
 };
 
-// Type 31's, as SlaveNetParty_util_8252F390 sends it.
+// Type 31's, as LevelScript_RecordBlockPlacement sends it.
 struct BlockPlaceRecord
 {
     uint32_t vehicle;
@@ -3117,8 +3118,8 @@ struct BlockSplitRecord
     const ReplayRecord* previous; // 0x20
 };
 
-// Type 33's: a block made again, with the records that set it up.
-struct BlockRebuildRecord
+// Type 33's: a block destroyed, with the records that make it again going back.
+struct BlockDestroyRecord
 {
     uint32_t id;
     const ReplayRecord* spawn; // 0x04, its type 30 record; 32 bits on the Xbox
@@ -3130,7 +3131,7 @@ struct BlockRebuildRecord
 
 // 0x8251E310. Makes the record's block and a vehicle around it, as a replay object of kind 1.
 // The Xbox clears damageStage of a null object when Create fails.
-void FnTable821007C8_shared_8251E310(LevelScript* script, const BlockSpawnRecord* record)
+void Replay_SpawnBlock(LevelScript* script, const BlockSpawnRecord* record)
 {
     constexpr int32_t kKind = 1;
     VehicleBlock* const block = VehicleBlock_CreateFromAsset(&record->asset, nullptr, script->world, 0, 0);
@@ -3141,7 +3142,7 @@ void FnTable821007C8_shared_8251E310(LevelScript* script, const BlockSpawnRecord
     SingleBlockSpawner spawn(script->world, &origin, &identity);
     spawn.block = block;
     spawn.turn = 0;
-    FnTable82100A40_util_8254CD78(&spawn);
+    SingleBlockSpawner_Spawn(&spawn);
     if (ReplayObject* const object = ReplayObjects_Create(script, kKind, record->id, block, 0))
         object->damageStage = 0;
 }
@@ -3173,7 +3174,7 @@ Vec4 BlockTurn(int32_t wanted, int32_t own)
 // blocks are moved over turned to match; else the block is added alone. Then sets the block's colour.
 // The position is from the other block's when other isn't negative and the position isn't 0; the Xbox doesn't
 // check that the other block's object is found. It always gives 0.
-void FnTable821007C8_shared_8251E598(LevelScript* script, uint32_t blockId, uint32_t vehicleId, int32_t otherId,
+void Replay_PlaceBlock(LevelScript* script, uint32_t blockId, uint32_t vehicleId, int32_t otherId,
                                      const uint32_t* position, int32_t rotation, const uint32_t* colour)
 {
     const ReplayObject* const vehicleObject = ReplayObjects_FindById(script, vehicleId);
@@ -3195,22 +3196,22 @@ void FnTable821007C8_shared_8251E598(LevelScript* script, uint32_t blockId, uint
         const Vec4 turn = BlockTurn(rotation, static_cast<int32_t>(block->turn));
         const uint32_t from = block->cell;
         uint32_t turned;
-        vehicleBlock_util_82367368(&turned, &turn, &from);
+        PackedGridPos_Rotate(&turned, &turn, &from);
         const uint32_t offset = PackedGridPos_Sub(target, turned);
-        FnTable821007C8_util_825ECD28(vehicle, current, &offset, entityStateDriveVehicle_util_82367D30(turn), nullptr, 0,
+        Vehicle_MergeFrom(vehicle, current, &offset, BlockTurn_FindNearest(turn), nullptr, 0,
                                       0);
     }
     else
     {
         if (inWorld)
-            Vehicle_util_825F6D48(vehicle, script->world);
-        FnTable821007C8_util_825ED3E0(vehicle, block, target, rotation, nullptr);
+            Vehicle_ReleasePhysics(vehicle, script->world);
+        Vehicle_AddBlock(vehicle, block, target, rotation, nullptr);
         vehicle->vehicleState = (vehicle->vehicleState & ~0x1E0000u) | 0x160000u;
         if (inWorld)
         {
             GameWorld* const world = script->world;
             Vehicle_BuildPhysicsBody(vehicle, world);
-            Vehicle_util_825F6FC0(vehicle, world);
+            Vehicle_BuildPhysicsParts(vehicle, world);
             Vehicle_CreateBreakableConstraint(vehicle, world);
         }
     }
@@ -3230,10 +3231,10 @@ void RemoveBlock(LevelScript* script, uint32_t id)
     ReplayObjects_Destroy(script, object->id);
     Entity* const vehicle = block->vehicle;
     ReplayObjects_DestroyForObject(script, block);
-    if (!vehicle || FnTable821007C8_util_82519A50(script, vehicle))
+    if (!vehicle || ReplayObjects_FindByKey(script, vehicle))
         return;
     if (vehicle->world)
-        Common_util_82384340(vehicle, 0);
+        Entity_RemoveWithChildren(vehicle, 0);
     else
         *static_cast<Entity**>(Array_Push(&script->vehiclesToRemove)) = vehicle;
 }
@@ -3244,13 +3245,13 @@ void SplitBlock(LevelScript* script, Entity* vehicle, VehicleBlock* block)
     const bool inWorld = vehicle->world != nullptr;
     uint32_t origin;
     uint32_t offset;
-    FnTable821007C8_util_825ED4E0(vehicle, block, &origin, &offset, 0, inWorld, inWorld,
+    Vehicle_SplitOffBlock(vehicle, block, &origin, &offset, 0, inWorld, inWorld,
                                   inWorld ? nullptr : script->world);
 }
 } // namespace
 
 // 0x8251E3B8. Makes the recorded block and its vehicle once, unless skipsBlocks is set; going back, removes it.
-int32_t FnTable821007C8_30(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SpawnBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const BlockSpawnRecord*>(data);
     if (Reversing(script))
@@ -3259,13 +3260,13 @@ int32_t FnTable821007C8_30(LevelScript* script, const ReplayRecord*, void* data,
         return 0;
     }
     if (!script->skipsBlocks && !ReplayObjects_FindById(script, record->id))
-        FnTable821007C8_shared_8251E310(script, record);
+        Replay_SpawnBlock(script, record);
     return 0;
 }
 
 // 0x8251E8E8. Puts the block on the vehicle, making it first from its type 30 record when it's gone; going back,
 // splits it off again. Going back, the Xbox doesn't check that the block's object or its vehicle are there.
-int32_t FnTable821007C8_31(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_PlaceBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const BlockPlaceRecord*>(data);
     if (Reversing(script))
@@ -3275,21 +3276,21 @@ int32_t FnTable821007C8_31(LevelScript* script, const ReplayRecord*, void* data,
         return 0;
     }
     if (!ReplayObjects_FindById(script, record->block) && record->spawn)
-        FnTable821007C8_shared_8251E310(script, static_cast<const BlockSpawnRecord*>(record->spawn->payload));
-    FnTable821007C8_shared_8251E598(script, record->block, record->vehicle, record->other, &record->position,
+        Replay_SpawnBlock(script, static_cast<const BlockSpawnRecord*>(record->spawn->payload));
+    Replay_PlaceBlock(script, record->block, record->vehicle, record->other, &record->position,
                                     record->rotation, &record->colour);
     return 0;
 }
 
 // 0x8251E9C8. Keeps where the block sits on its vehicle, from another of its blocks when it has more than one,
 // then splits it off; going back, puts it back. With more than one, the Xbox doesn't check the other's object.
-int32_t FnTable821007C8_32(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SplitBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     auto* const record = static_cast<BlockSplitRecord*>(data);
     if (Reversing(script))
     {
         if (record->place)
-            FnTable821007C8_shared_8251E598(script, record->block, record->vehicle, record->other, &record->position,
+            Replay_PlaceBlock(script, record->block, record->vehicle, record->other, &record->position,
                                             record->rotation,
                                             &static_cast<const BlockPlaceRecord*>(record->place->payload)->colour);
         return 0;
@@ -3307,7 +3308,7 @@ int32_t FnTable821007C8_32(LevelScript* script, const ReplayRecord*, void* data,
     if (static_cast<int32_t>(grid.blockCount) > 1)
     {
         VehicleBlock* other = nullptr;
-        for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+        for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
         {
             if (it->block != block)
             {
@@ -3315,7 +3316,7 @@ int32_t FnTable821007C8_32(LevelScript* script, const ReplayRecord*, void* data,
                 break;
             }
         }
-        const ReplayObject* const handle = FnTable821007C8_util_82519A50(script, other);
+        const ReplayObject* const handle = ReplayObjects_FindByKey(script, other);
         record->position = PackedGridPos_Sub(block->cell, other->cell);
         record->other = static_cast<int32_t>(handle->id);
     }
@@ -3329,19 +3330,19 @@ int32_t FnTable821007C8_32(LevelScript* script, const ReplayRecord*, void* data,
     return 0;
 }
 
-// 0x8251E490. Makes the block again from its type 30 record and plays its chain, then sets its damageStage from
-// the type 28 record; going back, removes it. The Xbox doesn't check that the type 30 record is there.
-int32_t FnTable821007C8_33(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x8251E490. Removes the block; going back, makes it again from its type 30 record, plays its chain and sets its
+// damageStage from the type 28 record. The Xbox doesn't check that the type 30 record is there.
+int32_t ReplayEvent_DestroyBlock(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
-    const auto* const record = static_cast<const BlockRebuildRecord*>(data);
-    if (Reversing(script))
+    const auto* const record = static_cast<const BlockDestroyRecord*>(data);
+    if (!Reversing(script))
     {
         RemoveBlock(script, record->id);
         return 0;
     }
     if (ReplayObjects_FindById(script, record->id))
         return 0;
-    FnTable821007C8_shared_8251E310(script, static_cast<const BlockSpawnRecord*>(record->spawn->payload));
+    Replay_SpawnBlock(script, static_cast<const BlockSpawnRecord*>(record->spawn->payload));
     Replay_ApplyEventChain(script, record->chain);
     ReplayObject* const object = ReplayObjects_FindById(script, record->id);
     if (object && record->value)
@@ -3372,7 +3373,7 @@ struct FxValues
 struct FxRecord
 {
     uint32_t id;
-    int32_t unk04; // 0x04, type 81's: the effect type; type 83's: set to change nothing
+    int32_t effectType; // 0x04, type 81's: the effect type; type 83's: set to change nothing
     uint8_t counts[5];
     uint8_t values[1]; // 0x0D, unaligned
 };
@@ -3395,7 +3396,7 @@ T ReadUnaligned(const uint8_t*& at)
 } // namespace
 
 // 0x82520410. Unpacks the record's values; vectors near -1 and asset id 0 come out null.
-void FnTable821007C8_shared_82520410(LevelScript* script, const FxRecord* record, FxValues* out)
+void FxRecord_Unpack(LevelScript* script, const FxRecord* record, FxValues* out)
 {
     constexpr Vec4 kUnset{-1.0f, -1.0f, -1.0f, -1.0f}; // unk_821007B0
     constexpr float kBound = 0.001f;                   // 0x820FEFEC
@@ -3456,12 +3457,12 @@ bool IsVehicleType(int32_t type)
 
 // 0x825206D8. Makes the world effect object of the record's type from its values; null for a type it doesn't make,
 // missing values or no memory.
-void* FnTable821007C8_shared_825206D8(LevelScript* script, const FxRecord* record)
+void* Replay_CreateWorldEffect(LevelScript* script, const FxRecord* record)
 {
     FxValues v{};
-    FnTable821007C8_shared_82520410(script, record, &v);
+    FxRecord_Unpack(script, record, &v);
     GameWorld* const world = script->world;
-    switch (record->unk04)
+    switch (record->effectType)
     {
     case 3:
         if (!v.objects[0])
@@ -3550,27 +3551,27 @@ ReplayObject* Replay_CreateFxRecord(LevelScript* script, const FxRecord* record,
 {
     constexpr int32_t kKeyedType = 16;
     constexpr int32_t kValuesType = 30;
-    const int32_t kind = record->unk04 == kKeyedType ? 19 : record->unk04 == kValuesType ? 21 : 13;
+    const int32_t kind = record->effectType == kKeyedType ? 19 : record->effectType == kValuesType ? 21 : 13;
     ReplayObject* const object = ReplayObjects_Create(script, kind, record->id, effect, 0);
-    if (record->unk04 == kKeyedType)
+    if (record->effectType == kKeyedType)
     {
         // The Xbox initialises the key buffer of a null object when Create fails.
         if (object)
             ReplayObjects_InitKeyBuffer(object);
     }
-    else if (record->unk04 == kValuesType && object)
+    else if (record->effectType == kValuesType && object)
     {
         // Each curve starts and ends at its value, the value standing in for both times too.
         const auto* const target = static_cast<const ScreenBlurEffect*>(effect);
         const float values[3] = {target->fade, target->scale, target->secondFade};
         for (int i = 0; i < 3; ++i)
-            object->kind21.curves[i] = ReplayCurve{values[i], values[i], values[i], values[i]};
+            object->screenBlur.curves[i] = ReplayCurve{values[i], values[i], values[i], values[i]};
     }
     return object;
 }
 
 // 0x82520D10. Stops the effect by its type's flag, or with objMsgId_Effect_Kill.
-void FnTable821007C8_shared_82520D10(LevelScript* script, void* effect)
+void Replay_StopWorldEffect(LevelScript* script, void* effect)
 {
     auto* const object = static_cast<WorldObject*>(effect);
     switch (object->bucket)
@@ -3605,7 +3606,7 @@ void FnTable821007C8_shared_82520D10(LevelScript* script, void* effect)
     {
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgEffectKill);
-        object->vf6(&message);
+        object->HandleMessage(&message);
         return;
     }
     }
@@ -3620,19 +3621,19 @@ void StopFx(LevelScript* script, uint32_t id)
     {
         void* const effect = object->key;
         ReplayObjects_Destroy(script, id);
-        FnTable821007C8_shared_82520D10(script, effect);
+        Replay_StopWorldEffect(script, effect);
     }
 }
 
 void StartFx(LevelScript* script, const FxRecord* record)
 {
-    if (void* const effect = FnTable821007C8_shared_825206D8(script, record))
+    if (void* const effect = Replay_CreateWorldEffect(script, record))
         Replay_CreateFxRecord(script, record, effect);
 }
 } // namespace
 
 // 0x82521000. Starts the effect; going back stops it.
-int32_t FnTable821007C8_81(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_StartWorldEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const FxRecord*>(data);
     if (Reversing(script))
@@ -3643,7 +3644,7 @@ int32_t FnTable821007C8_81(LevelScript* script, const ReplayRecord*, void* data,
 }
 
 // 0x82520E20. Stops the effect; going back starts it again from its type 81 record.
-int32_t FnTable821007C8_82(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_StopWorldEffect(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const FxStopRecord*>(data);
     if (!Reversing(script))
@@ -3653,14 +3654,14 @@ int32_t FnTable821007C8_82(LevelScript* script, const ReplayRecord*, void* data,
     return 0;
 }
 
-// 0x82521080. Sets the type 20 effect's emission from three vectors and four floats, unless unk04 is set.
-int32_t FnTable821007C8_83(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x82521080. Sets the type 20 effect's emission from three vectors and four floats, unless effectType is set.
+int32_t ReplayEvent_SetFlameEmission(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const auto* const record = static_cast<const FxRecord*>(data);
     FxValues v{};
-    FnTable821007C8_shared_82520410(script, record, &v);
+    FxRecord_Unpack(script, record, &v);
     const ReplayObject* const object = ReplayObjects_FindById(script, record->id);
-    if (!object || record->unk04 || !v.vectors[0] || !v.vectors[1] || !v.vectors[2])
+    if (!object || record->effectType || !v.vectors[0] || !v.vectors[1] || !v.vectors[2])
         return 0;
     static_cast<FlameParticlesEffect*>(object->key)
         ->SetEmission(*v.vectors[0], *v.vectors[1], *v.vectors[2], v.floats[0], v.floats[1], v.floats[2], v.floats[3]);
@@ -3702,7 +3703,7 @@ struct ModelValueRecord
 } // namespace
 
 // 0x82521198. Copies the type 10 target's points, position and values.
-int32_t FnTable821007C8_84(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetRegionWalls(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     constexpr int32_t kMaxPoints = 64;
     const auto* const event = static_cast<const PointsRecord*>(data);
@@ -3725,13 +3726,13 @@ int32_t FnTable821007C8_84(LevelScript* script, const ReplayRecord*, void* data,
 
 // 0x82520EB8. Sets the object's three curves to hold the values, easing from the record before going back, or to
 // the one after going forward.
-int32_t FnTable821007C8_85(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
+int32_t ReplayEvent_SetScreenBlur(LevelScript* script, const ReplayRecord* record, void* data, int32_t)
 {
     const auto* const event = static_cast<const CurvesRecord*>(data);
     ReplayObject* const object = ReplayObjects_FindById(script, event->id);
     if (!object)
         return 0;
-    ReplayCurve* const curves = object->kind21.curves;
+    ReplayCurve* const curves = object->screenBlur.curves;
     for (int i = 0; i < 3; ++i)
         curves[i] = ReplayCurve{record->time, event->values[i], record->time, event->values[i]};
     if (Reversing(script))
@@ -3759,7 +3760,7 @@ int32_t FnTable821007C8_85(LevelScript* script, const ReplayRecord* record, void
 }
 
 // 0x82521230. Sets the entity's 4-bit model value, keeping the old one; going back puts the kept one back.
-int32_t FnTable821007C8_86(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetEntityModelValue(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     auto* const event = static_cast<ModelValueRecord*>(data);
     const ReplayObject* const object = ReplayObjects_FindById(script, event->id);
@@ -3768,16 +3769,16 @@ int32_t FnTable821007C8_86(LevelScript* script, const ReplayRecord*, void* data,
     auto* const entity = static_cast<Entity*>(object->key);
     if (Reversing(script))
     {
-        Common_util_822B0CC0(entity, event->index, event->saved, false);
+        Entity_SetModelValue(entity, event->index, event->saved, false);
         return 0;
     }
-    event->saved = Common_util_822B0D58(entity, event->index);
-    Common_util_822B0CC0(entity, event->index, event->value, event->unk != 0);
+    event->saved = Entity_GetModelValue(entity, event->index);
+    Entity_SetModelValue(entity, event->index, event->value, event->unk != 0);
     return 0;
 }
 
 // 0x825222E8. Turns the block's spotlights on its vehicle on or off; on, the vehicle's light is rebuilt in its world.
-int32_t DataRef_8210099C(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SwitchBlockSpotlights(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FlagEvent*>(data)->id);
     if (!object)
@@ -3789,20 +3790,20 @@ int32_t DataRef_8210099C(LevelScript* script, const ReplayRecord*, void* data, i
     const FlagEvent* const state = StateToApply<FlagEvent>(script, data);
     if (state && state->value)
     {
-        Entity* const lit = vehicleBlock_util_825EE4A8(vehicle, block);
+        Entity* const lit = Vehicle_AddBlockSpotlights(vehicle, block);
         if (auto* const world = reinterpret_cast<GameWorld*>(lit->world))
-            Vehicle_util_825EE8B8(lit, world);
+            Vehicle_RebuildSpotlight(lit, world);
     }
     else
     {
-        vehicleBlockSpotlight_util(vehicle, block);
+        Vehicle_RemoveBlockSpotlights(vehicle, block);
     }
     return 0;
 }
 
 // 0x82522210. Sets the entity's isFadedFirst and firstOpacity with it; played forward, it also asks for the world's
 // chameleon effect in both viewports.
-int32_t DataRef_821009A0(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_SetObjectFaded(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     const ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FlagEvent*>(data)->id);
     if (!object)
@@ -3810,7 +3811,7 @@ int32_t DataRef_821009A0(LevelScript* script, const ReplayRecord*, void* data, i
     auto* const entity = static_cast<Entity*>(object->key);
     const FlagEvent* const state = StateToApply<FlagEvent>(script, data);
     const uint8_t value = state ? state->value : 0;
-    Common_util_8229D778(entity, value);
+    Entity_SetFaded(entity, value);
     entity->firstOpacity = value ? 0.5f : 1.0f;
     if (!Reversing(script))
     {
@@ -3820,146 +3821,146 @@ int32_t DataRef_821009A0(LevelScript* script, const ReplayRecord*, void* data, i
     return 0;
 }
 
-// 0x82522188. Sets whether the bone object's position is a scale; with nothing before, it is.
-int32_t DataRef_821009A4(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+// 0x82522188. Sets whether the vehicle is still whole; with nothing before, it is.
+int32_t ReplayEvent_SetVehicleWrecked(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     ReplayObject* const object = ReplayObjects_FindById(script, static_cast<const FlagEvent*>(data)->id);
     if (!object)
         return 0;
     const FlagEvent* const state = StateToApply<FlagEvent>(script, data);
-    object->kind8.givesScale = state ? state->value : 1;
+    object->vehicle.isWhole = state ? state->value : 1;
     return 0;
 }
 
 // 0x82522150
-int32_t DataRef_821009A8(LevelScript* script, const ReplayRecord*, void* data, int32_t)
+int32_t ReplayEvent_OffsetMovingPartByBody(LevelScript* script, const ReplayRecord*, void* data, int32_t)
 {
     if (ReplayObject* const object = ReplayObjects_FindById(script, *static_cast<const uint32_t*>(data)))
-        object->kind7.offsetsByBody = 1;
+        object->movingPart.offsetsByBody = 1;
     return 0;
 }
 
 const ReplayEventFn kReplayEventHandlers[kReplayEventTypes] = { // 0x821007C8
     NoEvent,                                                    // 0
-    FnTable821007C8_1,                                          // 1
-    FnTable821007C8_2,                                          // 2
-    FnTable821007C8_3,                                          // 3
+    ReplayEvent_AddKeys,                                          // 1
+    ReplayEvent_AddMovingPart,                                          // 2
+    ReplayEvent_AddMovingPartBone,                                          // 3
     ReplayEvent_AvatarPlayAnim,                                 // 4
     ReplayEvent_AvatarClearAnimLayer,                           // 5
     ReplayEvent_AvatarSetAnimLayerSpeed,                        // 6
-    FnTable821007C8_7,                                          // 7
+    ReplayEvent_AvatarSetAnimLayerWrapMode,                                          // 7
     ReplayEvent_AvatarSetAnimLayerDirection,                    // 8
-    FnTable821007C8_9,                                          // 9
-    ReplayEvent_AvatarSetAnimSlotSpeed,                         // 10
-    FnTable821007C8_11,                                         // 11
+    ReplayEvent_AvatarSetAnimLayerTime,                                          // 9
+    ReplayEvent_AvatarSetAnimSlotDuration,                         // 10
+    ReplayEvent_AvatarSetAnimLayerPlayFade,                                         // 11
     ReplayEvent_AvatarFadeOutAnimLayer,                         // 12
-    FnTable821007C8_13,                                         // 13
-    FnTable821007C8_14,                                         // 14
-    FnTable821007C8_15,                                         // 15
-    FnTable821007C8_16,                                         // 16
+    ReplayEvent_AvatarHoldAnimLayer,                                         // 13
+    ReplayEvent_AvatarReleaseAnimLayer,                                         // 14
+    ReplayEvent_SkipUnrecorded,                                         // 15
+    ReplayEvent_SkipObjectValue,                                         // 16
     ReplayEvent_SetObjectTint,                                  // 17
-    FnTable821007C8_18,                                         // 18
-    FnTable821007C8_19,                                         // 19
-    FnTable821007C8_20,                                         // 20
-    FnTable821007C8_21,                                         // 21
-    ReplayEvent_HideAvatar,                                     // 22
-    FnTable821007C8_23,                                         // 23
-    FnTable821007C8_24,                                         // 24
-    FnTable821007C8_25,                                         // 25
-    FnTable821007C8_26,                                         // 26
-    FnTable821007C8_27,                                         // 27
-    FnTable821007C8_28,                                         // 28
-    FnTable821007C8_29,                                         // 29
-    FnTable821007C8_30,                                         // 30
-    FnTable821007C8_31,                                         // 31
-    FnTable821007C8_32,                                         // 32
-    FnTable821007C8_33,                                         // 33
-    FnTable821007C8_34,                                         // 34
-    FnTable821007C8_35,                                         // 35
-    FnTable821007C8_36,                                         // 36
-    FnTable821007C8_16,                                         // 37
-    FnTable821007C8_38,                                         // 38
+    ReplayEvent_SetObjectScale,                                         // 18
+    ReplayEvent_SetObjectColour,                                         // 19
+    ReplayEvent_SetObjectGlow,                                         // 20
+    ReplayEvent_SpawnAvatar,                                         // 21
+    ReplayEvent_RemoveAvatar,                                     // 22
+    ReplayEvent_SpawnAvatarWithBody,                                         // 23
+    ReplayEvent_SpawnVehicle,                                         // 24
+    ReplayEvent_AddSkidQuad,                                         // 25
+    ReplayEvent_SetVehicleDamageStage,                                         // 26
+    ReplayEvent_SetVehicleFlashTime,                                         // 27
+    ReplayEvent_SetBlockDamageStage,                                         // 28
+    ReplayEvent_SetBlockFlashTime,                                         // 29
+    ReplayEvent_SpawnBlock,                                         // 30
+    ReplayEvent_PlaceBlock,                                         // 31
+    ReplayEvent_SplitBlock,                                         // 32
+    ReplayEvent_DestroyBlock,                                         // 33
+    ReplayEvent_SetBlockModelValue,                                         // 34
+    ReplayEvent_SetBlockAnimState,                                         // 35
+    ReplayEvent_PlayBlockAnim,                                         // 36
+    ReplayEvent_SkipObjectValue,                                         // 37
+    ReplayEvent_SetWorldBounds,                                         // 38
     ReplayEvent_PlayCue,                                        // 39
-    FnTable821007C8_40,                                         // 40
-    FnTable821007C8_41,                                         // 41
+    ReplayEvent_PlayCueAt,                                         // 40
+    ReplayEvent_PlayCueWithDirection,                                         // 41
     NoEvent,                                                    // 42
     ReplayEvent_StopCue,                                        // 43
-    FnTable821007C8_44,                                         // 44
-    FnTable821007C8_45,                                         // 45
-    FnTable821007C8_46,                                         // 46
-    FnTable821007C8_47,                                         // 47
-    FnTable821007C8_48,                                         // 48
-    FnTable821007C8_49,                                         // 49
-    FnTable821007C8_50,                                         // 50
-    FnTable821007C8_51,                                         // 51
-    FnTable821007C8_52,                                         // 52
-    FnTable821007C8_53,                                         // 53
-    FnTable821007C8_54,                                         // 54
-    FnTable821007C8_55,                                         // 55
-    FnTable821007C8_56,                                         // 56
-    FnTable821007C8_57,                                         // 57
-    FnTable821007C8_58,                                         // 58
-    FnTable821007C8_59,                                         // 59
-    FnTable821007C8_60,                                         // 60
-    FnTable821007C8_61,                                         // 61
+    ReplayEvent_NameCueSlider,                                         // 44
+    ReplayEvent_SetCueSlider,                                         // 45
+    ReplayEvent_SetCueVolume,                                         // 46
+    ReplayEvent_AddWaterSheet,                                         // 47
+    ReplayEvent_SetWaterLayerLevel,                                         // 48
+    ReplayEvent_SwitchLights,                                         // 49
+    ReplayEvent_SetFollowedEntity,                                         // 50
+    ReplayEvent_SetCameraTarget,                                         // 51
+    ReplayEvent_SetRide,                                         // 52
+    ReplayEvent_EnterChallenges,                                         // 53
+    ReplayEvent_LeaveChallenges,                                         // 54
+    ReplayEvent_EnterCutscene,                                         // 55
+    ReplayEvent_LeaveCutscene,                                         // 56
+    ReplayEvent_AddCamera,                                         // 57
+    ReplayEvent_SpawnScoreboard,                                         // 58
+    ReplayEvent_AddBackground,                                         // 59
+    ReplayEvent_CopyBackgroundSettings,                                         // 60
+    ReplayEvent_AddStickyBallRope,                                         // 61
     ReplayEvent_SpawnEffect,                                    // 62
-    FnTable821007C8_63,                                         // 63
-    FnTable821007C8_64,                                         // 64
+    ReplayEvent_AddEntityEffect,                                         // 63
+    ReplayEvent_AddBlockEffect,                                         // 64
     ReplayEvent_RemoveEffect,                                   // 65
-    FnTable821007C8_66,                                         // 66
-    FnTable821007C8_67,                                         // 67
-    FnTable821007C8_68,                                         // 68
-    FnTable821007C8_69,                                         // 69
-    FnTable821007C8_70,                                         // 70
-    FnTable821007C8_71,                                         // 71
-    FnTable821007C8_72,                                         // 72
-    FnTable821007C8_73,                                         // 73
-    FnTable821007C8_74,                                         // 74
-    FnTable821007C8_75,                                         // 75
-    FnTable821007C8_76,                                         // 76
+    ReplayEvent_ActivateEffect,                                         // 66
+    ReplayEvent_DeactivateEffect,                                         // 67
+    ReplayEvent_SetEffectParamToShortBlock,                                         // 68
+    ReplayEvent_SetEffectParamToLongBlock,                                         // 69
+    ReplayEvent_SetEffectParamToNull,                                         // 70
+    ReplayEvent_SetEffectParamToWord,                                         // 71
+    ReplayEvent_AddEntityBone,                                         // 72
+    ReplayEvent_AddBlockBone,                                         // 73
+    ReplayEvent_SetEntityBoneScale,                                         // 74
+    ReplayEvent_SetSkyModels,                                         // 75
+    ReplayEvent_PushWorldScript,                                         // 76
     ReplayEvent_LoadAssetBundle,                                // 77
     ReplayEvent_LoadAssetBundleStream,                          // 78
-    FnTable821007C8_79,                                         // 79
-    FnTable821007C8_80,                                         // 80
-    FnTable821007C8_81,                                         // 81
-    FnTable821007C8_82,                                         // 82
-    FnTable821007C8_83,                                         // 83
-    FnTable821007C8_84,                                         // 84
-    FnTable821007C8_85,                                         // 85
-    FnTable821007C8_86,                                         // 86
-    FnTable821007C8_87,                                         // 87
-    FnTable821007C8_88,                                         // 88
+    ReplayEvent_CreateDecalSet,                                         // 79
+    ReplayEvent_AddDecal,                                         // 80
+    ReplayEvent_StartWorldEffect,                                         // 81
+    ReplayEvent_StopWorldEffect,                                         // 82
+    ReplayEvent_SetFlameEmission,                                         // 83
+    ReplayEvent_SetRegionWalls,                                         // 84
+    ReplayEvent_SetScreenBlur,                                         // 85
+    ReplayEvent_SetEntityModelValue,                                         // 86
+    ReplayEvent_HideObject,                                         // 87
+    ReplayEvent_ShowObject,                                         // 88
     ReplayEvent_SpawnGate,                                      // 89
-    FnTable821007C8_90,                                         // 90
-    FnTable821007C8_91,                                         // 91
-    FnTable821007C8_92,                                         // 92
-    FnTable821007C8_93,                                         // 93
+    ReplayEvent_SetGateState,                                         // 90
+    ReplayEvent_SpawnMrPatch,                                         // 91
+    ReplayEvent_AddRagdollBody,                                         // 92
+    ReplayEvent_ShowScoreTimeAward,                                         // 93
     NoEvent,                                                    // 94
     NoEvent,                                                    // 95
-    FnTable821007C8_96,                                         // 96
-    FnTable821007C8_97,                                         // 97
-    FnTable821007C8_98,                                         // 98
-    FnTable821007C8_99,                                         // 99
-    FnTable821007C8_100,                                        // 100
-    FnTable821007C8_101,                                        // 101
-    FnTable821007C8_102,                                        // 102
+    ReplayEvent_SetUpScoresFromOldRecord,                                         // 96
+    ReplayEvent_SetShownTime,                                         // 97
+    ReplayEvent_SetSideScore,                                         // 98
+    ReplayEvent_SetSidePlace,                                         // 99
+    ReplayEvent_SetPlayerScore,                                        // 100
+    ReplayEvent_SetPlayerMedalAndPlace,                                        // 101
+    ReplayEvent_SetResults,                                        // 102
     ReplayEvent_TransitionBegin,                                // 103
     ReplayEvent_TransitionEnd,                                  // 104
     ReplayEvent_SpawnObject,                                    // 105
     ReplayEvent_DestroyObject,                                  // 106
-    FnTable821007C8_107,                                        // 107
+    ReplayEvent_EnableControls,                                        // 107
     NoEvent,                                                    // 108
     NoEvent,                                                    // 109
-    DataRef_82100980,                                           // 110
-    DataRef_82100984,                                           // 111
-    DataRef_82100988,                                           // 112
-    DataRef_8210098C,                                           // 113
-    DataRef_82100990,                                           // 114
-    DataRef_82100994,                                           // 115
-    DataRef_82100998,                                           // 116
-    DataRef_8210099C,                                           // 117
-    DataRef_821009A0,                                           // 118
-    DataRef_821009A4,                                           // 119
-    DataRef_821009A8,                                           // 120
+    ReplayEvent_CreateDigitModels,                                           // 110
+    ReplayEvent_ShowScoreScene,                                           // 111
+    ReplayEvent_SetUpScores,                                           // 112
+    ReplayEvent_SetResultSideScores,                                           // 113
+    ReplayEvent_ShowHologram,                                           // 114
+    ReplayEvent_SetObjectOpacity,                                           // 115
+    ReplayEvent_SetVehicleChameleon,                                           // 116
+    ReplayEvent_SwitchBlockSpotlights,                                           // 117
+    ReplayEvent_SetObjectFaded,                                           // 118
+    ReplayEvent_SetVehicleWrecked,                                           // 119
+    ReplayEvent_OffsetMovingPartByBody,                                           // 120
     NoEvent,                                                    // 121
 };

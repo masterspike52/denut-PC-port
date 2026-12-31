@@ -54,7 +54,7 @@ constexpr int32_t kDriverPart = 2;
 // vehicleState's bits 21, 22, 25, and the two that keep the stick from turning it.
 constexpr uint32_t kStateRebuildBody = 0x200000;
 constexpr uint32_t kStateRebuildConstraint = 0x400000;
-constexpr uint32_t kStateHeldLevel = 0x2000000;
+constexpr uint32_t kStateSpringJump = 0x2000000;
 constexpr uint32_t kStateNoStick = 0x48;
 
 // Of vehicleFlags.
@@ -86,7 +86,7 @@ bool AnyFrozen(const Entity* vehicle)
 template <typename Visitor>
 void ForEachRider(const Entity* vehicle, Visitor visitor)
 {
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         for (Entity* const rider : {part->block->firstRider, part->block->secondRider, part->block->thirdRider})
         {
@@ -98,7 +98,7 @@ void ForEachRider(const Entity* vehicle, Visitor visitor)
 
 const Profile* DrivingPlayer(const Entity* vehicle)
 {
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         if (part->kind == kDriverPart)
             return part->block && part->block->firstRider ? part->block->firstRider->player : nullptr;
@@ -111,8 +111,8 @@ void SetRidersHidden(Entity* vehicle, bool hidden)
 {
     constexpr uint8_t kHidden = 4;
     WorldLevel* const level = vehicle->world->level;
-    for (Entity* rider = Vehicle_util_825F66B0(vehicle, nullptr, 1); rider;
-         rider = Vehicle_util_825F66B0(vehicle, rider, 1))
+    for (Entity* rider = Vehicle_GetNextRider(vehicle, nullptr, 1); rider;
+         rider = Vehicle_GetNextRider(vehicle, rider, 1))
     {
         uint8_t& flags = rider->body->flags->flags24;
         if (((flags & kHidden) != 0) == hidden)
@@ -120,7 +120,7 @@ void SetRidersHidden(Entity* vehicle, bool hidden)
         if (rider->targetBox)
         {
             if (hidden)
-                Common_util_823A0B18(rider->targetBox);
+                TargetBox_RaiseRemovedCount(rider->targetBox);
             else
                 --rider->targetBox->removedCount;
         }
@@ -129,18 +129,18 @@ void SetRidersHidden(Entity* vehicle, bool hidden)
         for (uint32_t slot = 0; slot < 2; ++slot)
         {
             if (Profile* const player = Session_GetLocalPlayerInSlot(slot, false))
-                EntityAvatarBoltHead_util_825129C0(&rider->world->level->indicators, player,
+                HudIndicators_SetLevelIndicatorActive(&rider->world->level->indicators, player,
                                                    reinterpret_cast<Object*>(rider), nullptr, active);
         }
         if (level->gameIndicators)
-            Vehicle_util_8253D040(rider, level->gameIndicators, active);
+            HudIndicators_SetActiveForLocalPlayers(rider, level->gameIndicators, active);
     }
 }
 
 void SetFadedWithRiders(Entity* vehicle, int32_t on)
 {
-    Common_util_8229D778(vehicle, on);
-    ForEachRider(vehicle, [on](Entity* rider) { Common_util_8229D778(rider, on); });
+    Entity_SetFaded(vehicle, on);
+    ForEachRider(vehicle, [on](Entity* rider) { Entity_SetFaded(rider, on); });
 }
 
 // The world draws the chameleon effect in both viewports, this strong.
@@ -167,7 +167,7 @@ bool PlayInPlace(Entity* vehicle, AudioEmitterHandle* sound, const uint32_t** pl
     if (!cue || !*cue)
         return false;
     const Vec4 position = vehicle->position;
-    Common_util_82261608(&vehicle->world->audioWorkspace, sound, cue, nullptr, kSoundIndex, &position, nullptr, 1.0f);
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, sound, cue, nullptr, kSoundIndex, &position, nullptr, 1.0f);
     *playing = cue;
     return true;
 }
@@ -177,16 +177,16 @@ void MoveSound(Entity* vehicle, AudioEmitterHandle* sound)
     if (!AudioEmitter_IsPlaying(sound))
         return;
     const Vec4 position = vehicle->position;
-    Common_util_82204B98(sound, &position);
+    AudioEmitter_SetPosition(sound, &position);
 }
 
 // Its achievements for speed, for the player who drives it.
 void AwardSpeed(Entity* vehicle)
 {
-    const Entity* const driver = Common_util_82200AA0(vehicle);
-    if (!driver || !Common_util_82206CB0(driver) || !driver->player)
+    const Entity* const driver = Vehicle_GetDriver(vehicle);
+    if (!driver || !Entity_IsLocalHumanPlayer(driver) || !driver->player)
         return;
-    const float mph = std::fabs(Vehicle_GetClass_callback_helper_822BABA8(vehicle)) * kMphPerSpeed;
+    const float mph = std::fabs(Vehicle_GetForwardSpeed(vehicle)) * kMphPerSpeed;
     if (vehicle->blockGrid.sizesAreStale)
         VehicleBlockGrid_UpdateBounds(&vehicle->blockGrid);
     const uint32_t blocks = vehicle->blockGrid.blockCount;
@@ -199,7 +199,7 @@ void AwardSpeed(Entity* vehicle)
 }
 
 // 0x825EC5A0. The first hold moves its body to the rewind's filter layer, and the last one let go moves it back.
-void UsesStr_vehiclerewindtexture_helper(Entity* vehicle, bool hold)
+void Vehicle_HoldRewindCollision(Entity* vehicle, bool hold)
 {
     constexpr uint32_t kRewindFilterInfo = 9;
     void* const body = vehicle->rigidBody;
@@ -223,13 +223,13 @@ void UsesStr_vehiclerewindtexture_helper(Entity* vehicle, bool hold)
 
 // 0x821E7EF8. Starts or ends its rewind as isRewinding changes: a hologram over it and, when it's local, its body
 // keyframed. At the end it takes the pose a replay entry left in replayPosition.
-void UsesStr_vehiclerewindtexture(Entity* vehicle)
+void Vehicle_UpdateRewind(Entity* vehicle)
 {
     constexpr int32_t kMotionDynamic = 1;
     constexpr int32_t kMotionKeyframed = 6;
     if (!vehicle->world)
         return;
-    auto* const body = static_cast<Entity_758_D4*>(vehicle->rigidBody);
+    auto* const body = static_cast<HavokRigidBody*>(vehicle->rigidBody);
     if (vehicle->isRewinding)
     {
         if (vehicle->hasRewindStarted)
@@ -241,7 +241,7 @@ void UsesStr_vehiclerewindtexture(Entity* vehicle)
         // The Xbox passes the unset v77 as the position, which goes unused with an entity given.
         vehicle->rewindHologram = new HologramEffect(vehicle->world, vehicle, &texture, nullptr, nullptr, nullptr, 0.0f, 10.0f,
                                              200.0f, 1.5f, 6.0f, Vec4{}, 1, 0, 0);
-        UsesStr_vehiclerewindtexture_helper(vehicle, true);
+        Vehicle_HoldRewindCollision(vehicle, true);
         if (vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0)
         {
             hkpRigidBody_SetMotionType(body, kMotionKeyframed, 1, 0);
@@ -250,7 +250,7 @@ void UsesStr_vehiclerewindtexture(Entity* vehicle)
         WorldMessage starting;
         WorldMessage_Init(&starting, kVehicleMsgRewindStarting);
         Send(vehicle, &starting);
-        Vehicle_util_825D8B80(vehicle);
+        Vehicle_StopAllBlocks(vehicle);
         return;
     }
     if (!vehicle->hasRewindStarted)
@@ -260,16 +260,16 @@ void UsesStr_vehiclerewindtexture(Entity* vehicle)
         hkpRigidBody_SetMotionType(body, kMotionDynamic, 1, 0);
         vehicle->isRewindKeyframed = 0;
     }
-    UsesStr_vehiclerewindtexture_helper(vehicle, false);
+    Vehicle_HoldRewindCollision(vehicle, false);
     if (vehicle->rewindHologram)
     {
         vehicle->rewindHologram->isStopped = 1;
         vehicle->rewindHologram = nullptr;
     }
-    avatar_util_82217618(vehicle);
+    avatar_RejectTouchingBodies(vehicle);
     if (vehicle->hasReplayPose)
     {
-        banjoactor_util_822B0B20(vehicle, &vehicle->replayPosition, vehicle->replayAngles, &vehicle->replayVelocity, &vehicle->replayAngularVelocity, 1);
+        Entity_MoveToPositionWithVelocity(vehicle, &vehicle->replayPosition, vehicle->replayAngles, &vehicle->replayVelocity, &vehicle->replayAngularVelocity, 1);
         vehicle->hasReplayPose = 0;
     }
     vehicle->hasRewindStarted = 0;
@@ -277,22 +277,22 @@ void UsesStr_vehiclerewindtexture(Entity* vehicle)
 } // namespace
 
 // 0x82220038. Its step before the physics.
-void Vehicle_GetClass_callback_82220038(Entity* vehicle, GameWorld* world)
+void Vehicle_Step(Entity* vehicle, GameWorld* world)
 {
     const float dt = vehicle->frameTime;
-    Vehicle_shared(vehicle);
+    Vehicle_SeatWaitingRiders(vehicle);
     vehicle->skidLength = 0.0f;
     if (vehicle->waitsForBlocks && !Array_Count(vehicle->pendingBlocks))
     {
-        Common_util_82384340(vehicle, 1);
+        Entity_RemoveWithChildren(vehicle, 1);
         vehicle->waitsForBlocks = 0;
     }
     if (!vehicle->areControllersOff)
     {
-        for (Entity_1060* const part : vehicle->controllers)
+        for (VehicleController* const part : vehicle->controllers)
         {
             if (part)
-                part->vf5(dt);
+                part->Step(dt);
         }
         vehicle->hasGyroscopePower =
             vehicle->airPitchStrength > vehicle->baseAirPitchStrength + 0.1f || vehicle->airRollStrength > vehicle->baseAirRollStrength + 0.1f ? 1 : 0;
@@ -303,8 +303,8 @@ void Vehicle_GetClass_callback_82220038(Entity* vehicle, GameWorld* world)
     }
 
     const uint8_t counts[4] = {vehicle->engineCount, vehicle->armedWeaponCount, vehicle->fuelBlockCount, vehicle->ammoBlockCount};
-    Vehicle_GetClass_callback_helper_821D6068(vehicle);
-    Vehicle_GetClass_callback_helper_8223F618(vehicle);
+    Vehicle_UpdateContactAndFlightState(vehicle);
+    Vehicle_FireAllBlocks(vehicle);
     if (vehicle->resourcesLeft[0] > 0.0f)
     {
         const float used = vehicle->engineFuelUse * dt;
@@ -314,35 +314,35 @@ void Vehicle_GetClass_callback_82220038(Entity* vehicle, GameWorld* world)
     {
         vehicle->fuelShare = 0.0f;
     }
-    Entity_1498* const blocksEnd = vehicle->blocksEnd;
-    for (Entity_1498* entry = vehicle->blocks; entry < blocksEnd; ++entry)
+    VehicleBlockEntry* const blocksEnd = vehicle->blocksEnd;
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < blocksEnd; ++entry)
     {
         if (entry->flags & 1)
-            reinterpret_cast<VehicleBlockClass*>(entry->block)->vf7(vehicle, dt);
+            reinterpret_cast<VehicleBlockClass*>(entry->block)->Update(vehicle, dt);
         else
-            vehicleBlock_util(entry->block, vehicle, dt);
+            vehicleBlock_UpdateModel(entry->block, vehicle, dt);
     }
     if (!vehicle->areControllersOff)
     {
-        for (Entity_1060* const part : vehicle->controllers)
+        for (VehicleController* const part : vehicle->controllers)
         {
             if (part && part->activity != 0.0f)
-                part->vf6(dt);
+                part->UpdateControls(dt);
         }
-        Vehicle_GetClass_callback_helper_821E5420(vehicle, dt);
+        Vehicle_UpdateAirControl(vehicle, dt);
         if (vehicle->controlsOffTime != 0.0f)
             vehicle->controlsOffTime = RunDown(vehicle->controlsOffTime, vehicle->frameTime);
     }
-    Vehicle_GetClass_callback_helper_8223ECC8(vehicle, dt);
+    Vehicle_UpdateDamageAndImpacts(vehicle, dt);
     if (counts[0] != vehicle->engineCount || counts[2] != vehicle->fuelBlockCount || counts[3] != vehicle->ammoBlockCount ||
         counts[1] != vehicle->armedWeaponCount)
-        Vehicle_GetClass_callback_helper_825FA748(vehicle);
-    Vehicle_GetClass_callback_helper_825FA3A8(vehicle, world);
+        Vehicle_ShowFuelAndAmmoDials(vehicle);
+    Vehicle_UpdateDialsAndIndicators(vehicle, world);
 
     if (vehicle->missingBlocksFrames != -1 && --vehicle->missingBlocksFrames <= 0)
     {
-        Entity_14B0* const end = InlineArray_End<Entity_14B0>(vehicle->missingBlocks);
-        for (Entity_14B0* model = InlineArray_Begin<Entity_14B0>(vehicle->missingBlocks); model < end; ++model)
+        VehicleMissingBlock* const end = InlineArray_End<VehicleMissingBlock>(vehicle->missingBlocks);
+        for (VehicleMissingBlock* model = InlineArray_Begin<VehicleMissingBlock>(vehicle->missingBlocks); model < end; ++model)
         {
             if (model->model)
             {
@@ -354,24 +354,24 @@ void Vehicle_GetClass_callback_82220038(Entity* vehicle, GameWorld* world)
         vehicle->missingBlocks.end = vehicle->missingBlocks.data;
     }
 
-    Vehicle_GetClass_callback_helper_825E8E18(vehicle, dt);
-    Vehicle_GetClass_callback_helper_8223E7F0(vehicle);
-    Vehicle_GetClass_callback_helper_825EA058(vehicle, dt);
+    Vehicle_UpdateTrailAndRumble(vehicle, dt);
+    Vehicle_TrackSpins(vehicle);
+    Vehicle_UpdateChameleon(vehicle, dt);
     if (vehicle->vehicleFlags & kStatusRobofix)
-        Vehicle_GetClass_callback_helper_825EA750(vehicle);
+        Vehicle_UpdateMending(vehicle);
     else
         vehicle->looksForMend = 1;
-    Vehicle_GetClass_callback_helper_825EAA18(vehicle, dt);
-    Vehicle_GetClass_callback_helper_825EAE00(vehicle, dt);
-    Vehicle_GetClass_callback_helper_82234FE0(vehicle, dt);
-    Vehicle_GetClass_callback_helper(vehicle);
+    Vehicle_UpdateRefuelling(vehicle, dt);
+    Vehicle_UpdateReloading(vehicle, dt);
+    Vehicle_UpdateSounds(vehicle, dt);
+    Vehicle_UpdateAttachedVehicles(vehicle);
     if (vehicle->spotlight != -1 && vehicle->spotlightsChanged)
-        Vehicle_util_825EE8B8(vehicle, vehicle->spotlightWorld);
+        Vehicle_RebuildSpotlight(vehicle, vehicle->spotlightWorld);
     if (vehicle->spotlight != -1)
-        Vehicle_util(vehicle->spotlightWorld->environment, vehicle->spotlight, vehicle->transform, nullptr);
+        WorldEnvironment_UpdateLight(vehicle->spotlightWorld->environment, vehicle->spotlight, vehicle->transform, nullptr);
     Vehicle_UpdateEMPSparks(vehicle, dt);
-    Vehicle_GetClass_callback_helper_825FAE48(vehicle, dt);
-    Vehicle_GetClass_callback_helper_825FB218(vehicle);
+    Vehicle_UpdateRust(vehicle, dt);
+    Vehicle_UpdateFrost(vehicle);
     if ((vehicle->vehicleFlags & kStatusSlowed) && vehicle->lessGripTimeLeft != 0.0f)
     {
         vehicle->lessGripTimeLeft = RunDown(vehicle->lessGripTimeLeft, vehicle->frameTime);
@@ -381,57 +381,57 @@ void Vehicle_GetClass_callback_82220038(Entity* vehicle, GameWorld* world)
             vehicle->vehicleFlags &= ~kStatusSlowed;
         }
     }
-    Vehicle_GetClass_callback_helper_821E2970(vehicle);
-    avatar_Slot5(vehicle, world);
+    Vehicle_UpdateAmbientLight(vehicle);
+    avatar_Step(vehicle, world);
     AwardSpeed(vehicle);
 }
 
 // 0x821ECA98. Its step after the physics.
-void Vehicle_GetClass_callback_821ECA98(Entity* vehicle, GameWorld* world)
+void Vehicle_StepAfterPhysics(Entity* vehicle, GameWorld* world)
 {
     const float dt = vehicle->frameTime;
-    Vehicle_GetClass_callback_helper_8224EDF0(vehicle);
-    Vehicle_GetClass_callback_helper_821D5868(vehicle, dt);
+    Vehicle_SplitOffLooseGroups(vehicle);
+    Vehicle_UpdateEditorAndPickUpHold(vehicle, dt);
     if (vehicle->vehicleState & kStateRebuildBody)
     {
-        Vehicle_util_825F6D48(vehicle, world);
+        Vehicle_ReleasePhysics(vehicle, world);
         Vehicle_BuildPhysicsBody(vehicle, world);
-        Vehicle_util_825F6FC0(vehicle, world);
+        Vehicle_BuildPhysicsParts(vehicle, world);
         Vehicle_CreateBreakableConstraint(vehicle, world);
         vehicle->vehicleState &= ~kStateRebuildBody;
     }
     if (vehicle->vehicleState & kStateRebuildConstraint)
     {
         Vehicle_DestroyBreakableConstraint(vehicle, world);
-        Vehicle_util_825F7290(vehicle, world);
-        Vehicle_util_825F6FC0(vehicle, world);
+        Vehicle_ReleasePhysicsParts(vehicle, world);
+        Vehicle_BuildPhysicsParts(vehicle, world);
         Vehicle_CreateBreakableConstraint(vehicle, world);
         vehicle->vehicleState &= ~kStateRebuildConstraint;
     }
-    Vehicle_GetClass_callback_helper_82241E00(vehicle, world, dt);
-    Vehicle_GetClass_callback_helper_825F7970(vehicle, dt);
-    Vehicle_GetClass_callback_helper_8224E280(vehicle);
-    Vehicle_GetClass_callback_helper_821E2A98(vehicle, dt);
-    avatar_Slot6(vehicle, world);
-    Vehicle_util_821ECCE8(vehicle);
-    Entity_1498* const blocksEnd = vehicle->blocksEnd;
-    for (Entity_1498* entry = vehicle->blocks; entry < blocksEnd; ++entry)
+    Vehicle_UpdateCars(vehicle, world, dt);
+    Vehicle_StepBreakableConstraint(vehicle, dt);
+    Vehicle_UpdateWaterAndWheelState(vehicle);
+    Vehicle_StepControllersAfterPhysics(vehicle, dt);
+    avatar_StepAfterPhysics(vehicle, world);
+    Vehicle_RefreshGridBox(vehicle);
+    VehicleBlockEntry* const blocksEnd = vehicle->blocksEnd;
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < blocksEnd; ++entry)
     {
-        Vehicle_util_8260E3C0(vehicle, entry->block);
+        vehicleBlock_UpdateWorldTransform(vehicle, entry->block);
         if (entry->flags & 2)
-            reinterpret_cast<VehicleBlockClass*>(entry->block)->vf8(vehicle, dt);
+            reinterpret_cast<VehicleBlockClass*>(entry->block)->SecondUpdate(vehicle, dt);
     }
-    Vehicle_GetClass_callback_helper_8224E7D0(vehicle);
-    Vehicle_GetClass_callback_helper_821D5D98(vehicle);
-    Vehicle_GetClass_callback_helper_8224E5A8(vehicle);
+    Vehicle_FollowCutsceneActor(vehicle);
+    Vehicle_UpdateRiderProperties(vehicle);
+    Vehicle_ApplyRequestedPhysics(vehicle);
 
     if (vehicle->isAttached && vehicle->rigidBody)
     {
-        Common_util_82216F80(vehicle->rigidBody, &vehicle->vehicleBoxMin, &vehicle->vehicleBoxMax);
+        HavokEntity_GetBox(vehicle->rigidBody, &vehicle->vehicleBoxMin, &vehicle->vehicleBoxMax);
         vehicle->hasVehicleBox = HavokEntity_World(vehicle->rigidBody) ? 1 : 0;
         if (vehicle->hasVehicleBox)
         {
-            Common_util_82216F80(vehicle->rigidBody, &vehicle->vehicleBoxMin, &vehicle->vehicleBoxMax);
+            HavokEntity_GetBox(vehicle->rigidBody, &vehicle->vehicleBoxMin, &vehicle->vehicleBoxMax);
             Entity** const end = InlineArray_End<Entity*>(vehicle->ropes);
             for (Entity** it = InlineArray_Begin<Entity*>(vehicle->ropes); it < end; ++it)
             {
@@ -449,13 +449,13 @@ void Vehicle_GetClass_callback_821ECA98(Entity* vehicle, GameWorld* world)
             }
         }
     }
-    UsesStr_vehiclerewindtexture(vehicle);
+    Vehicle_UpdateRewind(vehicle);
     if (vehicle->netObject)
-        UsesStr_mpVehicleSpawn_825F0818(vehicle->netObject);
+        VehicleNetObj_Step(vehicle->netObject);
 }
 
 // 0x821E5420. How its driver's stick turns it in the air: the turn rate in airTurn and the push in airPush.
-void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
+void Vehicle_UpdateAirControl(Entity* vehicle, float dt)
 {
     constexpr float kStickLeast = 0.1f;
     constexpr float kStickFar = 0.5f;
@@ -471,7 +471,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
         if (touching[i] != -1)
             others += touching[i];
     }
-    const Entity_18E8_08* const pad = AnyFrozen(vehicle) ? nullptr : Common_util_82201350(vehicle, true);
+    const VehicleDriverPad* const pad = AnyFrozen(vehicle) ? nullptr : Vehicle_GetDriverPad(vehicle, true);
     if (!pad || (vehicle->vehicleState & kStateNoStick) || others > 0 || touching[1] > 0)
     {
         turn = none;
@@ -486,14 +486,14 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
 
     // The stick as the camera sees it, in the vehicle's own space.
     float stick[2] = {0.0f, 0.0f};
-    Common_util_825DC418(vehicle, pad, stick);
+    Vehicle_GetStickInput(vehicle, pad, stick);
     float x = 0.0f;
     float z = 0.0f;
-    const Entity* const driver = Common_util_82200AA0(vehicle);
+    const Entity* const driver = Vehicle_GetDriver(vehicle);
     if (const PlayerCamera* const camera = driver ? driver->camera : nullptr)
     {
         Vec4 orientation;
-        Common_util_82261F10(&camera->camera, &orientation);
+        Camera_GetRotation(&camera->camera, &orientation);
         const Vec4 seen = BlockMath::InverseRotate(
             vehicle->rotation, Quat_Rotate(orientation, Vec4{-stick[1], 0.0f, -stick[0], 0.0f}));
         x = seen.x;
@@ -503,7 +503,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
     const auto* const params = static_cast<const float*>(vehicle->world->level->vehicleParams.fixedParams);
     turn = none;
     push = none;
-    if ((vehicle->vehicleState & kStateHeldLevel) && !vehicle->hasGyroscopePower)
+    if ((vehicle->vehicleState & kStateSpringJump) && !vehicle->hasGyroscopePower)
     {
         vehicle->stickTurnTime = 0.0f;
         if (std::fabs(z) > kStickLeast)
@@ -526,7 +526,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
             bool facing = vehicle->facesStickYaw != 0;
             if (!facing)
             {
-                Common_util_82217FD0(vehicle, angles);
+                Entity_GetWorldAngles(vehicle, angles);
                 facing = Math_AngleDiffWithin(angles[1], vehicle->stickYaw, 0.2f);
             }
             if (facing)
@@ -535,8 +535,8 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
             }
             else
             {
-                Common_util_82217FD0(vehicle, angles);
-                const float yaw = Common_util_823665E0(angles[1], vehicle->stickYaw, vehicle->airYawSpeed, dt);
+                Entity_GetWorldAngles(vehicle, angles);
+                const float yaw = Angle_StepToward(angles[1], vehicle->stickYaw, vehicle->airYawSpeed, dt);
                 turn.y = WrapAngle(yaw - angles[1]) / dt * BlockMath::Length3(heading);
             }
         }
@@ -544,7 +544,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
         {
             vehicle->facesStickYaw = 0;
         }
-        Common_util_82217FD0(vehicle, angles);
+        Entity_GetWorldAngles(vehicle, angles);
         if (std::fabs(angles[0]) > kStickLeast)
             turn.x = (angles[0] >= 0.0f ? 1.0f : -1.0f) * vehicle->baseAirPitchStrength * -0.30000001f;
         if (std::fabs(angles[2]) > kStickLeast)
@@ -570,7 +570,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
         if (vehicle->hasGyroscopePower)
         {
             const float most = std::max(std::fabs(z), std::fabs(x));
-            Vehicle_util_825E9480(vehicle, most * 0.2f, most * 0.1f);
+            Vehicle_RaiseDriverRumble(vehicle, most * 0.2f, most * 0.1f);
         }
     }
 
@@ -594,7 +594,7 @@ void Vehicle_GetClass_callback_helper_821E5420(Entity* vehicle, float dt)
 }
 
 // 0x825E8E18. Its trails follow it, and too much rumble rests its driver's pad for 5 seconds.
-void Vehicle_GetClass_callback_helper_825E8E18(Entity* vehicle, float dt)
+void Vehicle_UpdateTrailAndRumble(Entity* vehicle, float dt)
 {
     const GameWorld* const world = vehicle->world;
     const Vec4 position = vehicle->position;
@@ -604,7 +604,7 @@ void Vehicle_GetClass_callback_helper_825E8E18(Entity* vehicle, float dt)
         if (world->clock.time >= vehicle->trailEndTime)
         {
             if (world->effectManager)
-                Common_util_821ED860(world->effectManager, trail);
+                EffectManager_RemoveEffect(world->effectManager, trail);
             vehicle->breakOffTrail = nullptr;
         }
         else
@@ -637,7 +637,7 @@ void Vehicle_GetClass_callback_helper_825E8E18(Entity* vehicle, float dt)
 }
 
 // 0x825EA058. Its chameleon state: how much of it and its riders shows, and whether the world sees them.
-void Vehicle_GetClass_callback_helper_825EA058(Entity* vehicle, float dt)
+void Vehicle_UpdateChameleon(Entity* vehicle, float dt)
 {
     constexpr float kFlicker = 8.3775797f;
     constexpr float kDriverSees = 0.40000001f; // flt_82100528
@@ -648,7 +648,7 @@ void Vehicle_GetClass_callback_helper_825EA058(Entity* vehicle, float dt)
         SetFadedWithRiders(vehicle, 1);
         if (vehicle->chameleonTime <= kMostChameleonTime)
         {
-            const float wave = Math_Cos_8221C298(vehicle->chameleonTime * kFlicker);
+            const float wave = Math_PolynomialCos(vehicle->chameleonTime * kFlicker);
             vehicle->chameleonShown = ChameleonShown(kMostChameleonTime - vehicle->chameleonTime, wave);
             ShowChameleon(world, vehicle->chameleonTime);
         }
@@ -668,7 +668,7 @@ void Vehicle_GetClass_callback_helper_825EA058(Entity* vehicle, float dt)
             SetFadedWithRiders(vehicle, 1);
             if (vehicle->chameleonTime <= kMostChameleonTime)
             {
-                const float wave = Math_Sin_8221C130(vehicle->chameleonTime * kFlicker);
+                const float wave = Math_PolynomialSin(vehicle->chameleonTime * kFlicker);
                 vehicle->chameleonShown = ChameleonShown(vehicle->chameleonTime, wave);
                 ShowChameleon(world, kMostChameleonTime - vehicle->chameleonTime);
             }
@@ -710,7 +710,7 @@ void Vehicle_GetClass_callback_helper_825EA058(Entity* vehicle, float dt)
 }
 
 // 0x825EA750. The robofix's effect follows its block, and the block gets its health once the time is up.
-void Vehicle_GetClass_callback_helper_825EA750(Entity* vehicle)
+void Vehicle_UpdateMending(Entity* vehicle)
 {
     VehicleBlock* const block = vehicle->mendedBlock;
     if (!g_isOnline && block)
@@ -718,7 +718,7 @@ void Vehicle_GetClass_callback_helper_825EA750(Entity* vehicle)
         if (vehicle->mendEffect)
         {
             const Vec4 position = block->transform.r[3];
-            const Vec4 axis = Vehicle_util_825EA858(vehicle);
+            const Vec4 axis = Vehicle_GetMendedBlockAxis(vehicle);
             Effect* const effect = vehicle->mendEffect->instance->ownerEffect;
             effect->position = position;
             effect->placedPosition = position;
@@ -737,13 +737,13 @@ void Vehicle_GetClass_callback_helper_825EA750(Entity* vehicle)
 }
 
 // 0x825EA858. The z axis its robofix's block is turned to, in the world.
-Vec4 Vehicle_util_825EA858(const Entity* vehicle)
+Vec4 Vehicle_GetMendedBlockAxis(const Entity* vehicle)
 {
     return Quat_Rotate(vehicle->rotation, BlockMath::Direction(kBlockTurnZAxes[vehicle->mendedBlock->turn]));
 }
 
 // 0x825EAA18. An empty tank fills up again over time, sooner as its driver works the trigger up and down.
-void Vehicle_GetClass_callback_helper_825EAA18(Entity* vehicle, float dt)
+void Vehicle_UpdateRefuelling(Entity* vehicle, float dt)
 {
     MoveSound(vehicle, &vehicle->refuelEmitter);
     if (!vehicle->hasRefuelSettings)
@@ -776,16 +776,16 @@ void Vehicle_GetClass_callback_helper_825EAA18(Entity* vehicle, float dt)
             vehicle->refuelTimeLeft = vehicle->refuelTime;
             vehicle->refuelSpeed = static_cast<int32_t>(vehicle->leastRefuelSpeed);
             vehicle->wasRefuelStickLow = 0;
-            Vehicle_GetClass_callback_helper_825EAD28(vehicle, SettingsCue(vehicle, kFuelStartCue));
+            Vehicle_PlayRefuelCue(vehicle, SettingsCue(vehicle, kFuelStartCue));
         }
         return;
     }
     if (vehicle->refuelTimeLeft > 0.0f)
     {
-        const Entity_18E8_08* const pad = AnyFrozen(vehicle) ? nullptr : Common_util_82201350(vehicle, false);
+        const VehicleDriverPad* const pad = AnyFrozen(vehicle) ? nullptr : Vehicle_GetDriverPad(vehicle, false);
         if (pad)
         {
-            const float value = Common_util_825DC468(vehicle, pad, 1);
+            const float value = Vehicle_GetTriggerInput(vehicle, pad, 1);
             const bool turned = vehicle->wasRefuelStickLow ? value > vehicle->refuelStickHigh : value < vehicle->refuelStickLow;
             if (turned)
             {
@@ -810,19 +810,19 @@ void Vehicle_GetClass_callback_helper_825EAA18(Entity* vehicle, float dt)
     {
         vehicle->resourcesLeft[0] = std::min(given, most);
         vehicle->resourceCameBack[0] = 1;
-        Vehicle_GetClass_callback_helper_825EAD28(vehicle, SettingsCue(vehicle, kFuelDoneCue));
+        Vehicle_PlayRefuelCue(vehicle, SettingsCue(vehicle, kFuelDoneCue));
     }
     vehicle->isRefuelling = 0;
 }
 
 // 0x825EAD28. Plays the cue on its refuelEmitter.
-bool Vehicle_GetClass_callback_helper_825EAD28(Entity* vehicle, const uint32_t* cue)
+bool Vehicle_PlayRefuelCue(Entity* vehicle, const uint32_t* cue)
 {
     return PlayInPlace(vehicle, &vehicle->refuelEmitter, &vehicle->refuelCue, cue);
 }
 
 // 0x825EAE00. And its ammo comes back once it's low.
-void Vehicle_GetClass_callback_helper_825EAE00(Entity* vehicle, float dt)
+void Vehicle_UpdateReloading(Entity* vehicle, float dt)
 {
     MoveSound(vehicle, &vehicle->reloadEmitter);
     if (!vehicle->hasReloadSettings)
@@ -847,7 +847,7 @@ void Vehicle_GetClass_callback_helper_825EAE00(Entity* vehicle, float dt)
         {
             vehicle->reloadTimeLeft = vehicle->reloadTime;
             vehicle->isReloading = 1;
-            Vehicle_GetClass_callback_helper_825EAF90(vehicle, SettingsCue(vehicle, kAmmoStartCue));
+            Vehicle_PlayReloadCue(vehicle, SettingsCue(vehicle, kAmmoStartCue));
         }
         return;
     }
@@ -866,13 +866,13 @@ void Vehicle_GetClass_callback_helper_825EAE00(Entity* vehicle, float dt)
     {
         vehicle->resourcesLeft[1] = std::min(given, most);
         vehicle->resourceCameBack[1] = 1;
-        Vehicle_GetClass_callback_helper_825EAF90(vehicle, SettingsCue(vehicle, kAmmoDoneCue));
+        Vehicle_PlayReloadCue(vehicle, SettingsCue(vehicle, kAmmoDoneCue));
     }
     vehicle->isReloading = 0;
 }
 
 // 0x825EAF90. Plays the cue on its reloadEmitter.
-bool Vehicle_GetClass_callback_helper_825EAF90(Entity* vehicle, const uint32_t* cue)
+bool Vehicle_PlayReloadCue(Entity* vehicle, const uint32_t* cue)
 {
     return PlayInPlace(vehicle, &vehicle->reloadEmitter, &vehicle->reloadCue, cue);
 }

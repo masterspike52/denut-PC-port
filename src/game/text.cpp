@@ -48,7 +48,7 @@ const TextureRecord* FontTexture(const FontAsset* font)
     return reinterpret_cast<const TextureRecord*>(Caff_Pointer(font->texture));
 }
 
-// The style fields Text_ResetStyle and Game_RenderFrame_helper_822EC428 both put back.
+// The style fields Text_ResetStyle and Text_EndAndResetStyle both put back.
 void ResetStyleFields()
 {
     TextStyle& style = g_textStyle;
@@ -164,7 +164,7 @@ void Text_InitFonts()
     Text_MeasureGlyphs();
 
     g_textStyle.unk14 = 0;
-    g_textStyle.unk04 = 0;
+    g_textStyle.isDrawing = 0;
     g_textStyle.scaleX = 1.0f;
     g_textStyle.scaleY = 1.0f;
     g_textStyle.font = 0;
@@ -190,8 +190,8 @@ void Text_InitFonts()
 // 0x822E12C8
 void Text_ResetStyle()
 {
-    g_textStyle.unk04 = 1;
-    Game_shared_82253470();
+    g_textStyle.isDrawing = 1;
+    Render_BeginScreenDraw();
     g_textStyle.font = 0;
     g_textStyle.unk14 = 0;
     ResetStyleFields();
@@ -200,18 +200,18 @@ void Text_ResetStyle()
 }
 
 // 0x822EC428
-void Game_RenderFrame_helper_822EC428()
+void Text_EndAndResetStyle()
 {
     g_asciiTextState[1] = 0;
-    g_textStyle.unk04 = 0;
-    Game_shared();
+    g_textStyle.isDrawing = 0;
+    Render_EndScreenDraw();
     g_textStyle.unk14 = 0;
     g_textStyle.font = 0;
     ResetStyleFields();
 }
 
 // 0x822E1558
-float Game_shared_822E1558(int32_t font, float scale)
+float Text_GetSpaceWidth(int32_t font, float scale)
 {
     const float width = g_fontCharacters[font][CharIndex(g_fonts[font], 'r')].width;
     return scale != 0.0f ? width * scale : width * g_textStyle.scaleX;
@@ -235,7 +235,7 @@ float Text_MeasureWidth(const char16_t* text, int32_t font, float scale)
         else if (character == ' ')
         {
             if (line != 0.0f)
-                line += Game_shared_822E1558(font, scale);
+                line += Text_GetSpaceWidth(font, scale);
         }
         else
         {
@@ -275,7 +275,7 @@ float Text_GetCharAdvance(int32_t font, uint16_t character, uint16_t previous, f
     if (character != '\n')
     {
         if (character == ' ')
-            width = Game_shared_822E1558(font, 1.0f);
+            width = Text_GetSpaceWidth(font, 1.0f);
         else
             width = g_fontCharacters[font][CharIndex(g_fonts[font], character)].width;
         width = scale != 0.0f ? width * scale : style.scaleX * width;
@@ -358,8 +358,8 @@ void Text_EmitGlyphQuad(const TextureRecord* texture, const float* position, con
                         const float* uvMax, float angle, uint32_t color, uint8_t** vertices)
 {
     const float size[2] = {
-        (uvMax[0] - uvMin[0]) * static_cast<float>(GetU16_24(texture)) * 0.5f * scales[0],
-        (uvMax[1] - uvMin[1]) * static_cast<float>(GetU16_26(texture)) * 0.5f * scales[1],
+        (uvMax[0] - uvMin[0]) * static_cast<float>(TextureRecord_GetWidth(texture)) * 0.5f * scales[0],
+        (uvMax[1] - uvMin[1]) * static_cast<float>(TextureRecord_GetHeight(texture)) * 0.5f * scales[1],
     };
     Render_EmitColoredQuad(position, size, angle, uvMin, uvMax, color, vertices);
 }
@@ -430,9 +430,9 @@ void Text_DrawString(const char16_t* text, float* x, float* y)
 
     const float startX = *x;
     const float wrap = style.wrapWidth != 0.0f ? style.wrapWidth : kNoWrap;
-    const float space = Game_shared_822E1558(font, 0.0f);
+    const float space = Text_GetSpaceWidth(font, 0.0f);
     const TextureRecord* const texture = FontTexture(g_fonts[font]);
-    Common_util_821EC7E8(texture, 0);
+    TextureRecord_BindToSampler(texture, 0);
 
     const char16_t* line = text;
     const char16_t* p = text;
@@ -607,7 +607,7 @@ void Text_DrawDiagonalBanner(const char* text)
         scale *= 1.5f;
     g_asciiTextScale = scale;
 
-    const Vec4 run = Common_util_82208AE8(Vec4{}, kBannerTurn, static_cast<float>(Text_MeasureAsciiString("X") * length));
+    const Vec4 run = Vector3_MoveAlongYaw(Vec4{}, kBannerTurn, static_cast<float>(Text_MeasureAsciiString("X") * length));
     float penX = (static_cast<float>(width) - run.x) * 0.5f;
     const float lineScale = g_asciiTextScale != 0.0f ? g_asciiTextScale : style.scaleY;
     const auto lineHeight =
@@ -631,10 +631,10 @@ void Text_DrawDiagonalBanner(const char* text)
         Text_DrawAsciiLines(glyph, &drawX, &drawY);
 
         const int32_t advance = Text_MeasureAsciiString(*p == ' ' ? "X" : glyph);
-        const Vec4 step = Common_util_82208AE8(Vec4{}, kBannerTurn, static_cast<float>(advance));
+        const Vec4 step = Vector3_MoveAlongYaw(Vec4{}, kBannerTurn, static_cast<float>(advance));
         penX += step.x;
         penY += step.z;
     }
-    Game_RenderFrame_helper_822EC428();
+    Text_EndAndResetStyle();
     g_asciiTextScale = g_displaySettings.hiDef ? 1.0f : 1.5f;
 }

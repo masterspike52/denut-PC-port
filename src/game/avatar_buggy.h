@@ -41,7 +41,7 @@ constexpr uint8_t kBuggyNoSurface = 25;
 constexpr uint8_t kBuggyWaterSurface = 7;
 constexpr size_t kSpecospyParamsSize = 0xB0; // what a SpecospyAction copies to its specospyParams
 
-// An entityAvatarBuggy, 3712 bytes on the Xbox. buggyKind, driver, isDriverDoneTurning and buggyParts are the
+// An entityAvatarBuggy, 3712 bytes on the Xbox. buggyKind, driver, hasTouchedTarget and buggyParts are the
 // entity's, and props its props class's; the rest follow it.
 struct AvatarBuggy : Entity
 {
@@ -50,7 +50,7 @@ struct AvatarBuggy : Entity
     int32_t engineSoundState;               // 0xBCC, a kBuggySound
     Entity* thrownDriver;                   // 0xBD4, the driver just thrown off, until it's pushed away
     Entity* intendedDriver;                 // 0xBD8, the gruntbot that means to drive it
-    int32_t unkBDC;                         // 0xBDC, set, a contact with flag 1 sets hasHitSomething
+    int32_t countsUnmovableContacts;                         // 0xBDC, set, a contact with flag 1 sets hasHitSomething
     int32_t countsAnyContact;               // 0xBE0, set, any contact does
     int32_t hasHitSomething;                // 0xBE4, set once it hit something that isn't a type 54
     int32_t isHeldInPlace;                  // 0xBEC, set while its actuator holds it where it was, its driver away
@@ -105,7 +105,7 @@ struct AvatarBuggy : Entity
     float fireRangeSquared;                 // 0xD50, the square of how far it fires, 0 for any distance
     InlineArray projectiles;                // 0xD54, its AvatarProjectile pointers
     int32_t holdsNoCarry;                   // 0xD68, set while it has raised its noCarryCount
-    float throttleCosines[4];               // 0xD70, the cosines entityMoveSpecOSpy_util's throttle goes by
+    float throttleCosines[4];               // 0xD70, the cosines entityMoveSpecOSpy_GetControls's throttle goes by
     float minSpeed;                         // 0xD80, its least speed
     float topSpeed;                         // 0xD84, its top speed
     float maxPitch;                         // 0xD88, how far it pitches
@@ -113,7 +113,7 @@ struct AvatarBuggy : Entity
     float unkD90;                           // 0xD90
     float unkD94;                           // 0xD94
     uint8_t flightActionParams[kSpecospyParamsSize]; // 0xD98, its action's params
-    Entity_1390* sounds;               // 0xE48, its engine's sounds
+    BlockSounds* sounds;               // 0xE48, its engine's sounds
     float engineKneeThrottle;          // 0xE4C, the throttle the engine's rise slows down at
     float engineLevelAtRest;           // 0xE50, what is sent for a throttle of 0
     float engineLevelBelowKnee;        // 0xE54, for engineKneeThrottle
@@ -127,8 +127,8 @@ struct AvatarBuggy : Entity
     uint8_t groundEffectMaterial;      // 0xE74, the material it's for
     float groundEffectDelay;           // 0xE78, how soon it may change
 };
-// buggyKind to isDriverDoneTurning are used along with the props class's fields.
-static_assert(offsetof(Entity, buggyKind) >= offsetof(Entity, props) + sizeof(Entity_AC0Props));
+// buggyKind to hasTouchedTarget are used along with the props class's fields.
+static_assert(offsetof(Entity, buggyKind) >= offsetof(Entity, props) + sizeof(EntityAvatarPropsState));
 
 struct AvatarBuggyParams : AvatarParams
 {
@@ -170,55 +170,55 @@ void entityAvatarBuggy_GetSize(ObjectSizes* sizes);                            /
 int32_t entityAvatarBuggy_Init(Object* object, const ObjCreateParams* params); // 0x823FAAE0
 void entityAvatarBuggy_Destroy(Object* object);                                // 0x823FAD18
 void entityAvatarBuggy_HandleMessage(Object* object, void* message);           // 0x823FAD90
-MultiplayerObject* entityAvatarBuggy_Slot4(MultiplayerSession* party);         // 0x823FD100
-void entityAvatarBuggy_Slot5(Entity* entity, GameWorld* world);                // 0x821F4410
-void EntityAvatarBuggyBoat_util_8222BD18(Entity* entity, GameWorld* world); // 0x8222BD18, its step 6
+MultiplayerObject* entityAvatarBuggy_CreateNetObject(MultiplayerSession* party);         // 0x823FD100
+void entityAvatarBuggy_Step(Entity* entity, GameWorld* world);                // 0x821F4410
+void entityAvatarBuggy_StepAfterPhysics(Entity* entity, GameWorld* world); // 0x8222BD18, its step 6
 
-void entityAvatarBuggy_Init_helper_823FEDA0(AvatarBuggy* buggy); // 0x823FEDA0, makes its sounds
-// Spawns its driver where Common_util_823FB140 has it.
-void entityAvatarBuggy_Init_helper(AvatarBuggy* buggy, const AvatarBuggyParams* params); // 0x823FB328
-// Where its driver sits, in the world, and the angles there when asked for.
-void Common_util_823FB140(const Entity* buggy, Vec4* position, float* angles);           // 0x823FB140
+void entityAvatarBuggy_CreateSounds(AvatarBuggy* buggy); // 0x823FEDA0, makes its sounds
+// Spawns its driver where entityAvatarBuggy_GetDriverSeat has it.
+void entityAvatarBuggy_SpawnDriver(AvatarBuggy* buggy, const AvatarBuggyParams* params); // 0x823FB328
+// Where its driver sits, relative to the buggy, and the angles there when asked for.
+void entityAvatarBuggy_GetDriverSeat(const Entity* buggy, Vec4* position, float* angles);           // 0x823FB140
 void entityAvatarBuggy_SetActiveState(Entity* buggy, int32_t state);                     // 0x823FB228
-void entityAvatarBuggy_util_823FB408(AvatarBuggy* buggy); // 0x823FB408, throws its driver off
-void entityAvatarBuggy_util_823FB4B8(AvatarBuggy* buggy); // 0x823FB4B8, pushes the driver thrown off away
+void entityAvatarBuggy_ThrowDriver(AvatarBuggy* buggy); // 0x823FB408, throws its driver off
+void entityAvatarBuggy_PushThrownDriver(AvatarBuggy* buggy); // 0x823FB4B8, pushes the driver thrown off away
 void entityAvatarBuggy_CreateObjectsFromTemplate(AvatarBuggy* buggy, GameWorld* world); // 0x823FB660
-int32_t EntityAvatarBuggyNetObj_util(AvatarBuggy* buggy); // 0x823FB758, fires; 0 when it can't
+int32_t entityAvatarBuggy_Fire(AvatarBuggy* buggy); // 0x823FB758, fires; 0 when it can't
 // Its muzzle's place and rotation, and the direction it fires in.
-bool EntityAvatarBuggyNetObj_util_823FB8E8(const Entity* buggy, Vec4* position, Vec4* rotation, Vec4* direction); // 0x823FB8E8
-void Group8222BD18(AvatarBuggy* buggy);             // 0x823FBA28, fires at its driver's target
-int32_t Group8222BD18_823FBD28(AvatarBuggy* buggy); // 0x823FBD28, whether nothing is in the way of its shots
-void entityAvatarBuggy_Slot5_helper(AvatarBuggy* buggy); // 0x823FBF58, tells its driver of the hardest contact
-void Group8222BD18_823FC090(AvatarBuggy* buggy);         // 0x823FC090, turns it toward the ground's normal
+bool entityAvatarBuggy_GetMuzzle(const Entity* buggy, Vec4* position, Vec4* rotation, Vec4* direction); // 0x823FB8E8
+void entityAvatarBuggy_UpdateFiring(AvatarBuggy* buggy);             // 0x823FBA28, fires at its driver's target
+int32_t entityAvatarBuggy_HasClearShot(AvatarBuggy* buggy); // 0x823FBD28, whether nothing is in the way of its shots
+void entityAvatarBuggy_CheckContacts(AvatarBuggy* buggy); // 0x823FBF58, tells its driver of the hardest contact
+void entityAvatarBuggy_TurnUpright(AvatarBuggy* buggy);         // 0x823FC090, turns it toward the ground's normal
 void entityAvatarBuggy_CreatePhantom(AvatarBuggy* buggy, GameWorld* world); // 0x823FC270
-void Group8222BD18_823FC410(AvatarBuggy* buggy);              // 0x823FC410, finds the ground below it
-void entityAvatarBuggy_Slot5_helper_823FCB38(AvatarBuggy* buggy); // 0x823FCB38
-void entityAvatarBuggy_Slot5_helper_823FCC40(AvatarBuggy* buggy); // 0x823FCC40, the ground's effect
-void entityAvatarBuggy_util_823FCE48(Vec4* out, const Entity* buggy); // 0x823FCE48, its world box moved down
+void entityAvatarBuggy_FindGround(AvatarBuggy* buggy);              // 0x823FC410, finds the ground below it
+void entityAvatarBuggy_UpdateStuck(AvatarBuggy* buggy); // 0x823FCB38
+void entityAvatarBuggy_UpdateGroundEffect(AvatarBuggy* buggy); // 0x823FCC40, the ground's effect
+void entityAvatarBuggy_GetGroundBox(Vec4* out, const Entity* buggy); // 0x823FCE48, its world box moved down
 void entityAvatarBuggy_ReleaseWorldObjects(AvatarBuggy* buggy, GameWorld* world); // 0x823FCFB8
 
 // Its box's size along z, x and y, scaled.
-void entityAvatarBuggy_HandleMessage_helper_8229E630(const Entity* entity, float* z, float* x, float* y); // 0x8229E630
+void Entity_GetScaledBoxSize(const Entity* entity, float* z, float* x, float* y); // 0x8229E630
 
 // What the kinds share.
-void Common_util_822392D0(AvatarBuggy* buggy); // 0x822392D0, hands its driver's pad to its action
+void entityAvatarBuggy_SteerByDriverPad(AvatarBuggy* buggy); // 0x822392D0, hands its driver's pad to its action
 // Sets its gravity by its height, from c at a to d at b; whether it's higher than a.
-int32_t EntityAvatarBuggyCar_util(AvatarBuggy* buggy, float a, float b, float c, float d);        // 0x82209AD8
-int32_t EntityAvatarBuggyBoat_util(Entity* entity, uint16_t bone, const Vec4& axis, float angle); // 0x8229B938
-void Common_util_823FEEB8(AvatarBuggy* buggy, Entity_1390_Handle* handle); // 0x823FEEB8, stops it and drops one use
-void MultiRef_callback_823FEF10(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+int32_t entityAvatarBuggy_SetHoverGravity(AvatarBuggy* buggy, float a, float b, float c, float d);        // 0x82209AD8
+int32_t Entity_TurnBone(Entity* entity, uint16_t bone, const Vec4& axis, float angle); // 0x8229B938
+void entityAvatarBuggy_ReleaseSound(AvatarBuggy* buggy, BlockSoundHandle* handle); // 0x823FEEB8, stops it and drops one use
+void entityAvatarBuggy_GetSoundPosition(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                 Vec4* position); // 0x823FEF10
-void entityAvatarBuggy_UpdateEngineThrottleVar(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void entityAvatarBuggy_UpdateEngineThrottleVar(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                                Vec4* position); // 0x823FEF28
 
 // The kinds' own fields come after the buggy's; the train has none.
 struct AvatarBuggyBoat : AvatarBuggy // 3872 bytes on the Xbox
 {
     float engineThrottle;                     // 0xE80, its throttle, smoothed
-    Entity_1390_Handle* engineSound;          // 0xE84, its engine
-    Entity_1390_Handle* engineStopSound;      // 0xE88, and as it stops
-    Entity_1390_Record engineSoundRecord;     // 0xE8C, engineSound's
-    Entity_1390_Record engineStopSoundRecord; // 0xECC, engineStopSound's
+    BlockSoundHandle* engineSound;          // 0xE84, its engine
+    BlockSoundHandle* engineStopSound;      // 0xE88, and as it stops
+    BlockSoundRecord engineSoundRecord;     // 0xE8C, engineSound's
+    BlockSoundRecord engineStopSoundRecord; // 0xECC, engineStopSound's
     float sentEngineThrottle;                 // 0xF0C, the "engine_throttle" sent last
     int32_t propellerBone;                    // 0xF10, its propeller's bone, 255 for none
     float propellerSpeed;                     // 0xF14, how fast that turns
@@ -226,22 +226,22 @@ struct AvatarBuggyBoat : AvatarBuggy // 3872 bytes on the Xbox
 };
 struct AvatarBuggyCar : AvatarBuggy // 3872 bytes on the Xbox
 {
-    float hoverNearDistance;                  // 0xE80 to 0xE8C, what EntityAvatarBuggyCar_util takes
+    float hoverNearDistance;                  // 0xE80 to 0xE8C, what entityAvatarBuggy_SetHoverGravity takes
     float hoverFarDistance;                   // 0xE84
     float hoverNearGravity;                   // 0xE88
     float hoverFarGravity;                    // 0xE8C
-    Entity_1390_Handle* engineSound;          // 0xE94, its engine
-    Entity_1390_Handle* engineStopSound;      // 0xE98, and as it stops
-    Entity_1390_Record engineSoundRecord;     // 0xE9C, engineSound's
-    Entity_1390_Record engineStopSoundRecord; // 0xEDC, engineStopSound's
+    BlockSoundHandle* engineSound;          // 0xE94, its engine
+    BlockSoundHandle* engineStopSound;      // 0xE98, and as it stops
+    BlockSoundRecord engineSoundRecord;     // 0xE9C, engineSound's
+    BlockSoundRecord engineStopSoundRecord; // 0xEDC, engineStopSound's
 };
 struct AvatarBuggyPlane : AvatarBuggy // 3904 bytes on the Xbox
 {
     float engineThrottle;                     // 0xE80, its throttle, smoothed
-    Entity_1390_Handle* engineSound;          // 0xE84, its engine
-    Entity_1390_Handle* engineStopSound;      // 0xE88, and as it stops
-    Entity_1390_Record engineSoundRecord;     // 0xE8C, engineSound's
-    Entity_1390_Record engineStopSoundRecord; // 0xECC, engineStopSound's
+    BlockSoundHandle* engineSound;          // 0xE84, its engine
+    BlockSoundHandle* engineStopSound;      // 0xE88, and as it stops
+    BlockSoundRecord engineSoundRecord;     // 0xE8C, engineSound's
+    BlockSoundRecord engineStopSoundRecord; // 0xECC, engineStopSound's
     float sentBankAngle;                      // 0xF0C, the "engine_prop_bankangle" sent last
     float sentPitchAngle;                     // 0xF10, the "engine_prop_pitchangle"
     float sentPropThrottle;                   // 0xF14, the "engine_throttle_prop"
@@ -256,13 +256,13 @@ struct AvatarBuggyPlane : AvatarBuggy // 3904 bytes on the Xbox
 };
 struct AvatarBuggyPolice : AvatarBuggy // 3840 bytes on the Xbox
 {
-    float hoverNearDistance;              // 0xE80 to 0xE8C, what EntityAvatarBuggyCar_util takes
+    float hoverNearDistance;              // 0xE80 to 0xE8C, what entityAvatarBuggy_SetHoverGravity takes
     float hoverFarDistance;               // 0xE84
     float hoverNearGravity;               // 0xE88
     float hoverFarGravity;                // 0xE8C
     float crimeSpeed;                     // 0xE90, how fast a vehicle it rams must go
-    Entity_1390_Handle* engineSound;      // 0xE94, its engine
-    Entity_1390_Record engineSoundRecord; // 0xE98, engineSound's
+    BlockSoundHandle* engineSound;      // 0xE94, its engine
+    BlockSoundRecord engineSoundRecord; // 0xE98, engineSound's
     float onSideTimeLeft;                 // 0xED8, how long it may lie on its side before it pushes itself off
     Entity* rammedVehicle;                // 0xEDC, the vehicle it rammed, until its next step after the physics
     Vec4 ramPoint;                        // 0xEE0, where
@@ -271,27 +271,27 @@ struct AvatarBuggyPolice : AvatarBuggy // 3840 bytes on the Xbox
 
 struct AvatarBuggyBoatParams : AvatarBuggyParams
 {
-    Entity_1390_Record engineSoundRecord;     // 0x308
-    Entity_1390_Record engineStopSoundRecord; // 0x348
+    BlockSoundRecord engineSoundRecord;     // 0x308
+    BlockSoundRecord engineStopSoundRecord; // 0x348
 };
 static_assert(sizeof(AvatarBuggyBoatParams) == 904);
 struct AvatarBuggyCarParams : AvatarBuggyParams
 {
     float hoverSettings[4];                   // 0x308, hoverNearDistance to hoverFarGravity
-    Entity_1390_Record engineSoundRecord;     // 0x318
-    Entity_1390_Record engineStopSoundRecord; // 0x358
+    BlockSoundRecord engineSoundRecord;     // 0x318
+    BlockSoundRecord engineStopSoundRecord; // 0x358
 };
 static_assert(sizeof(AvatarBuggyCarParams) == 920);
 struct AvatarBuggyPlaneParams : AvatarBuggyParams
 {
-    Entity_1390_Record engineSoundRecord;     // 0x308
-    Entity_1390_Record engineStopSoundRecord; // 0x348
+    BlockSoundRecord engineSoundRecord;     // 0x308
+    BlockSoundRecord engineStopSoundRecord; // 0x348
 };
 static_assert(sizeof(AvatarBuggyPlaneParams) == 904);
 struct AvatarBuggyPoliceParams : AvatarBuggyParams
 {
     float hoverAndCrimeSettings[5];       // 0x308, hoverNearDistance to crimeSpeed
-    Entity_1390_Record engineSoundRecord; // 0x31C
+    BlockSoundRecord engineSoundRecord; // 0x31C
 };
 static_assert(sizeof(AvatarBuggyPoliceParams) == 860);
 
@@ -299,46 +299,46 @@ const ObjectClass* EntityAvatarBuggyBoat_GetClass();                            
 void EntityAvatarBuggyBoat_GetSize(ObjectSizes* sizes);                            // 0x823FD178
 int32_t EntityAvatarBuggyBoat_Init(Object* object, const ObjCreateParams* params); // 0x823FD220
 void EntityAvatarBuggyBoat_HandleMessage(Object* object, void* message);           // 0x823FD5A0
-void EntityAvatarBuggyBoat_Slot5(Entity* entity, GameWorld* world);                // 0x823FD2D0
-void EntityAvatarBuggyBoat_Slot6(Entity* entity, GameWorld* world);                // 0x823FD4D0
-void EntityAvatarBuggyBoat_UpdateEngineThrottle(Entity_1390_Handle* handle, int32_t index, VehicleBlock* block,
+void EntityAvatarBuggyBoat_Step(Entity* entity, GameWorld* world);                // 0x823FD2D0
+void EntityAvatarBuggyBoat_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FD4D0
+void EntityAvatarBuggyBoat_UpdateEngineThrottle(BlockSoundHandle* handle, int32_t index, VehicleBlock* block,
                                                 Vec4* position); // 0x823FD698
 
 const ObjectClass* EntityAvatarBuggyCar_GetClass();                               // 0x823FD780
 void EntityAvatarBuggyCar_GetSize(ObjectSizes* sizes);                            // 0x823FD768
 int32_t EntityAvatarBuggyCar_Init(Object* object, const ObjCreateParams* params); // 0x823FD810
 void EntityAvatarBuggyCar_HandleMessage(Object* object, void* message);           // 0x823FDA70
-void EntityAvatarBuggyCar_Slot5(Entity* entity, GameWorld* world);                // 0x823FD898
-void EntityAvatarBuggyCar_Slot6(Entity* entity, GameWorld* world);                // 0x823FD998
+void EntityAvatarBuggyCar_Step(Entity* entity, GameWorld* world);                // 0x823FD898
+void EntityAvatarBuggyCar_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FD998
 
 const ObjectClass* EntityAvatarBuggyPlane_GetClass();                               // 0x823FDD08
 void EntityAvatarBuggyPlane_GetSize(ObjectSizes* sizes);                            // 0x823FDCF0
 int32_t EntityAvatarBuggyPlane_Init(Object* object, const ObjCreateParams* params); // 0x823FDD98
 void EntityAvatarBuggyPlane_HandleMessage(Object* object, void* message);           // 0x823FE1B8
-void EntityAvatarBuggyPlane_Slot5(Entity* entity, GameWorld* world);                // 0x823FDEA0
-void EntityAvatarBuggyPlane_Slot6(Entity* entity, GameWorld* world);                // 0x823FE0E0
-void EntityAvatarBuggyPlane_UpdateEngineAudioVars(Entity_1390_Handle* handle, int32_t index,
+void EntityAvatarBuggyPlane_Step(Entity* entity, GameWorld* world);                // 0x823FDEA0
+void EntityAvatarBuggyPlane_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FE0E0
+void EntityAvatarBuggyPlane_UpdateEngineAudioVars(BlockSoundHandle* handle, int32_t index,
                                                   VehicleBlock* block, Vec4* position); // 0x823FE2B0
 
 const ObjectClass* EntityAvatarBuggyPolice_GetClass();                               // 0x8222D960
 void EntityAvatarBuggyPolice_GetSize(ObjectSizes* sizes);                            // 0x823FE500
 int32_t EntityAvatarBuggyPolice_Init(Object* object, const ObjCreateParams* params); // 0x823FE518
 // The class's Destroy: gives the player its achievement when it goes with no health left.
-void Player_AwardAchievement_flt_82000C20(Object* object);                       // 0x823FE5D0
+void EntityAvatarBuggyPolice_Destroy(Object* object);                       // 0x823FE5D0
 void EntityAvatarBuggyPolice_HandleMessage(Object* object, void* message);       // 0x823FE8E0
-void EntityAvatarBuggyPolice_Slot5(Entity* entity, GameWorld* world);            // 0x823FE600
-void EntityAvatarBuggyPolice_Slot6(Entity* entity, GameWorld* world);            // 0x823FE6E8
-void EntityAvatarBuggyPolice_GetClass_callback_helper(AvatarBuggyPolice* buggy); // 0x823FEA80, its contacts
+void EntityAvatarBuggyPolice_Step(Entity* entity, GameWorld* world);            // 0x823FE600
+void EntityAvatarBuggyPolice_StepAfterPhysics(Entity* entity, GameWorld* world);            // 0x823FE6E8
+void EntityAvatarBuggyPolice_CheckContacts(AvatarBuggyPolice* buggy); // 0x823FEA80, its contacts
 // Takes note of ramming a vehicle for its driver; 1 once that breaks the law.
-int32_t EntityAvatarBuggyPolice_GetClass_callback_helper_823FEB38(AvatarBuggyPolice* buggy,
+int32_t EntityAvatarBuggyPolice_CheckVehicleContact(AvatarBuggyPolice* buggy,
                                                                   const CollisionContact* contact); // 0x823FEB38
 // Posts an objMsgId_Banjo_ShowdownTown_LawBroken with the values to the entity's world, except for id 1748. Gives
 // whether it was answered.
-int32_t EntityAvatarBuggyPolice_util(int32_t id, Entity* entity, Entity* victim, Entity* officer,
+int32_t Entity_ReportCrime(int32_t id, Entity* entity, Entity* victim, Entity* officer,
                                      TargetBox* box); // 0x82542458
 
 const ObjectClass* EntityAvatarBuggyTrain_GetClass();                               // 0x823FF030
 int32_t EntityAvatarBuggyTrain_Init(Object* object, const ObjCreateParams* params); // 0x823FF0C0
-void j_Character_UpdateHeldItem(Entity* entity, GameWorld* world);                  // 0x823FF0D8, its step 5
-void EntityAvatarBuggyTrain_Slot6(Entity* entity, GameWorld* world);                // 0x823FF0E0
-void j_entityAvatarBuggy_HandleMessage(Object* object, void* message);              // 0x823FF0E8
+void EntityAvatarBuggyTrain_Step(Entity* entity, GameWorld* world);                  // 0x823FF0D8, its step 5
+void EntityAvatarBuggyTrain_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823FF0E0
+void EntityAvatarBuggyTrain_HandleMessage(Object* object, void* message);              // 0x823FF0E8

@@ -22,11 +22,11 @@ using actor_state::SetFlag;
 
 namespace
 {
-constexpr int32_t kArmedCallout = 49; // EntityAC8_704::deathState of an armed exploder
+constexpr int32_t kArmedCallout = 49; // ActorRigidMover::deathState of an armed exploder
 constexpr int32_t kMoveCallout = 63;
 constexpr int32_t kFlyCallout = 64;
 constexpr uint8_t kAttackKindOwn = 5; // AttackReactionSource::attackKind
-constexpr uint32_t kTypeFlag10 = 0x10;
+constexpr uint32_t kCountsAsDestroyed = 0x10;
 
 struct GruntbotExploderStrategy : GruntbotStrategy // 652 bytes on the Xbox
 {
@@ -37,14 +37,14 @@ struct GruntbotExploderStrategy : GruntbotStrategy // 652 bytes on the Xbox
     AssetId armedCue;   // 0x270, the cue it plays then
     AudioEmitterHandle armedSound; // 0x274, its sound
     int32_t explodesOutsideShape; // 0x284, set, it explodes outside its shape
-    int32_t unk288;               // 0x288, set, that clears its object's flag 0x10
+    int32_t skipsCountOutsideShape;               // 0x288, set, that clears its object's flag 0x10
 };
 struct GruntbotExploderParams : GruntbotStrategyParams
 {
     float emergeTime;             // 0x38C
     AssetId armedCue;             // 0x390
     int32_t explodesOutsideShape; // 0x394
-    int32_t unk398;               // 0x398, unk288
+    int32_t skipsCountOutsideShape;               // 0x398
 };
 static_assert(sizeof(GruntbotExploderParams) == 0x39C);
 
@@ -67,7 +67,7 @@ struct GruntbotJinjoCombatStrategy : GruntbotStrategy // 672 bytes on the Xbox
     float firstEdgePercent;  // 0x274, two shares of it in percent that firstEdgeRadius and secondEdgeRadius leave out
     float secondEdgePercent; // 0x278
     float backOffAngle;      // 0x27C, how far off its facing a target makes it back off
-    int32_t arenaZone;       // 0x280, what 82483A10 says of where it is
+    int32_t arenaZone;       // 0x280, what entityStrategyGruntbotJinjoCombat_FindArenaZone says of where it is
     float edgeDistance;      // 0x284, how far from the edge it is
     float secondEdgeRadius;  // 0x288
     float firstEdgeRadius;   // 0x28C
@@ -125,7 +125,7 @@ static int32_t entityStrategyGruntbotExploder_Init(Object* object, const ObjCrea
     self->emergeTime = own->emergeTime;
     self->armedCue = own->armedCue;
     self->explodesOutsideShape = own->explodesOutsideShape;
-    self->unk288 = own->unk398;
+    self->skipsCountOutsideShape = own->skipsCountOutsideShape;
     if (self->emergeTime != 0.0f)
         self->entryStrategy = kActorStrategyActionEnabledDelay;
     SetFlag(self->entity->body, kActorBodyFlagIsGruntbotExploder);
@@ -144,16 +144,16 @@ static void entityStrategyGruntbotExploder_SetArmed(GruntbotExploderStrategy* se
     if (on)
     {
         if (self->armedCue && !AudioEmitter_IsPlaying(&self->armedSound))
-            Common_util_82261608(&entity->world->audioWorkspace, &self->armedSound, &self->armedCue, entity, 4, nullptr, nullptr, 1.0f);
+            AudioEmitter_PlayCue(&entity->world->audioWorkspace, &self->armedSound, &self->armedCue, entity, 4, nullptr, nullptr, 1.0f);
     }
     else if (AudioEmitter_IsPlaying(&self->armedSound))
     {
-        Common_util_8239F790(&self->armedSound, true, 0);
+        AudioEmitter_Release(&self->armedSound, true, 0);
     }
 }
 
 // 0x824828A8
-static void entityStrategyGruntbotExploder_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotExploder_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                  GameWorld* world)
 {
     constexpr uint32_t kContactsSkipped = 0x20004;
@@ -161,7 +161,7 @@ static void entityStrategyGruntbotExploder_Slot5(Object* object, Entity_AC4* min
     CountDown(&self->emergeTime, entity->frameTime);
     if (self->emergeTime != 0.0f)
         return;
-    if (!self->hasEmerged && Common_util_821EFE20(self) && self->currentStrategy != kActorStrategyDying)
+    if (!self->hasEmerged && actorStrategy_CanChangeStrategy(self) && self->currentStrategy != kActorStrategyDying)
     {
         self->hasEmerged = 1;
         actorStrategy_SetState(self, kActorStrategyFar);
@@ -169,11 +169,11 @@ static void entityStrategyGruntbotExploder_Slot5(Object* object, Entity_AC4* min
     }
     if (self->explodesOutsideShape && entity->targetShape && !LevelShape_ContainsPoint(&entity->position, entity->targetShape))
     {
-        if (self->unk288)
-            entity->typeBits &= ~kTypeFlag10;
+        if (self->skipsCountOutsideShape)
+            entity->typeBits &= ~kCountsAsDestroyed;
         actorStrategy_SetState(self, self->attackStrategy);
     }
-    if (Common_util_821EFE20(self) && self->isArmed)
+    if (actorStrategy_CanChangeStrategy(self) && self->isArmed)
     {
         const auto* contact = InlineArray_Begin<CollisionContact>(entity->collisionInfo.contacts);
         const auto* const end = InlineArray_End<CollisionContactRecord>(entity->collisionInfo.records);
@@ -190,7 +190,7 @@ static void entityStrategyGruntbotExploder_Slot5(Object* object, Entity_AC4* min
             break;
         }
     }
-    entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbot_Step(object, mind, body, entity, world);
     entity->body->mover->deathState = ExploderCallout(self);
 }
 
@@ -238,22 +238,22 @@ static void entityStrategyGruntbotExploder_HandleMessage(Object* object, void* m
 }
 
 // 0x82482BE0
-static void entityStrategyGruntbotExploder_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotExploder_OnEnter(Object* object, int32_t state, int32_t old)
 {
     if (state == kActorStrategyActionEnabledDelay)
         return;
     if (state >= kActorStrategyApproach && state <= kActorStrategyApproachSwim)
         entityStrategyGruntbotExploder_SetArmed(static_cast<GruntbotExploderStrategy*>(object), 1);
-    entityStrategyGruntbot_Slot7(object, state, old);
+    entityStrategyGruntbot_OnEnter(object, state, old);
 }
 
 // 0x82482C30
-static void entityStrategyGruntbotExploder_Slot8(Object* object, int32_t old, int32_t state)
+static void entityStrategyGruntbotExploder_OnLeave(Object* object, int32_t old, int32_t state)
 {
     if (old >= kActorStrategyApproach && old <= kActorStrategyApproachSwim)
         entityStrategyGruntbotExploder_SetArmed(static_cast<GruntbotExploderStrategy*>(object), 0);
     else
-        entityStrategyGruntbot_Slot8(object, old, state);
+        entityStrategyGruntbot_OnLeave(object, old, state);
 }
 
 // 0x824827B8
@@ -262,10 +262,10 @@ const ObjectClass* EntityStrategyGruntbotExploder_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotExploder_GetSize, entityStrategyGruntbotExploder_Init, ObjectClass_DoNothing,
          entityStrategyGruntbotExploder_HandleMessage, nullptr},
-        entityStrategyGruntbotExploder_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotExploder_Slot7,
-        entityStrategyGruntbotExploder_Slot8,
+        entityStrategyGruntbotExploder_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotExploder_OnEnter,
+        entityStrategyGruntbotExploder_OnLeave,
     };
     return &objectClass;
 }
@@ -287,7 +287,7 @@ static int32_t entityStrategyGruntbotGoalkeeper_Init(Object* object, const ObjCr
 }
 
 // 0x82483170. Follows a target nearer the goal than its own; whether it found one. Of several the last is taken.
-static bool entityStrategyGruntbotGoalkeeper_Slot5_helper(GruntbotGoalkeeperStrategy* self, Entity_AC4* mind,
+static bool entityStrategyGruntbotGoalkeeper_FindNearerTarget(GruntbotGoalkeeperStrategy* self, ActorMind* mind,
                                                           Entity* entity, GameWorld* world)
 {
     constexpr uint32_t kShapeGoal = 0x2000;
@@ -296,7 +296,7 @@ static bool entityStrategyGruntbotGoalkeeper_Slot5_helper(GruntbotGoalkeeperStra
     if (self->retargetDelay >= 0.0f || self->findsNoTarget)
         return false;
     Entity* const own = self->entity;
-    Array* const list = Common_util_8239E390(own->world, own, self->targetKinds, self->searchFlags, self->searchRadius, 0, own->targetKind,
+    Array* const list = World_ListTargetsInRadius(own->world, own, self->targetKinds, self->searchFlags, self->searchRadius, 0, own->targetKind,
                                              static_cast<int32_t>(self->maxTargetPursuers), self->targetObjectType);
     // The Xbox leaks a list it emptied again.
     if (!list || TargetsBegin(list) == TargetsEnd(list))
@@ -317,17 +317,17 @@ static bool entityStrategyGruntbotGoalkeeper_Slot5_helper(GruntbotGoalkeeperStra
     }
     const bool found = chosen && chosen != target;
     if (found)
-        Common_util_8227E238(mind, chosen, 0);
+        actorMind_SetTarget(mind, chosen, 0);
     Mem_Free(list);
     return found;
 }
 
 // 0x82482ED0
-static void entityStrategyGruntbotGoalkeeper_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotGoalkeeper_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                    GameWorld* world)
 {
     auto* const self = static_cast<GruntbotGoalkeeperStrategy*>(object);
-    const bool found = entityStrategyGruntbotGoalkeeper_Slot5_helper(self, mind, entity, world);
+    const bool found = entityStrategyGruntbotGoalkeeper_FindNearerTarget(self, mind, entity, world);
     if (self->currentStrategy == kActorStrategyAttackGuardGoal)
     {
         bool again = found || !HasGoals(mind);
@@ -343,11 +343,11 @@ static void entityStrategyGruntbotGoalkeeper_Slot5(Object* object, Entity_AC4* m
         if (again)
             actorStrategy_SetState(self, kActorStrategyAttackGuardGoal);
     }
-    entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbot_Step(object, mind, body, entity, world);
 }
 
 // 0x82483100
-static void entityStrategyGruntbotGoalkeeper_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotGoalkeeper_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<GruntbotGoalkeeperStrategy*>(object);
     if (state == kActorStrategyAttackGuardGoal)
@@ -355,7 +355,7 @@ static void entityStrategyGruntbotGoalkeeper_Slot7(Object* object, int32_t state
         self->goalShape = nullptr;
         PlayAction(self->entity->mind, "goalkeeper");
     }
-    entityStrategyGruntbot_Slot7(object, state, old);
+    entityStrategyGruntbot_OnEnter(object, state, old);
 }
 
 // 0x82482E20
@@ -364,10 +364,10 @@ const ObjectClass* EntityStrategyGruntbotGoalkeeper_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotGoalkeeper_GetSize, entityStrategyGruntbotGoalkeeper_Init, ObjectClass_DoNothing,
          entityStrategyGruntbotCharger_HandleMessage, nullptr},
-        entityStrategyGruntbotGoalkeeper_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotGoalkeeper_Slot7,
-        entityStrategyGruntbot_Slot8,
+        entityStrategyGruntbotGoalkeeper_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotGoalkeeper_OnEnter,
+        entityStrategyGruntbot_OnLeave,
     };
     return &objectClass;
 }
@@ -385,23 +385,23 @@ static int32_t entityStrategyGruntbotJinjoCombat_Init(Object* object, const ObjC
     constexpr uint32_t kAllCounters = 63;
     auto* const self = static_cast<GruntbotJinjoCombatStrategy*>(object);
     const auto* const own = static_cast<const GruntbotJinjoCombatParams*>(params);
-    EntityAC8* const body = self->entity->body;
+    ActorBody* const body = self->entity->body;
     self->firstEdgePercent = own->firstEdgePercent;
     self->secondEdgePercent = own->secondEdgePercent;
     self->backOffAngle = own->backOffAngle;
-    Common_util_8227B178(body, kAllCounters);
+    actorBody_AddInvulnerability(body, kAllCounters);
     ClearFlag(body, kActorBodyFlagCanBeFlipped);
     return 1;
 }
 
 // 0x824838A8
-static void entityStrategyGruntbotJinjoCombat_Slot5_helper(GruntbotJinjoCombatStrategy* self)
+static void entityStrategyGruntbotJinjoCombat_MeasureEdge(GruntbotJinjoCombatStrategy* self)
 {
     Entity* const entity = self->entity;
     Vec4 middle;
     if (Flag(entity->body, kActorBodyFlagIsDriver))
     {
-        const Entity* const vehicle = Common_util_822179F0(entity);
+        const Entity* const vehicle = Entity_GetParent(entity);
         const Vec4 half = AddScaled(vehicle->localBoxMin, Sub(vehicle->localBoxMax, vehicle->localBoxMin), 0.5f);
         middle = TransformPoint(half, vehicle->transform);
     }
@@ -413,7 +413,7 @@ static void entityStrategyGruntbotJinjoCombat_Slot5_helper(GruntbotJinjoCombatSt
 }
 
 // 0x82483A10. Where the point is by the world's shapes with flags 0x400, 0x800 and 0x1000: 0 to 4.
-static int32_t entityStrategyGruntbotJinjoCombat_Slot5_helper_82483A10(const GameWorld* world,
+static int32_t entityStrategyGruntbotJinjoCombat_FindArenaZone(const GameWorld* world,
                                                                        const Vec4* point)
 {
     const LevelShapes* const shapes = &world->levelShapes;
@@ -431,8 +431,8 @@ static int32_t entityStrategyGruntbotJinjoCombat_Slot5_helper_82483A10(const Gam
         return inC ? 2 : 3;
     Vec4 halfA;
     Vec4 halfC;
-    Common_util_82398EA8(a, &halfA);
-    Common_util_82398EA8(c, &halfC);
+    LevelShape_GetHalfSizes(a, &halfA);
+    LevelShape_GetHalfSizes(c, &halfC);
     if (Dot3(halfA, halfA) > Dot3(halfC, halfC))
     {
         if (!inA || !inB)
@@ -445,12 +445,12 @@ static int32_t entityStrategyGruntbotJinjoCombat_Slot5_helper_82483A10(const Gam
 }
 
 // 0x82483540
-static void entityStrategyGruntbotJinjoCombat_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotJinjoCombat_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                                     GameWorld* world)
 {
     auto* const self = static_cast<GruntbotJinjoCombatStrategy*>(object);
     const TargetBox* const target = mind->target;
-    if (!Common_util_822012A8(entity))
+    if (!Entity_IsGroupReleased(entity))
     {
         body->mover->goalPosition = entity->position;
         body->mover->hasGoalPosition = 1;
@@ -458,12 +458,12 @@ static void entityStrategyGruntbotJinjoCombat_Slot5(Object* object, Entity_AC4* 
     }
     if (body->mover)
         body->mover->hasGoalPosition = 0;
-    entityStrategyGruntbotJinjoCombat_Slot5_helper(self);
-    self->arenaZone = entityStrategyGruntbotJinjoCombat_Slot5_helper_82483A10(world, &entity->position);
+    entityStrategyGruntbotJinjoCombat_MeasureEdge(self);
+    self->arenaZone = entityStrategyGruntbotJinjoCombat_FindArenaZone(world, &entity->position);
 
     const auto backsOff = [self, entity] {
         return self->arenaZone == 2 || self->arenaZone == 3 ||
-               (self->arenaZone == 1 && Common_util_822BA7F0(entity, entity->mind->target) > self->backOffAngle);
+               (self->arenaZone == 1 && avatar_YawDeltaToTarget(entity, entity->mind->target) > self->backOffAngle);
     };
     int32_t next = kActorStrategyNull;
     switch (self->currentStrategy)
@@ -493,7 +493,7 @@ static void entityStrategyGruntbotJinjoCombat_Slot5(Object* object, Entity_AC4* 
     }
     if (next != kActorStrategyNull)
         actorStrategy_SetState(self, next);
-    entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbot_Step(object, mind, body, entity, world);
 }
 
 // 0x824836F0
@@ -516,7 +516,7 @@ static void entityStrategyGruntbotJinjoCombat_HandleMessage(Object* object, void
             return;
         self->arenaCentre = shape->center;
         Vec4 half;
-        Common_util_82398EA8(shape, &half);
+        LevelShape_GetHalfSizes(shape, &half);
         self->arenaRadius = half.x;
         self->firstEdgeRadius = (100.0f - self->firstEdgePercent) * kHundredth * half.x;
         self->secondEdgeRadius = (100.0f - self->secondEdgePercent) * kHundredth * half.x;
@@ -524,10 +524,10 @@ static void entityStrategyGruntbotJinjoCombat_HandleMessage(Object* object, void
 }
 
 // 0x824837B8
-static void entityStrategyGruntbotJinjoCombat_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotJinjoCombat_OnEnter(Object* object, int32_t state, int32_t old)
 {
-    const Entity* const entity = static_cast<Entity_AC0*>(object)->entity;
-    Entity_AC4* const mind = entity->mind;
+    const Entity* const entity = static_cast<ActorStrategy*>(object)->entity;
+    ActorMind* const mind = entity->mind;
     if (state == kActorStrategyAttack)
     {
         PlayAction(mind, "sumo_ram");
@@ -540,17 +540,17 @@ static void entityStrategyGruntbotJinjoCombat_Slot7(Object* object, int32_t stat
     }
     else
     {
-        entityStrategyGruntbot_Slot7(object, state, old);
+        entityStrategyGruntbot_OnEnter(object, state, old);
     }
 }
 
 // 0x82483878
-static void entityStrategyGruntbotJinjoCombat_Slot8(Object* object, int32_t old, int32_t state)
+static void entityStrategyGruntbotJinjoCombat_OnLeave(Object* object, int32_t old, int32_t state)
 {
     if (old == kActorStrategyAttack || old == kActorStrategyRetreat)
-        ClearFlag(static_cast<Entity_AC0*>(object)->entity->body, kActorBodyFlagIsRetreating);
+        ClearFlag(static_cast<ActorStrategy*>(object)->entity->body, kActorBodyFlagIsRetreating);
     else
-        entityStrategyGruntbot_Slot8(object, old, state);
+        entityStrategyGruntbot_OnLeave(object, old, state);
 }
 
 // 0x82483448
@@ -559,10 +559,10 @@ const ObjectClass* EntityStrategyGruntbotJinjoCombat_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotJinjoCombat_GetSize, entityStrategyGruntbotJinjoCombat_Init, ObjectClass_DoNothing,
          entityStrategyGruntbotJinjoCombat_HandleMessage, nullptr},
-        entityStrategyGruntbotJinjoCombat_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotJinjoCombat_Slot7,
-        entityStrategyGruntbotJinjoCombat_Slot8,
+        entityStrategyGruntbotJinjoCombat_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotJinjoCombat_OnEnter,
+        entityStrategyGruntbotJinjoCombat_OnLeave,
     };
     return &objectClass;
 }
@@ -590,19 +590,19 @@ static int32_t entityStrategyGruntbotMine_Init(Object* object, const ObjCreatePa
 }
 
 // 0x82483C90
-static void entityStrategyGruntbotMine_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyGruntbotMine_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                              GameWorld* world)
 {
     constexpr uint8_t kLight = 1; // the model's value that lights it at 1
     auto* const self = static_cast<GruntbotMineStrategy*>(object);
     CountDown(&self->lightTimeLeft, entity->frameTime);
-    Common_util_822E8258(&gruntbot::Model(entity)->objectValues, kLight, self->lightTimeLeft <= 0.0f ? 2 : 1);
+    ModelObjectValues_Set(&gruntbot::Model(entity)->objectValues, kLight, self->lightTimeLeft <= 0.0f ? 2 : 1);
     if (self->currentStrategy == kActorStrategyAttackAttachedToVehicle)
     {
         if (Flag(body, kActorBodyFlagIsAttachedToAttachAvatar))
         {
             CountDown(&self->fuseTimeLeft, entity->frameTime);
-            const float wave = Math_Sin_8221C130(Math_Remap(self->fuseTimeLeft, 0.0f, self->heldFuseTime, 0.0f, actor_state::kHalfPi));
+            const float wave = Math_PolynomialSin(Math_Remap(self->fuseTimeLeft, 0.0f, self->heldFuseTime, 0.0f, actor_state::kHalfPi));
             const float ticked = static_cast<float>(self->tickCount) / static_cast<float>(self->tickTotal);
             if (self->fuseTimeLeft <= 0.0f)
             {
@@ -625,11 +625,11 @@ static void entityStrategyGruntbotMine_Slot5(Object* object, Entity_AC4* mind, E
         if (self->fuseTimeLeft <= 0.0f)
             actorStrategy_SetState(self, kActorStrategyExplode);
     }
-    entityStrategyGruntbot_Slot5(object, mind, body, entity, world);
+    entityStrategyGruntbot_Step(object, mind, body, entity, world);
 }
 
 // 0x82483E90
-static void entityStrategyGruntbotMine_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyGruntbotMine_OnEnter(Object* object, int32_t state, int32_t old)
 {
     auto* const self = static_cast<GruntbotMineStrategy*>(object);
     if (state == kActorStrategyExplode)
@@ -646,7 +646,7 @@ static void entityStrategyGruntbotMine_Slot7(Object* object, int32_t state, int3
     {
         self->fuseTimeLeft = self->detachedFuseTime;
     }
-    entityStrategyGruntbot_Slot7(object, state, old);
+    entityStrategyGruntbot_OnEnter(object, state, old);
 }
 
 // 0x82483BB0
@@ -655,10 +655,10 @@ const ObjectClass* EntityStrategyGruntbotMine_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbotMine_GetSize, entityStrategyGruntbotMine_Init, ObjectClass_DoNothing,
          entityStrategyGruntbot_HandleMessage, nullptr},
-        entityStrategyGruntbotMine_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbotMine_Slot7,
-        entityStrategyGruntbot_Slot8,
+        entityStrategyGruntbotMine_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbotMine_OnEnter,
+        entityStrategyGruntbot_OnLeave,
     };
     return &objectClass;
 }

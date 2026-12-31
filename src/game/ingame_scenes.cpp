@@ -69,7 +69,7 @@ int32_t CreateScene(void* object, void** instance)
 } // namespace
 
 // 0x825C9488
-void* Mem_Alloc_wrapper_825C9488(const UIScene* scene)
+void* UIScene_SaveSceneIndex(const UIScene* scene)
 {
     auto* const state = static_cast<int32_t*>(Mem_Alloc(sizeof(int32_t)));
     *state = scene->sceneIndex;
@@ -104,7 +104,7 @@ int32_t IngameLoading::OnInit(const void*)
     XuiElementGetChildById(object, u"LoadingText", &loadingText);
     usesSceneStacks = 1;
     GameText_GetIngame("loading", text, kTextCapacity, 1);
-    Common_util_82A25780(loadingText, text);
+    XuiTextElement_SetText(loadingText, text);
     return 1;
 }
 
@@ -129,7 +129,7 @@ int32_t ReturnUIScene::OnInit(const void* data)
     XuiElementSetShow(yIcon, params->showsYIcon);
     priority = params->priority;
     GameText_GetButtonMenu(params->label, text, kTextCapacity, 1);
-    Common_util_82A25780(returnText, text);
+    XuiTextElement_SetText(returnText, text);
     return 1;
 }
 
@@ -149,10 +149,10 @@ int32_t FaceButtonMenu::OnInit(const void*)
     return 1;
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* FaceButtonMenu::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* FaceButtonMenu::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825CB0A0
@@ -191,7 +191,7 @@ void SetCount(void* element, int32_t count, int32_t total)
 {
     char16_t text[kPortalTextCapacity] = {};
     WString_Printf(text, kPortalTextCapacity, u"%d/%d", count, total);
-    Common_util_82A25780(element, text);
+    XuiTextElement_SetText(element, text);
 }
 } // namespace
 
@@ -212,7 +212,7 @@ int32_t PortalInfo::OnInit(const void* data)
     XuiElementGetChildById(object, u"notesCollectedText", &notesCollectedText);
     XuiElementGetChildById(object, u"timeInLevelText", &timeInLevelText);
     usesSceneStacks = 0;
-    unkF0 = params->unk04;
+    playerAddress = params->playerAddress;
     unkF4 = params->unk08;
     XuiSend_XM_GET_BOUNDS(infoBox, &boxHalfWidth, &boxHalfHeight);
     boxHalfWidth *= 0.5f;
@@ -247,7 +247,7 @@ int32_t PortalInfo::OnInit(const void* data)
             char16_t text[kPortalTextCapacity] = {};
             String_FormatMsAsHMS(time, static_cast<uint32_t>(player->counters[info.playTimeCounter]));
             String_AsciiToWide(text, time, kPortalTextCapacity);
-            Common_util_82A25780(timeInLevelText, text);
+            XuiTextElement_SetText(timeInLevelText, text);
 
             if (Movie_SameAsset(&g_dlcTestTrackLevelId, params))
             {
@@ -261,7 +261,7 @@ int32_t PortalInfo::OnInit(const void* data)
                 GameText_GetChallenge(key, actName, kPortalTextCapacity, 1);
                 WString_Printf(text, kPortalTextCapacity, u"%ls %ls", challenges->worldName, actName);
             }
-            Common_util_82A25780(worldName, text);
+            XuiTextElement_SetText(worldName, text);
             return 1;
         }
     }
@@ -288,16 +288,16 @@ int32_t MPTimer::OnInit(const void* data)
     onTimeUp = params->onTimeUp;
     callbackData = params->callbackData;
     isRunning = 1;
-    Common_util_8225F050(StatusDial_FromHandle(clockDial), params->time, true);
+    StatusDial_SetBandForValue(StatusDial_FromHandle(clockDial), params->time, true);
     StatusDial* const dial = StatusDial_FromHandle(clockDial);
-    Common_util_82256190(dial, params->time, &dial->targetNeedle);
+    StatusDial_ValueToNeedle(dial, params->time, &dial->targetNeedle);
     GameText_GetIngame(params->label, text, kTextCapacity, 1);
-    Common_util_82A25780(labelText, text);
+    XuiTextElement_SetText(labelText, text);
     return 1;
 }
 
 // 0x825C9908. Ticks through the last five seconds; once the time is out it calls back and closes.
-void MPTimer::vf6(float frameTime)
+void MPTimer::Update(float frameTime)
 {
     constexpr int32_t kCueTick = 19;
     constexpr int32_t kCueTimeUp = 20;
@@ -310,26 +310,26 @@ void MPTimer::vf6(float frameTime)
     {
         WorldLevel* const level = g_uiWorld->level;
         if (level->world)
-            WorldHook4_util_823E7E90(level, level->world, kCueTick);
+            LevelGame_PlayCue(level, level->world, kCueTick);
     }
     StatusDial* const dial = StatusDial_FromHandle(clockDial);
-    Common_util_82256190(dial, timeLeft, &dial->targetNeedle);
+    StatusDial_ValueToNeedle(dial, timeLeft, &dial->targetNeedle);
     if (timeLeft > 0.0f || !onTimeUp)
         return;
 
     WorldLevel* const level = g_uiWorld->level;
     if (level->world)
-        WorldHook4_util_823E7E90(level, level->world, kCueTimeUp);
+        LevelGame_PlayCue(level, level->world, kCueTimeUp);
     Profile* const player = userIndex == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(userIndex);
     onTimeUp(player, callbackData);
     isRunning = 0;
     IngameView_CloseMPTimer(player);
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* MPTimer::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* MPTimer::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825CA7B0
@@ -339,14 +339,14 @@ int32_t MultiPlayerCollectPoints_c_CreateInstance(void* object, void** instance)
 }
 
 // 0x82553B78. The Xbox reads through a null player when a slot is empty.
-void SharedVf3_util_helper_82553B78(int32_t points, const Vec4& position)
+void MultiPlayerCollectPoints_Show(int32_t points, const Vec4& position)
 {
     constexpr int32_t kCollectPointsScene = 92;
-    const App_50_Entry* const counted = App_50_Top(g_app->layoutStack);
+    const ViewportLayoutEntry* const counted = ViewportLayoutStack_GetTop(g_app->layoutStack);
     const uint32_t count = counted ? counted->viewportCount : 0;
     for (uint32_t i = 0; i < count; ++i)
     {
-        const uint32_t slot = App_50_Top(g_app->layoutStack)->playerSlots[i];
+        const uint32_t slot = ViewportLayoutStack_GetTop(g_app->layoutStack)->playerSlots[i];
         const Profile* const player = Session_GetLocalPlayerInSlot(slot, false);
         if (!player)
             continue;
@@ -366,7 +366,7 @@ int32_t MultiPlayerCollectPoints::OnInit(const void* data)
     openedTime = SystemClock_GetInstance()->GetMilliseconds();
     XuiSend_XM_GET_BOUNDS(pointImage, &halfWidth, &halfHeight);
     float scale[3];
-    MultiPlayerCollectPoints_util(pointImage, scale);
+    XuiElementGetScale(pointImage, scale);
     if (halfWidth > 0.0f)
         halfWidth = halfWidth * scale[0] * 0.5f;
     if (halfHeight > 0.0f)
@@ -389,13 +389,13 @@ void SelectCamera(Camera* camera)
 } // namespace
 
 // 0x825CA958. Closes after two seconds; until then follows its point on screen, half size from 100 units away.
-void MultiPlayerCollectPoints::vf6(float)
+void MultiPlayerCollectPoints::Update(float)
 {
     constexpr uint64_t kLifetimeMs = 2000;
     constexpr float kFarDistance = 100.0f;
     if (SystemClock_GetInstance()->GetMilliseconds() - openedTime > kLifetimeMs)
     {
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
         return;
     }
     Camera* const camera = g_viewportCameras[params.viewport];
@@ -460,10 +460,10 @@ int32_t RewindDial::OnInit(const void*)
     return 1;
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* RewindDial::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* RewindDial::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825D7258
@@ -479,16 +479,16 @@ int32_t TextDisplay::OnInit(const void*)
 {
     XuiElementGetChildById(object, u"Text", &text);
     usesSceneStacks = 0;
-    Common_util_82A25780(text, u"");
+    XuiTextElement_SetText(text, u"");
     return 1;
 }
 
 // 0x825D7388. Saves the text; one over 15 characters saves as empty.
-void* TextDisplay::vf21()
+void* TextDisplay::SaveState()
 {
     auto* const state = static_cast<TextDisplayState*>(Mem_Alloc(sizeof(TextDisplayState)));
     state->sceneIndex = sceneIndex;
-    const char16_t* text = Common_util_82A257D0(this->text);
+    const char16_t* text = XuiTextElement_GetText(this->text);
     if (!text)
         text = u"";
     WString_CopyS(state->text, std::size(state->text), text);
@@ -496,9 +496,9 @@ void* TextDisplay::vf21()
 }
 
 // 0x825D73F8
-void TextDisplay::vf22(const void* data)
+void TextDisplay::RestoreState(const void* data)
 {
-    Common_util_82A25780(text, static_cast<const TextDisplayState*>(data)->text);
+    XuiTextElement_SetText(text, static_cast<const TextDisplayState*>(data)->text);
 }
 
 void* g_ingameAllClass;                  // 0x82E105B0

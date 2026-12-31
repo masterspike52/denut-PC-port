@@ -44,7 +44,7 @@ constexpr float kTurnInterval = 1.0f / 15.0f; // flt_82109BE0
 } // namespace
 
 // 0x8226FDB0. std::for_each with the bounds as the functor; the Xbox's position keeps an unset w.
-NetObjBounds ReplaySaving_Update_helper_8226FDB0(NetObjMap::iterator first, NetObjMap::iterator last,
+NetObjBounds NetObjBounds_AddObjects(NetObjMap::iterator first, NetObjMap::iterator last,
                                                    NetObjBounds bounds)
 {
     for (; first != last; ++first)
@@ -84,7 +84,7 @@ MPPlayerText* PlayerTextScene(uint32_t id)
 
 // 0x8226CCE0. Opens a scene for each local player in the top entry's slots and closes it for an empty slot; gives
 // a new scene the player's name and colour once, then shows it with the player's voice state.
-void ReplaySaving_Update_helper_8226CCE0()
+void PlayerSights_UpdateNameTags()
 {
     constexpr uint32_t kSlots = 2;
     for (auto& [entity, value] : g_playerSights)
@@ -93,8 +93,8 @@ void ReplaySaving_Update_helper_8226CCE0()
         uint32_t colour = 255;
         for (uint32_t slot = 0; slot < kSlots; ++slot)
         {
-            App_50* const owner = g_app->layoutStack;
-            const App_50_Entry* const top = App_50_Top(owner);
+            ViewportLayoutStack* const owner = g_app->layoutStack;
+            const ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
             if (slot >= (top ? top->viewportCount : 0))
                 continue;
             uint32_t& scene = value.nameTagScenes[slot];
@@ -131,26 +131,26 @@ void ReplaySaving_Update_helper_8226CCE0()
         {
             if (player->party->mode == 3)
                 state = kVoiceNone;
-            else if (!NetObj_IsLocal(player) && Common_util_826939F0(player, nullptr))
+            else if (!NetObj_IsLocal(player) && NetPlayer_IsMuted(player, nullptr))
                 state = kVoiceMuted;
-            else if (!static_cast<uint8_t>(PlayerFields(player)->hasHeadset()->vf14()))
+            else if (!static_cast<uint8_t>(PlayerFields(player)->hasHeadset()->GetLocalValue()))
                 state = kVoiceNone;
             else
-                state = Common_util_82693B60(player) ? kVoiceTalking : kVoiceQuiet;
+                state = NetPlayer_IsHeardTalking(player) ? kVoiceTalking : kVoiceQuiet;
 
             for (uint32_t slot = 0; slot < kSlots; ++slot)
             {
                 if (value.hasName[slot] || value.nameTagScenes[slot] == kNoScene)
                     continue;
-                name = Common_util_82693270(player);
+                name = NetPlayer_GetName(player);
                 UIManager* const ui = UIManager_Get();
                 if (!(g_isOnline && ui->isInLobby))
                 {
                     uint32_t playerColour;
-                    colour = *Common_util_824B2B48(&playerColour, player);
+                    colour = *NetPlayer_GetColour(&playerColour, player);
                 }
                 if (value.nameTagScenes[slot] != kNoScene)
-                    ReplaySaving_util_825C94C8(PlayerTextScene(value.nameTagScenes[slot]), name.c_str(), colour);
+                    MPPlayerText_SetNameAndColour(PlayerTextScene(value.nameTagScenes[slot]), name.c_str(), colour);
                 value.hasName[slot] = 1;
             }
         }
@@ -194,7 +194,7 @@ void ReplaySaving_Update()
         {
             char16_t text[kTextCapacity] = {};
             GameText_GetIngame("saving_failed_title", text, kTextCapacity, 1);
-            Common_util_8255A9D8(g_session.players[0], text, "replay_saving_done_button", 0, 0, 0, 0, 0);
+            IngameView_ShowMsgBoxOneButton(g_session.players[0], text, "replay_saving_done_button", 0, 0, 0, 0, 0);
         }
     }
 
@@ -203,7 +203,7 @@ void ReplaySaving_Update()
     g_networkSettings.isDebugMode = 0;
     std::fill(std::begin(g_networkSettings.unk98), std::end(g_networkSettings.unk98), 0.0f);
     std::memset(g_networkSettings.unk16C, 0, sizeof(g_networkSettings.unk16C));
-    ReplaySaving_Update_helper_8226CCE0();
+    PlayerSights_UpdateNameTags();
 
     const float now = Time_SinceStartup();
     if (now - g_lastProjectileTurnTime > kTurnInterval && !g_localProjectileNetObjs.empty())
@@ -219,7 +219,7 @@ void ReplaySaving_Update()
     }
 
     const NetObjBounds bounds =
-        ReplaySaving_Update_helper_8226FDB0(g_netObjects.begin(), g_netObjects.end(), NetObjBounds{});
+        NetObjBounds_AddObjects(g_netObjects.begin(), g_netObjects.end(), NetObjBounds{});
     if (bounds.isSet)
     {
         const float dx = bounds.minimum.x - bounds.maximum.x;
@@ -228,13 +228,13 @@ void ReplaySaving_Update()
         g_netObjSpan = std::sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    UsesStr_V_3i_OSInfo(OnlineServices_Get());
-    ReplaySaving_Update_helper_82267A00(Common_util_821BCFB8());
-    ReplaySaving_Update_helper(Common_util_8226C0B8());
-    ReplayDownloader* const download = Network_util_824E6CC8();
+    OnlineServices_Update(OnlineServices_Get());
+    LeaderboardUpload_Update(LeaderboardUpload_GetInstance());
+    StatsReadQueue_Update(StatsReadQueue_GetInstance());
+    ReplayDownloader* const download = ReplayDownloader_GetInstance();
     if (download->transfer)
     {
-        ReplaySaving_shared_826C5E38(download->transfer);
+        ReplayTransfer_Poll(download->transfer);
         const int32_t state = download->transfer->state;
         if (state == 0)
         {
@@ -255,27 +255,27 @@ void ReplaySaving_Update()
         }
     }
     if (!download->transfer && download->requestedXuid)
-        ReplaySaving_util_824E6B98(download);
+        ReplayDownloader_StartRequested(download);
 
-    ReplayPlayerStreams* const list = Common_util_82261A88();
+    PlayerRewinds* const list = PlayerRewinds_Get();
     for (PlayerRewind& entry : list->entries)
     {
         if (entry.isActive)
-            ReplaySaving_Update_helper_824DB880(&entry);
+            PlayerRewind_Step(&entry);
     }
 }
 
 // 0x82261A88. Made on first use, each entry keeping up to 10 chunks; the Xbox frees their lists at exit.
-ReplayPlayerStreams* Common_util_82261A88()
+PlayerRewinds* PlayerRewinds_Get()
 {
-    static ReplayPlayerStreams* const list = [] {
-        static ReplayPlayerStreams made;
+    static PlayerRewinds* const list = [] {
+        static PlayerRewinds made;
         made.playbackCue = g_audioSettings->playbackCue;
         for (PlayerRewind& entry : made.entries)
         {
             entry.list = &made;
             entry.maxChunks = 10;
-            banjoactor_util_824DC028(&entry);
+            PlayerRewind_Clear(&entry);
         }
         return &made;
     }();
@@ -283,12 +283,12 @@ ReplayPlayerStreams* Common_util_82261A88()
 }
 
 // 0x824DC028
-void banjoactor_util_824DC028(PlayerRewind* entry)
+void PlayerRewind_Clear(PlayerRewind* entry)
 {
     if (entry->isPlaying)
-        ReplaySaving_util_824DC340(entry);
-    VehicleNetObj_util_824DB620(&entry->rideLink, nullptr);
-    VehicleNetObj_util_824DB620(&entry->playerLink, nullptr);
+        PlayerRewind_StopPlayback(entry);
+    NetObjLink_SetList(&entry->rideLink, nullptr);
+    NetObjLink_SetList(&entry->playerLink, nullptr);
     entry->isPlaying = 0;
     entry->isActive = 0;
     entry->chunks.clear();
@@ -304,13 +304,13 @@ constexpr uint32_t kRecordsPerChunk = 30;
 } // namespace
 
 // 0x824DC0C8
-bool ReplaySaving_util_824DC0C8(MultiplayerObject* player, MultiplayerObject* ride)
+bool PlayerRewind_AreBothLocal(MultiplayerObject* player, MultiplayerObject* ride)
 {
     return player && player->linkedObject && NetObj_IsLocal(player) && ride && ride->linkedObject && NetObj_IsLocal(ride);
 }
 
 // 0x824DC870
-uint32_t Common_util_824DC870(const PlayerRewind* entry)
+uint32_t PlayerRewind_GetRecordCount(const PlayerRewind* entry)
 {
     if (entry->chunks.empty())
         return 0;
@@ -318,7 +318,7 @@ uint32_t Common_util_824DC870(const PlayerRewind* entry)
 }
 
 // 0x824DC520. Takes the last record off, and its chunk with it once that empties.
-RewindRecord ReplaySaving_Update_helper_824DC520(PlayerRewind* entry)
+RewindRecord PlayerRewind_PopRecord(PlayerRewind* entry)
 {
     RewindChunk& chunk = entry->chunks.back();
     const RewindRecord record = chunk.records[--chunk.recordCount];
@@ -329,7 +329,7 @@ RewindRecord ReplaySaving_Update_helper_824DC520(PlayerRewind* entry)
 
 // 0x824DC5F8. Halfway between the two: the rotations slerped, the rest averaged. The Xbox leaves flags as the
 // stack had it.
-RewindRecord ReplaySaving_Update_helper_824DC5F8(const RewindRecord& a,
+RewindRecord RewindRecord_GetMidpoint(const RewindRecord& a,
                                                             const RewindRecord& b)
 {
     const auto mid = [](const Vec4& p, const Vec4& q) {
@@ -347,7 +347,7 @@ RewindRecord ReplaySaving_Update_helper_824DC5F8(const RewindRecord& a,
 
 // 0x824DC2A0. Hands the playback sound the speed as its rewind_speed slider: 0 up to normal, 1 at one and a half, 2
 // at double.
-void UsesStr_rewind_speed(PlayerRewind* entry)
+void PlayerRewind_UpdateSoundSpeed(PlayerRewind* entry)
 {
     if (!entry->soundPlays)
         return;
@@ -357,18 +357,18 @@ void UsesStr_rewind_speed(PlayerRewind* entry)
     else if (entry->speed == 3)
         speed = 2;
     AudioEmitter_SetSliderValue(entry->sound.emitter, "rewind_speed", static_cast<float>(speed));
-    VehicleEngine_util(entry->sound.emitter, "rewind_speed");
+    LevelScript_RecordCueSlider(entry->sound.emitter, "rewind_speed");
 }
 
 // 0x824DC180. Starts playing back what the entry kept, at normal speed, when both its net objects are local; the ride's
 // net object marks it and the entry's list's cue plays.
-void WorldHook4_shared_helper_824DC180(PlayerRewind* entry)
+void PlayerRewind_StartPlayback(PlayerRewind* entry)
 {
     constexpr int32_t kPlaybackSoundSlot = 4;
     MultiplayerObject* const ride = entry->rideLink.Owner();
-    if (!ride || !Common_util_824DC870(entry))
+    if (!ride || !PlayerRewind_GetRecordCount(entry))
         return;
-    if (!ReplaySaving_util_824DC0C8(entry->playerLink.Owner(), ride))
+    if (!PlayerRewind_AreBothLocal(entry->playerLink.Owner(), ride))
         return;
     NetField_SetBool(&VehicleFields(ride)->isRewinding, true);
     entry->isPlaying = 1;
@@ -379,14 +379,14 @@ void WorldHook4_shared_helper_824DC180(PlayerRewind* entry)
     if (!world)
         return;
     entry->sound = {nullptr, 0xFFFFFFFFu, -1};
-    Common_util_82261608(&world->audioWorkspace, &entry->sound, &entry->list->playbackCue, nullptr, kPlaybackSoundSlot, nullptr,
+    AudioEmitter_PlayCue(&world->audioWorkspace, &entry->sound, &entry->list->playbackCue, nullptr, kPlaybackSoundSlot, nullptr,
                          nullptr, 1.0f);
     entry->soundPlays = 1;
-    UsesStr_rewind_speed(entry);
+    PlayerRewind_UpdateSoundSpeed(entry);
 }
 
 // 0x824DC340. Ends the playback: hands the last record's pose to the ride and clears the ride net object's flag.
-void ReplaySaving_util_824DC340(PlayerRewind* entry)
+void PlayerRewind_StopPlayback(PlayerRewind* entry)
 {
     if (MultiplayerObject* const owner = entry->rideLink.Owner())
     {
@@ -405,7 +405,7 @@ void ReplaySaving_util_824DC340(PlayerRewind* entry)
     }
     if (entry->soundPlays)
     {
-        Common_util_8239F790(&entry->sound, true, 0);
+        AudioEmitter_Release(&entry->sound, true, 0);
         entry->soundPlays = 0;
     }
     entry->playedFlags = 0;
@@ -417,30 +417,30 @@ namespace
 // Fires the ride's blocks that have the flag.
 void FireBlocks(Entity* ride, uint32_t flag)
 {
-    for (Entity_1498* block = ride->blocks; block < ride->blocksEnd; ++block)
+    for (VehicleBlockEntry* block = ride->blocks; block < ride->blocksEnd; ++block)
     {
         if (block->flags & flag)
-            Common_util_8260FC20(block->block, ride, 0);
+            vehicleBlock_FireEntry(block->block, ride, 0);
     }
 }
 } // namespace
 
 // 0x824DB880. Records a frame of the ride and the player's camera, or while isPlaying is set plays the records back
 // in reverse at the speed speed. The Xbox traps taking a record from none; the port ends the playback.
-void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
+void PlayerRewind_Step(PlayerRewind* entry)
 {
     MultiplayerObject* const playerNet = entry->playerLink.Owner();
     MultiplayerObject* const rideNet = entry->rideLink.Owner();
-    if (!ReplaySaving_util_824DC0C8(playerNet, rideNet))
+    if (!PlayerRewind_AreBothLocal(playerNet, rideNet))
     {
-        banjoactor_util_824DC028(entry);
+        PlayerRewind_Clear(entry);
         return;
     }
     auto* const ride = reinterpret_cast<Entity*>(rideNet->linkedObject);
     auto* const player = reinterpret_cast<Entity*>(playerNet->linkedObject);
     if (ride->health == 0.0f)
     {
-        banjoactor_util_824DC028(entry);
+        PlayerRewind_Clear(entry);
         return;
     }
 
@@ -465,7 +465,7 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
         record.velocity = ride->velocity;
         record.turnRate = ride->angularVelocity;
         record.cameraPosition = view->camera.position;
-        Common_util_82261F10(&view->camera, &record.cameraRotation);
+        Camera_GetRotation(&view->camera, &record.cameraRotation);
         record.flags = entry->nextFlags;
         entry->nextFlags = 0;
         chunk.records[chunk.recordCount++] = record;
@@ -487,15 +487,15 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
             else
                 entry->lastPlayed = entry->chunks.back().records[entry->chunks.back().recordCount - 1];
         }
-        else if (Common_util_824DC870(entry) < 2)
+        else if (PlayerRewind_GetRecordCount(entry) < 2)
         {
             ended = true;
         }
         else
         {
-            entry->lastPlayed = ReplaySaving_Update_helper_824DC520(entry);
+            entry->lastPlayed = PlayerRewind_PopRecord(entry);
             const RewindRecord next = entry->chunks.back().records[entry->chunks.back().recordCount - 1];
-            entry->lastPlayed = ReplaySaving_Update_helper_824DC5F8(entry->lastPlayed, next);
+            entry->lastPlayed = RewindRecord_GetMidpoint(entry->lastPlayed, next);
             flags = entry->lastPlayed.flags;
         }
         break;
@@ -505,7 +505,7 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
             ended = true;
             break;
         }
-        entry->lastPlayed = ReplaySaving_Update_helper_824DC520(entry);
+        entry->lastPlayed = PlayerRewind_PopRecord(entry);
         flags = entry->lastPlayed.flags;
         break;
     case 2:
@@ -517,38 +517,38 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
                 ended = true;
                 break;
             }
-            entry->lastPlayed = ReplaySaving_Update_helper_824DC520(entry);
+            entry->lastPlayed = PlayerRewind_PopRecord(entry);
             flags = entry->lastPlayed.flags;
         }
-        else if (Common_util_824DC870(entry) < 2)
+        else if (PlayerRewind_GetRecordCount(entry) < 2)
         {
             ended = true;
         }
         else
         {
-            const RewindRecord a = ReplaySaving_Update_helper_824DC520(entry);
-            const RewindRecord b = ReplaySaving_Update_helper_824DC520(entry);
-            entry->lastPlayed = ReplaySaving_Update_helper_824DC5F8(a, b);
+            const RewindRecord a = PlayerRewind_PopRecord(entry);
+            const RewindRecord b = PlayerRewind_PopRecord(entry);
+            entry->lastPlayed = RewindRecord_GetMidpoint(a, b);
             flags = b.flags | a.flags;
         }
         break;
     case 3:
         scale = 2.0f;
-        if (Common_util_824DC870(entry) < 2)
+        if (PlayerRewind_GetRecordCount(entry) < 2)
         {
             ended = true;
             break;
         }
-        entry->lastPlayed = ReplaySaving_Update_helper_824DC520(entry);
-        flags = entry->lastPlayed.flags | ReplaySaving_Update_helper_824DC520(entry).flags;
+        entry->lastPlayed = PlayerRewind_PopRecord(entry);
+        flags = entry->lastPlayed.flags | PlayerRewind_PopRecord(entry).flags;
         break;
     default:
         break;
     }
 
-    if (ended || !Common_util_824DC870(entry))
+    if (ended || !PlayerRewind_GetRecordCount(entry))
     {
-        ReplaySaving_util_824DC340(entry);
+        PlayerRewind_StopPlayback(entry);
         return;
     }
     const RewindRecord record = entry->lastPlayed;
@@ -558,8 +558,8 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
                         -record.velocity.w * scale};
     const Vec4 turn{-record.turnRate.x * scale, -record.turnRate.y * scale, -record.turnRate.z * scale,
                     -record.turnRate.w * scale};
-    banjoactor_util_822B0B20(ride, &record.position, angles, &velocity, &turn, 1);
-    Common_util_82217AC8(player);
+    Entity_MoveToPositionWithVelocity(ride, &record.position, angles, &velocity, &turn, 1);
+    Entity_UpdateTransform(player);
     if (PlayerCamera* const view = player->camera)
     {
         view->forcesPosition = 1;
@@ -579,7 +579,7 @@ void ReplaySaving_Update_helper_824DB880(PlayerRewind* entry)
 }
 
 // 0x824DCA88
-void vehicleBlockStickyBall_util_824DCA88(ReplayPlayerStreams* list, const Entity* vehicle, uint32_t flags)
+void PlayerRewinds_AddVehicleFlags(PlayerRewinds* list, const Entity* vehicle, uint32_t flags)
 {
     if (!g_isOnline)
         return;
@@ -594,7 +594,7 @@ void vehicleBlockStickyBall_util_824DCA88(ReplayPlayerStreams* list, const Entit
 }
 
 // 0x824DC9C0
-void Group8221A350_824DC9C0(ReplayPlayerStreams* list, Entity* entity)
+void PlayerRewinds_MarkPointPassed(PlayerRewinds* list, Entity* entity)
 {
     const bool local = entity->netObject ? NetObj_IsLocal(entity->netObject) : entity->isLocal != 0;
     if (!local)

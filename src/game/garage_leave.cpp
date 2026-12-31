@@ -45,12 +45,12 @@ constexpr AssetId kNone = 0;            // dword_82108278
 constexpr int32_t kSharedPad = 255;     // a guest's sponsor who is the session's first player
 constexpr uint32_t kDrivingFlag = 0x10; // of an avatar's 0x118 flags' byte 0x0C, set while it's in the garage
 
-ChallengesSlot& Slot(Challenges* garage, Profile* player)
+GaragePlayerSlot& Slot(PitStopGarage* garage, Profile* player)
 {
     return garage->slots[Player_SlotFromController(player)];
 }
 
-App_50* Owner()
+ViewportLayoutStack* Owner()
 {
     return g_app->layoutStack;
 }
@@ -89,16 +89,16 @@ void HideMenus(Profile* player)
     IngameView_HideButtonMenu(player, -1, 0);
 }
 
-void StopCues(Challenges* garage)
+void StopCues(PitStopGarage* garage)
 {
     WorldMusic* const block = garage->world->music;
     if (garage->openCue)
-        Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+        WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
     if (garage->secondOpenCue && block->backgroundDepth > 0)
-        Common_util_823A0040(block, block->backgroundStack, &block->backgroundDepth);
+        WorldMusic_PopTrack(block, block->backgroundStack, &block->backgroundDepth);
 }
 
-void ReleaseTransition(Challenges* garage)
+void ReleaseTransition(PitStopGarage* garage)
 {
     if (--g_transitionHolds == 0)
         Transitions_RestoreAfterHold();
@@ -106,7 +106,7 @@ void ReleaseTransition(Challenges* garage)
 }
 
 // Saves the bench vehicle as the slot's own blueprint, which the player's avatar is then known by.
-void SaveBenchVehicle(Challenges* garage, Profile* player, ChallengesSlot& slot)
+void SaveBenchVehicle(PitStopGarage* garage, Profile* player, GaragePlayerSlot& slot)
 {
     if (slot.benchVehicle->missingBlocksFrames == -1)
         slot.benchVehicle->missingBlocksFrames = 2;
@@ -118,35 +118,35 @@ void SaveBenchVehicle(Challenges* garage, Profile* player, ChallengesSlot& slot)
         Vehicle_SaveToStorage(slot.benchVehicle, &garage->fallbackBlueprints[index], text, player, 1, nullptr, nullptr);
         slot.blueprintId = garage->fallbackBlueprints[index];
     }
-    LevelElement4_util(slot.entity, &slot.blueprintId, &slot.blueprintId);
+    Entity_SetVehicleBlueprints(slot.entity, &slot.blueprintId, &slot.blueprintId);
 }
 
 // Makes the bench vehicle anew where its seat faces ahead, else counts the editor out of it.
-void FinishBenchVehicle(Challenges* garage, ChallengesSlot& slot)
+void FinishBenchVehicle(PitStopGarage* garage, GaragePlayerSlot& slot)
 {
-    if (Entity* const made = entityMindPlayer_util_8254BED8(garage->world, slot.benchVehicle))
+    if (Entity* const made = Vehicle_RespawnIfSeatTurned(garage->world, slot.benchVehicle))
         slot.benchVehicle = made;
     else
-        Vehicle_util_825E7E90(slot.benchVehicle, 0);
+        Vehicle_AddOrRemoveEditor(slot.benchVehicle, 0);
 }
 
 // Puts the player's avatar back where it was, in the bench vehicle if there is one.
-void PlaceAvatar(ChallengesSlot& slot)
+void PlaceAvatar(GaragePlayerSlot& slot)
 {
     if (slot.entity)
-        Common_util_821D23E0(slot.entity, &slot.entityPosition, slot.entityAngles, 0, 0);
+        Entity_MoveToPosition(slot.entity, &slot.entityPosition, slot.entityAngles, 0, 0);
     if (slot.benchVehicle)
-        banjoactorNetObjVDTStateDriveVehicle_util_825F6540(slot.benchVehicle, slot.entity, 2, nullptr, 1);
+        Vehicle_SetRider(slot.benchVehicle, slot.entity, 2, nullptr, 1);
 }
 
-void ClearDrivingFlag(const ChallengesSlot& slot)
+void ClearDrivingFlag(const GaragePlayerSlot& slot)
 {
     if (slot.entity)
         slot.entity->body->flags->flags96 &= static_cast<uint8_t>(~kDrivingFlag);
 }
 
 // Shows what the garage hid, lights the world as it was and gives the other viewport its cameras back.
-void RestoreWorld(Challenges* garage, Profile* player)
+void RestoreWorld(PitStopGarage* garage, Profile* player)
 {
     constexpr uint32_t kAllGroups = 0xFFFF;
     constexpr int32_t kOtherMenus = 4094;
@@ -154,18 +154,18 @@ void RestoreWorld(Challenges* garage, Profile* player)
     const uint32_t index = Player_SlotFromController(player);
     Entity* const* const end = InlineArray_End<Entity*>(garage->hiddenEntities);
     for (Entity* const* it = InlineArray_Begin<Entity*>(garage->hiddenEntities); it < end; ++it)
-        Group8221A350_8229D500(*it, world, index);
+        avatar_ShowInSlot(*it, world, index);
     garage->hiddenEntities.count = 0;
     garage->hiddenEntities.end = garage->hiddenEntities.data;
-    EntityAvatarPitStop_util(garage->pitStop, index, 1);
+    avatar_HideInSlot(garage->pitStop, index, 1);
     if (auto* const avatar = static_cast<Entity*>(world->background))
         avatar->isGarageOpen = 0;
     world->water->skipsDrawing[index] = 0;
     world->objectHolder->hidesAmbientEffects = 0;
-    Group8221EEB8_824F00B0(garage, 0);
+    Garage_SetLighting(garage, 0);
     world->drawsShadowTiles = 1;
-    Common_util_82383B88(&world->holds, kAllGroups, 1);
-    EntityAvatarPitStop_util_824ED9B0(garage, player);
+    EntityGroupPauses_HoldOrRelease(&world->holds, kAllGroups, 1);
+    Garage_RemovePlayer(garage, player);
     for (uint32_t i = 0; i < 2; ++i)
     {
         if (i == Player_SlotFromController(player))
@@ -188,7 +188,7 @@ void RestoreWorld(Challenges* garage, Profile* player)
         if (avatar)
         {
             IngameView_HideButtonMenu(other, kOtherMenus, 1);
-            entityStateDriveVehicle_util_82552D70(avatar);
+            IngameView_UpdateFaceButtonMenu(avatar);
         }
     }
     ReleaseTransition(garage);
@@ -196,38 +196,38 @@ void RestoreWorld(Challenges* garage, Profile* player)
 } // namespace
 
 // 0x824ED348
-bool EntityAvatarPitStop_PromptLeaveDiscardVehicleNoSeat(Challenges* garage, Profile* player)
+bool Garage_PromptLeaveDiscardVehicleNoSeat(PitStopGarage* garage, Profile* player)
 {
     constexpr int32_t kSeatPart = 2;
     WorldLevel* const level = garage->world->level;
-    const ChallengesSlot& slot = Slot(garage, player);
+    const GaragePlayerSlot& slot = Slot(garage, player);
     level->previousHint.dialogId = 0;
     level->hint.dialogId = 0;
-    Common_util_823F0CC0(level->dialogQueue, player);
+    Dialog_EndHeldForPlayer(level->dialogQueue, player);
     if (!g_isOnline || !slot.benchVehicle || !BlockCount(slot.benchVehicle))
-        return EntityAvatarPitStop_PromptLeaveDiscoMultiplayer(garage, player);
-    const Entity_1220* part = slot.benchVehicle->parts;
+        return Garage_PromptLeaveDiscoMultiplayer(garage, player);
+    const VehiclePart* part = slot.benchVehicle->parts;
     while (part < slot.benchVehicle->partsEnd && part->kind != kSeatPart)
         ++part;
     if (part < slot.benchVehicle->partsEnd && part->block)
-        return EntityAvatarPitStop_PromptLeaveDiscoMultiplayer(garage, player);
+        return Garage_PromptLeaveDiscoMultiplayer(garage, player);
     char16_t text[256] = {};
     LocTextReader_Get(&garage->locText, "leave_discardvehicle_noseat_multiplayer", text, 256, 1);
     IngameView_ShowMsgBoxTwoButtons(player, text, "confirm",
-                                    GarageCallback<EntityAvatarPitStop_OnLeaveDiscardVehicleConfirm>, garage, "cancel",
+                                    GarageCallback<Garage_OnLeaveDiscardVehicleConfirm>, garage, "cancel",
                                     nullptr, nullptr);
     return true;
 }
 
-// 0x824EE388. The vehicle built goes with g_unknownWorldState to the level the player came from.
-void UsesStr_custom(Challenges* garage, Profile* player)
+// 0x824EE388. The vehicle built goes with g_leftLevel to the level the player came from.
+void Garage_FinishLeaveToLevel(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     HideMenus(player);
     if (!slot.benchVehicle || slot.benchVehicle->blocks == slot.benchVehicle->blocksEnd)
     {
-        g_unknownWorldState.builtBlueprint = 0;
-        g_unknownWorldState.hasBuiltVehicle = 0;
+        g_leftLevel.builtBlueprint = 0;
+        g_leftLevel.hasBuiltVehicle = 0;
     }
     else
     {
@@ -236,19 +236,19 @@ void UsesStr_custom(Challenges* garage, Profile* player)
         const uint32_t index = Player_SlotFromController(player);
         if (index < 2)
         {
-            g_unknownWorldState.builtBlueprint = static_cast<int32_t>(garage->fallbackBlueprints[index]);
-            g_unknownWorldState.hasBuiltVehicle = 1;
+            g_leftLevel.builtBlueprint = static_cast<int32_t>(garage->fallbackBlueprints[index]);
+            g_leftLevel.hasBuiltVehicle = 1;
             Vehicle_SaveToStorage(slot.benchVehicle, &garage->fallbackBlueprints[index], text, player, 1, nullptr, nullptr);
         }
     }
     StopCues(garage);
     slot.isLeaving = 0;
-    EntityAvatarPitStop_util_824ED9B0(garage, player);
+    Garage_RemovePlayer(garage, player);
     GameWorld* const world = garage->world;
-    if (g_unknownWorldState.levelKind == 1)
-        Class82158240_util_82548080(world);
-    else if (!g_demoFlag[0] && Movie_SameAsset(&g_mainMenuSceneId, &g_unknownWorldState))
-        Common_util_82547E40();
+    if (g_leftLevel.levelKind == 1)
+        Level_LoadTimeOfDayScene(world);
+    else if (!g_demoFlag[0] && Movie_SameAsset(&g_mainMenuSceneId, &g_leftLevel))
+        Game_GoToMainMenu();
     else if (!Movie_SameAsset(&g_dlcTestTrackLevelId, world))
         Level_Unload(reinterpret_cast<uintptr_t>(world), 0);
     else if (--g_transitionHolds == 0)
@@ -256,9 +256,9 @@ void UsesStr_custom(Challenges* garage, Profile* player)
 }
 
 // 0x824EE710
-void UsesStr_mpfrontend_showmenu(Challenges* garage, Profile* player)
+void Garage_FinishLeaveForTestDriveOrMultiplayer(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     float raise = 0.0f;
     HideMenus(player);
     if (g_isOnline)
@@ -266,18 +266,18 @@ void UsesStr_mpfrontend_showmenu(Challenges* garage, Profile* player)
         for (uint32_t i = 0; i < 2; ++i)
         {
             if (Profile* const local = Session_GetLocalPlayerInSlot(i, false))
-                Class82150178_util_8255B868(local, "mpfrontend_showmenu");
+                IngameView_ShowBackPrompt(local, "mpfrontend_showmenu");
         }
     }
     else
     {
-        Class82150178_util_8255B868(player, "return_to_garage");
+        IngameView_ShowBackPrompt(player, "return_to_garage");
     }
     if (slot.benchVehicle)
     {
         SaveBenchVehicle(garage, player, slot);
         if ((g_isOnline && slot.blockGroupCount > 1) || garage->leavesVehicleBehind)
-            Class8215BD30_util_824EAE58(garage, player, 1);
+            Garage_TakeBackVehicle(garage, player, 1);
     }
     if (slot.benchVehicle)
     {
@@ -287,130 +287,130 @@ void UsesStr_mpfrontend_showmenu(Challenges* garage, Profile* player)
         if (g_isOnline)
         {
             UIManager_Get();
-            UsesStr_mpfrontend_showmenu_helper(&position, slot.entityPosition);
+            Carpark_GetNearestSpawnPoint(&position, slot.entityPosition);
         }
         else
         {
-            UsesStr_mpfrontend_showmenu_helper_824EFEC8(slot.benchVehicle, garage->world, &position, angles);
+            Vehicle_GetTestDriveStart(slot.benchVehicle, garage->world, &position, angles);
         }
-        position.y += Vehicle_util_8254B478(slot.benchVehicle, nullptr);
+        position.y += Vehicle_GetReachBelowOrigin(slot.benchVehicle, nullptr);
         raise = static_cast<float>(VehicleBlockGrid_GetSize(&slot.benchVehicle->blockGrid, 1)) * 0.5f;
-        Common_util_821D23E0(slot.benchVehicle, &position, angles, 0, 0);
+        Entity_MoveToPosition(slot.benchVehicle, &position, angles, 0, 0);
     }
     StopCues(garage);
     if (slot.otherVehicles)
-        Class8215BD30_util_824EAF38(garage, player);
+        Garage_TakeBackOtherVehicles(garage, player);
     slot.entityPosition.y += raise;
     PlaceAvatar(slot);
     slot.benchVehicle = nullptr;
     ClearDrivingFlag(slot);
-    slot.isLeavingToMultiplayer = 0;
+    slot.isLeavingForTestDriveOrMultiplayer = 0;
     RestoreWorld(garage, player);
 }
 
 // 0x824EEC60
-void UsesStr_custom_824EEC60(Challenges* garage, Profile* player)
+void Garage_FinishLeaveIntoDlcTestTrack(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     HideMenus(player);
     GameWorld* const world = garage->world;
-    Common_util_825424C8(world, world->level->gameId ? nullptr : slot.benchVehicle, player);
+    World_RemoveLocalVehicles(world, world->level->gameId ? nullptr : slot.benchVehicle, player);
     if (slot.benchVehicle)
         SaveBenchVehicle(garage, player, slot);
     if (slot.benchVehicle)
     {
         FinishBenchVehicle(garage, slot);
-        slot.entityPosition.y += Vehicle_util_8254B478(slot.benchVehicle, nullptr);
+        slot.entityPosition.y += Vehicle_GetReachBelowOrigin(slot.benchVehicle, nullptr);
     }
     StopCues(garage);
     if (slot.otherVehicles)
-        Class8215BD30_util_824EAF38(garage, player);
+        Garage_TakeBackOtherVehicles(garage, player);
     PlaceAvatar(slot);
     ClearDrivingFlag(slot);
-    slot.isLeavingToTestTrack = 0;
+    slot.isLeavingIntoDlcTestTrack = 0;
     slot.placesBenchVehicle = 1;
     RestoreWorld(garage, player);
 }
 
 // 0x824EF098
-bool EntityAvatarPitStop_OnLeaveDiscardVehicleConfirm(Challenges* garage, Profile* player)
+bool Garage_OnLeaveDiscardVehicleConfirm(PitStopGarage* garage, Profile* player)
 {
     garage->leavesVehicleBehind = 1;
-    EntityAvatarPitStop_PromptLeaveDiscoMultiplayer(garage, player);
+    Garage_PromptLeaveDiscoMultiplayer(garage, player);
     return true;
 }
 
 // 0x824EF0C8
-bool EntityAvatarPitStop_PromptLeaveDiscoMultiplayer(Challenges* garage, Profile* player)
+bool Garage_PromptLeaveDiscoMultiplayer(PitStopGarage* garage, Profile* player)
 {
-    const ChallengesSlot& slot = Slot(garage, player);
+    const GaragePlayerSlot& slot = Slot(garage, player);
     if (g_isOnline && slot.benchVehicle && slot.blockGroupCount > 1 && !garage->leavesVehicleBehind)
     {
         char16_t text[256];
         LocTextReader_Get(&garage->locText, "leavediscomultiplayer", text, 256, 1);
         IngameView_ShowMsgBoxTwoButtons(player, text, "confirm",
-                                        GarageCallback<EntityAvatarPitStop_PromptLeaveNoVehicle>, garage, "cancel",
+                                        GarageCallback<Garage_PromptLeaveNoVehicle>, garage, "cancel",
                                         nullptr, nullptr);
     }
     else
     {
-        EntityAvatarPitStop_PromptLeaveNoVehicle(garage, player);
+        Garage_PromptLeaveNoVehicle(garage, player);
     }
     return true;
 }
 
 // 0x824EF1A0
-bool EntityAvatarPitStop_PromptLeaveNoVehicle(Challenges* garage, Profile* player)
+bool Garage_PromptLeaveNoVehicle(PitStopGarage* garage, Profile* player)
 {
-    const ChallengesSlot& slot = Slot(garage, player);
+    const GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.benchVehicle && !garage->leavesVehicleBehind)
     {
         if (!BlockCount(slot.benchVehicle))
         {
             char16_t text[256];
             LocTextReader_Get(&garage->locText, "leavenovehicle", text, 256, 1);
-            IngameView_ShowMsgBoxTwoButtons(player, text, "confirm", GarageCallback<EntityAvatarPitStop_ExitGarage>,
+            IngameView_ShowMsgBoxTwoButtons(player, text, "confirm", GarageCallback<Garage_Exit>,
                                             garage, "cancel", ReturnOne, garage);
             return false;
         }
         if (slot.hasUnsavedChanges)
         {
-            EntityAvatarPitStop_PromptLeaveNoSave(garage, player);
+            Garage_PromptLeaveNoSave(garage, player);
             return false;
         }
     }
-    EntityAvatarPitStop_ExitGarage(garage, player);
+    Garage_Exit(garage, player);
     return true;
 }
 
 // 0x824EF290
-bool UsesStr_blueprintsdisplay_newconfirm_callback(Challenges* garage, Profile* player)
+bool Garage_OnLeaveSaveResultClosed(PitStopGarage* garage, Profile* player)
 {
     garage->blocksClosing = 0;
     Slot(garage, player).isSaving = 0;
-    return EntityAvatarPitStop_ExitGarage(garage, player);
+    return Garage_Exit(garage, player);
 }
 
 // 0x824EF470. Lets the player pick the blueprint to save the bench vehicle over.
-bool UsesStr_leavenosave_callback(Challenges* garage, Profile* player)
+bool Garage_PickLeaveSaveBlueprint(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     slot.leaveSaveBlueprintId = 0;
     // The size the vehicle's blueprint takes: 36 bytes a block after its header.
-    IngameView_ShowLoadVehicle(player, UsesStr_leavenosave_callback_824EF4E8, garage, 1, &slot.blueprintId,
+    IngameView_ShowLoadVehicle(player, Garage_OnLeaveSaveBlueprintPicked, garage, 1, &slot.blueprintId,
                                36 * slot.benchVehicle->blockCount + 124);
     return true;
 }
 
 // 0x824EF4E8
-int32_t UsesStr_leavenosave_callback_824EF4E8(void* data, const uint32_t* blueprint, uint32_t, int32_t)
+int32_t Garage_OnLeaveSaveBlueprintPicked(void* data, const uint32_t* blueprint, uint32_t, int32_t)
 {
-    auto* const garage = static_cast<Challenges*>(data);
+    auto* const garage = static_cast<PitStopGarage*>(data);
     Profile* const player = Session_GetLocalPlayerInSlot(garage->enteringPlayerSlot, false);
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (Movie_SameAsset(blueprint, &kNone))
     {
-        EntityAvatarPitStop_PromptLeaveNoSave(garage, player);
+        Garage_PromptLeaveNoSave(garage, player);
         return 1;
     }
     slot.leaveSaveBlueprintId = *blueprint;
@@ -418,13 +418,13 @@ int32_t UsesStr_leavenosave_callback_824EF4E8(void* data, const uint32_t* bluepr
     if (!VehicleBlueprint_GetNameOrCreateNew(blueprint, name, 2048, player) && slot.benchVehicle &&
         WString_Length(slot.benchVehicle->displayName) > 0)
         WString_CopyN(name, 2048, slot.benchVehicle->displayName, 2047);
-    GaragePartsDisplay_util_82633D78(slot.editor, 26, nullptr);
+    VehicleEditor_PlayCue(slot.editor, 26, nullptr);
     char16_t title[256];
     char16_t description[256];
     LocTextReader_Get(&garage->locText, "blueprintsdisplay_savetitle", title, 256, 0);
     LocTextReader_Get(&garage->locText, "blueprintsdisplay_savename", description, 256, 0);
     SystemUI_ShowKeyboard(player, name, title, description, slot.typedName, 64,
-                          UsesStr_leavenosave_callback_824EF648, garage);
+                          Garage_OnLeaveSaveNameTyped, garage);
     return 1;
 }
 
@@ -433,75 +433,75 @@ namespace
 // Who the sponsor's answer is for: 8 bytes on the Xbox.
 struct SponsorAnswer
 {
-    Challenges* garage; // 0x00, the garage
+    PitStopGarage* garage; // 0x00, the garage
     int32_t guestPad;   // 0x04, the guest's pad
 };
 } // namespace
 
 // 0x824EF648. Asks before it saves over a blueprint; a guest's sponsor is the one to answer.
-void UsesStr_leavenosave_callback_824EF648(bool accepted, void* data)
+void Garage_OnLeaveSaveNameTyped(bool accepted, void* data)
 {
     constexpr int32_t kTextLength = 2048;
-    auto* const garage = static_cast<Challenges*>(data);
+    auto* const garage = static_cast<PitStopGarage*>(data);
     Profile* const player = Session_GetLocalPlayerInSlot(garage->enteringPlayerSlot, false);
     if (!accepted)
     {
-        EntityAvatarPitStop_PromptLeaveNoSave(garage, player);
+        Garage_PromptLeaveNoSave(garage, player);
         return;
     }
     if (!Storage_ContainsAsset(&Slot(garage, player).leaveSaveBlueprintId, player, false, false))
     {
-        Group8221A350_824EF8D8(garage, player);
+        Garage_StartLeaveSave(garage, player);
         return;
     }
     const char* confirm = nullptr;
     const char* cancel = nullptr;
     char16_t text[kTextLength];
     char16_t guestText[kTextLength];
-    UsesStr_garage_loctext_82559FF8(1, text, &confirm, &cancel, guestText, kTextLength, player);
+    Garage_GetConfirmTexts(1, text, &confirm, &cancel, guestText, kTextLength, player);
     if (!player->isGuest)
     {
-        IngameView_ShowMsgBoxTwoButtons(player, text, confirm, GarageCallback<Group8221A350_824EF8D8>, garage, cancel,
-                                        GarageCallback<UsesStr_leavenosave_callback_824EFA70>, garage);
+        IngameView_ShowMsgBoxTwoButtons(player, text, confirm, GarageCallback<Garage_StartLeaveSave>, garage, cancel,
+                                        GarageCallback<Garage_OnLeaveSaveCancel>, garage);
         return;
     }
     char16_t wait[kTextLength] = {};
     GameText_GetFrontEnd("storage_waitforsponsor", wait, kTextLength, 1);
     void* const world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
-    garage->sponsorScene = Common_util_8255AE48(player, world, wait);
+    garage->sponsorScene = MessageBox_ShowWithoutButtons(player, world, wait);
     ++UIScene_FromObject(App_FindScene(g_app, garage->sponsorScene))->hideCount;
     auto* const answer = static_cast<SponsorAnswer*>(Mem_Alloc(sizeof(SponsorAnswer)));
     answer->garage = garage;
     answer->guestPad = player->padIndex;
-    MessageBox_ShowYesNo(ProfileAt(player->sponsorPad), world, guestText, confirm, UsesStr_leavenosave_callback_824EF858,
-                         answer, cancel, UsesStr_leavenosave_callback_824EF9E0, answer,
-                         UsesStr_leavenosave_callback_824EF9E0, answer, 0);
+    MessageBox_ShowYesNo(ProfileAt(player->sponsorPad), world, guestText, confirm, Garage_OnSponsorAcceptLeaveSave,
+                         answer, cancel, Garage_OnSponsorRefuseLeaveSave, answer,
+                         Garage_OnSponsorRefuseLeaveSave, answer, 0);
 }
 
 // 0x824EF858
-bool UsesStr_leavenosave_callback_824EF858(void* data, Profile*)
+bool Garage_OnSponsorAcceptLeaveSave(void* data, Profile*)
 {
     auto* const answer = static_cast<SponsorAnswer*>(data);
-    Challenges* const garage = answer->garage;
+    PitStopGarage* const garage = answer->garage;
     Profile* const player = ProfileAt(answer->guestPad);
     Mem_Free(answer);
-    return player ? Group8221A350_824EF8D8(garage, player) : true;
+    return player ? Garage_StartLeaveSave(garage, player) : true;
 }
 
 // 0x824EF8D8
-bool Group8221A350_824EF8D8(Challenges* garage, Profile* player)
+bool Garage_StartLeaveSave(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     CloseScene(&garage->sponsorScene);
-    garage->saveBackPointer = static_cast<Challenges**>(Mem_Alloc(sizeof(Challenges*)));
-    if (Group8221A350_824EB430(garage, player, &slot.leaveSaveBlueprintId, slot.typedName, UsesStr_leavenosave_callback_824F0068,
+    garage->saveBackPointer = static_cast<PitStopGarage**>(Mem_Alloc(sizeof(PitStopGarage*)));
+    if (Garage_SaveBenchVehicle(garage, player, &slot.leaveSaveBlueprintId, slot.typedName, Garage_OnLeaveSaveDone,
                                garage->saveBackPointer))
     {
         char16_t text[2048] = {};
         GameText_GetIngame("savegameinprogress", text, 2048, 1);
         *garage->saveBackPointer = garage;
         garage->savingPlayer = player;
-        garage->openScene = Common_util_8255AE48(player, nullptr, text);
+        garage->openScene = MessageBox_ShowWithoutButtons(player, nullptr, text);
     }
     else
     {
@@ -512,28 +512,28 @@ bool Group8221A350_824EF8D8(Challenges* garage, Profile* player)
 }
 
 // 0x824EF9E0
-bool UsesStr_leavenosave_callback_824EF9E0(void* data, Profile*)
+bool Garage_OnSponsorRefuseLeaveSave(void* data, Profile*)
 {
     auto* const answer = static_cast<SponsorAnswer*>(data);
     if (Profile* const player = ProfileAt(answer->guestPad))
     {
         CloseScene(&answer->garage->sponsorScene);
-        EntityAvatarPitStop_PromptLeaveNoSave(answer->garage, player);
+        Garage_PromptLeaveNoSave(answer->garage, player);
     }
     Mem_Free(answer);
     return true;
 }
 
 // 0x824EFA70
-bool UsesStr_leavenosave_callback_824EFA70(Challenges* garage, Profile* player)
+bool Garage_OnLeaveSaveCancel(PitStopGarage* garage, Profile* player)
 {
     CloseScene(&garage->sponsorScene);
-    EntityAvatarPitStop_PromptLeaveNoSave(garage, player);
+    Garage_PromptLeaveNoSave(garage, player);
     return false;
 }
 
 // 0x824EFEC8. The first such element, or the second to fourth by the vehicle's block counts.
-void UsesStr_mpfrontend_showmenu_helper_824EFEC8(const Entity* vehicle, const GameWorld* world, Vec4* position,
+void Vehicle_GetTestDriveStart(const Entity* vehicle, const GameWorld* world, Vec4* position,
                                                  float* angles)
 {
     constexpr uint16_t kType = 1;
@@ -556,21 +556,21 @@ void UsesStr_mpfrontend_showmenu_helper_824EFEC8(const Entity* vehicle, const Ga
 }
 
 // 0x824EFFC0. A player whose storage is skipped can't save, so they are only asked whether to leave.
-void EntityAvatarPitStop_PromptLeaveNoSave(Challenges* garage, Profile* player)
+void Garage_PromptLeaveNoSave(PitStopGarage* garage, Profile* player)
 {
     char16_t text[256];
     LocTextReader_Get(&garage->locText, "leavenosave", text, 256, 1);
     if (player->isSignedOut)
-        IngameView_ShowMsgBoxTwoButtons(player, text, "confirm", GarageCallback<EntityAvatarPitStop_ExitGarage>, garage,
+        IngameView_ShowMsgBoxTwoButtons(player, text, "confirm", GarageCallback<Garage_Exit>, garage,
                                         "cancel", ReturnOne, garage);
     else
-        EntityAvatarPitStop_ShowLeaveNoSavePrompt(player, text, garage, garage, garage);
+        Garage_ShowLeaveNoSavePrompt(player, text, garage, garage, garage);
 }
 
 // 0x824F0068. The block holds the garage, or null once that's gone.
-void UsesStr_leavenosave_callback_824F0068(IoResult* result, void* block)
+void Garage_OnLeaveSaveDone(IoResult* result, void* block)
 {
-    if (Challenges* const garage = *static_cast<Challenges**>(block))
+    if (PitStopGarage* const garage = *static_cast<PitStopGarage**>(block))
     {
         garage->leaveSaveWorked = result->status == 0;
         garage->saveBackPointer = nullptr;
@@ -580,10 +580,10 @@ void UsesStr_leavenosave_callback_824F0068(IoResult* result, void* block)
 }
 
 // 0x824CFD88
-bool UsesStr_mpfrontend_showmenu_helper(Vec4* out, const Vec4& position)
+bool Carpark_GetNearestSpawnPoint(Vec4* out, const Vec4& position)
 {
     std::vector<Vec4> points;
-    MultiplayerPrompts_util_824CFBC8(&points);
+    Carpark_GetSpawnPoints(&points);
     float nearest = std::numeric_limits<float>::max();
     bool found = false;
     for (const Vec4& point : points)
@@ -600,7 +600,7 @@ bool UsesStr_mpfrontend_showmenu_helper(Vec4* out, const Vec4& position)
 }
 
 // 0x8255ABD8
-void EntityAvatarPitStop_ShowLeaveNoSavePrompt(Profile* player, const char16_t* text, void* exitData, void* cancelData,
+void Garage_ShowLeaveNoSavePrompt(Profile* player, const char16_t* text, void* exitData, void* cancelData,
                                                void* saveData)
 {
     constexpr int32_t kMenus = 8;
@@ -609,8 +609,8 @@ void EntityAvatarPitStop_ShowLeaveNoSavePrompt(Profile* player, const char16_t* 
     IngameView_HideFullButtonMenu2(player, 1);
     IngameView_ShowFullButtonMenu2(player, kMenus);
     FullButtonMenu2_ClearAllTexts(player);
-    Class8215BD30_util_82553288(player, "confirm");
-    Class8215BD30_util_825532F8(player, "cancel");
+    FullButtonMenu2_SetALabel(player, "confirm");
+    FullButtonMenu2_SetBLabel(player, "cancel");
     if (auto* const menu = static_cast<FullButtonMenu*>(IngameView_GetFullButtonMenu2Scene(Owner(), player)))
     {
         FullButtonMenu_SetLabel(menu, "save", &menu->buttons[2], &menu->labels[6], &menu->labelHidden[2]);
@@ -618,9 +618,9 @@ void EntityAvatarPitStop_ShowLeaveNoSavePrompt(Profile* player, const char16_t* 
     }
     if (auto* const box = static_cast<MessageBoxScene*>(IngameView_GetMsgBoxScene(Owner(), player)))
     {
-        Common_util_82A25780(box->titleText, text);
-        MessageBox_util_825CA040(box, GarageCallback<EntityAvatarPitStop_ExitGarage>, exitData, ReturnOne, cancelData,
-                                 GarageCallback<UsesStr_leavenosave_callback>, saveData, nullptr, nullptr);
+        XuiTextElement_SetText(box->titleText, text);
+        MessageBox_SetButtonCallbacks(box, GarageCallback<Garage_Exit>, exitData, ReturnOne, cancelData,
+                                 GarageCallback<Garage_PickLeaveSaveBlueprint>, saveData, nullptr, nullptr);
         box->textSourceData = nullptr;
         box->textSource = nullptr;
     }

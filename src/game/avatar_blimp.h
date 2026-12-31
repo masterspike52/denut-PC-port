@@ -24,6 +24,6 @@ const ObjectClass* EntityAvatarBlimp_GetClass();                               /
 void EntityAvatarBlimp_GetSize(ObjectSizes* sizes);
 int32_t EntityAvatarBlimp_Init(Object* object, const ObjCreateParams* params); // 0x823F84B0
 void EntityAvatarBlimp_Destroy(Object* object);                                // 0x823F8618
-void EntityAvatarBlimp_Slot6(Entity* entity, GameWorld* world);                // 0x823F8688
+void EntityAvatarBlimp_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x823F8688
 void EntityAvatarBlimp_HandleMessage(Object* object, void* message);           // 0x823F86E0
-void EntityAvatarBlimp_GetClass_callback_helper(Entity* entity);               // 0x823F8848, makes its rope
+void EntityAvatarBlimp_CreateRope(Entity* entity);               // 0x823F8848, makes its rope

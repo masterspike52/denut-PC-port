@@ -19,4 +19,4 @@ extern char g_bannerText[0x84]; // the banner text drawn with it
 void MiscTextures_Init(); // 0x822ECC20
 // The banner, then the watermark: each character's 6-bit code as three 2x1 blocks a bit, scattered over the
 // screen's middle and mirrored where the bit is set.
-void Game_RenderFrame_helper_822ED0C0(); // 0x822ED0C0
+void Watermark_Draw(); // 0x822ED0C0

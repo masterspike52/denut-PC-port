@@ -76,16 +76,16 @@ void FillBlocks(uint8_t* data, const uint8_t* block, uint32_t blockSize, uint32_
 }
 
 // 0x82BC4D80. Fills blocks of the format, big-endian as the Xbox keeps them, with a level's colour.
-void TextureResource_shared(uint8_t* data, uint32_t format, uint32_t columns, uint32_t rows, uint32_t rowPitch,
+void TextureResource_FillWithMipColour(uint8_t* data, uint32_t format, uint32_t columns, uint32_t rows, uint32_t rowPitch,
                             uint32_t level)
 {
     const MipColor& color = kMipColors[level];
     const uint32_t red = color.red;
     const uint32_t green = color.green;
     const uint32_t blue = color.blue;
-    const auto high565 = static_cast<uint8_t>((red & 0xF8) | (green >> 5));
-    const auto low565 = static_cast<uint8_t>((((green >> 2) << 5) & 0xE0) | (blue >> 3));
-    const auto low555 = static_cast<uint8_t>((((green >> 3) << 5) & 0xE0) | (blue >> 3));
+    const auto colour565HighByte = static_cast<uint8_t>((red & 0xF8) | (green >> 5));
+    const auto colour565LowByte = static_cast<uint8_t>((((green >> 2) << 5) & 0xE0) | (blue >> 3));
+    const auto colour555LowByte = static_cast<uint8_t>((((green >> 3) << 5) & 0xE0) | (blue >> 3));
     switch (format)
     {
     case 0x18280086:
@@ -111,21 +111,21 @@ void TextureResource_shared(uint8_t* data, uint32_t format, uint32_t columns, ui
     case 0x28280043:
     case 0x28280143:
     {
-        const uint8_t texel[] = {static_cast<uint8_t>((((red & 0xF9) | (green >> 5)) >> 1) | 0x80), low555};
+        const uint8_t texel[] = {static_cast<uint8_t>((((red & 0xF9) | (green >> 5)) >> 1) | 0x80), colour555LowByte};
         FillBlocks(data, texel, sizeof(texel), columns, rows, rowPitch);
         break;
     }
     case 0x28280044:
     case 0x28280144:
     {
-        const uint8_t texel[] = {high565, low565};
+        const uint8_t texel[] = {colour565HighByte, colour565LowByte};
         FillBlocks(data, texel, sizeof(texel), columns, rows, rowPitch);
         break;
     }
     case 0x28280045:
     case 0x28280145:
     {
-        const uint8_t texel[] = {static_cast<uint8_t>((red & 0xFC) | (green >> 6)), low555};
+        const uint8_t texel[] = {static_cast<uint8_t>((red & 0xFC) | (green >> 6)), colour555LowByte};
         FillBlocks(data, texel, sizeof(texel), columns, rows, rowPitch);
         break;
     }
@@ -140,19 +140,19 @@ void TextureResource_shared(uint8_t* data, uint32_t format, uint32_t columns, ui
     }
     case 0x1A200152: // DXT1
     {
-        const uint8_t block[8] = {high565, low565};
+        const uint8_t block[8] = {colour565HighByte, colour565LowByte};
         FillBlocks(data, block, sizeof(block), columns, rows, rowPitch);
         break;
     }
     case 0x1A200153: // DXT2 and 3
     {
-        const uint8_t block[16] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, high565, low565};
+        const uint8_t block[16] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, colour565HighByte, colour565LowByte};
         FillBlocks(data, block, sizeof(block), columns, rows, rowPitch);
         break;
     }
     case 0x1A200154: // DXT4 and 5
     {
-        const uint8_t block[16] = {0xFF, 0xFF, 0, 0, 0, 0, 0, 0, high565, low565};
+        const uint8_t block[16] = {0xFF, 0xFF, 0, 0, 0, 0, 0, 0, colour565HighByte, colour565LowByte};
         FillBlocks(data, block, sizeof(block), columns, rows, rowPitch);
         break;
     }
@@ -169,7 +169,7 @@ void TextureResource_shared(uint8_t* data, uint32_t format, uint32_t columns, ui
 }
 
 // 0x82BC56C0. A level's row pitch; the untiled formats' rows are 256-byte aligned.
-uint32_t TextureResource_shared_82BC56C0(uint32_t width, const FormatInfo* format, uint32_t level)
+uint32_t TextureResource_GetLevelRowPitch(uint32_t width, const FormatInfo* format, uint32_t level)
 {
     const uint32_t levelWidth = std::max(LevelSize(width, level), 1u);
     const uint32_t pitch = AlignUp(Blocks(levelWidth, format->blockWidth), 32) * format->blockSize;
@@ -194,7 +194,7 @@ uint32_t TextureResource_shared_82BC56C0(uint32_t width, const FormatInfo* forma
 }
 
 // 0x82BC57E8. Leaves the info alone for a format that isn't listed.
-void TextureResource_shared_82BC57E8(uint32_t format, FormatInfo* info)
+void TextureResource_FindFormatInfo(uint32_t format, FormatInfo* info)
 {
     const auto* const found = std::find_if(std::begin(kFormats), std::end(kFormats),
                                            [format](const FormatInfo& entry) { return entry.format == format; });
@@ -203,18 +203,18 @@ void TextureResource_shared_82BC57E8(uint32_t format, FormatInfo* info)
 }
 
 // 0x82BC5908. The bytes a level of one slice takes.
-uint32_t TextureResource_shared_82BC5908(uint32_t width, uint32_t height, const FormatInfo* format, uint32_t level)
+uint32_t TextureResource_GetLevelSliceSize(uint32_t width, uint32_t height, const FormatInfo* format, uint32_t level)
 {
     const uint32_t rows = AlignUp(Blocks(LevelSize(height, level), format->blockHeight), 32);
-    return AlignUp(rows * TextureResource_shared_82BC56C0(width, format, level), kPageSize);
+    return AlignUp(rows * TextureResource_GetLevelRowPitch(width, format, level), kPageSize);
 }
 
 // 0x82BC5848. The bytes the levels before one take.
-uint32_t TextureResource_shared_82BC5848(uint32_t width, uint32_t height, const FormatInfo* format, uint32_t level)
+uint32_t TextureResource_GetLevelOffset(uint32_t width, uint32_t height, const FormatInfo* format, uint32_t level)
 {
     uint32_t size = 0;
     for (uint32_t i = 0; i < level; ++i)
-        size += TextureResource_shared_82BC5908(width, height, format, i);
+        size += TextureResource_GetLevelSliceSize(width, height, format, i);
     return size;
 }
 
@@ -236,19 +236,19 @@ struct Painter
           mipTail(RenderGraphInstance_MipTailBaseLevel(width_, height_, 0))
     {
         D3DTexture_WriteLevel(texture, 0, &desc);
-        TextureResource_util_827E3560(texture, &tailDesc);
-        TextureResource_shared_82BC57E8(format, &info);
+        XGGetMipTailDesc(texture, &tailDesc);
+        TextureResource_FindFormatInfo(format, &info);
     }
 
     // The offset of the level's slice from the texture's base data, all the levels following each other.
     uint32_t SliceSize(uint32_t level) const
     {
-        return TextureResource_shared_82BC5908(desc.width, desc.height, &info, std::min(level, mipTail));
+        return TextureResource_GetLevelSliceSize(desc.width, desc.height, &info, std::min(level, mipTail));
     }
 
     uint32_t LevelOffset(uint32_t level) const
     {
-        return TextureResource_shared_82BC5848(desc.width, desc.height, &info, std::min(level, mipTail));
+        return TextureResource_GetLevelOffset(desc.width, desc.height, &info, std::min(level, mipTail));
     }
 
     void Paint(uint8_t* data, uint32_t level)
@@ -259,11 +259,11 @@ struct Painter
         uint32_t surfaceWidth;
         uint32_t surfaceHeight;
         if (Levels(texture) > 1)
-            tailOffset = TextureResource_util_827E3D28(width, height, 1, level, format & kFormatIndex,
+            tailOffset = XGGetMipTailLevelOffset(width, height, 1, level, format & kFormatIndex,
                                                        (format & kTiled) != 0, 0);
         if (level < mipTail)
         {
-            rowPitch = TextureResource_shared_82BC56C0(desc.width, &info, level);
+            rowPitch = TextureResource_GetLevelRowPitch(desc.width, &info, level);
             columns = rowPitch / desc.bytesPerBlock;
             surfaceWidth = columns;
             surfaceHeight = rows;
@@ -276,12 +276,12 @@ struct Painter
             surfaceHeight = tailDesc.heightInBlocks;
         }
         if (format & kTiled)
-            TextureResource_util_827E5428(data, rowPitch, nullptr, data, surfaceWidth, surfaceHeight, nullptr,
+            XGUntileSurface(data, rowPitch, nullptr, data, surfaceWidth, surfaceHeight, nullptr,
                                           desc.bytesPerBlock);
-        TextureResource_shared(data + tailOffset, format, columns, rows, rowPitch,
+        TextureResource_FillWithMipColour(data + tailOffset, format, columns, rows, rowPitch,
                                level % static_cast<uint32_t>(std::size(kMipColors)));
         if (format & kTiled)
-            TextureResource_util_827E51C8(data, surfaceWidth, surfaceHeight, nullptr, data, rowPitch, nullptr,
+            XGTileSurface(data, surfaceWidth, surfaceHeight, nullptr, data, rowPitch, nullptr,
                                           desc.bytesPerBlock);
     }
 
@@ -302,7 +302,7 @@ struct Painter
 };
 
 // 0x82BC59A8. A 2D texture.
-void TextureResource_Init_helper_82BC59A8(const TextureAsset* asset, int32_t which)
+void TextureResource_PaintMipsOf2D(const TextureAsset* asset, int32_t which)
 {
     auto* const texture = reinterpret_cast<D3DTexture*>(Caff_Pointer(asset->textureHeader));
     Painter painter(texture, asset->format, asset->width, asset->height);
@@ -313,12 +313,12 @@ void TextureResource_Init_helper_82BC59A8(const TextureAsset* asset, int32_t whi
         D3DLockedRect locked;
         D3DTexture_LockRect(texture, level, &locked, nullptr, 0);
         painter.Paint(data + painter.LevelOffset(level), level);
-        Common_util_8263E888(texture, level);
+        D3DTexture_UnlockRect(texture, level);
     }
 }
 
 // 0x82BC5C28. A cube texture: each level holds its six faces.
-void TextureResource_Init_helper_82BC5C28(const TextureAsset* asset, int32_t which)
+void TextureResource_PaintMipsOfCube(const TextureAsset* asset, int32_t which)
 {
     auto* const texture = reinterpret_cast<D3DTexture*>(Caff_Pointer(asset->textureHeader));
     Painter painter(texture, asset->format, asset->width, asset->height);
@@ -329,15 +329,15 @@ void TextureResource_Init_helper_82BC5C28(const TextureAsset* asset, int32_t whi
         for (uint32_t face = 0; face < kFaces; ++face)
         {
             D3DLockedRect locked;
-            TextureResource_util(texture, face, std::min(level, painter.mipTail), &locked, nullptr, 0);
+            D3DArrayTexture_LockRect(texture, face, std::min(level, painter.mipTail), &locked, nullptr, 0);
             painter.Paint(data + kFaces * painter.LevelOffset(level) + face * painter.SliceSize(level), level);
-            Common_util_8263E888(texture, level);
+            D3DTexture_UnlockRect(texture, level);
         }
     }
 }
 
 // 0x82BC5F30. A texture per frame.
-void TextureResource_Init_helper_82BC5F30(const TextureAsset* asset, int32_t which)
+void TextureResource_PaintMipsOfFrames(const TextureAsset* asset, int32_t which)
 {
     const auto* const textures = reinterpret_cast<const uint32_t*>(Caff_Pointer(asset->textureHeader));
     const auto* const widths = reinterpret_cast<const uint32_t*>(Caff_Pointer(asset->frameWidths));
@@ -355,13 +355,13 @@ void TextureResource_Init_helper_82BC5F30(const TextureAsset* asset, int32_t whi
             D3DLockedRect locked;
             D3DTexture_LockRect(texture, level, &locked, nullptr, 0);
             painter.Paint(data + painter.LevelOffset(level), level);
-            Common_util_8263E888(texture, level);
+            D3DTexture_UnlockRect(texture, level);
         }
     }
 }
 
 // 0x82BC6208. An array texture: each level holds its slices.
-void TextureResource_Init_helper_82BC6208(const TextureAsset* asset, int32_t which)
+void TextureResource_PaintMipsOfArray(const TextureAsset* asset, int32_t which)
 {
     auto* const texture = reinterpret_cast<D3DTexture*>(Caff_Pointer(asset->textureHeader));
     Painter painter(texture, asset->format, asset->width, asset->height);
@@ -376,27 +376,27 @@ void TextureResource_Init_helper_82BC6208(const TextureAsset* asset, int32_t whi
 } // namespace
 
 // 0x82BC5988
-int32_t TextureResource_Init_helper()
+int32_t TextureResource_GetMipPaintMode()
 {
     return s_mipPaintMode;
 }
 
 // 0x82BC64F8. Volume textures aren't painted.
-void TextureResource_Init_helper_82BC64F8(const TextureAsset* asset, int32_t which)
+void TextureResource_PaintMips(const TextureAsset* asset, int32_t which)
 {
     switch (asset->kind)
     {
     case 0:
-        TextureResource_Init_helper_82BC59A8(asset, which);
+        TextureResource_PaintMipsOf2D(asset, which);
         break;
     case 2:
-        TextureResource_Init_helper_82BC5C28(asset, which);
+        TextureResource_PaintMipsOfCube(asset, which);
         break;
     case 4:
-        TextureResource_Init_helper_82BC5F30(asset, which);
+        TextureResource_PaintMipsOfFrames(asset, which);
         break;
     case 5:
-        TextureResource_Init_helper_82BC6208(asset, which);
+        TextureResource_PaintMipsOfArray(asset, which);
         break;
     }
 }

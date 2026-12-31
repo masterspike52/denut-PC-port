@@ -88,7 +88,7 @@ void FontCacheFiles_Load()
     constexpr uint32_t kReadSize = 2048;
     s_files.clear();
     uint8_t index = 0;
-    while (const FontCacheFile* const font = FontCache_util_82BEB3C0(index))
+    while (const FontCacheFile* const font = FontCache_GetFile(index))
     {
         if (void* const file = platform::FileOpen(font->path, platform::FileMode::Read))
         {

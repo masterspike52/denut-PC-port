@@ -31,7 +31,7 @@ constexpr int32_t kGameInfoScene = 98;
 constexpr int32_t kResultsScene = 97;
 constexpr int32_t kConnected = 5;
 constexpr int32_t kTextSize = 256;
-constexpr int32_t kBarAY = 2;           // the bar Common_util_825553C8 opens with A and Y
+constexpr int32_t kBarAY = 2;           // the bar ButtonBar_Open opens with A and Y
 constexpr int32_t kShowScoresKey = 0x5804; // Y
 constexpr int32_t kModeWaitingForHost = 6;
 constexpr int32_t kModeLoading = 8;
@@ -53,7 +53,7 @@ uint64_t NowMs()
 // A series is on and has rounds behind it.
 bool SeriesStarted()
 {
-    const MultiplayerResultsState* const results = Common_util_824DCC38();
+    const MultiplayerResultsState* const results = MultiplayerResults_Get();
     return results->isSeries && results->seriesResults->finishedRounds;
 }
 
@@ -63,7 +63,7 @@ bool WaitingForHost()
     const MultiplayerInfo* const info = Multiplayer_GetInfo();
     if (!info->isSeries || !info->isSeriesRunning)
         return false;
-    const MultiplayerResultsState* const results = Common_util_824DCC38();
+    const MultiplayerResultsState* const results = MultiplayerResults_Get();
     if (!results->isSeries || static_cast<uint32_t>(results->seriesResults->finishedRounds) >= static_cast<uint32_t>(info->seriesGames))
         return false;
     const auto worlds = std::count_if(std::begin(g_worldSlots), std::end(g_worldSlots),
@@ -81,7 +81,7 @@ std::u16string OptionText(uint32_t kind)
     if (party->state != kConnected)
         return u"";
     const auto* const options = reinterpret_cast<const ComponentOptionsVDT*>(
-        Caff_Pointer(static_cast<uint32_t>(PartyFields(party)->componentOptions.vf14())));
+        Caff_Pointer(static_cast<uint32_t>(PartyFields(party)->componentOptions.GetLocalValue())));
     if (!options)
         return u"";
     char16_t text[kTextSize] = {};
@@ -129,14 +129,14 @@ int32_t MultiPlayerLoading_c::OnInit(const void*)
     XuiCpp_InstanceFromHandle(startLobbyListElement, &instance);
     lobbyList = static_cast<MultiPlayerMenu_StartLobby_c*>(instance);
     lobbyList->isLoading = 1;
-    UsesStr_mpmenus_StartLobbyChoosingTeams(lobbyList, kModeLoading, 0);
-    UsesStr_statusTextGroup(lobbyList, startLobby);
-    UsesStr_mpmenus_ChallengeWaitingForPlayers(lobbyList, 1);
+    StartLobby_SetStatusMode(lobbyList, kModeLoading, 0);
+    StartLobby_SetUpGroup(lobbyList, startLobby);
+    StartLobby_SetGroupWanted(lobbyList, 1);
 
     const uint8_t infoParams[3] = {1, 1, 1};
     UIScene_LoadChildScene(this, u"gameInfoScene", kGameInfoScene, &gameInfoScene, userIndex, ownerWorld, 0, 0, infoParams, 0);
     gameInfo = MultiPlayerMenu_GameInfo_c_FromHandle(App_FindScene(app, gameInfoScene));
-    gameInfo->wantedPage = Common_util_8226D180() ? 4 : 2;
+    gameInfo->wantedPage = Multiplayer_IsCoopGame() ? 4 : 2;
     XuiElementSetShow(gameInfo->object, 0);
 
     void* bubble = nullptr;
@@ -147,11 +147,11 @@ int32_t MultiPlayerLoading_c::OnInit(const void*)
     SpeechBubble_SetTyping(tipsText, &text, &typing);
 
     if (g_session.hasFirstPlayer)
-        buttonBarScene = Common_util_825553C8(Owner(this), kBarAY, 1);
+        buttonBarScene = ButtonBar_Open(Owner(this), kBarAY, 1);
 
     if (SeriesStarted())
     {
-        const MultiplayerResultsState* const results = Common_util_824DCC38();
+        const MultiplayerResultsState* const results = MultiplayerResults_Get();
         const SeriesResults* const series = results->seriesResults;
         const ResultsSceneParams params{1, results->gameResults, series, 1};
         const uint32_t count = static_cast<uint32_t>(series->players.size()) + (series->hasSides ? 0 : 8);
@@ -167,7 +167,7 @@ int32_t MultiPlayerLoading_c::OnInit(const void*)
         XuiCpp_InstanceFromHandle(object, &instance);
         seriesResults = static_cast<MultiPlayerResults*>(instance);
         XuiElementSetShow(seriesResults->object, 1);
-        Common_util_821E81A0(seriesResults->object, 0.0f);
+        XuiElementSetOpacity(seriesResults->object, 0.0f);
     }
     else
     {
@@ -179,7 +179,7 @@ int32_t MultiPlayerLoading_c::OnInit(const void*)
 }
 
 // 0x82568810. The button bar and game info go; the series results stay with the scene.
-void MultiPlayerLoading_c::vf5()
+void MultiPlayerLoading_c::OnDestroy()
 {
     tipsText = nullptr;
     if (buttonBarScene != kNoScene)
@@ -195,19 +195,19 @@ void MultiPlayerLoading_c::vf5()
 }
 
 // 0x82568880. Steps the lobby and the bar's labels, then the game info and, while the game loads, the tips.
-void MultiPlayerLoading_c::vf6(float frameTime)
+void MultiPlayerLoading_c::Update(float frameTime)
 {
     if (lobbyList)
     {
         if (!showsSeriesResults)
         {
             StartLobby_EnsureListFocus(lobbyList);
-            MultiPlayerLoading_util_82582870(lobbyList, frameTime);
-            lobbyList->vf23();
-            UsesStr_mpmenus_StartLobbyChoosingTeams(lobbyList, WaitingForHost() ? kModeWaitingForHost : kModeLoading, 0);
+            StartLobby_Update(lobbyList, frameTime);
+            lobbyList->RefreshRows();
+            StartLobby_SetStatusMode(lobbyList, WaitingForHost() ? kModeWaitingForHost : kModeLoading, 0);
         }
         ButtonBarLabels labels;
-        Common_util_82568308(&labels);
+        ButtonBarLabels_Clear(&labels);
         if (buttonBarScene != kNoScene)
         {
             const char* key = "";
@@ -221,15 +221,15 @@ void MultiPlayerLoading_c::vf6(float frameTime)
                 }
                 else
                 {
-                    lobbyList->vf24(&labels);
+                    lobbyList->FillButtonBarLabels(&labels);
                     key = "mpfrontend_loading_showseriesscores";
                 }
             }
             else
             {
-                lobbyList->vf24(&labels);
+                lobbyList->FillButtonBarLabels(&labels);
             }
-            Common_util_82555650(buttonBarScene, labels.a.c_str(), "", "", labels.y.c_str(), key, "", "");
+            ButtonBar_SetAllLabels(buttonBarScene, labels.a.c_str(), "", "", labels.y.c_str(), key, "", "");
         }
     }
 
@@ -237,7 +237,7 @@ void MultiPlayerLoading_c::vf6(float frameTime)
     {
         gameInfo->isVisible = !showsSeriesResults;
         if (LoadingScreen_ShouldPump())
-            gameInfo->vf6(frameTime);
+            gameInfo->Update(frameTime);
         if (Game_IsLoading())
         {
             bool next = true;
@@ -254,7 +254,7 @@ void MultiPlayerLoading_c::vf6(float frameTime)
             }
             if (next)
             {
-                tip.text = tip.text.empty() ? UsesStr_mpmenus_ComponentOptionsSummary(this) : u"";
+                tip.text = tip.text.empty() ? MultiPlayerLoading_GetTipText(this) : u"";
                 tip.shownTime = NowMs();
                 tip.wasShown = 1;
             }
@@ -268,22 +268,22 @@ void MultiPlayerLoading_c::vf6(float frameTime)
 }
 
 // 0x82568D68. Y swaps the lobby for the series scores and back; otherwise the lobby may offer to cancel.
-int32_t MultiPlayerLoading_c::vf13(void*, int32_t key, uint8_t user)
+int32_t MultiPlayerLoading_c::OnPressing(void*, int32_t key, uint8_t user)
 {
     if (key == kShowScoresKey && seriesResults)
     {
         showsSeriesResults = !showsSeriesResults;
         if (showsSeriesResults)
         {
-            Common_util_821E81A0(seriesResults->object, 1.0f);
-            Common_util_821E81A0(startLobby, 0.0f);
+            XuiElementSetOpacity(seriesResults->object, 1.0f);
+            XuiElementSetOpacity(startLobby, 0.0f);
             XuiElementSetShow(gameInfo->object, 0);
-            j_XuiElementSetUserFocus(seriesResults->object, seriesResults->userIndex);
+            XuiElement_FocusForUser(seriesResults->object, seriesResults->userIndex);
         }
         else
         {
-            Common_util_821E81A0(seriesResults->object, 0.0f);
-            Common_util_821E81A0(startLobby, 1.0f);
+            XuiElementSetOpacity(seriesResults->object, 0.0f);
+            XuiElementSetOpacity(startLobby, 1.0f);
             XuiElementSetShow(gameInfo->object, 1);
             StartLobby_EnsureListFocus(lobbyList);
         }
@@ -292,7 +292,7 @@ int32_t MultiPlayerLoading_c::vf13(void*, int32_t key, uint8_t user)
     }
     if (showsSeriesResults || !lobbyList->wantsGroup)
         return 0;
-    return UsesStr_mpmenus_wouldyouliketocancelthisgame(lobbyList, key, user) ? 1 : 0;
+    return StartLobby_HandleKey(lobbyList, key, user) ? 1 : 0;
 }
 
 // 0x82568E80. Compared in 32 bits, as the Xbox does.
@@ -308,10 +308,10 @@ bool MultiPlayerLoading_IsMinTimeElapsed(const MultiPlayerLoading_Tip* tip)
 
 // 0x82568F78. Page 1 fills the "%S"s of its count's summary with each kind and its option; the Xbox drops what
 // follows the last one, and traps when the values run out.
-std::u16string UsesStr_mpmenus_ComponentOptionsSummary(MultiPlayerLoading_c* scene)
+std::u16string MultiPlayerLoading_GetTipText(MultiPlayerLoading_c* scene)
 {
     if (!scene->tipPage)
-        scene->tipPage = (UsesStr_mpmenus_ComponentOptionsSummary_helper_824CB1C0(UIManager_Get()) == 0) + 1;
+        scene->tipPage = (UIManager_GetComponentOptionBits(UIManager_Get()) == 0) + 1;
     switch (scene->tipPage)
     {
     case 1:
@@ -342,20 +342,20 @@ std::u16string UsesStr_mpmenus_ComponentOptionsSummary(MultiPlayerLoading_c* sce
     }
     case 2:
     {
-        const LiveChallenge* const challenge = Class82151840_util();
+        const LiveChallenge* const challenge = Multiplayer_GetUpcomingChallenge();
         return challenge ? challenge->description : u"";
     }
     case 3:
     {
-        const LiveChallenge* const challenge = Class82151840_util();
+        const LiveChallenge* const challenge = Multiplayer_GetUpcomingChallenge();
         if (!challenge)
             return u"";
-        if (Common_util_8226D180())
+        if (Multiplayer_IsCoopGame())
             return challenge->coopLoadingText;
         return Multiplayer_IsTeamGame() ? challenge->teamLoadingText : challenge->noTeamsLoadingText;
     }
     case kLastPage:
-        return UsesStr_mpmenus_ComponentOptionsSummary_helper();
+        return LiveChallenges_PickLoadingText();
     default:
         return u"";
     }

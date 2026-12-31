@@ -30,7 +30,7 @@ void InlineArray_Grow(InlineArray* array, uint32_t count);   // 0x822ED910
 void* InlineArray_Push(InlineArray* array);                  // 0x82216C18
 void* InlineArray_PushZeroed(InlineArray* array);            // 0x822ED978
 void InlineArray_Remove(InlineArray* array, void* element); // 0x8224D708
-void InlineArray_Remove_822ED9F0(InlineArray* array, void* element); // 0x822ED9F0
+void InlineArray_RemoveUnordered(InlineArray* array, void* element); // 0x822ED9F0
 void InlineArray_Free(InlineArray* array);                           // 0x8223D7B8
 void InlineArray_Assign(const InlineArray* source, InlineArray* target); // 0x822ED870, copies the elements
 void InlineArray_Sort(const InlineArray* array, int (*compare)(const void* a, const void* b)); // inlined on the Xbox

@@ -45,7 +45,7 @@ constexpr int32_t kCalloutAttached = 197;
 constexpr int32_t kCalloutCollected = 237;
 
 constexpr int32_t kGridBoxKind = 4;
-constexpr uint32_t kOnFloor = 0x40; // of its collision info's flags
+constexpr uint32_t kInfoTouchesUnmovable = 0x40; // of its collision info's flags
 constexpr uint8_t kKeyframedMotion = 6;
 constexpr uint32_t kDamageColour = 0xFF0000FF; // dword_82104A98
 constexpr uint32_t kFlagToldOfBlocks = 0x5A9;
@@ -61,7 +61,7 @@ constexpr Vec4 kScatter[5] = {
     {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, -1.0f, 0.0f},
 };
 
-Entity_AC0Props& Props(Entity* entity)
+EntityAvatarPropsState& Props(Entity* entity)
 {
     return entity->props;
 }
@@ -88,20 +88,20 @@ bool CountDown(float& time, float step)
 // Whether the level is played as one of the challenges that show its locator.
 bool InLocatorChallenge(Entity* entity)
 {
-    const Entity_AC0Props& own = Props(entity);
+    const EntityAvatarPropsState& own = Props(entity);
     if (!own.modelValues[4])
         return false;
     const GameWorld* const world = entity->world;
     int32_t index = 0;
     uint8_t kind = 0;
-    Common_util_824A2270(&world->assetId, &index, &kind);
+    WorldChallenges_FindActOfLevel(&world->assetId, &index, &kind);
     return kind == own.modelValues[4] && (world->level->gameRef & own.locatorChallengeBits);
 }
 
 // Leaves the level's loose blocks of its kind around it, and tells the player of them the first time.
 void LeaveBlocks(Entity* entity, GameWorld* world)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     const Vec4 rotation = entity->rotation;
     WorldLevel* const level = world->level;
     InlineArray* const blocks = &level->looseBlocks->blocks;
@@ -110,25 +110,25 @@ void LeaveBlocks(Entity* entity, GameWorld* world)
     {
         auto* const end = InlineArray_End<LooseBlockEntry>(*blocks);
         auto* const entry = std::find_if(InlineArray_Begin<LooseBlockEntry>(*blocks), end,
-                                         [&own](const auto& each) { return each.unk00 == own.leftObjectKinds[1]; });
+                                         [&own](const auto& each) { return each.looseId == own.leftObjectKinds[1]; });
         if (entry == end)
             break;
         VehicleBlock* const block = entry->block;
-        InlineArray_Remove_822ED9F0(blocks, entry);
+        InlineArray_RemoveUnordered(blocks, entry);
         if (!block)
             break;
         const Vec4 position = Vec4_Add(kScatter[count % 5], entity->position);
         SingleBlockSpawner spawn(world, &position, &rotation);
         spawn.block = block;
         spawn.turn = static_cast<int32_t>(block->turn);
-        FnTable82100A40_util_8254CD78(&spawn);
+        SingleBlockSpawner_Spawn(&spawn);
     }
     if (count && !PlayerHasFlag(kFlagToldOfBlocks))
     {
         AssetId dialog;
         if (NamedAssets_Find("dialog_componentsincrate", &dialog))
         {
-            Common_util_823F0890(level->dialogQueue, &dialog, nullptr, g_session.players[0], "", 1, nullptr, 0, nullptr, 0,
+            Dialog_QueueAsset(level->dialogQueue, &dialog, nullptr, g_session.players[0], "", 1, nullptr, 0, nullptr, 0,
                                  0, 0, 0);
         }
         Player_SetFlag(g_session.players[0], 0, kFlagToldOfBlocks, true);
@@ -156,9 +156,9 @@ void props_InitClass(AvatarClass* objectClass)
     objectClass->init = props_Init;
     objectClass->destroy = ObjectClass_DoNothing;
     objectClass->handleMessage = props_HandleMessage;
-    objectClass->createNetObject = props_Slot4;
-    objectClass->step = props_Slot5;
-    objectClass->stepAfterPhysics = props_Slot6;
+    objectClass->createNetObject = props_CreateNetObject;
+    objectClass->step = props_Step;
+    objectClass->stepAfterPhysics = props_StepAfterPhysics;
 }
 
 // 0x8236F558. The Xbox's own entity is 3008 bytes.
@@ -172,9 +172,9 @@ void props_GetSize(ObjectSizes* sizes)
 int32_t props_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     const auto& prop = *static_cast<const PropsParams*>(params);
-    own.unk74 = entity->mass;
+    own.initialMass = entity->mass;
     own.hasTargetBox = prop.hasTargetBox;
     own.targetBoxFlags = prop.targetBoxFlags;
     own.canBeSuckedUp = prop.canBeSuckedUp;
@@ -211,8 +211,8 @@ int32_t props_Init(Object* object, const ObjCreateParams* params)
     {
         const void* const* const table =
             &reinterpret_cast<const GameWorld*>(Caff_Pointer(params->worldAddress))->collisionEffects;
-        own.damageColumn = Common_util_82384F08(table, prop.damageColumnName[0] ? prop.damageColumnName : "default_props");
-        own.destroyingRow = Common_util_82384E78(table, prop.destroyingRowName);
+        own.damageColumn = CollisionDamageTable_FindColumn(table, prop.damageColumnName[0] ? prop.damageColumnName : "default_props");
+        own.destroyingRow = CollisionDamageTable_FindRow(table, prop.destroyingRowName);
         own.dropsBody[0] = 0;
         own.minDamage = prop.minDamage;
         own.startsAttached = prop.startsAttached;
@@ -234,81 +234,81 @@ int32_t props_Init(Object* object, const ObjCreateParams* params)
     own.modelValues[4] = prop.locatorChallengeKind;
     own.locatorChallengeBits = prop.locatorChallengeBits;
     own.calloutDelay = scene_control::Random() * 10.0f + 5.0f;
-    if (prop.unk1C0)
+    if (prop.preventsCarrying)
         ++entity->noCarryCount;
-    if (prop.unk1C1)
-        entity->unk1B6[1] = 1; // 0x1B7
+    if (prop.liesDownInContainer)
+        entity->turnsWhenCarried = 1; // 0x1B7
     return 1;
 }
 
 // 0x8236F638
-MultiplayerObject* props_Slot4(MultiplayerSession* party)
+MultiplayerObject* props_CreateNetObject(MultiplayerSession* party)
 {
     return PropsNetObj_New(party);
 }
 
 // 0x82237038
-void props_Slot5(Entity* entity, GameWorld* world)
+void props_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     if (CountDown(own.calloutDelay, entity->frameTime))
     {
-        Common_util_82223698(entity, kCalloutNow, nullptr);
+        Entity_RunCallouts(entity, kCalloutNow, nullptr);
         own.calloutDelay = scene_control::Random() * 5.0f + 3.0f;
     }
-    if (own.hasTargetBox && !entity->targetBox && (entity->collisionInfo.flags & kOnFloor))
-        props_shared(entity, entity->world);
+    if (own.hasTargetBox && !entity->targetBox && (entity->collisionInfo.flags & kInfoTouchesUnmovable))
+        props_CreateTargetBox(entity, entity->world);
     if (entity->targetBox && own.hasTargetBox)
     {
         TargetShape shape;
-        Common_util_82237268(entity, &shape);
-        Common_util_8222BC70(entity->targetBox, &shape, &entity->velocity);
+        Entity_GetBoundingCylinder(entity, &shape);
+        TargetBox_SetShape(entity->targetBox, &shape, &entity->velocity);
     }
-    UsesStr_dialog_componentsincrate(entity);
-    avatar_Slot5(entity, world);
+    props_UpdateDamage(entity);
+    avatar_Step(entity, world);
     if (CountDown(own.lifetime, entity->frameTime))
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
 }
 
 // 0x821DD660
-void props_Slot6(Entity* entity, GameWorld* world)
+void props_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    avatar_Slot6(entity, world);
-    Common_util_823703C0(entity);
-    Common_util_821DD6A0(entity);
+    avatar_StepAfterPhysics(entity, world);
+    props_ApplyDrag(entity);
+    props_UpdateBody(entity);
 }
 
 // 0x8236FF30
 void props_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kMsgCreateTarget:
         own.hasTargetBox = 1;
-        props_shared(entity, entity->world);
+        props_CreateTargetBox(entity, entity->world);
         break;
     case kObjMsgAvatarMoveToPosition:
         if (own.isBeingSuckedUp)
         {
-            Common_util_823A5E00(entity);
-            Common_util_823A5E70(entity, own.unkF0);
+            Entity_ReturnToVisibleList(entity);
+            Entity_ReturnToPhysicalList(entity, own.queryMaskBefore);
             own.isBeingSuckedUp = 0;
         }
         break;
     case kObjMsgAvatarSceneInsert:
         avatar_HandleMessage(object, message);
-        props_HandleMessage_helper(entity);
+        props_SetupAttachment(entity);
         return;
     case kObjMsgAvatarSceneInsertHavok:
         if (entity->rigidBody)
         {
             HavokEntity_SetFilterInfoWord(entity->rigidBody, 2);
             if (own.wakesOnInsert)
-                Common_util_8295DB70(entity->rigidBody);
+                hkpEntity_Deactivate(entity->rigidBody);
         }
-        props_shared(entity, entity->world);
+        props_CreateTargetBox(entity, entity->world);
         break;
     case kObjMsgAvatarSuckUpQuery:
     {
@@ -319,12 +319,12 @@ void props_HandleMessage(Object* object, void* message)
         {
             if (entity->targetBox)
             {
-                Common_util_823A0A78(&entity->world->targets, entity->targetBox);
+                TargetBox_Destroy(&entity->world->targets, entity->targetBox);
                 entity->targetBox = nullptr;
             }
-            own.unkF0 = entity->queryMask;
-            Common_util_823A5D18(entity);
-            Common_util_823A5D68(entity, true);
+            own.queryMaskBefore = entity->queryMask;
+            Entity_RemoveFromVisibleList(entity);
+            Entity_RemoveFromPhysicalList(entity, true);
             own.isBeingSuckedUp = 1;
             own.unk0C = 2;
         }
@@ -343,9 +343,9 @@ void props_HandleMessage(Object* object, void* message)
     case kObjMsgSceneBegin:
         if (own.setsModelValues)
         {
-            Common_util_822B0CC0(entity, own.modelValues[0], own.modelValues[1], false);
+            Entity_SetModelValue(entity, own.modelValues[0], own.modelValues[1], false);
             if (own.modelValues[2] || own.modelValues[3])
-                Common_util_822B0CC0(entity, own.modelValues[2], own.modelValues[3], false);
+                Entity_SetModelValue(entity, own.modelValues[2], own.modelValues[3], false);
         }
         break;
     case kObjMsgObjectGetInteractState:
@@ -359,14 +359,14 @@ void props_HandleMessage(Object* object, void* message)
         return;
     }
     case kObjMsgObjectGetIsContactingFloor:
-        static_cast<WorldMessageContactingFloor*>(message)->isOnFloor = entity->collisionInfo.flags & kOnFloor;
+        static_cast<WorldMessageContactingFloor*>(message)->isOnFloor = entity->collisionInfo.flags & kInfoTouchesUnmovable;
         break;
     case kObjMsgObjectGetHealth:
         static_cast<WorldMessageHealth*>(message)->health = own.health;
         return;
     case kVehicleMsgAttachToAttachPoint:
-        props_HandleMessage_helper_8236F8D8(
-            entity, static_cast<uint32_t>(static_cast<const VehicleMessageInt*>(message)->unk04));
+        props_AttachToPoint(
+            entity, static_cast<uint32_t>(static_cast<const VehicleMessageInt*>(message)->value));
         break;
     case kMsgGetAttachPointTags:
         if (!own.isAttached)
@@ -378,14 +378,14 @@ void props_HandleMessage(Object* object, void* message)
         break;
     case kMsgFullyInitialised:
         if (InLocatorChallenge(entity))
-            Common_util_823A8DB8(entity->world, Model(entity), kPropLocator, 0.0f);
+            ModelEffects_StartByName(entity->world, Model(entity), kPropLocator, 0.0f);
         break;
     case kMsgNotifyFinish:
         if (InLocatorChallenge(entity))
-            Common_util_823A8E90(entity->world, Model(entity), kPropLocator);
+            ModelEffects_StopByName(entity->world, Model(entity), kPropLocator);
         break;
     case kObjMsgBanjoChallengeCollectedObject:
-        Common_util_82223698(entity, kCalloutCollected, nullptr);
+        Entity_RunCallouts(entity, kCalloutCollected, nullptr);
         break;
     default:
         break;
@@ -394,12 +394,12 @@ void props_HandleMessage(Object* object, void* message)
 }
 
 // 0x8236F6B0
-void props_HandleMessage_helper(Entity* entity)
+void props_SetupAttachment(Entity* entity)
 {
     void* const body = entity->rigidBody;
     if (!body)
         return;
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     const Vec4 position = HavokEntity_CenterOfMass(body);
     const Vec4 rotation = entity->rotation;
     if (own.ownPointTag)
@@ -427,9 +427,9 @@ void props_HandleMessage_helper(Entity* entity)
 }
 
 // 0x8236F8D8
-void props_HandleMessage_helper_8236F8D8(Entity* entity, uint32_t point)
+void props_AttachToPoint(Entity* entity, uint32_t point)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     if (own.isAttached)
         return;
     own.attachedPlaceId = point;
@@ -444,30 +444,30 @@ void props_HandleMessage_helper_8236F8D8(Entity* entity, uint32_t point)
     {
         found->isUsed = 1;
         if (Entity* const holder = found->avatar)
-            Common_util_823A8E90(holder->world, Model(holder), kPropLocator);
-        Common_util_82223698(found->avatar ? found->avatar : entity, kCalloutAttached, nullptr);
+            ModelEffects_StopByName(holder->world, Model(holder), kPropLocator);
+        Entity_RunCallouts(found->avatar ? found->avatar : entity, kCalloutAttached, nullptr);
     }
-    Common_util_82223698(entity, kCalloutAttached, nullptr);
+    Entity_RunCallouts(entity, kCalloutAttached, nullptr);
 }
 
 // 0x8236FEB8
-void props_shared(Entity* entity, GameWorld* world)
+void props_CreateTargetBox(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0Props& own = Props(entity);
+    const EntityAvatarPropsState& own = Props(entity);
     if (!own.hasTargetBox || entity->targetBox)
         return;
     TargetShape shape;
-    Common_util_821E37E8(entity, &shape);
-    Common_util_823A0968(&world->targets, entity, kGridBoxKind, 0, own.targetBoxFlags, &shape, 1, 1);
+    Entity_GetTargetShape(entity, &shape);
+    TargetBox_Create(&world->targets, entity, kGridBoxKind, 0, own.targetBoxFlags, &shape, 1, 1);
 }
 
 // 0x823703C0. Past the speed that counts the Xbox takes that speed over the body's own rather than the speed itself.
-void Common_util_823703C0(Entity* entity)
+void props_ApplyDrag(Entity* entity)
 {
-    const Entity_AC0Props& own = Props(entity);
+    const EntityAvatarPropsState& own = Props(entity);
     void* const body = entity->rigidBody;
     Vec4 force;
-    if (own.drag[2] > 0.0f && Common_util_helper_82370550(entity))
+    if (own.drag[2] > 0.0f && props_IsInWater(entity))
     {
         if (!body)
             return;
@@ -484,33 +484,33 @@ void Common_util_823703C0(Entity* entity)
         force = Vec4_Scaled(velocity, -(entity->mass * own.drag[0]));
     }
     // The Xbox takes a frame for a hundredth of a second at least.
-    Common_util_82256130(body, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(body, entity->frameTime, &force);
 }
 
 // 0x82370550
-int32_t Common_util_helper_82370550(Entity* entity)
+int32_t props_IsInWater(Entity* entity)
 {
     if (entity->isPartlySubmerged || entity->isProbeInWater)
         return 1;
     LevelWater* const water = entity->world->water;
     const float size = Size(entity);
     float height;
-    if (!water || !Common_util_8221D328(water, &entity->position.x, &height, nullptr, 0))
+    if (!water || !LevelWater_GetHeight(water, &entity->position.x, &height, nullptr, 0))
         return 0;
     return height > size * 0.4f + (entity->position.y - size);
 }
 
 // 0x821DD6A0
-void Common_util_821DD6A0(Entity* entity)
+void props_UpdateBody(Entity* entity)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     if (!own.takesDamage)
         return;
     if (own.dropsBody[0])
     {
         if (void* const body = entity->rigidBody)
         {
-            Common_util_8229EDF8(entity);
+            Entity_RemoveFromPhysics(entity);
             HavokEntity_ClearProperties(body);
             hkReferencedObject_removeReference(body);
             entity->rigidBody = nullptr;
@@ -521,7 +521,7 @@ void Common_util_821DD6A0(Entity* entity)
     if (!own.startsAttached)
         return;
     const bool wasAttached = own.isAttached != 0;
-    if (!Common_util_helper(entity) || wasAttached || !own.attachedPlaceId)
+    if (!props_UpdateAttachedMotion(entity) || wasAttached || !own.attachedPlaceId)
         return;
     if (const LevelPlace* const point = FindPoint(entity, own.attachedPlaceId))
     {
@@ -530,14 +530,14 @@ void Common_util_821DD6A0(Entity* entity)
         void* const body = entity->rigidBody;
         const Vec4 position = Vec4_Sub(own.attachedPosition,
                                        Quat_Rotate(own.attachedRotation, HavokRigidBody_CenterOfMassLocal(body)));
-        Common_util_8296B108(body, &position, &own.attachedRotation);
+        hkpRigidBody_setPositionAndRotation(body, &position, &own.attachedRotation);
     }
 }
 
 // 0x821BD428
-bool Common_util_helper(Entity* entity)
+bool props_UpdateAttachedMotion(Entity* entity)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     const void* const body = entity->rigidBody;
     if (!body || own.isAttached == own.wantsAttached)
         return false;
@@ -560,13 +560,13 @@ bool Common_util_helper(Entity* entity)
 }
 
 // 0x822430F8
-float EntityPropsCPUChip_util(Entity* entity, int32_t column, float threshold, float* hardest)
+float Entity_SumContactDamage(Entity* entity, int32_t column, float threshold, float* hardest)
 {
     constexpr uint32_t kHandledFlag = 4;
     if (hardest)
         *hardest = 0.0f;
     const void* const* const table = &entity->world->collisionEffects;
-    Vehicle_util_822A0878(entity);
+    Entity_SortCollisionContacts(entity);
 
     const CollisionInfo& info = entity->collisionInfo;
     const auto* const records = InlineArray_Begin<CollisionContactRecord>(info.records);
@@ -580,7 +580,7 @@ float EntityPropsCPUChip_util(Entity* entity, int32_t column, float threshold, f
         if (record->flags & kHandledFlag)
             continue;
         const CollisionContact* const contact = InlineArray_Begin<CollisionContact>(info.contacts) + (record - records);
-        const float damage = Vehicle_util_82385140(table, contact->damageRow, column, contact->impulse, contact->damageScale);
+        const float damage = CollisionDamageTable_GetDamage(table, contact->damageRow, column, contact->impulse, contact->damageScale);
         if (hardest)
             *hardest = std::max(*hardest, contact->approachSpeed);
         if (contact->otherEntity == previous)
@@ -600,10 +600,10 @@ float EntityPropsCPUChip_util(Entity* entity, int32_t column, float threshold, f
 }
 
 // 0x82242C20
-void UsesStr_dialog_componentsincrate(Entity* entity)
+void props_UpdateDamage(Entity* entity)
 {
     constexpr float kNoHealth = 0.001f; // flt_820FEFEC
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     if (!own.takesDamage)
     {
         own.lastDamage = 0.0f;
@@ -623,10 +623,10 @@ void UsesStr_dialog_componentsincrate(Entity* entity)
         if (own.damageColumn > -1)
         {
             float hardest = 0.0f;
-            own.lastDamage = EntityPropsCPUChip_util(entity, own.damageColumn, own.minDamage, &hardest);
+            own.lastDamage = Entity_SumContactDamage(entity, own.damageColumn, own.minDamage, &hardest);
             if (own.lastDamage > own.minDamage)
             {
-                Common_util_82223698(entity, kCalloutHurt, nullptr);
+                Entity_RunCallouts(entity, kCalloutHurt, nullptr);
                 if (own.strength > 0.0f && own.health > 0.0f)
                 {
                     own.health -= own.lastDamage / own.strength;
@@ -647,8 +647,8 @@ void UsesStr_dialog_componentsincrate(Entity* entity)
                 }
                 if (loose)
                 {
-                    UsesStr_dialog_componentsincrate_helper(entity, 0);
-                    Common_util_82223698(entity, kCalloutLoose, nullptr);
+                    props_SetAttached(entity, 0);
+                    Entity_RunCallouts(entity, kCalloutLoose, nullptr);
                 }
             }
         }
@@ -662,15 +662,15 @@ void UsesStr_dialog_componentsincrate(Entity* entity)
             {
                 own.health = 0.0f;
                 destroyed = true;
-                Common_util_823A5580(entity, kCalloutHurt, &contact->point);
+                Entity_RunCalloutsAt(entity, kCalloutHurt, &contact->point);
             }
         }
         if (destroyed)
         {
             if (own.leftObjectCount)
-                Common_util_82223698(entity, kCalloutDestroyed, nullptr);
+                Entity_RunCallouts(entity, kCalloutDestroyed, nullptr);
             own.dropsBody[0] = 1;
-            Common_util_82223698(entity, kCalloutBroken, nullptr);
+            Entity_RunCallouts(entity, kCalloutBroken, nullptr);
         }
     }
 
@@ -680,25 +680,25 @@ void UsesStr_dialog_componentsincrate(Entity* entity)
     own.destroyedStayTime -= scene_control::WorldStep(world);
     if (own.destroyedStayTime >= 0.0f)
         return;
-    Common_util_82223698(entity, kCalloutGone, nullptr);
+    Entity_RunCallouts(entity, kCalloutGone, nullptr);
     WorldMessagePropDestroyed message;
     WorldMessage_Init(&message, kMsgPropDestroyed);
     message.prop = entity;
     message.world = world;
     message.unk0C = own.unk78;
-    Common_util_8220B828(world, &message);
+    World_SendToObjects(world, &message);
     WorldMessages_Post(world, &message);
-    Common_util_82384340(entity, 0);
+    Entity_RemoveWithChildren(entity, 0);
     for (int32_t i = 0; i < own.leftObjectCount; ++i)
-        UsesStr_dialog_componentsincrate_helper_8236F9D8(entity);
+        props_LeaveObject(entity);
     if (own.leftObjectKinds[1])
         LeaveBlocks(entity, world);
 }
 
 // 0x8236F7D8
-void UsesStr_dialog_componentsincrate_helper(Entity* entity, int32_t attached)
+void props_SetAttached(Entity* entity, int32_t attached)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     own.wantsAttached = attached;
     if (!attached)
     {
@@ -709,8 +709,8 @@ void UsesStr_dialog_componentsincrate_helper(Entity* entity, int32_t attached)
                 point->isUsed = 0;
                 if (Entity* const holder = point->avatar)
                 {
-                    Common_util_823A8DB8(holder->world, Model(holder), kPropLocator, 0.0f);
-                    Common_util_82223698(point->avatar, kCalloutLoose, nullptr);
+                    ModelEffects_StartByName(holder->world, Model(holder), kPropLocator, 0.0f);
+                    Entity_RunCallouts(point->avatar, kCalloutLoose, nullptr);
                 }
             }
             own.usedPlaceId = 0;
@@ -723,20 +723,20 @@ void UsesStr_dialog_componentsincrate_helper(Entity* entity, int32_t attached)
         if (attached)
             --entity->targetBox->removedCount;
         else
-            Common_util_823A0B18(entity->targetBox);
+            TargetBox_RaiseRemovedCount(entity->targetBox);
     }
 }
 
 // 0x8236F9D8
-void UsesStr_dialog_componentsincrate_helper_8236F9D8(Entity* entity)
+void props_LeaveObject(Entity* entity)
 {
-    Entity_AC0Props& own = Props(entity);
+    EntityAvatarPropsState& own = Props(entity);
     if (!own.leftObjectAsset)
         return;
     Vec4 middle = entity->capsuleBase;
     middle.y += entity->capsuleHeight * 0.5f;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const Vec4 position = Vec4_AddScaled(Vec4_Through(middle, entity->transform),
                                          kScatter[static_cast<uint32_t>(own.madeObjectCount) % 5], Size(entity));
     ++own.madeObjectCount;
@@ -744,7 +744,7 @@ void UsesStr_dialog_componentsincrate_helper_8236F9D8(Entity* entity)
     switch (own.leftObjectKinds[0])
     {
     case kLeavesObject:
-        Common_util_82384028(entity->world, &own.leftObjectAsset, &position, angles, 1.0f, entity->gameRef, 0, 0);
+        World_CreateObjectAt(entity->world, &own.leftObjectAsset, &position, angles, 1.0f, entity->gameRef, 0, 0);
         break;
     case kLeavesListedObject:
         World_SpawnObjectFromAsset(entity->world, &position, angles, 1.0f, &own.leftObjectAsset, nullptr,
@@ -762,7 +762,7 @@ void UsesStr_dialog_componentsincrate_helper_8236F9D8(Entity* entity)
         spawn.staysAfterGame = !entity->leavingGameRef && entity->gameRef;
         spawn.gameRef = static_cast<int32_t>(entity->gameRef);
         spawn.typeBits = static_cast<int32_t>(entity->typeBits);
-        FnTable82100A40_util_8254CD78(&spawn);
+        SingleBlockSpawner_Spawn(&spawn);
         break;
     }
     default:

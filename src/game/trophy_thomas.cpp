@@ -182,7 +182,7 @@ int32_t TrophyThomas::ProcessMessage(XuiMessage* message)
             return 0;
         }
         if (notify->kind == kNotifyFocusMoved)
-            return Class82160518_vf1_helper(this, notify->source, static_cast<const int32_t*>(notify->payload),
+            return TrophyThomas_c_OnSelectionChanged(this, notify->source, static_cast<const int32_t*>(notify->payload),
                                             &message->isHandled);
     }
     return UIScene::ProcessMessage(message);
@@ -237,8 +237,8 @@ int32_t TrophyThomas::OnInit(const void*)
     toolBarListControl = ListFromHandle<TrophyThomas_ListToolBar>(toolBarList, g_ttToolBarListClass, g_ttToolBarXuiListClass,
                                                       u"TrophyThomas_ListToolBar");
     toolBarListControl->itemCount = g_loadedDlcCount > 0 ? kWorldsWithDlc : kWorlds;
-    Common_util_823B2130(toolBarListControl, toolBarListControl->itemCount);
-    Common_util_82570CA0(challengeListControl->object, 1);
+    XuiClassList_InsertItemsAtTop(toolBarListControl, toolBarListControl->itemCount);
+    XuiList_SetCurrentItem(challengeListControl->object, 1);
     Profile* const player = ScenePlayer(this);
     buttonMenus = MenusOr(g_minigameButtonMenus);
     IngameView_ShowButtonMenu(player, buttonMenus);
@@ -248,7 +248,7 @@ int32_t TrophyThomas::OnInit(const void*)
 
 // 0x825D5700. Back leaves; left and right move along the toolbar, between the summary and the worlds; a won
 // challenge starts, any other plays Thomas's dialog.
-int32_t TrophyThomas::vf13(void* source, int32_t, uint8_t)
+int32_t TrophyThomas::OnPressing(void* source, int32_t, uint8_t)
 {
     if (source == backButton)
     {
@@ -258,46 +258,46 @@ int32_t TrophyThomas::vf13(void* source, int32_t, uint8_t)
     }
     if (source == leftButton)
     {
-        const int32_t current = XuiSend_XM_2007(toolBarList);
+        const int32_t current = XuiList_GetCurrentItem(toolBarList);
         if (current > 0)
-            Common_util_82570CA0(toolBarList, current - 1);
+            XuiList_SetCurrentItem(toolBarList, current - 1);
         if (current == 1)
             TrophyThomas_c_SetView(this, kSummary);
         return 0;
     }
     if (source == rightButton)
     {
-        const int32_t current = XuiSend_XM_2007(toolBarList);
-        if (current < static_cast<int32_t>(Common_util_823B1660(toolBarList)) - 1)
-            Common_util_82570CA0(toolBarList, current + 1);
+        const int32_t current = XuiList_GetCurrentItem(toolBarList);
+        if (current < static_cast<int32_t>(XuiList_GetItemCount(toolBarList)) - 1)
+            XuiList_SetCurrentItem(toolBarList, current + 1);
         if (current == 0)
             TrophyThomas_c_SetView(this, kChallenges);
         return 0;
     }
     if (source != challengeList || view != kChallenges)
         return 0;
-    const TrophyThomasRow& row = challengeListControl->rows[XuiSend_XM_2007(challengeList)];
+    const TrophyThomasRow& row = challengeListControl->rows[XuiList_GetCurrentItem(challengeList)];
     if (row.isPlayable)
     {
-        Class82160518_vf13_helper(this, &row);
+        TrophyThomas_c_StartChallenge(this, &row);
         Audio_PlayCueFromTable(g_frontendSounds, kStartCue);
     }
     else
     {
         Audio_PlayCueFromTable(g_frontendSounds, kBackCue);
         if (settings)
-            JinjoBingo_util_825D5E70(this, reinterpret_cast<const AssetId*>(static_cast<const uint8_t*>(settings) + 8));
+            UIScene_QueueDialog(this, reinterpret_cast<const AssetId*>(static_cast<const uint8_t*>(settings) + 8));
     }
     return 1;
 }
 
 // 0x825D5870. The Xbox also looks the player up when the challenge moves, and drops it.
-int32_t Class82160518_vf1_helper(TrophyThomas* scene, void* source, const int32_t* move, int32_t* handled)
+int32_t TrophyThomas_c_OnSelectionChanged(TrophyThomas* scene, void* source, const int32_t* move, int32_t* handled)
 {
     TrophyThomas_ListChallenges* const list = scene->challengeListControl;
     if (source == scene->challengeList)
     {
-        if (Common_util_823B2178(list, move) && !list->isMovingCurrent)
+        if (XuiClassList_MoveToEnabledItem(list, move) && !list->isMovingCurrent)
             Audio_PlayCueFromTable(g_frontendSounds, kMoveCue);
         TrophyThomas_ListChallenges_RefreshAllIcons(list);
     }
@@ -305,27 +305,27 @@ int32_t Class82160518_vf1_helper(TrophyThomas* scene, void* source, const int32_
     {
         if (move[0])
         {
-            list->world = XuiSend_XM_2007(scene->toolBarListControl->object) + 1;
+            list->world = XuiList_GetCurrentItem(scene->toolBarListControl->object) + 1;
             const Array* const items = list->listItems;
             const int32_t count = static_cast<int32_t>((items->end - items->begin) / items->elementSize);
             if (count > 0)
-                Common_util_823B1758(list->object, 0, count);
+                XuiList_DeleteItems(list->object, 0, count);
             TrophyThomas_ListChallenges_BuildRows(list);
-            Common_util_82570CA0(list->object, 1);
-            j_XuiElementSetUserFocus(scene->challengeList, scene->userIndex);
+            XuiList_SetCurrentItem(list->object, 1);
+            XuiElement_FocusForUser(scene->challengeList, scene->userIndex);
             scene->refocusesChallenges = 1;
             const uint32_t flag = kStatsPageFlags[list->world];
-            Common_util_82A25780(scene->titleText, FlagSet(flag) ? g_worldChallenges[list->world]->worldName : u"???");
+            XuiTextElement_SetText(scene->titleText, FlagSet(flag) ? g_worldChallenges[list->world]->worldName : u"???");
         }
         Audio_PlayCueFromTable(g_frontendSounds, kMoveCue);
-        Common_util_823B2178(scene->toolBarListControl, move);
+        XuiClassList_MoveToEnabledItem(scene->toolBarListControl, move);
     }
     *handled = 1;
     return 0;
 }
 
 // 0x825D5A38. Leaving hides the menus and the full viewport; after a world change the challenges take focus again.
-void TrophyThomas::vf6(float)
+void TrophyThomas::Update(float)
 {
     if (view == kLeft)
         return;
@@ -339,8 +339,8 @@ void TrophyThomas::vf6(float)
     else if (refocusesChallenges)
     {
         refocusesChallenges = 0;
-        Common_util_82570CA0(challengeListControl->object, 1);
-        j_XuiElementSetUserFocus(challengeList, userIndex);
+        XuiList_SetCurrentItem(challengeListControl->object, 1);
+        XuiElement_FocusForUser(challengeList, userIndex);
     }
 }
 
@@ -352,25 +352,25 @@ void TrophyThomas_c_SetView(TrophyThomas* scene, int32_t view)
     if (view == kSummary)
     {
         scene->usesSceneStacks = 1;
-        j_XuiElementSetUserFocus(scene->object, scene->userIndex);
+        XuiElement_FocusForUser(scene->object, scene->userIndex);
         XuiElementSetShow(scene->challengeList, 0);
         XuiElementSetShow(scene->challengeScore, 1);
         XuiElementSetShow(scene->jiggyCounterScore, 1);
         const int32_t pieces = g_session.players[0]->counters[kJiggyPieces];
         char16_t jiggies[kCounterSize];
         WString_Printf(jiggies, kCounterSize, u"(%d/%d)", pieces / kPiecesPerJiggy, kJiggies);
-        Common_util_82A25780(scene->jiggyCounterScore, jiggies);
+        XuiTextElement_SetText(scene->jiggyCounterScore, jiggies);
         char16_t tt[kCounterSize];
         WString_Printf(tt, kCounterSize, u"(%d/%d)", pieces, kTTPieces);
-        Common_util_82A25780(scene->challengeScore, tt);
+        XuiTextElement_SetText(scene->challengeScore, tt);
         const int32_t inProgress = pieces % kPiecesPerJiggy;
         for (int32_t i = 0; i < kJiggyIcons; ++i)
             XuiElementSetShow(scene->jiggyIcons[i], i == inProgress);
         XuiElementSetShow(scene->headIcon, 1);
-        Common_util_82A25780(scene->titleText, scene->summaryTitle);
+        XuiTextElement_SetText(scene->titleText, scene->summaryTitle);
         ShowMenus(scene, player, MenusOr(g_trophySummaryButtonMenus));
-        Common_util_82552510(player, "");
-        Common_util_82552580(player, "back");
+        FullButtonMenu_SetALabel(player, "");
+        FullButtonMenu_SetBLabel(player, "back");
     }
     else if (view == kChallenges)
     {
@@ -381,22 +381,22 @@ void TrophyThomas_c_SetView(TrophyThomas* scene, int32_t view)
             XuiElementSetShow(icon, 0);
         XuiElementSetShow(scene->headIcon, 0);
         ShowMenus(scene, player, MenusOr(g_minigameButtonMenus));
-        Common_util_82552510(player, "startchal");
-        Common_util_82552580(player, "back");
-        Class8215D560_util(player, "");
-        Common_util_82570CA0(scene->challengeListControl->object, 1);
+        FullButtonMenu_SetALabel(player, "startchal");
+        FullButtonMenu_SetBLabel(player, "back");
+        FullButtonMenu_SetYLabel(player, "");
+        XuiList_SetCurrentItem(scene->challengeListControl->object, 1);
     }
     scene->view = view;
 }
 
 // 0x825D5D88. A challenge on the DLC test track picks its flag set by whether it's even.
-void Class82160518_vf13_helper(TrophyThomas* scene, const TrophyThomasRow* row)
+void TrophyThomas_c_StartChallenge(TrophyThomas* scene, const TrophyThomasRow* row)
 {
     const WorldChallenge& challenge = RowAct(scene->challengeListControl, *row).challenges[row->challenge];
     if (!challenge.challengeAsset)
         return;
     const LevelScript* const script = Level_CurrentScript();
-    Class82160518_vf13_helper_82543350(&challenge.challengeAsset, &challenge.levelAsset, g_uiWorld,
+    Level_StartOrLoadChallenge(&challenge.challengeAsset, &challenge.levelAsset, g_uiWorld,
                                        script ? script->isReplay : 0);
     if (Movie_SameAsset(&g_dlcTestTrackLevelId, &challenge.levelAsset))
         g_levelFlagsOverride = row->challenge % 2 == 0 ? kTestTrackChallenges : kTestTrackOddChallenges;
@@ -404,7 +404,7 @@ void Class82160518_vf13_helper(TrophyThomas* scene, const TrophyThomasRow* row)
 
 // 0x82543350. In the current world, with handles taken, the first player's entity starts it; otherwise the
 // world loads with it. Nonzero once it's pending.
-int32_t Class82160518_vf13_helper_82543350(const AssetId* challenge, const uint32_t* world,
+int32_t Level_StartOrLoadChallenge(const AssetId* challenge, const uint32_t* world,
                                            GameWorld* current, uint8_t ignoreHandles)
 {
     if (Movie_SameAsset(current, world) && !ignoreHandles)
@@ -419,10 +419,10 @@ int32_t Class82160518_vf13_helper_82543350(const AssetId* challenge, const uint3
         g_pendingLevelLoad.challenge = *challenge;
         g_showsFinishedGame = 0;
         g_pendingLevelLoad.world = *world;
-        Common_util_82543038(entity);
+        Entity_ArriveForPendingChallenge(entity);
         return 1;
     }
-    Common_util_82548110(world, current, 0, nullptr);
+    Level_LeaveForScene(world, current, 0, nullptr);
     g_pendingLevelLoad.challenge = *challenge;
     g_showsFinishedGame = 0;
     g_pendingLevelLoad.world = *world;
@@ -430,7 +430,7 @@ int32_t Class82160518_vf13_helper_82543350(const AssetId* challenge, const uint3
 }
 
 // 0x825D5E70
-int32_t JinjoBingo_util_825D5E70(UIScene* scene, const AssetId* dialog)
+int32_t UIScene_QueueDialog(UIScene* scene, const AssetId* dialog)
 {
     RingQueueHolder* const queue = scene->app->activeWorld->level->dialogQueue;
     if (!*dialog)
@@ -438,7 +438,7 @@ int32_t JinjoBingo_util_825D5E70(UIScene* scene, const AssetId* dialog)
     AssetKey key(*dialog);
     if (!FileManager_Contains(&key, kAnyDatabase))
         return 0;
-    return Common_util_823F0890(queue, dialog, nullptr, ScenePlayer(scene), "", 1, nullptr, 0, nullptr, 0, 0, 0,
+    return Dialog_QueueAsset(queue, dialog, nullptr, ScenePlayer(scene), "", 1, nullptr, 0, nullptr, 0, 0, 0,
                                 0) != 0;
 }
 
@@ -454,14 +454,14 @@ TrophyThomas_ListToolBar::~TrophyThomas_ListToolBar()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t TrophyThomas_ListToolBar::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825D6938. The summary's "earthicon", then each world's "worldicon_" asset where there's one.
-int32_t TrophyThomas_ListToolBar::vf10(int32_t index, GameListItem* item)
+int32_t TrophyThomas_ListToolBar::FillItem(int32_t index, GameListItem* item)
 {
     char name[64];
     const char* key = "earthicon";
@@ -476,8 +476,8 @@ int32_t TrophyThomas_ListToolBar::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t TrophyThomas_ListToolBar::vf12()
+// 0x82CC58A8, shared
+int32_t TrophyThomas_ListToolBar::GetItemCount()
 {
     return itemCount;
 }
@@ -548,15 +548,15 @@ TrophyThomas_ListChallenges::~TrophyThomas_ListChallenges()
     rowCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t TrophyThomas_ListChallenges::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825D6270. A header shows its act and its jinjos and is disabled. A challenge of an act whose flag is set
 // shows its name and, once played, its best score with what it won; the Xbox prints up to 2048 into the 256.
-int32_t TrophyThomas_ListChallenges::vf10(int32_t index, GameListItem* item)
+int32_t TrophyThomas_ListChallenges::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     TrophyThomasRow& row = rows[index];
@@ -572,8 +572,8 @@ int32_t TrophyThomas_ListChallenges::vf10(int32_t index, GameListItem* item)
             ListItem_SetImageAsset(item, j, JinjoIcon(this, acts.extras[j].jinjoCounter));
             TrophyThomas_ListChallenges_RefreshIcon(this, index, j);
         }
-        Common_util_823B2730(item, 0);
-        Class8214D590_util(object, index, 0);
+        ListItem_SetEnabled(item, 0);
+        XuiList_SetItemEnabled(object, index, 0);
         row.isPlayable = 0;
         return 1;
     }
@@ -629,7 +629,7 @@ int32_t TrophyThomas_ListChallenges::vf10(int32_t index, GameListItem* item)
 }
 
 // 0x825D68D0
-int32_t TrophyThomas_ListChallenges::vf12()
+int32_t TrophyThomas_ListChallenges::GetItemCount()
 {
     return rowCount;
 }
@@ -656,7 +656,7 @@ void TrophyThomas_ListChallenges_BuildRows(TrophyThomas_ListChallenges* list)
             row.challenge = i;
         }
     }
-    Common_util_823B2130(list, list->rowCount);
+    XuiClassList_InsertItemsAtTop(list, list->rowCount);
 }
 
 // 0x825D6740
@@ -679,11 +679,11 @@ void TrophyThomas_ListChallenges_RefreshIcon(TrophyThomas_ListChallenges* list, 
     static const char16_t* const kIconIds[kJinjoIcons] = {u"jinjo1Icon", u"jinjo2Icon", u"jinjo3Icon",
                                                           u"jinjo4Icon", u"jinjo5Icon"};
     void* visual = nullptr;
-    if (XuiControlGetVisual(XuiSend_XM_2009(list->object, index), &visual) != 0)
+    if (XuiControlGetVisual(XuiList_GetItemControl(list->object, index), &visual) != 0)
         return;
     void* icon = nullptr;
     if (extra < kJinjoIcons)
         XuiElementGetChildById(visual, kIconIds[extra], &icon);
     const WorldChallengeExtra& entry = RowAct(list, list->rows[index]).extras[extra];
-    Common_util_821E81A0(icon, FlagSet(static_cast<uint32_t>(entry.wonFlag)) ? 1.0f : kDimmedOpacity);
+    XuiElementSetOpacity(icon, FlagSet(static_cast<uint32_t>(entry.wonFlag)) ? 1.0f : kDimmedOpacity);
 }

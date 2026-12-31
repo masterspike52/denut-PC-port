@@ -128,7 +128,7 @@ struct CameraModeVehicleTarget
     int32_t staysBelowLimit;   // 0x4C, 0; set, from above
     float heightLimit;         // 0x50, 0
     float turnRate;            // 0x54, how fast it turns
-    int32_t unk58;             // 0x58, 0
+    int32_t turnsToFaceTarget;             // 0x58, 0
     int32_t isSeenFromFurther; // 0x5C, 0
     float height;              // 0x60, its height
     float depth;               // 0x64, its depth
@@ -182,7 +182,7 @@ int32_t ReturnZero(PlayerCamera*, Object*, const CameraObjParams*)
 }
 
 // 0x822CC498. Steps the camera's distance and takes whether the pad asks for the view from the front.
-void cameraModeVehicle_Slot6_helper(CameraModeVehicleState* state, PlayerCamera* camera, WorldPad* pad)
+void cameraModeVehicle_StepControls(CameraModeVehicleState* state, PlayerCamera* camera, WorldPad* pad)
 {
     state->wantedFrontView = state->wantsFrontView;
     if (camera->requestedDistance == 1 && state->returnDistance)
@@ -191,20 +191,20 @@ void cameraModeVehicle_Slot6_helper(CameraModeVehicleState* state, PlayerCamera*
         state->returnDistance = 1;
     }
     const CameraDistanceControls* const table = &kStickDistanceControls;
-    Common_util_82273838(camera, table, pad);
+    PlayerCamera_StepDistance(camera, table, pad);
     if (HoldsView(camera))
         return;
     int32_t asked = 0;
     switch (table->trigger)
     {
     case 0:
-        asked = cameraModeVehicle_util_82273DB8(camera, table, pad, table->control);
+        asked = PlayerCamera_WasControlPressed(camera, table, pad, table->control);
         break;
     case 1:
-        asked = cameraModeVehicle_util(camera, table, pad, table->control, 0);
+        asked = PlayerCamera_IsControlHeld(camera, table, pad, table->control, 0);
         break;
     case 3:
-        asked = cameraModeVehicle_util(camera, table, pad, table->control, 1);
+        asked = PlayerCamera_IsControlHeld(camera, table, pad, table->control, 1);
         break;
     default:
         break;
@@ -216,7 +216,7 @@ void cameraModeVehicle_Slot6_helper(CameraModeVehicleState* state, PlayerCamera*
 }
 
 // 0x822CC5A8. Starts from the view applied last.
-void cameraModeVehicle_Slot6_helper_822CC5A8(const PlayerCamera* camera, CameraModeVehicleState* state)
+void cameraModeVehicle_StartFromAppliedView(const PlayerCamera* camera, CameraModeVehicleState* state)
 {
     state->position = camera->appliedView.position;
     state->rotation = camera->appliedView.rotation;
@@ -225,7 +225,7 @@ void cameraModeVehicle_Slot6_helper_822CC5A8(const PlayerCamera* camera, CameraM
 }
 
 // 0x822CCA18
-void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCamera* camera,
+void cameraModeVehicle_ReadTarget(CameraModeVehicle* self, PlayerCamera* camera,
                                              CameraModeVehicleTarget* out, Entity* target, float dt)
 {
     CameraModeVehicleState& state = self->state;
@@ -235,7 +235,7 @@ void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCame
     out->height = body->capsuleHeight * scale;
     out->depth = body->capsuleRadius * scale;
     out->body = body;
-    Common_util_82237268(body, &camera->targetShape);
+    Entity_GetBoundingCylinder(body, &camera->targetShape);
 
     const bool held = camera->hasHeldView && HoldsView(camera);
     if (held)
@@ -251,7 +251,7 @@ void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCame
     out->unk44 = 0.0f;
 
     float targetAngles[3];
-    Common_util_82217FD0(target, targetAngles);
+    Entity_GetWorldAngles(target, targetAngles);
     if (held)
     {
         out->rotation = Quat_Normalize(camera->heldRotation);
@@ -262,7 +262,7 @@ void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCame
         state.reverseTime = forwards < -0.5f ? state.reverseTime + dt : 0.0f;
         state.looksFromFront = state.wantsFrontView ? 1 : 0;
         float angles[3];
-        Common_util_82217FD0(body, angles);
+        Entity_GetWorldAngles(body, angles);
         state.lookBehindTime = camera->frameFlags & kFlagLookBehind ? state.lookBehindTime + dt : 0.0f;
         Vec4 rotation = body->rotation;
         if (state.lookBehindTime > 0.05f && !camera->viewJumped && !camera->modeJumped)
@@ -290,7 +290,7 @@ void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCame
     out->horizontalSpeed = std::sqrt(out->velocity.x * out->velocity.x + out->velocity.z * out->velocity.z);
     out->turnRate = WrapPi(out->angles[1] - state.lastTargetAngles[1]) * (1.0f / dt);
     out->isSeenFromFurther = 0;
-    out->unk58 = 0;
+    out->turnsToFaceTarget = 0;
     if (camera->viewJumped || camera->modeJumped || camera->lastTarget != target)
     {
         state.targetDepth = out->depth;
@@ -301,7 +301,7 @@ void cameraModeVehicle_Slot6_helper_822CCA18(CameraModeVehicle* self, PlayerCame
 }
 
 // 0x822CD498. The stick's yaw; half a turn while the view is from the front.
-float cameraModeVehicle_Slot6_helper_822CD498(const CameraModeVehicleState* state, const WorldPad* pad, float dt,
+float cameraModeVehicle_GetStickYaw(const CameraModeVehicleState* state, const WorldPad* pad, float dt,
                                               float stick)
 {
     const float x = pad ? pad->state.samples[pad->state.latestIndex].rightX : 0.0f;
@@ -317,7 +317,7 @@ float cameraModeVehicle_Slot6_helper_822CD498(const CameraModeVehicleState* stat
 
 // 0x822CD648. The camera's height, kept from the target's base up. The Xbox also takes four sines it drops when the
 // settings' unk0C is set, and never has unk78 over 0 where it reads it.
-void cameraModeVehicle_Slot6_helper_822CD648(CameraModeVehicleState* state, const VehicleCameraFixedSettings* settings,
+void cameraModeVehicle_SetHeightOverGround(CameraModeVehicleState* state, const VehicleCameraFixedSettings* settings,
                                              const CameraModeVehicleTarget* target, float height, float dt)
 {
     const float share = Clamp(target->horizontalSpeed * 0.033333335f, 0.0f, 1.0f);
@@ -348,7 +348,7 @@ void cameraModeVehicle_Slot6_helper_822CD648(CameraModeVehicleState* state, cons
 }
 
 // 0x822CD8D0. How far behind, how high and the pitch, by the target's speed.
-void cameraModeVehicle_Slot6_helper_822CD8D0(const CameraModeVehicleState* state,
+void cameraModeVehicle_GetWantedPlacement(const CameraModeVehicleState* state,
                                              const CameraModeVehiclePreset* preset, int32_t distance,
                                              const CameraModeVehicleTarget* target, const VehicleCameraFixedSettings* settings,
                                              float* behind, float* height, float* pitch)
@@ -372,7 +372,7 @@ void cameraModeVehicle_Slot6_helper_822CD8D0(const CameraModeVehicleState* state
 }
 
 // 0x822CDA10. Eases a pitch and roll; share is what's left of the pitch's gap at 300 frames a second.
-void cameraModeVehicle_Slot6_helper_822CDA10(float* angles, float roll, float pitch, float share, float rollShare,
+void cameraModeVehicle_EasePitchAndRoll(float* angles, float roll, float pitch, float share, float rollShare,
                                              float maxRoll, float dt)
 {
     const float wanted = Clamp(roll, -maxRoll, maxRoll);
@@ -381,14 +381,14 @@ void cameraModeVehicle_Slot6_helper_822CDA10(float* angles, float roll, float pi
 }
 
 // 0x822CDB40. The rotation from the angles, the yaw turned by the stick and the lead.
-void cameraModeVehicle_Slot6_helper_822CDB40(CameraModeVehicleState* state, const float* angles)
+void cameraModeVehicle_SetRotation(CameraModeVehicleState* state, const float* angles)
 {
     state->rotation = RotationFrom(WrapTwoPi(angles[0]), WrapTwoPi(state->stickYaw + state->leadYaw + angles[1]),
                                 WrapTwoPi(angles[2]));
 }
 
 // 0x822CE058. The held view, with the mode set to start again from it.
-void cameraModeVehicle_Slot6_helper_822CE058(PlayerCamera* camera, CameraModeVehicleState* state,
+void cameraModeVehicle_StepHeldView(PlayerCamera* camera, CameraModeVehicleState* state,
                                              const CameraModeVehicleTarget* target, WorldPad* pad, int32_t ease,
                                              float dt, float* yaw, float* pitch)
 {
@@ -396,7 +396,7 @@ void cameraModeVehicle_Slot6_helper_822CE058(PlayerCamera* camera, CameraModeVeh
     state->rotation = target->rotation;
     QuaternionToAngles(target->rotation, state->angles);
     state->lookAt = target->middle;
-    Common_util_822BE2D0(camera, yaw, pitch, ease, pad, dt, 75.0f, 60.0f, 160.0f);
+    PlayerCamera_TurnHeldView(camera, yaw, pitch, ease, pad, dt, 75.0f, 60.0f, 160.0f);
     camera->modeView.rotation = camera->heldRotation;
     state->behind = 0.1f;
     state->height = target->unk44;
@@ -425,7 +425,7 @@ float PitchShare(const CameraModeVehicleSettings& settings, float gap)
 }
 
 // 0x822CE238
-void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* preset, int32_t distance,
+void cameraModeVehicle_StepFollow(const CameraModeVehiclePreset* preset, int32_t distance,
                                              CameraModeVehicleState* state, const CameraModeVehicleTarget* target,
                                              const WorldPad* pad, float stick, float dt)
 {
@@ -436,7 +436,7 @@ void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* pres
     float behind;
     float height;
     float extraPitch;
-    cameraModeVehicle_Slot6_helper_822CD8D0(state, preset, distance, target, &kVehicleCameraFixedSettings, &behind, &height,
+    cameraModeVehicle_GetWantedPlacement(state, preset, distance, target, &kVehicleCameraFixedSettings, &behind, &height,
                                             &extraPitch);
     if (state->snapsToGoal)
     {
@@ -451,7 +451,7 @@ void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* pres
         state->sideways *= settings.slideLag;
         state->height += closed * (height - state->height);
     }
-    if (target->unk58)
+    if (target->turnsToFaceTarget)
     {
         const float yaw = Math_Atan2(target->middle.x - state->position.x, state->position.z + target->middle.z);
         wantedYaw = WrapTwoPi(WrapPi(yaw - wantedYaw) * (1.0f - state->leadShare) + wantedYaw);
@@ -461,7 +461,7 @@ void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* pres
     const float roll = gap * settings.rollPerYawGap;
     const float turn = Clamp(Closed(settings.yawLag, dt) * gap, -(dt * kPi), dt * kPi);
     const float yaw = WrapTwoPi(oldYaw + turn);
-    if (std::fabs(turn) > settings.leadTurnLimit * dt || target->unk58)
+    if (std::fabs(turn) > settings.leadTurnLimit * dt || target->turnsToFaceTarget)
         state->leadShareSpeed -= dt * kBlendRate;
     else
         state->leadShareSpeed += dt * kBlendRate;
@@ -469,26 +469,26 @@ void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* pres
     state->leadShare = Clamp(state->leadShareSpeed * dt + state->leadShare, 0.0f, 1.0f);
 
     float lead = Clamp(target->turnRate, -2.0f, 2.0f) * (settings.leadPerTurn * state->leadShare);
-    if (target->unk58)
+    if (target->turnsToFaceTarget)
         lead *= state->leadShare;
     if (!state->snapsToGoal)
         lead = WrapTwoPi(Closed(0.9979199767112732, dt) * WrapPi(lead - state->leadYaw) + state->leadYaw);
     state->leadYaw = lead;
-    state->stickYaw = cameraModeVehicle_Slot6_helper_822CD498(state, pad, dt, stick);
+    state->stickYaw = cameraModeVehicle_GetStickYaw(state, pad, dt, stick);
     const float slide =
         Clamp((1.0f - state->leadShare) * turn * (settings.slidePerTurn / dt), -settings.maxSlide, settings.maxSlide);
     state->sideways += Closed(0.9919999996200204, dt) * (slide - state->sideways);
 
     const float around[3] = {settings.staysOverGround ? 0.0f : oldPitch, state->stickYaw + yaw, 0.0f};
-    const Vec4 offset = Common_util_82234CA8(around, Vec4{state->sideways, state->height, state->behind, 0.0f});
+    const Vec4 offset = Vector3_RotateByEulerXYZ(around, Vec4{state->sideways, state->height, state->behind, 0.0f});
     state->position.x = target->middle.x + offset.x;
     state->position.z = target->middle.z + offset.z;
     if (settings.staysOverGround && !target->hasHeightLimit && !target->staysBelowLimit)
-        cameraModeVehicle_Slot6_helper_822CD648(state, &kVehicleCameraFixedSettings, target, height, dt);
+        cameraModeVehicle_SetHeightOverGround(state, &kVehicleCameraFixedSettings, target, height, dt);
     else
         state->position.y = target->middle.y + offset.y;
 
-    const Vec4 top = Common_util_82234CA8(around, Vec4{0.0f, state->height, state->targetDepth, 0.0f});
+    const Vec4 top = Vector3_RotateByEulerXYZ(around, Vec4{0.0f, state->height, state->targetDepth, 0.0f});
     const float down = state->position.y - (target->middle.y + top.y);
     const float pitch = Math_Atan2(-down, state->behind) + extraPitch;
     state->lookAt = target->middle;
@@ -503,17 +503,17 @@ void cameraModeVehicle_Slot6_helper_822CE238(const CameraModeVehiclePreset* pres
     }
     else
     {
-        cameraModeVehicle_Slot6_helper_822CDA10(angles, roll, pitch, share, settings.rollCloseShare, settings.maxRoll, dt);
+        cameraModeVehicle_EasePitchAndRoll(angles, roll, pitch, share, settings.rollCloseShare, settings.maxRoll, dt);
     }
-    cameraModeVehicle_Slot6_helper_822CDB40(state, angles);
+    cameraModeVehicle_SetRotation(state, angles);
     for (int32_t i = 0; i < 3; ++i)
         state->angles[i] = angles[i];
 }
 
 // 0x822CE850. Scales the preset's distances until the target's near and far edges fit the view.
-void cameraModeVehicle_Slot6_helper_822CE850(const PlayerCamera* camera, CameraModeVehicleState* state)
+void cameraModeVehicle_ZoomToFitTarget(const PlayerCamera* camera, CameraModeVehicleState* state)
 {
-    CameraModeVehiclePreset& preset = state->settings.presets[static_cast<uint8_t>(Common_util_82273EC0(camera, 1))];
+    CameraModeVehiclePreset& preset = state->settings.presets[static_cast<uint8_t>(PlayerCamera_GetDistanceIndex(camera, 1))];
     const Vec4& base = camera->targetShape.base;
     Vec4 direction = Vec3_Normalize(Sub(base, state->position));
     direction.y = 0.0f;
@@ -541,7 +541,7 @@ void cameraModeVehicle_Slot6_helper_822CE850(const PlayerCamera* camera, CameraM
 }
 
 // 0x822CC710
-void cameraModeVehicle_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld*,
+void cameraModeVehicle_Step(Object* object, PlayerCamera* camera, WorldPad* pad, float dt, GameWorld*,
                              Entity* target)
 {
     auto* const self = static_cast<CameraModeVehicle*>(object);
@@ -551,15 +551,15 @@ void cameraModeVehicle_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad
     state.time += dt;
     state.keepsTargetInView = 1;
     if (camera->modeJumped)
-        cameraModeVehicle_Slot6_helper_822CC5A8(camera, &state);
+        cameraModeVehicle_StartFromAppliedView(camera, &state);
     if (pad)
     {
         if (HoldsView(camera))
             state.snapsToGoal = 1;
-        cameraModeVehicle_Slot6_helper(&state, camera, pad);
+        cameraModeVehicle_StepControls(&state, camera, pad);
     }
     CameraModeVehicleTarget now;
-    cameraModeVehicle_Slot6_helper_822CCA18(self, camera, &now, target, dt);
+    cameraModeVehicle_ReadTarget(self, camera, &now, target, dt);
     if (camera->viewJumped)
     {
         state.snapsToGoal = 1;
@@ -569,17 +569,17 @@ void cameraModeVehicle_Slot6(Object* object, PlayerCamera* camera, WorldPad* pad
     }
     if (HoldsView(camera))
     {
-        cameraModeVehicle_Slot6_helper_822CE058(camera, &state, &now, pad,
+        cameraModeVehicle_StepHeldView(camera, &state, &now, pad,
                                                 static_cast<int32_t>(camera->frameFlags & kFlagEaseView), dt,
                                                 &view.extraAngles[1], &view.extraAngles[0]);
     }
     else
     {
-        const int32_t index = static_cast<uint8_t>(Common_util_82273EC0(camera, 1));
-        cameraModeVehicle_Slot6_helper_822CE238(&state.settings.presets[index], camera->distance, &state, &now, pad, stick,
+        const int32_t index = static_cast<uint8_t>(PlayerCamera_GetDistanceIndex(camera, 1));
+        cameraModeVehicle_StepFollow(&state.settings.presets[index], camera->distance, &state, &now, pad, stick,
                                                 dt);
         if (state.keepsTargetInView)
-            cameraModeVehicle_Slot6_helper_822CE850(camera, &state);
+            cameraModeVehicle_ZoomToFitTarget(camera, &state);
     }
     state.lastTargetPosition = now.middle;
     for (int32_t i = 0; i < 3; ++i)
@@ -598,7 +598,7 @@ const ObjectClass* CameraModeVehicle_GetClass()
     static const CameraObjClass objectClass = {
         {cameraModeVehicle_GetSize, cameraModeVehicle_Init, ObjectClass_DoNothing, ObjectClass_DoNothing, nullptr},
         ReturnZero,
-        cameraModeVehicle_Slot6,
+        cameraModeVehicle_Step,
         ObjectClass_DoNothing};
     return &objectClass;
 }

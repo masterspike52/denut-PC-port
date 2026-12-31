@@ -17,7 +17,7 @@ constexpr uint32_t kShapeRecordValues = 16;
 constexpr uint32_t kShapeChunkBytes = 0x60;   // HavokPackfileChunk, then its mass properties
 constexpr uint32_t kRagdollChunkBytes = 0x20; // HavokRagdollChunk
 constexpr uint32_t kPhysicsChunkBytes = 0x40; // HavokPhysicsChunk
-constexpr uint32_t kBodyRecordBytes = 0xC0;   // HavokPhysicsChunk_20
+constexpr uint32_t kBodyRecordBytes = 0xC0;   // HavokBodyRecord
 constexpr uint32_t kNameBytes = 0x40;
 constexpr uint32_t kAttachmentBytes = 8; // AttachmentAsset
 constexpr uint32_t kIndicesPerTriangle = 3;
@@ -56,10 +56,10 @@ void VisitMeshChunk(Codec& c, uint32_t at)
     c.Record("mass", at + 0x30, VisitMass);
 }
 
-// Only the first unk00 values of each kind mean anything; the rest is what the Xbox's tools had in memory.
+// Only the first modelValueCount values of each kind mean anything; the rest is what the Xbox's tools had in memory.
 void VisitShapeRecord(Codec& c, uint32_t at)
 {
-    c.I32("unk00", at + 0x00);
+    c.I32("modelValueCount", at + 0x00);
     c.U32s("modelValueIndex", at + 0x04, kShapeRecordValues);
     c.U32s("modelValue", at + 0x44, kShapeRecordValues);
 }
@@ -104,23 +104,23 @@ void VisitBodyRecord(Codec& c, uint32_t at)
 
 void VisitName(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at + 0x00, kNameBytes);
+    c.Text("name", at + 0x00, kNameBytes);
 }
 
 // Chunk 6.
 void VisitPhysicsChunk(Codec& c, uint32_t at)
 {
-    const uint32_t count10 = c.U32("unk14", at + 0x14);
+    const uint32_t count10 = c.U32("partCount", at + 0x14);
     c.PointerList("partKeys", at + 0x10, count10, kListBytes, VisitShapeKeys);
     const uint32_t count18 = c.U32("indexCount", at + 0x1C);
     c.PointerU32s("indices", at + 0x18, count18);
-    const uint32_t count20 = c.U32("unk24", at + 0x24);
+    const uint32_t count20 = c.U32("bodyRecordCount", at + 0x24);
     c.PointerList("bodyRecords", at + 0x20, count20, kBodyRecordBytes, VisitBodyRecord);
-    const uint32_t count28 = c.U32("unk2C", at + 0x2C);
+    const uint32_t count28 = c.U32("bodyRecordIndexCount", at + 0x2C);
     VisitPointerI32s(c, "bodyRecordIndices", at + 0x28, count28);
-    const uint32_t count30 = c.U32("unk34", at + 0x34);
+    const uint32_t count30 = c.U32("constraintNameCount", at + 0x34);
     c.PointerList("constraintNames", at + 0x30, count30, kNameBytes, VisitName);
-    const uint32_t count38 = c.U32("unk3C", at + 0x3C);
+    const uint32_t count38 = c.U32("constraintNameIndexCount", at + 0x3C);
     VisitPointerI32s(c, "constraintNameIndices", at + 0x38, count38);
 }
 

@@ -69,7 +69,7 @@ void hkVector4_setRotatedDir(Vec4* out, const Matrix44* rotation, const Vec4* di
 }
 
 // 0x8291BCF0, the same code over an hkMatrix3.
-void hkVector4_setRotatedDir_8291BCF0(Vec4* out, const Matrix44* matrix, const Vec4* v)
+void hkVector4_setMulMatrix3(Vec4* out, const Matrix44* matrix, const Vec4* v)
 {
     *out = Rotate(*matrix, *v);
 }
@@ -204,7 +204,7 @@ void hkTransform_setMulInverseMul(Matrix44* out, const Matrix44* a, const Matrix
 }
 
 // 0x8291ED70
-void Class82115894_util(Matrix44* out, const Vec4* v)
+void hkMatrix3_setCrossSkewSymmetric(Matrix44* out, const Vec4* v)
 {
     const Vec4 in = *v;
     out->r[0] = Vec4{0.0f, in.z, -in.y, 0.0f};
@@ -252,7 +252,7 @@ void hkMatrix3_mulColumnsComponentwise(Vec4* matrix, const Vec4* scale)
 }
 
 // 0x8291F118
-void hkMatrix3_setMul_8291F118(Matrix44* out, const Matrix44* a, const Matrix44* b)
+void hkMatrix3_setMul(Matrix44* out, const Matrix44* a, const Matrix44* b)
 {
     const Matrix44 left = *a;
     const Matrix44 right = *b;
@@ -261,21 +261,21 @@ void hkMatrix3_setMul_8291F118(Matrix44* out, const Matrix44* a, const Matrix44*
 }
 
 // 0x8291F278. The transform's rotation, the matrix, then the rotation's inverse.
-void SharedVf6_util_8291F278(Vec4* matrix, const Matrix44* transform)
+void hkMatrix3_changeBasis(Vec4* matrix, const Matrix44* transform)
 {
     const Matrix44 rotation = *transform;
     const Matrix44 inverse{{Vec4{rotation.r[0].x, rotation.r[1].x, rotation.r[2].x, 0.0f},
                             Vec4{rotation.r[0].y, rotation.r[1].y, rotation.r[2].y, 0.0f},
                             Vec4{rotation.r[0].z, rotation.r[1].z, rotation.r[2].z, 0.0f}, Vec4{}}};
     Matrix44 out{{matrix[0], matrix[1], matrix[2], Vec4{}}};
-    hkMatrix3_setMul_8291F118(&out, &out, &inverse);
-    hkMatrix3_setMul_8291F118(&out, &rotation, &out);
+    hkMatrix3_setMul(&out, &out, &inverse);
+    hkMatrix3_setMul(&out, &rotation, &out);
     for (int i = 0; i < 3; ++i)
         matrix[i] = out.r[i];
 }
 
 // 0x829D40F0. Nothing's filled in for a sphere without a radius or a mass.
-void Common_util_829D40F0(float radius, float mass, HavokMassProperties* out)
+void hkpInertiaTensorComputer_computeSphere(float radius, float mass, HavokMassProperties* out)
 {
     if (mass <= 0.0f || radius <= 0.0f)
         return;
@@ -289,7 +289,7 @@ void Common_util_829D40F0(float radius, float mass, HavokMassProperties* out)
 }
 
 // 0x829D67F8. A cylinder and two half spheres, the mass shared by volume; the Xbox adds the three parts' tensors up.
-void Rope_util_829D67F8(const Vec4* vertexA, const Vec4* vertexB, float radius, float mass, HavokMassProperties* out)
+void hkpInertiaTensorComputer_computeCapsule(const Vec4* vertexA, const Vec4* vertexB, float radius, float mass, HavokMassProperties* out)
 {
     if (mass <= 0.0f || radius <= 0.0f)
         return;

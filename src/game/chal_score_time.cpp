@@ -136,7 +136,7 @@ ChalScoreTime::ChalScoreTime() : UIScene(52)
 ChalScoreTime::~ChalScoreTime()
 {
     if (scoreIcon)
-        Common_util_82A53258(scoreIconTexture, 1);
+        XuiTextureCache_Release(scoreIconTexture, 1);
     if (healthIcon)
     {
         Asset_Release(const_cast<TextureRecord*>(healthIcon));
@@ -176,7 +176,7 @@ int32_t ChalScoreTime::OnInit(const void* data)
         XuiElementGetChildById(child.parent ? Element(this, child.parent) : object, child.id, Slot(this, child.offset));
 
     barShowsScore = params->rankMode == kRankByScore && !params->isOnline;
-    unk194 = static_cast<int32_t>(params->unk28);
+    lowerIsBetter = static_cast<int32_t>(params->lowerIsBetter);
     rowsHaveNoScores = params->isOnline && !params->showsScore;
     showsPosition = static_cast<int32_t>(params->scoreIsPosition);
     tracksHealth = static_cast<int32_t>(params->showsHealth);
@@ -199,8 +199,8 @@ int32_t ChalScoreTime::OnInit(const void* data)
         const AssetId id = static_cast<AssetId>(params->scoreIcon);
         scoreIcon = static_cast<const TextureRecord*>(Asset_Get(&id, 0));
         WString_Printf(text.get(), kTextSize, u"tex://scoreicon_%d", userIndex);
-        Common_util_8254B058(scoreIcon, text.get(), &scoreIconTexture, 0);
-        Common_util_82A25808(Element(this, 0x14C), text.get());
+        XuiTextureCache_AddTextureRecord(scoreIcon, text.get(), &scoreIconTexture, 0);
+        XuiImageElement_SetImagePath(Element(this, 0x14C), text.get());
         icon = score;
     }
     Show(this, 0x14C, icon);
@@ -245,12 +245,12 @@ int32_t ChalScoreTime::OnInit(const void* data)
 
     String_AppendTimeMinSec(narrow.get(), kTextSize, params->time, 0);
     WString_Printf(text.get(), kTextSize, u"%hs", narrow.get());
-    Common_util_82A25780(Element(this, 0xC8), text.get());
+    XuiTextElement_SetText(Element(this, 0xC8), text.get());
     if (showsPosition)
         GameText_GetChallenge("position1", text.get(), kTextSize, 1);
     else
         WString_Printf(text.get(), kTextSize, u"%d", params->score);
-    Common_util_82A25780(Element(this, 0xC4), text.get());
+    XuiTextElement_SetText(Element(this, 0xC4), text.get());
     barRightValue = std::bit_cast<float>(params->barValues[0]);
     barFirstMark = std::bit_cast<float>(params->barValues[1]);
     barSecondMark = std::bit_cast<float>(params->barValues[2]);
@@ -261,7 +261,7 @@ int32_t ChalScoreTime::OnInit(const void* data)
 }
 
 // 0x825AF730. Its saved state is 68 bytes with only the scene index set.
-void* ChalScoreTime::vf21()
+void* ChalScoreTime::SaveState()
 {
     constexpr uint32_t kStateSize = 68;
     auto* const state = static_cast<int32_t*>(Mem_Alloc(kStateSize));
@@ -282,12 +282,12 @@ int32_t ChalScoreTime_c_DrawHealthIcon(ChalScoreTime* scene, int32_t* handled)
         XuiSend_XM_GET_BOUNDS(element, &width, &height);
         const float y = height * kHalf + position[1];
         const float x = width * kHalf + position[0] + Layout_MenuCanvasLeft();
-        const float scale = width / static_cast<float>(GetU16_24(scene->healthIcon));
+        const float scale = width / static_cast<float>(TextureRecord_GetWidth(scene->healthIcon));
         float opacity = 0.0f;
-        if (BanjoHealthIndicator_util(element, &opacity) >= 0 && opacity > 0.0f)
+        if (XuiElementGetOpacity(element, &opacity) >= 0 && opacity > 0.0f)
         {
             const auto alpha = static_cast<uint8_t>(static_cast<int64_t>(opacity * 255.0f));
-            AssetStreamerHook_util_82556A50(x, y, scale, alpha, scene->health, scene->healthIcon);
+            Render_DrawHealthIcon(x, y, scale, alpha, scene->health, scene->healthIcon);
         }
     }
     *handled = 0;
@@ -326,8 +326,8 @@ void ChalScoreTime_c_SetTime(UIScene* base, float seconds)
     time[0] = 0;
     String_AppendTimeMinSec(time, sizeof(time), seconds >= 0.0f ? seconds : 0.0f, 0);
     WString_Printf(text, kTextSize, u"%hs", time);
-    Common_util_82A25780(Element(scene, 0xC8), text);
-    Common_util_82A25780(Element(scene, 0x17C), text);
+    XuiTextElement_SetText(Element(scene, 0xC8), text);
+    XuiTextElement_SetText(Element(scene, 0x17C), text);
     if (!scene->barShowsScore)
         ChalScoreTime_c_UpdateProgressMarker(scene, seconds);
 }
@@ -348,7 +348,7 @@ void ChalScoreTime_c_SetScore(UIScene* base, int32_t score)
     {
         WString_Printf(text, kTextSize, u"%d", score < 0 ? 0 : score);
     }
-    Common_util_82A25780(Element(scene, 0xC0), text);
+    XuiTextElement_SetText(Element(scene, 0xC0), text);
     if (!scene->barShowsScore)
         return;
     const auto value = static_cast<float>(score);
@@ -385,16 +385,16 @@ void ChalScoreTime_c_ValueToBarPosition(ChalScoreTime* scene, float value, float
 }
 
 // 0x825AFA90. Lights one of the three medals at 0xF4 to 0xFC: 0xFC for 0 and 1, 0xF8 for 2, 0xF4 for 3.
-void WorldHook4_shared_825AFA90(UIScene* base, uint32_t medal)
+void ChalScoreTime_c_LightMedal(UIScene* base, uint32_t medal)
 {
     auto* const scene = static_cast<ChalScoreTime*>(base);
-    Common_util_821E81A0(Element(scene, 0xF4), medal == 3 ? 1.0f : 0.0f);
-    Common_util_821E81A0(Element(scene, 0xF8), medal == 2 ? 1.0f : 0.0f);
-    Common_util_821E81A0(Element(scene, 0xFC), medal < 2 ? 1.0f : 0.0f);
+    XuiElementSetOpacity(Element(scene, 0xF4), medal == 3 ? 1.0f : 0.0f);
+    XuiElementSetOpacity(Element(scene, 0xF8), medal == 2 ? 1.0f : 0.0f);
+    XuiElementSetOpacity(Element(scene, 0xFC), medal < 2 ? 1.0f : 0.0f);
 }
 
 // 0x825AFCD8. Hides the row's elements of the set rowsHaveNoScores picks.
-void WorldHook4_shared_825AFCD8(UIScene* base, uint32_t row)
+void ChalScoreTime_c_HideRow(UIScene* base, uint32_t row)
 {
     auto* const scene = static_cast<ChalScoreTime*>(base);
     const uint32_t step = row * 4;
@@ -415,7 +415,7 @@ void WorldHook4_shared_825AFCD8(UIScene* base, uint32_t row)
 
 // 0x825AFB40. Shows the row's fill and sets its gradient's two stop colours. The Xbox also builds and clears a
 // property value it never uses.
-void UsesStr_Fill_825AFB40(ChalScoreTime* scene, uint32_t row, uint32_t color, uint32_t color2)
+void ChalScoreTime_c_SetRowFillColours(ChalScoreTime* scene, uint32_t row, uint32_t color, uint32_t color2)
 {
     XUIElementPropVal fill;
     XUIElementPropVal gradient;
@@ -448,19 +448,19 @@ void UsesStr_Fill_825AFB40(ChalScoreTime* scene, uint32_t row, uint32_t color, u
     XUIElementPropVal_Clear(&fill);
 }
 
-// 0x82553FC8. Fills a row of the player's pause holder scene: the score, the "position%d" text, the name and the
+// 0x82553FC8. Fills a row of the player's score and time scene: the score, the "position%d" text, the name and the
 // fill's colours; rowsHaveNoScores picks the set of elements.
-void WorldHook4_util_82553FC8(Profile* player, uint32_t row, int32_t score, int32_t position, uint32_t color,
+void ChalScoreTime_c_ShowRowForPlayer(Profile* player, uint32_t row, int32_t score, int32_t position, uint32_t color,
                               uint32_t color2, const char16_t* name)
 {
-    auto* const scene = static_cast<ChalScoreTime*>(WorldHook4_util_8225E4E8(g_app->layoutStack, player));
+    auto* const scene = static_cast<ChalScoreTime*>(IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player));
     if (!scene)
         return;
     const uint32_t step = row * 4;
     char16_t text[kTextSize] = {};
     XuiElementSetShow(Element(scene, 0xD4 + step), 1);
     WString_Printf(text, kTextSize, u"%d", score);
-    Common_util_82A25780(Element(scene, 0xD4 + step), text);
+    XuiTextElement_SetText(Element(scene, 0xD4 + step), text);
 
     char16_t place[kTextSize] = {};
     char key[32];
@@ -468,23 +468,23 @@ void WorldHook4_util_82553FC8(Profile* player, uint32_t row, int32_t score, int3
     GameText_GetChallenge(key, place, kTextSize, 1);
     void* const placeElement = Element(scene, (scene->rowsHaveNoScores ? 0xEC : 0xDC) + step);
     XuiElementSetShow(placeElement, 1);
-    Common_util_82A25780(placeElement, place);
+    XuiTextElement_SetText(placeElement, place);
 
     void* const nameElement = Element(scene, (scene->rowsHaveNoScores ? 0xE4 : 0xCC) + step);
     XuiElementSetShow(nameElement, 1);
-    Common_util_82A25780(nameElement, name);
-    UsesStr_Fill_825AFB40(scene, row, color, color2);
+    XuiTextElement_SetText(nameElement, name);
+    ChalScoreTime_c_SetRowFillColours(scene, row, color, color2);
 }
 
-// 0x82554128. Shows or hides the time and the two elements at 0x160 and 0x164 on the player's pause holder scene,
-// recording it with event 111.
-void WorldHook4_util_82554128(Profile* player, bool show)
+// 0x82554128. Shows or hides the time and the two elements at 0x160 and 0x164 on the player's score and time
+// scene, recording it with event 111.
+void ChalScoreTime_c_ShowTimeForPlayer(Profile* player, bool show)
 {
-    auto* const scene = static_cast<ChalScoreTime*>(WorldHook4_util_8225E4E8(g_app->layoutStack, player));
+    auto* const scene = static_cast<ChalScoreTime*>(IngameView_GetChallengeScoreTimeScene(g_app->layoutStack, player));
     if (!scene)
         return;
     XuiElementSetShow(Element(scene, 0xC8), show);
     XuiElementSetShow(Element(scene, 0x160), show);
     XuiElementSetShow(Element(scene, 0x164), show);
-    WorldHook4_util_helper_8252F050(player, show);
+    LevelScript_RecordScoreSceneShown(player, show);
 }

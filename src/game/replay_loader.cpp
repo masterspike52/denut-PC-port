@@ -38,19 +38,19 @@ int32_t Replay_ValidateHeader(const void* replay, uint32_t size)
     if (version != kReplayVersion && version != kOldReplayVersion)
         return 6;
     const int32_t last = version > kOldReplayVersion ? kLastType : kOldLastType;
-    if (header->sizesChecksum != UsesStr_replay_scene_helper_82527670(last))
+    if (header->sizesChecksum != Replay_CalcSizesChecksumUpTo(last))
         return 6;
     for (int32_t i = 0; i < 16; ++i)
     {
         if (version > kOldReplayVersion && header->needsDlc[i] && (i || g_loadedDlcCount <= 0))
             return 4;
     }
-    return Group823C0DC0_82519660(nullptr, nullptr, replay, size, last, true) ? 0 : 2;
+    return Replay_LoadRecords(nullptr, nullptr, replay, size, last, true) ? 0 : 2;
 }
 
 // 0x82519660. Chunks follow the header back to back; a chunk running past the end fails. Without checkOnly the
 // lists' records are fixed up once all are in.
-bool Group823C0DC0_82519660(FixedPool* pool, ReplayRecordList** lists, const void* replay, uint32_t size,
+bool Replay_LoadRecords(FixedPool* pool, ReplayRecordList** lists, const void* replay, uint32_t size,
                             int32_t typeLimit, bool checkOnly)
 {
     const auto* const base = static_cast<const uint8_t*>(replay);
@@ -65,7 +65,7 @@ bool Group823C0DC0_82519660(FixedPool* pool, ReplayRecordList** lists, const voi
             uint32_t header[2];
             std::memcpy(header, chunk, sizeof(header));
             const uint8_t* const next = chunk + header[0];
-            if (next > end || !Group823C0DC0_8252A690(pool, lists, chunk, static_cast<uint32_t>(end - chunk), &timeBase,
+            if (next > end || !Replay_LoadChunk(pool, lists, chunk, static_cast<uint32_t>(end - chunk), &timeBase,
                                                       typeLimit, checkOnly))
                 return false;
             chunk = next + kChunkHeaderSize;
@@ -74,13 +74,13 @@ bool Group823C0DC0_82519660(FixedPool* pool, ReplayRecordList** lists, const voi
         }
     }
     if (!checkOnly)
-        Group823C0DC0_82518DA0(lists);
+        Replay_LinkRecords(lists);
     return true;
 }
 
 // 0x8252A690. Inflates the chunk through the compression arena's allocator and parses what comes out; a size that
 // doesn't match the chunk's header fails.
-bool Group823C0DC0_8252A690(FixedPool* pool, ReplayRecordList** lists, const uint8_t* chunk, uint32_t size,
+bool Replay_LoadChunk(FixedPool* pool, ReplayRecordList** lists, const uint8_t* chunk, uint32_t size,
                             float* timeBase, int32_t typeLimit, bool checkOnly)
 {
     uint32_t header[2] = {};
@@ -89,8 +89,8 @@ bool Group823C0DC0_8252A690(FixedPool* pool, ReplayRecordList** lists, const uin
     if (packed > size - kChunkHeaderSize)
         return false;
     const uint32_t unpacked = header[1];
-    g_zlibFree = AsyncLoad_util_helper_8252B8D0;
-    g_zlibAlloc = AsyncLoad_util_helper;
+    g_zlibFree = CompressionArena_Free;
+    g_zlibAlloc = CompressionArena_Alloc;
     auto* const data = static_cast<uint8_t*>(Mem_Alloc(unpacked));
     ZStream stream = {};
     stream.nextIn = chunk + kChunkHeaderSize;
@@ -108,7 +108,7 @@ bool Group823C0DC0_8252A690(FixedPool* pool, ReplayRecordList** lists, const uin
         Mem_Free(data);
         return false;
     }
-    const bool parsed = Group823C0DC0_82518928(pool, lists, data, unpacked, timeBase, typeLimit, checkOnly);
+    const bool parsed = Replay_ParseRecords(pool, lists, data, unpacked, timeBase, typeLimit, checkOnly);
     Mem_Free(data);
     return parsed;
 }
@@ -121,8 +121,8 @@ const uint32_t kReplayParsedRecordSizes[kReplayRecordTypes] = { // 0x82D8C530
     1072, 24, 16,  12,  8,  940, 12,  984, 12,  68,  12, 12,  912, 12,  16,  16,  16,  20,  176, 12,  12,
     96,   8,  1,   1,   1,  40,  8,   976, 64,  12,  12, 12,  12,  12,  12,  4,   1,
 };
-uint32_t g_deepestRebuildNesting = 0; // 0x82E19EC4
-uint32_t g_rebuildNesting = 0;        // 0x82E19EC8
+uint32_t g_mostReplayBlocks = 0; // 0x82E19EC4
+uint32_t g_replayBlockCount = 0;        // 0x82E19EC8
 
 namespace
 {
@@ -131,7 +131,7 @@ constexpr int32_t kKeyType = 1;
 constexpr int32_t kQuadType = 25;
 constexpr int32_t kBlockSpawnType = 30;
 constexpr int32_t kBlockSplitType = 32;
-constexpr int32_t kBlockRebuildType = 33;
+constexpr int32_t kBlockDestroyType = 33;
 constexpr int32_t kModelValueType = 34;
 constexpr int32_t kIdType = 51;
 constexpr int32_t kBackgroundType = 59;
@@ -183,9 +183,9 @@ struct KeyPayload
 struct QuadPayload
 {
     float corners[4][4];
-    float unk40;
+    float newerEndDarkness;
     uint8_t unk44[4];
-    float unk48;
+    float olderEndDarkness;
     uint8_t unk4C[4];
     uint32_t id; // 0x50
     uint8_t unk54[0x14];
@@ -196,9 +196,9 @@ struct QuadPayload
 };
 } // namespace
 
-// 0x82518928. Each record is its {type, time} header then the type's file size of data. Types 30 and 33 track the
-// block rebuild nesting, and type 59 also adds a type 60 copy of its data to list 1.
-bool Group823C0DC0_82518928(FixedPool* pool, ReplayRecordList** lists, const uint8_t* data, uint32_t size,
+// 0x82518928. Each record is its {type, time} header then the type's file size of data. Types 30 and 33 count
+// the blocks alive, and type 59 also adds a type 60 copy of its data to list 1.
+bool Replay_ParseRecords(FixedPool* pool, ReplayRecordList** lists, const uint8_t* data, uint32_t size,
                             float* timeBase, int32_t typeLimit, bool checkOnly)
 {
     uint32_t offset = kRecordHeaderSize;
@@ -214,11 +214,11 @@ bool Group823C0DC0_82518928(FixedPool* pool, ReplayRecordList** lists, const uin
         if (type <= 0 || type >= typeLimit)
             return false;
         if (type == kBlockSpawnType)
-            ++g_rebuildNesting;
-        else if (type == kBlockRebuildType)
-            --g_rebuildNesting;
-        if (g_deepestRebuildNesting <= g_rebuildNesting)
-            g_deepestRebuildNesting = g_rebuildNesting;
+            ++g_replayBlockCount;
+        else if (type == kBlockDestroyType)
+            --g_replayBlockCount;
+        if (g_mostReplayBlocks <= g_replayBlockCount)
+            g_mostReplayBlocks = g_replayBlockCount;
         if (timeBase && !KeepsTime(type))
         {
             if (*timeBase < 0.0f)
@@ -263,8 +263,8 @@ bool Group823C0DC0_82518928(FixedPool* pool, ReplayRecordList** lists, const uin
                 out->corners[i][1] = quad.corners[i][1];
                 out->corners[i][2] = quad.corners[i][2];
             }
-            out->unk30[0] = quad.unk40;
-            out->unk30[1] = quad.unk48;
+            out->endDarkness[0] = quad.newerEndDarkness;
+            out->endDarkness[1] = quad.olderEndDarkness;
             out->stripStart = quad.stripStart;
             out->id = quad.id;
             out->lifetime = quad.lifetime;
@@ -396,7 +396,7 @@ uint32_t Word(const ReplayRecord* record, uint32_t offset)
 }
 
 // 0x82522B38. Points the slot at the latest record of the types with the key, leaving it alone when there's none.
-void Group823C0DC0_82522B38(const ReplayRecordList* list, const RecordMaps& maps, uint32_t key,
+void ReplayRecordList_FindLatest(const ReplayRecordList* list, const RecordMaps& maps, uint32_t key,
                             const ReplayRecord** slot, std::initializer_list<int32_t> types)
 {
     const ReplayRecord* latest = nullptr;
@@ -414,7 +414,7 @@ void Group823C0DC0_82522B38(const ReplayRecordList* list, const RecordMaps& maps
 }
 
 // 0x825228C8. The latest record of each type with the key takes the record as its next, unless it has one.
-void Group823C0DC0_825228C8(const ReplayRecordList* list, const RecordMaps& maps, uint32_t key,
+void ReplayRecordList_LinkNext(const ReplayRecordList* list, const RecordMaps& maps, uint32_t key,
                             const ReplayRecord* record, std::initializer_list<int32_t> types)
 {
     for (const int32_t type : types)
@@ -432,7 +432,7 @@ void Group823C0DC0_825228C8(const ReplayRecordList* list, const RecordMaps& maps
 
 // 0x82518DA0. Each record of list 0 gets the latest earlier records of its kinds with its key, and those that chain
 // forward take it as their next. The maps are std::unordered_map, whose destructor stands in for 0x825195E0.
-void Group823C0DC0_82518DA0(ReplayRecordList** lists)
+void Replay_LinkRecords(ReplayRecordList** lists)
 {
     const ReplayRecordList* const list = lists[0];
     RecordMaps maps;
@@ -443,10 +443,10 @@ void Group823C0DC0_82518DA0(ReplayRecordList** lists)
             break;
         const auto word = [record](uint32_t offset) { return Word(record, offset); };
         const auto find = [&](uint32_t xbox, uint32_t key, std::initializer_list<int32_t> types) {
-            Group823C0DC0_82522B38(list, maps, key, Link(record, xbox), types);
+            ReplayRecordList_FindLatest(list, maps, key, Link(record, xbox), types);
         };
         const auto link = [&](uint32_t key, std::initializer_list<int32_t> types) {
-            Group823C0DC0_825228C8(list, maps, key, record, types);
+            ReplayRecordList_LinkNext(list, maps, key, record, types);
         };
         const int32_t type = record->type;
         uint32_t key = 0;

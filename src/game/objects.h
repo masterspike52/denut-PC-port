@@ -19,7 +19,7 @@ struct Object
     int32_t type; // 0x04, its type
     int32_t tag;  // 0x08, its object tag, from the params' tagName
     uint32_t assetId;  // 0x0C, Object_Create clears it; obj_Init gives it the params' asset
-    uint32_t typeBits; // 0x10, LevelElement4_Run gives it its element's
+    uint32_t typeBits; // 0x10, LevelElementPlayerSpawn_Run gives it its element's
     uint32_t unk14;    // 0x14, cleared by obj_Init
     uint8_t unk18[4];
     int32_t isNetworked;          // 0x1C, Object_DestroyAndFree only unlinks netObject and g_networkedObjects while set
@@ -82,7 +82,7 @@ const ObjectClass* EntityUiMainMenu_GetClass();    // 0x82497110
 
 const ObjectClass* ObjectType_Class(int32_t type); // 0x82245958
 void Object_RunDestroyChain(Object* object, int32_t type, ObjectDestroyStep previous); // 0x8236A828
-bool Group821EDD50(Object* object);  // 0x821EDD50
+bool Object_IsNetworked(Object* object);  // 0x821EDD50
 void Object_DestroyAndFree(void* object); // 0x822459C0
 // Makes an object of the type from the params, its net object given when it comes from the network.
 Object* Object_Create(int32_t type, const ObjCreateParams* params, MultiplayerObject* net); // 0x8236A570
@@ -111,7 +111,7 @@ inline const char* ObjCreateParams_ClassName(const ObjCreateParams* params)
     return params->definitionName + 9;
 }
 
-// The avatar class's 448-byte params (Common_util_822B9B40 makes them); the classes the levels place extend them.
+// The avatar class's 448-byte params (AvatarParams_InitDefaults makes them); the classes the levels place extend them.
 struct AvatarParams : ObjCreateParams
 {
     float position[3];         // 0x98, a position
@@ -142,16 +142,16 @@ struct AvatarParams : ObjCreateParams
     float restitution;              // 0x100, 0.5 by default
     float friction;                 // 0x104, likewise
     float mass;                     // 0x108
-    uint32_t unk10C;                // 0x10C
+    uint32_t bodyStartsActive;                // 0x10C
     float centerOfMassOffset[3];    // 0x110
     uint32_t hasCollisionSound;     // 0x11C
     char collisionSoundName[0x40];  // 0x120
     uint32_t makesProbe;            // 0x160
-    uint32_t unk164;                // 0x164
-    uint32_t unk168;                // 0x168
+    uint32_t isBuoyant;                // 0x164
+    uint32_t probeDragLevel;                // 0x168
     uint32_t probeId;               // 0x16C
     char collisionEffectName[0x40]; // 0x170
-    float unk1B0;                   // 0x1B0, 1 by default
+    float collisionDamageScale;                   // 0x1B0, 1 by default
     uint32_t navigationKind;        // 0x1B4
     uint32_t usableOnline;          // 0x1B8
     uint32_t ownerOnlyOnline;       // 0x1BC
@@ -192,8 +192,8 @@ extern const char* const kObjectTags[448];           // the other object tags, s
 
 void ObjCreateParams_InitNull(ObjCreateParams* params); // 0x8236C3D0
 void ObjCreateParams_SetTag(ObjCreateParams* params, int32_t tag); // 0x8236C470, 0 is objTag_Null
-void Common_util_822B9B40(AvatarParams* params);                 // 0x822B9B40
-void Common_util_822B9CE8(AvatarParams* params, const Vec4* rotation); // 0x822B9CE8, the angles from a quaternion
+void AvatarParams_InitDefaults(AvatarParams* params);                 // 0x822B9B40
+void AvatarParams_SetAnglesFromQuat(AvatarParams* params, const Vec4* rotation); // 0x822B9CE8, the angles from a quaternion
 
 ObjCreateParams* Asset_AllocCopy(const AssetId* id); // 0x8224AA08
 int32_t ObjectTypes_Find(const char* name); // 0x821E5370

@@ -46,13 +46,13 @@ constexpr float kPi = 3.1415927f;
 constexpr float kQuarterPi = 0.7853982f; // flt_82DA32F4
 constexpr float kRadiansPerDegree = 0.017453292f;
 
-bool HasState(EntityAC8* body, int32_t state)
+bool HasState(ActorBody* body, int32_t state)
 {
-    return body->states.states && Common_util_821C5540(&body->states, state);
+    return body->states.states && actorBody_FindState(&body->states, state);
 }
 
 // The state for a hit, the two after it in water: the second in mode 3.
-int32_t StateFor(const EntityAC8* body, int32_t onLand, int32_t inWater)
+int32_t StateFor(const ActorBody* body, int32_t onLand, int32_t inWater)
 {
     if (!actor_state::Flag(body, kActorBodyFlagIsWaterBased))
         return onLand;
@@ -60,31 +60,31 @@ int32_t StateFor(const EntityAC8* body, int32_t onLand, int32_t inWater)
 }
 
 // Keeps who hit it and how on the body.
-void KeepHit(EntityAC8* body, const ActorHit* hit, int32_t taken)
+void KeepHit(ActorBody* body, const ActorHit* hit, int32_t taken)
 {
     body->damageTaken = taken;
-    body->blamedEntity = hit->unk48;
+    body->blamedEntity = hit->blamedEntity;
     body->attackingActor = hit->attacker;
     body->attacker = hit->hitter;
     body->hitKind = hit->attackKind;
-    body->unk454 = 0;
+    body->hasRecoveredFromHit = 0;
     body->hitPush = hit->impulse;
 }
 
 // The body its wrench holds.
-const void* HeldBody(const EntityAC8* body)
+const void* HeldBody(const ActorBody* body)
 {
-    const EntityAC8_6F8_180* const held = body->capsule ? body->capsule->carry : nullptr;
+    const ActorWrenchCarry* const held = body->capsule ? body->capsule->carry : nullptr;
     return held && held->spring && !held->letsGo ? held->heldBody : nullptr;
 }
 
 // Whether its own hit points have hit that already.
-bool HasHit(const EntityAC8* body, const void* other)
+bool HasHit(const ActorBody* body, const void* other)
 {
     if (!body->attackPoints)
         return false;
-    const auto* const end = InlineArray_End<EntityAC8_460_Hit>(body->attackPoints->hits);
-    for (const auto* hit = InlineArray_Begin<EntityAC8_460_Hit>(body->attackPoints->hits); hit < end; ++hit)
+    const auto* const end = InlineArray_End<ActorAttackPointHit>(body->attackPoints->hits);
+    for (const auto* hit = InlineArray_Begin<ActorAttackPointHit>(body->attackPoints->hits); hit < end; ++hit)
     {
         if (hit->entity == other)
             return true;
@@ -95,13 +95,13 @@ bool HasHit(const EntityAC8* body, const void* other)
 void TellListeners(const GameWorld* world, void* message)
 {
     for (const WorldActorEntry* entry = world->actors; entry < world->actorsEnd; ++entry)
-        entry->actor->vf3(message);
+        entry->actor->HandleMessage(message);
 }
 } // namespace
 
 // 0x823CD070. A second look at invulnerableCounts for hits with bit 0 of unk74, telling of message 114, can't be
 // reached.
-void banjoactor_util_823CD070(EntityAC8* body, ActorHit* hit, ActorHitResult* out)
+void banjoactorBody_TakeHit(ActorBody* body, ActorHit* hit, ActorHitResult* out)
 {
     constexpr float kRecent = 0.8f;
     constexpr uint8_t kPlayers = 2; // Entity::entityKind
@@ -116,28 +116,28 @@ void banjoactor_util_823CD070(EntityAC8* body, ActorHit* hit, ActorHitResult* ou
         if (held)
             return;
     }
-    if ((entity->entityKind == kPlayers || Common_util_82206CB0(entity)) && !Common_util_822012A8(entity) && !hit->alwaysHits)
+    if ((entity->entityKind == kPlayers || Entity_IsLocalHumanPlayer(entity)) && !Entity_IsGroupReleased(entity) && !hit->alwaysHits)
         return;
     if (entity->removalLink.prev)
         return;
 
-    hit->attackKind = static_cast<uint8_t>(banjoactor_util_helper_823CD630(body, hit));
+    hit->attackKind = static_cast<uint8_t>(banjoactorBody_FindAttackReaction(body, hit));
     ++body->recentHitCount;
     body->recentHitTime = kRecent;
-    banjoactor_util_helper_823CD540(body, hit);
+    banjoactorBody_AdjustHitKind(body, hit);
     switch (hit->attackKind)
     {
     case kHitThrows:
-        banjoactor_shared_823CDA60(body, hit, out);
+        banjoactorBody_ThrowByHit(body, hit, out);
         break;
     case kHitKnocksDown:
-        banjoactor_util_helper_823CDCE0(body, hit, out);
+        banjoactorBody_KnockDownByHit(body, hit, out);
         break;
     case kHitStaggers:
-        banjoactor_util_helper_823CD8C0(body, hit, out);
+        banjoactorBody_StaggerByHit(body, hit, out);
         break;
     case kHitFreezes:
-        banjoactor_util_helper_823CD6F8(body, hit, out);
+        banjoactorBody_FreezeByHit(body, hit, out);
         break;
     default:
         break;
@@ -150,16 +150,16 @@ void banjoactor_util_823CD070(EntityAC8* body, ActorHit* hit, ActorHitResult* ou
     WorldMessage_Init(&message, kObjMsgSceneActorHit);
     message.actor = entity;
     message.attacker = hit->attacker;
-    message.unk0C = static_cast<int32_t>(out->damage);
-    message.unk10 = out->isKnockDown;
-    message.unk18 = hit->tellsAttacker;
+    message.damage = static_cast<int32_t>(out->damage);
+    message.isKnockDown = out->isKnockDown;
+    message.tellsAttacker = hit->tellsAttacker;
     TellListeners(entity->world, &message);
     if (!listenersOnly)
-        World_util_82394020(&entity->world->scriptEvents, &message, nullptr, 0.0f, 0.0f);
+        ScriptEvents_Add(&entity->world->scriptEvents, &message, nullptr, 0.0f, 0.0f);
 }
 
 // 0x823CD328
-void banjoactor_util_823CD328(EntityAC8* body, const ActorHit* hit, const ActorHitResult* out)
+void banjoactorBody_ShowHit(ActorBody* body, const ActorHit* hit, const ActorHitResult* out)
 {
     constexpr float kOff = 0.25f; // flt_82108AAC
     constexpr int32_t kSphere = 1; // CastHit::shapeKind
@@ -176,17 +176,17 @@ void banjoactor_util_823CD328(EntityAC8* body, const ActorHit* hit, const ActorH
             point = actor_state::Add(centre, actor_state::Times(Vec3_Normalize(first->shapePoints[1]), kOff));
     }
     if (hit->attacker)
-        banjoactor_util_helper(body, hit->attacker, &point, static_cast<uint32_t>(out->isKnockDown), out->damage == 0.0f);
+        banjoactorBody_RunHitCallouts(body, hit->attacker, &point, static_cast<uint32_t>(out->isKnockDown), out->damage == 0.0f);
 }
 
 // 0x82230428
-void banjoactor_Slot5_helper(EntityAC8* body)
+void banjoactorBody_CheckContactHits(ActorBody* body)
 {
     constexpr float kSteepest = 0.3f;
     constexpr float kHardEnough = 15.0f;
     constexpr float kHardest = 30.0f;
     constexpr uint32_t kSkipped = 0x10005; // CollisionContactRecord::flags
-    constexpr uint32_t kOwn = 2;
+    constexpr uint32_t kRecordFromForce = 2;
     constexpr uint32_t kThrows = 0x10; // CollisionContact::flags
     constexpr uint32_t kTwice = 0x80;
     constexpr uint32_t kFreezes = 0x200;
@@ -204,7 +204,7 @@ void banjoactor_Slot5_helper(EntityAC8* body)
     for (const auto* record = InlineArray_Begin<CollisionContactRecord>(entity->collisionInfo.records); record < last;
          ++record, ++contact)
     {
-        if ((record->flags & kSkipped) || (body->physicsKind == 1 && (record->flags & kOwn)))
+        if ((record->flags & kSkipped) || (body->physicsKind == 1 && (record->flags & kRecordFromForce)))
             continue;
         if (contact->otherBody && (contact->otherBody == HeldBody(body) || HasHit(body, contact->otherBody)))
             continue;
@@ -250,11 +250,11 @@ void banjoactor_Slot5_helper(EntityAC8* body)
     if (actor_state::Flag(body, kActorBodyFlagIsFrozen))
         kind = 0;
     if (kind)
-        banjoactor_Slot5_helper_823CCF40(body, best, kind);
+        banjoactorBody_TakeContactHit(body, best, kind);
 }
 
 // 0x823CCF40
-void banjoactor_Slot5_helper_823CCF40(EntityAC8* body, const CollisionContact* contact, int32_t kind)
+void banjoactorBody_TakeContactHit(ActorBody* body, const CollisionContact* contact, int32_t kind)
 {
     constexpr float kHold = 0.5f;
     constexpr uint32_t kThrows = 0x10;
@@ -274,14 +274,14 @@ void banjoactor_Slot5_helper_823CCF40(EntityAC8* body, const CollisionContact* c
     hit.unk74 = kind == kHitKnocksDown ? 2 : 1;
     hit.isThrowContact = (contact->flags & kThrows) ? 1 : 0;
     ActorHitResult out;
-    banjoactor_util_823CD070(body, &hit, &out);
-    banjoactor_util_823CD328(body, &hit, &out);
+    banjoactorBody_TakeHit(body, &hit, &out);
+    banjoactorBody_ShowHit(body, &hit, &out);
     body->lastContactHitKind = kind;
     body->contactHitDelay = kHold;
 }
 
 // 0x823CD630
-int32_t banjoactor_util_helper_823CD630(EntityAC8* body, const ActorHit* hit)
+int32_t banjoactorBody_FindAttackReaction(ActorBody* body, const ActorHit* hit)
 {
     Entity* const entity = body->entity;
     AttackReactionMessage ask{};
@@ -299,11 +299,11 @@ int32_t banjoactor_util_helper_823CD630(EntityAC8* body, const ActorHit* hit)
 }
 
 // 0x823CD540
-void banjoactor_util_helper_823CD540(EntityAC8* body, ActorHit* hit)
+void banjoactorBody_AdjustHitKind(ActorBody* body, ActorHit* hit)
 {
     constexpr float kLight = 8.0f; // flt_820FED64
     const bool gently =
-        body->bodyMode == 4 || (!body->physicsKind && hit->isThrowContact && banjoactor_shared_823CDEE8(body, hit) <= kLight);
+        body->bodyMode == 4 || (!body->physicsKind && hit->isThrowContact && banjoactorBody_GetHitDamage(body, hit) <= kLight);
     if (gently && hit->attackKind == kHitKnocksDown)
         hit->attackKind = kHitThrows;
     if (body->physicsKind != 1)
@@ -314,20 +314,20 @@ void banjoactor_util_helper_823CD540(EntityAC8* body, ActorHit* hit)
 }
 
 // 0x823CDEE8
-float banjoactor_shared_823CDEE8(const EntityAC8* body, const ActorHit* hit)
+float banjoactorBody_GetHitDamage(const ActorBody* body, const ActorHit* hit)
 {
     const float speed = std::sqrt(actor_state::Dot(hit->impulse, hit->impulse));
     if (hit->damageRow == -1 || body->damageColumn == -1)
         return 0.0f;
-    return Vehicle_util_82385140(&body->entity->world->collisionEffects, hit->damageRow, body->damageColumn, speed, hit->damageScale);
+    return CollisionDamageTable_GetDamage(&body->entity->world->collisionEffects, hit->damageRow, body->damageColumn, speed, hit->damageScale);
 }
 
 // 0x823CDA60
-void banjoactor_shared_823CDA60(EntityAC8* body, const ActorHit* hit, ActorHitResult* out)
+void banjoactorBody_ThrowByHit(ActorBody* body, const ActorHit* hit, ActorHitResult* out)
 {
     constexpr float kSpeed = 10.0f;
     Entity* const entity = body->entity;
-    const auto taken = static_cast<int32_t>(entityStateFall_util(body, banjoactor_shared_823CDEE8(body, hit)));
+    const auto taken = static_cast<int32_t>(actorBody_TakeDamage(body, banjoactorBody_GetHitDamage(body, hit)));
     if (actor_state::Flag(body, kActorBodyFlagIsInKnockDown))
         return;
     const int32_t state = StateFor(body, kStateThrown, 72);
@@ -338,39 +338,39 @@ void banjoactor_shared_823CDA60(EntityAC8* body, const ActorHit* hit, ActorHitRe
         {
             float yaw;
             Vector3_ToYaw(&yaw, hit->direction);
-            const Vec4 velocity = Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, yaw, speed);
+            const Vec4 velocity = Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, yaw, speed);
             Actor_SetVelocity(body, &velocity, false);
         }
-        banjoactor_shared_helper(body, hit->attacker ? hit->attacker : hit->hitter);
+        banjoactorBody_TurnToAttacker(body, hit->attacker ? hit->attacker : hit->hitter);
         KeepHit(body, hit, taken);
         body->knockDownsInARow = 0;
-        const float angle = banjoactor_shared_8227B5F0(entity, &hit->impulse);
-        banjoactorBody_util_823CDC18(body, state, angle, hit->hitBone);
+        const float angle = Entity_GetHitAngle(entity, &hit->impulse);
+        banjoactorBody_EnterHurtState(body, state, angle, hit->hitBone);
         out->tookEffect = 1;
     }
     out->damage = static_cast<float>(taken);
-    entityStateKnockDown_util_823A3D18(entity, hit->surface, &hit->position, &hit->normal);
+    Entity_RunBodyImpactCallout(entity, hit->surface, &hit->position, &hit->normal);
 }
 
 // 0x823CDCE0
-void banjoactor_util_helper_823CDCE0(EntityAC8* body, const ActorHit* hit, ActorHitResult* out)
+void banjoactorBody_KnockDownByHit(ActorBody* body, const ActorHit* hit, ActorHitResult* out)
 {
     const int32_t state = reinterpret_cast<const ActorBodyClass*>(body->objectClass)->getKnockDownState(body);
     const bool falls = HasState(body, state);
     if (!falls && HasState(body, kStateThrown))
     {
-        banjoactor_shared_823CDA60(body, hit, out);
+        banjoactorBody_ThrowByHit(body, hit, out);
         return;
     }
     body->unk360 = 0;
-    const auto taken = static_cast<int32_t>(entityStateFall_util(body, banjoactor_shared_823CDEE8(body, hit)));
+    const auto taken = static_cast<int32_t>(actorBody_TakeDamage(body, banjoactorBody_GetHitDamage(body, hit)));
     if (falls)
-        banjoactor_util_helper_823CDDC8(body, hit, out, taken);
-    entityStateKnockDown_util_823A3D18(body->entity, hit->surface, &hit->position, &hit->normal);
+        banjoactorBody_FallFromHit(body, hit, out, taken);
+    Entity_RunBodyImpactCallout(body->entity, hit->surface, &hit->position, &hit->normal);
 }
 
 // 0x823CDDC8
-void banjoactor_util_helper_823CDDC8(EntityAC8* body, const ActorHit* hit, ActorHitResult* out,
+void banjoactorBody_FallFromHit(ActorBody* body, const ActorHit* hit, ActorHitResult* out,
                                      int32_t taken)
 {
     KeepHit(body, hit, taken);
@@ -378,89 +378,89 @@ void banjoactor_util_helper_823CDDC8(EntityAC8* body, const ActorHit* hit, Actor
         ++body->knockDownsInARow;
     else
         body->knockDownsInARow = 0;
-    body->dizzyTime = Common_util_823D09D0(body->entity, kStateKeptFor);
-    banjoactor_util_8253D990(body, 0);
-    banjoactor_util_helper_8227B7F8(body, &hit->impulse, actor_state::Random() * 0.20000005f + 0.9f);
+    body->dizzyTime = Entity_GetStat(body->entity, kStateKeptFor);
+    actorBody_LetGoOfCarried(body, 0);
+    banjoactorBody_StartKnockDown(body, &hit->impulse, actor_state::Random() * 0.20000005f + 0.9f);
     out->isKnockDown = 1;
     out->damage = static_cast<float>(taken);
     out->tookEffect = 1;
 }
 
 // 0x823CD8C0
-void banjoactor_util_helper_823CD8C0(EntityAC8* body, const ActorHit* hit, ActorHitResult* out)
+void banjoactorBody_StaggerByHit(ActorBody* body, const ActorHit* hit, ActorHitResult* out)
 {
     if (actor_state::Flag(body, kActorBodyFlagIsInKnockDown))
         return;
-    const auto taken = static_cast<int32_t>(entityStateFall_util(body, banjoactor_shared_823CDEE8(body, hit)));
+    const auto taken = static_cast<int32_t>(actorBody_TakeDamage(body, banjoactorBody_GetHitDamage(body, hit)));
     KeepHit(body, hit, taken);
     body->knockDownsInARow = 0;
-    banjoactor_util_helper_823CD980(body, banjoactor_shared_8227B5F0(body->entity, &hit->impulse), hit->hitBone);
+    banjoactorBody_EnterStaggeredState(body, Entity_GetHitAngle(body->entity, &hit->impulse), hit->hitBone);
     out->tookEffect = 1;
     out->damage = static_cast<float>(taken);
 }
 
 // 0x823CD980
-void banjoactor_util_helper_823CD980(EntityAC8* body, float angle, int16_t bone)
+void banjoactorBody_EnterStaggeredState(ActorBody* body, float angle, int16_t bone)
 {
-    body->dizzyTime = Common_util_823D09D0(body->entity, kStateKeptFor);
-    banjoactor_util_8253D990(body, 0);
+    body->dizzyTime = Entity_GetStat(body->entity, kStateKeptFor);
+    actorBody_LetGoOfCarried(body, 0);
     const int32_t state = body->health == 0.0f && body->maxHealth != 0.0f ? body->mover->deathState : kStateStaggered;
-    if (!HasState(body, state) || !state || !Common_util_822495A8(body, state) || !body->hitReactions)
+    if (!HasState(body, state) || !state || !actorBody_ChangeState(body, state) || !body->hitReactions)
         return;
-    if (const EntityAnimEntry* const animation = UsesStr_head(body, angle, bone, body->hitReactions))
-        Common_util_821C5848(body->entity, animation);
+    if (const EntityAnimEntry* const animation = banjoactorBody_FindHitAnimation(body, angle, bone, body->hitReactions))
+        Entity_PlayAnimEntry(body->entity, animation);
 }
 
 // 0x823CD6F8
-void banjoactor_util_helper_823CD6F8(EntityAC8* body, const ActorHit* hit, ActorHitResult* out)
+void banjoactorBody_FreezeByHit(ActorBody* body, const ActorHit* hit, ActorHitResult* out)
 {
     if (actor_state::Flag(body, kActorBodyFlagIsInKnockDown))
         return;
-    const auto taken = static_cast<int32_t>(entityStateFall_util(body, banjoactor_shared_823CDEE8(body, hit)));
+    const auto taken = static_cast<int32_t>(actorBody_TakeDamage(body, banjoactorBody_GetHitDamage(body, hit)));
     const int32_t state = StateFor(body, kStateFrozen, 66);
     if (!HasState(body, state))
         return;
     KeepHit(body, hit, taken);
     body->knockDownsInARow = 0;
-    banjoactor_util_823CD7F8(body, state);
+    banjoactorBody_EnterFrozenState(body, state);
     out->tookEffect = 1;
     out->damage = static_cast<float>(taken);
 }
 
 // 0x823CD7F8
-void banjoactor_util_823CD7F8(EntityAC8* body, int32_t state)
+void banjoactorBody_EnterFrozenState(ActorBody* body, int32_t state)
 {
     constexpr float kFrozenFor = 6.0f; // flt_82108A18
-    constexpr int32_t kThawing = 3;    // EntityAC8::freezePhase
+    constexpr int32_t kThawing = 3;    // ActorBody::freezePhase
     body->frozenTimeLeft += kFrozenFor;
     if (!body->freezePhase || body->freezePhase == kThawing)
-        actorBody_util_8227ADC8(body, 1);
+        actorBody_SetFreezePhase(body, 1);
     actor_state::SetFlag(body, kActorBodyFlagIsFrozen);
     body->dizzyTime = 0.0f;
-    banjoactor_util_8253D990(body, 0);
-    if (!state || !Common_util_822495A8(body, state))
+    actorBody_LetGoOfCarried(body, 0);
+    if (!state || !actorBody_ChangeState(body, state))
         actor_state::ClearFlag(body, kActorBodyFlagIsFrozen);
 }
 
 // 0x8227B7F8
-int32_t banjoactor_util_helper_8227B7F8(EntityAC8* body, const Vec4* velocity, float scale)
+int32_t banjoactorBody_StartKnockDown(ActorBody* body, const Vec4* velocity, float scale)
 {
     constexpr uint8_t kGruntbot = 5; // Entity::entityKind
     Entity* const entity = body->entity;
     if (body->health == 0.0f && body->maxHealth != 0.0f && body->hitReactions && body->hitReactions->deathWallAction &&
         actor_state::Random() <= body->hitReactions->deathWallChance)
     {
-        entityStateKnockDown_util(body);
+        actorBody_SendDying(body);
         if (body->hitReactions && (body->hitReactions->deathWallAction == 1 || body->hitReactions->deathWallAction == 2))
         {
-            entityStateKnockDown_util_823A31B8(entity);
-            if (!Common_util_82206CB0(entity))
-                Common_util_82384340(entity, 0);
+            Entity_SendDied(entity);
+            if (!Entity_IsLocalHumanPlayer(entity))
+                Entity_RemoveWithChildren(entity, 0);
         }
         return 1;
     }
     if (entity->entityKind == kGruntbot)
-        Common_util_82223698(entity, kCalloutHurt, nullptr);
+        Entity_RunCallouts(entity, kCalloutHurt, nullptr);
     const int32_t state = reinterpret_cast<const ActorBodyClass*>(body->objectClass)->getKnockDownState(body);
     if (!HasState(body, state) || !actor_state::IsLocal(entity))
         return 0;
@@ -469,12 +469,12 @@ int32_t banjoactor_util_helper_8227B7F8(EntityAC8* body, const Vec4* velocity, f
     body->lieTime = scale;
     body->knockDownVelocity = *velocity;
     if (state)
-        Common_util_822495A8(body, state);
+        actorBody_ChangeState(body, state);
     return 1;
 }
 
 // 0x8227AF38
-void banjoactor_util_helper(EntityAC8* body, const Entity* other, const Vec4* point, uint32_t down, int32_t unhurt)
+void banjoactorBody_RunHitCallouts(ActorBody* body, const Entity* other, const Vec4* point, uint32_t down, int32_t unhurt)
 {
     constexpr uint32_t kUsers = 1; // WorldPad::flags
     Entity* const entity = body->entity;
@@ -486,33 +486,33 @@ void banjoactor_util_helper(EntityAC8* body, const Entity* other, const Vec4* po
         {
             if (pad == entity->pad)
             {
-                Common_util_823A5580(entity, kind + 4, point);
+                Entity_RunCalloutsAt(entity, kind + 4, point);
                 return;
             }
         }
     }
     const bool byAnother = other ? entity->entityKind == 1 && other->entityKind != 1 : entity->entityKind == 1;
     const float scale = body->hitReactions ? body->hitReactions->particleScale : 1.0f;
-    banjoactor_util_helper_823A56C0(entity, kind + (byAnother ? 6 : 2), point, scale);
+    Entity_RunCalloutsScaled(entity, kind + (byAnother ? 6 : 2), point, scale);
 }
 
 // 0x823A56C0
-void banjoactor_util_helper_823A56C0(Entity* entity, int32_t id, const Vec4* position, float scale)
+void Entity_RunCalloutsScaled(Entity* entity, int32_t id, const Vec4* position, float scale)
 {
     constexpr uint32_t kPositionAndScale = 0x41; // ParticleSpawnParams::flags
     static ParticleSpawnParams params{}; // g_attachedFxSpawnParams
     Vector3_Store(params.position, *position);
     params.scale = scale;
     params.flags = kPositionAndScale;
-    Common_util_82223698(entity, id, &params);
+    Entity_RunCallouts(entity, id, &params);
 }
 
 // 0x8227B5F0
-float banjoactor_shared_8227B5F0(Entity* entity, const Vec4* way)
+float Entity_GetHitAngle(Entity* entity, const Vec4* way)
 {
     constexpr float kLeast = 0.052359879f; // 3 degrees
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     float yaw;
     Vector3_ToYaw(&yaw, *way);
     const float angle = actor_state::WrapAngle(actor_state::WrapAngle(yaw + kPi) - angles[1]);
@@ -522,7 +522,7 @@ float banjoactor_shared_8227B5F0(Entity* entity, const Vec4* way)
 }
 
 // 0x8227B6C8
-void banjoactor_shared_helper(EntityAC8* body, const Entity* other)
+void banjoactorBody_TurnToAttacker(ActorBody* body, const Entity* other)
 {
     Entity* const entity = body->entity;
     if (body->hitReactions && !body->hitReactions->turnsToAttacker)
@@ -533,19 +533,19 @@ void banjoactor_shared_helper(EntityAC8* body, const Entity* other)
     if (actor_state::Dot(now, Vec3_Normalize(actor_state::Minus(before, entity->position))) <= 0.0f)
         to = before;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     Vector3_ToYaw(&angles[1], actor_state::Minus(to, entity->position));
-    Common_util_82224670(entity, angles, 0);
+    Entity_SetAngles(entity, angles, 0);
 }
 
 // 0x8227BA68
-const EntityAnimEntry* UsesStr_head(EntityAC8* body, float angle, int16_t bone, const EntityAC8_440* settings)
+const EntityAnimEntry* banjoactorBody_FindHitAnimation(ActorBody* body, float angle, int16_t bone, const ActorHitReactions* settings)
 {
     static constexpr const char* kParts[19] = {"head",     "torso",   "leftarm",  "rightarm", "leftleg",
                                                "rightleg", "leftleg", "rightleg", "leftarm",  "rightarm",
                                                "leftarm",  "leftarm", "rightarm", "rightarm", "leftleg",
                                                "leftleg",  "rightleg", "rightleg", "torso"};
-    const auto* const entries = reinterpret_cast<const EntityAC8_440_Hit*>(Caff_Pointer(settings->hitAnimations));
+    const auto* const entries = reinterpret_cast<const ActorHitAnimation*>(Caff_Pointer(settings->hitAnimations));
     AngleSearch search{actor_state::WrapAngle(angle), 0, 0, 0.0f};
     for (int32_t i = 0; i < settings->hitAnimationCount; ++i)
         AngleSearch_ConsiderCandidate(&search, entries[i].angle * kRadiansPerDegree);

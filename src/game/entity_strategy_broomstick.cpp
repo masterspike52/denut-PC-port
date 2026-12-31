@@ -16,8 +16,8 @@ namespace
 constexpr float kSearchTime = 10.0f;  // flt_821089C0
 constexpr float kSteepest = 0.8f;     // the pitch and roll it aims for
 constexpr uint32_t kShapeAttack = 0x400;
-constexpr uint16_t kElementPathPoint = 22;
-constexpr int32_t kBlockKind9 = 9;
+constexpr uint16_t kElementCheckpoint = 22;
+constexpr int32_t kFoldingWing = 9;
 float s_courseRollScale = 0.0f; // 0x82E295D0, nothing sets it
 
 struct BroomstickStrategy : BanjoActorStrategy // 480 bytes on the Xbox
@@ -80,23 +80,23 @@ static int32_t entityStrategyBroomstick_Init(Object* object, const ObjCreatePara
 static void entityStrategyBroomstick_Destroy(Object* object)
 {
     BroomstickStrategy* const self = Self(object);
-    Common_util_8227E2C0(Mind(self), nullptr);
+    actorMind_SetPath(Mind(self), nullptr);
     Mem_Free(self->targets);
 }
 
 // 0x8247BF38. Steers the vehicle to the angles in wantedAngles; with noYaw its yaw is left alone.
-static void entityStrategyBroomstick_Slot5_helper(const Entity_AC4* mind, BroomstickStrategy* self, int32_t noYaw)
+static void entityStrategyBroomstick_TurnToWantedAngles(const ActorMind* mind, BroomstickStrategy* self, int32_t noYaw)
 {
     Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
     if (!vehicle)
         return;
     float angles[3];
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
     Vec4 up;
-    Common_util_82257258(vehicle, &up);
+    Entity_GetUpAxis(vehicle, &up);
     Vec4 right;
-    Common_util_822BA6C0(vehicle, &right);
+    Entity_GetSideAxis(vehicle, &right);
     if (self->anglesFromAxes)
     {
         if (up.x != 0.0f || up.z != 0.0f)
@@ -125,7 +125,7 @@ static void entityStrategyBroomstick_Slot5_helper(const Entity_AC4* mind, Brooms
     const float roll = ClampUnit(turn[2]);
     self->wantedAngles[2] = std::clamp(yaw * -0.5f, -kSteepest, kSteepest);
     SetStick(entity, ClampUnit(roll * 100.0f), 0.0f);
-    Entity_156C* const action = Action(vehicle);
+    SpecospyActionBase* const action = Action(vehicle);
     action->pitch = pitch;
     if (self->anglesFromAxes)
     {
@@ -142,7 +142,7 @@ static void entityStrategyBroomstick_Slot5_helper(const Entity_AC4* mind, Brooms
 }
 
 // 0x8247C198. Moves the vehicle level toward attackPoint.
-static void entityStrategyBroomstick_Slot5_helper_8247C198(const Entity_AC4* mind, const BroomstickStrategy* self)
+static void entityStrategyBroomstick_MoveToAttackPoint(const ActorMind* mind, const BroomstickStrategy* self)
 {
     const Entity* const entity = mind->entity;
     const Entity* const vehicle = entity->ride;
@@ -152,8 +152,8 @@ static void entityStrategyBroomstick_Slot5_helper_8247C198(const Entity_AC4* min
     const float scale = 1.0f / (vehicle->modelScale * vehicle->scaleZ);
     const Vec4 forward{z.x * scale, z.y * scale, z.z * scale, z.w * scale};
     Vec4 right;
-    Common_util_822BA6C0(vehicle, &right);
-    Entity_156C* const action = Action(vehicle);
+    Entity_GetSideAxis(vehicle, &right);
+    SpecospyActionBase* const action = Action(vehicle);
     action->throttle = ClampUnit(Dot3(delta, forward) * 0.1f);
     action->strafe = ClampUnit(Dot3(delta, right) * 0.1f);
     action->hasInput = 1;
@@ -161,7 +161,7 @@ static void entityStrategyBroomstick_Slot5_helper_8247C198(const Entity_AC4* min
 }
 
 // 0x8247C338. Moves it up or down to attackPoint, looking which five times a second.
-static void entityStrategyBroomstick_Slot5_helper_8247C338(const Entity_AC4* mind, BroomstickStrategy* self)
+static void entityStrategyBroomstick_ClimbToAttackPoint(const ActorMind* mind, BroomstickStrategy* self)
 {
     const Entity* const entity = mind->entity;
     CountDown(&self->verticalDelay, entity->frameTime);
@@ -180,14 +180,14 @@ static void entityStrategyBroomstick_Slot5_helper_8247C338(const Entity_AC4* min
 }
 
 // 0x8247B910
-static void entityStrategyBroomstick_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyBroomstick_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                            GameWorld* world)
 {
     BroomstickStrategy* const self = Self(object);
     Entity* const vehicle = entity->ride;
     if (!vehicle)
         return;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyAttack:
@@ -203,11 +203,11 @@ static void entityStrategyBroomstick_Slot5(Object* object, Entity_AC4* mind, Ent
             self->wantedAngles[1] = yaw;
             self->wantedAngles[0] = std::clamp(pitch, -kSteepest, kSteepest);
         }
-        entityStrategyBroomstick_Slot5_helper(mind, self, 0);
-        entityStrategyBroomstick_Slot5_helper_8247C198(mind, self);
-        entityStrategyBroomstick_Slot5_helper_8247C338(mind, self);
+        entityStrategyBroomstick_TurnToWantedAngles(mind, self, 0);
+        entityStrategyBroomstick_MoveToAttackPoint(mind, self);
+        entityStrategyBroomstick_ClimbToAttackPoint(mind, self);
         SetOnlyTarget(&self->targets, mind->target);
-        Common_util_8253BD70(self, &self->weapon, self->targets);
+        StrategyWeapon_FireAtTargets(self, &self->weapon, self->targets);
         if (CountDown(&self->attackTimeLeft, entity->frameTime) || !vehicle->canBroomstickAttack)
         {
             self->attackTimeLeft = kSearchTime;
@@ -228,7 +228,7 @@ static void entityStrategyBroomstick_Slot5(Object* object, Entity_AC4* mind, Ent
             actorStrategy_SetState(self, self->startStrategy);
         self->wantedAngles[0] = 0.0f;
         self->wantedAngles[2] = Action(vehicle)->yaw * s_courseRollScale - self->turnRates[1];
-        entityStrategyBroomstick_Slot5_helper(mind, self, 1);
+        entityStrategyBroomstick_TurnToWantedAngles(mind, self, 1);
         if (self->currentShape)
         {
             if (!LevelShape_ContainsPoint(&entity->position, self->currentShape))
@@ -239,7 +239,7 @@ static void entityStrategyBroomstick_Slot5(Object* object, Entity_AC4* mind, Ent
             return;
         }
         const LevelShape* const shape =
-            Common_util_82206B70(&entity->world->levelShapes, &entity->position, kShapeQueryFlags, 0);
+            LevelShapes_FindByFlagsContainingPoint(&entity->world->levelShapes, &entity->position, kShapeQueryFlags, 0);
         if (!shape || shape == self->previousShape)
             return;
         self->currentShape = shape;
@@ -263,25 +263,25 @@ static void entityStrategyBroomstick_HandleMessage(Object* object, void* message
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneBegin:
-        entityStrategyBroomstick_util(self);
+        actorStrategy_JoinElementPath(self);
         EnsureTargetBox(self->entity);
         if (vehicle)
         {
-            Common_util_8253BC60(vehicle, 1);
+            Vehicle_SetUpForStrategy(vehicle, 1);
             if (self->takesControls)
                 entity_strategy_TakeControls(vehicle, self->actionParams);
-            entityStrategyFatOaf_util(vehicle, kBlockKind9, 1);
+            Vehicle_SwitchPairedBlocks(vehicle, kFoldingWing, 1);
         }
         break;
     case kObjMsgSceneTargetRemoved:
         RemoveTarget(self->targets, static_cast<const WorldMessageTargetRemoved*>(message)->target);
         break;
     case kMsgBanjoChallengeFullyInitialised:
-        entityStrategyBroomstick_util(self);
+        actorStrategy_JoinElementPath(self);
         break;
     case kObjMsgBanjoSceneVehicleBreakUp:
         if (vehicle == static_cast<const WorldMessageObject*>(message)->object)
-            Common_util_8253BC60(vehicle, 1);
+            Vehicle_SetUpForStrategy(vehicle, 1);
         break;
     default:
         break;
@@ -289,17 +289,17 @@ static void entityStrategyBroomstick_HandleMessage(Object* object, void* message
 }
 
 // 0x8247BD30
-static void entityStrategyBroomstick_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyBroomstick_OnEnter(Object* object, int32_t state, int32_t old)
 {
     BroomstickStrategy* const self = Self(object);
     const Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     const Entity* const vehicle = entity->ride;
     switch (state)
     {
     case kActorStrategyAttack:
         self->attackPoint = mind->pathFollower ? mind->pathFollower->aimPoint : entity->position;
-        Common_util_8227E078(mind, nullptr);
+        actorMind_ClearGoals(mind, nullptr);
         Action(vehicle)->lift = 0.0f;
         break;
     case kActorStrategyExitExclusionRegion:
@@ -307,54 +307,54 @@ static void entityStrategyBroomstick_Slot7(Object* object, int32_t state, int32_
         break;
     case kActorStrategyNavigateCourse:
     {
-        ActorGoal* const goal = Common_util_8225B318(mind, kActorGoalNavigateCourse);
+        ActorGoal* const goal = actorMind_AppendGoal(mind, kActorGoalNavigateCourse);
         ActorGoal_Param<float>(goal, 0x1C) = self->courseSpeed;
         ActorGoal_Param<float>(goal, 0x20) = 0.0f;
-        Entity_156C* const action = Action(vehicle);
+        SpecospyActionBase* const action = Action(vehicle);
         action->strafe = 0.0f;
         action->worldYaw = 0.0f;
         action->worldLift = 0.0f;
         break;
     }
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x8247BE10
-void entityStrategyBroomstick_Slot8(Object* object, int32_t old, int32_t)
+void entityStrategyBroomstick_OnLeave(Object* object, int32_t old, int32_t)
 {
     if (old != kActorStrategyNavigateCourse && old != kActorStrategyPatrol)
-        LeaveState(static_cast<Entity_AC0*>(object), old);
+        LeaveState(static_cast<ActorStrategy*>(object), old);
 }
 
 // 0x8247BE48
-void entityStrategyBroomstick_util(Entity_AC0* strategy)
+void actorStrategy_JoinElementPath(ActorStrategy* strategy)
 {
     Entity* owner = strategy->entity;
-    Entity_AC4* const mind = owner->mind;
+    ActorMind* const mind = owner->mind;
     if (mind->path)
         return;
     if (!owner->elementId)
-        owner = Common_util_822179F0(owner);
+        owner = Entity_GetParent(owner);
     if (owner)
         JoinElementPath(mind, owner);
 }
 
-void entity_strategy::JoinElementPath(Entity_AC4* mind, const Entity* owner)
+void entity_strategy::JoinElementPath(ActorMind* mind, const Entity* owner)
 {
     if (!owner->elementId)
         return;
     const GameWorld* const world = owner->world;
     const LevelElement* const element = LevelElements_FindById(world->elementLists, owner->linkedElementId);
-    if (!element || element->type != kElementPathPoint)
+    if (!element || element->type != kElementCheckpoint)
         return;
-    const auto* const point = static_cast<const LevelElement22*>(element);
+    const auto* const point = static_cast<const LevelElementCheckpoint*>(element);
     WorldPath* path = world->paths;
     while (path && (((point->gameRef || path->groupMask) && !(path->groupMask & point->gameRef)) || path->group != point->group))
         path = path->next;
-    Common_util_8227E2C0(mind, path);
+    actorMind_SetPath(mind, path);
 }
 
 // 0x8247B7C0
@@ -363,9 +363,9 @@ const ObjectClass* EntityStrategyBroomstick_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyBroomstick_GetSize, entityStrategyBroomstick_Init, entityStrategyBroomstick_Destroy,
          entityStrategyBroomstick_HandleMessage, nullptr},
-        entityStrategyBroomstick_Slot5,
+        entityStrategyBroomstick_Step,
         ObjectClass_DoNothing,
-        entityStrategyBroomstick_Slot7,
-        entityStrategyBroomstick_Slot8};
+        entityStrategyBroomstick_OnEnter,
+        entityStrategyBroomstick_OnLeave};
     return &objectClass;
 }

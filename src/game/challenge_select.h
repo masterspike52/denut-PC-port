@@ -13,10 +13,10 @@ struct ChallengeSelect : UIScene
     ChallengeSelect(); // 0x8255E5F8's construction
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825660F8
     int32_t OnInit(const void* data) override;            // 0x8255E768
-    void vf5() override;                                  // 0x8255E728
+    void OnDestroy() override;                                  // 0x8255E728
     void OnTransitionIn() override;                       // 0x8255E8E0
-    void vf9() override;                                  // 0x8255E910
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x8255E938
+    void OnTransitionedOut() override;                                  // 0x8255E910
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x8255E938
 
     uint8_t unkB1[0xF];
     void* challengeList = nullptr; // 0xC0, "challengeList"
@@ -32,8 +32,8 @@ struct ChallengeSelect_ListChallenges : XuiClassList
 {
     ~ChallengeSelect_ListChallenges() override; // 0x8255EAD0, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x8255EB30
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x8255EB30
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0;         // 0x1C, the item count
     void* autobeginList = nullptr; // 0x20, "challenge_autobegin_list", ChallengeAutobeginEntry records
@@ -48,4 +48,4 @@ int32_t ChallengeSelect_CreateInstance(void* object, void** instance);          
 int32_t ChallengeSelect_ListChallenges_CreateInstance(void* object, void** instance); // 0x8255E6A8
 void ChallengeSelect_RegisterClasses();                                               // 0x8255EC70
 // A scene's ProcessMessage that plays the move sound on notify 4, from the second on; MainMenu's too.
-int32_t SharedVf1_825660F8(UIScene* scene, XuiMessage* message); // 0x825660F8
+int32_t UIScene_ProcessMessageWithMoveSound(UIScene* scene, XuiMessage* message); // 0x825660F8

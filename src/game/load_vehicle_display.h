@@ -41,9 +41,9 @@ struct LoadVehicleDisplay_ListCategories : XuiClassList
 {
     LoadVehicleDisplay_ListCategories();                      // inline in its CreateInstance
     ~LoadVehicleDisplay_ListCategories() override;            // 0x825C6538, its deleting form 0x825C64E8
-    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825C65E8
-    int32_t vf12() override;                                  // Get32_1C_82CC58A8
+    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825C65E8
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
 
     int32_t itemCount = 0;  // 0x1C, how many categories it lists
     InlineArray categories; // 0x20, LoadVehicleCategory entries
@@ -72,9 +72,9 @@ struct LoadVehicleDisplay_ListVehicles : XuiClassList
 {
     LoadVehicleDisplay_ListVehicles();                        // inline in its CreateInstance
     ~LoadVehicleDisplay_ListVehicles() override;              // 0x825C54A8, its deleting form 0x825C5458
-    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825C56B0
-    int32_t vf12() override;                                  // Get32_1C_82CC58A8
+    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825C56B0
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
 
     int32_t itemCount = 0;                          // 0x1C, how many vehicles it lists
     Profile* player = nullptr;                      // 0x20, the player
@@ -97,9 +97,9 @@ struct LoadVehicleDisplay_ListComponents : XuiClassList
 {
     LoadVehicleDisplay_ListComponents();                      // inline in its CreateInstance
     ~LoadVehicleDisplay_ListComponents() override;            // 0x825C60D8, its deleting form 0x825C6088
-    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_vf1_wrapper
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825C6128
-    int32_t vf12() override;                                  // Get32_1C_82CC58A8
+    int32_t HandleMessage(XuiMessage* message) override;      // XuiClassList_HandleMessageAndCount
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825C6128
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
 
     int32_t itemCount = 0;     // 0x1C, how many block types it lists
     InlineArray components;    // 0x20, LoadVehicleComponent entries
@@ -135,9 +135,9 @@ LoadVehicleDisplay_ListComponents* LoadVehicleDisplay_ListComponents_c_FromHandl
 LoadVehicleDisplay_ListCategories* LoadVehicleDisplay_ListCategories_c_FromHandle(void* object); // 0x825C2DB8
 IngameLoadVehicleDisplay* IngameLoadVehicleDisplay_c_FromHandle(void* object);                   // 0x825C2EC0
 
-// The lowest free blueprint slot of the player's from 1 to 1000, or 0 when all are taken.
-uint32_t SharedVf13_util(Profile* player); // 0x8254C3D0
-int UsesStr_vehicleBlockOrder_callback(const void* a, const void* b); // 0x8254FA90, by order
+// The slot after the player's highest saved blueprint's, or the first gap once that's past 1000; 0 without one.
+uint32_t Profile_FindFreeBlueprintSlot(Profile* player); // 0x8254C3D0
+int LoadVehicleComponent_CompareOrder(const void* a, const void* b); // 0x8254FA90, by order
 
 // Shows the vehicle's name, number, dials, components and preview; a corrupt one gets the corrupt text.
 void LoadVehicleDisplay_ShowVehicle(IngameLoadVehicleDisplay* display, uint32_t index); // 0x825C3FC0
@@ -145,7 +145,7 @@ void LoadVehicleDisplay_SetupFaceButtons(IngameLoadVehicleDisplay* display, Prof
 // Back from the vehicles goes to the categories when there's more than one; otherwise the display closes.
 void LoadVehicleDisplay_HandleBack(IngameLoadVehicleDisplay* display, Profile* player); // 0x825C3C30
 // Refills the categories, reopening the open one when they're unchanged; whether there are any.
-bool SharedVf6_helper_825C4828(IngameLoadVehicleDisplay* display, Profile* player); // 0x825C4828
+bool LoadVehicleDisplay_RefillCategories(IngameLoadVehicleDisplay* display, Profile* player); // 0x825C4828
 // Swaps each dial title's text, a key, for its "editordisplay_" ingame text.
 void IngameLoadVehicleDisplay_c_SetLocalizedLabels(IngameLoadVehicleDisplay* display); // 0x825C4C08
 void IngameLoadVehicleDisplay_c_ReturnToCategories(IngameLoadVehicleDisplay* display); // 0x825C4F78
@@ -156,11 +156,11 @@ void IngameLoadVehicleDisplay_c_ShowVehicleProblemsDialog(IngameLoadVehicleDispl
                                                           const LoadVehicleDisplay_Vehicle* vehicle,
                                                           bool loads); // 0x825C5140
 // The component info scene's callback: the face buttons come back.
-int32_t SharedVf13_callback(void* display, int32_t setting, ComponentInfoEntry* component,
+int32_t LoadVehicleDisplay_OnComponentInfoClosed(void* display, int32_t setting, ComponentInfoEntry* component,
                             int32_t closed); // 0x825C7DC8
 // Offline or without the UI manager's isInLobby, queues the advice on the kinds of vehicle the multiplayer game wants
 // that the blueprint's bits don't show.
-void UsesStr_dialog_multiplayervehicleadvise(GameWorld* world, Profile* player,
+void LoadVehicleDisplay_ShowMultiplayerAdvice(GameWorld* world, Profile* player,
                                              uint32_t vehicleBits); // 0x824E8018
 // The vehicle's blueprint id, and while prices show its price.
 void LoadVehicleDisplay_ListVehicles_c_GetEntry(const LoadVehicleDisplay_ListVehicles* list, uint32_t index,
@@ -172,11 +172,11 @@ void LoadVehicleDisplay_ListVehicles_c_SetupItem(LoadVehicleDisplay_ListVehicles
 void LoadVehicleDisplay_ListVehicles_c_QueueEntryLoad(LoadVehicleDisplay_ListVehicles* list,
                                                       LoadVehicleDisplay_Vehicle* vehicle); // 0x825C5F00
 // The lists' notify: tracks the focused list, and on the vehicles list shows the current vehicle once it's loaded.
-int32_t SharedVf1_util_825C4480(IngameLoadVehicleDisplay* display, void* source, int32_t unk,
+int32_t LoadVehicleDisplay_OnSelectionMoved(IngameLoadVehicleDisplay* display, void* source, int32_t unk,
                                 int32_t* handled); // 0x825C4480
 // Refills the display for its mode; false, letting go of the preview, when the focused vehicles list is empty, else
 // whether there are categories.
-bool UsesStr_skip_to_workshop_helper_825C4750(IngameLoadVehicleDisplay* display); // 0x825C4750
+bool LoadVehicleDisplay_RefillAfterDelete(IngameLoadVehicleDisplay* display); // 0x825C4750
 // Titles the display for the mode (0 load to 6 send) and fills its categories.
 void IngameLoadVehicleDisplay_c_SetMenuMode(IngameLoadVehicleDisplay* display, uint32_t mode, const uint32_t* selectedBlueprint,
                                             int32_t saveSize); // 0x825C48D0
@@ -185,7 +185,7 @@ void IngameLoadVehicleDisplay_c_SetStatusDials(IngameLoadVehicleDisplay* display
                                                float weight, float strength, int32_t blockCount); // 0x825C4AA8
 void IngameLoadVehicleDisplay_c_OpenCategory(IngameLoadVehicleDisplay* display, int32_t index); // 0x825C4DF8
 // Lights the preview's blocks of the current component type.
-void SharedVf1_util_helper(IngameLoadVehicleDisplay* display); // 0x825C5338
+void LoadVehicleDisplay_HighlightComponent(IngameLoadVehicleDisplay* display); // 0x825C5338
 void LoadVehicleDisplay_ListVehicles_c_FreeEntries(LoadVehicleDisplay_ListVehicles* list); // 0x825C5548
 // Lists the category's vehicles; the index of the one to pick, or -1.
 int32_t LoadVehicleDisplay_ListVehicles_c_SetCategory(LoadVehicleDisplay_ListVehicles* list,

@@ -49,14 +49,14 @@ constexpr float kTwoPi = 6.2831855f;
 constexpr uint8_t kMotionTypeFixed = 7;
 constexpr uint8_t kMotionTypeKeyframed = 6;
 constexpr uint32_t kPropertyActorBody = 8209;       // 0x2011, of the bodies that take a velocity message
-constexpr uint32_t kSearchVehicleTargets = 0x10000; // in Entity_AC0::searchFlags, only actors in vehicles
+constexpr uint32_t kSearchVehicleTargets = 0x10000; // in ActorStrategy::searchFlags, only actors in vehicles
 constexpr uint32_t kSearchOutsideShapes = 0x8000;
-constexpr uint32_t kDrawFlag400000 = 0x400000;
+constexpr uint32_t kDrawnWhenTiny = 0x400000;
 constexpr uint32_t kContactFromBoot = 0x100000; // in CollisionContactRecord::flags
 constexpr uint32_t kContactsSkipped = 0x12;
 constexpr uint8_t kAttackKindOwn = 5; // AttackReactionSource::attackKind
 
-// EntityAC8_704::deathState, the callout its body plays as it moves.
+// ActorRigidMover::deathState, the callout its body plays as it moves.
 constexpr int32_t kMoveCallout = 63;
 constexpr int32_t kFlyCallout = 64;
 
@@ -66,8 +66,8 @@ constexpr int32_t kCalloutGone = 77;
 constexpr int32_t kCalloutCarried = 159;
 constexpr int32_t kCalloutHeld = 230;
 constexpr int32_t kCalloutDying = 235;
-constexpr int32_t kCalloutHovers = 245;
-constexpr int32_t kCalloutSwims = 246;
+constexpr int32_t kCalloutTrailFly = 245;
+constexpr int32_t kCalloutTrailSwim = 246;
 
 // The stages of GruntbotStrategy::endStage.
 enum DeathStage : int32_t
@@ -96,7 +96,7 @@ TargetBox* Target(const Entity* entity)
 // Whether it's in water: its body's own say, its flag or its probe.
 bool InWater(const Entity* entity)
 {
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     return body->medium == 1 || Flag(body, kActorBodyFlagIsAtWaterTop) || entity->isProbeInWater;
 }
 
@@ -110,7 +110,7 @@ bool SolidBelow(const GruntbotStrategy* self)
     query.Ignore(entity);
     if (entity->body->rideVehicle)
         query.Ignore(entity->body->rideVehicle);
-    if (!entityStrategyGruntbot_util(query.entry, &from, &to))
+    if (!WorldQuery_CastRayAllHits(query.entry, &from, &to))
         return false;
     for (int32_t i = 0; i < query.entry->resultCount; ++i)
     {
@@ -125,9 +125,9 @@ bool SolidBelow(const GruntbotStrategy* self)
 }
 
 // Whether an attack is to end in its retreat: it has one, and its target is close.
-bool Retreats(const GruntbotStrategy* self, const Entity_AC4* mind, const Entity* entity)
+bool Retreats(const GruntbotStrategy* self, const ActorMind* mind, const Entity* entity)
 {
-    return Common_util_821B2CA8(mind, "retreat") && Target(entity) &&
+    return actorMind_FindActionGoals(mind, "retreat") && Target(entity) &&
            DistanceSq(entity->position, Target(entity)->shape.base) < self->retreatRangeSq;
 }
 
@@ -150,7 +150,7 @@ void ClearContacts(GruntbotStrategy* self)
 }
 
 // The strategy its state goes on to, or kActorStrategyNull to stay.
-int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Entity* entity)
+int32_t NextState(GruntbotStrategy* self, ActorMind* mind, ActorBody* body, Entity* entity)
 {
     const float step = entity->frameTime;
     switch (self->currentStrategy)
@@ -179,16 +179,16 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
         [[fallthrough]];
     case kActorStrategyApproachFly:
     case kActorStrategyApproachSwim:
-        entityStrategyGruntbot_Slot5_helper_82482110(self);
+        entityStrategyGruntbot_UpdateApproach(self);
         return kActorStrategyNull;
     case kActorStrategyAttack:
-        if (!entityStrategyGruntbot_Slot5_helper_82482590(self))
+        if (!entityStrategyGruntbot_IsAttackOver(self))
             return kActorStrategyNull;
         ++self->attackCount;
-        Common_util_8227E078(entity->mind, nullptr);
-        if (entityStrategyGruntbot_Slot5_helper_824815D0(self))
+        actorMind_ClearGoals(entity->mind, nullptr);
+        if (entityStrategyGruntbot_CanAttackAgain(self))
             return kActorStrategyAttack;
-        if (self->attackTimedOut && body->states.count && Common_util_821C5540(&body->states, kBodyStateCheer))
+        if (self->attackTimedOut && body->states.count && actorBody_FindState(&body->states, kBodyStateCheer))
             return kActorStrategyCelebrate;
         if (Retreats(self, mind, entity))
         {
@@ -205,13 +205,13 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
         return Flag(body, kActorBodyFlagIsAttachedToAttachAvatar) ? kActorStrategyNull
                                                                   : kActorStrategyDetachedFromVehicle;
     case kActorStrategyAttackFromVehicle:
-        if (!entityStrategyGruntbot_Slot5_helper_82482590(self))
+        if (!entityStrategyGruntbot_IsAttackOver(self))
             return kActorStrategyNull;
         ++self->attackCount;
-        if (entityStrategyGruntbot_Slot5_helper_824815D0(self))
+        if (entityStrategyGruntbot_CanAttackAgain(self))
             return kActorStrategyAttackFromVehicle;
         DropTarget(entity->mind);
-        Common_util_8227E078(entity->mind, nullptr);
+        actorMind_ClearGoals(entity->mind, nullptr);
         return kActorStrategyDriveBuggy;
     case kActorStrategyCarried:
         if (!HasGoals(mind))
@@ -231,7 +231,7 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
         return Target(entity) ? kActorStrategyEvade : kActorStrategyFar;
     case kActorStrategyKnockedDown:
         if (HasGoals(mind) || IsKnocked(body) || Flag(body, kActorBodyFlagIsInContainer) ||
-            !Common_util_822012A8(entity))
+            !Entity_IsGroupReleased(entity))
             return kActorStrategyNull;
         if (self->holderCount > 0 || self->knockOutTimeLeft > 0.0f)
             return kActorStrategyCarried;
@@ -242,16 +242,16 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
     case kActorStrategyRetreat:
         return HasGoals(mind) ? kActorStrategyNull : kActorStrategyFar;
     case kActorStrategyReturnToSetupPosition:
-        entityStrategyGruntbot_Slot5_helper_82481410(self);
+        entityStrategyGruntbot_LookForTarget(self);
         if (!Target(entity) || self->isWarpingBack)
             return kActorStrategyNull;
         self->alertDelayLeft -= step;
         return self->alertDelayLeft < 0.0f ? kActorStrategyAlert : kActorStrategyNull;
     case kActorStrategyWait:
-        entityStrategyGruntbot_Slot5_helper_82481410(self);
+        entityStrategyGruntbot_LookForTarget(self);
         if (!Target(entity) && HasGoals(mind))
             return kActorStrategyNull;
-        Common_util_8227E078(mind, nullptr);
+        actorMind_ClearGoals(mind, nullptr);
         return kActorStrategyFar;
     case kActorStrategyFar:
         break;
@@ -259,7 +259,7 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
         return kActorStrategyNull;
     }
 
-    entityStrategyGruntbot_Slot5_helper_82481410(self);
+    entityStrategyGruntbot_LookForTarget(self);
     if (Target(entity))
     {
         self->alertDelayLeft -= step;
@@ -277,7 +277,7 @@ int32_t NextState(GruntbotStrategy* self, Entity_AC4* mind, EntityAC8* body, Ent
         if (self->maxDistanceSq != 0.0f && DistanceSq(placed, entity->position) > self->maxDistanceSq)
             return kActorStrategyReturnToSetupPosition;
     }
-    if (!Common_util_821F4728(self, kPlayerNear) || HasGoals(mind) || !entity->isPlayerNear)
+    if (!actorStrategy_UpdatePlayerNear(self, kPlayerNear) || HasGoals(mind) || !entity->isPlayerNear)
         return kActorStrategyNull;
     if ((self->phase == kGruntbotPhaseAir || self->phase == kGruntbotPhaseWater) && mind->lastGoalResult == kActorGoalFailed)
         return kActorStrategyReturnToSetupPosition;
@@ -290,13 +290,13 @@ namespace gruntbot
 void EndEffects(GruntbotStrategy* self)
 {
     Entity* const entity = self->entity;
-    if (!Common_util_82271610(entity, &self->phaseEffects))
+    if (!CalloutEffects_HasRunning(entity, &self->phaseEffects))
         return;
-    Common_util_821B6020(entity, &self->phaseEffects);
-    Common_util_82223698(entity, kCalloutEffectsEnd, nullptr);
+    CalloutEffects_Stop(entity, &self->phaseEffects);
+    Entity_RunCallouts(entity, kCalloutEffectsEnd, nullptr);
 }
 
-bool IsKnocked(const EntityAC8* body)
+bool IsKnocked(const ActorBody* body)
 {
     return Flag(body, kActorBodyFlagIsBeingHit) || Flag(body, kActorBodyFlagIsInKnockDown) ||
            Flag(body, kActorBodyFlagUnderSuckUpControl) || Flag(body, kActorBodyFlagIsFrozen);
@@ -327,8 +327,8 @@ int32_t StrategyByName(const char* name)
 
 void TakeOut(Entity* entity)
 {
-    Common_util_82223698(entity, kCalloutGone, nullptr);
-    Common_util_82384340(entity, 0);
+    Entity_RunCallouts(entity, kCalloutGone, nullptr);
+    Entity_RemoveWithChildren(entity, 0);
 }
 } // namespace gruntbot
 
@@ -345,10 +345,10 @@ const ObjectClass* EntityStrategyGruntbot_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbot_GetSize, entityStrategyGruntbot_Init, entityStrategyGruntbot_Destroy,
          entityStrategyGruntbot_HandleMessage, nullptr},
-        entityStrategyGruntbot_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbot_Slot7,
-        entityStrategyGruntbot_Slot8,
+        entityStrategyGruntbot_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbot_OnEnter,
+        entityStrategyGruntbot_OnLeave,
     };
     return &objectClass;
 }
@@ -360,7 +360,7 @@ int32_t entityStrategyGruntbot_Init(Object* object, const ObjCreateParams* param
     GruntbotStrategy* const self = Self(object);
     const auto* const own = static_cast<const GruntbotStrategyParams*>(params);
     Entity* const entity = self->entity;
-    const int32_t row = Common_util_82548628(entity->body);
+    const int32_t row = actorBody_GetSizeIndex(entity->body);
     const float* const push = own->pushSettings[row < 0 ? 0 : row];
 
     self->attackRange = own->attackRange;
@@ -417,7 +417,7 @@ int32_t entityStrategyGruntbot_Init(Object* object, const ObjCreateParams* param
     self->healthBadge = own->healthBadge;
     InlineArray_Init(&self->contacts, sizeof(GruntbotContact), kContactCapacity, 0);
     self->targetDelayLeft = 0.0f;
-    entity->drawFlags |= kDrawFlag400000;
+    entity->drawFlags |= kDrawnWhenTiny;
     if (entity->radiusScale == 1.0f)
         entity->radiusScale *= 2.0f;
     return 1;
@@ -436,7 +436,7 @@ void entityStrategyGruntbot_Destroy(Object* object)
 }
 
 // 0x8247FB88
-void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+void entityStrategyGruntbot_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                   GameWorld* world)
 {
     GruntbotStrategy* const self = Self(object);
@@ -447,15 +447,15 @@ void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* b
         if (self->heldCalloutDelay < 0.0f)
         {
             self->heldCalloutDelay = Random() + 0.5f;
-            Common_util_82223698(entity, kCalloutHeld, nullptr);
+            Entity_RunCallouts(entity, kCalloutHeld, nullptr);
         }
     }
-    if (Common_util_82271610(entity, &self->phaseEffects))
-        Common_util_823A7DB0(entity, &self->phaseEffects);
-    entityStrategyGruntbot_Slot5_helper_824819E0(self);
-    entityStrategyGruntbot_Slot5_helper_82481D18(self);
+    if (CalloutEffects_HasRunning(entity, &self->phaseEffects))
+        CalloutEffects_MoveToEntity(entity, &self->phaseEffects);
+    entityStrategyGruntbot_UpdateDying(self);
+    entityStrategyGruntbot_UpdateHealthBadge(self);
 
-    if (!Common_util_822012A8(entity))
+    if (!Entity_IsGroupReleased(entity))
     {
         // What isn't active stays where it is in the air.
         if (self->phase == kGruntbotPhaseAir && !self->hangsInAir)
@@ -464,13 +464,13 @@ void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* b
             entity->hasNewTarget = 1;
             entity->targetLinearDamping = 1.0f;
             entity->movesToTarget = 1;
-            entity->unk5E4 = 0.7f;
+            entity->targetLinearSmoothing = 0.7f;
             entity->turnsToTarget = 0;
             entity->targetLinearPeriod = 0.0f;
             entity->targetPosition = entity->position;
             self->hangsInAir = 1;
         }
-        banjoactorStrategy_Slot5(object, mind, body, entity, world);
+        banjoactorStrategy_Step(object, mind, body, entity, world);
         return;
     }
 
@@ -479,12 +479,12 @@ void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* b
         ReleaseHold(entity);
         self->hangsInAir = 0;
     }
-    entityStrategyGruntbot_Slot5_helper_82481498(self);
+    entityStrategyGruntbot_UpdateHeldAndKnockOut(self);
     if (self->currentStrategy != kActorStrategyCarried && self->currentStrategy != kActorStrategyCelebrate &&
         self->currentStrategy != kActorStrategyKnockedDown && self->currentStrategy != kActorStrategyRetreat)
         CountDown(&self->targetDelayLeft, entity->frameTime);
-    entityStrategyGruntbot_Slot5_helper_82481668(self);
-    entityStrategyGruntbot_Slot5_helper(self);
+    entityStrategyGruntbot_CollectPushContacts(self);
+    entityStrategyGruntbot_DropTargetOutOfReach(self);
     CountDown(&self->bootHitTime, entity->frameTime);
     if (self->bootHitTime == 0.0f)
         ClearFlag(body, kActorBodyFlagHitByBootInBox);
@@ -505,11 +505,11 @@ void entityStrategyGruntbot_Slot5(Object* object, Entity_AC4* mind, EntityAC8* b
     const int32_t next = NextState(self, mind, body, entity);
     if (next != kActorStrategyNull)
         actorStrategy_SetState(self, next);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
 }
 
 // 0x824805E0
-void entityStrategyGruntbot_Slot6(Object* object, Entity_AC4* mind, EntityAC8*, Entity* entity, GameWorld*)
+void entityStrategyGruntbot_LateStep(Object* object, ActorMind* mind, ActorBody*, Entity* entity, GameWorld*)
 {
     GruntbotStrategy* const self = Self(object);
     void* const own = entity->rigidBody;
@@ -522,12 +522,12 @@ void entityStrategyGruntbot_Slot6(Object* object, Entity_AC4* mind, EntityAC8*, 
         if (type == kMotionTypeFixed || type == kMotionTypeKeyframed)
             continue;
         if (HavokEntity_HasProperty(it->rigidBody, kPropertyActorBody))
-            entityStrategyGruntbot_Slot6_helper(self, it);
+            entityStrategyGruntbot_ThrowBackActor(self, it);
         else
-            entityStrategyGruntbot_Slot6_helper_82481900(self, it);
+            entityStrategyGruntbot_PushRigidBody(self, it);
     }
     ClearContacts(self);
-    entityStrategyGruntbot_Slot6_helper_82481E40(self);
+    entityStrategyGruntbot_UpdatePhase(self);
 
     if (self->currentStrategy == kActorStrategyAttackAttachedToVehicle || self->currentStrategy == kActorStrategyCarried ||
         self->currentStrategy == kActorStrategyKnockedDown)
@@ -560,7 +560,7 @@ void entityStrategyGruntbot_HandleMessage(Object* object, void* message)
     case kMsgAvatarCarryActionAdded:
         self->knockOutTimeLeft = self->knockOutTime;
         ++self->holderCount;
-        Common_util_82223698(entity, kCalloutCarried, nullptr);
+        Entity_RunCallouts(entity, kCalloutCarried, nullptr);
         SetStateUnlessDying(self, kActorStrategyCarried);
         break;
     case kMsgAvatarCarryActionLost:
@@ -569,8 +569,8 @@ void entityStrategyGruntbot_HandleMessage(Object* object, void* message)
     case kMsgAvatarHitByActor:
     {
         auto* const hit = static_cast<WorldMessageHitByActor*>(message);
-        if (!actorStrategy_util_823A49F0(self))
-            banjoactorBody_util_823CCC80(entity->body, hit);
+        if (!actorStrategy_DieWhenOutOfHealth(self))
+            banjoactorBody_TakeHitByActor(entity->body, hit);
         hit->wasTaken = 1;
         break;
     }
@@ -598,11 +598,11 @@ void entityStrategyGruntbot_HandleMessage(Object* object, void* message)
     case kObjMsgSceneBegin:
         self->phaseDelay = 0.0f;
         entityStrategyGruntbot_SetPhase(self, entityStrategyGruntbot_SelectPhase(self));
-        if (Common_util_822012A8(entity))
+        if (Entity_IsGroupReleased(entity))
             actorStrategy_SetState(self, self->entryStrategy);
         break;
     case kObjMsgSceneEnd:
-        Common_util_821B6020(entity, &self->endEffects);
+        CalloutEffects_Stop(entity, &self->endEffects);
         EndEffects(self);
         break;
     case kObjMsgSceneRigidBodyRemoved:
@@ -649,12 +649,12 @@ void entityStrategyGruntbot_HandleMessage(Object* object, void* message)
     case kMsgBanjoSceneGruntbotActivated:
     {
         const auto* const activated = static_cast<const GruntbotActivatedMessage*>(message);
-        Entity_AC4* const mind = entity->mind;
+        ActorMind* const mind = entity->mind;
         if (activated->finder == entity || !activated->target || (mind->target && mind->target != activated->target) ||
             (self->currentStrategy != kActorStrategyFar && self->currentStrategy != kActorStrategyWait))
             break;
         self->alertDelayLeft = RandomBetween(self->minAlertDelay, self->maxAlertDelay);
-        Common_util_8227E238(mind, activated->target, 0);
+        actorMind_SetTarget(mind, activated->target, 0);
         self->isAlertedByOther = 1;
         break;
     }
@@ -664,16 +664,16 @@ void entityStrategyGruntbot_HandleMessage(Object* object, void* message)
 }
 
 // 0x82480C70
-void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old)
+void entityStrategyGruntbot_OnEnter(Object* object, int32_t state, int32_t old)
 {
     GruntbotStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
-    EntityAC8* const body = entity->body;
+    ActorMind* const mind = entity->mind;
+    ActorBody* const body = entity->body;
     switch (state)
     {
     case kActorStrategyAlert:
-        entityStrategyGruntbot_Slot7_helper(mind, self->phase, "alert", "alertair", "alertwater", nullptr, nullptr,
+        entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "alert", "alertair", "alertwater", nullptr, nullptr,
                                             nullptr);
         if (self->isAlertedByOther)
         {
@@ -685,7 +685,7 @@ void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old)
             WorldMessage_Init(&message, kMsgBanjoSceneGruntbotActivated);
             message.finder = entity;
             message.target = mind->target;
-            Common_util_82395158(entity->world, self->alertRange, &message, &entity->position, 1);
+            World_SendMessageInRadius(entity->world, self->alertRange, &message, &entity->position, 1);
         }
         break;
     case kActorStrategyApproach:
@@ -715,7 +715,7 @@ void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old)
         ++self->busyCount;
         if (!Flag(body, kActorBodyFlagIsDizzy))
         {
-            Common_util_8227E078(mind, nullptr);
+            actorMind_ClearGoals(mind, nullptr);
             PlayAction(mind, "carried");
         }
         ++body->mover->playsImpactCallout;
@@ -731,34 +731,34 @@ void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old)
         ++self->busyCount;
         break;
     case kActorStrategyEvade:
-        Common_util_8227E078(mind, nullptr);
-        entityStrategyGruntbot_Slot7_helper(mind, self->phase, "evade", "evadeair", "evadewater", "evadebuggy", nullptr,
+        actorMind_ClearGoals(mind, nullptr);
+        entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "evade", "evadeair", "evadewater", "evadebuggy", nullptr,
                                             "evadeplane");
         break;
     case kActorStrategyFar:
         self->returnCount = 0;
         if (!self->guardsSetup)
-            entityStrategyGruntbot_Slot7_helper(mind, self->phase, "wander", "wanderair", "wanderwater", "wanderbuggy",
+            entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "wander", "wanderair", "wanderwater", "wanderbuggy",
                                                 "wanderboat", "wanderplane");
         break;
     case kActorStrategyKnockedDown:
         if (self->guardsSetup)
             ReleaseHold(entity);
-        Common_util_8227E078(mind, nullptr);
+        actorMind_ClearGoals(mind, nullptr);
         ++self->busyCount;
         EndEffects(self);
         ++body->mover->playsImpactCallout;
         break;
     case kActorStrategyRetreat:
         SetFlag(body, kActorBodyFlagIsRetreating);
-        entityStrategyGruntbot_Slot7_helper(mind, self->phase, "retreat", "retreatair", "retreatwater", nullptr, nullptr,
+        entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "retreat", "retreatair", "retreatwater", nullptr, nullptr,
                                             nullptr);
         break;
     case kActorStrategyReturnToSetupPosition:
         self->isWarpingBack = 0;
         if (self->returnLimit == -1.0f || static_cast<float>(self->returnCount++) < self->returnLimit)
         {
-            entityStrategyGruntbot_Slot7_helper(mind, self->phase, "returntosetupposition", "returntosetuppositionair",
+            entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "returntosetupposition", "returntosetuppositionair",
                                                 "returntosetuppositionwater", nullptr, nullptr, nullptr);
         }
         else
@@ -769,20 +769,20 @@ void entityStrategyGruntbot_Slot7(Object* object, int32_t state, int32_t old)
         EndEffects(self);
         break;
     case kActorStrategyWait:
-        entityStrategyGruntbot_Slot7_helper(mind, self->phase, "wait", "waitair", "waitwater", "wait", "wait", nullptr);
+        entityStrategyGruntbot_PlayPhaseAction(mind, self->phase, "wait", "waitair", "waitwater", "wait", "wait", nullptr);
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
 
 // 0x82481130
-void entityStrategyGruntbot_Slot8(Object* object, int32_t old, int32_t state)
+void entityStrategyGruntbot_OnLeave(Object* object, int32_t old, int32_t state)
 {
     GruntbotStrategy* const self = Self(object);
     Entity* const entity = self->entity;
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     entity->isPlayerNear = 1;
     switch (old)
     {
@@ -839,7 +839,7 @@ void entityStrategyGruntbot_Slot8(Object* object, int32_t old, int32_t state)
 }
 
 // 0x824812F8. A target it had that is down is still given, though its mind has let go of it.
-TargetBox* entityStrategyGruntbot_util_824812F8(GruntbotStrategy* self, Entity_AC4* mind)
+TargetBox* entityStrategyGruntbot_AcquireTarget(GruntbotStrategy* self, ActorMind* mind)
 {
     if (TargetBox* const target = mind->target)
     {
@@ -847,32 +847,32 @@ TargetBox* entityStrategyGruntbot_util_824812F8(GruntbotStrategy* self, Entity_A
             DropTarget(mind);
         return target;
     }
-    TargetBox* const found = Common_util_82274130(self);
+    TargetBox* const found = actorStrategy_FindTarget(self);
     if (!found || (self->attackStrategy == kActorStrategyAttackAttachToVehicle && OnFoot(found)) || IsDown(found))
         return nullptr;
-    Common_util_8227E238(mind, found, 0);
+    actorMind_SetTarget(mind, found, 0);
     if (!found->kind)
         mind->focusEntity = found->entity;
     return found;
 }
 
 // 0x82481410
-void entityStrategyGruntbot_Slot5_helper_82481410(GruntbotStrategy* self)
+void entityStrategyGruntbot_LookForTarget(GruntbotStrategy* self)
 {
     if (self->targetDelayLeft != 0.0f)
         return;
     self->searchDelay -= self->entity->frameTime;
     if (self->searchDelay >= 0.0f)
         return;
-    entityStrategyGruntbot_util_824812F8(self, self->entity->mind);
+    entityStrategyGruntbot_AcquireTarget(self, self->entity->mind);
     self->searchDelay = kLookPeriod;
 }
 
 // 0x82481498
-void entityStrategyGruntbot_Slot5_helper_82481498(GruntbotStrategy* self)
+void entityStrategyGruntbot_UpdateHeldAndKnockOut(GruntbotStrategy* self)
 {
     Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     if (Flag(body, kActorBodyFlagIsDizzy) || Flag(body, kActorBodyFlagIsFrozen) ||
         Flag(body, kActorBodyFlagIsInKnockDown) || Flag(body, kActorBodyFlagIsInContainer) || self->knockOutTimeLeft > 0.0f)
     {
@@ -894,7 +894,7 @@ void entityStrategyGruntbot_Slot5_helper_82481498(GruntbotStrategy* self)
 }
 
 // 0x824815D0
-bool entityStrategyGruntbot_Slot5_helper_824815D0(const GruntbotStrategy* self)
+bool entityStrategyGruntbot_CanAttackAgain(const GruntbotStrategy* self)
 {
     if (!Target(self->entity))
         return false;
@@ -907,10 +907,10 @@ bool entityStrategyGruntbot_Slot5_helper_824815D0(const GruntbotStrategy* self)
 }
 
 // 0x82481668
-void entityStrategyGruntbot_Slot5_helper_82481668(GruntbotStrategy* self)
+void entityStrategyGruntbot_CollectPushContacts(GruntbotStrategy* self)
 {
     Entity* const entity = self->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     if (!Flag(body, kActorBodyFlagPushAgainstContactAvatars))
         return;
     const auto* contact = InlineArray_Begin<CollisionContact>(entity->collisionInfo.contacts);
@@ -939,7 +939,7 @@ void entityStrategyGruntbot_Slot5_helper_82481668(GruntbotStrategy* self)
 }
 
 // 0x82481830
-void entityStrategyGruntbot_Slot6_helper(GruntbotStrategy* self, const GruntbotContact* contact)
+void entityStrategyGruntbot_ThrowBackActor(GruntbotStrategy* self, const GruntbotContact* contact)
 {
     Entity* const entity = self->entity;
     WorldMessageApplyVelocity message;
@@ -953,7 +953,7 @@ void entityStrategyGruntbot_Slot6_helper(GruntbotStrategy* self, const GruntbotC
 }
 
 // 0x82481900
-void entityStrategyGruntbot_Slot6_helper_82481900(GruntbotStrategy* self, const GruntbotContact* contact)
+void entityStrategyGruntbot_PushRigidBody(GruntbotStrategy* self, const GruntbotContact* contact)
 {
     Entity* const entity = self->entity;
     const float impulse = -(entity->mass * self->pushStrength);
@@ -967,7 +967,7 @@ void entityStrategyGruntbot_Slot6_helper_82481900(GruntbotStrategy* self, const 
 }
 
 // 0x824819E0. Its colour pulses and it swells with each pulse, quicker and quicker, until it explodes.
-void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self)
+void entityStrategyGruntbot_UpdateDying(GruntbotStrategy* self)
 {
     constexpr float kSlowPulse = 1.5f;
     constexpr float kFastPulse = 0.1f;
@@ -976,26 +976,26 @@ void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self)
     constexpr float kHalfTurn = 0.5f;
     constexpr float kPulseStrength = 0.1f;
     Entity* const entity = self->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     const bool spent = !body->regeneratesHealth && body->health == 0.0f && body->maxHealth != 0.0f;
     if ((spent || (body->maxHealth == 0.0f && self->diesWithoutHealth)) && !Flag(body, kActorBodyFlagIsDying))
     {
         SetFlag(body, kActorBodyFlagIsDying);
-        entityStateKnockDown_util(body);
+        actorBody_SendDying(body);
         if (!self->isEnding)
         {
             self->isEnding = 1;
             if (entity->targetBox)
-                Common_util_823A0B18(entity->targetBox);
+                TargetBox_RaiseRemovedCount(entity->targetBox);
             if (entity->world)
-                Common_util_8229C850(entity->callouts, kCalloutDying, Group822755D0_823A8098, nullptr, entity,
+                AvatarCallout_RunWithId(entity->callouts, kCalloutDying, AvatarCallout_RunKeepingEffects, nullptr, entity,
                                      &self->endEffects);
         }
     }
     if (!Flag(body, kActorBodyFlagIsDying))
         return;
 
-    Common_util_823A7DB0(entity, &self->endEffects);
+    CalloutEffects_MoveToEntity(entity, &self->endEffects);
     switch (self->endStage)
     {
     case kDeathSlow:
@@ -1017,8 +1017,8 @@ void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self)
     const float at = model->pulsePosition;
     if (at > kHalfTurn && self->previousPulse < kHalfTurn && self->pulseCue)
         scene_control::PlayCue(entity->world, &self->pulseCue);
-    const float wave = Math_Sin_8221C130(Math_Remap(at, 0.0f, 1.0f, 0.0f, kTwoPi));
-    Common_util_822BA900(entity, Math_Remap(wave, -1.0f, 1.0f, self->startScale, self->pulseScale * self->startScale), 0);
+    const float wave = Math_PolynomialSin(Math_Remap(at, 0.0f, 1.0f, 0.0f, kTwoPi));
+    Entity_SetScale(entity, Math_Remap(wave, -1.0f, 1.0f, self->startScale, self->pulseScale * self->startScale), 0);
 
     self->endStageTimeLeft -= entity->frameTime;
     if (self->endStageTimeLeft < 0.0f && at < kHalfTurn && self->previousPulse > kHalfTurn)
@@ -1034,8 +1034,8 @@ void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self)
             self->endStageTimeLeft = kFastTime;
             break;
         case kDeathFast:
-            Common_util_82223698(entity, kCalloutGone, nullptr);
-            Common_util_823A3140(entity);
+            Entity_RunCallouts(entity, kCalloutGone, nullptr);
+            Entity_Die(entity);
             break;
         default:
             break;
@@ -1045,11 +1045,11 @@ void entityStrategyGruntbot_Slot5_helper_824819E0(GruntbotStrategy* self)
 }
 
 // 0x82481D18
-void entityStrategyGruntbot_Slot5_helper_82481D18(GruntbotStrategy* self)
+void entityStrategyGruntbot_UpdateHealthBadge(GruntbotStrategy* self)
 {
     Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
-    const Entity* const player = Common_util_821F4D38(entity->world);
+    const ActorBody* const body = entity->body;
+    const Entity* const player = World_GetLocalPlayerActor(entity->world);
     ObjectHealthBadges* const badges = entity->world->level->display->healthBadges;
     if (!self->healthBadge || !player)
         return;
@@ -1059,18 +1059,18 @@ void entityStrategyGruntbot_Slot5_helper_82481D18(GruntbotStrategy* self)
                         (unhurt && (!buggy || buggy->buggyHealth == kNotDrivenHealth));
     if (hidden && self->showsHealthBadge)
     {
-        Common_util_825564F8(badges, reinterpret_cast<Object*>(entity));
+        ObjectHealthBadges_Remove(badges, reinterpret_cast<Object*>(entity));
         self->showsHealthBadge = 0;
     }
     else if (!hidden && !self->showsHealthBadge)
     {
         self->showsHealthBadge = 1;
-        Common_util_82556318(badges, reinterpret_cast<Object*>(entity), &self->healthBadge);
+        ObjectHealthBadges_AddIconInAllViewports(badges, reinterpret_cast<Object*>(entity), &self->healthBadge);
     }
 }
 
 // 0x82481E40
-void entityStrategyGruntbot_Slot6_helper_82481E40(GruntbotStrategy* self)
+void entityStrategyGruntbot_UpdatePhase(GruntbotStrategy* self)
 {
     const Entity* const entity = self->entity;
     if (self->fixedPhase)
@@ -1079,14 +1079,14 @@ void entityStrategyGruntbot_Slot6_helper_82481E40(GruntbotStrategy* self)
     switch (self->phase)
     {
     case kGruntbotPhaseWalk:
-        if (entityStrategyGruntbot_shared_8253B640(self))
+        if (entityStrategyGruntbot_HasToFly(self))
             entityStrategyGruntbot_SetPhase(self, kGruntbotPhaseAir);
         else if (self->phaseDelay == 0.0f && InWater(entity))
             entityStrategyGruntbot_SetPhase(self, kGruntbotPhaseWater);
         break;
     case kGruntbotPhaseWater:
         if (!entity->isProbeInWater)
-            entityStrategyGruntbot_SetPhase(self, entityStrategyGruntbot_shared_8253B640(self) ? kGruntbotPhaseAir
+            entityStrategyGruntbot_SetPhase(self, entityStrategyGruntbot_HasToFly(self) ? kGruntbotPhaseAir
                                                                                                : kGruntbotPhaseWalk);
         break;
     case kGruntbotPhaseAir:
@@ -1109,9 +1109,9 @@ void entityStrategyGruntbot_Slot6_helper_82481E40(GruntbotStrategy* self)
 }
 
 // 0x82482110
-void entityStrategyGruntbot_Slot5_helper_82482110(GruntbotStrategy* self)
+void entityStrategyGruntbot_UpdateApproach(GruntbotStrategy* self)
 {
-    Entity_AC4* const mind = self->entity->mind;
+    ActorMind* const mind = self->entity->mind;
     if (const TargetBox* const target = mind->target)
     {
         if ((self->searchFlags & kSearchVehicleTargets) && OnFoot(target))
@@ -1130,7 +1130,7 @@ void entityStrategyGruntbot_Slot5_helper_82482110(GruntbotStrategy* self)
         actorStrategy_SetState(self, approach);
     else if (!mind->target)
         actorStrategy_SetState(self, kActorStrategyFar);
-    else if (entityStrategyGruntbot_util_8253B530(mind->entity, self))
+    else if (entityStrategyGruntbot_IsTargetInAttackRange(mind->entity, self))
         actorStrategy_SetState(self, self->attackStrategy);
     else if (!HasGoals(mind))
         actorStrategy_SetState(self, self->currentStrategy);
@@ -1140,7 +1140,7 @@ void entityStrategyGruntbot_Slot5_helper_82482110(GruntbotStrategy* self)
 void entityStrategyGruntbot_SetPhase(GruntbotStrategy* self, int32_t phase)
 {
     Entity* const entity = self->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     self->phaseDelay = self->phaseInterval;
     EndEffects(self);
     self->phase = phase;
@@ -1150,17 +1150,17 @@ void entityStrategyGruntbot_SetPhase(GruntbotStrategy* self, int32_t phase)
     case kGruntbotPhaseWalk:
         self->takeOffDelayLeft = self->takeOffDelay;
         EndEffects(self);
-        entityStrategyCoaster_util(entity, 1);
+        Entity_SetNavigationObstacle(entity, 1);
         mode = 2;
         break;
     case kGruntbotPhaseWater:
-        entityStrategyGruntbot_shared_helper(self, 1);
-        entityStrategyCoaster_util(entity, 1);
+        entityStrategyGruntbot_SetPhaseEffects(self, 1);
+        Entity_SetNavigationObstacle(entity, 1);
         mode = 3;
         break;
     case kGruntbotPhaseAir:
-        entityStrategyGruntbot_shared_helper(self, 1);
-        entityStrategyCoaster_util(entity, 0);
+        entityStrategyGruntbot_SetPhaseEffects(self, 1);
+        Entity_SetNavigationObstacle(entity, 0);
         mode = 1;
         break;
     default:
@@ -1172,7 +1172,7 @@ void entityStrategyGruntbot_SetPhase(GruntbotStrategy* self, int32_t phase)
 }
 
 // 0x82482400
-void entityStrategyGruntbot_Slot7_helper(Entity_AC4* mind, int32_t phase, const char* walk, const char* air,
+void entityStrategyGruntbot_PlayPhaseAction(ActorMind* mind, int32_t phase, const char* walk, const char* air,
                                          const char* water, const char* buggy, const char* boat, const char* plane)
 {
     const char* name = nullptr;
@@ -1202,7 +1202,7 @@ void entityStrategyGruntbot_Slot7_helper(Entity_AC4* mind, int32_t phase, const 
 }
 
 // 0x824824C8
-void entityStrategyGruntbot_shared_helper(GruntbotStrategy* self, int32_t on)
+void entityStrategyGruntbot_SetPhaseEffects(GruntbotStrategy* self, int32_t on)
 {
     Entity* const entity = self->entity;
     if (!on)
@@ -1210,19 +1210,19 @@ void entityStrategyGruntbot_shared_helper(GruntbotStrategy* self, int32_t on)
         EndEffects(self);
         return;
     }
-    if (Common_util_82271610(entity, &self->phaseEffects))
+    if (CalloutEffects_HasRunning(entity, &self->phaseEffects))
         return;
     if (entity->world)
-        Common_util_8229C850(entity->callouts, self->phase == kGruntbotPhaseAir ? kCalloutHovers : kCalloutSwims,
-                             Group822755D0_823A8098, nullptr, entity, &self->phaseEffects);
-    Common_util_82223698(entity, kCalloutEffectsStart, nullptr);
+        AvatarCallout_RunWithId(entity->callouts, self->phase == kGruntbotPhaseAir ? kCalloutTrailFly : kCalloutTrailSwim,
+                             AvatarCallout_RunKeepingEffects, nullptr, entity, &self->phaseEffects);
+    Entity_RunCallouts(entity, kCalloutEffectsStart, nullptr);
 }
 
 // 0x82482590
-bool entityStrategyGruntbot_Slot5_helper_82482590(GruntbotStrategy* self)
+bool entityStrategyGruntbot_IsAttackOver(GruntbotStrategy* self)
 {
     const Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
+    const ActorBody* const body = entity->body;
     if (Flag(body, kActorBodyFlagIsDizzy) || Flag(body, kActorBodyFlagIsInKnockDown) ||
         Flag(body, kActorBodyFlagIsBeingHit))
         actorStrategy_SetState(self, kActorStrategyFar);
@@ -1237,17 +1237,17 @@ int32_t entityStrategyGruntbot_SelectPhase(GruntbotStrategy* self)
 {
     if (self->fixedPhase)
         return self->fixedPhase;
-    if (entityStrategyGruntbot_shared_8253B640(self) || !entityStrategyGruntbot_shared_helper_8253B838(self, true))
+    if (entityStrategyGruntbot_HasToFly(self) || !entityStrategyGruntbot_IsAboveSolid(self, true))
         return kGruntbotPhaseAir;
     return self->phaseDelay == 0.0f && InWater(self->entity) ? kGruntbotPhaseWater : kGruntbotPhaseWalk;
 }
 
 // 0x82281A80
-void entityStrategyGruntbot_Slot5_helper(Entity_AC0* strategy)
+void entityStrategyGruntbot_DropTargetOutOfReach(ActorStrategy* strategy)
 {
     Entity* const entity = strategy->entity;
-    const EntityAC8* const body = entity->body;
-    Entity_AC4* const mind = entity->mind;
+    const ActorBody* const body = entity->body;
+    ActorMind* const mind = entity->mind;
     if ((Flag(body, kActorBodyFlagIsAttachedToAttachAvatar) && body->attackingCount) || !mind->target || strategy->engageRange == 0.0f)
         return;
     const Vec4 middle = BoxMiddle(mind->target);
@@ -1255,11 +1255,11 @@ void entityStrategyGruntbot_Slot5_helper(Entity_AC0* strategy)
                              ? DistanceSq(entity->position, middle) <= strategy->engageRange * strategy->engageRange
                              : LevelShape_ContainsPoint(&middle, entity->targetShape) != 0;
     if (!inReach)
-        Common_util_8227E238(mind, nullptr, 0);
+        actorMind_SetTarget(mind, nullptr, 0);
 }
 
 // 0x8253B530
-bool entityStrategyGruntbot_util_8253B530(const Entity* entity, const GruntbotStrategy* self)
+bool entityStrategyGruntbot_IsTargetInAttackRange(const Entity* entity, const GruntbotStrategy* self)
 {
     const TargetBox* const target = entity->mind->target;
     if (!target)
@@ -1271,13 +1271,13 @@ bool entityStrategyGruntbot_util_8253B530(const Entity* entity, const GruntbotSt
 }
 
 // 0x8253B640
-bool entityStrategyGruntbot_shared_8253B640(GruntbotStrategy* self)
+bool entityStrategyGruntbot_HasToFly(GruntbotStrategy* self)
 {
     constexpr uint32_t kRideFloorBits = 0x78; // in a vehicle's vehicleState
-    constexpr uint32_t kRideFrozen = 0x400;
+    constexpr uint32_t kRideInFlight = 0x400;
     const Entity* const entity = self->entity;
-    const EntityAC8* const body = entity->body;
-    const Entity_AC4* const mind = entity->mind;
+    const ActorBody* const body = entity->body;
+    const ActorMind* const mind = entity->mind;
     const bool grounded = Flag(body, kActorBodyFlagIsOnTheFloor);
     if (self->phaseDelay != 0.0f)
         return false;
@@ -1290,7 +1290,7 @@ bool entityStrategyGruntbot_shared_8253B640(GruntbotStrategy* self)
         const bool stays = grounded || (ride && (ride->vehicleState & kRideFloorBits));
         if (!stays)
         {
-            if (ride && (ride->vehicleState & kRideFrozen) && Common_util_821DF078(ride) == 1 && self->fliesAfterFliers)
+            if (ride && (ride->vehicleState & kRideInFlight) && Vehicle_GetTravelKind(ride) == 1 && self->fliesAfterFliers)
                 return true;
             if (Distance(entity->position, target->shape.base) < self->flyRange &&
                 target->shape.base.y - entity->position.y > self->flyHeight)
@@ -1303,7 +1303,7 @@ bool entityStrategyGruntbot_shared_8253B640(GruntbotStrategy* self)
 }
 
 // 0x8253B838
-bool entityStrategyGruntbot_shared_helper_8253B838(GruntbotStrategy* self, bool force)
+bool entityStrategyGruntbot_IsAboveSolid(GruntbotStrategy* self, bool force)
 {
     if (self->phaseDelay != 0.0f && !force)
         return false;
@@ -1319,10 +1319,10 @@ const ObjectClass* EntityStrategyGruntbotCharger_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyGruntbot_GetSize, ObjectClass_ReturnOne, ObjectClass_DoNothing,
          entityStrategyGruntbotCharger_HandleMessage, nullptr},
-        entityStrategyGruntbot_Slot5,
-        entityStrategyGruntbot_Slot6,
-        entityStrategyGruntbot_Slot7,
-        entityStrategyGruntbot_Slot8,
+        entityStrategyGruntbot_Step,
+        entityStrategyGruntbot_LateStep,
+        entityStrategyGruntbot_OnEnter,
+        entityStrategyGruntbot_OnLeave,
     };
     return &objectClass;
 }
@@ -1336,7 +1336,7 @@ void entityStrategyGruntbotCharger_HandleMessage(Object* object, void* message)
     if (static_cast<const WorldMessage*>(message)->type != kMsgActorFindAttackReaction || !entity->body->attackingCount)
         return;
     auto* const ask = static_cast<AttackReactionMessage*>(message);
-    Entity_AC4* const mind = entity->mind;
+    ActorMind* const mind = entity->mind;
     const Entity* const target = mind->target ? mind->target->entity : nullptr;
     if (ask->isAnswered || !target)
         return;
@@ -1350,7 +1350,7 @@ void entityStrategyGruntbotCharger_HandleMessage(Object* object, void* message)
         ask->reaction = 2;
         ask->isAnswered = 1;
         DropTarget(mind);
-        Common_util_8227E078(mind, nullptr);
+        actorMind_ClearGoals(mind, nullptr);
         actorStrategy_SetState(self, kActorStrategyFar);
     }
 }

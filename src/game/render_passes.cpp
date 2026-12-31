@@ -131,7 +131,7 @@ RenderMemoryPool* RenderMemoryPool_Init(RenderMemoryPool* pool)
 }
 
 // 0x8237BCC8. With no block to spare, one is made in the first shape that fits, or null is returned.
-void* Game_RenderFrame_callback_helper_8237BCC8(RenderMemoryPool* pool, int32_t kind, RenderMemoryPoolUser* user,
+void* RenderMemoryPool_TakeSegment(RenderMemoryPool* pool, int32_t kind, RenderMemoryPoolUser* user,
                                                 uint32_t* size)
 {
     for (;;)
@@ -168,7 +168,7 @@ void* Game_RenderFrame_callback_helper_8237BCC8(RenderMemoryPool* pool, int32_t 
 }
 
 // 0x82377E88
-void Game_util_82377E88(RenderMemoryPoolUser* user)
+void RenderMemoryPoolUser_ReturnSegments(RenderMemoryPoolUser* user)
 {
     RenderMemoryPool* const pool = user->pool;
     for (uint32_t i = 0; i < Array_Count(pool->blocks); ++i)
@@ -192,22 +192,22 @@ void Game_util_82377E88(RenderMemoryPoolUser* user)
 }
 
 // 0x82377F90. Flags bit 0 clear asks for the small kind.
-void* Game_RenderFrame_callback_82377F90(RenderMemoryPoolUser* user, uint32_t flags, uint32_t* size)
+void* RenderCommandBuffer_AllocateSegment(RenderMemoryPoolUser* user, uint32_t flags, uint32_t* size)
 {
     uint32_t got = *size;
-    void* const segment = Game_RenderFrame_callback_helper_8237BCC8(user->pool, (flags & 1) == 0, user, &got);
+    void* const segment = RenderMemoryPool_TakeSegment(user->pool, (flags & 1) == 0, user, &got);
     *size = segment ? got : 0;
     return segment;
 }
 
 // 0x82377FF8
-void Game_RenderFrame_callback_82377FF8(RenderMemoryPoolUser* user)
+void RenderCommandBuffer_ReleaseSegments(RenderMemoryPoolUser* user)
 {
-    Game_util_82377E88(user);
+    RenderMemoryPoolUser_ReturnSegments(user);
 }
 
 // 0x82378000
-void Game_RenderFrame_callback_82378000(RenderMemoryPoolUser* user, int32_t* used, int32_t* capacity)
+void RenderCommandBuffer_MeasurePool(RenderMemoryPoolUser* user, int32_t* used, int32_t* capacity)
 {
     const int32_t total = user->pool->bytesTotal;
     *used = user->bytesUsed;
@@ -236,11 +236,11 @@ RendererPass::RendererPass(RendererFrameBuffer* buffer, RendererDrawItems* items
         {
             commands->poolUser = user;
             commands->magic = 0x500009;
-            commands->allocateSegment = Game_RenderFrame_callback_82377F90;
+            commands->allocateSegment = RenderCommandBuffer_AllocateSegment;
             commands->references = 1;
             commands->unk14 = 0xFFFF0000;
-            commands->releaseSegments = Game_RenderFrame_callback_82377FF8;
-            commands->measurePool = Game_RenderFrame_callback_82378000;
+            commands->releaseSegments = RenderCommandBuffer_ReleaseSegments;
+            commands->measurePool = RenderCommandBuffer_MeasurePool;
             commands->unkA8 = 0x2000;
         }
         *slot = commands;
@@ -265,14 +265,14 @@ RendererPass::~RendererPass()
     }
     if (poolUser)
     {
-        Game_util_82377E88(poolUser);
+        RenderMemoryPoolUser_ReturnSegments(poolUser);
         Mem_Free(poolUser);
         poolUser = nullptr;
     }
 }
 
 // 0x823A8798
-void Group823A8798(RenderCommandBuffer* const* commands, D3DDevice* device, int32_t untiled, int32_t tiled)
+void RenderCommandBuffer_BeginOnScreen(RenderCommandBuffer* const* commands, D3DDevice* device, int32_t untiled, int32_t tiled)
 {
     const uint64_t tags[5] = {~0ull, ~0ull, 0, 0, 0};
     if (!untiled)
@@ -287,26 +287,26 @@ void Group823A8798(RenderCommandBuffer* const* commands, D3DDevice* device, int3
                 flags = 17;
                 count = static_cast<uint32_t>(tiles);
             }
-            Game_util_82640818(device, *commands, flags, tags, tiled ? g_screenTiles : nullptr, count);
+            D3DDevice_BeginCommandBuffer(device, *commands, flags, tags, tiled ? g_screenTiles : nullptr, count);
             D3DDevice_SetRenderTarget(device, 0, g_tileColourTarget);
             D3DDevice_SetDepthStencilSurface(device, g_tileDepthTarget);
             return;
         }
     }
-    Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
+    D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
     D3DDevice_SetRenderTarget(device, 0, g_screenColourTarget);
     D3DDevice_SetDepthStencilSurface(device, g_screenDepthTarget);
 }
 
 // 0x823A8910
-void Group823A8910(RenderCommandBuffer* const* commands, D3DDevice* device)
+void RenderCommandBuffer_End(RenderCommandBuffer* const* commands, D3DDevice* device)
 {
     Device_UnbindTextures(device);
-    if (Game_util_82640DE8(device) >= 0)
+    if (D3DDevice_EndCommandBuffer(device) >= 0)
         return;
     const uint64_t tags[5] = {};
-    Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
-    Game_util_82640DE8(device);
+    D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
+    D3DDevice_EndCommandBuffer(device);
 }
 
 void* EmptyTask::operator new(size_t size) noexcept
@@ -370,7 +370,7 @@ void RendererPass::operator delete(void* block)
 }
 
 // 0x823742D0. viewLightDirection is the first vector turned by the context's view.
-void Group823742D0(DrawContext* context, const Vec4& direction, const Vec4& lightColour, const Vec4& secondLightDirection, const Vec4& secondLightColour,
+void DrawContext_SetLights(DrawContext* context, const Vec4& direction, const Vec4& lightColour, const Vec4& secondLightDirection, const Vec4& secondLightColour,
                    const Vec4& ambientColour)
 {
     context->lightDirection = direction;
@@ -382,20 +382,20 @@ void Group823742D0(DrawContext* context, const Vec4& direction, const Vec4& ligh
 }
 
 // 0x82C4EA28. The plane's distance to the point.
-float EntityAvatarIncidentalSwarm_util_helper(const float* plane, const Vec4* point)
+float Plane_GetDistanceToPoint(const float* plane, const Vec4* point)
 {
     return plane[0] * point->x + (plane[2] * point->z + plane[1] * point->y) - plane[3];
 }
 
 // 0x82A03C98. The search starts at *plane and wraps; the Xbox also keeps each distance in a stack array nothing reads.
-int32_t EntityAvatarIncidentalSwarm_util_82A03C98(const Frustum* frustum, const Vec4* centre, float radius,
+int32_t Frustum_ClassifySphere(const Frustum* frustum, const Vec4* centre, float radius,
                                                   uint8_t* plane)
 {
     uint8_t index = *plane;
     int32_t result = 2;
     for (uint8_t tested = 0; tested < 6; ++tested)
     {
-        const float distance = EntityAvatarIncidentalSwarm_util_helper(frustum->planes[index], centre);
+        const float distance = Plane_GetDistanceToPoint(frustum->planes[index], centre);
         if (distance > -radius)
         {
             result = 1;
@@ -413,7 +413,7 @@ int32_t EntityAvatarIncidentalSwarm_util_82A03C98(const Frustum* frustum, const 
 namespace
 {
 // depthStencil bit 1 follows depthEnabled while depthStencilSurface is set.
-void Set2E6C(D3DDevice* device, uint32_t value)
+void SetDepthTest(D3DDevice* device, uint32_t value)
 {
     device->depthEnabled = value;
     device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? value : 0) & 1) << 1);
@@ -421,7 +421,7 @@ void Set2E6C(D3DDevice* device, uint32_t value)
 }
 
 // depthStencil bit 0 follows stencilEnabled while depthStencilSurface is set.
-void Set2E70(D3DDevice* device, uint32_t value)
+void SetStencilTest(D3DDevice* device, uint32_t value)
 {
     device->stencilEnabled = value;
     device->depthStencil = (device->depthStencil & ~1u) | ((device->depthStencilSurface ? value : 0) & 1);
@@ -429,7 +429,7 @@ void Set2E70(D3DDevice* device, uint32_t value)
 }
 
 // colourWriteMasks's low four bits follow colourWriteMask while renderTarget is set.
-void Set2E5C(D3DDevice* device, uint32_t value)
+void SetColourWriteEnable(D3DDevice* device, uint32_t value)
 {
     device->colourWriteMask = value;
     device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | ((device->renderTarget ? value : 0) & 0xF);
@@ -437,7 +437,7 @@ void Set2E5C(D3DDevice* device, uint32_t value)
 }
 
 // The Xbox writes one byte of stencilMasks, counted from the high end, then dirties it.
-void Set2900Byte(D3DDevice* device, uint32_t index, uint8_t value)
+void SetStencilByte(D3DDevice* device, uint32_t index, uint8_t value)
 {
     const uint32_t shift = (3 - index) * 8;
     device->stencilMasks = (device->stencilMasks & ~(0xFFu << shift)) | (static_cast<uint32_t>(value) << shift);
@@ -453,7 +453,7 @@ void BeginStencilBits(D3DDevice* device, int32_t worker)
     device->dirtyStates |= 0x800;
     device->depthStencil |= 0x700;
     device->dirtyStates |= 0x800;
-    Set2E70(device, 1);
+    SetStencilTest(device, 1);
 }
 
 // Once a worker has no stencil bits left, or on a reset, the test goes off: byte 3 back to 0, byte 1 to 0xFF.
@@ -463,9 +463,9 @@ void EndStencilBits(D3DDevice* device)
     device->dirtyStates |= 0x800;
     device->depthStencil &= ~0x700u;
     device->dirtyStates |= 0x800;
-    Set2900Byte(device, 3, 0);
-    Set2900Byte(device, 1, 0xFF);
-    Set2E70(device, 0);
+    SetStencilByte(device, 3, 0);
+    SetStencilByte(device, 1, 0xFF);
+    SetStencilTest(device, 0);
 }
 } // namespace
 
@@ -473,16 +473,16 @@ uint32_t g_maskedStencilBits[2]; // 0x82E100F0
 uint32_t g_setStencilBits[2];    // 0x82E10168
 
 // 0x8249FE70
-void Group822E5020_8249FE70(D3DDevice* device, uint32_t bits, int32_t worker)
+void StencilBits_BeginSetting(D3DDevice* device, uint32_t bits, int32_t worker)
 {
     BeginStencilBits(device, worker);
     g_setStencilBits[worker] |= bits;
-    Set2900Byte(device, 3, static_cast<uint8_t>(g_setStencilBits[worker]));
-    Set2900Byte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
+    SetStencilByte(device, 3, static_cast<uint8_t>(g_setStencilBits[worker]));
+    SetStencilByte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
 }
 
 // 0x8249FF38
-void Group822E5020_8249FF38(D3DDevice* device, uint32_t bits, int32_t worker)
+void StencilBits_EndSetting(D3DDevice* device, uint32_t bits, int32_t worker)
 {
     g_setStencilBits[worker] &= ~bits;
     if (!g_setStencilBits[worker] && !g_maskedStencilBits[worker])
@@ -490,20 +490,20 @@ void Group822E5020_8249FF38(D3DDevice* device, uint32_t bits, int32_t worker)
         EndStencilBits(device);
         return;
     }
-    Set2900Byte(device, 3, static_cast<uint8_t>(g_setStencilBits[worker]));
-    Set2900Byte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
+    SetStencilByte(device, 3, static_cast<uint8_t>(g_setStencilBits[worker]));
+    SetStencilByte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
 }
 
 // 0x824A0010
-void Group822E5020_824A0010(D3DDevice* device, uint32_t bits, int32_t worker)
+void StencilBits_BeginClearing(D3DDevice* device, uint32_t bits, int32_t worker)
 {
     BeginStencilBits(device, worker);
     g_maskedStencilBits[worker] |= bits;
-    Set2900Byte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
+    SetStencilByte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
 }
 
 // 0x824A00C8
-void Group822E5020_824A00C8(D3DDevice* device, uint32_t bits, int32_t worker)
+void StencilBits_EndClearing(D3DDevice* device, uint32_t bits, int32_t worker)
 {
     g_maskedStencilBits[worker] &= ~bits;
     if (!g_setStencilBits[worker] && !g_maskedStencilBits[worker])
@@ -511,11 +511,11 @@ void Group822E5020_824A00C8(D3DDevice* device, uint32_t bits, int32_t worker)
         EndStencilBits(device);
         return;
     }
-    Set2900Byte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
+    SetStencilByte(device, 1, static_cast<uint8_t>(g_maskedStencilBits[worker] | g_setStencilBits[worker]));
 }
 
 // 0x824A0190. Clears the worker's bits and turns the test off, leaving all bits writable.
-void Group824A0190(D3DDevice* device, int32_t worker)
+void StencilBits_Reset(D3DDevice* device, int32_t worker)
 {
     g_maskedStencilBits[worker] = 0;
     g_setStencilBits[worker] = 0;
@@ -564,7 +564,7 @@ RenderFrameMessage PassMessage(DrawContext* context, int32_t mode, const Rendere
     message.viewport = static_cast<uint32_t>(viewport);
     message.color = Vec4{1.0f, 1.0f, 1.0f, 1.0f};
     message.skipsAttachments = 1;
-    message.unk24 = 0.0f;
+    message.tintPulse = 0.0f;
     message.drawFlags = 0;
     return message;
 }
@@ -573,9 +573,9 @@ RenderFrameMessage PassMessage(DrawContext* context, int32_t mode, const Rendere
 void SetUpContext(DrawContext* context, const RendererFrameBuffer* buffer, int32_t viewport, const Matrix44& view,
                   const Matrix44& projection)
 {
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
-    Group823742D0(context, buffer->lightDirection, buffer->lightColour, buffer->secondLightDirection, buffer->secondLightColour, buffer->ambientColour);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
+    DrawContext_SetLights(context, buffer->lightDirection, buffer->lightColour, buffer->secondLightDirection, buffer->secondLightColour, buffer->ambientColour);
     const RendererViewFrame& frame = buffer->views[viewport];
     context->nearPlane = frame.nearPlane;
     context->farPlane = frame.farPlane;
@@ -787,11 +787,11 @@ ShadowBallPass::ShadowBallPass(RendererFrameBuffer* buffer, RendererDrawItems* i
     constexpr uint32_t kProtectWriteCombine = 0x404;
     vertices = static_cast<float*>(XMem_AllocPhysical(sizeof(kCubeCorners), 4, kProtectWriteCombine));
     std::memcpy(vertices, kCubeCorners, sizeof(kCubeCorners));
-    Common_util_827E2BD8(sizeof(kCubeCorners), 0, 0, 0, &vertexBuffer);
+    XGSetVertexBufferHeader(sizeof(kCubeCorners), 0, 0, 0, &vertexBuffer);
     XGOffsetResourceAddress(&vertexBuffer, vertices);
     indices = static_cast<uint16_t*>(XMem_AllocPhysical(sizeof(kCubeQuads), 4, kProtectWriteCombine));
     std::memcpy(indices, kCubeQuads, sizeof(kCubeQuads));
-    Common_util_827E2C70(sizeof(kCubeQuads), 0, kD3dIndex16, 0, 0, &indexBuffer);
+    XGSetIndexBufferHeader(sizeof(kCubeQuads), 0, kD3dIndex16, 0, 0, &indexBuffer);
     XGOffsetResourceAddress(&indexBuffer, indices);
 }
 
@@ -804,7 +804,7 @@ ShadowBallPass::~ShadowBallPass()
 
 // 0x8237D3E0. Draws the viewport's shadow balls; pixel constants 4 to 7 take a point from view space through the
 // first cascade's view and projection.
-void DataRef_helper_8237D3E0(ShadowBallPass* pass)
+void ShadowBallPass_DrawBalls(ShadowBallPass* pass)
 {
     const int32_t viewport = pass->viewport;
     RendererFrameBuffer* const buffer = pass->buffer;
@@ -815,7 +815,7 @@ void DataRef_helper_8237D3E0(ShadowBallPass* pass)
         Matrix44_Transpose(Matrix44_Multiply(Matrix44_Multiply(inverse, cascade.view), cascade.projection));
     D3DDevice_SetPixelShaderConstantF(device, 4, &toLight.r[0].x, 4, 1ull << 62);
     D3DDevice_SetStreamSource(device, 0, &pass->vertexBuffer, 0, 12, 1);
-    Class8206BFB0_util_821DE438(device, &pass->indexBuffer);
+    D3DDevice_SetIndices(device, &pass->indexBuffer);
     const RendererShadowBalls* const balls = pass->balls;
     const int32_t count = balls->ballCounts[viewport];
     for (int32_t i = 0; i < count; ++i)
@@ -843,22 +843,22 @@ void ShadowBallPass::Run()
     const RendererViewFrame& frame = buffer->views[viewport];
     D3DDevice* const device = context->device;
     const Matrix44 projection = frame.projection;
-    Group823A8798(commands, device, 0, 1);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 1);
     PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBits0(device, 8);
-    D3DDevice_SetStateBits8(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSrcBlend(device, 8);
+    D3DDevice_SetDestBlend(device, 0);
     device->vertexDeclaration = g_positionDecl;
     device->dirtyStates |= 0x80000;
     D3DDevice_SetVertexShader(device, g_vertexShaders[32]); // "positionviewpos"
-    Set2E5C(device, 7);
-    Set2E70(device, 1);
-    Set2900Byte(device, 2, 0x42);
-    Set2900Byte(device, 3, 2);
+    SetColourWriteEnable(device, 7);
+    SetStencilTest(device, 1);
+    SetStencilByte(device, 2, 0x42);
+    SetStencilByte(device, 3, 2);
     device->depthStencil &= ~0x3800u;
     device->dirtyStates |= 0x20800;
     device->depthStencil = (device->depthStencil & ~0x700u) | 0x200u;
@@ -873,7 +873,7 @@ void ShadowBallPass::Run()
     Put(device->pixelConstant1, Vec4{projection.r[2].z + 1.0f, -projection.r[3].z, -projection.r[2].w, projection.r[3].w});
     device->dirtyPixelConstants |= 1ull << 63;
 
-    D3DDevice_SetTexture(device, 0, Common_util_82208B50(), SamplerBit(0));
+    D3DDevice_SetTexture(device, 0, PostProcess_GetViewportDepth(), SamplerBit(0));
     D3DDevice_SetSamplerMinFilter(device, 0, 0);
     D3DDevice_SetSamplerMagFilter(device, 0, 0);
     SetFetchField(device, 0, 10, 2);
@@ -891,21 +891,21 @@ void ShadowBallPass::Run()
     const float left = viewport == 1 ? -static_cast<float>(view.x) : 0.0f;
     Put(device->pixelConstant0, Vec4{top, 0.0f, 0.0f, left});
     device->dirtyPixelConstants |= 1ull << 63;
-    DataRef_helper_8237D3E0(this);
+    ShadowBallPass_DrawBalls(this);
 
-    Set2E70(device, 0);
-    D3DDevice_SetStateBit31(device, 0);
-    Set2E5C(device, 15);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 7);
-    Group823A8910(commands, device);
+    SetStencilTest(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
+    SetColourWriteEnable(device, 15);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 7);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237DD78. The Xbox dereferences the water's world without a null check.
 void WaterSurfacePass::Run()
 {
     D3DDevice* const device = context->device;
-    Group823A8798(commands, device, 0, 0);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 0);
     LevelWater* const water = buffer->world->water;
     if (this->viewport == 0 && water->bodyCount > 0)
     {
@@ -918,16 +918,16 @@ void WaterSurfacePass::Run()
             for (LevelWaterBody* body : water->bodies)
             {
                 if (body)
-                    DataRef_helper_82386B10(body, time);
+                    LevelWaterBody_StepLevelsAndCurrent(body, time);
             }
-            DataRef_helper_8238A618(water->surfaceSim, device, time, radius, water, &buffer->players[viewport]);
+            LevelWaterSurfaceSim_Step(water->surfaceSim, device, time, radius, water, &buffer->players[viewport]);
         }
     }
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
-// 0x8237DEE0. Marks the world's objects shown in the viewport by its frustum and their draw distance, then hands each
-// shown one stepped for the buffer's index vf2.
+// 0x8237DEE0. Marks the world's objects shown in the viewport by its frustum and their draw distance, then calls
+// PrepareDraw on each shown one stepped for the buffer's index.
 void WorldObjectsPass::Run()
 {
     const int32_t viewport = this->viewport;
@@ -949,7 +949,7 @@ void WorldObjectsPass::Run()
             if (!(object->flags & 1))
             {
                 uint8_t plane = 0;
-                shown = EntityAvatarIncidentalSwarm_util_82A03C98(&frame.frustum, &object->center, object->radius,
+                shown = Frustum_ClassifySphere(&frame.frustum, &object->center, object->radius,
                                                                   &plane) != 0;
             }
             if (shown && !(object->flags & 2))
@@ -962,7 +962,7 @@ void WorldObjectsPass::Run()
 
     const RenderFrameMessage message = PassMessage(context, 4, buffer, viewport);
     SetUpContext(context, buffer, viewport, view, projection);
-    Group823A8798(commands, device, 1, 1);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 1, 1);
     D3DDevice_SetViewport(device, &frame.viewport);
     const int32_t index = buffer->drawListIndex;
     for (WorldLink& bucket : objects->buckets)
@@ -971,10 +971,10 @@ void WorldObjectsPass::Run()
         {
             WorldObject* const object = WorldObject::FromLink(link);
             if (Shown(object, viewport) && object->isStepped[index])
-                object->vf2(&message, index);
+                object->PrepareDraw(&message, index);
         }
     }
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237E928. For the first viewport only; the clouds record into the command buffer themselves.
@@ -1002,16 +1002,16 @@ void DrawObjectGroup(RendererPass* pass, GameWorld* world, int32_t group, int32_
     SetUpContext(context, buffer, viewport, view, projection);
     if (fadePoint)
         context->fadePoint = buffer->players[viewport].point;
-    Group823A8798(pass->commands, device, untiled, 1);
+    RenderCommandBuffer_BeginOnScreen(pass->commands, device, untiled, 1);
     PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Group8238AE50(world->objectHolder, group, &message, buffer->drawListIndex, &frame.viewport);
-    Group823A8910(pass->commands, device);
+    WorldObjectHolder_DrawGroup(world->objectHolder, group, &message, buffer->drawListIndex, &frame.viewport);
+    RenderCommandBuffer_End(pass->commands, device);
 }
 
 // 0x8237EDC0. The bloom over the scene copy, when it's on, then draw group 3 with no depth test or write.
@@ -1026,30 +1026,30 @@ void BloomObjectGroupPass::Run()
     D3DDevice* const device = context->device;
     const RenderFrameMessage message = PassMessage(context, 4, buffer, viewport);
     SetUpContext(context, buffer, viewport, view, projection);
-    Group823A8798(commands, device, 1, 1);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 1, 1);
     PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 0);
+    SetDepthTest(device, 0);
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
     // The Xbox falls back to g_fullScreenCopy for a null viewport, which this one never is.
     if (g_drawsBloom)
-        DataRef_helper_822EAA00(&message, ScreenCorruptionEffect_util(&frame.viewport), buffer->bloomSettings[0], buffer->bloomSettings[1],
+        PostProcess_DrawBloom(&message, PostProcess_GetViewportCopy(&frame.viewport), buffer->bloomSettings[0], buffer->bloomSettings[1],
                                 buffer->bloomSettings[2] * g_graphicsQuality.bloom, buffer->bloomSettings[3], buffer->bloomSettings[4], buffer->bloomTint);
-    Group8238AE50(world->objectHolder, 3, &message, buffer->drawListIndex, &frame.viewport);
-    Group823A8910(commands, device);
+    WorldObjectHolder_DrawGroup(world->objectHolder, 3, &message, buffer->drawListIndex, &frame.viewport);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237D080. Stencil bit 4 for entry flag 0x800, 128 for 0x8000 and 2 without 0x80000, each set or else cleared.
-void Group822E5020_8237D080(RendererPass* pass, const WorldDrawEntry* entry)
+void RendererPass_BeginEntryStencil(RendererPass* pass, const WorldDrawEntry* entry)
 {
     D3DDevice* const device = pass->context->device;
     const uint32_t flags = entry->flags[pass->viewport];
     const auto mark = [&](bool set, uint32_t bits) {
         if (set)
-            Group822E5020_8249FE70(device, bits, pass->worker);
+            StencilBits_BeginSetting(device, bits, pass->worker);
         else
-            Group822E5020_824A0010(device, bits, pass->worker);
+            StencilBits_BeginClearing(device, bits, pass->worker);
     };
     mark(flags & 0x800, 4);
     mark(flags & 0x8000, 128);
@@ -1057,32 +1057,32 @@ void Group822E5020_8237D080(RendererPass* pass, const WorldDrawEntry* entry)
 }
 
 // 0x8237D268. Takes the bits 8237D080 marked off again.
-void Group822E5020_8237D268(RendererPass* pass, const WorldDrawEntry* entry)
+void RendererPass_EndEntryStencil(RendererPass* pass, const WorldDrawEntry* entry)
 {
     D3DDevice* const device = pass->context->device;
     const uint32_t flags = entry->flags[pass->viewport];
     const auto unmark = [&](bool set, uint32_t bits) {
         if (set)
-            Group822E5020_8249FF38(device, bits, pass->worker);
+            StencilBits_EndSetting(device, bits, pass->worker);
         else
-            Group822E5020_824A00C8(device, bits, pass->worker);
+            StencilBits_EndClearing(device, bits, pass->worker);
     };
     unmark(flags & 0x800, 4);
     unmark(flags & 0x8000, 128);
     unmark(!(flags & 0x80000), 2);
 }
 
-// 0x8237D1B8. Draws the entry tinted by its colour; flag 0x2000 draws it with Game_util's 0.001 on.
-void Group821DFFF0_8237D1B8(WorldDrawEntry* entry, const RenderFrameMessage* message)
+// 0x8237D1B8. Draws the entry tinted by its colour; flag 0x2000 draws it with D3DDevice_SetDepthBias's 0.001 on.
+void WorldDrawEntry_Draw(WorldDrawEntry* entry, const RenderFrameMessage* message)
 {
     D3DDevice* const device = message->drawContext->device;
     const uint32_t viewport = message->viewport;
     if (entry->flags[viewport] & 0x2000)
-        Game_util(device, 0.001f); // flt_820FEFEC
-    Group821DFFF0_822E4F98(entry->model, message, entry->frames, reinterpret_cast<const Vec4*>(entry->color),
+        D3DDevice_SetDepthBias(device, 0.001f); // flt_820FEFEC
+    ModelInstance_DrawTinted(entry->model, message, entry->frames, reinterpret_cast<const Vec4*>(entry->color),
                            entry->frameCount, (entry->flags[viewport] >> 16) & 1, entry->boxIndex);
     if (entry->flags[viewport] & 0x2000)
-        Game_util(device, 0.0f);
+        D3DDevice_SetDepthBias(device, 0.0f);
 }
 
 // 0x8237D158. 1 when the entry's sphere is wholly in front of the plane, 0 wholly behind, 2 across it. The Xbox
@@ -1116,7 +1116,7 @@ float& Lane(Vec4& vector, int32_t index)
 
 // 0x8237CE80. Each cascade's view times projection, start distance, shadow map and world value into the draw
 // context; cascade 2's map is g_farShadowMap, and sampler 12 gets the rotation noise.
-void Group8237CE80(RendererPass* pass)
+void RendererPass_SetShadowCascades(RendererPass* pass)
 {
     DrawContext* const context = pass->context;
     const int32_t viewport = pass->viewport;
@@ -1141,16 +1141,16 @@ float Distance3(const Vec4& a, const Vec4& b)
 }
 
 // The float 8 bytes before levelDistances[levelCount], the second last level's start. With under two levels the Xbox
-// reads unkA8, or itemCount's bits.
+// reads waveFrequency, or itemCount's bits.
 float PatchFarLimit(const ScatterPatch& patch)
 {
     if (patch.levelCount >= 2)
         return patch.levelDistances[patch.levelCount - 2] * g_graphicsQuality.grassDistance;
-    return patch.levelCount == 1 ? std::bit_cast<float>(patch.itemCount) : patch.unkA8;
+    return patch.levelCount == 1 ? std::bit_cast<float>(patch.itemCount) : patch.waveFrequency;
 }
 
 // Bits 23 and 24 of the sampler's fetch word 3 to 1.
-void SetFetchWord3Bit23(D3DDevice* device, uint32_t sampler)
+void SetSamplerMipLinear(D3DDevice* device, uint32_t sampler)
 {
     device->fetchConstants[sampler][3] = (device->fetchConstants[sampler][3] & ~0x01800000u) | 0x00800000u;
     device->dirtyFetchConstants |= SamplerBit(sampler);
@@ -1158,7 +1158,7 @@ void SetFetchWord3Bit23(D3DDevice* device, uint32_t sampler)
 
 // 0x8238DA78. Pixel constant 70: the point moved half the size along the light's x and z, and 1 / (3 * size).
 // Pixel constant 71: the light's yaw as two axes of length sqrt 12, the first stretched by 4 to 1 as its pitch rises.
-void DataRef_helper_8238DA78(D3DDevice* device, const Vec4& point, float size)
+void ScatterPatches_SetPlayerShadeConstants(D3DDevice* device, const Vec4& point, float size)
 {
     constexpr float kSpan = 12.0f;        // flt_820FF0E4
     constexpr float kHalfPi = 1.5707964f; // flt_82109808
@@ -1169,8 +1169,8 @@ void DataRef_helper_8238DA78(D3DDevice* device, const Vec4& point, float size)
     Vector3_ToPitchYaw(&pitch, &yaw, light);
     const float root = std::sqrt(kSpan);
     const float stretch = Math_Remap(pitch, 0.0f, kHalfPi, kFlat, 1.0f);
-    const float cosine = Math_Cos_8221C298(yaw);
-    const float sine = Math_Sin_8221C130(yaw);
+    const float cosine = Math_PolynomialCos(yaw);
+    const float sine = Math_PolynomialSin(yaw);
     const float half = size * 0.5f;
     device->pixelConstant70[0] = light.x * half + point.x;
     device->pixelConstant70[1] = point.y;
@@ -1186,11 +1186,11 @@ void DataRef_helper_8238DA78(D3DDevice* device, const Vec4& point, float size)
 
 // 0x8238D8C8. Within reach of the eye, flags the patch's items in the frustum: all of them when its box is wholly
 // inside, else each by its own box.
-void DataRef_helper_8238D8C8(ScatterPatch* patch, const Frustum* frustum, const Vec4& eye)
+void ScatterPatch_FlagItemsInFrustum(ScatterPatch* patch, const Frustum* frustum, const Vec4& eye)
 {
     if (Distance3(eye, patch->center) - patch->radius > PatchFarLimit(*patch))
         return;
-    if (ParticleEmitterObject_util_82A03D50(frustum, &patch->lowCorner, &patch->highCorner) == 2)
+    if (Frustum_TestBox(frustum, &patch->lowCorner, &patch->highCorner) == 2)
     {
         for (int32_t i = 0; i < patch->itemCount; ++i)
             patch->items[i].flags |= 0x80000000u;
@@ -1199,14 +1199,14 @@ void DataRef_helper_8238D8C8(ScatterPatch* patch, const Frustum* frustum, const 
     for (int32_t i = 0; i < patch->itemCount; ++i)
     {
         ScatterItem& item = patch->items[i];
-        const bool inside = ParticleEmitterObject_util_82A03D50(frustum, &item.lowCorner, &item.highCorner) != 0;
+        const bool inside = Frustum_TestBox(frustum, &item.lowCorner, &item.highCorner) != 0;
         item.flags = (item.flags & 0x7FFFFFFFu) | (inside ? 0x80000000u : 0u);
     }
 }
 
 // 0x8238D650. Puts each item at its level for the viewport by its distance from the eye, lowered by half the box's
 // height; items out of the frustum go to the last. Past the second last level's start, all go to the last at once.
-void DataRef_helper_8238D650(ScatterPatch* patch, int32_t viewport, const Vec4& eye)
+void ScatterPatch_PickItemLevels(ScatterPatch* patch, int32_t viewport, const Vec4& eye)
 {
     ScatterPatchView& view = patch->views[viewport];
     const float distance = Distance3(eye, patch->center);
@@ -1256,7 +1256,7 @@ void DataRef_helper_8238D650(ScatterPatch* patch, int32_t viewport, const Vec4& 
 
 // 0x8238BE48. Draws the world's 0x1080 patches in the frustum, each level but the last up to 300 items at a time
 // with samplers 16 and 17 on its textures. The Xbox takes the world's 0x107C.
-void DataRef_helper_8238BE48(const InlineArray& patches, DrawContext* context, const Vec4& point, const Vec4& eye,
+void ScatterPatches_Draw(const InlineArray& patches, DrawContext* context, const Vec4& point, const Vec4& eye,
                              const Frustum* frustum, int32_t viewport, float size)
 {
     constexpr int32_t kBatch = 300;
@@ -1273,20 +1273,20 @@ void DataRef_helper_8238BE48(const InlineArray& patches, DrawContext* context, c
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
     D3DDevice_SetSamplerMinFilter(device, 16, 1);
-    SetFetchWord3Bit23(device, 16);
+    SetSamplerMipLinear(device, 16);
     SetFetchField(device, 16, 10, 2);
     SetFetchField(device, 16, 13, 2);
     D3DDevice_SetSamplerMinFilter(device, 17, 1);
     D3DDevice_SetSamplerMagFilter(device, 17, 1);
-    SetFetchWord3Bit23(device, 17);
+    SetSamplerMipLinear(device, 17);
     SetFetchField(device, 17, 10, 2);
     SetFetchField(device, 17, 13, 2);
-    DataRef_helper_8238DA78(device, point, size);
+    ScatterPatches_SetPlayerShadeConstants(device, point, size);
     D3DTexture* bound = patch->coverageTexture;
     D3DDevice_SetTexture(device, 16, bound, SamplerBit(16));
     D3DDevice_SetTexture(device, 17, patch->heightTexture, SamplerBit(17));
     D3DDevice_SetSamplerMagFilter(device, 16, 1);
-    Group821DFFF0_82374A08(context, 0);
+    DrawContext_BeginAlphaToMask(context, 0);
     context->filtersAnisotropic = 0;
 
     // changed starts set, so the per-patch state is always put; flags gains 8 after the first draw and keeps it.
@@ -1296,10 +1296,10 @@ void DataRef_helper_8238BE48(const InlineArray& patches, DrawContext* context, c
     for (; patch < end; ++patch)
     {
         changed |= patch->isFirstOfPatch;
-        if (!ParticleEmitterObject_util_82A03D50(frustum, &patch->lowCorner, &patch->highCorner))
+        if (!Frustum_TestBox(frustum, &patch->lowCorner, &patch->highCorner))
             continue;
-        DataRef_helper_8238D8C8(patch, frustum, eye);
-        DataRef_helper_8238D650(patch, viewport, eye);
+        ScatterPatch_FlagItemsInFrustum(patch, frustum, eye);
+        ScatterPatch_PickItemLevels(patch, viewport, eye);
         const ScatterPatchView& view = patch->views[viewport];
         if (view.isFar)
             continue;
@@ -1323,17 +1323,17 @@ void DataRef_helper_8238BE48(const InlineArray& patches, DrawContext* context, c
             device->vertexConstant118[2] = 0.0f;
             device->vertexConstant118[3] = 0.0f;
             device->dirtyVertexConstants |= 1ull << 34;
-            context->animationSpeed = patch->unkA4;
-            context->unkA864 = patch->unkA0;
-            context->unkA868 = patch->unkA8;
-            DataRef_helper_82374958(context);
+            context->animationSpeed = patch->animationSpeed;
+            context->swayAmount = patch->waveAmplitude;
+            context->waveScale = patch->waveFrequency;
+            DrawContext_SetWindConstants(context);
         }
         for (int32_t level = 0; level < patch->levelCount - 1; ++level)
         {
             if (!view.levelCounts[level])
                 continue;
             RenderGraphInstance* const graph = patch->model->renderGraph;
-            DataRef_helper_82377D48(graph, context->objectBitsSlot, &g_identityMatrix, &g_identityMatrix, kLevelScale,
+            RenderGraphInstance_SelectLods(graph, context->objectBitsSlot, &g_identityMatrix, &g_identityMatrix, kLevelScale,
                                     static_cast<uint32_t>(level), static_cast<uint32_t>(level));
             int32_t next = 0;
             for (int32_t left = view.levelCounts[level]; left > 0;)
@@ -1347,14 +1347,14 @@ void DataRef_helper_8238BE48(const InlineArray& patches, DrawContext* context, c
                     ++next;
                 }
                 // The Xbox's colour is v43 | v75, which nothing sets; flags 16 and 24 don't read it.
-                Group821DFFF0_82373F70(context, patch->model->renderGraph, 4, matrices, count, 0, -1, flags, kValue,
+                DrawContext_DrawGraph(context, patch->model->renderGraph, 4, matrices, count, 0, -1, flags, kValue,
                                        Vec4{});
                 left -= count;
                 flags |= 8;
             }
         }
     }
-    DataRef_helper_82374AC8(context);
+    DrawContext_EndAlphaToMask(context);
     context->filtersAnisotropic = 1;
     device->rasterMode = (device->rasterMode & ~7u) | 2;
     device->dirtyStates |= 0x40;
@@ -1372,29 +1372,29 @@ void WorldPatchesPass::Run()
     const RendererViewFrame& frame = buffer->views[viewport];
     const Matrix44 view = frame.view;
     const Matrix44 projection = frame.projection;
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
-    Group823744C0(context, buffer->time);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
+    DrawContext_SetTime(context, buffer->time);
     context->objectBitsSlot = viewport;
-    Group8237CE80(this);
-    Group823A8798(commands, device, 0, 1);
+    RendererPass_SetShadowCascades(this);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 1);
     PictureMotion_SetView(device, buffer, viewport);
-    Common_util_82373EB8(&frame.viewport, context, 4);
+    DrawContext_PrepareForMode(&frame.viewport, context, 4);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Set2E5C(device, 7);
+    SetColourWriteEnable(device, 7);
     const RendererPlayer& player = buffer->players[viewport];
-    DataRef_helper_8238BE48(buffer->world->scatterPatches, context, player.point, frame.eye, &frame.frustum, viewport,
+    ScatterPatches_Draw(buffer->world->scatterPatches, context, player.point, frame.eye, &frame.frustum, viewport,
                             player.radius);
-    Set2E5C(device, 15);
-    Group823A8910(commands, device);
+    SetColourWriteEnable(device, 15);
+    RenderCommandBuffer_End(commands, device);
 }
 
-bool DataRef_helper_82380470(const RendererPass* pass, const WorldDrawEntry* entry);
+bool WorldDrawEntry_CastsShadow(const RendererPass* pass, const WorldDrawEntry* entry);
 
 // Port only: goes through an entry's draws just for rays to know of them. The game counts the others to see if there are
 // too many.
@@ -1405,7 +1405,7 @@ void NoteUnseenEntry(DrawContext* context, WorldDrawEntry* entry, const RenderFr
     const OcclusionView* const occlusion = std::exchange(context->occlusion, nullptr);
     context->occluders = nullptr;
     if (!(entry->color[3] < 1.0f))
-        Group821DFFF0_8237D1B8(entry, message);
+        WorldDrawEntry_Draw(entry, message);
     context->occlusion = occlusion;
     context->indicesDrawn = indicesDrawn;
     context->drawCallCount = drawCallCount;
@@ -1425,8 +1425,8 @@ void ViewItemsPass::Run()
     if (!split && viewSlice != 2)
     {
         const uint64_t tags[5] = {};
-        Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
-        Game_util_82640DE8(device);
+        D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
+        D3DDevice_EndCommandBuffer(device);
         return;
     }
 
@@ -1434,23 +1434,23 @@ void ViewItemsPass::Run()
     const RenderFrameMessage message = PassMessage(context, 4, buffer, viewport);
     const Matrix44 view = frame.view;
     const Matrix44 projection = viewSlice == 0 ? frame.firstBiasedProjection : viewSlice == 1 ? frame.secondBiasedProjection : frame.projection;
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
-    Group823744C0(context, buffer->time);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
+    DrawContext_SetTime(context, buffer->time);
     context->objectBitsSlot = viewport;
     const RendererPlayer& player = buffer->players[viewport];
-    Group82374858(context, player.point, player.speed, player.rideSize);
-    Group8237CE80(this);
-    Group823A8798(commands, device, 0, viewSlice == 2);
-    Common_util_82373EB8(&frame.viewport, context, 4);
+    DrawContext_SetPlayerBrush(context, player.point, player.speed, player.rideSize);
+    RendererPass_SetShadowCascades(this);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, viewSlice == 2);
+    DrawContext_PrepareForMode(&frame.viewport, context, 4);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Group824A0190(device, worker);
-    Group822E5020_8249FE70(device, 32, worker);
+    StencilBits_Reset(device, worker);
+    StencilBits_BeginSetting(device, 32, worker);
 
     bool first = true;
     int32_t lastCell = 0;
@@ -1471,7 +1471,7 @@ void ViewItemsPass::Run()
             continue;
         if (item.isForRays)
         {
-            const bool isCaster = DataRef_helper_82380470(this, entry);
+            const bool isCaster = WorldDrawEntry_CastsShadow(this, entry);
             D3DDevice_NoteForRays(device, item.isInView ? render::RayNotes::Drawn : render::RayNotes::Unseen,
                                   render::kRayMaskSolid | (isCaster ? render::kRayMaskCaster : 0));
         }
@@ -1485,22 +1485,22 @@ void ViewItemsPass::Run()
             continue;
         }
         if (first || item.gridCell != lastCell)
-            Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
+            RendererLights_SetCellConstants(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
-        Group822E5020_8237D080(this, entry);
+        RendererPass_BeginEntryStencil(this, entry);
         motions.Set(entry);
         const bool isLevels = (entry->flags[viewport] & 0x4000) != 0;
         context->occluders = isLevels && !(entry->color[3] < 1.0f) && motions.IsStill() ? occluders : nullptr;
         if (!(entry->flags[viewport] & 0x20) || !(entry->color[3] < 1.0f))
-            Group821DFFF0_8237D1B8(entry, &message);
-        Group822E5020_8237D268(this, entry);
+            WorldDrawEntry_Draw(entry, &message);
+        RendererPass_EndEntryStencil(this, entry);
         first = false;
     }
     D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
     context->occluders = nullptr;
     context->occlusion = nullptr;
-    Group822E5020_8249FF38(device, 32, worker);
-    Group823A8910(commands, device);
+    StencilBits_EndSetting(device, 32, worker);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237E9F0. Draw group 0 with depth written, then unless online the see-through entries in the view, each in its
@@ -1517,20 +1517,20 @@ void FirstObjectGroupPass::Run()
     const RenderFrameMessage message = PassMessage(context, 4, buffer, viewport);
     const RenderFrameMessage entryMessage = PassMessage(context, 64, buffer, viewport);
     SetUpContext(context, buffer, viewport, view, projection);
-    Group823A8798(commands, device, 0, 1);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 1);
     PictureMotion_SetView(device, buffer, viewport);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Group8238AE50(world->objectHolder, 0, &message, buffer->drawListIndex, &frame.viewport);
+    WorldObjectHolder_DrawGroup(world->objectHolder, 0, &message, buffer->drawListIndex, &frame.viewport);
     if (!g_isOnline)
     {
-        Common_util_82373EB8(&frame.viewport, context, 8);
-        Group824A0190(device, worker);
-        Group822E5020_8249FE70(device, 32, worker);
+        DrawContext_PrepareForMode(&frame.viewport, context, 8);
+        StencilBits_Reset(device, worker);
+        StencilBits_BeginSetting(device, 32, worker);
         bool first = true;
         int32_t lastCell = 0;
         const RendererDrawItems* const items = drawItems;
@@ -1542,17 +1542,17 @@ void FirstObjectGroupPass::Run()
             if (!item.isInView || !(entry->flags[viewport] & 0x20) || !(entry->color[3] < 1.0f))
                 continue;
             if (first || item.gridCell != lastCell)
-                Group821DFFF0_8237ACC0(lights, context, 6, item.gridCell);
+                RendererLights_SetCellConstants(lights, context, 6, item.gridCell);
             lastCell = item.gridCell;
-            Group822E5020_8237D080(this, entry);
+            RendererPass_BeginEntryStencil(this, entry);
             motions.Set(entry);
-            Group821DFFF0_8237D1B8(entry, &entryMessage);
-            Group822E5020_8237D268(this, entry);
+            WorldDrawEntry_Draw(entry, &entryMessage);
+            RendererPass_EndEntryStencil(this, entry);
             first = false;
         }
-        Group822E5020_8249FF38(device, 32, worker);
+        StencilBits_EndSetting(device, 32, worker);
     }
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237F058. Draw group 2, with the player's point for the fades.
@@ -1568,29 +1568,29 @@ void SecondObjectGroupPass::Run()
 }
 
 // 0x823A8890. Begins the command buffer and draws into the target and depth surface given.
-void Group823A8890(RenderCommandBuffer* const* commands, D3DDevice* device, D3DSurface* target, D3DSurface* depth)
+void RenderCommandBuffer_BeginOnTarget(RenderCommandBuffer* const* commands, D3DDevice* device, D3DSurface* target, D3DSurface* depth)
 {
     const uint64_t tags[5] = {~0ull, ~0ull, 0, 0, 0};
-    Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
+    D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
     D3DDevice_SetRenderTarget(device, 0, target);
     D3DDevice_SetDepthStencilSurface(device, depth);
 }
 
 // 0x822E5020. Draws the model once, scaled, turned by the angles and moved to the position. The Xbox picks the
 // position's w through an uninitialised vector register; taken as zero, so w is the position's plus 1.
-void Group822E5020(ModelInstance* model, const RenderFrameMessage* message, const Vec4* position, const float* angles,
+void ModelInstance_DrawAt(ModelInstance* model, const RenderFrameMessage* message, const Vec4* position, const float* angles,
                    float scale)
 {
     const Matrix44 rotation = Matrix44_RotationQuaternion(Quat_Normalize(Quat_FromEuler(angles)));
     Matrix44 matrix = Matrix44_Multiply(Matrix44_Scaling(scale, scale, scale), rotation);
     matrix.r[3] = Vec4{position->x + matrix.r[3].x, position->y + matrix.r[3].y, position->z + matrix.r[3].z,
                        position->w + matrix.r[3].w};
-    Common_util_822E4EE0(model, message, &matrix, 1, 0, -1);
+    ModelInstance_Draw(model, message, &matrix, 1, 0, -1);
 }
 
 // 0x8239FD90. Draws the world's skyModels at the camera, or with staysAtOrigin at kSkyOrigin, with stencil bit 1 for
 // marksStencil. Port only: buffer has the view's motion, or is null for a view without one.
-void Group822E5020_8239FD90(SkyModels* models, const RenderFrameMessage* message, int32_t viewport,
+void SkyModels_Draw(SkyModels* models, const RenderFrameMessage* message, int32_t viewport,
                             D3DDevice* device, int32_t worker, const RendererFrameBuffer* buffer)
 {
     static const Vec4 kSkyOrigin = {0.0f, 0.0f, 0.0f, 0.0f}; // 0x82E2B730
@@ -1601,9 +1601,9 @@ void Group822E5020_8239FD90(SkyModels* models, const RenderFrameMessage* message
         ModelInstance* const model = entry.model;
         if (!model)
             continue;
-        World_util_822E8338(&model->objectState, viewport);
+        ModelObjectState_UpdateShownObjects(&model->objectState, viewport);
         if (entry.marksStencil)
-            Group822E5020_8249FE70(device, 1, worker);
+            StencilBits_BeginSetting(device, 1, worker);
         // Without a camera the Xbox's position is an unset register; zero here.
         Vec4 camera{};
         if (g_currentCamera)
@@ -1612,9 +1612,9 @@ void Group822E5020_8239FD90(SkyModels* models, const RenderFrameMessage* message
             PictureMotion_SetView(device, buffer, viewport);
         else if (buffer)
             PictureMotion_SetAtEye(device, buffer, viewport);
-        Group822E5020(model, message, entry.staysAtOrigin ? &kSkyOrigin : &camera, entry.angles, entry.scale);
+        ModelInstance_DrawAt(model, message, entry.staysAtOrigin ? &kSkyOrigin : &camera, entry.angles, entry.scale);
         if (entry.marksStencil)
-            Group822E5020_8249FF38(device, 1, worker);
+            StencilBits_EndSetting(device, 1, worker);
     }
 }
 
@@ -1640,8 +1640,8 @@ void ReflectionPass::Run()
     D3DDevice* const device = context->device;
     if (this->viewport || RayTracing_IsOn(buffer, render::kRaysForWater)) // whose rays draw it later
     {
-        Group823A8890(commands, device, g_reflectionColourTarget, g_reflectionDepthTarget);
-        Group823A8910(commands, device);
+        RenderCommandBuffer_BeginOnTarget(commands, device, g_reflectionColourTarget, g_reflectionDepthTarget);
+        RenderCommandBuffer_End(commands, device);
         return;
     }
 
@@ -1651,23 +1651,23 @@ void ReflectionPass::Run()
     const RenderFrameMessage message = PassMessage(context, 16, buffer, viewport);
     const Matrix44 view = frame.view;
     const Matrix44 projection = frame.projection;
-    Common_util_82239C18(context, &projection);
+    DrawContext_SetProjection(context, &projection);
     context->objectBitsSlot = viewport;
     mirrorPoint = buffer->mirrorPoints[viewport];
     const Vec4 plane{0.0f, 1.0f, 0.0f, -mirrorPoint.y};
     const Matrix44 mirrored = Matrix44_Multiply(Matrix44_Reflect(plane), view);
-    Common_util_82200498(context, &mirrored);
+    DrawContext_SetView(context, &mirrored);
     const Matrix44 inverse = Matrix_Inverse(Matrix44_Multiply(mirrored, projection));
     float clip[4];
     for (int i = 0; i < 4; ++i)
         clip[i] = plane.x * inverse.r[i].x + plane.y * inverse.r[i].y + plane.z * inverse.r[i].z +
                   plane.w * inverse.r[i].w;
-    Group823A8890(commands, device, g_reflectionColourTarget, g_reflectionDepthTarget);
+    RenderCommandBuffer_BeginOnTarget(commands, device, g_reflectionColourTarget, g_reflectionDepthTarget);
     for (D3DTexture*& map : context->shadowMaps)
         map = nullptr;
-    Common_util_82373EB8(&frame.viewport, context, 16);
+    DrawContext_PrepareForMode(&frame.viewport, context, 16);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
@@ -1681,9 +1681,9 @@ void ReflectionPass::Run()
     device->alphaTest = (device->alphaTest & ~7u) | 4;
     device->dirtyStates |= 0x200;
     D3DDevice_Clear(device, 0, nullptr, 0x11, kClearColour, 0.0f, stencil, false);
-    XuiDevice_util_826370E8(device, 0, clip);
-    Common_util_8225D188(device, 1);
-    Group821DFFF0_8237ACC0(lights, context, 0, 0);
+    D3DDevice_SetClipPlane(device, 0, clip);
+    D3DDevice_SetClipPlaneEnable(device, 1);
+    RendererLights_SetCellConstants(lights, context, 0, 0);
     if (buffer->cameraCount == 1)
     {
         const RendererDrawItems* const items = drawItems;
@@ -1691,20 +1691,20 @@ void ReflectionPass::Run()
         {
             const RendererDrawItem& item = items->items[viewport][i];
             if (item.isInView)
-                Group821DFFF0_8237D1B8(item.entry, &message);
+                WorldDrawEntry_Draw(item.entry, &message);
         }
-        Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker, nullptr);
+        SkyModels_Draw(buffer->world->skyModels, &message, viewport, device, worker, nullptr);
     }
-    Common_util_8225D188(device, 0);
+    D3DDevice_SetClipPlaneEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     D3DDevice_Resolve(device, 0, nullptr, g_reflectionTexture, nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x82380470. Whether the entry casts a shadow: not with flag 0x800, always with 0x4000, else only with one
 // viewport, and online only while the multiplayer game isn't over its object limit.
-bool DataRef_helper_82380470(const RendererPass* pass, const WorldDrawEntry* entry)
+bool WorldDrawEntry_CastsShadow(const RendererPass* pass, const WorldDrawEntry* entry)
 {
     const uint32_t flags = entry->flags[pass->viewport];
     if (flags & 0x800)
@@ -1715,7 +1715,7 @@ bool DataRef_helper_82380470(const RendererPass* pass, const WorldDrawEntry* ent
         return false;
     if (!g_isOnline)
         return true;
-    return !World_util_823589D8();
+    return !Multiplayer_HasTooManyObjects();
 }
 
 // 0x823800D8. Shadow cascade cascade's depth map: the items seen in it that cast shadows, drawn from the light into
@@ -1730,11 +1730,11 @@ void ShadowMapPass::Run()
     const ShadowCascade& cascade = buffer->cascades[viewport][this->cascade];
     const Matrix44 view = cascade.view;
     const Matrix44 projection = cascade.projection;
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
     context->objectBitsSlot = viewport;
     RendererTargets* const targets = this->targets;
-    Group823A8890(commands, device, nullptr, targets->shadowSurfaces[viewport][this->cascade]);
+    RenderCommandBuffer_BeginOnTarget(commands, device, nullptr, targets->shadowSurfaces[viewport][this->cascade]);
     D3DDevice_Clear(device, 0, nullptr, 0x10, 0, 1.0f, 0, false);
 
     // 1024 square for cascade 0 and 768 for 1 with one viewport, 512 with two.
@@ -1748,23 +1748,23 @@ void ShadowMapPass::Run()
     const D3DViewport port{0, 0, size, size, 0.0f, 1.0f};
     D3DDevice_SetViewport(device, &port);
     D3DDevice_SetPixelShader(device, nullptr);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x30u;
     device->dirtyStates |= 0x20800;
-    Common_util_82373EB8(&port, context, 1);
+    DrawContext_PrepareForMode(&port, context, 1);
 
     const RendererDrawItems* const items = drawItems;
     for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
     {
         const RendererDrawItem& item = items->items[viewport][i];
         const int32_t seen = this->cascade ? item.isInSecondCascade : item.isInFirstCascade;
-        if (seen && DataRef_helper_82380470(this, item.entry))
-            Group821DFFF0_8237D1B8(item.entry, &message);
+        if (seen && WorldDrawEntry_CastsShadow(this, item.entry))
+            WorldDrawEntry_Draw(item.entry, &message);
     }
     D3DDevice_Resolve(device, 4, nullptr, targets->shadowTextures[viewport][this->cascade], nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x82380548. The world's skyModels for the view, with stencil bit 32 set; its message has skipsAttachments clear.
@@ -1779,29 +1779,29 @@ void SkyModelsPass::Run()
     const RendererViewFrame& frame = buffer->views[viewport];
     const Matrix44 view = frame.view;
     const Matrix44 projection = frame.projection;
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
-    Group823744C0(context, buffer->time);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
+    DrawContext_SetTime(context, buffer->time);
     context->objectBitsSlot = viewport;
     const RendererPlayer& player = buffer->players[viewport];
-    Group82374858(context, player.point, player.speed, player.rideSize);
-    Group8237CE80(this);
-    Group823A8798(commands, device, 0, 1);
-    Common_util_82373EB8(&frame.viewport, context, 4);
+    DrawContext_SetPlayerBrush(context, player.point, player.speed, player.rideSize);
+    RendererPass_SetShadowCascades(this);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 1);
+    DrawContext_PrepareForMode(&frame.viewport, context, 4);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Group824A0190(device, worker);
-    Group822E5020_8249FE70(device, 32, worker);
+    StencilBits_Reset(device, worker);
+    StencilBits_BeginSetting(device, 32, worker);
     if (RayTracing_IsOn(buffer))
         D3DDevice_NoteForRays(device, render::RayNotes::Drawn, render::kRayMaskSky);
-    Group822E5020_8239FD90(buffer->world->skyModels, &message, viewport, device, worker, buffer);
+    SkyModels_Draw(buffer->world->skyModels, &message, viewport, device, worker, buffer);
     D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
-    Group822E5020_8249FF38(device, 32, worker);
-    Group823A8910(commands, device);
+    StencilBits_EndSetting(device, 32, worker);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x82380818. The first viewport's shadow tile: the items in it that cast shadows (flag 0x4000 or 0x80) into a
@@ -1816,25 +1816,25 @@ void ShadowTilePass::Run()
     if (viewport || !buffer->shadowTile.isDrawn)
     {
         const uint64_t tags[5] = {};
-        Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
-        Game_util_82640DE8(device);
+        D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
+        D3DDevice_EndCommandBuffer(device);
         return;
     }
 
     const RenderFrameMessage message = PassMessage(context, 1, buffer, viewport);
     const ShadowTile& tile = buffer->shadowTile;
     context->objectBitsSlot = viewport;
-    Common_util_82200498(context, &tile.view);
-    Common_util_82239C18(context, &tile.projection);
+    DrawContext_SetView(context, &tile.view);
+    DrawContext_SetProjection(context, &tile.projection);
     context->objectBitsSlot = viewport;
-    Group823A8890(commands, device, nullptr, g_shadowTileTarget);
-    Set2E6C(device, 1);
+    RenderCommandBuffer_BeginOnTarget(commands, device, nullptr, g_shadowTileTarget);
+    SetDepthTest(device, 1);
     device->depthStencil |= 4;
     device->dirtyStates |= 0x800;
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x30u;
     device->dirtyStates |= 0x20800;
     const D3DViewport port{0, 0, tileSize, tileSize, 0.0f, 1.0f};
-    Common_util_82373EB8(&port, context, 1);
+    DrawContext_PrepareForMode(&port, context, 1);
     D3DDevice_SetViewport(device, &port);
     D3DDevice_Clear(device, 0, nullptr, 0x10, 0, 1.0f, 0, false);
     const RendererDrawItems* const items = drawItems;
@@ -1842,7 +1842,7 @@ void ShadowTilePass::Run()
     {
         const RendererDrawItem& item = items->items[viewport][i];
         if (item.isInShadowTile && (item.entry->flags[viewport] & 0x4080))
-            Group821DFFF0_8237D1B8(item.entry, &message);
+            WorldDrawEntry_Draw(item.entry, &message);
     }
     D3DDevice_Resolve(device, 4, nullptr, g_shadowTileTexture, nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
 
@@ -1853,14 +1853,14 @@ void ShadowTilePass::Run()
     D3DDevice_SetTexture(device, 0, g_shadowTileTexture, SamplerBit(0));
     D3DDevice_SetSamplerMinFilter(device, 0, 0);
     D3DDevice_SetSamplerMagFilter(device, 0, 0);
-    D3DDevice_SetStateBit31(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     D3DDevice_SetRenderTarget(device, 0, g_shadowTileCopyTarget);
     Render_DrawFullscreenTriangleUnitUV(tileSize, tileSize, device);
     const D3DRect source{0, 0, static_cast<int32_t>(tileSize), static_cast<int32_t>(tileSize)};
     const auto scale = static_cast<int32_t>(g_shadowScale);
     const int32_t point[2] = {tile.mapX * scale, tile.mapY * scale}; // D3DPOINT
     D3DDevice_Resolve(device, 0, &source, g_farShadowMap, point, 0, 0, nullptr, 0.0f, 0, nullptr);
-    Group823A8910(commands, device);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x82380C18. The view's items back to front without depth writes, each in its cell's lights with stencil bit 64
@@ -1877,18 +1877,18 @@ void BackToFrontItemsPass::Run()
     const RendererViewFrame& frame = buffer->views[viewport];
     const Matrix44 view = frame.view;
     const Matrix44 projection = frame.projection;
-    Common_util_82200498(context, &view);
-    Common_util_82239C18(context, &projection);
+    DrawContext_SetView(context, &view);
+    DrawContext_SetProjection(context, &projection);
     context->objectBitsSlot = viewport;
-    Group8237CE80(this);
-    Group823A8798(commands, device, 0, 1);
-    Common_util_82373EB8(&frame.viewport, context, 8);
+    RendererPass_SetShadowCascades(this);
+    RenderCommandBuffer_BeginOnScreen(commands, device, 0, 1);
+    DrawContext_PrepareForMode(&frame.viewport, context, 8);
     D3DDevice_SetViewport(device, &frame.viewport);
-    Set2E6C(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Group824A0190(device, worker);
-    Group822E5020_824A0010(device, 64, worker);
+    StencilBits_Reset(device, worker);
+    StencilBits_BeginClearing(device, 64, worker);
 
     const RendererDrawItems* const items = drawItems;
     const int32_t last = items->itemCounts[viewport] - 1;
@@ -1915,25 +1915,25 @@ void BackToFrontItemsPass::Run()
             continue;
         }
         if (first || item.gridCell != lastCell)
-            Group821DFFF0_8237ACC0(lights, context, 4, item.gridCell);
+            RendererLights_SetCellConstants(lights, context, 4, item.gridCell);
         lastCell = item.gridCell;
-        Group822E5020_8237D080(this, entry);
+        RendererPass_BeginEntryStencil(this, entry);
         motions.Set(entry);
         if ((entry->flags[viewport] & 0x20) && g_isOnline)
-            Group821DFFF0_8237D1B8(entry, &entryMessage);
-        Group821DFFF0_8237D1B8(entry, &message);
-        Group822E5020_8237D268(this, entry);
+            WorldDrawEntry_Draw(entry, &entryMessage);
+        WorldDrawEntry_Draw(entry, &message);
+        RendererPass_EndEntryStencil(this, entry);
         first = false;
     }
     D3DDevice_NoteForRays(device, render::RayNotes::None, 0);
     context->occlusion = nullptr;
-    Group822E5020_824A00C8(device, 64, worker);
-    Group823A8910(commands, device);
+    StencilBits_EndClearing(device, 64, worker);
+    RenderCommandBuffer_End(commands, device);
 }
 
 // 0x8237F5C8. The first item flagged 0x4000 is the level model; the grids are remade when it changes, then marked
 // against the four frustums, and the occluders drawn.
-void DataRef_helper_8237F5C8(DrawItemSortPass* pass)
+void DrawItemSortPass_UpdateSpatial(DrawItemSortPass* pass)
 {
     const int32_t viewport = pass->viewport;
     const RendererDrawItems* const items = pass->drawItems;
@@ -1948,7 +1948,7 @@ void DataRef_helper_8237F5C8(DrawItemSortPass* pass)
         if (spatial->levelModel != level)
         {
             RenderSpatial_RecreateGrids(spatial, level);
-            DataRef_helper_82381958(spatial, level);
+            RenderSpatial_LoadOccluders(spatial, level);
             spatial->levelModel = level;
         }
         break;
@@ -1958,18 +1958,18 @@ void DataRef_helper_8237F5C8(DrawItemSortPass* pass)
 
     const RendererViewFrame& frame = buffer->views[viewport];
     spatial->cameraPosition = frame.eye;
-    DataRef_helper_823813D8(spatial, 0, &buffer->cascades[viewport][0].frustum);
-    DataRef_helper_823813D8(spatial, 1, &buffer->cascades[viewport][1].frustum);
-    DataRef_helper_823813D8(spatial, 2, &frame.frustum);
+    RenderSpatial_SetFrustum(spatial, 0, &buffer->cascades[viewport][0].frustum);
+    RenderSpatial_SetFrustum(spatial, 1, &buffer->cascades[viewport][1].frustum);
+    RenderSpatial_SetFrustum(spatial, 2, &frame.frustum);
     if (buffer->shadowTile.isDrawn)
-        DataRef_helper_823813D8(spatial, 3, &buffer->shadowTile.frustum);
+        RenderSpatial_SetFrustum(spatial, 3, &buffer->shadowTile.frustum);
     const Matrix44 view = Matrix_Inverse(g_inverseViewMatrix);
-    DataRef_helper_823814A8(spatial, &view, &frame.projection, &frame.eye);
+    RenderSpatial_DrawOccluders(spatial, &view, &frame.projection, &frame.eye);
 }
 
 // 0x8237F7F0. Tints each item seen anywhere and picks its model's levels for the view: the lowest when the screen is
 // split or the player's slot asks, none past the highest for flag 0x100 or a refreshed shadow tile.
-void DataRef_helper_8237F7F0(DrawItemSortPass* pass)
+void DrawItemSortPass_PrepareModels(DrawItemSortPass* pass)
 {
     const int32_t viewport = pass->viewport;
     const RendererDrawItems* const items = pass->drawItems;
@@ -1987,10 +1987,10 @@ void DataRef_helper_8237F7F0(DrawItemSortPass* pass)
         if (entry->flags[viewport] & 0x1000)
             RenderGraphInstance_SetTint(model->renderGraph, 0, entry->tint[0], entry->tint[1], entry->tint[2]);
         if (model->membranes.matrixBuffer)
-            Group82BC3470(model->renderGraph->graphData, Caff_Address(model->membranes.matrixBuffer));
+            RenderGraphInstanceData_SetMatrixBuffer(model->renderGraph->graphData, Caff_Address(model->membranes.matrixBuffer));
         else if (const auto* bones = static_cast<const EntityBones*>(model->boneSlots[buffer->boneSlot]))
-            Group82BC3470(model->renderGraph->graphData, bones->vertexBuffer);
-        World_util_822E8338(&model->objectState, viewport);
+            RenderGraphInstanceData_SetMatrixBuffer(model->renderGraph->graphData, bones->vertexBuffer);
+        ModelObjectState_UpdateShownObjects(&model->objectState, viewport);
         uint32_t lowest = 0;
         uint32_t highest = 0xFFFFFFFF;
         if ((entry->flags[viewport] & 0x100) || (item.isInShadowTile && buffer->shadowTile.isRefresh))
@@ -2000,7 +2000,7 @@ void DataRef_helper_8237F7F0(DrawItemSortPass* pass)
             lowest = 1;
             highest = 0xFFFFFFFF;
         }
-        Class82159308_util(&model->objectState, viewport, &buffer->views[viewport].view, entry->matrix, buffer->drawScale,
+        ModelObjectState_SelectLods(&model->objectState, viewport, &buffer->views[viewport].view, entry->matrix, buffer->drawScale,
                            lowest, highest);
     }
 }
@@ -2009,8 +2009,8 @@ void DataRef_helper_8237F7F0(DrawItemSortPass* pass)
 // models, then sorts them by distance and places the shadow balls.
 void DrawItemSortPass::Run()
 {
-    DataRef_helper_8237F5C8(this);
-    DataRef_helper_8237A6E0(&buffer->lightChanges, lights, spatial);
+    DrawItemSortPass_UpdateSpatial(this);
+    RendererLights_ApplyChanges(&buffer->lightChanges, lights, spatial);
     const int32_t viewport = this->viewport;
     RendererDrawItems* const items = drawItems;
     items->hasRays = RayTracing_IsOn(buffer);
@@ -2021,9 +2021,9 @@ void DrawItemSortPass::Run()
         const Vec4 extent{size, size, size, 0.0f};
         item.gridCell = RenderSpatial_FindGridCell(spatial, &extent, &item.entry->center);
     }
-    DataRef_helper_82378650(items, viewport, spatial, 0);
-    DataRef_helper_82378650(items, viewport, spatial, 1);
-    DataRef_helper_82378650(items, viewport, spatial, 2);
+    RendererDrawItems_Cull(items, viewport, spatial, 0);
+    RendererDrawItems_Cull(items, viewport, spatial, 1);
+    RendererDrawItems_Cull(items, viewport, spatial, 2);
 
     // Only the items there before: the ones added here are already culled.
     const int32_t count = items->itemCounts[viewport];
@@ -2031,10 +2031,10 @@ void DrawItemSortPass::Run()
     {
         const uint32_t flags = items->items[viewport][i].entry->flags[viewport];
         if ((flags & 0x4000) || (flags & 0x20000))
-            DataRef_helper_82378788(items, spatial, viewport, buffer->views[viewport].view, i, buffer->drawListIndex);
+            RendererDrawItems_AddModelParts(items, spatial, viewport, buffer->views[viewport].view, i, buffer->drawListIndex);
     }
     RayTracing_MarkItems(items, buffer, viewport);
-    DataRef_helper_8237F7F0(this);
+    DrawItemSortPass_PrepareModels(this);
 
     // The key is the squared distance from the camera as a half float.
     const Vec4 eye = buffer->views[viewport].eye;
@@ -2047,15 +2047,15 @@ void DrawItemSortPass::Run()
         const float dz = eye.z - centre.z;
         item.sortKey = FloatToHalf(dx * dx + dy * dy + dz * dz);
     }
-    Array28_RadixSortU16Key(items->items[viewport], items->sortBuffers[viewport], items->itemCounts[viewport]);
-    DataRef_helper_82378018(shadowBalls, items, buffer, viewport);
+    RendererDrawItems_SortByKey(items->items[viewport], items->sortBuffers[viewport], items->itemCounts[viewport]);
+    RendererShadowBalls_Collect(shadowBalls, items, buffer, viewport);
     PictureMotion_NoteEntries(buffer, items->drawList, viewport);
     buffer->world->renderer->occlusion[viewport]->BeginFrame(buffer, viewport, spatial->levelModel);
 }
 } // namespace
 
 // 0x821B95A8
-void Game_RenderFrame_helper_821B95A8(WorldRenderer* renderer, int32_t viewport)
+void WorldRenderer_CreatePasses(WorldRenderer* renderer, int32_t viewport)
 {
     if (renderer->hasTasks[viewport])
         return;

@@ -23,7 +23,7 @@ constexpr uint8_t kAssetDatabaseDebug = 0x81;  // the debug directory on GAME:
 constexpr uint8_t kAssetDatabaseDlc = 0x83;    // resolved files from it are never replaced
 constexpr uint8_t kAssetDatabaseUpdate = 0xA6; // UPDATE:\, whose files always win
 
-// What vf20 and vf22 return, driven by AddAssetRequest and RemoveAssetRequest requests.
+// What CreateAddTask and CreateRemoveTask return, driven by AddAssetRequest and RemoveAssetRequest requests.
 // IndexedAssetDatabase never makes one, so only the two slots those requests call are known.
 class AssetDatabaseTask
 {
@@ -54,16 +54,16 @@ public:
     virtual void DestroyLoader(AssetLoader* loader) = 0;
     virtual void ReleaseFile(IoFile* file) = 0;
     virtual void AddAsset(const AssetKey* key, IoFile* file, uintptr_t unk) = 0;
-    virtual void vf15(const AssetKey* key) = 0;
+    virtual void RemoveAsset(const AssetKey* key) = 0;
     virtual void AddIfMissing(const AssetKey* key, IoFile* file) = 0;
-    virtual bool vf17() = 0; // FileManager_Resolve can skip databases that return false
-    virtual AssetFileReader* vf18(IoFile* file, void* unk, int32_t priority) = 0;
-    virtual void vf19(AssetFileReader* object) = 0;
+    virtual bool SupportsReaders() = 0; // FileManager_Resolve can skip databases that return false
+    virtual AssetFileReader* CreateReader(IoFile* file, void* unk, int32_t priority) = 0;
+    virtual void DestroyReader(AssetFileReader* object) = 0;
     // unk is the write request's value for the fetch callback, a pointer on the Xbox.
-    virtual AssetDatabaseTask* vf20(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) = 0;
-    virtual void vf21(AssetDatabaseTask* task) = 0;
-    virtual AssetDatabaseTask* vf22(const AssetKey* key, IoFile** file) = 0;
-    virtual void vf23(AssetDatabaseTask* task) = 0;
+    virtual AssetDatabaseTask* CreateAddTask(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) = 0;
+    virtual void DestroyAddTask(AssetDatabaseTask* task) = 0;
+    virtual AssetDatabaseTask* CreateRemoveTask(const AssetKey* key, IoFile** file) = 0;
+    virtual void DestroyRemoveTask(AssetDatabaseTask* task) = 0;
 
     uint8_t id = 0;
     uint32_t sortKey = 0; // FileManager keeps its databases in ascending order of this
@@ -105,15 +105,15 @@ public:
     void DestroyLoader(AssetLoader* loader) override;                                     // 0x82297AD0
     void ReleaseFile(IoFile* file) override;                                              // 0x822921E8
     void AddAsset(const AssetKey* key, IoFile* file, uintptr_t unk) override;             // 0x822921F0
-    void vf15(const AssetKey* key) override;                                              // 0x824E3AD0
+    void RemoveAsset(const AssetKey* key) override;                                              // 0x824E3AD0
     void AddIfMissing(const AssetKey* key, IoFile* file) override;                        // 0x82292298
-    bool vf17() override;                                                                 // 0x826B9BD0
-    AssetFileReader* vf18(IoFile* file, void* unk, int32_t priority) override;            // 0x82292380
-    void vf19(AssetFileReader* object) override;                                          // 0x82292428
-    AssetDatabaseTask* vf20(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
-    void vf21(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
-    AssetDatabaseTask* vf22(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
-    void vf23(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    bool SupportsReaders() override;                                                                 // 0x826B9BD0
+    AssetFileReader* CreateReader(IoFile* file, void* unk, int32_t priority) override;            // 0x82292380
+    void DestroyReader(AssetFileReader* object) override;                                          // 0x82292428
+    AssetDatabaseTask* CreateAddTask(const AssetKey* key, uintptr_t unk, uint32_t unk2, IoFile** outFile) override; // 0x826B9BC8
+    void DestroyAddTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
+    AssetDatabaseTask* CreateRemoveTask(const AssetKey* key, IoFile** file) override;                 // 0x826B9BC8
+    void DestroyRemoveTask(AssetDatabaseTask* task) override;                                          // 0x824E3AD0
 
     IoResult* openResult = nullptr;
     IoResult* readResult = nullptr;

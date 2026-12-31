@@ -168,7 +168,7 @@ struct MoodReactionMessage : WorldMessage // objMsgId_Actor_MoodReaction
     int32_t mood; // 0x04, which
 };
 
-const char* Suffix(const EntityAC8* body)
+const char* Suffix(const ActorBody* body)
 {
     return body->hasAnimationSuffix ? body->animationSuffix : nullptr;
 }
@@ -207,7 +207,7 @@ void HideDials(EntityStateDriveBuggy* self, Entity* entity)
     }
     if (self->cursorShown)
     {
-        entityStateDriveBuggy_util_8255A648(entity, 0);
+        Entity_ShowCrosshairCursor(entity, 0);
         IngameView_HideVehicleDials(entity->player);
         self->cursorShown = 0;
     }
@@ -215,7 +215,7 @@ void HideDials(EntityStateDriveBuggy* self, Entity* entity)
 } // namespace
 
 // 0x82459380
-void entityStateDriveBuggy_shared_82459380(EntityStateDriveBuggy* self, EntityAC8* body, int32_t mode)
+void entityStateDriveBuggy_SetMode(EntityStateDriveBuggy* self, ActorBody* body, int32_t mode)
 {
     self->mode = mode;
     const AssetId* own = nullptr;
@@ -223,26 +223,26 @@ void entityStateDriveBuggy_shared_82459380(EntityStateDriveBuggy* self, EntityAC
     {
         self->steerPosition = 0.5f;
         if (self->steerAnimation)
-            Common_util_821C5848(body->entity, self->steerAnimation);
-        Common_util_822084C8(body->entity, 0, self->steerPosition);
+            Entity_PlayAnimEntry(body->entity, self->steerAnimation);
+        Avatar_SetAnimLayerTime(body->entity, 0, self->steerPosition);
         own = &self->buggySteerAnimation;
     }
     else if (mode == kBuggyFidgets)
     {
-        entityStateDriveVehicle_util_82265BD0(body->entity, self->idleAnimation, Suffix(body));
+        Entity_PlayAnimByName(body->entity, self->idleAnimation, Suffix(body));
         own = &self->buggyIdleAnimation;
     }
     if (own && self->buggy && *own)
     {
-        Common_util_8229AFD0(self->buggy, own, nullptr);
-        Common_util_822084C8(self->buggy, 0, self->steerPosition);
+        avatar_PlayLoopedAnim(self->buggy, own, nullptr);
+        Avatar_SetAnimLayerTime(self->buggy, 0, self->steerPosition);
     }
 }
 
 // 0x82458DA0
 void entityStateDriveBuggy_SetPhase(EntityStateDriveBuggy* self, int32_t phase)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->phase == kBuggyDrives)
     {
@@ -253,10 +253,10 @@ void entityStateDriveBuggy_SetPhase(EntityStateDriveBuggy* self, int32_t phase)
                 Release(self->buggy);
                 self->isDriver = 0;
             }
-            Common_util_8229C0B8(entity, 0);
-            entityStateDriveVehicle_util_823D0AF0(entity, nullptr, nullptr);
+            Entity_LeaveParent(entity, 0);
+            Entity_SetRideAndSeat(entity, nullptr, nullptr);
         }
-        Common_util_8227B060(body, kFloorCounters);
+        actorBody_RemoveInvulnerability(body, kFloorCounters);
         self->mode = kBuggyNone;
     }
 
@@ -266,21 +266,21 @@ void entityStateDriveBuggy_SetPhase(EntityStateDriveBuggy* self, int32_t phase)
     {
     case kBuggyHopsOn:
         self->hopFrom = entity->position;
-        Common_util_82217FD0(entity, self->hopFromAngles);
+        Entity_GetWorldAngles(entity, self->hopFromAngles);
         if (self->hopOnAnimation)
-            Common_util_821C5848(entity, self->hopOnAnimation);
+            Entity_PlayAnimEntry(entity, self->hopOnAnimation);
         self->hopTimeLeft = self->hopOnTime;
         break;
     case kBuggyDrives:
         entity->rejectedBody = Caff_Address(buggy->rigidBody);
         if (self->skipsCollision && body->physicsKind == 1)
         {
-            Common_util_8227ACE8(body);
+            actorBody_EndNoCollision(body);
             self->skipsCollision = 0;
         }
-        entityStateDriveVehicle_util_8229C048(entity, buggy);
-        entityStateDriveVehicle_util_8223CB18(entity, &self->seatPosition, self->seatAngles);
-        Common_util_8227B178(body, kFloorCounters);
+        Entity_AttachToParent(entity, buggy);
+        Entity_SetLocalPositionAndAngles(entity, &self->seatPosition, self->seatAngles);
+        actorBody_AddInvulnerability(body, kFloorCounters);
         buggy->driver = entity;
         buggy->intendedDriver = nullptr;
         buggy->driverPad = self->pad;
@@ -291,19 +291,19 @@ void entityStateDriveBuggy_SetPhase(EntityStateDriveBuggy* self, int32_t phase)
         }
         entityAvatarBuggy_SetActiveState(buggy, 1);
         self->isDriver = 1;
-        entityStateDriveBuggy_shared_82459380(self, body, kBuggySteers);
+        entityStateDriveBuggy_SetMode(self, body, kBuggySteers);
         break;
     case kBuggyHopsOff:
     {
         self->hopFrom = entity->position;
-        Common_util_82217FD0(entity, self->hopFromAngles);
+        Entity_GetWorldAngles(entity, self->hopFromAngles);
         self->hopTo = self->hopFrom;
         self->hopTo.y =
             Vec3_TransformNormal(buggy->capsuleBase, buggy->transform).y + buggy->transform.r[3].y +
             buggy->modelScale * buggy->capsuleHeight * buggy->scaleZ;
         Vector3_ToYaw(&self->hopToAngles[1], buggy->transform.r[2]);
         if (self->hopOffAnimation)
-            Common_util_821C5848(entity, self->hopOffAnimation);
+            Entity_PlayAnimEntry(entity, self->hopOffAnimation);
         self->hopTimeLeft = self->hopOffTime;
         HideDials(self, entity);
         break;
@@ -311,7 +311,7 @@ void entityStateDriveBuggy_SetPhase(EntityStateDriveBuggy* self, int32_t phase)
     default:
         break;
     }
-    entityStateDriveBuggy_util(entity);
+    LevelScript_MarkTransformUnsent(entity);
 }
 
 // 0x82457FA8. The Xbox gives its own 576 bytes.
@@ -322,7 +322,7 @@ void entityStateDriveBuggy_GetSize(ObjectSizes* sizes)
 }
 
 // 0x824596F8. Makes what moves its body, in place of its state entry's own.
-void entityStateDriveBuggy_Init_helper(EntityAC8* body, const AssetId* move)
+void actorBody_CreateMoveFromAsset(ActorBody* body, const AssetId* move)
 {
     if (!*move)
         return;
@@ -337,7 +337,7 @@ int32_t entityStateDriveBuggy_Init(Object* object, const ObjCreateParams* params
 {
     auto* const self = static_cast<EntityStateDriveBuggy*>(object);
     const auto* const own = static_cast<const EntityStateDriveBuggyParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->hopOffButtons = own->hopOffButtons;
     self->afterState = StateByName(own->afterState);
@@ -378,7 +378,7 @@ int32_t entityStateDriveBuggy_Init(Object* object, const ObjCreateParams* params
     body->turnsByRecords = 0;
     body->slideAmount = 0.0f;
     body->slideRestarted = 1;
-    Common_util_823CE4F8(body);
+    actorBody_ApplySlideAmount(body);
     self->rider = entity;
     self->pad = entity->pad;
     self->skipsHop = entity->boardsAtOnce || entity->age == 0.0f || Flag(body, kActorBodyFlagIsPolice);
@@ -394,7 +394,7 @@ int32_t entityStateDriveBuggy_Init(Object* object, const ObjCreateParams* params
     self->buggy = AsBuggy(entity->buggy);
     if (self->buggy && self->buggy->world)
     {
-        Common_util_823FB140(self->buggy, &self->seatPosition, self->seatAngles);
+        entityAvatarBuggy_GetDriverSeat(self->buggy, &self->seatPosition, self->seatAngles);
         entityStateDriveBuggy_SetPhase(self, self->skipsHop ? kBuggyDrives : kBuggyHopsOn);
     }
     if (self->buggy)
@@ -404,14 +404,14 @@ int32_t entityStateDriveBuggy_Init(Object* object, const ObjCreateParams* params
         {
         case kBuggyCar:
         case kBuggyPolice:
-            entityStateDriveBuggy_Init_helper(body, &own->carMove);
+            actorBody_CreateMoveFromAsset(body, &own->carMove);
             break;
         case kBuggyPlane:
-            entityStateFly_util(body, 1);
-            entityStateDriveBuggy_Init_helper(body, &own->planeMove);
+            actorBody_SetAvoidsObstacles(body, 1);
+            actorBody_CreateMoveFromAsset(body, &own->planeMove);
             break;
         case kBuggyBoat:
-            entityStateDriveBuggy_Init_helper(body, &own->boatMove);
+            actorBody_CreateMoveFromAsset(body, &own->boatMove);
             break;
         default:
             break;
@@ -425,10 +425,10 @@ int32_t entityStateDriveBuggy_Init(Object* object, const ObjCreateParams* params
 void entityStateDriveBuggy_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateDriveBuggy*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     entityStateDriveBuggy_SetPhase(self, kBuggyLeft);
-    Common_util_822BA900(entity, self->scaleBefore, 0);
+    Entity_SetScale(entity, self->scaleBefore, 0);
     if (self->buggy)
     {
         entity->radiusScale *= 1.0f / TotalScale(self->buggy);
@@ -438,13 +438,13 @@ void entityStateDriveBuggy_Destroy(Object* object)
             self->isDriver = 0;
         }
         Release(self->buggy);
-        Common_util_8229C0B8(entity, 0);
+        Entity_LeaveParent(entity, 0);
         self->buggy = nullptr;
         entity->buggy = nullptr;
     }
     if (self->skipsCollision)
     {
-        Common_util_8227ACE8(body);
+        actorBody_EndNoCollision(body);
         self->skipsCollision = 1;
     }
     entity->rejectedBody = 0;
@@ -453,11 +453,11 @@ void entityStateDriveBuggy_Destroy(Object* object)
     entity->bodyFlags &= ~4u;
     --entity->noCarryCount;
     ClearFlag(body, kActorBodyFlagIsInBuggy);
-    entityStateFly_util(body, 0);
+    actorBody_SetAvoidsObstacles(body, 0);
 }
 
 // 0x82459268. Fidgets once it has been idle long enough.
-void entityStateDriveBuggy_Slot5_helper(EntityStateDriveBuggy* self, EntityAC8* body, Entity* entity)
+void entityStateDriveBuggy_UpdateFidget(EntityStateDriveBuggy* self, ActorBody* body, Entity* entity)
 {
     if (!self->idleAnimation[0])
         return;
@@ -470,12 +470,12 @@ void entityStateDriveBuggy_Slot5_helper(EntityStateDriveBuggy* self, EntityAC8* 
     if (self->idleTime < self->fidgetDelay)
         return;
     self->fidgetDelay = (self->maxFidgetDelay - self->minFidgetDelay) * Random() + self->minFidgetDelay;
-    if (entityStateDriveVehicle_util_82265BD0(body->entity, self->idleAnimation, Suffix(body)))
-        entityStateDriveBuggy_shared_82459380(self, body, kBuggyFidgets);
+    if (Entity_PlayAnimByName(body->entity, self->idleAnimation, Suffix(body)))
+        entityStateDriveBuggy_SetMode(self, body, kBuggyFidgets);
 }
 
 // 0x82459468. Leans it, and the buggy the other way, by how far round from the way it faces it's to go.
-void entityStateDriveBuggy_Slot5_helper_82459468(EntityStateDriveBuggy* self, EntityAC8* body, const WorldPad* pad)
+void entityStateDriveBuggy_UpdateLean(EntityStateDriveBuggy* self, ActorBody* body, const WorldPad* pad)
 {
     constexpr float kLeanSpeed = 0.60000002f;
     Entity* const entity = body->entity;
@@ -483,7 +483,7 @@ void entityStateDriveBuggy_Slot5_helper_82459468(EntityStateDriveBuggy* self, En
     const PadSample& sample = Sample(pad);
     if (sample.leftX * sample.leftX + sample.leftY * sample.leftY > 0.0f)
     {
-        const Vec4 forward = Vec3_Normalize(Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, Facing(entity), 1.0f));
+        const Vec4 forward = Vec3_Normalize(Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, Facing(entity), 1.0f));
         const Vec4 aim = Vec3_Normalize(Vec4{body->targetVelocity[0], 0.0f, body->targetVelocity[2], 0.0f});
         if (Dot(aim, aim) != 0.0f)
         {
@@ -495,24 +495,24 @@ void entityStateDriveBuggy_Slot5_helper_82459468(EntityStateDriveBuggy* self, En
     }
     else if (self->buggy && self->buggySteerAnimation)
     {
-        Common_util_822084C8(self->buggy, 0, 0.5f);
+        Avatar_SetAnimLayerTime(self->buggy, 0, 0.5f);
     }
     const float step = entity->frameTime * kLeanSpeed;
     self->steerPosition += std::clamp(target - self->steerPosition, -step, step);
-    Common_util_822084C8(entity, 0, self->steerPosition);
+    Avatar_SetAnimLayerTime(entity, 0, self->steerPosition);
     if (self->buggy && self->buggySteerAnimation)
     {
         const float scale = Math_Remap(Length3(self->buggy->velocity), 5.0f, 20.0f, 0.0f, 1.0f);
-        Common_util_822084C8(self->buggy, 0, 1.0f - (scale * (self->steerPosition - 0.5f) + 0.5f));
+        Avatar_SetAnimLayerTime(self->buggy, 0, 1.0f - (scale * (self->steerPosition - 0.5f) + 0.5f));
     }
 }
 
 // 0x82458638
-void entityStateDriveBuggy_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateDriveBuggy_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateDriveBuggy*>(object);
     self->runTime += entity->frameTime;
-    Common_util_822276F0(entity, kNoAngles);
+    Entity_SetWantedAngles(entity, kNoAngles);
     if (self->phase == kBuggyHopsOff)
     {
         bool done = false;
@@ -525,9 +525,9 @@ void entityStateDriveBuggy_Slot5(Object* object, EntityAC8* body, Entity* entity
         float angles[3];
         EulerAngles_LerpWrapped(self->hopFromAngles, self->hopToAngles, t, angles);
         entity->wantedPosition = Mix(self->hopFrom, self->hopTo, t);
-        Common_util_82224670(entity, angles, 1);
+        Entity_SetAngles(entity, angles, 1);
         const float seated = self->driveScale * self->scaleBefore;
-        Common_util_822BA900(entity, (self->scaleBefore - seated) * t + seated, 0);
+        Entity_SetScale(entity, (self->scaleBefore - seated) * t + seated, 0);
         entity->bodyFlags |= 4;
         if (done)
             self->nextState = !body->isUnderwater || Flag(body, kActorBodyFlagSupressWater) ? self->afterState : self->waterAfterState;
@@ -539,36 +539,36 @@ void entityStateDriveBuggy_Slot5(Object* object, EntityAC8* body, Entity* entity
     const uint32_t kind = self->buggy->buggyKind;
     if (kind == kBuggyPlane || kind > kBuggyBoat)
     {
-        entityStateDriveBuggy_util_8253E4A0(body, pad, 0.75f);
-        entityStateDriveBuggy_util_8253E5A8(body, pad, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f);
+        actorBody_TurnWithBothSticks(body, pad, 0.75f);
+        actorBody_FlyByPitch(body, pad, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f);
     }
     else
     {
-        Common_util_82230808(body, pad, 1.0f, 0, 0, 1, 1, 0.0f, 0);
+        actorBody_MoveByStick(body, pad, 1.0f, 0, 0, 1, 1, 0.0f, 0);
     }
-    entityStateDriveBuggy_Slot5_helper(self, body, entity);
+    entityStateDriveBuggy_UpdateFidget(self, body, entity);
     if (self->mode == kBuggySteers)
     {
-        entityStateDriveBuggy_Slot5_helper_82459468(self, body, pad);
+        entityStateDriveBuggy_UpdateLean(self, body, pad);
     }
     else if (self->mode == kBuggyReacts)
     {
         if (AnimationDone(entity))
-            entityStateDriveBuggy_shared_82459380(self, body, kBuggySteers);
+            entityStateDriveBuggy_SetMode(self, body, kBuggySteers);
     }
     else if (self->mode == kBuggyFidgets)
     {
         float stick[2];
-        Common_util_82230888(entity, pad, stick, 0);
+        Entity_GetStick(entity, pad, stick, 0);
         const Animation* const animation = PrimaryAnimation(entity);
         if (std::fabs(stick[0]) >= 0.1f)
-            entityStateDriveBuggy_shared_82459380(self, body, kBuggySteers);
-        else if (animation && XuiAssetProtocol_GetTotalSize_thunk(&animation->clip) == 1 &&
+            entityStateDriveBuggy_SetMode(self, body, kBuggySteers);
+        else if (animation && AnimClip_GetWrapMode(&animation->clip) == 1 &&
                  Animation_IsFinished(animation))
-            entityStateDriveBuggy_shared_82459380(self, body, kBuggyFidgets);
+            entityStateDriveBuggy_SetMode(self, body, kBuggyFidgets);
     }
 
-    if (self->buggy && Common_util_82206CB0(entity))
+    if (self->buggy && Entity_IsLocalHumanPlayer(entity))
     {
         const PadSample& sample = Sample(pad);
         if (sample.leftTrigger != 0.0f || sample.rightTrigger != 0.0f)
@@ -581,7 +581,7 @@ void entityStateDriveBuggy_Slot5(Object* object, EntityAC8* body, Entity* entity
 }
 
 // 0x824590D8. Where its seat is now.
-void entityStateDriveBuggy_Slot6_helper(const EntityStateDriveBuggy* self, Vec4* position, float* angles)
+void entityStateDriveBuggy_GetSeatPlace(const EntityStateDriveBuggy* self, Vec4* position, float* angles)
 {
     const AvatarBuggy* const buggy = self->buggy;
     *position = Add(Vec3_TransformNormal(self->seatPosition, buggy->transform), buggy->transform.r[3]);
@@ -589,7 +589,7 @@ void entityStateDriveBuggy_Slot6_helper(const EntityStateDriveBuggy* self, Vec4*
 }
 
 // 0x82458A38
-void entityStateDriveBuggy_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateDriveBuggy_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateDriveBuggy*>(object);
     if (self->phase == kBuggyWaits)
@@ -597,7 +597,7 @@ void entityStateDriveBuggy_Slot6(Object* object, EntityAC8*, Entity* entity, Gam
         self->buggy = AsBuggy(self->body->entity->buggy);
         if (self->buggy && self->buggy->world)
         {
-            Common_util_823FB140(self->buggy, &self->seatPosition, self->seatAngles);
+            entityAvatarBuggy_GetDriverSeat(self->buggy, &self->seatPosition, self->seatAngles);
             entityStateDriveBuggy_SetPhase(self, self->skipsHop ? kBuggyDrives : kBuggyHopsOn);
         }
         return;
@@ -606,7 +606,7 @@ void entityStateDriveBuggy_Slot6(Object* object, EntityAC8*, Entity* entity, Gam
         return;
     Vec4 position;
     float seat[3];
-    entityStateDriveBuggy_Slot6_helper(self, &position, seat);
+    entityStateDriveBuggy_GetSeatPlace(self, &position, seat);
     bool done = false;
     if (self->hopTimeLeft != 0.0f)
     {
@@ -617,18 +617,18 @@ void entityStateDriveBuggy_Slot6(Object* object, EntityAC8*, Entity* entity, Gam
     position = Mix(self->hopFrom, position, t);
     float angles[3];
     EulerAngles_LerpWrapped(self->hopFromAngles, seat, t, angles);
-    position.y += Math_Sin_8221C130(t * kPi) * self->hopHeight;
-    Common_util_822BA900(entity, (self->driveScale * self->scaleBefore - self->scaleBefore) * t + self->scaleBefore, 1);
-    Common_util_821CD310(entity, &position, angles);
+    position.y += Math_PolynomialSin(t * kPi) * self->hopHeight;
+    Entity_SetScale(entity, (self->driveScale * self->scaleBefore - self->scaleBefore) * t + self->scaleBefore, 1);
+    Entity_SetPositionAndAngles(entity, &position, angles);
     entity->bodyFlags |= 4;
     if (done)
         entityStateDriveBuggy_SetPhase(self, kBuggyDrives);
 }
 
 // 0x82459768. Plays the animations of being hit on a side, its own and the buggy's.
-void UsesStr_rear(EntityStateDriveBuggy* self, const VehicleMessageImpact* message)
+void entityStateDriveBuggy_PlayHitAnimation(EntityStateDriveBuggy* self, const VehicleMessageImpact* message)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->phase != kBuggyDrives || self->mode == kBuggyReacts || !self->hitAnimationPrefix[0])
         return;
     const char* side = "front";
@@ -640,11 +640,11 @@ void UsesStr_rear(EntityStateDriveBuggy* self, const VehicleMessageImpact* messa
         side = "rear";
     char name[64];
     String_Printf(name, sizeof(name), "%s%s", self->hitAnimationPrefix, side);
-    if (!entityStateDriveVehicle_util_82265BD0(body->entity, name, Suffix(body)))
+    if (!Entity_PlayAnimByName(body->entity, name, Suffix(body)))
         return;
     const AssetId* const own[] = {&self->buggyHitFrontAnimation, &self->buggyHitLeftAnimation, &self->buggyHitRightAnimation, &self->buggyHitRearAnimation};
     if (static_cast<uint32_t>(message->side) < 4 && self->buggy)
-        Common_util_8229AFD0(self->buggy, own[message->side], nullptr);
+        avatar_PlayLoopedAnim(self->buggy, own[message->side], nullptr);
     self->mode = kBuggyReacts;
 }
 
@@ -653,7 +653,7 @@ void entityStateDriveBuggy_HandleMessage(Object* object, void* message)
 {
     constexpr float kThrownTime = 10.0f;
     auto* const self = static_cast<EntityStateDriveBuggy*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
@@ -663,7 +663,7 @@ void entityStateDriveBuggy_HandleMessage(Object* object, void* message)
             const int32_t mood = static_cast<const MoodReactionMessage*>(message)->mood;
             if (mood >= 1 && mood <= 3 && self->moodAnimations[mood - 1])
             {
-                Common_util_821C5848(entity, self->moodAnimations[mood - 1]);
+                Entity_PlayAnimEntry(entity, self->moodAnimations[mood - 1]);
                 self->mode = kBuggyReacts;
             }
         }
@@ -682,21 +682,21 @@ void entityStateDriveBuggy_HandleMessage(Object* object, void* message)
     case kObjMsgSceneEnd:
         if (self->buggy)
         {
-            Common_util_82384340(self->buggy, 0);
+            Entity_RemoveWithChildren(self->buggy, 0);
             entity->buggy = nullptr;
         }
         break;
     case kMsgBanjoActorDetachFromBuggy:
         body->dizzyTime = kThrownTime;
         if (self->thrownState)
-            Common_util_822495A8(body, self->thrownState);
+            actorBody_ChangeState(body, self->thrownState);
         break;
     case kMsgBanjoActorReorientDrivenVehicle:
         self->wantsReorient = 1;
         break;
     case kMsgBanjoActorVehicleImpact:
         if (static_cast<const VehicleMessageImpact*>(message)->vehicle == entity->ride)
-            UsesStr_rear(self, static_cast<const VehicleMessageImpact*>(message));
+            entityStateDriveBuggy_PlayHitAnimation(self, static_cast<const VehicleMessageImpact*>(message));
         break;
     default:
         break;
@@ -710,13 +710,13 @@ const ObjectClass* EntityStateDriveBuggy_GetClass()
     static const ActorPartClass objectClass = {{entityStateDriveBuggy_GetSize, entityStateDriveBuggy_Init,
                                                 entityStateDriveBuggy_Destroy, entityStateDriveBuggy_HandleMessage,
                                                 nullptr},
-                                               entityStateDriveBuggy_Slot5,
-                                               entityStateDriveBuggy_Slot6};
+                                               entityStateDriveBuggy_Step,
+                                               entityStateDriveBuggy_LateStep};
     return &objectClass;
 }
 
 // 0x8255A648
-bool entityStateDriveBuggy_util_8255A648(Entity* entity, int32_t shown)
+bool Entity_ShowCrosshairCursor(Entity* entity, int32_t shown)
 {
     constexpr float kMiddleY = 320.0f;
     GameWorld* const world = entity->world;
@@ -734,11 +734,11 @@ bool entityStateDriveBuggy_util_8255A648(Entity* entity, int32_t shown)
 }
 
 // 0x8229C240
-Entity_1A0* entityStateDriveVehicle_util_helper_8229C240(Entity* entity)
+EntityAttachment* Entity_GetOrCreateAttachment(Entity* entity)
 {
     if (!entity->attachment)
     {
-        auto* const link = static_cast<Entity_1A0*>(Mem_Alloc(sizeof(Entity_1A0)));
+        auto* const link = static_cast<EntityAttachment*>(Mem_Alloc(sizeof(EntityAttachment)));
         entity->attachment = link;
         if (link)
         {
@@ -751,44 +751,44 @@ Entity_1A0* entityStateDriveVehicle_util_helper_8229C240(Entity* entity)
 }
 
 // 0x8229C048
-int32_t entityStateDriveVehicle_util_8229C048(Entity* entity, Entity* parent)
+int32_t Entity_AttachToParent(Entity* entity, Entity* parent)
 {
-    if (parent && entityStateDriveVehicle_util_helper_8229C240(entity))
+    if (parent && Entity_GetOrCreateAttachment(entity))
     {
         entity->attachment->parentedAttachMode = 1;
         entity->attachment->parent = parent;
         entity->attachment->unk02[0] = 0;
     }
-    avatar_util_8229C1C8(entity);
+    Entity_JoinAttachmentParent(entity);
     return 1;
 }
 
 // 0x8223CB18
-int32_t entityStateDriveVehicle_util_8223CB18(Entity* entity, const Vec4* position, const float* angles)
+int32_t Entity_SetLocalPositionAndAngles(Entity* entity, const Vec4* position, const float* angles)
 {
-    Common_util_82224670(entity, angles, 1);
+    Entity_SetAngles(entity, angles, 1);
     entity->hasTransform = 0;
     entity->translation = *position;
     entity->wantedPosition = *position;
-    return Common_util_82217AC8(entity);
+    return Entity_UpdateTransform(entity);
 }
 
 // 0x823D0AF0. Leaving a ride online closes the pause menu, which was about it.
-void entityStateDriveVehicle_util_823D0AF0(Entity* entity, Entity* vehicle, Entity_C40* seat)
+void Entity_SetRideAndSeat(Entity* entity, Entity* vehicle, VehicleSeat* seat)
 {
     if (vehicle)
         entity->wantedVehicle = vehicle;
     else if (g_isOnline && IsLocal(entity) && entity->ride && g_pauseScene != 0xFFFFFFFFu && !g_pauseMenuClosing)
-        PauseMenu_Close(WorldHook4_util_8255B7E8(), 1);
-    const Entity_C40* const old = entity->seat;
+        PauseMenu_Close(PauseMenu_GetPlayer(), 1);
+    const VehicleSeat* const old = entity->seat;
     entity->ride = vehicle;
     entity->seat = seat;
-    if (seat != old && Common_util_82206CB0(entity))
-        entityStateDriveVehicle_util_82552D70(entity);
+    if (seat != old && Entity_IsLocalHumanPlayer(entity))
+        IngameView_UpdateFaceButtonMenu(entity);
 }
 
 // 0x821EE548
-void entityStateDriveVehicle_util(const Entity_C40* seat, const EntityAudioPoint10* point, Vec4* position,
+void VehicleSeat_GetRiderPlacement(const VehicleSeat* seat, const ModelNode* point, Vec4* position,
                                   float* angles)
 {
     const Vec4& turn = kBlockTurns[seat->turn];
@@ -799,8 +799,8 @@ void entityStateDriveVehicle_util(const Entity_C40* seat, const EntityAudioPoint
     const EntityBones* const bones = Block_Bones(seat);
     Vec4 offset;
     float turned[3];
-    Common_util_821EE470(point, nullptr, bones, &offset);
-    actorBody_util(point, Matrix4_GetIdentity(), bones, turned);
+    ModelNode_GetPosition(point, nullptr, bones, &offset);
+    ModelNode_GetAngles(point, Matrix4_GetIdentity(), bones, turned);
     *position = Add(*position, Quat_Rotate(turn, Vec4{offset.x, offset.y, offset.z, 0.0f}));
     for (int i = 0; i < 3; ++i)
         angles[i] += turned[i];
@@ -808,10 +808,10 @@ void entityStateDriveVehicle_util(const Entity_C40* seat, const EntityAudioPoint
 
 namespace
 {
-constexpr int32_t kSeatDrives = 2; // what Common_util_82617388 gives
-constexpr int32_t kSeatWay4 = 4;
+constexpr int32_t kSeatDrives = 2; // what Seat_GetRole gives
+constexpr int32_t kSeatGunner = 4;
 constexpr int32_t kSeatRides = 8;
-constexpr int32_t kSeatGuns = 16;
+constexpr int32_t kSeatGrenadeGunner = 16;
 constexpr uint32_t kVehicleRidersChanged = 0x1000; // in its vehicleFlags
 
 VehicleBlockClass* Class(VehicleBlock* block)
@@ -819,14 +819,14 @@ VehicleBlockClass* Class(VehicleBlock* block)
     return reinterpret_cast<VehicleBlockClass*>(block);
 }
 
-Entity** SeatPlace(Entity_C40* seat, uint32_t place)
+Entity** SeatPlace(VehicleSeat* seat, uint32_t place)
 {
     Entity** const places[] = {&seat->firstRider, &seat->secondRider, &seat->thirdRider};
     return places[place];
 }
 
 // The counts of who's in the first place, and in the others.
-void CountRider(Entity_C40* seat, uint32_t place, int32_t by)
+void CountRider(VehicleSeat* seat, uint32_t place, int32_t by)
 {
     if (place == 0)
     {
@@ -843,14 +843,14 @@ void StopSeat(Entity* vehicle, VehicleBlock* block)
 {
     const auto count = static_cast<int32_t>(block->buttonEntryCount);
     for (int32_t i = 0; i < count; ++i)
-        Vehicle_util_8260FD50(block, vehicle, i);
+        vehicleBlock_StopFireEntry(block, vehicle, i);
 }
 
 // The player's view with the top entry of the app's stack; checked, none without an entry.
 IngameView* PlayerView(Profile* player, bool checked)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = App_50_Top(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
     if (!player || (checked && !top))
         return nullptr;
     return IngameView_FromPlayer(owner, top, player);
@@ -858,11 +858,11 @@ IngameView* PlayerView(Profile* player, bool checked)
 } // namespace
 
 // 0x82552CB8. The Xbox goes on with a null block when it isn't in any.
-void entityStateDriveVehicle_shared_helper_82552CB8(const Entity* vehicle, const Entity* entity)
+void Vehicle_ShowSeatIconOnButtons(const Entity* vehicle, const Entity* entity)
 {
     constexpr uint32_t kButtons[] = {0x1000, 0x2000, 0x4000};
-    const Entity_C40* block = nullptr;
-    for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+    const VehicleSeat* block = nullptr;
+    for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
     {
         if (part->block->firstRider == entity || part->block->secondRider == entity || part->block->thirdRider == entity)
         {
@@ -871,24 +871,24 @@ void entityStateDriveVehicle_shared_helper_82552CB8(const Entity* vehicle, const
         }
     }
     for (const uint32_t button : kButtons)
-        ComponentSelection_util_825529E0(entity->player, button, block ? &block->icon : nullptr, 0);
+        IngameView_SetFaceButtonAsset(entity->player, button, block ? &block->icon : nullptr, 0);
 }
 
 // 0x825F6988. Every block is told of a driver getting in, those of attached vehicles too.
-int32_t entityStateDriveVehicle_shared_825F6988(Entity* vehicle, Entity_C40* seat, uint32_t place, Entity* rider)
+int32_t Vehicle_PutRiderInSeat(Entity* vehicle, VehicleSeat* seat, uint32_t place, Entity* rider)
 {
-    const int32_t way = Common_util_82617388(seat);
+    const int32_t way = Seat_GetRole(seat);
     if (way == kSeatDrives)
     {
-        Entity_1498* const end = vehicle->blocksEnd;
-        for (Entity_1498* entry = vehicle->blocks; entry < end; ++entry)
-            Class(entry->block)->vf13(vehicle);
+        VehicleBlockEntry* const end = vehicle->blocksEnd;
+        for (VehicleBlockEntry* entry = vehicle->blocks; entry < end; ++entry)
+            Class(entry->block)->OnDriverEntered(vehicle);
         Entity** const attachedEnd = vehicle->attachedEnd;
         for (Entity** attached = vehicle->attached; attached < attachedEnd; ++attached)
         {
-            Entity_1498* const last = (*attached)->blocksEnd;
-            for (Entity_1498* entry = (*attached)->blocks; entry < last; ++entry)
-                Class(entry->block)->vf13(*attached);
+            VehicleBlockEntry* const last = (*attached)->blocksEnd;
+            for (VehicleBlockEntry* entry = (*attached)->blocks; entry < last; ++entry)
+                Class(entry->block)->OnDriverEntered(*attached);
         }
         vehicle->vehicleFlags |= kVehicleRidersChanged;
     }
@@ -896,47 +896,47 @@ int32_t entityStateDriveVehicle_shared_825F6988(Entity* vehicle, Entity_C40* sea
              !seat->secondRider && !seat->thirdRider)
     {
         constexpr uint8_t kRiderValue = 20;
-        Common_util_8260FDC8(seat, kRiderValue, 0);
-        vehicleBlockSeat_util(seat, 1);
+        vehicleBlock_SetModelValue(seat, kRiderValue, 0);
+        vehicleBlockSeat_ShowTaken(seat, 1);
     }
     CountRider(seat, place, rider ? 1 : -1);
     *SeatPlace(seat, place) = rider;
-    return Common_util_8223EBF0(vehicle, way);
+    return Vehicle_CountRiders(vehicle, way);
 }
 
 // 0x825F6B40
-int32_t entityStateDriveVehicle_shared_825F6B40(Entity* vehicle, Entity_C40* seat, uint32_t place, Entity* rider)
+int32_t Vehicle_TakeRiderOutOfSeat(Entity* vehicle, VehicleSeat* seat, uint32_t place, Entity* rider)
 {
-    const int32_t way = Common_util_82617388(seat);
+    const int32_t way = Seat_GetRole(seat);
     if (way == kSeatDrives)
     {
-        Entity_1498* const end = vehicle->blocksEnd;
-        for (Entity_1498* entry = vehicle->blocks; entry < end; ++entry)
+        VehicleBlockEntry* const end = vehicle->blocksEnd;
+        for (VehicleBlockEntry* entry = vehicle->blocks; entry < end; ++entry)
         {
-            Class(entry->block)->vf14(vehicle);
+            Class(entry->block)->OnDriverLeft(vehicle);
             StopSeat(vehicle, entry->block);
         }
         Entity** const attachedEnd = vehicle->attachedEnd;
         for (Entity** attached = vehicle->attached; attached < attachedEnd; ++attached)
         {
-            Entity_1498* const last = (*attached)->blocksEnd;
-            for (Entity_1498* entry = (*attached)->blocks; entry < last; ++entry)
-                Class(entry->block)->vf14(*attached);
+            VehicleBlockEntry* const last = (*attached)->blocksEnd;
+            for (VehicleBlockEntry* entry = (*attached)->blocks; entry < last; ++entry)
+                Class(entry->block)->OnDriverLeft(*attached);
         }
         vehicle->vehicleFlags |= kVehicleRidersChanged;
     }
-    else if (way == kSeatWay4 || way == kSeatGuns)
+    else if (way == kSeatGunner || way == kSeatGrenadeGunner)
     {
         StopSeat(vehicle, seat);
     }
     else if (way == kSeatRides && static_cast<const VehicleBlockSeat*>(seat)->isPassengerSeat)
     {
-        entityStateDriveVehicle_util_8261BA20(seat, 0);
+        vehicleBlockSeat_ShowRiderChange(seat, 0);
     }
     CountRider(seat, place, -1);
     *SeatPlace(seat, place) = nullptr;
 
-    Common_util_8229D778(rider, 0);
+    Entity_SetFaded(rider, 0);
     rider->firstOpacity = 1.0f;
     rider->secondOpacity = 1.0f;
     if (Flag(rider->body, kActorBodyFlagIsCloaked) && rider->targetBox)
@@ -944,11 +944,11 @@ int32_t entityStateDriveVehicle_shared_825F6B40(Entity* vehicle, Entity_C40* sea
         --rider->targetBox->removedCount;
         ClearFlag(rider->body, kActorBodyFlagIsCloaked);
     }
-    return Common_util_8223EBF0(vehicle, way);
+    return Vehicle_CountRiders(vehicle, way);
 }
 
 // 0x825EE120
-void entityStateDriveVehicle_shared_825EE120(Entity* vehicle, const Entity_C40* seat, VehicleRiderEntry* entry)
+void Vehicle_AddRiderPad(Entity* vehicle, const VehicleSeat* seat, VehicleRiderEntry* entry)
 {
     if (seat->isDriverSeat)
     {
@@ -957,18 +957,18 @@ void entityStateDriveVehicle_shared_825EE120(Entity* vehicle, const Entity_C40* 
     }
     if (!entry->pad)
         return;
-    Entity_18E8** link = &vehicle->riderPads;
+    VehicleRiderPad** link = &vehicle->riderPads;
     while (*link)
         link = &(*link)->next;
     *link = entry;
     entry->previousLink = link;
     entry->next = nullptr;
-    if (entry->isDriver && Common_util_82206CB0(entry->rider))
-        UsesStr_Container_MPRewindDial(vehicle, entry->rider->player);
+    if (entry->isDriver && Entity_IsLocalHumanPlayer(entry->rider))
+        Vehicle_ShowDialsForPlayer(vehicle, entry->rider->player);
 }
 
 // 0x825EE1C0
-void entityStateDriveVehicle_shared_825EE1C0(Entity* vehicle, VehicleRiderEntry* entry)
+void Vehicle_RemoveRiderPad(Entity* vehicle, VehicleRiderEntry* entry)
 {
     if (entry->isCounted)
     {
@@ -981,31 +981,31 @@ void entityStateDriveVehicle_shared_825EE1C0(Entity* vehicle, VehicleRiderEntry*
         entry->next->previousLink = entry->previousLink;
     entry->previousLink = nullptr;
     entry->next = nullptr;
-    if (!entry->isDriver || !Common_util_82206CB0(entry->rider))
+    if (!entry->isDriver || !Entity_IsLocalHumanPlayer(entry->rider))
         return;
     Profile* const player = entry->rider->player;
     IngameView_HideVehicleDials(player);
-    if (!Common_util_821B4CD0())
+    if (!Multiplayer_CanRewind())
         return;
     if (IngameView* const view = PlayerView(player, true))
     {
-        Common_util_821C7E68(g_app->layoutStack, player);
+        IngameView_GetRewindDialScene(g_app->layoutStack, player);
         UIScene_CloseSceneHandle(view, &view->sceneIds[kRewindDial], 0);
     }
 }
 
 // 0x825FA828. Fuel and ammo that don't run out have no dial; an online challenge that can be rewound adds one.
-void UsesStr_Container_MPRewindDial(const Entity* vehicle, Profile* player)
+void Vehicle_ShowDialsForPlayer(const Entity* vehicle, Profile* player)
 {
     constexpr int32_t kSceneIndex = 91;
     IngameView_ShowVehicleDials(player);
     const bool fuel = !vehicle->hasUnlimitedFuel && vehicle->fuelBlockCount;
-    if (UIScene* const dials = Vehicle_util_82256990(g_app->layoutStack, player))
-        Vehicle_util_825D7688(static_cast<VehicleDials*>(dials), fuel);
+    if (UIScene* const dials = IngameView_GetVehicleDialsScene(g_app->layoutStack, player))
+        VehicleDials_SetFuelVisible(static_cast<VehicleDials*>(dials), fuel);
     const bool ammo = !vehicle->hasUnlimitedAmmo && vehicle->ammoBlockCount;
-    if (UIScene* const dials = Vehicle_util_82256990(g_app->layoutStack, player))
-        Vehicle_util_825D76F0(static_cast<VehicleDials*>(dials), ammo);
-    if (!Common_util_821B4CD0())
+    if (UIScene* const dials = IngameView_GetVehicleDialsScene(g_app->layoutStack, player))
+        VehicleDials_SetAmmoVisible(static_cast<VehicleDials*>(dials), ammo);
+    if (!Multiplayer_CanRewind())
         return;
     if (IngameView* const view = PlayerView(player, false))
         UIScene_LoadChildSceneIfNeeded(view, u"Container_MPRewindDial", kSceneIndex, &view->sceneIds[kRewindDial],
@@ -1013,19 +1013,19 @@ void UsesStr_Container_MPRewindDial(const Entity* vehicle, Profile* player)
 }
 
 // 0x8254D7B0
-void entityStateDriveVehicle_util_helper_8254D7B0(const Entity_1498* begin, const Entity_1498* end,
+void VehicleBlockEntry_GetCentreOfMass(const VehicleBlockEntry* begin, const VehicleBlockEntry* end,
                                                   const Vec4* centroid, const Vec4* position, const Vec4* rotation,
                                                   Vec4* out)
 {
     Vec4 middle{0.0f, 0.0f, 0.0f, 0.0f};
     float total = 0.0f;
-    for (const Entity_1498* entry = begin; entry < end; ++entry)
+    for (const VehicleBlockEntry* entry = begin; entry < end; ++entry)
     {
         const VehicleBlock* const block = entry->block;
         const Vec4& own = block->massProperties.centerOfMass;
         const Vec4 centre = Quat_Rotate(kBlockTurns[block->turn], Vec4{own.x, own.y, own.z, 0.0f});
         const uint32_t cell = block->cell;
-        middle = Add(middle, Times(Minus(Add(Common_util_82366DC0(&cell), centre), *centroid), block->massProperties.mass));
+        middle = Add(middle, Times(Minus(Add(PackedGridPos_ToVector(&cell), centre), *centroid), block->massProperties.mass));
         total += block->massProperties.mass;
     }
     middle = total > 0.0f ? Times(middle, 1.0f / total) : Vec4{0.0f, 0.0f, 0.0f, 0.0f};
@@ -1033,7 +1033,7 @@ void entityStateDriveVehicle_util_helper_8254D7B0(const Entity_1498* begin, cons
 }
 
 // 0x8254B9E0. The vehicle moves so its own blocks stay where they are as its middle changes.
-int32_t entityStateDriveVehicle_util_8254B9E0(Entity* vehicle, Entity* held, const uint32_t* cell, int32_t turn,
+int32_t Vehicle_JoinInPlace(Entity* vehicle, Entity* held, const uint32_t* cell, int32_t turn,
                                               uint32_t* shift, int32_t hold, int32_t extra)
 {
     constexpr uint32_t kOneCell = 0x00200801; // unk_82105F0C: 1 along x, y and z
@@ -1044,13 +1044,13 @@ int32_t entityStateDriveVehicle_util_8254B9E0(Entity* vehicle, Entity* held, con
         VehicleBlockGrid_UpdateWeightedCentroid(grid);
     const Vec4 centroid = grid->centre;
     const bool hadBlocks = held->blocksEnd != held->blocks;
-    if (!FnTable821007C8_util_825ECD28(vehicle, held, cell, turn, shift, extra, 1))
+    if (!Vehicle_MergeFrom(vehicle, held, cell, turn, shift, extra, 1))
         return 0;
 
     Vec4 middle;
-    entityStateDriveVehicle_util_helper_8254D7B0(vehicle->blocks, vehicle->blocksEnd, &centroid, &position, &rotation,
+    VehicleBlockEntry_GetCentreOfMass(vehicle->blocks, vehicle->blocksEnd, &centroid, &position, &rotation,
                                                  &middle);
-    const Vec4 moved = Common_util_82366DC0(shift);
+    const Vec4 moved = PackedGridPos_ToVector(shift);
     const Vec4 place = Minus(middle, Quat_Rotate(rotation, Vec4{moved.x, moved.y, moved.z, 0.0f}));
     if (hold)
         vehicle->liftHeight = 0.0f;
@@ -1058,7 +1058,7 @@ int32_t entityStateDriveVehicle_util_8254B9E0(Entity* vehicle, Entity* held, con
     {
         uint32_t size;
         VehicleBlockGrid_GetSizePacked(grid, &size);
-        const Vec4 half = Times(entityMindPlayer_util_82367020(&size, &kOneCell), 0.5f);
+        const Vec4 half = Times(PackedGridPos_GetDifferenceVector(&size, &kOneCell), 0.5f);
         if (grid->centreIsStale)
             VehicleBlockGrid_UpdateWeightedCentroid(grid);
         vehicle->heldOffset = Minus(grid->centre, half);
@@ -1072,31 +1072,31 @@ int32_t entityStateDriveVehicle_util_8254B9E0(Entity* vehicle, Entity* held, con
         vehicle->editorCuePosition = Add(vehicle->editorCuePosition, by);
     }
     if (vehicle->rigidBody)
-        Common_util_8296B108(vehicle->rigidBody, &place, &rotation);
-    Common_util_82217510(vehicle, place, rotation);
+        hkpRigidBody_setPositionAndRotation(vehicle->rigidBody, &place, &rotation);
+    Entity_SetPositionAndRotation(vehicle, place, rotation);
     if (hold)
     {
         Vec4 heldPosition;
         Vec4 heldRotation;
-        Vehicle_util_825E86C0(vehicle, &heldPosition, &heldRotation);
+        Vehicle_UpdateHeldPose(vehicle, &heldPosition, &heldRotation);
         if (!vehicle->actuator)
-            Vehicle_util_8229F1C8(vehicle);
+            Entity_MakeActuator(vehicle);
         auto* const actuator = static_cast<Actuator*>(vehicle->actuator);
         if (actuator && actuator->isActive)
-            Vehicle_util_82334750(actuator, heldPosition, heldRotation);
+            Actuator_SetTargets(actuator, heldPosition, heldRotation);
     }
     return hadBlocks;
 }
 
 // 0x8254BCF0
-int32_t entityStateDriveVehicle_util_8254BCF0(Entity* vehicle, Entity* other, const uint32_t* offset,
+int32_t Vehicle_JoinWithRotation(Entity* vehicle, Entity* other, const uint32_t* offset,
                                               const Vec4* rotation)
 {
     const int32_t hold =
         vehicle->addingCount || (vehicle->lastAddingCount && vehicle->keepsAdding) || vehicle->editorCount > 0;
-    const int32_t turn = entityStateDriveVehicle_util_82367D30(*rotation);
+    const int32_t turn = BlockTurn_FindNearest(*rotation);
     if (!IsLocal(vehicle))
         return 0;
     uint32_t shift;
-    return entityStateDriveVehicle_util_8254B9E0(vehicle, other, offset, turn, &shift, hold, 0);
+    return Vehicle_JoinInPlace(vehicle, other, offset, turn, &shift, hold, 0);
 }

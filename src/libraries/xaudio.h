@@ -208,8 +208,8 @@ struct XAudioVoiceCounts
     int32_t xmaSamplesReady;
     int32_t xmaSamplesUsed;
 };
-void XAudioQueryDriverPerformance_thunk(XAudioDriverPerformance* out); // 0x8264DC68
-void Class82005280_vf23_helper(XAudioVoiceCounts* out);                // 0x8264BF30
+void XAudioQueryDriverPerformance(XAudioDriverPerformance* out); // 0x8264DC68
+void XAudioGetVoiceCounts(XAudioVoiceCounts* out);                // 0x8264BF30
 int32_t XAudioGetSpeakerConfig(uint32_t* config);                      // 0x82D0313C
 
 // XAudio's effect registration: the bytes 1, 0, 0, 1, then the table XAudio writes the ids to.
@@ -224,8 +224,8 @@ struct XAudioEffectRegistration
     uint8_t unk00[4] = {1, 0, 0, 1};
     void* table;
 };
-int32_t R1_Audio_util_helper_8264BE00(XAudioEffectRegistration* registration); // 0x8264BE00, registers
-int32_t R1_Audio_util_helper_8264BE98(XAudioEffectRegistration* registration); // 0x8264BE98, unregisters
+int32_t XAudioRegisterEffect(XAudioEffectRegistration* registration); // 0x8264BE00, registers
+int32_t XAudioUnregisterEffect(XAudioEffectRegistration* registration); // 0x8264BE98, unregisters
 
 // XAudioInitialize's parameters and XAudioGetMasteringVoice; the game's effect table names XAudio's built-in
 // effects 0 to 3 by their callbacks.
@@ -249,19 +249,19 @@ struct XAudioEngineInit
     const XAudioEffectTable* effects;
     const XAudioMasteringVoiceInit* masteringVoice;
 };
-int32_t R1_Audio_util_8264BBF0(const XAudioEngineInit* init);    // 0x8264BBF0, XAudioInitialize
-void Common_util_8264BD00();                                     // 0x8264BD00
-int32_t Common_util_8264BD80(IXAudioSubmixVoice** voice);        // 0x8264BD80, XAudioGetMasteringVoice
-int32_t DataRef_82D883D4(void* unk, uint32_t* size);             // 0x82274A18, effect 0
-int32_t DataRef_82D883D8(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
+int32_t XAudioInitialize(const XAudioEngineInit* init);    // 0x8264BBF0, XAudioInitialize
+void XAudioShutDown();                                     // 0x8264BD00
+int32_t XAudioGetMasteringVoice(IXAudioSubmixVoice** voice);        // 0x8264BD80, XAudioGetMasteringVoice
+int32_t SourceEffect_GetSize(void* unk, uint32_t* size);             // 0x82274A18, effect 0
+int32_t SourceEffect_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
                          void** effect);                         // 0x821B7E50, effect 0
-int32_t Unreferenced_822615C0(void* unk, uint32_t* size);        // 0x822615C0, effect 1
-int32_t Unreferenced_821D1CF0(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
+int32_t OutputMatrixEffect_GetSize(void* unk, uint32_t* size);        // 0x822615C0, effect 1
+int32_t OutputMatrixEffect_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
                               void** effect);                    // 0x821D1CF0, effect 1
-int32_t Unreferenced_8264F998(void* unk, uint32_t* size);        // 0x8264F998, effect 2
-int32_t Class82162FF0_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
+int32_t DriverEffect_GetSize(void* unk, uint32_t* size);        // 0x8264F998, effect 2
+int32_t DriverEffect_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
                              void** effect);                     // 0x8264F9A8, effect 2
-int32_t Unreferenced_8264FD28(void* unk, uint32_t* size);        // 0x8264FD28, effect 3
+int32_t ReverbEffect_GetSize(void* unk, uint32_t* size);        // 0x8264FD28, effect 3
 int32_t ReverbEffect_Create(const XAudioEffectCreateInfo* info, XAudioEffectAllocator* allocator,
                             void** effect);                      // 0x8264FD40, effect 3
 
@@ -273,21 +273,21 @@ struct XAudioEffectBuffer
     uint8_t unk02[6];
     float* samples;
 };
-int32_t Common_util_8264E7B0(void* context, XAudioEffectBuffer* buffer); // 0x8264E7B0
+int32_t XAudioEffect_GetFrameBuffer(void* context, XAudioEffectBuffer* buffer); // 0x8264E7B0
 
 // XAudio's locked voice calls (XAudioLock around the voice's vtable slot).
 int32_t GlobalLock_Control(uint32_t operation); // 0x82201CE0, XAudio's lock: 0x10001 takes it, 0x10003 drops it
-int32_t AudioDSP_LockedVf5(IXAudioSubmixVoice* voice, uint32_t effect, uint8_t* enabled); // 0x82234910
-int32_t AudioDSP_SetLocked(IXAudioSubmixVoice* voice, uint32_t effect, bool enable);      // 0x821C2C80
-int32_t AudioDSP_LockedVf7(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
+int32_t AudioDSP_GetEffectState(IXAudioSubmixVoice* voice, uint32_t effect, uint8_t* enabled); // 0x82234910
+int32_t AudioDSP_SetEffectState(IXAudioSubmixVoice* voice, uint32_t effect, bool enable);      // 0x821C2C80
+int32_t AudioDSP_GetEffectParam(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
                            XAudioEffectParam* value); // 0x821F3CD0
-int32_t AudioDSP_LockedVf8(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
+int32_t AudioDSP_SetEffectParam(IXAudioSubmixVoice* voice, uint32_t effect, uint32_t param, uint32_t type,
                            const XAudioEffectParam* value); // 0x821F3D40
-int32_t Common_util_821DFD90(IXAudioSubmixVoice* voice);    // 0x821DFD90
-int32_t R1_Audio_util_82224038(IXAudioSubmixVoice* voice, const XAudioVoiceOutputVolume* volume); // 0x82224038
-int32_t R1_Audio_util_821D1AE0(const XAudioSubmixVoiceInit* init, IXAudioSubmixVoice** voice);    // 0x821D1AE0
-int32_t R1_Audio_util_821D5590(IXAudioSubmixVoice* voice, uint8_t* state);                        // 0x821D5590
-int32_t Object_util(void* voice, float volume); // 0x82231668, a movie's voice
+int32_t XAudioVoice_Release(IXAudioSubmixVoice* voice);    // 0x821DFD90
+int32_t XAudioVoice_SetOutputVolume(IXAudioSubmixVoice* voice, const XAudioVoiceOutputVolume* volume); // 0x82224038
+int32_t XAudioCreateSubmixVoice(const XAudioSubmixVoiceInit* init, IXAudioSubmixVoice** voice);    // 0x821D1AE0
+int32_t XAudioVoice_GetState(IXAudioSubmixVoice* voice, uint8_t* state);                        // 0x821D5590
+int32_t XAudioSourceVoice_SetVolume(void* voice, float volume); // 0x82231668, a movie's voice
 
 void X3DAudio_Calculate(const void* instance, const X3DAudioListener* listener, const X3DAudioEmitter* emitter,
                         uint32_t flags, X3DAudioDspSettings* settings);                // 0x82203550

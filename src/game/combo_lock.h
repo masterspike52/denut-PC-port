@@ -12,8 +12,8 @@ struct ComboLock : UIScene
     ComboLock() : UIScene(50) {}
     int32_t ProcessMessage(XuiMessage* message) override; // 0x825B0130
     int32_t OnInit(const void* data) override;            // 0x825B02D0, data is the ComboLockState
-    void vf5() override;                                  // 0x825B0398
-    void vf6(float frameTime) override;                   // 0x825B03B0
+    void OnDestroy() override;                                  // 0x825B0398
+    void Update(float frameTime) override;                   // 0x825B03B0
 
     uint8_t unkB1[0xF];
     void* reels[kComboLockReels]; // 0xC0, "Reel0" to "Reel3"

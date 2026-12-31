@@ -62,7 +62,7 @@ Vec4 Conjugate(const Vec4& q)
 // A query that skips the two vehicles.
 WorldQuery* BeginQuery(GameWorld* world, Entity* a, Entity* b)
 {
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = a;
     *static_cast<Entity**>(InlineArray_Push(&query->ignored)) = b;
     return query;
@@ -108,7 +108,7 @@ bool IsCovered(const DamagedBlock* first, const DamagedBlock* block, const Vec4&
 } // namespace
 
 // 0x823670E0
-Vec4 Vehicle_util_823670E0(const uint32_t* packed, const Vec4& offset)
+Vec4 PackedGridPos_ToVectorWithOffset(const uint32_t* packed, const Vec4& offset)
 {
     return Vec4{static_cast<float>(PackedGridPos_X(*packed)) + offset.x,
                 static_cast<float>(PackedGridPos_Y(*packed)) + offset.y,
@@ -116,39 +116,39 @@ Vec4 Vehicle_util_823670E0(const uint32_t* packed, const Vec4& offset)
 }
 
 // 0x82615F60
-void Vehicle_shared_82615F60(const Entity* vehicle, const Vec4* local, Vec4* out)
+void Vehicle_LocalToWorld(const Entity* vehicle, const Vec4* local, Vec4* out)
 {
     *out = BlockMath::Add(Quat_Rotate(vehicle->rotation, *local), vehicle->position);
 }
 
 // 0x82616210
-void Vehicle_GetClass_callback_helper_82616210(const VehicleBlock* block, const VehicleBlockPoint* point,
+void vehicleBlock_GetFacedCell(const VehicleBlock* block, const VehicleBlockPoint* point,
                                                uint32_t* out)
 {
     const Vec4& turn = kBlockTurns[block->turn];
-    const Vec4 position = Vehicle_util_823670E0(&block->cell, Quat_Rotate(turn, point->localPosition));
+    const Vec4 position = PackedGridPos_ToVectorWithOffset(&block->cell, Quat_Rotate(turn, point->localPosition));
     PackedGridPos_SetFromFloats(out, BlockMath::MulAdd(Quat_Rotate(turn, point->localFacing), kPointReach, position));
 }
 
 // 0x825EEF70
-void Vehicle_GetClass_callback_helper_825EEF70(Entity* vehicle, const Entity* target, int32_t onlyFree,
+void Vehicle_FindNearestBlockPoint(Entity* vehicle, const Entity* target, int32_t onlyFree,
                                                VehicleBlockPoint** point, VehicleBlock** block)
 {
     *point = nullptr;
     *block = nullptr;
     float nearest = FLT_MAX;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         VehicleBlock* const candidate = entry->block;
         for (VehicleBlockPoint* at = candidate->points; at < candidate->pointsEnd; ++at)
         {
             uint32_t cell;
-            Vehicle_GetClass_callback_helper_82616210(candidate, at, &cell);
+            vehicleBlock_GetFacedCell(candidate, at, &cell);
             const VehicleBlock* const neighbour = VehicleBlockGrid_GetCell(&vehicle->blockGrid, &cell);
             if (onlyFree && neighbour && !(neighbour->flags & kBlockLeavesCellFree))
                 continue;
             Vec4 position;
-            Vehicle_shared_82615F60(vehicle, &at->position, &position);
+            Vehicle_LocalToWorld(vehicle, &at->position, &position);
             const Vec4 delta = BlockMath::Sub(position, target->position);
             const float distance = BlockMath::Dot3(delta, delta);
             if (distance < nearest)
@@ -162,11 +162,11 @@ void Vehicle_GetClass_callback_helper_825EEF70(Entity* vehicle, const Entity* ta
 }
 
 // 0x8260FEC8
-VehicleBlock* Vehicle_shared_8260FEC8(const Entity* vehicle, const Vec4* position)
+VehicleBlock* Vehicle_FindNearestBlock(const Entity* vehicle, const Vec4* position)
 {
     VehicleBlock* found = nullptr;
     float nearest = FLT_MAX;
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         const Vec4 delta = BlockMath::Sub(entry->block->transform.r[3], *position);
         const float distance = BlockMath::Dot3(delta, delta);
@@ -180,18 +180,18 @@ VehicleBlock* Vehicle_shared_8260FEC8(const Entity* vehicle, const Vec4* positio
 }
 
 // 0x825E81F0
-int32_t Vehicle_GetClass_callback_helper_825E81F0(Entity* vehicle, Entity* carried, Profile* player,
+int32_t Vehicle_FindReattachPlace(Entity* vehicle, Entity* carried, Profile* player,
                                                   uint32_t* position, Vec4* rotation)
 {
     carried->editorSlots[Player_SlotFromController(player)].cannotPlace = 0;
-    for (Entity_1498* entry = carried->blocks; entry < carried->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = carried->blocks; entry < carried->blocksEnd; ++entry)
     {
         VehicleBlock* const block = entry->block;
         for (VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
         {
             if (point->joinedBlock || !point->isMatched)
                 continue;
-            for (Entity_1498* own = vehicle->blocks; own < vehicle->blocksEnd; ++own)
+            for (VehicleBlockEntry* own = vehicle->blocks; own < vehicle->blocksEnd; ++own)
             {
                 VehicleBlock* const ownBlock = own->block;
                 if (ownBlock != point->matchedBlock)
@@ -199,7 +199,7 @@ int32_t Vehicle_GetClass_callback_helper_825E81F0(Entity* vehicle, Entity* carri
                 const VehicleBlockPoint* const ownPoint = &ownBlock->points[point->matchedPoint];
                 if (ownPoint->joinedBlock)
                     continue;
-                const int32_t flags = Vehicle_util_helper_825E8388(vehicle, carried, ownBlock, block, point, ownPoint,
+                const int32_t flags = Vehicle_CheckReattachAtPoints(vehicle, carried, ownBlock, block, point, ownPoint,
                                                                    position, rotation, player, vehicle->world);
                 if (flags & kPlaceFits)
                     return flags;
@@ -210,25 +210,25 @@ int32_t Vehicle_GetClass_callback_helper_825E81F0(Entity* vehicle, Entity* carri
 }
 
 // 0x825E8388
-int32_t Vehicle_util_helper_825E8388(Entity* vehicle, Entity* other, VehicleBlock* block,
+int32_t Vehicle_CheckReattachAtPoints(Entity* vehicle, Entity* other, VehicleBlock* block,
                                      VehicleBlock* otherBlock, const VehicleBlockPoint* otherPoint,
                                      const VehicleBlockPoint* point, uint32_t* outPosition, Vec4* outRotation,
                                      Profile* player, GameWorld* world)
 {
     const Vec4& turn = kBlockTurns[block->turn];
     const Vec4& otherTurn = kBlockTurns[otherBlock->turn];
-    const Vec4 meet = Vehicle_util_823670E0(&block->cell, Quat_Rotate(turn, point->localPosition));
+    const Vec4 meet = PackedGridPos_ToVectorWithOffset(&block->cell, Quat_Rotate(turn, point->localPosition));
 
     uint32_t position;
     PackedGridPos_SetFromFloats(&position, BlockMath::Sub(meet, Quat_Rotate(otherTurn, otherPoint->localPosition)));
     const Vec4 rotation = Quat_Multiply(Conjugate(otherTurn), kBlockTurns[otherPoint->matchedTurn]);
     uint32_t turned;
-    vehicleBlock_util_82367368(&turned, &rotation, &otherBlock->cell);
+    PackedGridPos_Rotate(&turned, &rotation, &otherBlock->cell);
     position = PackedGridPos_Sub(position, turned);
 
     uint32_t flags = kPlaceFits | kPlaceInSight;
-    Vehicle_util_825ECBF8(vehicle, other, &position, &rotation, player, 0, 1, &flags, 0);
-    Vehicle_util_helper_825E8808(vehicle, other, block, otherBlock, &position, &rotation, world, &flags);
+    Vehicle_CanFitVehicle(vehicle, other, &position, &rotation, player, 0, 1, &flags, 0);
+    Vehicle_CheckReattachInSight(vehicle, other, block, otherBlock, &position, &rotation, world, &flags);
     if (outPosition)
         *outPosition = position;
     if (outRotation)
@@ -237,7 +237,7 @@ int32_t Vehicle_util_helper_825E8388(Entity* vehicle, Entity* other, VehicleBloc
 }
 
 // 0x825E8808
-void Vehicle_util_helper_825E8808(Entity* vehicle, Entity* other, VehicleBlock* block,
+void Vehicle_CheckReattachInSight(Entity* vehicle, Entity* other, VehicleBlock* block,
                                   VehicleBlock* otherBlock, const uint32_t* position, const Vec4* rotation,
                                   GameWorld* world, uint32_t* flags)
 {
@@ -246,24 +246,24 @@ void Vehicle_util_helper_825E8808(Entity* vehicle, Entity* other, VehicleBlock* 
     {
         Vec4 to = block->transform.r[3];
         Vec4 from;
-        Vehicle_shared_825E8A68(vehicle, otherBlock, position, rotation, &from);
+        Vehicle_GetPlacedBlockPosition(vehicle, otherBlock, position, rotation, &from);
         WorldQuery* const query = BeginQuery(world, vehicle, other);
-        if (Common_util_82241C30(query, &from, &to, kSightMask, 1, 1) == 1)
+        if (WorldQuery_CastRay(query, &from, &to, kSightMask, 1, 1) == 1)
             left &= ~kPlaceInSight;
         if (left & kPlaceInSight)
-            Vehicle_util_helper_825E8950(query, vehicle, other, position, rotation, &left);
+            Vehicle_CheckReattachJoinsInSight(query, vehicle, other, position, rotation, &left);
         EndQuery(query);
     }
     *flags = left;
 }
 
 // 0x825E8950. Every join of the other vehicle's blocks has to be in sight.
-void Vehicle_util_helper_825E8950(WorldQuery* query, Entity* vehicle, Entity* other, const uint32_t* position,
+void Vehicle_CheckReattachJoinsInSight(WorldQuery* query, Entity* vehicle, Entity* other, const uint32_t* position,
                                   const Vec4* rotation, uint16_t* flags)
 {
-    for (Entity_1498* entry = other->blocks; entry < other->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = other->blocks; entry < other->blocksEnd; ++entry)
         entry->block->isChecked = 0;
-    for (Entity_1498* entry = other->blocks; entry < other->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = other->blocks; entry < other->blocksEnd; ++entry)
     {
         VehicleBlock* const block = entry->block;
         for (const VehicleBlockPoint* point = block->points; point < block->pointsEnd; ++point)
@@ -273,9 +273,9 @@ void Vehicle_util_helper_825E8950(WorldQuery* query, Entity* vehicle, Entity* ot
                 continue;
             Vec4 from;
             Vec4 to;
-            Vehicle_shared_825E8A68(vehicle, block, position, rotation, &from);
-            Vehicle_shared_825E8A68(vehicle, joined, position, rotation, &to);
-            if (Common_util_82241C30(query, &from, &to, kSightMask, 1, 1) == 1)
+            Vehicle_GetPlacedBlockPosition(vehicle, block, position, rotation, &from);
+            Vehicle_GetPlacedBlockPosition(vehicle, joined, position, rotation, &to);
+            if (WorldQuery_CastRay(query, &from, &to, kSightMask, 1, 1) == 1)
                 *flags &= ~kPlaceInSight;
         }
         block->isChecked = 1;
@@ -283,11 +283,11 @@ void Vehicle_util_helper_825E8950(WorldQuery* query, Entity* vehicle, Entity* ot
 }
 
 // 0x825E8A68
-void Vehicle_shared_825E8A68(Entity* vehicle, const VehicleBlock* block, const uint32_t* position,
+void Vehicle_GetPlacedBlockPosition(Entity* vehicle, const VehicleBlock* block, const uint32_t* position,
                              const Vec4* rotation, Vec4* out)
 {
     uint32_t cell;
-    vehicleBlock_util_82367368(&cell, rotation, &block->cell);
+    PackedGridPos_Rotate(&cell, rotation, &block->cell);
     cell = PackedGridPos_Add(cell, *position);
     Vec4 local;
     VehicleBlockGrid_GridPosToCentroidSpace(&vehicle->blockGrid, &cell, &local);
@@ -295,12 +295,12 @@ void Vehicle_shared_825E8A68(Entity* vehicle, const VehicleBlock* block, const u
 }
 
 // 0x825E86C0
-void Vehicle_util_825E86C0(Entity* vehicle, Vec4* position, Vec4* rotation)
+void Vehicle_UpdateHeldPose(Entity* vehicle, Vec4* position, Vec4* rotation)
 {
-    Vehicle_util_helper_82367570(rotation, vehicle->pickedUpRotation);
+    Quat_LevelToBlockTurn(rotation, vehicle->pickedUpRotation);
 
     Vec4 level = vehicle->position;
-    level.y -= Vehicle_util_8254B478(vehicle, &kIdentity);
+    level.y -= Vehicle_GetReachBelowOrigin(vehicle, &kIdentity);
     Vec4 held = BlockMath::Add(vehicle->editorCuePosition, BlockMath::Sub(vehicle->position, level));
     if (!vehicle->noEditBlockCount)
         held.y = vehicle->liftHeight + held.y + kEditorLift;
@@ -316,9 +316,9 @@ void Vehicle_util_825E86C0(Entity* vehicle, Vec4* position, Vec4* rotation)
 }
 
 // 0x82367570
-void Vehicle_util_helper_82367570(Vec4* out, const Vec4& rotation)
+void Quat_LevelToBlockTurn(Vec4* out, const Vec4& rotation)
 {
-    const int32_t index = entityStateDriveVehicle_util_82367D30(rotation);
+    const int32_t index = BlockTurn_FindNearest(rotation);
     Vec4 axis = kBlockTurnZAxes[index];
     constexpr Vec4 kUnitY = {0.0f, 1.0f, 0.0f, 0.0f}; // v72
     Vec4 reference{0.0f, 0.0f, 1.0f, 0.0f};           // v71
@@ -335,18 +335,18 @@ void Vehicle_util_helper_82367570(Vec4* out, const Vec4& rotation)
     Vec4 yaw{0.0f, std::sin(half), 0.0f, std::cos(half)};
     if (!Near3(Quat_Rotate(yaw, axis), flat, 0.01f))
         yaw = Conjugate(yaw);
-    *out = Quat_Multiply(yaw, kBlockTurns[FnTable82004F20_util_82367C40(axis, kUnitY)]);
+    *out = Quat_Multiply(yaw, kBlockTurns[BlockTurn_FindByAxes(axis, kUnitY)]);
 }
 
 // 0x8224D340
-float Vehicle_util_8224D340(Entity* vehicle, Entity* other, const uint32_t* offset, int32_t rotation)
+float Vehicle_GetLiftToFitUnder(Entity* vehicle, Entity* other, const uint32_t* offset, int32_t rotation)
 {
-    const Vec4& up = kTurnUpAxes[entityStateDriveVehicle_util_82367D30(vehicle->rotation)];
+    const Vec4& up = kTurnUpAxes[BlockTurn_FindNearest(vehicle->rotation)];
     uint32_t last;
     VehicleBlockGrid_GetSizePacked(&other->blockGrid, &last);
     last = PackedGridPos_Sub(last, PackedGridPos_Make(1, 1, 1));
     uint32_t turned;
-    vehicleBlock_util_82367368(&turned, &kBlockTurns[rotation], &last);
+    PackedGridPos_Rotate(&turned, &kBlockTurns[rotation], &last);
     const uint32_t opposite = PackedGridPos_Add(*offset, turned);
 
     int32_t axis = 2;
@@ -374,7 +374,7 @@ float Vehicle_util_8224D340(Entity* vehicle, Entity* other, const uint32_t* offs
 }
 
 // 0x8223F138
-int32_t Vehicle_GetClass_callback_helper_8223F138(Entity* vehicle, const Vec4* centre, float radius, int32_t row,
+int32_t Vehicle_DamageBlocksInRadius(Entity* vehicle, const Vec4* centre, float radius, int32_t row,
                                                   float scale, InlineArray* hit)
 {
     if (Array_Count(vehicle->chargedShields) || g_isOnline)
@@ -428,8 +428,8 @@ int32_t Vehicle_GetClass_callback_helper_8223F138(Entity* vehicle, const Vec4* c
         if (!entry->isNewHit || IsIn(done, entry->block) || IsCovered(first, entry, local))
             continue;
         const float damage =
-            Vehicle_util_82385140(&vehicle->world->collisionEffects, row, entry->block->damageColumn, 0.0f, scale);
-        Vehicle_shared_825DA988(vehicle, entry->block, damage, nullptr, false, nullptr);
+            CollisionDamageTable_GetDamage(&vehicle->world->collisionEffects, row, entry->block->damageColumn, 0.0f, scale);
+        Vehicle_DamageBlock(vehicle, entry->block, damage, nullptr, false, nullptr);
         *static_cast<VehicleBlock**>(InlineArray_Push(&done)) = entry->block;
     }
 

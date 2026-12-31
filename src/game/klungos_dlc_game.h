@@ -52,8 +52,8 @@ struct KlungosDLCBase
 {
     KlungosDLCBase();
     virtual void Update(float frameTime) = 0;
-    virtual void vf1() = 0;
-    virtual bool vf2() = 0;
+    virtual void Draw() = 0;
+    virtual bool HasQuit() = 0;
     virtual ~KlungosDLCBase(); // 0x823C0EB8, its deleting form 0x823C0E00
 
     KlungosDLCPad* pads[4]; // 0x04
@@ -70,7 +70,7 @@ struct KlungosDLCSpriteVertex
 struct KlungosDLCSprite
 {
     KlungosDLCSprite(D3DTexture* texture, D3DRect rect, KlungosDLCSprite* parent); // 0x823C0F70
-    virtual const char* vf0();    // 0x823C1458, "Sprite"
+    virtual const char* GetTypeName();    // 0x823C1458, "Sprite"
     virtual void Update(float) {} // 0x824E3AD0, does nothing
     virtual ~KlungosDLCSprite();  // 0x823C1468, its deleting form 0x823C0F18
 
@@ -80,7 +80,7 @@ struct KlungosDLCSprite
     KlungosDLCSpriteVertex vertices[4]; // 0x4C, the quad, around the pivot
     D3DRect textureRect;      // 0xAC, the texture rect
     uint8_t isVisible;        // 0xBC, set while drawn
-    uint8_t unkBD;            // 0xBD
+    uint8_t isActive;            // 0xBD
     float rotationAngle;      // 0xC0, the rotation
     float scaleX;             // 0xC4, the x scale
     float scaleY;             // 0xC8, the y scale
@@ -131,9 +131,9 @@ void KlungosDLCRenderer_DrawSpriteChildrenFirst(KlungosDLCRenderer* renderer, Kl
 // 0x823C2268
 void KlungosDLCRenderer_DrawSpriteWithMatrix(KlungosDLCRenderer* renderer, KlungosDLCSprite* sprite, Matrix44 parent);
 // 0x823C22E8. Draws the sprite at its position rounded to whole pixels.
-void Class82121B88_shared_823C22E8(KlungosDLCRenderer* renderer, KlungosDLCSprite* sprite, Matrix44 parent);
-void Class82121B88_vf1_helper_823C23F0(KlungosDLCRenderer* renderer, KlungosDLCSprite* sprite); // 0x823C23F0
-void Class82121B88_RestoreRenderState(KlungosDLCRenderer* renderer);                            // 0x823C2530
+void KlungosDLCRenderer_DrawSpriteOnWholePixels(KlungosDLCRenderer* renderer, KlungosDLCSprite* sprite, Matrix44 parent);
+void KlungosDLCRenderer_DrawScreenSprite(KlungosDLCRenderer* renderer, KlungosDLCSprite* sprite); // 0x823C23F0
+void KlungosDLCRenderer_RestoreRenderState(KlungosDLCRenderer* renderer);                            // 0x823C2530
 
 struct KlungosDLC;
 struct KlungosDLCLevel;
@@ -178,7 +178,7 @@ struct KlungosDLCHealthBar : KlungosDLCSprite
     float fillFraction;           // 0x11C, how much is filled
 };
 
-void Class82121B88_util_823C2D90(KlungosDLCHealthBar* bar, float fraction); // 0x823C2D90
+void KlungosDLCHealthBar_SetFill(KlungosDLCHealthBar* bar, float fraction); // 0x823C2D90
 int32_t Rand_IntRange(int32_t from, int32_t to);                            // 0x823C2E28
 
 // The boss (vtable 0x82121B64), 444 bytes on the Xbox: it bobs ahead of the player and drops blobs.
@@ -221,9 +221,9 @@ struct KlungosDLCBoss : KlungosDLCSprite
     float hitHalfHeight;      // 0x1B8, its half height
 };
 
-void KlungosDLCShip_util_823C30C0(KlungosDLCBoss* boss);                             // 0x823C30C0
-void KlungosDLCBoss_vf1_helper(KlungosDLCBoss* boss);                                // 0x823C31A0
-void KlungosDLCBoss_util_helper(KlungosDLCBoss* boss, int32_t timing);               // 0x823C3B30
+void KlungosDLCBoss_Reset(KlungosDLCBoss* boss);                             // 0x823C30C0
+void KlungosDLCBoss_DropBlob(KlungosDLCBoss* boss);                                // 0x823C31A0
+void KlungosDLCBoss_SetDropTiming(KlungosDLCBoss* boss, int32_t timing);               // 0x823C3B30
 void KlungosDLCBoss_ApplyTimelineEvents(KlungosDLCBoss* boss, float from, float to); // 0x823C3CD8
 
 // A shot (vtable 0x82121B70), 272 bytes on the Xbox.
@@ -301,15 +301,15 @@ struct KlungosDLCShip : KlungosDLCSprite
 };
 
 void KlungosDLCShip_SetFrame(KlungosDLCShip* player, int32_t frame);         // 0x823C6D88
-void KlungosDLCShip_util_helper(KlungosDLCShip* player, int32_t mode); // 0x823C6F58
+void KlungosDLCShip_SetMode(KlungosDLCShip* player, int32_t mode); // 0x823C6F58
 void KlungosDLCShip_SetState(KlungosDLCShip* player, int32_t state);   // 0x823C6FE8
-void KlungosDLCShip_vf1_helper(KlungosDLCShip* player);                // 0x823C7688
-void KlungosDLCShip_vf1_helper_823C7770(KlungosDLCShip* player);       // 0x823C7770
-void KlungosDLCShip_vf1_helper_823C7878(KlungosDLCShip* player);       // 0x823C7878
-void KlungosDLCShip_vf1_helper_823C7EC8(KlungosDLCShip* player);       // 0x823C7EC8
-void KlungosDLCShip_vf1_helper_823C7F90(KlungosDLCShip* player);       // 0x823C7F90
+void KlungosDLCShip_UpdateCreditsWalk(KlungosDLCShip* player);                // 0x823C7688
+void KlungosDLCShip_UpdateCreditsPass(KlungosDLCShip* player);       // 0x823C7770
+void KlungosDLCShip_UpdateFlying(KlungosDLCShip* player);       // 0x823C7878
+void KlungosDLCShip_UpdateDying(KlungosDLCShip* player);       // 0x823C7EC8
+void KlungosDLCShip_Move(KlungosDLCShip* player);       // 0x823C7F90
 // Moves a box by velocity through the level's solid tiles, giving the move made and whether it landed or hit its head.
-void KlungosDLCShip_vf1_helper_823CA1F0(const KlungosDLCLevel* level, D3DXVector2 position, D3DXVector2 half,
+void KlungosDLCLevel_MoveBoxThroughTiles(const KlungosDLCLevel* level, D3DXVector2 position, D3DXVector2 half,
                                        D3DXVector2 velocity, D3DXVector2* moved, bool* floor,
                                        bool* ceiling); // 0x823CA1F0
 
@@ -353,14 +353,14 @@ struct KlungosDLCLevel
     std::vector<KlungosDLCBurst*> bursts;          // 0xA0, the bursts
 };
 
-void KlungosDLCLevelWon_util_helper_823C8798(KlungosDLCLevel* level, const int32_t* data); // 0x823C8798
-void Class82121B88_vf1_helper_823C9AF0(KlungosDLCLevel* level, Matrix44 view);              // 0x823C9AF0
+void KlungosDLCLevel_ReadMap(KlungosDLCLevel* level, const int32_t* data); // 0x823C8798
+void KlungosDLCLevel_DrawDecorations(KlungosDLCLevel* level, Matrix44 view);              // 0x823C9AF0
 // 0x823C9C20
-void Class82121B88_vf1_helper_823C9C20(KlungosDLCLevel* level, KlungosDLCRenderer* renderer, Matrix44 view);
+void KlungosDLCLevel_DrawTilesAndObjects(KlungosDLCLevel* level, KlungosDLCRenderer* renderer, Matrix44 view);
 int32_t KlungosDLCLevel_GetTileAtPos(const KlungosDLCLevel* level, D3DXVector2 position);   // 0x823CA7C8
-void Class82121B88_vf0_helper_823CA868(KlungosDLCLevel* level, float frameTime);           // 0x823CA868
-void Class82121B88_vf0_helper_823CAF00(KlungosDLCLevel* level, float frameTime);           // 0x823CAF00
-void Class82121B88_vf0_helper_823CB038(KlungosDLCLevel* level);                            // 0x823CB038
+void KlungosDLCLevel_UpdateBlobs(KlungosDLCLevel* level, float frameTime);           // 0x823CA868
+void KlungosDLCLevel_UpdateBursts(KlungosDLCLevel* level, float frameTime);           // 0x823CAF00
+void KlungosDLCLevel_CollectPickups(KlungosDLCLevel* level);                            // 0x823CB038
 
 // The KlungosDLC machine's game (vtable 0x82121B88), 1064 bytes on the Xbox.
 struct KlungosDLC : KlungosDLCBase
@@ -368,8 +368,8 @@ struct KlungosDLC : KlungosDLCBase
     KlungosDLC(D3DTexture* sheet, const AssetId* const* levels, const uint32_t* dialog0, const uint32_t* dialog1,
                const uint32_t* dialog2, const uint32_t* dialog3, const uint32_t* cues); // 0x823C47E0
     void Update(float frameTime) override; // 0x823C65C8
-    void vf1() override;                   // 0x823C5740, draws the game
-    bool vf2() override;                   // 0x823C4610
+    void Draw() override;                   // 0x823C5740, draws the game
+    bool HasQuit() override;                   // 0x823C4610
     ~KlungosDLC() override;                // 0x823C68A8, its deleting form 0x823C51A0
 
     uint32_t menuMusic;        // 0x14, the menus' music
@@ -439,7 +439,7 @@ struct KlungosDLC : KlungosDLCBase
     uint32_t gameWonDialog;                // 0x3F8, the dialog winning the last level queues
     uint32_t levelWonDialog;               // 0x3FC, the one winning any other queues
     uint32_t creditsDialog;                // 0x400, the dialog the credits queue
-    uint32_t unk404;                       // 0x404
+    uint32_t unusedDialog;                       // 0x404
     AssetId levelAssets[8];                // 0x408, the levels
     // Port-only from here: the ticks, and the scrolls before the last one.
     KlungoTicks ticks;
@@ -450,14 +450,14 @@ struct KlungosDLC : KlungosDLCBase
 
 extern KlungosDLC* g_klungosDLC; // the machine being played
 
-void Class82121B88_UpdatePadStates(KlungosDLCBase* pads);  // 0x823C0E58
+void KlungosDLCBase_UpdatePads(KlungosDLCBase* pads);  // 0x823C0E58
 void KlungosDLC_LoadLevel(KlungosDLC* dlc, int32_t level); // 0x823C4618
 void KlungosDLC_PlaySoundCue(const KlungosDLC* dlc, const uint32_t* cue); // 0x823C51F8
-void Class82121B88_util_823C5250(KlungosDLC* dlc, const uint32_t* music); // 0x823C5250
-void Class82121B88_vf0_helper_823C52A8(KlungosDLC* dlc);                // 0x823C52A8
-void Class82121B88_vf0_helper_823C53A8(KlungosDLC* dlc, float frameTime); // 0x823C53A8
+void KlungosDLC_ChangeMusic(KlungosDLC* dlc, const uint32_t* music); // 0x823C5250
+void KlungosDLC_UpdateMusic(KlungosDLC* dlc);                // 0x823C52A8
+void KlungosDLC_UpdateShots(KlungosDLC* dlc, float frameTime); // 0x823C53A8
 void KlungosDLC_SetState(KlungosDLC* dlc, int32_t state);               // 0x823C6238
 // The won dialog's callback: the won level's scene can close.
-void KlungosDLCLevelWon_c_vf6_callback(void* dialog);                   // 0x823C63E8
+void KlungosDLC_OnLevelWonDialogDone(void* dialog);                   // 0x823C63E8
 void KlungosDLC_AdvanceToNextLevel(KlungosDLC* dlc);                    // 0x823C6400
 void KlungosDLCLevelWon_c_AwardLevelProgress(KlungosDLC* dlc);          // 0x823C64C0

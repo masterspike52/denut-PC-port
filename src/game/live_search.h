@@ -14,7 +14,7 @@
 #include "game/replay_download.h"
 
 // Takes a system link host's answer into the search: updates the host's match, or adds one with the contexts.
-void SysLinkFindResponseMsg_c_vf27_helper_826A7008(MatchSearch* search, const XnKid* id, const XnKey* key,
+void MatchSearch_TakeSyslinkAnswer(MatchSearch* search, const XnKid* id, const XnKey* key,
                                                    const XnAddr* host, const char* name,
                                                    const std::map<uint32_t, uint32_t>* contexts,
                                                    const MatchSlots* slots); // 0x826A7008
@@ -57,29 +57,29 @@ public:
 
     LiveSearchCall() = default;
     virtual ~LiveSearchCall(); // 0x826C6C08, the deleting destructor; the body is 0x826C6C60
-    virtual void vf1();        // 0x826C6D00, polls the running call
-    virtual void vf2();        // 0x826C72F0, drops the results, or has them dropped once the call ends
-    virtual int32_t vf3() const; // 0x826C7350, the results; 0 until they're in
-    virtual const XUserProperty* vf4(int32_t index, uint32_t id) const; // 0x826C7370, null for none
-    virtual int32_t vf5(int32_t index, uint32_t id, bool* found) const; // 0x826C73D0, an int32 property
-    virtual int64_t vf6(int32_t index, uint32_t id, bool* found) const; // 0x826C7450, an int64 property
-    virtual const char16_t* vf7(int32_t index, uint32_t id, bool* found) const; // 0x826C74D0, a string property
-    virtual uint32_t vf8(int32_t index, uint32_t id, bool* found) const; // 0x826C7550, a context's value
-    virtual const XSessionSearchResult* vf9(int32_t index) const; // 0x826C75D0
-    virtual const XnKey* vf10(int32_t index) const;  // 0x826C75E8
-    virtual const XnAddr* vf11(int32_t index) const; // 0x826C7600
-    virtual uint32_t vf12(int32_t index) const; // 0x826C7618, the private slots taken
-    virtual uint32_t vf13(int32_t index) const; // 0x826C7630, the private slots open
-    virtual uint32_t vf14(int32_t index) const; // 0x826C7648, the private slots
-    virtual uint32_t vf15(int32_t index) const; // 0x826C7698, the public slots taken
-    virtual uint32_t vf16(int32_t index) const; // 0x826C76B0, the public slots open
-    virtual uint32_t vf17(int32_t index) const; // 0x826C76C8, the public slots
-    virtual uint32_t vf18(int32_t index) const; // 0x826C7718, the slots taken
-    virtual uint32_t vf19(int32_t index) const; // 0x826C7768, the slots open
-    virtual uint32_t vf20(int32_t index) const; // 0x826C77B8, all the slots
-    virtual void vf21(uint32_t size); // 0x826C7808, allocates the results
-    virtual void vf22();              // 0x826C7840, frees them
-    virtual void vf23() {}            // 0x824E3AD0, told once the results are in
+    virtual void Update();        // 0x826C6D00, polls the running call
+    virtual void DropResults();        // 0x826C72F0, drops the results, or has them dropped once the call ends
+    virtual int32_t GetResultCount() const; // 0x826C7350, the results; 0 until they're in
+    virtual const XUserProperty* FindProperty(int32_t index, uint32_t id) const; // 0x826C7370, null for none
+    virtual int32_t GetInt32Property(int32_t index, uint32_t id, bool* found) const; // 0x826C73D0, an int32 property
+    virtual int64_t GetInt64Property(int32_t index, uint32_t id, bool* found) const; // 0x826C7450, an int64 property
+    virtual const char16_t* GetStringProperty(int32_t index, uint32_t id, bool* found) const; // 0x826C74D0, a string property
+    virtual uint32_t GetContextValue(int32_t index, uint32_t id, bool* found) const; // 0x826C7550, a context's value
+    virtual const XSessionSearchResult* GetResult(int32_t index) const; // 0x826C75D0
+    virtual const XnKey* GetSessionKey(int32_t index) const;  // 0x826C75E8
+    virtual const XnAddr* GetHostAddress(int32_t index) const; // 0x826C7600
+    virtual uint32_t GetFilledPrivateSlots(int32_t index) const; // 0x826C7618, the private slots taken
+    virtual uint32_t GetOpenPrivateSlots(int32_t index) const; // 0x826C7630, the private slots open
+    virtual uint32_t GetPrivateSlots(int32_t index) const; // 0x826C7648, the private slots
+    virtual uint32_t GetFilledPublicSlots(int32_t index) const; // 0x826C7698, the public slots taken
+    virtual uint32_t GetOpenPublicSlots(int32_t index) const; // 0x826C76B0, the public slots open
+    virtual uint32_t GetPublicSlots(int32_t index) const; // 0x826C76C8, the public slots
+    virtual uint32_t GetFilledSlots(int32_t index) const; // 0x826C7718, the slots taken
+    virtual uint32_t GetOpenSlots(int32_t index) const; // 0x826C7768, the slots open
+    virtual uint32_t GetTotalSlots(int32_t index) const; // 0x826C77B8, all the slots
+    virtual void AllocateResults(uint32_t size); // 0x826C7808, allocates the results
+    virtual void FreeResults();              // 0x826C7840, frees them
+    virtual void OnResultsReady() {}            // 0x824E3AD0, told once the results are in
 
     uint8_t unk04[4];
     int32_t state = 0;   // 0x08, 0 idle, 1 running, 2 done
@@ -106,9 +106,9 @@ struct SessionLookup // 0x82E2939C
 extern std::map<std::array<uint8_t, 8>, SessionLookup> g_sessionLookups;
 
 // Starts the look-up, or answers it at once from g_sessionLookups.
-void LiveSearch_vf9_helper(LiveSearchCall* results, int32_t user, const XnKid* id); // 0x826C6EC0
+void LiveSearchCall_StartLookup(LiveSearchCall* results, int32_t user, const XnKid* id); // 0x826C6EC0
 // Starts the query, through XSessionSearchEx for up to 4 users.
-void LiveSearch_vf9_helper_826C7158(LiveSearchCall* results, uint32_t procedure, int32_t user, uint32_t maxResults,
+void LiveSearchCall_StartQuery(LiveSearchCall* results, uint32_t procedure, int32_t user, uint32_t maxResults,
                                       uint32_t users); // 0x826C7158
 
 // A Live search, vtable 0x821656F4: a matchmaking query (kind 1) or a look-up of one session (kind 2).
@@ -116,18 +116,18 @@ class LiveSearch : public MatchSearch
 {
 public:
     LiveSearch(MultiplayerSession* party, int32_t user, const XnKid* id); // 0x826A6D58, a look-up
-    // A query, as UsesStr_Ranked_helper makes it.
+    // A query, as MatchSearchRef_InitLiveSearch makes it.
     LiveSearch(MultiplayerSession* party, int32_t user, uint32_t procedure, uint32_t users);
     ~LiveSearch() override; // 0x826A6D00, the deleting destructor; the body is 0x826A8048
     bool vf1() override { return true; }  // 0x826B9BD0
-    bool vf2() override { return false; } // 0x826B9BC8
-    bool vf3(const std::string& context, const std::string& value) override; // 0x826A7C20
-    bool vf4(uint32_t id, int32_t value) override; // 0x826A7A28
-    bool vf5(uint32_t id, int64_t value) override; // 0x826A7AD0
-    bool vf6(uint32_t id, double value) override;  // 0x826A7B78
-    std::string vf7() const override;              // 0x826A83B8
-    void vf8(uint64_t now) override;               // 0x826A74B0
-    bool vf9() override;                           // 0x826A7CD0
+    bool IsDoneWhileRunning() override { return false; } // 0x826B9BC8
+    bool AddContextCriterion(const std::string& context, const std::string& value) override; // 0x826A7C20
+    bool AddInt32Property(uint32_t id, int32_t value) override; // 0x826A7A28
+    bool AddInt64Property(uint32_t id, int64_t value) override; // 0x826A7AD0
+    bool AddDoubleProperty(uint32_t id, double value) override;  // 0x826A7B78
+    std::string FormatHtml() const override;              // 0x826A83B8
+    void Update(uint64_t now) override;               // 0x826A74B0
+    bool Start() override;                           // 0x826A7CD0
 
     XnKid sessionId{};       // 0x4C, "SessionId", the session looked up
     int32_t userIndex;       // 0x54, "User Index"
@@ -137,9 +137,9 @@ public:
 };
 
 // Points out at a new query for the party, or at none outside Live.
-MatchSearchRef* UsesStr_Ranked_helper(MatchSearchRef* out, MultiplayerSession* party, int32_t user, uint32_t procedure,
+MatchSearchRef* MatchSearchRef_InitLiveSearch(MatchSearchRef* out, MultiplayerSession* party, int32_t user, uint32_t procedure,
                                         uint32_t users); // 0x826A6808
-std::shared_ptr<FoundMatch> UsesStr_playertwoareyousureguest_helper_826A7F70(const MatchSearch* session); // 0x826A7F70
+std::shared_ptr<FoundMatch> MatchSearch_GetFirstMatch(const MatchSearch* session); // 0x826A7F70
 std::string Bytes8_ToHexString(const void* bytes); // 0x826C4838, "0x" and the 8 bytes in hex
 std::string Bytes16_ToHexString(const void* bytes); // 0x826C4920, likewise for 16
 
@@ -179,11 +179,11 @@ void LiveQosProbe_StartQosLookup(LiveQosProbe* probe);  // 0x826AC580
 void LiveQosProbe_UpdateQosResult(LiveQosProbe* probe); // 0x826AC658
 float LiveQosProbe_CalcPingQuality(const LiveQosProbe* probe); // 0x826AC848, from the median round trip
 // Takes the match's probe result in once the probe is complete or failed.
-void SharedVf0_util_helper_826AACE8(FoundMatch* match); // 0x826AACE8
+void FoundMatch_TakeProbeResult(FoundMatch* match); // 0x826AACE8
 // Updates the session and drops its timed-out matches; true once nothing refers to it.
-bool SharedVf0_util_helper_826A72D8(MatchSearch* session, uint64_t now); // 0x826A72D8
+bool MatchSearch_Update(MatchSearch* session, uint64_t now); // 0x826A72D8
 // Updates each of the party's sessions, deleting those nothing refers to any more.
-void SharedVf0_util_helper_8224C098(MultiplayerSession* party); // 0x8224C098
+void MultiplayerSession_UpdateSearches(MultiplayerSession* party); // 0x8224C098
 
 // A QoS listen for a hosted session, 40 bytes on the Xbox: its data is what other consoles' probes read back.
 struct QosListen // 0x826ACEF0
@@ -196,9 +196,9 @@ struct QosListen // 0x826ACEF0
     MatchSlots slots;                    // 0x10, and the slots
 };
 // Listens for the party's session, setting the data again when the session's bytes or slots changed; returns false.
-bool SharedVf0_util_helper_826ACEF0(QosListen* listen); // 0x826ACEF0
+bool QosListen_Update(QosListen* listen); // 0x826ACEF0
 
-// The QoS probes, vtable 0x821657F8; SharedVf0_util_82252B38 makes the one there is on first use.
+// The QoS probes, vtable 0x821657F8; QosProbeManager_GetInstance makes the one there is on first use.
 class QosProbeManager
 {
 public:
@@ -208,11 +208,11 @@ public:
     std::vector<QosListen*> listens; // 0x04, the listens; freed with no element destructors
     std::vector<std::shared_ptr<LiveQosProbe>> probes; // 0x1C, the probes
 };
-QosProbeManager* SharedVf0_util_82252B38(); // 0x82252B38
+QosProbeManager* QosProbeManager_GetInstance(); // 0x82252B38
 // Keeps a listen for the party while it's connected, hosts a system link or Live session and wants flag 0x20.
-void SharedVf0_util_helper_82258F80(QosProbeManager* probes, MultiplayerSession* party); // 0x82258F80
+void QosProbeManager_UpdateListen(QosProbeManager* probes, MultiplayerSession* party); // 0x82258F80
 // Drops the probes only it still holds, unless the service's under 10 minutes old, and steps the rest.
-void MultiplayerPrompts_util_helper(QosProbeManager* probes); // 0x821BEC30
+void QosProbeManager_UpdateProbes(QosProbeManager* probes); // 0x821BEC30
 // The probe of the host's session, made when there's none: eight probes, or one.
 std::shared_ptr<LiveQosProbe> QosProbeManager_FindOrCreatePeerProbe(QosProbeManager* probes, bool eight,
                                                                    const XnAddr* host, const XnKid* id,
@@ -240,5 +240,5 @@ public:
     uint8_t isRunning = 0;     // 0x54, set while the call runs
 };
 // Sends the user's invite to the XUID unless it was just sent; at most five go at once.
-void UsesStr_invitesend_helper(MultiplayerSession* party, int32_t user, const uint64_t* xuid,
+void MultiplayerSession_SendInvite(MultiplayerSession* party, int32_t user, const uint64_t* xuid,
                                const std::u16string& text); // 0x826AB720

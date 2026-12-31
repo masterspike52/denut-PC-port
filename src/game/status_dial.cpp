@@ -109,7 +109,7 @@ StatusDial::StatusDial()
 StatusDial::~StatusDial()
 {
     for (int32_t i = 0; i < textureHandleCount; ++i)
-        Common_util_82A53258(textureHandles[i], 1);
+        XuiTextureCache_Release(textureHandles[i], 1);
     if (dialTexture)
         Asset_Release(dialTexture);
     if (needleTexture)
@@ -125,7 +125,7 @@ StatusDial::~StatusDial()
         D3DResource_Release(compositeSurface);
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t StatusDial::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -180,8 +180,8 @@ int32_t StatusDial_SetDialType(uint32_t, void* object, const XUIElementPropVal* 
     if (!dial->compositeTexture)
     {
         const auto* const texture = reinterpret_cast<const TextureRecord*>(dial->dialTexture);
-        dial->width = static_cast<float>(GetU16_24(texture));
-        dial->height = static_cast<float>(GetU16_26(texture));
+        dial->width = static_cast<float>(TextureRecord_GetWidth(texture));
+        dial->height = static_cast<float>(TextureRecord_GetHeight(texture));
         dial->diagonal = std::sqrt(dial->width * dial->width + dial->height * dial->height);
         const auto width = static_cast<uint32_t>(dial->width);
         const auto height = static_cast<uint32_t>(dial->height);
@@ -191,11 +191,11 @@ int32_t StatusDial_SetDialType(uint32_t, void* object, const XUIElementPropVal* 
         XuiTextureInfo info{};
         info.width = width;
         info.height = height;
-        info.unk08 = 24;
-        info.unk0C = 1;
+        info.depth = 24;
+        info.levelCount = 1;
         info.format = kDialFormat;
-        info.unk18 = 3;
-        StatusDial_util(dial->compositeTextureName, dial->compositeTexture, &info, NextHandle(dial));
+        info.resourceType = 3;
+        XuiTextureCache_Add(dial->compositeTextureName, dial->compositeTexture, &info, NextHandle(dial));
         const D3DSurfaceParameters parameters{};
         dial->compositeSurface = D3DDevice_CreateSurface(width, height, kDialFormat, 0, &parameters);
     }
@@ -207,34 +207,34 @@ int32_t StatusDial_SetDialType(uint32_t, void* object, const XUIElementPropVal* 
     dial->showsEmpty = type->showsEmpty;
     WString_Printf(dial->needleTextureName, std::size(dial->needleTextureName), u"tex://%sneedletexture", name);
     if (dial->needleTexture)
-        StatusDial_SetDialType_helper(dial, dial->needleTexture, dial->needleTextureName);
+        StatusDial_RegisterNeedleTexture(dial, dial->needleTexture, dial->needleTextureName);
     dial->thresholdCount = static_cast<int32_t>(std::size(dial->thresholds));
     for (int32_t i = 0; i < dial->thresholdCount; ++i)
         dial->thresholds[i] = type->thresholds[i];
-    Common_util_8225F050(dial, 0.0f, false);
+    StatusDial_SetBandForValue(dial, 0.0f, false);
     return 0;
 }
 
 // 0x823B4C98
-void StatusDial_SetDialType_helper(StatusDial* dial, const TextureAsset* texture, const char16_t* name)
+void StatusDial_RegisterNeedleTexture(StatusDial* dial, const TextureAsset* texture, const char16_t* name)
 {
     const auto* const record = reinterpret_cast<const TextureRecord*>(texture);
     XuiTextureInfo info{};
-    info.width = GetU16_24(record);
-    info.height = GetU16_26(record);
-    info.unk08 = 24;
-    info.unk0C = 1;
-    info.unk18 = 3;
+    info.width = TextureRecord_GetWidth(record);
+    info.height = TextureRecord_GetHeight(record);
+    info.depth = 24;
+    info.levelCount = 1;
+    info.resourceType = 3;
     uint32_t format = 0;
-    StatusDial_util_82BC5998(record, &format);
+    TextureRecord_GetFormat(record, &format);
     info.format = format;
-    const auto frames = static_cast<uint8_t>(Common_util_821C3A78(texture));
+    const auto frames = static_cast<uint8_t>(TextureAsset_GetFrameCount(texture));
     D3DTexture* d3dTexture = nullptr;
     if (frames == 1)
     {
         void** const handle = NextHandle(dial);
         TextureResource_D3DTexture(texture, &d3dTexture);
-        StatusDial_util(name, d3dTexture, &info, handle);
+        XuiTextureCache_Add(name, d3dTexture, &info, handle);
         return;
     }
     for (int32_t i = 0; i < frames; ++i)
@@ -243,7 +243,7 @@ void StatusDial_SetDialType_helper(StatusDial* dial, const TextureAsset* texture
         WString_Printf(numbered, std::size(numbered), u"%s%d", name, i);
         void** const handle = NextHandle(dial);
         TextureResource_D3DTexture(texture, &d3dTexture);
-        StatusDial_util(numbered, d3dTexture + i, &info, handle);
+        XuiTextureCache_Add(numbered, d3dTexture + i, &info, handle);
     }
 }
 
@@ -304,11 +304,11 @@ int32_t StatusDial_UpdateNeedle(StatusDial* dial)
     }
 
     Vec4 rotation;
-    Map_util_82249F50(&rotation, 0.0f, 0.0f, dial->needle * kTwoPi - kPi);
+    Quat_FromPitchYawRoll(&rotation, 0.0f, 0.0f, dial->needle * kTwoPi - kPi);
     XuiElement_SetRotationFromHandle(needle, &rotation);
     if (const GameWorld* const world = g_uiWorld)
         dial->shownTime += world->clock.stopTime <= 0.0f ? world->clock.timeScale * g_frameTime : 0.0f;
-    StatusDial_UpdateNeedle_helper(dial);
+    StatusDial_ComposeTexture(dial);
     return 0;
 }
 

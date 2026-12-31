@@ -118,7 +118,7 @@ public:
     virtual void vf1() = 0;
     virtual void vf2() = 0;
     virtual void vf3() = 0;
-    virtual void vf4() = 0; // called on every object before any reference is dropped
+    virtual void OnBeforeRelease() = 0; // called on every object before any reference is dropped
 
     uint16_t memSizeAndFlags; // 0 for an asset's objects, which only go with what owns them
     int16_t referenceCount;
@@ -159,7 +159,7 @@ struct HavokShapesChunk
     int32_t shapeCount;      // 0x0C, the shape count
     uint32_t textOffsets;    // 0x10, each text's offset
     uint32_t textSizes;      // 0x14, each text's size
-    uint32_t massProperties; // 0x18, the HavokMassProperties Common_util_822D6C98 scales by a mass
+    uint32_t massProperties; // 0x18, the HavokMassProperties HavokShapesChunk_GetMassProperties scales by a mass
 };
 
 // Chunks 0 and 1: a mesh's text and the data its first subpart is pointed at.
@@ -242,17 +242,17 @@ void AnimTableAsset_OnLoad(IoResult* result, void* userData, LoadAssetRequest* r
 void TextureAsset_OnLoad(IoResult* result, void* userData, LoadAssetRequest* request);   // 0x822DBBA8
 struct D3DTexture;
 void TextureResource_D3DTexture(const TextureAsset* texture, D3DTexture** out);          // 0x8224C908
-uint32_t Common_util_821C3A78(const TextureAsset* texture); // 0x821C3A78, frameCount for kinds 4 and 5, else 1
-uint8_t entityStrategyNPC_util_helper(const TextureAsset* texture); // 0x821BF578, kind 4's framesPerSecond, else 0
-uint32_t entityStrategyNPC_util(const TextureAsset* texture, float time); // 0x821C39E0, the frame at the time
+uint32_t TextureAsset_GetFrameCount(const TextureAsset* texture); // 0x821C3A78, frameCount for kinds 4 and 5, else 1
+uint8_t TextureAsset_GetFramesPerSecond(const TextureAsset* texture); // 0x821BF578, kind 4's framesPerSecond, else 0
+uint32_t TextureAsset_GetFrameAt(const TextureAsset* texture, float time); // 0x821C39E0, the frame at the time
 struct D3DDevice;
 void TextureResource_BindToSampler(const TextureAsset* texture, uint32_t sampler, D3DDevice* device); // 0x822DBBB8
 void TextureResource_BindSubTextureToSampler(const TextureAsset* texture, uint32_t sampler, int32_t frame,
                                              D3DDevice* device); // 0x822DBC18
 void TextureResource_Init(void* unk, const TextureAsset* texture);                        // 0x82BC4B88
 // Which levels to paint in a colour of their own, as a debug aid: 0 none, 1 the first, 2 all.
-int32_t TextureResource_Init_helper();                                                    // 0x82BC5988
-void TextureResource_Init_helper_82BC64F8(const TextureAsset* asset, int32_t which);      // 0x82BC64F8, paints them
+int32_t TextureResource_GetMipPaintMode();                                                    // 0x82BC5988
+void TextureResource_PaintMips(const TextureAsset* asset, int32_t which);      // 0x82BC64F8, paints them
 uint32_t TextureResource_RecordSize(const TextureAsset* texture);                         // 0x82BC5468
 void TextureResource_TakeMipLevels(TextureAsset* texture, const TextureAsset* from);      // 0x82BC54C0
 void ModelAsset_OnLoad(IoResult* result, void* userData, LoadAssetRequest* request);     // 0x822D77C0
@@ -261,16 +261,16 @@ void ModelAsset_OnFinish(IoResult* result, void* userData);                     
 void ModelAsset_OnUnload(void* data, AssetKey* key);                                     // 0x822D7A38
 void HavokAsset_OnLoad(IoResult* result, void* userData, LoadAssetRequest* request);     // 0x822D6708
 void HavokAsset_OnUnload(void* data, AssetKey* key);                                     // 0x822D6780
-HavokShapesChunk* Common_util_82257208(HavokAsset* asset);                               // 0x82257208, chunk 3
+HavokShapesChunk* HavokAsset_FindShapesChunk(HavokAsset* asset);                               // 0x82257208, chunk 3
 struct HavokMassProperties;
-void Common_util_822D6C98(const HavokShapesChunk* chunk, HavokMassProperties* out, float mass); // 0x822D6C98
+void HavokShapesChunk_GetMassProperties(const HavokShapesChunk* chunk, HavokMassProperties* out, float mass); // 0x822D6C98
 HavokPackfileChunk* HavokAsset_FindPackfileChunk(HavokAsset* asset);                    // port-only: chunk 4, inlined
-void Common_util_822D71C0(const HavokPackfileChunk* chunk, HavokMassProperties* out, float mass); // 0x822D71C0
+void HavokPackfileChunk_GetMassProperties(const HavokPackfileChunk* chunk, HavokMassProperties* out, float mass); // 0x822D71C0
 HavokMeshChunk* HavokAsset_FindMeshChunk(HavokAsset* asset);                             // 0x822D69A0, chunk 1
 HavokPackfileChunk* HavokAsset_FindPhysicsChunk(HavokAsset* asset);                      // 0x822D6950, chunk 6
 void HavokAsset_LoadShapes(HavokAsset* asset);                                           // 0x822D69F0
 void HavokAsset_LoadMesh(HavokAsset* asset);                                             // 0x822D73E0
-void HavokAsset_LoadChunk0(HavokAsset* asset);                                           // 0x822D7248
+void HavokAsset_LoadSingleShape(HavokAsset* asset);                                           // 0x822D7248
 void HavokAsset_LoadPackfileChunk(HavokAsset* asset);                                    // 0x822D7070
 void HavokAsset_LoadPhysics(HavokAsset* asset);                                          // 0x822D6D20
 void* HavokAsset_LoadChunk5Packfile(HavokAsset* asset);                                  // 0x822D6F48

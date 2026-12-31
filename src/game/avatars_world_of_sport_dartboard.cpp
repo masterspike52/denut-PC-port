@@ -22,23 +22,23 @@ namespace
 {
 constexpr int32_t kStateRest = 1;
 constexpr int32_t kStatePlatform = 2;
-constexpr int32_t kStateGroup3 = 3;
+constexpr int32_t kStateWreath = 3;
 constexpr int32_t kStateAll = 4;
 
 constexpr int32_t kMotionKeyframed = 6;
 constexpr int32_t kMotionFixed = 7;
 
-Entity_AC0WorldOfSportDartboardPlatform& Dartboard(Entity* entity)
+EntityAvatarWorldOfSportDartboardPlatformState& Dartboard(Entity* entity)
 {
     return entity->worldOfSportDartboardPlatform;
 }
 
-WorldOfSportDartboardPart* FirstPart(const Entity_AC0WorldOfSportDartboardPlatform& own)
+WorldOfSportDartboardPart* FirstPart(const EntityAvatarWorldOfSportDartboardPlatformState& own)
 {
     return InlineArray_Begin<WorldOfSportDartboardPart>(own.parts);
 }
 
-WorldOfSportDartboardPart* EndPart(const Entity_AC0WorldOfSportDartboardPlatform& own)
+WorldOfSportDartboardPart* EndPart(const EntityAvatarWorldOfSportDartboardPlatformState& own)
 {
     return InlineArray_End<WorldOfSportDartboardPart>(own.parts);
 }
@@ -48,8 +48,8 @@ Vec4 SwayRotation(const Vec4& start)
 {
     constexpr float kSway = 0.15f;
     const float seconds = static_cast<float>(SystemClock_GetInstance()->GetMilliseconds()) * 0.001f;
-    const float angles[3] = {Math_Cos_8221C298(seconds * 0.4f) * kSway, 0.0f,
-                             Math_Sin_8221C130(seconds * 0.5f) * kSway};
+    const float angles[3] = {Math_PolynomialCos(seconds * 0.4f) * kSway, 0.0f,
+                             Math_PolynomialSin(seconds * 0.5f) * kSway};
     return Quat_Multiply(Quat_Normalize(Quat_FromEuler(angles)), start);
 }
 } // namespace
@@ -71,8 +71,8 @@ const ObjectClass* EntityAvatarWorldOfSportDartboardPlatform_GetClass()
         table.init = EntityAvatarWorldOfSportDartboardPlatform_Init;
         table.destroy = EntityAvatarWorldOfSportDartboardPlatform_Destroy;
         table.handleMessage = EntityAvatarWorldOfSportDartboardPlatform_HandleMessage;
-        table.step = EntityAvatarWorldOfSportDartboardPlatform_Slot5;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportDartboardPlatform_Slot6;
+        table.step = EntityAvatarWorldOfSportDartboardPlatform_Step;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportDartboardPlatform_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -82,10 +82,10 @@ const ObjectClass* EntityAvatarWorldOfSportDartboardPlatform_GetClass()
 int32_t EntityAvatarWorldOfSportDartboardPlatform_Init(Object* object, const ObjCreateParams* createParams)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     const auto* const params = static_cast<const EntityAvatarWorldOfSportDartboardPlatformParams*>(createParams);
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     own.upAxis = Vector3_RotateByEuler(angles, kUnitY);
     own.moveTime = params->moveTime;
     own.fullMoveTime = params->moveTime;
@@ -118,7 +118,7 @@ int32_t EntityAvatarWorldOfSportDartboardPlatform_Init(Object* object, const Obj
 // 0x82431518
 void EntityAvatarWorldOfSportDartboardPlatform_Destroy(Object* object)
 {
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(AsEntity(object));
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(AsEntity(object));
     InlineArray_Free(&own.parts);
     if (own.regionWalls)
     {
@@ -133,31 +133,31 @@ void EntityAvatarWorldOfSportDartboardPlatform_Destroy(Object* object)
 }
 
 // 0x824315B0
-void EntityAvatarWorldOfSportDartboardPlatform_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportDartboardPlatform_Step(Entity* entity, GameWorld* world)
 {
     float& left = Dartboard(entity).moveTimeLeft;
     if (left != 0.0f)
         left = std::fmax(left - entity->frameTime, 0.0f);
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x824315E0
-void EntityAvatarWorldOfSportDartboardPlatform_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportDartboardPlatform_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     if (!own.hasParts)
     {
         EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartGroups(entity);
-        Common_util_823A73C0(&own.standersPhantom, entity, 30.0f, 50.0f, nullptr, nullptr, 0, 0);
-        Common_util_823A7500(&own.standersPhantom);
+        EntityPhantom_SetUpCylinder(&own.standersPhantom, entity, 30.0f, 50.0f, nullptr, nullptr, 0, 0);
+        EntityPhantom_AddToWorld(&own.standersPhantom);
     }
-    EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82432EA0(entity);
+    EntityAvatarWorldOfSportDartboardPlatform_PoseParts(entity);
     if (!own.hasParts)
     {
         world->drawsShadowTiles = 1;
         own.hasParts = 1;
     }
-    EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper(entity);
+    EntityAvatarWorldOfSportDartboardPlatform_MoveParts(entity);
 
     if (own.raisedAvatar)
     {
@@ -167,19 +167,19 @@ void EntityAvatarWorldOfSportDartboardPlatform_Slot6(Entity* entity, GameWorld* 
             if (!own.isAvatarRaised)
             {
                 position.y += own.fullRise.y;
-                Common_util_8296B078(own.raisedAvatar->rigidBody, &position);
+                hkpRigidBody_setPosition(own.raisedAvatar->rigidBody, &position);
                 own.isAvatarRaised = 1;
             }
         }
         else if (own.isAvatarRaised)
         {
-            Common_util_8296B078(own.raisedAvatar->rigidBody, &position);
+            hkpRigidBody_setPosition(own.raisedAvatar->rigidBody, &position);
             own.isAvatarRaised = 0;
         }
     }
 
     if (own.state == kStatePlatform)
-        EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0(entity);
+        EntityAvatarWorldOfSportDartboardPlatform_TiltPlatform(entity);
     if (own.state == own.nextState)
     {
         if (own.wantedState != own.nextState)
@@ -192,14 +192,14 @@ void EntityAvatarWorldOfSportDartboardPlatform_Slot6(Entity* entity, GameWorld* 
     {
         own.state = own.nextState;
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82431778
 void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgGeneralActivate:
@@ -214,7 +214,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, voi
         }
         else if (own.wreathChallengeGroups & groups)
         {
-            own.wantedState = kStateGroup3;
+            own.wantedState = kStateWreath;
         }
         else if (own.fullChallengeGroups & groups)
         {
@@ -223,7 +223,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, voi
         break;
     }
     case kObjMsgAvatarSceneInsertHavok:
-        hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(entity->rigidBody), kMotionKeyframed, 1, 0);
+        hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(entity->rigidBody), kMotionKeyframed, 1, 0);
         break;
     case kObjMsgSceneAvatarInserted:
     {
@@ -233,22 +233,22 @@ void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, voi
             return;
         const Vec4 position = entity->position;
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         if (own.standInAsset)
-            Common_util_82384028(inserted->world, &own.standInAsset, &position, angles, 1.0f, 0, 0, 0);
+            World_CreateObjectAt(inserted->world, &own.standInAsset, &position, angles, 1.0f, 0, 0, 0);
         if (own.raisedAsset)
         {
             own.raisedAvatar =
-                AsEntity(Common_util_82384028(inserted->world, &own.raisedAsset, &position, angles, 1.0f, 0, 0, 0));
+                AsEntity(World_CreateObjectAt(inserted->world, &own.raisedAsset, &position, angles, 1.0f, 0, 0, 0));
         }
         return;
     }
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&own.standersPhantom, removed);
+        EntityPhantom_DropEntity(&own.standersPhantom, removed);
         if (removed == entity)
-            Common_util_823A75A0(&own.standersPhantom);
+            EntityPhantom_TearDown(&own.standersPhantom);
         else if (removed == own.raisedAvatar)
             own.raisedAvatar = nullptr;
         break;
@@ -282,15 +282,15 @@ void EntityAvatarWorldOfSportDartboardPlatform_HandleMessage(Object* object, voi
 
 // 0x82431A28
 WorldOfSportDartboardPart* EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPart(
-    Entity* entity, Entity_758* part, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform, const Vec4& up2, const Vec4& up3,
+    Entity* entity, MovingPart* part, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform, const Vec4& up2, const Vec4& up3,
     const Vec4& up4)
 {
     constexpr uint32_t kFilterStatic = 1;
     constexpr uint32_t kFilterReplaced = 17;
     if (!part)
         return nullptr;
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
-    Entity_758_D4* const body = part->body;
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
+    HavokRigidBody* const body = part->body;
     const Vec4 position = HavokEntity_Position(body);
     auto* const entry = static_cast<WorldOfSportDartboardPart*>(InlineArray_Push(&own.parts));
     entry->part = part;
@@ -321,8 +321,8 @@ WorldOfSportDartboardPart* EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsP
     parts->end = parts->data;
     avatar_FindPhysicsPartsByName(entity, name, parts);
     WorldOfSportDartboardPart* added = nullptr;
-    Entity_758** const end = InlineArray_End<Entity_758*>(*parts);
-    for (Entity_758** part = InlineArray_Begin<Entity_758*>(*parts); part < end; ++part)
+    MovingPart** const end = InlineArray_End<MovingPart*>(*parts);
+    for (MovingPart** part = InlineArray_Begin<MovingPart*>(*parts); part < end; ++part)
     {
         added = EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPart(entity, *part, isPlatform, followsPlatform, usesBodyTransform, up2, up3,
                                                                          up4);
@@ -334,9 +334,9 @@ WorldOfSportDartboardPart* EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsP
 void EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartGroups(Entity* entity)
 {
     constexpr Vec4 kStay = {0.0f, 0.0f, 0.0f, 0.0f};
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     InlineArray parts;
-    InlineArray_Init(&parts, sizeof(Entity_758*), 0, 0);
+    InlineArray_Init(&parts, sizeof(MovingPart*), 0, 0);
     const auto add = [&](const char* name, int32_t isPlatform, int32_t followsPlatform, int32_t usesBodyTransform, const Vec4& up2,
                          const Vec4& up3) {
         return EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartsByName(entity, name, &parts, isPlatform, followsPlatform,
@@ -354,10 +354,10 @@ void EntityAvatarWorldOfSportDartboardPlatform_AddPhysicsPartGroups(Entity* enti
 }
 
 // 0x82431F40
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper(Entity* entity)
+void EntityAvatarWorldOfSportDartboardPlatform_MoveParts(Entity* entity)
 {
     constexpr Vec4 kUnitZ = {0.0f, 0.0f, 1.0f, 0.0f};
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     float time = std::fmax(entity->frameTime, own.moveTimeLeft);
     WorldOfSportDartboardPart* const end = EndPart(own);
     for (WorldOfSportDartboardPart* entry = FirstPart(own); entry < end; ++entry)
@@ -369,7 +369,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper(Entity* 
             if (own.state == kStatePlatform && !own.staysStill)
                 rotation = own.platformRotation;
             Matrix44 now;
-            EntityAvatarWorldOfSportDartboardPlatform_shared(&now, entry->part);
+            MovingPart_GetBodyTransform(&now, entry->part);
             own.platformTurn = Matrix44_Multiply(now, Matrix_Inverse(entry->startTransform));
             if (own.state == kStatePlatform && own.nextState == kStatePlatform)
             {
@@ -384,22 +384,22 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper(Entity* 
         Vec4 position = entry->statePositions[own.nextState - 1];
         if ((own.moveTime == 0.0f && own.state != own.wantedState) || (entry->isPlatform && own.staysStill))
         {
-            Common_util_8296B108(body, &position, &rotation);
+            hkpRigidBody_setPositionAndRotation(body, &position, &rotation);
             continue;
         }
         if (entry->isPlatform || entry->followsPlatform)
             position = Vec4_Add(position, Vec4_Sub(own.platformRise, Quat_Rotate(rotation, own.platformRise)));
-        Common_util_829DBDC0(&position, &rotation, 1.0f / time, body);
+        hkpKeyFrameUtility_applyHardKeyFrame(&position, &rotation, 1.0f / time, body);
     }
 }
 
 // 0x824323D0. The Xbox also takes the yaw the platform tips toward, which it never uses.
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0(Entity* entity)
+void EntityAvatarWorldOfSportDartboardPlatform_TiltPlatform(Entity* entity)
 {
     constexpr float kLeastWeight = 0.001f;
     constexpr float kMostWeight = 100.0f;
     constexpr float kReach = 5.0f;
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     if (EndPart(own) == FirstPart(own))
         return;
     const WorldOfSportDartboardPart& platform = *FirstPart(own);
@@ -408,7 +408,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0
     const Vec4 position = HavokEntity_CenterOfMass(body);
     float angles[3];
     QuaternionToAngles(rotation, angles);
-    Common_util_821F4F80(&own.standersPhantom, &position, angles);
+    EntityPhantom_Update(&own.standersPhantom, &position, angles);
     if (own.regionWalls)
     {
         own.regionWalls->center = position;
@@ -422,7 +422,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0
     {
         const Entity* const other = *it;
         Vec4 local;
-        EntityAvatarWorldOfSportDartboardPlatform_util(&own.standersPhantom, other, &local);
+        EntityPhantom_ToLocalPosition(&own.standersPhantom, other, &local);
         if (!(local.x - other->modelScale * other->sphereRadius * other->scaleZ < kReach))
             continue;
         const float before = std::fmax(weight, kLeastWeight);
@@ -455,9 +455,9 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_824323D0
 }
 
 // 0x82432EA0
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82432EA0(Entity* entity)
+void EntityAvatarWorldOfSportDartboardPlatform_PoseParts(Entity* entity)
 {
-    Entity_AC0WorldOfSportDartboardPlatform& own = Dartboard(entity);
+    EntityAvatarWorldOfSportDartboardPlatformState& own = Dartboard(entity);
     GameWorld* const world = entity->world;
     const Matrix44& frame = entity->transform;
     const Matrix44 along =
@@ -471,7 +471,7 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82432EA0
     WorldOfSportDartboardPart* const end = EndPart(own);
     for (WorldOfSportDartboardPart* entry = FirstPart(own); entry < end; ++entry)
     {
-        Entity_758* const part = entry->part;
+        MovingPart* const part = entry->part;
         Matrix44 matrix;
         if (entry->isPlatform && raised)
         {
@@ -480,41 +480,41 @@ void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82432EA0
         else if (entry->followsPlatform && raised)
         {
             matrix = Matrix44_Multiply(entry->startTransform, along);
-            EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82349940(part, world, &matrix);
-            Common_util_82217040(part->attachment, world->bufferIndex, min, max);
+            MovingPart_SetBoneMatrix(part, world, &matrix);
+            ModelAttachment_GrowBounds(part->attachment, world->bufferIndex, min, max);
             part->keepsBoxOnce = 1;
             continue;
         }
         else
         {
             Matrix44 now;
-            EntityAvatarWorldOfSportDartboardPlatform_shared(&now, part);
+            MovingPart_GetBodyTransform(&now, part);
             matrix = entry->usesBodyTransform ? Matrix44_Multiply(now, frame)
                                   : Matrix44_Multiply(now, Matrix44_Multiply(entry->inverseStartTransform, frame));
         }
-        EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82349940(part, world, &matrix);
+        MovingPart_SetBoneMatrix(part, world, &matrix);
     }
 }
 
 // 0x82349940
-void EntityAvatarWorldOfSportDartboardPlatform_GetClass_callback_helper_82349940(Entity_758* part,
+void MovingPart_SetBoneMatrix(MovingPart* part,
                                                                                  GameWorld* world,
                                                                                  const Matrix44* m)
 {
-    Common_util_82217308(static_cast<EntityBones*>(part->boneSets[world->frameIndex]), static_cast<int32_t>(part->bone),
+    EntityBones_SetMatrix(static_cast<EntityBones*>(part->boneSets[world->frameIndex]), static_cast<int32_t>(part->bone),
                          Matrix44_Multiply(*m, part->offsetMatrix));
     part->worldState = 2;
 }
 
 // 0x82349BE0
-Matrix44* EntityAvatarWorldOfSportDartboardPlatform_shared(Matrix44* out, const Entity_758* part)
+Matrix44* MovingPart_GetBodyTransform(Matrix44* out, const MovingPart* part)
 {
     void* body = part->body;
     if (!HavokEntity_World(body))
         body = part->spareBody;
     Matrix44 transform = *Matrix4_GetIdentity();
     if (body)
-        Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+        hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
     Transform_CopyOutSetHomogeneousW(&transform, out);
     return out;
 }

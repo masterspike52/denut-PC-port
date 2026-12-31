@@ -34,7 +34,7 @@ constexpr uint32_t kXmHitTest = 3;             // XuiHitTestData
 constexpr uint32_t kXmChildAdded = 4;          // void*, the child
 constexpr uint32_t kXmParentChanged = 5;       // XuiParentChangedData
 constexpr uint32_t kXmGetBounds = 6;           // float[2]
-constexpr uint32_t kXm8 = 8;                   // XuiSizeData, to the first child once its parent has a new size
+constexpr uint32_t kXmParentSize = 8;                   // XuiSizeData, to the first child once its parent has a new size
 constexpr uint32_t kXmSkinChanged = 9;
 constexpr uint32_t kXmDestroy = 10;
 constexpr uint32_t kXmWantFocus = 11;          // int32_t
@@ -48,13 +48,13 @@ constexpr uint32_t kXmSetShowState = 18;       // int32_t
 constexpr uint32_t kXmInit = 19;               // void*, the scene's init data
 constexpr uint32_t kXmGetBasePath = 24;        // const char16_t*
 constexpr uint32_t kXmSetBasePath = 25;        // const char16_t*
-constexpr uint32_t kXm26 = 26;                 // void*, the scene left, to the one that's gone back to
+constexpr uint32_t kXmNavigateReturn = 26;                 // void*, the scene left, to the one that's gone back to
 constexpr uint32_t kXmGetBackScene = 27;       // void*
 constexpr uint32_t kXmSetBackScene = 28;       // void*[2], the new one and the old one
 constexpr uint32_t kXmTransitionStart = 29;    // XuiTransitionData
 constexpr uint32_t kXmTransitionEnd = 30;      // XuiTransitionData
 constexpr uint32_t kXmChildRemoved = 32;       // void*, the child
-constexpr uint32_t kXm33 = 33;                 // XuiChildSavingData
+constexpr uint32_t kXmChildSaving = 33;                 // XuiChildSavingData
 constexpr uint32_t kXmGetVisualPrefix = 34;    // const char16_t*
 constexpr uint32_t kXmSetVisualPrefix = 35;    // const char16_t*
 constexpr uint32_t kXmKeyDown = 36;            // XuiKeyData
@@ -63,11 +63,11 @@ constexpr uint32_t kXmChar = 38;               // XuiCharData
 constexpr uint32_t kXmTimer = 39;              // uint32_t, the timer's id
 constexpr uint32_t kXmDiscardResources = 40;   // uint32_t, bits: 1 drawing, 4 fonts
 constexpr uint32_t kXmInitResources = 41;
-constexpr uint32_t kXm42 = 42;                 // ends a scene's transition at once
-constexpr uint32_t kXm43 = 43;                 // void*, the scene it goes to, which the current one may change or clear
-constexpr uint32_t kXm47 = 47;                 // uint32_t, what XuiFreeResources frees once a scene has left
-constexpr uint32_t kXm2054 = 2054;             // int32_t, whether an element keeps the focus from those in it
-constexpr uint32_t kXm2055 = 2055;             // int32_t, changes it
+constexpr uint32_t kXmSkipTransition = 42;                 // ends a scene's transition at once
+constexpr uint32_t kXmNavigateForward = 43;                 // void*, the scene it goes to, which the current one may change or clear
+constexpr uint32_t kXmGetResourcesToFree = 47;                 // uint32_t, what XuiFreeResources frees once a scene has left
+constexpr uint32_t kXmGetFocusRecursionDisabled = 2054;             // int32_t, whether an element keeps the focus from those in it
+constexpr uint32_t kXmSetFocusRecursionDisabled = 2055;             // int32_t, changes it
 
 struct XuiHitTestData
 {
@@ -103,7 +103,7 @@ struct XuiChildSavingData
     int32_t answer; // 0x04, the answer
 };
 
-struct XuiKeyData // what Common_util_82A26C68 makes of a pad's or keyboard's key
+struct XuiKeyData // what XuiInput_SendKeystroke makes of a pad's or keyboard's key
 {
     uint32_t key;       // 0x00, the virtual key
     uint16_t character; // 0x04, its character
@@ -182,7 +182,7 @@ int32_t XuiObject_CreateDerived(const char16_t* className, void* object, void** 
 // Messages.
 int32_t XuiBubbleMessage(void* object, XuiMessage* message);       // 0x82229D08, up the parents until it's handled
 int32_t XuiSendMessage_NoCheck(void* object, XuiMessage* message); // 0x82229F68, starts at the outer record
-void XuiMsgInit_XM_0(XuiMessage* message, XuiRenderData* data, void* dc, uint32_t colour, int32_t blend); // 0x82A2EE00
+void XuiMessage_InitRender(XuiMessage* message, XuiRenderData* data, void* dc, uint32_t colour, int32_t blend); // 0x82A2EE00
 
 // Property values. A bool, number or colour is in pointer's first four bytes, a string or object is the pointer there,
 // and a vector's or quaternion's floats are in bytes.
@@ -291,11 +291,11 @@ int32_t XuiElement_ObjectProc(void* object, XuiMessage* message, void* instance)
 
 // The element tree. Handles can be of any of the object's records, and the ones given out are outer handles.
 int32_t XuiElementInsertChild(void* parent, void* child, void* previous, void* next); // 0x82A25078
-int32_t XuiElement_util_82A25000(void* element, void** previous);             // 0x82A25000, the element before it
+int32_t XuiElementGetPrevious(void* element, void** previous);             // 0x82A25000, the element before it
 int32_t XuiElementUnlink(void* element);                                     // 0x82A24FB8, takes it from its parent
 int32_t XuiElementIsDescendant(void* object, void* descendant, void** child); // 0x82265D20, child: object's on the way
 void XuiSetLoading(int32_t loading); // 0x82A24E70, on this thread; nothing is told of new parents while it is
-bool KeTlsGetValue_wrapper();        // 0x82259DD8, whether it is
+bool XuiIsLoading();        // 0x82259DD8, whether it is
 int32_t XuiElementInit(void* element, void* initData);                        // 0x82A275C8, tells the tree it's loaded
 
 // Places and sizes.
@@ -310,7 +310,7 @@ void XuiElement_CopyLayoutReference(XuiElementData* element, const XuiElementDat
 int32_t XuiElementGetAnchor(void* element, uint32_t* anchor);                  // 0x82A25350
 int32_t XuiElementSetPivot(void* element, const float* pivot);                 // 0x82A251B8
 void XuiElement_PrepareRender(XuiElementData* element);                        // 0x8222A3A8, makes its matrices
-int32_t XuiComboBox_util_82A250C8(void* element, Matrix44* matrix);            // 0x82A250C8, to the tree's root
+int32_t XuiElementGetWorldMatrix(void* element, Matrix44* matrix);            // 0x82A250C8, to the tree's root
 
 // Drawing.
 struct XuiClipPlanes;
@@ -322,10 +322,10 @@ struct XuiRenderSavedState // the dc's state before an element changed it
     XuiClipPlanes* clipPlanes; // 0x0C, the clipping, when the element set its own
 };
 // Applies the element's transform, opacity, blending and clipping to the dc, and puts back what was there.
-int32_t Common_util_8223F9D8(void* element, XuiRenderData* data, XuiRenderSavedState* saved);              // 0x8223F9D8
-int32_t XuiImagePresenter_Forward8222AFF8(void* element, XuiRenderData* data, XuiRenderSavedState* saved); // 0x821DA650
+int32_t XuiElementBeginRender(void* element, XuiRenderData* data, XuiRenderSavedState* saved);              // 0x8223F9D8
+int32_t XuiElementEndRender(void* element, XuiRenderData* data, XuiRenderSavedState* saved); // 0x821DA650
 // Has the element drawn once more on top of everything in its canvas, or no longer, with add clear.
-void XuiComboBox_util_82A3C390(void* element, int32_t add, const XuiRenderData* data); // 0x82A3C390
+void XuiElement_SetDrawnOnTop(void* element, int32_t add, const XuiRenderData* data); // 0x82A3C390
 
 // Timelines and frames; more are in libraries/xui.h.
 int32_t XuiElementSetTimeline(void* element, XuiTimelineData* timeline); // 0x82A254C8
@@ -346,10 +346,10 @@ bool XuiElementContainsFocus(void* element);                             // 0x82
 int32_t XuiElementIsFocusable(void* element, int32_t* focusable);        // 0x82A26A98
 int32_t XuiElement_IsFocusableControl(void* element);                    // 0x82A27ED0
 int32_t XuiElementEnableInput(void* element, int32_t enable);            // 0x82A24EC8
-int32_t XuiObject_XuiGetInstance_wrapper_82A24F20(void* element);        // 0x82A24F20, whether its input's enabled
+int32_t XuiElement_IsInputEnabled(void* element);        // 0x82A24F20, whether its input's enabled
 int32_t XuiElement_IsFocusRecursionDisabled(void* element);              // 0x82A25F78
 // The control next to the element (mode 0), before it (1), or first (2) or last (3) in it that can take the focus.
-void* XuiElement_OnSetFocusRecursion_helper(void* element, uint32_t mode, int32_t enabledOnly,
+void* XuiElement_FindFocusTarget(void* element, uint32_t mode, int32_t enabledOnly,
                                             int32_t shownOnly); // 0x82A28370
 
 // Scenes and paths.
@@ -374,7 +374,7 @@ int32_t XuiVisual_Find(const char16_t* name, const char16_t* prefix, XuiXurObjec
                        int32_t* prefixed); // 0x82202400
 int32_t XuiVisual_Create(const char16_t* name, const char16_t* prefix, void** visual, uint32_t flags); // 0x821EE1E8
 // Makes the object with its children. With init set they're told they are loaded; with play set timelines start.
-int32_t XuiLoad_XuiCreateFromNode_82A29780(XuiXurObject* node, void** object, int32_t init, int32_t play,
+int32_t XuiXur_CreateFromNode(XuiXurObject* node, void** object, int32_t init, int32_t play,
                                            int32_t share); // 0x82A29780
 // The node's children, its class's name, and a property the file gives it, by name, or null.
 uint32_t XuiXurObject_ChildCount(const XuiXurObject* node);

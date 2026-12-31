@@ -106,7 +106,7 @@ inline AssetTypeHandler* FileManager_Handler(FileManager* manager, uint32_t type
 
 extern FileManager* g_fileManager;              // 0x82DE9328
 extern platform::Event* g_syncLoadEvents[2];
-extern uint8_t byte_82E18239;
+extern uint8_t g_fileSystemInitialized;
 
 IoResult* IoResult_CreateAutoFree(uint32_t* ownsResult);                              // 0x826CC090
 uint32_t IoResult_Free(FileRequest* request, IoResult** callerResult, IoResult* result); // 0x826CC158
@@ -119,7 +119,7 @@ bool FileManager_IsBusy(const FileManager* manager);
 uint32_t FileManager_ProcessPending(FileManager* manager);                                    // 0x826CBE88
 void FileManager_InsertDatabase(FileManager* manager, AssetDatabase* database);               // 0x826CC2E8
 void FileManager_RemoveDatabase(FileManager* manager, uint8_t id);                            // 0x826CC3F8
-void Player_util_826CBDE0(uint8_t id);                                                        // 0x826CBDE0
+void FileManager_UnmountDatabase(uint8_t id);                                                        // 0x826CBDE0
 void FileManager_Resolve(FileManager* manager, const AssetKey* key, uint8_t database, AssetDatabase** outDatabase,
                          IoFile** outFile, uintptr_t openContext, bool filtered);          // 0x826CC6A8
 AssetDatabase* FileManager_FindDatabase(FileManager* manager, uint8_t id);                    // 0x826CC830

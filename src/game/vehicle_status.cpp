@@ -93,14 +93,14 @@ void ShowRust(Entity* vehicle, int32_t more)
     const WorldObjectHolder* const assets = vehicle->world->objectHolder;
     const float size = static_cast<float>(VehicleBlockGrid_GetMaxSize(&vehicle->blockGrid));
     const float reach = vehicle->rustAmount * size;
-    Vehicle_shared_825FB960(vehicle, Texture(assets->rustOverlay), Texture(assets->rustNormalMap), reach - size * 0.5f, reach,
+    Vehicle_OverlayBlocksFromCell(vehicle, Texture(assets->rustOverlay), Texture(assets->rustNormalMap), reach - size * 0.5f, reach,
                             kRustAmount, &vehicle->rustStartCell, more, 0);
 }
 
 void ClearFrost(Entity* vehicle)
 {
     const WorldObjectHolder* const assets = vehicle->world->objectHolder;
-    Vehicle_shared_825FB960(vehicle, Texture(assets->iceOverlay), Texture(assets->iceNormalMap), 0.0f, 1.0f, 0.0f,
+    Vehicle_OverlayBlocksFromCell(vehicle, Texture(assets->iceOverlay), Texture(assets->iceNormalMap), 0.0f, 1.0f, 0.0f,
                             &vehicle->freezeStartCell, 0, 1);
 }
 
@@ -115,12 +115,12 @@ bool RunsOut(float* time, float step)
 
 VehicleDials* Dials(Profile* player)
 {
-    return static_cast<VehicleDials*>(Vehicle_util_82256990(g_app->layoutStack, player));
+    return static_cast<VehicleDials*>(IngameView_GetVehicleDialsScene(g_app->layoutStack, player));
 }
 } // namespace
 
 // 0x82234970
-void Vehicle_GetClass_callback_helper_82234970(Entity* vehicle, VehicleBlock* block, float seconds,
+void Vehicle_Freeze(Entity* vehicle, VehicleBlock* block, float seconds,
                                                float cooldown)
 {
     constexpr float kShieldDamage = 15.0f;
@@ -136,7 +136,7 @@ void Vehicle_GetClass_callback_helper_82234970(Entity* vehicle, VehicleBlock* bl
     vehicle->vehicleFlags |= kStatusFrozen;
     if (vehicle->freezeTimeLeft <= 0.0f)
         ++vehicle->disabledCount;
-    Vehicle_util_825D8B80(vehicle);
+    Vehicle_StopAllBlocks(vehicle);
     vehicle->freezeTimeLeft = seconds;
     vehicle->freezeCooldown = cooldown;
     vehicle->freezeQuarterTime = seconds * 0.25f;
@@ -150,32 +150,32 @@ void Vehicle_GetClass_callback_helper_82234970(Entity* vehicle, VehicleBlock* bl
     {
         vehicle->frozenEffect = new FxEffectFrozen(vehicle->world, vehicle, vehicle->freezeTimeLeft, block->transform.r[3]);
     }
-    Vehicle_shared_825FB488(vehicle, SettingsCue(vehicle, kFreezeCue), false);
+    Vehicle_PlayFrostCue(vehicle, SettingsCue(vehicle, kFreezeCue), false);
     vehicle->vehicleParts.gripScale = 0.1f;
 }
 
 // 0x824150D8. Tells every machine the vehicle was frozen from the block.
-void Vehicle_GetClass_callback_helper_824150D8(Entity* vehicle, const VehicleBlock* block)
+void Vehicle_SendFreeze(Entity* vehicle, const VehicleBlock* block)
 {
     constexpr int32_t kResendInterval = 300;
     MultiplayerObject* const net = vehicle->netObject;
     if (!net)
         return;
-    const int32_t index = VehicleNetObj_FindBlockIndex(net, static_cast<const Entity_C40*>(block));
+    const int32_t index = VehicleNetObj_FindBlockIndex(net, static_cast<const VehicleSeat*>(block));
     for (const auto& [key, machine] : net->party->activeLinks)
     {
         auto* const message = new FreezeMessage;
         message->freezesBlock = 1;
         message->blockIndex = index;
         message->targetKey = net->key;
-        Common_util_823DF0A0(message, kResendInterval);
-        NetMachine* const peer = Common_util_8268C3F0(net->party, machine->key);
-        Common_util_8269B890(net->party, message, Common_util_8268C608(peer));
+        NetMessage_SetResendInterval(message, kResendInterval);
+        NetMachine* const peer = MultiplayerSession_FindMachineByKey(net->party, machine->key);
+        MultiplayerSession_SendMessage(net->party, message, NetMachine_GetPeer(peer));
     }
 }
 
 // 0x825FAB88
-void Vehicle_GetClass_callback_helper_825FAB88(Entity* vehicle, float seconds, float grip)
+void Vehicle_ReduceGrip(Entity* vehicle, float seconds, float grip)
 {
     constexpr float kShieldDamage = 10.0f;
     if (vehicle->vehicleFlags & kStatusLessGrip)
@@ -188,23 +188,23 @@ void Vehicle_GetClass_callback_helper_825FAB88(Entity* vehicle, float seconds, f
     vehicle->vehicleParts.gripScale = grip;
     vehicle->vehicleFlags |= kStatusLessGrip;
     vehicle->lessGripTimeLeft = std::min(seconds + vehicle->lessGripTimeLeft, kLongestLessGrip);
-    const Entity* const rider = Common_util_82200AA0(vehicle);
+    const Entity* const rider = Vehicle_GetDriver(vehicle);
     if (rider && rider->player && rider->player->isLocal)
-        Vehicle_GetClass_callback_helper_825FB838(vehicle->world, Player_SlotFromController(rider->player));
+        World_SplatViewport(vehicle->world, Player_SlotFromController(rider->player));
 }
 
 // 0x825FB838. Splats the player's screen.
-void Vehicle_GetClass_callback_helper_825FB838(GameWorld* world, uint32_t slot)
+void World_SplatViewport(GameWorld* world, uint32_t slot)
 {
     ScreenDroplets* const effects = world->screenDroplets;
     for (int32_t left = static_cast<int32_t>(BlockMath::RandomUnit() * 4.0f + 8.0f); left; --left)
-        Vehicle_util_82313A48(effects, 0.5f, 0.0f, slot);
+        ScreenDroplets_AddTrail(effects, 0.5f, 0.0f, slot);
     for (int32_t left = static_cast<int32_t>(BlockMath::RandomUnit() * 2.0f + 3.0f); left; --left)
-        Vehicle_GetClass_callback_helper_82313D38(effects, slot);
+        ScreenDroplets_AddSplat(effects, slot);
 }
 
 // 0x82313A48. a and b are the green and blue of its colour.
-void Vehicle_util_82313A48(ScreenDroplets* effects, float a, float b, uint32_t slot)
+void ScreenDroplets_AddTrail(ScreenDroplets* effects, float a, float b, uint32_t slot)
 {
     if (effects->trailCount == kMostTrails)
         return;
@@ -235,7 +235,7 @@ void Vehicle_util_82313A48(ScreenDroplets* effects, float a, float b, uint32_t s
 }
 
 // 0x82313D38
-void Vehicle_GetClass_callback_helper_82313D38(ScreenDroplets* effects, uint32_t slot)
+void ScreenDroplets_AddSplat(ScreenDroplets* effects, uint32_t slot)
 {
     ScreenDropletSplatList& list = effects->splatLists[static_cast<int32_t>(BlockMath::RandomUnit() * 3.0f)];
     if (list.splatCount == kMostSplats)
@@ -257,7 +257,7 @@ void Vehicle_GetClass_callback_helper_82313D38(ScreenDroplets* effects, uint32_t
 }
 
 // 0x825FB488. Plays the frost's cue at the vehicle; false with nothing to play.
-bool Vehicle_shared_825FB488(Entity* vehicle, const uint32_t* cue, bool restart)
+bool Vehicle_PlayFrostCue(Entity* vehicle, const uint32_t* cue, bool restart)
 {
     if (!restart && vehicle->statusCue == cue && AudioEmitter_IsPlaying(&vehicle->statusEmitter))
         return true;
@@ -266,31 +266,31 @@ bool Vehicle_shared_825FB488(Entity* vehicle, const uint32_t* cue, bool restart)
     if (!cue || !*cue)
         return false;
     const Vec4 position = vehicle->position;
-    Common_util_82261608(&vehicle->world->audioWorkspace, &vehicle->statusEmitter, cue, nullptr, kLoopingSound, &position, nullptr,
+    AudioEmitter_PlayCue(&vehicle->world->audioWorkspace, &vehicle->statusEmitter, cue, nullptr, kLoopingSound, &position, nullptr,
                          1.0f);
     vehicle->statusCue = cue;
     return true;
 }
 
 // 0x825FA748
-void Vehicle_GetClass_callback_helper_825FA748(Entity* vehicle)
+void Vehicle_ShowFuelAndAmmoDials(Entity* vehicle)
 {
-    for (const Entity_18E8* entry = vehicle->riderPads; entry; entry = entry->next)
+    for (const VehicleRiderPad* entry = vehicle->riderPads; entry; entry = entry->next)
     {
-        if (!entry->isDriver || !Common_util_82206CB0(entry->rider))
+        if (!entry->isDriver || !Entity_IsLocalHumanPlayer(entry->rider))
             continue;
         Profile* const player = entry->rider->player;
         const bool fuel = !vehicle->hasUnlimitedFuel && vehicle->fuelBlockCount;
         if (VehicleDials* const dials = Dials(player))
-            Vehicle_util_825D7688(dials, fuel);
+            VehicleDials_SetFuelVisible(dials, fuel);
         const bool ammo = !vehicle->hasUnlimitedAmmo && vehicle->ammoBlockCount;
         if (VehicleDials* const dials = Dials(player))
-            Vehicle_util_825D76F0(dials, ammo);
+            VehicleDials_SetAmmoVisible(dials, ammo);
     }
 }
 
 // 0x825FA950
-void Vehicle_GetClass_callback_helper_825FA950(Entity* vehicle, void* message)
+void Vehicle_HandleRustMessage(Entity* vehicle, void* message)
 {
     switch (static_cast<const WorldMessage*>(message)->type)
     {
@@ -309,7 +309,7 @@ void Vehicle_GetClass_callback_helper_825FA950(Entity* vehicle, void* message)
         {
             if (*ball != removed)
                 continue;
-            InlineArray_Remove_822ED9F0(&vehicle->rustBalls, ball);
+            InlineArray_RemoveUnordered(&vehicle->rustBalls, ball);
             if (vehicle->rustBalls.end == vehicle->rustBalls.data)
                 EndRust(vehicle);
         }
@@ -322,7 +322,7 @@ void Vehicle_GetClass_callback_helper_825FA950(Entity* vehicle, void* message)
         {
             vehicle->rustRow = static_cast<int32_t>(rust->damageRow);
             vehicle->rustInterval = rust->damageInterval;
-            vehicle->rustStartCell = Vehicle_shared_8260FEC8(vehicle, &rust->ball->position)->cell;
+            vehicle->rustStartCell = Vehicle_FindNearestBlock(vehicle, &rust->ball->position)->cell;
             vehicle->rustDamageDelay = vehicle->rustInterval;
         }
         vehicle->rustingCue = rust->cue;
@@ -334,7 +334,7 @@ void Vehicle_GetClass_callback_helper_825FA950(Entity* vehicle, void* message)
     case kVehicleMsgRustBallDetached:
     {
         auto* const rust = static_cast<VehicleMessageEntity*>(message);
-        Vehicle_GetClass_callback_helper_825FB760(vehicle, rust->entity);
+        Vehicle_DetachRustBall(vehicle, rust->entity);
         rust->handled = 1;
         break;
     }
@@ -360,13 +360,13 @@ void Vehicle_GetClass_callback_helper_825FA950(Entity* vehicle, void* message)
 }
 
 // 0x825FB760
-void Vehicle_GetClass_callback_helper_825FB760(Entity* vehicle, const Entity* ball)
+void Vehicle_DetachRustBall(Entity* vehicle, const Entity* ball)
 {
     Entity** const end = InlineArray_End<Entity*>(vehicle->rustBalls);
     Entity** const found = std::find(InlineArray_Begin<Entity*>(vehicle->rustBalls), end, ball);
     if (found == end)
         return;
-    InlineArray_Remove_822ED9F0(&vehicle->rustBalls, found);
+    InlineArray_RemoveUnordered(&vehicle->rustBalls, found);
     if (vehicle->rustBalls.end != vehicle->rustBalls.data)
         return;
     vehicle->rustAmount = 1.0f;
@@ -405,7 +405,7 @@ void Vehicle_UpdateEMPSparks(Entity* vehicle, float dt)
 }
 
 // 0x825FAE48
-void Vehicle_GetClass_callback_helper_825FAE48(Entity* vehicle, float dt)
+void Vehicle_UpdateRust(Entity* vehicle, float dt)
 {
     if (!(vehicle->vehicleFlags & kStatusRusting))
     {
@@ -436,9 +436,9 @@ void Vehicle_GetClass_callback_helper_825FAE48(Entity* vehicle, float dt)
     ShowRust(vehicle, 1);
     if (vehicle->rustDamageDelay == 0.0f)
     {
-        Vehicle_GetClass_callback_helper_825FB568(vehicle, vehicle->rustRow);
+        Vehicle_ApplyRustDamage(vehicle, vehicle->rustRow);
         vehicle->rustDamageDelay = vehicle->rustInterval;
-        if (!Vehicle_GetClass_callback_helper_825FB6A8(vehicle))
+        if (!Vehicle_CanStillRust(vehicle))
         {
             Entity** const end = InlineArray_End<Entity*>(vehicle->rustBalls);
             for (Entity** ball = InlineArray_Begin<Entity*>(vehicle->rustBalls); ball < end; ++ball)
@@ -453,17 +453,17 @@ void Vehicle_GetClass_callback_helper_825FAE48(Entity* vehicle, float dt)
     const Vec4 position = vehicle->position;
     if (AudioEmitter_IsPlaying(&vehicle->rustEmitter))
     {
-        Common_util_82204B98(&vehicle->rustEmitter, &position);
+        AudioEmitter_SetPosition(&vehicle->rustEmitter, &position);
         return;
     }
     StopSound(&vehicle->rustEmitter);
     const uint32_t* const cue = SettingsCue(vehicle, kRustingCue);
     if (*cue && s_playsRustingCue)
-        Common_util_82261608(&world->audioWorkspace, &vehicle->rustEmitter, cue, nullptr, kLoopingSound, &position, nullptr, 1.0f);
+        AudioEmitter_PlayCue(&world->audioWorkspace, &vehicle->rustEmitter, cue, nullptr, kLoopingSound, &position, nullptr, 1.0f);
 }
 
 // 0x825FB218
-void Vehicle_GetClass_callback_helper_825FB218(Entity* vehicle)
+void Vehicle_UpdateFrost(Entity* vehicle)
 {
     constexpr float kFrostAmount = 0.9f;
     const float step = vehicle->frameTime;
@@ -487,12 +487,12 @@ void Vehicle_GetClass_callback_helper_825FB218(Entity* vehicle)
             const WorldObjectHolder* const assets = vehicle->world->objectHolder;
             const float size = static_cast<float>(VehicleBlockGrid_GetMaxSize(&vehicle->blockGrid));
             const float reach = time / vehicle->freezeQuarterTime * size;
-            Vehicle_shared_825FB960(vehicle, Texture(assets->iceOverlay), Texture(assets->iceNormalMap), reach - size * 0.3f,
+            Vehicle_OverlayBlocksFromCell(vehicle, Texture(assets->iceOverlay), Texture(assets->iceNormalMap), reach - size * 0.3f,
                                     reach, kFrostAmount, &vehicle->freezeStartCell, grows, 1);
             vehicle->frozenEffect->timeLeft = vehicle->freezeTimeLeft;
         }
         if (RunsOut(&vehicle->thawCueDelay, step))
-            Vehicle_shared_825FB488(vehicle, SettingsCue(vehicle, kThawCue), true);
+            Vehicle_PlayFrostCue(vehicle, SettingsCue(vehicle, kThawCue), true);
     }
     else
     {
@@ -507,41 +507,41 @@ void Vehicle_GetClass_callback_helper_825FB218(Entity* vehicle)
     if (AudioEmitter_IsPlaying(&vehicle->statusEmitter))
     {
         const Vec4 position = vehicle->position;
-        Common_util_82204B98(&vehicle->statusEmitter, &position);
+        AudioEmitter_SetPosition(&vehicle->statusEmitter, &position);
     }
 }
 
 // 0x825FB568. Online its own machine damages the vehicle as a whole.
-void Vehicle_GetClass_callback_helper_825FB568(Entity* vehicle, int32_t row)
+void Vehicle_ApplyRustDamage(Entity* vehicle, int32_t row)
 {
     int32_t count = 0;
     float damage = 0.0f;
-    const Entity_1498* const end = vehicle->blocksEnd;
-    for (const Entity_1498* entry = vehicle->blocks; entry < end; ++entry)
+    const VehicleBlockEntry* const end = vehicle->blocksEnd;
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < end; ++entry)
     {
-        damage = Vehicle_util_82385140(&vehicle->world->collisionEffects, row, entry->block->damageColumn, 0.0f, 1.0f);
+        damage = CollisionDamageTable_GetDamage(&vehicle->world->collisionEffects, row, entry->block->damageColumn, 0.0f, 1.0f);
         if (!g_isOnline)
-            Vehicle_shared_821D3648(entry->block, damage);
+            vehicleBlock_TakeDamage(entry->block, damage);
         ++count;
     }
     if (!g_isOnline || count <= 0 || !IsLocal(vehicle))
         return;
-    if (!vehicle->netObject || !Vehicle_shared_825F3200(vehicle->netObject))
+    if (!vehicle->netObject || !VehicleNetObj_RemovesRustBalls(vehicle->netObject))
         Vehicle_ApplyDamage(vehicle, static_cast<float>(count) * damage, nullptr, true);
 }
 
 // 0x825FB6A8
-bool Vehicle_GetClass_callback_helper_825FB6A8(const Entity* vehicle)
+bool Vehicle_CanStillRust(const Entity* vehicle)
 {
-    if (g_isOnline && vehicle->netObject && Vehicle_shared_825F3200(vehicle->netObject))
+    if (g_isOnline && vehicle->netObject && VehicleNetObj_RemovesRustBalls(vehicle->netObject))
         return false;
-    return std::any_of(vehicle->blocks, vehicle->blocksEnd, [](const Entity_1498& entry) {
+    return std::any_of(vehicle->blocks, vehicle->blocksEnd, [](const VehicleBlockEntry& entry) {
         return static_cast<int32_t>(entry.block->damageStage) < kWreckedStage;
     });
 }
 
 // 0x825F3200. Its own machine works it out for the others.
-bool Vehicle_shared_825F3200(MultiplayerObject* net)
+bool VehicleNetObj_RemovesRustBalls(MultiplayerObject* net)
 {
     constexpr float kNearlyGone = 0.2f;
     VehicleNetFields* const fields = VehicleFields(net);
@@ -550,19 +550,19 @@ bool Vehicle_shared_825F3200(MultiplayerObject* net)
         const bool nearlyGone = reinterpret_cast<const Entity*>(net->linkedObject)->healthShare < kNearlyGone;
         NetField_SetBool(&fields->removesRustballs, nearlyGone);
     }
-    return fields->removesRustballs.vf14() != 0;
+    return fields->removesRustballs.GetLocalValue() != 0;
 }
 
 // 0x825FB960
-void Vehicle_shared_825FB960(Entity* vehicle, const TextureAsset* overlay, const TextureAsset* normals, float low,
+void Vehicle_OverlayBlocksFromCell(Entity* vehicle, const TextureAsset* overlay, const TextureAsset* normals, float low,
                              float high, float value, const uint32_t* cell, int32_t more, int32_t ask)
 {
     D3DTexture* overlayTexture;
     D3DTexture* normalsTexture;
-    const Entity_1498* const end = vehicle->blocksEnd;
+    const VehicleBlockEntry* const end = vehicle->blocksEnd;
     TextureResource_D3DTexture(overlay, &overlayTexture);
     TextureResource_D3DTexture(normals, &normalsTexture);
-    for (const Entity_1498* entry = vehicle->blocks; entry < end; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < end; ++entry)
     {
         VehicleBlock* const block = entry->block;
         if (!block->model)
@@ -572,7 +572,7 @@ void Vehicle_shared_825FB960(Entity* vehicle, const TextureAsset* overlay, const
             WorldMessageFreezeProperties message{};
             WorldMessage_Init(&message, kObjMsgBanjoVehicleBlockGetFreezeProperties);
             Send(block, &message);
-            if (message.unk04)
+            if (message.hidesOverlay)
                 continue;
         }
         const uint32_t offset = PackedGridPos_Sub(*cell, block->cell);

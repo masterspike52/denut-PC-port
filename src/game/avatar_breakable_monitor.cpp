@@ -14,15 +14,15 @@ using namespace avatars_misc;
 namespace
 {
 constexpr uint32_t kPropertyAsset = 0x2012;     // of a body: the asset it came from
-constexpr uint32_t kPropertyBodyEntry = 0x201E; // of a body: its Entity_758
+constexpr uint32_t kPropertyBodyEntry = 0x201E; // of a body: its MovingPart
 
-Entity_AC0BreakableMonitor& Fields(Entity* entity)
+EntityAvatarBreakableMonitorState& Fields(Entity* entity)
 {
     return entity->breakableMonitor;
 }
 
 // Finds the body it watches, and reports that one's parts in the region.
-void FindParts(const Entity_AC0BreakableMonitor& own, void* body, void*& watched)
+void FindParts(const EntityAvatarBreakableMonitorState& own, void* body, void*& watched)
 {
     if (HavokEntity_PropertyValue(body, kPropertyAsset) == own.bodyAsset)
     {
@@ -32,14 +32,14 @@ void FindParts(const Entity_AC0BreakableMonitor& own, void* body, void*& watched
     }
     if (!watched)
         return;
-    const auto* const entry = static_cast<const Entity_758*>(HavokEntity_PropertyPointer(body, kPropertyBodyEntry));
+    const auto* const entry = static_cast<const MovingPart*>(HavokEntity_PropertyPointer(body, kPropertyBodyEntry));
     if (!entry || entry->spareBody != watched)
         return;
     const Vec4 position = HavokEntity_CenterOfMass(body);
     if (LevelShape_ContainsPoint(&position, own.region))
     {
         auto* const part = static_cast<Entity*>(body);
-        EntityAvatarBreakableMonitor_util(own.partTracker, &part);
+        EntityPresenceTracker_ReportEntity(own.partTracker, &part);
     }
 }
 
@@ -76,7 +76,7 @@ void StepTracker(EntityPresenceTracker* tracker)
 
 void SceneBegun(Entity* entity)
 {
-    Entity_AC0BreakableMonitor& own = Fields(entity);
+    EntityAvatarBreakableMonitorState& own = Fields(entity);
     if (!own.regionId)
         return;
     GameWorld* const world = entity->world;
@@ -88,8 +88,8 @@ void SceneBegun(Entity* entity)
     LevelShape_GetAabb(own.region, &min, &max);
     own.regionPhantom = NewPhantom(min, max);
     HavokWorldObject_SetUserData(own.regionPhantom, entity);
-    Common_util_8238EB08(&world->physics, own.regionPhantom, 0);
-    own.regionWalls = UsesStr_regiontexture_82543450(world, own.region);
+    WorldPhysics_AddPhantom(&world->physics, own.regionPhantom, 0);
+    own.regionWalls = RegionWalls_CreateForShape(world, own.region);
 }
 } // namespace
 
@@ -111,7 +111,7 @@ const ObjectClass* EntityAvatarBreakableMonitor_GetClass()
         table.destroy = EntityAvatarBreakableMonitor_Destroy;
         table.handleMessage = EntityAvatarBreakableMonitor_HandleMessage;
         table.step = ObjectClass_DoNothing;
-        table.stepAfterPhysics = EntityAvatarBreakableMonitor_Slot6;
+        table.stepAfterPhysics = EntityAvatarBreakableMonitor_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -121,9 +121,9 @@ const ObjectClass* EntityAvatarBreakableMonitor_GetClass()
 int32_t EntityAvatarBreakableMonitor_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BreakableMonitor& own = Fields(entity);
-    const auto& own1C0 = *static_cast<const EntityAvatarBreakableMonitorParams*>(params);
-    own.bodyAsset = own1C0.bodyAsset;
+    EntityAvatarBreakableMonitorState& own = Fields(entity);
+    const auto& ownParams = *static_cast<const EntityAvatarBreakableMonitorParams*>(params);
+    own.bodyAsset = ownParams.bodyAsset;
     own.partTracker = static_cast<EntityPresenceTracker*>(Mem_Alloc(sizeof(EntityPresenceTracker)));
     if (EntityPresenceTracker* const tracker = own.partTracker)
     {
@@ -136,15 +136,15 @@ int32_t EntityAvatarBreakableMonitor_Init(Object* object, const ObjCreateParams*
     }
     InlineArray_Init(&own.leftBodies, sizeof(void*), 0, 0);
     own.watchedBody = nullptr;
-    own.requiredPartCount = own1C0.requiredPartCount;
-    own.regionId = own1C0.regionId;
+    own.requiredPartCount = ownParams.requiredPartCount;
+    own.regionId = ownParams.regionId;
     return 1;
 }
 
 // 0x823FA468
 void EntityAvatarBreakableMonitor_Destroy(Object* object)
 {
-    Entity_AC0BreakableMonitor& own = Fields(AsEntity(object));
+    EntityAvatarBreakableMonitorState& own = Fields(AsEntity(object));
     if (own.partTracker)
     {
         InlineArray_Free(&own.partTracker->entries);
@@ -162,7 +162,7 @@ void EntityAvatarBreakableMonitor_Destroy(Object* object)
 void EntityAvatarBreakableMonitor_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BreakableMonitor& own = Fields(entity);
+    EntityAvatarBreakableMonitorState& own = Fields(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
@@ -192,9 +192,9 @@ void EntityAvatarBreakableMonitor_HandleMessage(Object* object, void* message)
 }
 
 // 0x823FA650. It skips the avatars' own step.
-void EntityAvatarBreakableMonitor_Slot6(Entity* entity, GameWorld*)
+void EntityAvatarBreakableMonitor_StepAfterPhysics(Entity* entity, GameWorld*)
 {
-    Entity_AC0BreakableMonitor& own = Fields(entity);
+    EntityAvatarBreakableMonitorState& own = Fields(entity);
     if (own.regionPhantom)
     {
         for (int32_t i = 0; i < HavokPhantom_OverlapCount(own.regionPhantom); ++i)
@@ -215,7 +215,7 @@ void EntityAvatarBreakableMonitor_RemoveFromList(Entity* entity, Entity* part)
     {
         if (*body == part)
         {
-            InlineArray_Remove_822ED9F0(&list, body);
+            InlineArray_RemoveUnordered(&list, body);
             return;
         }
     }

@@ -7,7 +7,7 @@
 #include "core/math.h"
 
 struct Array;
-struct Challenges;
+struct PitStopGarage;
 struct D3DPixelShader;
 struct D3DSurface;
 struct D3DVertexDeclaration;
@@ -75,7 +75,7 @@ struct VehicleEditor
     uint32_t heldOffset;        // 0x10, a packed offset the held vehicle's centre goes to
     GameWorld* world;           // 0x14, the world
     Entity* avatar;             // 0x18, the player's avatar, whose outline shows the blocks without a garage
-    Challenges* garage;         // 0x1C, the garage, if any
+    PitStopGarage* garage;         // 0x1C, the garage, if any
     ModelInstance* cursorModel; // 0x20
     VehicleEditorCue cues[44];  // 0x24
     int32_t mode;               // 0x184, the mode
@@ -154,40 +154,40 @@ struct VehicleEditor
     VehicleEditorStick sticks[2]; // 0x310, the left and right stick
 };
 
-void entityMindPlayer_util_8262D3B8(VehicleEditor* editor); // 0x8262D3B8, frees it
+void VehicleEditor_Free(VehicleEditor* editor); // 0x8262D3B8, frees it
 // Starts editing the vehicle, holding held at the offset and turn; paint starts in mode 6.
-void Common_util_8262D4D8(VehicleEditor* editor, Entity* vehicle, Entity* held, Profile* player, int32_t bench,
+void VehicleEditor_StartEditing(VehicleEditor* editor, Entity* vehicle, Entity* held, Profile* player, int32_t bench,
                           const uint32_t* offset, const Vec4* rotation, int32_t paint); // 0x8262D4D8
-void entityMindPlayer_util_8262D5F8(VehicleEditor* editor, Profile* player); // 0x8262D5F8, stops editing
-void Vehicle_util_8262D6B0(VehicleEditor* editor, Vec4* out); // 0x8262D6B0, the cursor in the world
-void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode); // 0x8262D778, changes mode
-void UsesStr_Container_EditorDisplay_helper_82630340(VehicleEditor* editor); // 0x82630340, mode 1's start
-void UsesStr_Container_EditorDisplay_helper_82630558(VehicleEditor* editor, int32_t mode); // 0x82630558, mode 1's end
-void UsesStr_Container_EditorDisplay_helper_8262FBB8(VehicleEditor* editor); // 0x8262FBB8, mode 4's start
-void UsesStr_Container_EditorDisplay_helper_8262E230(VehicleEditor* editor); // 0x8262E230, mode 5's start
-bool Group8221A350_8262F488(VehicleEditor* editor); // 0x8262F488, whether mode 3 offers "exiteditor"
-void GaragePartsDisplay_util_82633D78(VehicleEditor* editor, int32_t cue, const Vec4* position); // 0x82633D78
-void UsesStr_buildmode(VehicleEditor* editor, bool exit); // 0x8262EC50, mode 3's labels
-void UsesStr_paintall(VehicleEditor* editor);             // 0x8262FA50, mode 6's labels
-void entityMindPlayer_util_8262FF20(VehicleEditor* editor); // 0x8262FF20, mode 4's labels
-void Group823B9DC0_8262DE58(VehicleEditor* editor);       // 0x8262DE58, the status dials
-void entityMindPlayer_util_helper_8262DDA8(VehicleEditor* editor); // 0x8262DDA8
-void Common_util_helper_8262DB28(VehicleEditor* editor, Entity* vehicle, int32_t paint); // 0x8262DB28
-bool entityMindPlayer_util_82633230(VehicleEditor* editor); // 0x82633230, keeps the cursor in reach
-void entityMindPlayer_util_826321C0(VehicleEditor* editor); // 0x826321C0
-void entityMindPlayer_util_helper_826322F8(VehicleEditor* editor, Entity* held, const uint32_t* position,
+void VehicleEditor_StopEditing(VehicleEditor* editor, Profile* player); // 0x8262D5F8, stops editing
+void VehicleEditor_GetCursorPosition(VehicleEditor* editor, Vec4* out); // 0x8262D6B0, the cursor in the world
+void VehicleEditor_SetMode(VehicleEditor* editor, int32_t mode); // 0x8262D778, changes mode
+void VehicleEditor_StartPlacing(VehicleEditor* editor); // 0x82630340, mode 1's start
+void VehicleEditor_EndPlacing(VehicleEditor* editor, int32_t mode); // 0x82630558, mode 1's end
+void VehicleEditor_StartPicking(VehicleEditor* editor); // 0x8262FBB8, mode 4's start
+void VehicleEditor_ClearMarksAndDropHeld(VehicleEditor* editor); // 0x8262E230, mode 5's start
+bool VehicleEditor_CanExit(VehicleEditor* editor); // 0x8262F488, whether mode 3 offers "exiteditor"
+void VehicleEditor_PlayCue(VehicleEditor* editor, int32_t cue, const Vec4* position); // 0x82633D78
+void VehicleEditor_UpdateSelectLabels(VehicleEditor* editor, bool exit); // 0x8262EC50, mode 3's labels
+void VehicleEditor_UpdatePaintLabels(VehicleEditor* editor);             // 0x8262FA50, mode 6's labels
+void VehicleEditor_UpdatePickLabels(VehicleEditor* editor); // 0x8262FF20, mode 4's labels
+void VehicleEditor_UpdateStatusDials(VehicleEditor* editor);       // 0x8262DE58, the status dials
+void VehicleEditor_LetGoOfVehicle(VehicleEditor* editor); // 0x8262DDA8
+void VehicleEditor_SetUpForVehicle(VehicleEditor* editor, Entity* vehicle, int32_t paint); // 0x8262DB28
+bool VehicleEditor_ClampCursor(VehicleEditor* editor); // 0x82633230, keeps the cursor in reach
+void VehicleEditor_UpdateHeldOrigin(VehicleEditor* editor); // 0x826321C0
+void VehicleEditor_SetCursorForHeld(VehicleEditor* editor, Entity* held, const uint32_t* position,
                                            int32_t turn); // 0x826322F8
 // Finds a place for the held vehicle, from the previous cursor with fromPrevious; 1 when it fits.
-int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevious); // 0x82631D68
-void entityMindPlayer_util_helper_82632870(VehicleEditor* editor); // 0x82632870, fills mirrorPlaces
+int32_t VehicleEditor_FindPlaceForHeld(VehicleEditor* editor, int32_t fromPrevious); // 0x82631D68
+void VehicleEditor_CollectMirrorPlaces(VehicleEditor* editor); // 0x82632870, fills mirrorPlaces
 // The turn that mirrors the single block onto the block through kind 2 to 4's axis.
-void entityMindPlayer_util_helper_82632C30(const VehicleBlock* single, const VehicleBlock* block,
+void vehicleBlock_GetMirroredTurn(const VehicleBlock* single, const VehicleBlock* block,
                                            int32_t kind, int32_t* out); // 0x82632C30
-void Group8221A350_82632EF8(VehicleEditor* editor); // 0x82632EF8, places the held vehicle
-bool entityMindPlayer_util_callback_helper(VehicleEditor* editor, const uint32_t* cell); // 0x82632FE8
-int32_t entityMindPlayer_util_callback_8262D008(const uint32_t* cell, void* context); // 0x8262D008
-int32_t entityMindPlayer_util_callback_8262D040(const uint32_t* cell, void* context); // 0x8262D040
-int entityMindPlayer_callback_826340D8(const void* a, const void* b); // 0x826340D8, by distanceSquared
-void entityMindPlayer_util_8262CDA0(VehicleEditor* editor, int32_t mode, int32_t hint); // 0x8262CDA0
-bool entityMindPlayer_util_helper_8262CF40(VehicleEditor* editor, const VehicleBlock* block); // 0x8262CF40
-void entityMindPlayer_util_821B6F40(VehicleEditor* editor); // 0x821B6F40, reads the garage slot's state
+void VehicleEditor_UpdateHeldPlacement(VehicleEditor* editor); // 0x82632EF8, places the held vehicle
+bool VehicleEditor_IsCellOnCursorLayer(VehicleEditor* editor, const uint32_t* cell); // 0x82632FE8
+int32_t VehicleEditor_VisitCellOffLayer(const uint32_t* cell, void* context); // 0x8262D008
+int32_t VehicleEditor_VisitCellOffCursorRay(const uint32_t* cell, void* context); // 0x8262D040
+int VehicleEditorMirrorPlace_CompareScores(const void* a, const void* b); // 0x826340D8, lowest first
+void VehicleEditor_UpdateBlockFading(VehicleEditor* editor, int32_t mode, int32_t hint); // 0x8262CDA0
+bool VehicleEditor_IsBlockInFrontOfCursor(VehicleEditor* editor, const VehicleBlock* block); // 0x8262CF40
+void VehicleEditor_ReadGarageState(VehicleEditor* editor); // 0x821B6F40, reads the garage slot's state

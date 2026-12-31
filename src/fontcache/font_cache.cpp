@@ -195,7 +195,7 @@ void TakeGlyphs(GlyphCache& cache, const FontFile& file)
         i = s_waiting.erase(i);
     }
     if (locked.bits)
-        Common_util_8263E888(cache.texture, 0);
+        D3DTexture_UnlockRect(cache.texture, 0);
 }
 
 // 0x82BEB798
@@ -291,7 +291,7 @@ int32_t FontCache_Startup(const char* metafontPath)
 }
 
 // 0x82BECF58
-void GameFontRenderer_Term_helper_82BECF58()
+void FontCache_ClearFonts()
 {
     const std::scoped_lock lock(Lock());
     s_files.clear();
@@ -299,7 +299,7 @@ void GameFontRenderer_Term_helper_82BECF58()
 }
 
 // 0x82BEB3C0
-const FontCacheFile* FontCache_util_82BEB3C0(uint32_t index)
+const FontCacheFile* FontCache_GetFile(uint32_t index)
 {
     const std::scoped_lock lock(Lock());
     return FileAt(index);
@@ -314,30 +314,30 @@ const FontCacheFont* FontCache_GetFont(uint32_t index)
 }
 
 // 0x82BEB100
-uint8_t GameFontRenderer_util_82BEB100(const FontCacheFont* font, char16_t character)
+uint8_t FontCache_FileOfCharacter(const FontCacheFont* font, char16_t character)
 {
     return character >= kFirstEastAsian ? font->eastAsianFile : font->file;
 }
 
 // 0x82BEB6C0
-uint8_t GameFontRenderer_shared(const FontCacheKey* key)
+uint8_t FontCache_GetGlyphHeight(const FontCacheKey* key)
 {
-    const FontCacheFile* const file = FontCache_util_82BEB3C0(key->file);
+    const FontCacheFile* const file = FontCache_GetFile(key->file);
     return file ? file->height : 0;
 }
 
 // 0x82BEB618
-float GameFontRenderer_util_82BEB618(const FontCacheFont* font)
+float FontCache_GetLineHeight(const FontCacheFont* font)
 {
-    const FontCacheFile* const others = FontCache_util_82BEB3C0(font->eastAsianFile);
-    const FontCacheFile* const file = FontCache_util_82BEB3C0(font->file);
+    const FontCacheFile* const others = FontCache_GetFile(font->eastAsianFile);
+    const FontCacheFile* const file = FontCache_GetFile(font->file);
     if (!others || !file)
         return 0.0f;
     return std::max(static_cast<float>(file->height) * font->scale, static_cast<float>(others->height) * font->eastAsianScale);
 }
 
 // 0x82BEB518
-FontCacheWidths GameFontRenderer_util_82BEB518(const FontCacheKey* key)
+FontCacheWidths FontCache_GetGlyphWidths(const FontCacheKey* key)
 {
     const std::scoped_lock lock(Lock());
     return GlyphOf(*key).widths;
@@ -361,7 +361,7 @@ void* FontCache_CreateGlyphCache(uint32_t width, uint32_t height, D3DDevice*, ui
 }
 
 // 0x82BEC770
-void GameFontRenderer_Term_helper(void* cache)
+void FontCache_DestroyGlyphCache(void* cache)
 {
     const std::scoped_lock lock(Lock());
     auto* const glyphs = static_cast<GlyphCache*>(cache);
@@ -381,21 +381,21 @@ void FontCache_SetGlyphCache(D3DDevice*, void* cache)
 }
 
 // 0x82BED0A0
-void GameFontRenderer_Term_helper_82BED0A0()
+void FontCache_ClearWaitingGlyphs()
 {
     const std::scoped_lock lock(Lock());
     s_waiting.clear();
 }
 
 // 0x82BEB1B0
-const FontCacheGlyph* GameFontRenderer_util_82BEB1B0(void* cache, const FontCacheKey* key)
+const FontCacheGlyph* FontCache_FindGlyph(void* cache, const FontCacheKey* key)
 {
     const std::scoped_lock lock(Lock());
     return cache ? Find(*static_cast<GlyphCache*>(cache), *key) : nullptr;
 }
 
 // 0x82BEC7B8. Gives the glyph a cell, once there are none left the one that was used longest ago.
-void GameFontRenderer_util_82BEC7B8(void* cache, FontCacheKey key)
+void FontCache_RequestGlyph(void* cache, FontCacheKey key)
 {
     const std::scoped_lock lock(Lock());
     auto* const glyphs = static_cast<GlyphCache*>(cache);
@@ -433,7 +433,7 @@ void GameFontRenderer_util_82BEC7B8(void* cache, FontCacheKey key)
 }
 
 // 0x82BECA88. 1 when some of the text's glyphs are still to be read.
-int32_t GameFontRenderer_Precache_helper(void* cache, const char16_t* text, const FontCacheFont* font)
+int32_t FontCache_RequestTextGlyphs(void* cache, const char16_t* text, const FontCacheFont* font)
 {
     if (!font)
         return kFail;
@@ -442,10 +442,10 @@ int32_t GameFontRenderer_Precache_helper(void* cache, const char16_t* text, cons
     int32_t waiting = 0;
     for (; *text; ++text)
     {
-        const FontCacheKey key{*text, GameFontRenderer_util_82BEB100(font, *text)};
-        const FontCacheGlyph* const glyph = GameFontRenderer_util_82BEB1B0(cache, &key);
+        const FontCacheKey key{*text, FontCache_FileOfCharacter(font, *text)};
+        const FontCacheGlyph* const glyph = FontCache_FindGlyph(cache, &key);
         if (!glyph)
-            GameFontRenderer_util_82BEC7B8(cache, key);
+            FontCache_RequestGlyph(cache, key);
         if (!glyph || glyph->state == kStillToRead)
             waiting = 1;
     }

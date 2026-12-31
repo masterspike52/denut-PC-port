@@ -7,7 +7,7 @@
 // One entry of the sound effect priority table, 8 bytes on the Xbox.
 struct SoundEffectPriority
 {
-    uint16_t elementType; // 0x00, the sound effect; World_util_82393060 runs level element types in this order
+    uint16_t elementType; // 0x00, the sound effect; World_RunElementLists runs level element types in this order
     uint16_t unk02;
     int32_t priority; // 0x04, its priority; SoundEffects_Init sorts the highest first
 };

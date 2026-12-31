@@ -62,9 +62,9 @@ D3DSurface* g_shadowTileCopyTarget;               // 0x82E199D0
 D3DTexture* g_rotationNoiseTexture;               // 0x82E199D4
 D3DSurface* g_reflectionColourTarget;             // 0x82E199D8
 D3DSurface* g_reflectionDepthTarget;              // 0x82E199DC
-D3DTexture* dword_82E199E4;
-D3DSurface* dword_82E199E8;
-D3DSurface* dword_82E199EC;
+D3DTexture* g_smallColourTexture; // 0x82E199E4
+D3DSurface* g_smallColourTarget; // 0x82E199E8
+D3DSurface* g_smallShadowTarget; // 0x82E199EC
 int32_t g_renderTargetUsers;     // 0x82E199F0
 int32_t g_drawsOverlay;          // 0x82E1811C
 TextureRecord* g_overlayTexture; // 0x82E18120
@@ -153,7 +153,7 @@ void WorldRenderer_DevicesToWorkers(WorldRenderer* renderer)
 // 0x82379860. The draw-item lists start with room for 10240 items per viewport.
 WorldRenderer* WorldRenderer_Init(WorldRenderer* renderer, GameWorld* world)
 {
-    RenderCache_Init(&renderer->lights);
+    RendererLights_Init(&renderer->lights);
     renderer->world = world;
     renderer->filledBuffer = -1;
     renderer->holdsDevices = 1;
@@ -282,7 +282,7 @@ void WorldRenderer_Destroy(WorldRenderer* renderer)
         Mem_Free(worker);
     }
     for (int viewport = 0; viewport < 2; ++viewport)
-        Game_util_8226DF08(renderer, viewport);
+        WorldRenderer_DeleteViewportTasks(renderer, viewport);
 
     for (int i = 0; i < 2; ++i)
     {
@@ -351,7 +351,7 @@ void WorldRenderer_Destroy(WorldRenderer* renderer)
         delete tasks[0];
         delete tasks[1];
     }
-    RenderCache_Destroy(&renderer->lights);
+    RendererLights_Destroy(&renderer->lights);
 }
 
 namespace
@@ -380,7 +380,7 @@ void RunTask(WorldRenderer* renderer, RendererPass* const (&tasks)[2][2], int vi
     RendererPass* task = tasks[viewport][buffer];
     WorkerTask_Wait(task);
     if (RenderCommandBuffer* const* commands = task->commands)
-        Game_shared_821F1A78(g_device, *commands);
+        D3DDevice_RunCommandBuffer(g_device, *commands);
 }
 
 void RunTask(WorldRenderer* renderer, int pass, int viewport)
@@ -403,7 +403,7 @@ RendererPass* WaitTask(WorldRenderer* renderer, RendererPass* const (&tasks)[2],
 void RunCommands(const RendererPass* task)
 {
     if (task && task->commands)
-        Game_shared_821F1A78(g_device, *task->commands);
+        D3DDevice_RunCommandBuffer(g_device, *task->commands);
 }
 
 // The viewport's message with the first draw context, as the scene passes build it.
@@ -418,29 +418,29 @@ RenderFrameMessage ViewportMessage(const GameWorld* world, int32_t viewport)
     return message;
 }
 
-// Hands each object on the world's 0x50C list the message through vf9.
+// Hands each object on the world's sceneObjects list the message through RenderScenePass.
 void PassToObjects(GameWorld* world, const ScenePassMessage& message)
 {
     for (WorldLink* link = world->sceneObjects.next; link; link = link->next)
-        SceneListObject::FromLink(link)->vf9(&message);
+        SceneListObject::FromLink(link)->RenderScenePass(&message);
 }
 
 // Runs each viewport's five passes, which the worker tasks recorded last frame.
-// Game_util_821EFD38's last two arguments look like a vertex and pixel shader GPR split; they add up to 128.
+// D3DDevice_SetShaderGPRAllocation's last two arguments look like a vertex and pixel shader GPR split; they add up to 128.
 void RunViewportTasks(WorldRenderer* renderer)
 {
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
         if (!g_viewportCameras[viewport])
             continue;
-        Game_util_821EFD38(g_device, 0, 64, 64);
+        D3DDevice_SetShaderGPRAllocation(g_device, 0, 64, 64);
         RunTask(renderer, 0, viewport);
-        Game_util_821EFD38(g_device, 0, 112, 16);
+        D3DDevice_SetShaderGPRAllocation(g_device, 0, 112, 16);
         RunTask(renderer, 1, viewport);
         RunTask(renderer, 2, viewport);
-        Game_util_821EFD38(g_device, 0, 88, 40);
+        D3DDevice_SetShaderGPRAllocation(g_device, 0, 88, 40);
         RunTask(renderer, 3, viewport);
-        Game_util_821EFD38(g_device, 0, 32, 96);
+        D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 96);
         RunTask(renderer, 4, viewport);
     }
 }
@@ -476,7 +476,7 @@ void RenderWorldObjects(GameWorld* world)
     {
         SceneListObject* object = SceneListObject::FromLink(link);
         link = link->next;
-        object->vf8(&message);
+        object->RenderOncePerFrame(&message);
     }
 }
 
@@ -485,8 +485,8 @@ void StartViewportTasks(WorldRenderer* renderer)
 {
     if (renderer->isOverloaded)
     {
-        Game_RenderFrame_helper_8237A0E8(renderer);
-        Game_shared_82244160(renderer);
+        WorldRenderer_ResetCommandBuffers(renderer);
+        WorldRenderer_PostTasks(renderer);
     }
     if (renderer->drawnBuffer == kNoBuffer)
         return;
@@ -494,7 +494,7 @@ void StartViewportTasks(WorldRenderer* renderer)
     {
         if (!ViewportStarted(renderer, renderer->filledBuffer, viewport) &&
             !ViewportStarted(renderer, renderer->drawnBuffer, viewport))
-            Game_util_8226DF08(renderer, viewport);
+            WorldRenderer_DeleteViewportTasks(renderer, viewport);
     }
 }
 
@@ -561,17 +561,17 @@ void Game_RenderFrame()
     Viewport_ApplyAspect();
     Restart_Finish();
     if (CurrentWorld())
-        Game_RenderFrame_helper_82227550(world);
+        World_FillDrawList(world);
     Hooks_Call(18, 0);
 
     if (CurrentWorld())
     {
         WorldRenderer* renderer = world->renderer;
-        Game_RenderFrame_helper_821CE958(renderer);
+        WorldRenderer_BeginFrame(renderer);
         for (int viewport = 0; viewport < kViewportCount; ++viewport)
         {
             if (g_viewportCameras[viewport])
-                Game_RenderFrame_helper_821D4878(renderer, viewport);
+                WorldRenderer_DrawWorldObjects(renderer, viewport);
         }
         RunViewportTasks(renderer);
         ReleaseHeldAssets();
@@ -579,23 +579,23 @@ void Game_RenderFrame()
     }
 
     if (world && world->effectManager)
-        Game_RenderFrame_helper_82220A30(world->effectManager, world, world->clock.time);
+        EffectManager_Update(world->effectManager, world, world->clock.time);
     Hooks_Call(48, 0);
     if (!g_klungoPongScenes && g_app)
-        SceneTable_ForEach(g_app->sceneTable, Game_RenderFrame_callback_823B8128, g_app);
+        SceneTable_ForEach(g_app->sceneTable, SceneTableEntry_RenderToTexture, g_app);
     // Port only: what moves in Klungo's games only does so with each update.
     const bool isKlungos = g_klungosArcade || g_klungosDLC || g_klungoPongScenes;
     const bool hasPictures =
         CurrentWorld() && !isKlungos && PictureMotion_BeginPicture(g_device, world->renderer);
     if (hasPictures && !g_backgroundSkipsColourClear)
         uiPass = 63; // or each picture would need the screen from before
-    Game_util_82246AF0(uiPass);
-    Game_RenderFrame_helper_82283918();
+    Display_BeginFrame(uiPass);
+    Viewports_DrawPasses();
     if (CurrentWorld())
         StartViewportTasks(world->renderer);
-    Game_RenderFrame_helper_82284400();
+    Overlay_Draw();
     scripting::Draw();
-    Game_RenderFrame_helper();
+    Worlds_EndFrame();
     Display_PresentFrame();
     Render_ResetDeviceState();
     if (!g_isPreparingWorld)
@@ -627,15 +627,15 @@ void Game_PrepareWorld()
 }
 
 // 0x823B8128. Draws each scene whose XUI object is still alive, unless the entry's isRemoved is set.
-void Game_RenderFrame_callback_823B8128(void* entryData, void*)
+void SceneTableEntry_RenderToTexture(void* entryData, void*)
 {
     const auto* entry = static_cast<const SceneTableEntry*>(entryData);
     if (XuiHandleIsValid(entry->object) && !entry->isRemoved)
-        Game_RenderFrame_callback_helper(UIScene_FromObject(entry->object));
+        UIScene_RenderToTexture(UIScene_FromObject(entry->object));
 }
 
 // 0x821B8920. Steps each updating world's frame counters, from the last slot; the active one also resets per-frame state.
-void Game_RenderFrame_helper()
+void Worlds_EndFrame()
 {
     WorldSlot* active = g_currentWorldSlot;
     g_activeWorldSlot = active;
@@ -678,13 +678,13 @@ void Game_RenderFrame_helper()
 
 // 0x82283918. Pass 0 runs with each shown viewport's own projection, which is kept for pass 3; pass 3 then stores it
 // with the view and the camera's eye and forward as the viewport's override.
-void Game_RenderFrame_helper_82283918()
+void Viewports_DrawPasses()
 {
     GameWorld* const world = CurrentWorld();
     Matrix44 projections[kViewportCount];
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
-        if (!Game_shared_8223B520(world, viewport))
+        if (!Viewport_SetUpCamera(world, viewport))
             continue;
         dword_82E1B6C8 = 1;
         Viewport_ApplyAspect();
@@ -692,17 +692,17 @@ void Game_RenderFrame_helper_82283918()
         Viewport_ApplyAspect();
         Restart_Finish();
         const ViewportView& slot = g_viewportViews[viewport];
-        Common_util_82239C18(g_drawContexts[2], slot.isActive ? &slot.projection : &g_projectionMatrix);
-        Common_util_82200498(g_drawContexts[2], slot.isActive ? &slot.view : &g_viewMatrix);
-        Game_RenderFrame_helper_822416D8(0, viewport);
+        DrawContext_SetProjection(g_drawContexts[2], slot.isActive ? &slot.projection : &g_projectionMatrix);
+        DrawContext_SetView(g_drawContexts[2], slot.isActive ? &slot.view : &g_viewMatrix);
+        Viewport_DrawPass(0, viewport);
         Restart_Begin();
         Viewport_ApplyAspect();
         Restart_Finish();
         projections[viewport] = g_projectionMatrix;
     }
-    LoadingScreen_util();
-    Game_RenderFrame_helper_8224F2F8(world);
-    if (g_secondToneSwitch || g_adaptsExposure)
+    Display_ResolveSceneTextures();
+    World_RenderFogAndDepthOfField(world);
+    if (g_marksGlow || g_adaptsExposure)
         ToneMapping_Render();
     // Port only: the scene is whole here, and what's drawn from now on is mostly text and signs.
     if (world && (RayTracing_Effects() & render::kRaysForOverhaul))
@@ -713,19 +713,19 @@ void Game_RenderFrame_helper_82283918()
         D3DDevice_ShowRays(g_device);
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
-        if (Game_shared_8223B520(world, viewport))
-            Game_RenderFrame_helper_822416D8(1, viewport);
+        if (Viewport_SetUpCamera(world, viewport))
+            Viewport_DrawPass(1, viewport);
     }
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
-        if (Game_shared_8223B520(world, viewport))
-            Game_RenderFrame_helper_822416D8(2, viewport);
+        if (Viewport_SetUpCamera(world, viewport))
+            Viewport_DrawPass(2, viewport);
     }
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
-        if (!Game_shared_8223B520(world, viewport))
+        if (!Viewport_SetUpCamera(world, viewport))
             continue;
-        Game_RenderFrame_helper_822416D8(3, viewport);
+        Viewport_DrawPass(3, viewport);
         ViewportView& slot = g_viewportViews[viewport];
         slot.projection = projections[viewport];
         slot.view = g_viewMatrix;
@@ -733,12 +733,12 @@ void Game_RenderFrame_helper_82283918()
         slot.isActive = 1;
         slot.forward = g_cameraForward;
     }
-    Game_RenderFrame_helper_822416D8(4, 0);
-    Game_RenderFrame_helper_82208D10();
+    Viewport_DrawPass(4, 0);
+    Viewport_ClearBars();
 }
 
 // 0x822416D8
-void Game_RenderFrame_helper_822416D8(int32_t pass, int32_t viewport)
+void Viewport_DrawPass(int32_t pass, int32_t viewport)
 {
     constexpr int32_t kLastPassInWorld = 2;
     GameWorld* const world = CurrentWorld();
@@ -747,30 +747,30 @@ void Game_RenderFrame_helper_822416D8(int32_t pass, int32_t viewport)
         const WorldRenderer* const renderer = world->renderer;
         if (pass <= kLastPassInWorld && renderer->drawnBuffer != kNoBuffer)
             PictureMotion_SetView(g_device, renderer->buffers[renderer->drawnBuffer], viewport);
-        Game_RenderFrame_helper_822412B8(world, pass, viewport);
+        World_DrawPass(world, pass, viewport);
         D3DDevice_SetMotion(g_device, nullptr);
     }
     else if (pass == 4 && !g_klungoPongScenes)
-        Game_shared_821D6F28(0, 0);
+        Frontend_Draw(0, 0);
     if (g_afterWorldRenderHook)
         g_afterWorldRenderHook(world);
 }
 
 // 0x8223B520
-bool Game_shared_8223B520(GameWorld* world, int32_t viewport)
+bool Viewport_SetUpCamera(GameWorld* world, int32_t viewport)
 {
     if (!g_isViewportUsed[viewport])
         return false;
     Camera* const camera = g_viewportCameras[viewport];
-    return Game_shared_822BC8E8(world, viewport, camera, 0) && Game_shared_82248958(world, viewport, camera);
+    return Camera_MakeCurrent(world, viewport, camera, 0) && Camera_FitDepthToWorld(world, viewport, camera);
 }
 
 // 0x82208D10. Bars at the sides then at the top and bottom; the Xbox takes the camera's x, not its y, from the bottom
 // bar's top.
-void Game_RenderFrame_helper_82208D10()
+void Viewport_ClearBars()
 {
-    const float aspect = Game_util_82208C50();
-    const float target = Game_util_822050D0();
+    const float aspect = Viewport_GetCameraAspect();
+    const float target = Viewport_GetDisplayAspect();
     Viewport_ApplyAspect();
     if (aspect == target)
         return;
@@ -834,7 +834,7 @@ void WorkerTask_Post(RendererWorker* worker, WorkerTask* task)
 }
 
 // 0x8221A110
-WorldDrawEntry* Common_util_8221A110(WorldDrawList* list)
+WorldDrawEntry* WorldDrawList_AddEntry(WorldDrawList* list)
 {
     WorldDrawEntry* entry = &list->entries[list->entryCount++];
     std::memset(entry, 0, sizeof(*entry));
@@ -847,7 +847,7 @@ WorldDrawEntry* Common_util_8221A110(WorldDrawList* list)
 }
 
 // 0x82227550. Empties the world's current draw list, then has each object on its 0x7FC list fill it.
-void Game_RenderFrame_helper_82227550(GameWorld* world)
+void World_FillDrawList(GameWorld* world)
 {
     WorldDrawList* list = world->drawLists[world->bufferIndex];
     list->entryCount = 0;
@@ -862,11 +862,11 @@ void Game_RenderFrame_helper_82227550(GameWorld* world)
     }
     for (WorldObjectEntry* entry = InlineArray_Begin<WorldObjectEntry>(world->objects);
          entry < InlineArray_End<WorldObjectEntry>(world->objects); ++entry)
-        entry->object->vf12(perSlot, list);
+        entry->object->AddToDrawList(perSlot, list);
 }
 
 // 0x821CE958. Swaps the buffers and sets up the new one's items for each active viewport.
-void Game_RenderFrame_helper_821CE958(WorldRenderer* renderer)
+void WorldRenderer_BeginFrame(WorldRenderer* renderer)
 {
     renderer->isOverloaded = 0;
     renderer->drawnBuffer = renderer->filledBuffer;
@@ -877,7 +877,7 @@ void Game_RenderFrame_helper_821CE958(WorldRenderer* renderer)
             renderer->buffers[renderer->filledBuffer]->workerStats[viewport].drawCalls > 7000)
             renderer->isOverloaded = 1;
     }
-    Game_RenderFrame_helper_821CECD0(renderer->buffers[renderer->filledBuffer], renderer->world, &renderer->lights);
+    RendererFrameBuffer_Fill(renderer->buffers[renderer->filledBuffer], renderer->world, &renderer->lights);
     PictureMotion_NoteViews(renderer);
 
     RendererDrawItems* items = renderer->drawItems[renderer->filledBuffer];
@@ -909,49 +909,49 @@ void Game_RenderFrame_helper_821CE958(WorldRenderer* renderer)
         if (renderer->buffers[renderer->filledBuffer]->views[viewport].isStarted)
         {
             started[viewport] = 1;
-            Game_RenderFrame_helper_821B95A8(renderer, viewport);
+            WorldRenderer_CreatePasses(renderer, viewport);
         }
     }
-    Game_util_82267458(renderer->targets[renderer->filledBuffer], started);
+    RendererTargets_SetStartedViewports(renderer->targets[renderer->filledBuffer], started);
     if (!renderer->isOverloaded)
-        Game_shared_82244160(renderer);
+        WorldRenderer_PostTasks(renderer);
 }
 
-// 0x821D4878. Runs the viewport's first worldPasses task from the current buffer.
-void Game_RenderFrame_helper_821D4878(WorldRenderer* renderer, int32_t viewport)
+// 0x821D4878. Runs the viewport's pass over the world's objects from the current buffer.
+void WorldRenderer_DrawWorldObjects(WorldRenderer* renderer, int32_t viewport)
 {
-    Game_util_821EFD38(g_device, 0, 40, 88);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 40, 88);
     RunTask(renderer, renderer->worldPasses[0], viewport);
 }
 
 // 0x821D4938
-void Game_RenderFrame_helper_821D4938(WorldRenderer* renderer, int32_t viewport)
+void WorldRenderer_DrawSecondObjectGroup(WorldRenderer* renderer, int32_t viewport)
 {
-    Game_util_821EFD38(g_device, 0, 40, 88);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 40, 88);
     RunTask(renderer, renderer->worldPasses[3], viewport);
 }
 
 // 0x822533B0
-void Game_RenderFrame_helper_822533B0(WorldRenderer* renderer, int32_t viewport)
+void WorldRenderer_DrawThirdObjectGroup(WorldRenderer* renderer, int32_t viewport)
 {
-    Game_util_821EFD38(g_device, 0, 40, 88);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 40, 88);
     RunTask(renderer, renderer->worldPasses[4], viewport);
 }
 
 // 0x82243DE0. Resolves the viewport's frame, then runs its last worldPasses task.
-void Game_RenderFrame_helper_82243DE0(GameWorld* world, int32_t viewport)
+void World_DrawBloomObjectGroup(GameWorld* world, int32_t viewport)
 {
     D3DRect rect;
-    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, Game_util_821FFF38(viewport));
-    D3DDevice_Resolve(g_device, 0, &rect, Game_util_821FFF38(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
+    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, PostProcess_GetCurrentViewportCopy(viewport));
+    D3DDevice_Resolve(g_device, 0, &rect, PostProcess_GetCurrentViewportCopy(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
                       nullptr);
     WorldRenderer* const renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 32, 96);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 96);
     RunTask(renderer, renderer->worldPasses[5], viewport);
 }
 
 // 0x82244160. Posts each worker's next task, the per-viewport work, then each worker's buffer and follow-up tasks.
-void Game_shared_82244160(WorldRenderer* renderer)
+void WorldRenderer_PostTasks(WorldRenderer* renderer)
 {
     for (RendererWorker* worker : renderer->workers)
     {
@@ -963,7 +963,7 @@ void Game_shared_82244160(WorldRenderer* renderer)
     for (int viewport = 0; viewport < kViewportCount; ++viewport)
     {
         if (g_viewportCameras[viewport])
-            Game_shared_helper_822313A0(renderer, viewport);
+            WorldRenderer_PostViewportTasks(renderer, viewport);
     }
     for (int i = 0; i < 2; ++i)
         WorkerTask_Post(renderer->workers[i], renderer->statsTasks[i][renderer->filledBuffer]);
@@ -972,11 +972,11 @@ void Game_shared_82244160(WorldRenderer* renderer)
 }
 
 // 0x82284400. Draws the overlay texture fitted to its width, centred vertically, tinted by its alpha.
-void Game_RenderFrame_helper_82284400()
+void Overlay_Draw()
 {
     if (!g_drawsOverlay)
         return;
-    Common_util_821EC7E8(g_overlayTexture, 0);
+    TextureRecord_BindToSampler(g_overlayTexture, 0);
     D3DDevice* device = g_device;
     const uint32_t width = static_cast<uint32_t>(static_cast<int64_t>(g_overlayHigh[0] - g_overlayLow[0]));
     D3DViewport saved;
@@ -987,8 +987,8 @@ void Game_RenderFrame_helper_82284400()
     saved.minZ = device->viewport[4];
     saved.maxZ = device->viewport[5];
 
-    const int32_t textureWidth = GetU16_24(g_overlayTexture);
-    const int32_t textureHeight = GetU16_26(g_overlayTexture);
+    const int32_t textureWidth = TextureRecord_GetWidth(g_overlayTexture);
+    const int32_t textureHeight = TextureRecord_GetHeight(g_overlayTexture);
     const uint32_t height = static_cast<uint32_t>(static_cast<int64_t>(
         static_cast<float>(textureHeight) / static_cast<float>(textureWidth) * static_cast<float>(width)));
     D3DViewport viewport;
@@ -1009,7 +1009,7 @@ void Game_RenderFrame_helper_82284400()
     device->pixelConstant0[2] = 1.0f;
     device->pixelConstant0[3] = g_overlayAlpha;
     device->dirtyPixelConstants |= 1ull << 63;
-    D3DDevice_SetStateBit31(g_device, 1);
+    D3DDevice_SetAlphaBlendEnable(g_device, 1);
     device = g_device;
     device->colourWriteMask = 7;
     device->colourWriteMasks = (device->colourWriteMasks & ~0xFu) | (device->renderTarget ? 7u : 0u);
@@ -1035,7 +1035,7 @@ uint32_t g_shadowScale = 1;
 
 // 0x82267458. When the started viewports change, remakes their surfaces and the texture headers placed over
 // g_shadowMapTextures; with two viewports the second's sit one surface's EDRAM size further in.
-void Game_util_82267458(RendererTargets* targets, const uint8_t* started)
+void RendererTargets_SetStartedViewports(RendererTargets* targets, const uint8_t* started)
 {
     constexpr uint32_t kShadowFormat = 0x2D200196;
     int32_t count = 0;
@@ -1325,7 +1325,7 @@ void RenderTargets_FollowOptions()
         if (!slot.world || !slot.world->renderer)
             continue;
         for (RendererTargets* const targets : slot.world->renderer->targets)
-            Game_util_82267458(targets, kNoneStarted); // which are made again with the next frame
+            RendererTargets_SetStartedViewports(targets, kNoneStarted); // which are made again with the next frame
         slot.world->drawsShadowTiles = 1;
         slot.world->shadowTileColumn = 0;
         slot.world->shadowTileRow = 0;
@@ -1364,12 +1364,12 @@ RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index
         RotationNoise_Fill();
     }
     CreateReflectionTargets();
-    if (!dword_82E199E4)
-        dword_82E199E4 = CreatePlainTexture(64, 64, kTargetColourFormat);
-    if (!dword_82E199E8)
-        dword_82E199E8 = D3DDevice_CreateSurface(256, 256, kTargetColourFormat, 0, nullptr);
-    if (!dword_82E199EC)
-        dword_82E199EC = D3DDevice_CreateSurface(256, 256, kTargetShadowFormat, 0, nullptr);
+    if (!g_smallColourTexture)
+        g_smallColourTexture = CreatePlainTexture(64, 64, kTargetColourFormat);
+    if (!g_smallColourTarget)
+        g_smallColourTarget = D3DDevice_CreateSurface(256, 256, kTargetColourFormat, 0, nullptr);
+    if (!g_smallShadowTarget)
+        g_smallShadowTarget = D3DDevice_CreateSurface(256, 256, kTargetShadowFormat, 0, nullptr);
     for (int viewport = 0; viewport < 2; ++viewport)
     {
         for (int i = 0; i < 2; ++i)
@@ -1389,7 +1389,7 @@ RendererTargets* RenderTargetsUser_Init(RendererTargets* targets, uint32_t index
 void RenderTargetsUser_Destroy(RendererTargets* targets)
 {
     const uint8_t started[2] = {0, 0};
-    Game_util_82267458(targets, started);
+    RendererTargets_SetStartedViewports(targets, started);
     if (g_renderTargetUsers-- != 1)
         return;
 
@@ -1450,10 +1450,10 @@ void RenderTargetsUser_Destroy(RendererTargets* targets)
         Resource_UnbindAndRelease(&g_rotationNoiseTexture);
     ReleaseReflectionTargets();
     ReleaseDrawnTextures(true);
-    if (dword_82E199E4)
-        Resource_UnbindAndRelease(&dword_82E199E4);
-    ReleaseSurface(dword_82E199E8);
-    ReleaseSurface(dword_82E199EC);
+    if (g_smallColourTexture)
+        Resource_UnbindAndRelease(&g_smallColourTexture);
+    ReleaseSurface(g_smallColourTarget);
+    ReleaseSurface(g_smallShadowTarget);
 }
 
 // 0x8237C6B8. The buffer is 4 MB though only its first 4 KB are written.
@@ -1479,15 +1479,15 @@ void RotationNoise_Fill()
     void* data = nullptr;
     uint32_t pitch = 0;
     uint32_t layout[2] = {};
-    World_util_8263E420(texture, 0, 0, 0x1000, &data, &pitch, &layout[0], &layout[1]);
-    TextureResource_util_827E51C8(data, pitch / desc.bytesPerBlock, desc.heightInBlocks, nullptr, noise, 128, &rect,
+    D3DTexture_LockLevel(texture, 0, 0, 0x1000, &data, &pitch, &layout[0], &layout[1]);
+    XGTileSurface(data, pitch / desc.bytesPerBlock, desc.heightInBlocks, nullptr, noise, 128, &rect,
                                   desc.bytesPerBlock);
     D3DResource_Unlock(texture, texture->baseAddressWord & 0xFFFFF000u, texture->mipAddressWord & 0xFFFFF000u);
     Mem_Free(noise);
 }
 
 // 0x822313A0. Posts the viewport's tasks for the buffer being filled, in the order the workers run them.
-void Game_shared_helper_822313A0(WorldRenderer* renderer, int32_t viewport)
+void WorldRenderer_PostViewportTasks(WorldRenderer* renderer, int32_t viewport)
 {
     const int32_t buffer = renderer->filledBuffer;
     RendererWorker* const first = renderer->workers[0];
@@ -1518,7 +1518,7 @@ void Game_shared_helper_822313A0(WorldRenderer* renderer, int32_t viewport)
 }
 
 // 0x8226DF08. Deletes the viewport's tasks in both buffers; the pointers are left as they are.
-void Game_util_8226DF08(WorldRenderer* renderer, int32_t viewport)
+void WorldRenderer_DeleteViewportTasks(WorldRenderer* renderer, int32_t viewport)
 {
     if (!renderer->hasTasks[viewport])
         return;
@@ -1548,7 +1548,7 @@ void Game_util_8226DF08(WorldRenderer* renderer, int32_t viewport)
 
 // 0x8237A0E8. Waits for both workers, then resets the command buffers of every viewport that has tasks. The Xbox also
 // waits for the GPU, but here each buffer waits for its own last run.
-void Game_RenderFrame_helper_8237A0E8(WorldRenderer* renderer)
+void WorldRenderer_ResetCommandBuffers(WorldRenderer* renderer)
 {
     for (RendererWorker* worker : renderer->workers)
     {
@@ -1562,33 +1562,33 @@ void Game_RenderFrame_helper_8237A0E8(WorldRenderer* renderer)
         {
             if (!renderer->hasTasks[viewport])
                 continue;
-            Game_RenderFrame_helper_8237A270(renderer->mapPasses[0][viewport][buffer]->commands);
-            Game_RenderFrame_helper_8237A270(renderer->mapPasses[1][viewport][buffer]->commands);
-            Game_RenderFrame_helper_8237A270(renderer->mapPasses[2][viewport][buffer]->commands);
-            Game_RenderFrame_helper_8237A270(renderer->mapPasses[4][viewport][buffer]->commands);
-            Game_RenderFrame_helper_8237A270(renderer->mapPasses[3][viewport][buffer]->commands);
+            RenderCommandBuffer_Reset(renderer->mapPasses[0][viewport][buffer]->commands);
+            RenderCommandBuffer_Reset(renderer->mapPasses[1][viewport][buffer]->commands);
+            RenderCommandBuffer_Reset(renderer->mapPasses[2][viewport][buffer]->commands);
+            RenderCommandBuffer_Reset(renderer->mapPasses[4][viewport][buffer]->commands);
+            RenderCommandBuffer_Reset(renderer->mapPasses[3][viewport][buffer]->commands);
             for (int pass = 0; pass < 3; ++pass)
-                Game_RenderFrame_helper_8237A270(renderer->itemPasses[viewport][pass][buffer]->commands);
+                RenderCommandBuffer_Reset(renderer->itemPasses[viewport][pass][buffer]->commands);
             for (int pass = 0; pass < 4; ++pass)
-                Game_RenderFrame_helper_8237A270(renderer->scenePasses[pass][viewport][buffer]->commands);
+                RenderCommandBuffer_Reset(renderer->scenePasses[pass][viewport][buffer]->commands);
             for (int pass = 0; pass < 6; ++pass)
-                Game_RenderFrame_helper_8237A270(renderer->worldPasses[pass][viewport][buffer]->commands);
+                RenderCommandBuffer_Reset(renderer->worldPasses[pass][viewport][buffer]->commands);
         }
     }
 }
 
 // 0x8237A270. Begins and ends the command buffer empty on the command-buffer device, which resets it.
-void Game_RenderFrame_helper_8237A270(RenderCommandBuffer* const* commands)
+void RenderCommandBuffer_Reset(RenderCommandBuffer* const* commands)
 {
     const uint64_t tags[5] = {};
     D3DDevice* device = g_commandBufferDevice;
-    Game_util_82640818(device, *commands, 16, tags, nullptr, 0);
-    Game_util_82640DE8(device);
+    D3DDevice_BeginCommandBuffer(device, *commands, 16, tags, nullptr, 0);
+    D3DDevice_EndCommandBuffer(device);
 }
 
 // 0x8224CF70. Renders a scene that has its own pass into a rectangle aligned to 32 units, then resolves it into the
 // scene's texture.
-void Game_RenderFrame_callback_helper(UIScene* scene)
+void UIScene_RenderToTexture(UIScene* scene)
 {
     if (scene->transitionState == 5 || !scene->hasOwnRenderPass)
         return;
@@ -1608,28 +1608,28 @@ void Game_RenderFrame_callback_helper(UIScene* scene)
     rect.x2 = toPixels(left + scene->renderWidth);
     rect.y2 = toPixels(top + scene->renderHeight);
     Render_SaveTargetsAndClear(&rect);
-    Game_util_821CB380(context, 0);
+    XuiRender_Begin(context, 0);
     Matrix44 saved;
     ComObject_CallVf24(context, &saved);
     const Matrix44 view = Matrix44_Scaling(scale, scale, 1.0f);
     ComObject_CallVf23(context, &view);
     XuiMessage message;
     XuiRenderData data;
-    Game_util_823B2BA0(&message, &data, context);
+    XuiMessage_InitDefaultRender(&message, &data, context);
     XuiSendMessage(scene->object, &message);
     ComObject_CallVf23(context, &saved);
-    CXuiModule_util(context);
-    Game_util_821D53E8(g_device, 1);
+    XuiRender_End(context);
+    D3DDevice_SetViewportEnabled(g_device, 1);
     Render_ResolveAndRestoreTargets(scene->renderTexture);
 }
 
 int32_t g_drawsVolumeClouds = 1; // 0x82D9A3D8
 
-// 0x821EEE28. The viewport's three shadow tasks, last first, each under its predication, then pass 0's opaque task.
-void Game_RenderFrame_helper_821EEE28(WorldRenderer* renderer, int32_t viewport)
+// 0x821EEE28. The viewport's three slices of view items, last first, each under its predication, then the sky models.
+void WorldRenderer_DrawViewItemsAndSky(WorldRenderer* renderer, int32_t viewport)
 {
     constexpr uint32_t kPredication[3] = {3, 12, 0};
-    Game_util_821EFD38(g_device, 0, 32, 96);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 96);
     for (int i = 2; i >= 0; --i)
     {
         if (RendererPass* const task = WaitTask(renderer, renderer->itemPasses[viewport][i], viewport))
@@ -1716,7 +1716,7 @@ void TraceSceneRays(WorldRenderer* renderer, int32_t viewport)
     D3DDevice_BeginRayDepths(g_device, view.port, view.projection,
                              {RayTracing_Effects(), g_graphicsQuality.rayQuality, g_graphicsQuality.rayView,
                               level && level->timeOfDayIndex == kNight});
-    Game_RenderFrame_helper_821EEE28(renderer, viewport);
+    WorldRenderer_DrawViewItemsAndSky(renderer, viewport);
     RunCommands(WaitTask(renderer, renderer->scenePasses[2][viewport], viewport));
     RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));
     RunCommands(WaitTask(renderer, renderer->scenePasses[1][viewport], viewport)); // for what's see-through
@@ -1725,8 +1725,8 @@ void TraceSceneRays(WorldRenderer* renderer, int32_t viewport)
 } // namespace
 
 // 0x823946F8. Pass 0's scene: the recorded tasks, the first three particle tables, the effects over the scene copy
-// and the water; then the scene copies, the render hook and the 0x50C list's vf9.
-void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
+// and the water; then the scene copies, the render hook and the sceneObjects' RenderScenePass.
+void World_DrawEarlyScene(GameWorld* world, int32_t viewport)
 {
     const RenderFrameMessage frame = ViewportMessage(world, viewport);
     const ScenePassMessage message{0, static_cast<uint32_t>(viewport), &frame};
@@ -1736,36 +1736,36 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
     TraceSceneRays(world->renderer, viewport);
     if (reflections != EffectLevel::Off)
         D3DDevice_BeginReflections(g_device, false);
-    Game_RenderFrame_helper_821EEE28(world->renderer, viewport);
+    WorldRenderer_DrawViewItemsAndSky(world->renderer, viewport);
     WorldRenderer* renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 64, 64);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 64, 64);
     RunCommands(WaitTask(renderer, renderer->scenePasses[2][viewport], viewport));
     renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 40, 88);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 40, 88);
     RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));
     DrawSolidEffects(renderer, viewport, reflections, reflectsRays);
     for (int i = 0; i < 3; ++i)
-        Game_shared_82248010(world->particles.tables[i], world->particles.world, viewport);
+        ParticleEmitterTable_Render(world->particles.tables[i], world->particles.world, viewport);
     if (world->effectManager)
-        Game_RenderFrame_helper_8223C178(world->effectManager, world->clock.time, viewport);
+        EffectManager_DrawOverSceneCopy(world->effectManager, world->clock.time, viewport);
     if (world->water->bodyCount > 0)
     {
         renderer = world->renderer;
         MirrorSceneInWater(renderer, viewport);
         RendererFrameBuffer* const buffer = renderer->drawnBuffer < 0 ? nullptr : renderer->buffers[renderer->drawnBuffer];
-        Game_RenderFrame_helper_8223B818(world->water, viewport, buffer ? &buffer->views[viewport].projection : nullptr);
+        LevelWater_Render(world->water, viewport, buffer ? &buffer->views[viewport].projection : nullptr);
     }
 
     D3DRect rect;
-    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, Common_util_82208B50());
-    // Port only: until LoadingScreen_util resolves the depth again, just the decals read its words.
-    D3DDevice_Resolve(g_device, 0x14 | (world->decalEntries ? 0 : kResolveBriefWords), &rect, Common_util_82208B50(),
+    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, PostProcess_GetViewportDepth());
+    // Port only: until Display_ResolveSceneTextures resolves the depth again, just the decals read its words.
+    D3DDevice_Resolve(g_device, 0x14 | (world->decalEntries ? 0 : kResolveBriefWords), &rect, PostProcess_GetViewportDepth(),
                       nullptr, 0, 0, nullptr, 1.0f, 0, nullptr);
-    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, Game_util_821FFF38(viewport));
-    D3DDevice_Resolve(g_device, kResolveRare, &rect, Game_util_821FFF38(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
+    Viewport_GetSplitScreenPixelRect(static_cast<uint32_t>(viewport), &rect, PostProcess_GetCurrentViewportCopy(viewport));
+    D3DDevice_Resolve(g_device, kResolveRare, &rect, PostProcess_GetCurrentViewportCopy(viewport), nullptr, 0, 0, nullptr, 1.0f, 0,
                       nullptr);
     renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 40, 88);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 40, 88);
     WaitTask(renderer, renderer->worldPasses[1][viewport], viewport);
 
     VolumeClouds& clouds = world->volumeClouds;
@@ -1775,17 +1775,17 @@ void Game_RenderFrame_helper_823946F8(GameWorld* world, int32_t viewport)
         g_scenePassHook(world, static_cast<uint32_t>(viewport), 0);
     PassToObjects(world, message);
     if (!g_klungoPongScenes)
-        Game_shared_821D6F28(1, false);
+        Frontend_Draw(1, false);
 }
 
-// 0x82394AD8. The later scene pass: pass 1's opaque task, the 0x50C list's vf9, the last three particle tables and
-// the second render hook, then pass 3's task, whose commands run only with a single camera.
-void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport)
+// 0x82394AD8. The later scene pass: the see-through items, the sceneObjects' RenderScenePass, the last three particle
+// tables and the second render hook, then the shadow balls, only with a single camera.
+void World_DrawLateScene(GameWorld* world, int32_t viewport)
 {
     const RenderFrameMessage frame = ViewportMessage(world, viewport);
     const ScenePassMessage message{0, static_cast<uint32_t>(viewport), &frame};
     WorldRenderer* renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 32, 96);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 96);
     SceneView view;
     const bool hasGlass = HasRays(renderer, render::kRaysForGlass) && SceneViewOf(renderer, viewport, &view);
     if (hasGlass)
@@ -1795,11 +1795,11 @@ void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport)
         D3DDevice_DrawReflections(g_device, view.port, view.projection, 0, RaysAreHalfSize(), true);
     PassToObjects(world, message);
     for (int i = 3; i < 6; ++i)
-        Game_shared_82248010(world->particles.tables[i], world->particles.world, viewport);
+        ParticleEmitterTable_Render(world->particles.tables[i], world->particles.world, viewport);
     if (g_laterScenePassHook)
         g_laterScenePassHook(world, static_cast<uint32_t>(viewport), 0);
     renderer = world->renderer;
-    Game_util_821EFD38(g_device, 0, 32, 96);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 96);
     if (RendererPass* const task = WaitTask(renderer, renderer->scenePasses[3][viewport], viewport))
     {
         // Port only: rays already find the shade that these shadow balls stand in for.
@@ -1810,13 +1810,13 @@ void Game_RenderFrame_helper_82394AD8(GameWorld* world, int32_t viewport)
 }
 
 // 0x821F3940. Pass 0's world draws, then with one camera the volume clouds' recorded commands for this frame.
-void Game_RenderFrame_helper_821F3940(GameWorld* world, int32_t viewport)
+void World_DrawScene(GameWorld* world, int32_t viewport)
 {
-    Game_RenderFrame_helper_823946F8(world, viewport);
-    Game_RenderFrame_helper_821FD6E0(world, viewport);
+    World_DrawEarlyScene(world, viewport);
+    VolumetricDecals_Draw(world, viewport);
     if (world->effectManager)
-        Game_RenderFrame_helper_821D4E48(world->effectManager, world->clock.time, viewport);
-    Game_RenderFrame_helper_82394AD8(world, viewport);
+        EffectManager_DrawSceneParticles(world->effectManager, world->clock.time, viewport);
+    World_DrawLateScene(world, viewport);
 
     int32_t cameras = 0;
     for (Camera* camera : g_viewportCameras)
@@ -1831,8 +1831,8 @@ void Game_RenderFrame_helper_821F3940(GameWorld* world, int32_t viewport)
     {
         if (clouds.shadowFrames[i] != clouds.frameCount)
             continue;
-        if (const VolumeClouds_C0* commands = clouds.commandBuffers[3 + i])
-            Game_shared_821F1A78(g_device, commands);
+        if (const VolumeCloudsCommandBuffer* commands = clouds.commandBuffers[3 + i])
+            D3DDevice_RunCommandBuffer(g_device, commands);
         return;
     }
 }

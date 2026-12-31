@@ -140,7 +140,7 @@ int32_t BodyIndex(const Rope* rope, const void* body)
 
 void KeyframeBody(HavokReferencedObject* body)
 {
-    hkpRigidBody_SetMotionType(reinterpret_cast<Entity_758_D4*>(body), kMotionTypeKeyframed, 1, 0);
+    hkpRigidBody_SetMotionType(reinterpret_cast<HavokRigidBody*>(body), kMotionTypeKeyframed, 1, 0);
 }
 
 void AddBodyProperty(void* body, uint32_t key)
@@ -179,15 +179,15 @@ bool CreateEnd(const Rope* rope, const RopeParams* params, int32_t kind, uint32_
             *block = static_cast<RopeAttachBlock*>(Mem_Alloc(sizeof(RopeAttachBlock)));
             **block = *reinterpret_cast<const RopeAttachBlock*>(Caff_Pointer(blockAddress));
         }
-        *end = Rope_CreateEndKind0();
+        *end = RopeEndAttachment_Create();
         *size = SegmentSize{rope->segmentLength, rope->segmentRadius, rope->segmentMass, rope->segmentLength};
         return true;
     case 1:
-        *end = Rope_util_82543A78(kMagnetLength, kMagnetRadius);
+        *end = RopeEndMagnet_Create(kMagnetLength, kMagnetRadius);
         *size = SegmentSize{params->magnetLength, params->magnetRadius, params->magnetMass, params->magnetPivotLength};
         return true;
     case 2:
-        *end = Rope_GetClass_callback_helper_825445B0(&params->stickCue, &params->letGoCue, params->phantomHalfSize,
+        *end = RopeEndStickyBall_Create(&params->stickCue, &params->letGoCue, params->phantomHalfSize,
                                                       params->pull);
         *size = SegmentSize{params->ballLength, params->ballRadius, params->ballMass, params->ballPivotLength};
         return true;
@@ -240,16 +240,16 @@ const ObjectClass* Rope_GetClass()
         table.init = Rope_Init;
         table.destroy = Rope_Destroy;
         table.handleMessage = Rope_HandleMessage;
-        table.step = Rope_Slot5;
-        table.stepAfterPhysics = Rope_Slot6;
-        table.addToDrawList = Rope_GetClass_callback_824F6898;
+        table.step = Rope_Step;
+        table.stepAfterPhysics = Rope_StepAfterPhysics;
+        table.addToDrawList = Rope_AddToDrawList;
         return table;
     }();
     return &objectClass;
 }
 
 // 0x824F6898. Each segment is a model of its own, or they're all bones of the entity's.
-WorldDrawEntry* Rope_GetClass_callback_824F6898(Entity* entity, void* const* unk,
+WorldDrawEntry* Rope_AddToDrawList(Entity* entity, void* const* unk,
                                                              WorldDrawList* list)
 {
     constexpr uint32_t kTinted = 0x1000;
@@ -260,7 +260,7 @@ WorldDrawEntry* Rope_GetClass_callback_824F6898(Entity* entity, void* const* unk
     {
         if (!rope->model)
             return nullptr;
-        WorldDrawEntry* const entry = Common_util_82219FD8(rope, unk, list);
+        WorldDrawEntry* const entry = Entity_AddToDrawList(rope, unk, list);
         if (entry)
         {
             Color_UnpackArgb(rope->drawColor, entry->tint);
@@ -276,31 +276,31 @@ WorldDrawEntry* Rope_GetClass_callback_824F6898(Entity* entity, void* const* unk
     {
         ModelInstance* const model = i == 0 ? startModel : i == rope->segmentCount - 1 ? endModel : rope->segmentModel;
         WorldDrawEntry* const entry =
-            Rope_GetClass_callback_helper(rope, model, list, rope->segmentPositions[i], rope->segmentRotations[i]);
-        Rope_GetClass_callback_helper_8252E6D0(rope, i, entry, true);
+            Rope_AddSegmentToDrawList(rope, model, list, rope->segmentPositions[i], rope->segmentRotations[i]);
+        Rope_RecordSegment(rope, i, entry, true);
     }
     if (rope->drawsExtraSegment)
-        Rope_GetClass_callback_helper(rope, rope->segmentModel, list, rope->extraPosition, rope->extraRotation);
+        Rope_AddSegmentToDrawList(rope, rope->segmentModel, list, rope->extraPosition, rope->extraRotation);
     for (int32_t i = 0; i < rope->firstActive; ++i)
-        Rope_GetClass_callback_helper_8252E6D0(rope, i, nullptr, false);
+        Rope_RecordSegment(rope, i, nullptr, false);
     for (int32_t i = rope->endActive; i < rope->segmentCount; ++i)
-        Rope_GetClass_callback_helper_8252E6D0(rope, i, nullptr, false);
+        Rope_RecordSegment(rope, i, nullptr, false);
     return nullptr;
 }
 
-// 0x824F6A78. As Common_util_82219FD8, but placed on its own and always tinted.
-WorldDrawEntry* Rope_GetClass_callback_helper(Rope* rope, ModelInstance* model,
+// 0x824F6A78. As Entity_AddToDrawList, but placed on its own and always tinted.
+WorldDrawEntry* Rope_AddSegmentToDrawList(Rope* rope, ModelInstance* model,
                                                            WorldDrawList* list, const Vec4& position,
                                                            const Vec4& rotation)
 {
-    WorldDrawEntry* const entry = Common_util_8221A110(list);
+    WorldDrawEntry* const entry = WorldDrawList_AddEntry(list);
     entry->model = model;
     Matrix44 transform = Matrix44_RotationQuaternion(rotation);
     transform.r[3] = Vec4{position.x, position.y, position.z, 1.0f};
     *entry->frames = transform;
     entry->center = TransformPoint(rope->sphereCentre, rope->transform);
     entry->radius = rope->sphereRadius * rope->modelScale * rope->scaleZ;
-    const Vec4 tint = Common_util_82219CA0(rope);
+    const Vec4 tint = Entity_GetColour(rope);
     entry->color[0] = tint.x;
     entry->color[1] = tint.y;
     entry->color[2] = tint.z;
@@ -326,7 +326,7 @@ WorldDrawEntry* Rope_GetClass_callback_helper(Rope* rope, ModelInstance* model,
 }
 
 // 0x824F6D08. Takes the segments' places from the bodies, then steps what sits at the ends.
-void Rope_Slot6(Entity* entity, GameWorld* world)
+void Rope_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     constexpr float kQuarterTurn = 1.5707964f; // flt_82109808
     auto* const rope = static_cast<Rope*>(entity);
@@ -338,7 +338,7 @@ void Rope_Slot6(Entity* entity, GameWorld* world)
         int32_t i = rope->firstActive;
         if (i == 0)
         {
-            Rope_util_8234AB60(&transform, physics->bodies[0]);
+            HavokRigidBody_GetCurrentTransform(&transform, physics->bodies[0]);
             rope->segmentPositions[0] = transform.r[3];
             hkQuaternion_setFromRotation(&rope->segmentRotations[0], &transform);
             if (rope->startKind == 1)
@@ -353,14 +353,14 @@ void Rope_Slot6(Entity* entity, GameWorld* world)
         for (; i < rope->endActive; ++i)
         {
             HavokReferencedObject* const body = physics->bodies[i];
-            Rope_util_8234AB60(&transform, body);
+            HavokRigidBody_GetCurrentTransform(&transform, body);
             rope->segmentPositions[i] = transform.r[3];
             hkQuaternion_setFromRotation(&rope->segmentRotations[i], &transform);
             rope->segmentAngularVelocities[i] = HavokRigidBody_AngularVelocity(body);
         }
-        Rope_GetClass_callback_helper_824F7BB8(rope);
+        Rope_UpdateBounds(rope);
         if (rope->usesOneModel == 1)
-            Rope_shared(rope);
+            Rope_PoseBones(rope);
 
         if (HasStart(rope))
         {
@@ -384,7 +384,7 @@ void Rope_Slot6(Entity* entity, GameWorld* world)
             rope->dropsEndHold = 0;
         }
     }
-    avatar_Slot6(rope, world);
+    avatar_StepAfterPhysics(rope, world);
 }
 
 // 0x824F7068. Makes its bodies, puts them into the world and attaches its ends.
@@ -449,16 +449,16 @@ void Rope_CreatePhysicsRope(Rope* rope)
         rope->segmentRotations = places + count;
         rope->segmentAngularVelocities = places + 2 * count;
         std::fill_n(rope->segmentRotations, count, Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-        Rope_Slot6(rope, rope->world);
+        Rope_StepAfterPhysics(rope, rope->world);
     }
 
     if (HasStart(rope))
     {
         if (rope->startAttachment)
-            Rope_util_824F7808(rope, kStart);
+            Rope_AddEndToWorld(rope, kStart);
         if (rope->startAttachBlock)
         {
-            Rope_GetClass_callback_helper_824F7630(rope, kStart);
+            Rope_AttachEndToBlock(rope, kStart);
             Mem_Free(rope->startAttachBlock);
             rope->startAttachBlock = nullptr;
         }
@@ -468,10 +468,10 @@ void Rope_CreatePhysicsRope(Rope* rope)
     if (HasEnd(rope))
     {
         if (rope->endAttachment)
-            Rope_util_824F7808(rope, kEnd);
+            Rope_AddEndToWorld(rope, kEnd);
         if (rope->endAttachBlock)
         {
-            Rope_GetClass_callback_helper_824F7630(rope, kEnd);
+            Rope_AttachEndToBlock(rope, kEnd);
             Mem_Free(rope->endAttachBlock);
             rope->endAttachBlock = nullptr;
         }
@@ -512,7 +512,7 @@ void Rope_DeleteBuiltRope(PhysicsRope* physics)
 }
 
 // 0x824F7630
-void Rope_GetClass_callback_helper_824F7630(Rope* rope, int32_t end)
+void Rope_AttachEndToBlock(Rope* rope, int32_t end)
 {
     const PhysicsRope* const physics = rope->physicsRope;
     RopeEnd* const attachment = end ? rope->endAttachment : rope->startAttachment;
@@ -530,7 +530,7 @@ void Rope_GetClass_callback_helper_824F7630(Rope* rope, int32_t end)
 }
 
 // 0x824F7808
-void Rope_util_824F7808(Rope* rope, int32_t end)
+void Rope_AddEndToWorld(Rope* rope, int32_t end)
 {
     const PhysicsRope* const physics = rope->physicsRope;
     RopeEnd* const attachment = end ? rope->endAttachment : rope->startAttachment;
@@ -544,18 +544,18 @@ void Rope_util_824F7808(Rope* rope, int32_t end)
 }
 
 // 0x824F79B0. A body of an end that asks for it is marked 0x2025 and 0x201C, the others 0x2019.
-void Rope_GetClass_callback_callback_824F79B0(Rope* rope, void* body, int32_t index)
+void Rope_AddBodyToWorld(Rope* rope, void* body, int32_t index)
 {
     constexpr uint32_t kSegmentProperty = 0x2019;
-    constexpr uint32_t kEndProperty201C = 0x201C;
-    constexpr uint32_t kEndProperty2025 = 0x2025;
+    constexpr uint32_t kPropertyBreaksNothingOff = 0x201C;
+    constexpr uint32_t kPropertyRopeEnd = 0x2025;
     const auto asks = [](RopeEnd* end) { return end->marksBody && end->marksBody(end); };
 
-    Common_util_8238E8E8(&rope->world->physics, body, 1);
+    WorldPhysics_AddBody(&rope->world->physics, body, 1);
     if ((index == 0 && asks(rope->startAttachment)) || (index == rope->segmentCount - 1 && asks(rope->endAttachment)))
     {
-        AddBodyProperty(body, kEndProperty2025);
-        AddBodyProperty(body, kEndProperty201C);
+        AddBodyProperty(body, kPropertyRopeEnd);
+        AddBodyProperty(body, kPropertyBreaksNothingOff);
     }
     else
     {
@@ -565,15 +565,15 @@ void Rope_GetClass_callback_callback_824F79B0(Rope* rope, void* body, int32_t in
 }
 
 // 0x824F7B68
-void Rope_GetClass_callback_callback_824F7B68(Rope* rope, void* body)
+void Rope_RemoveBodyFromWorld(Rope* rope, void* body)
 {
     GameWorld* const world = rope->world;
     avatar_RemoveBodyContactListener(rope, body);
-    Common_util_8238E990(&world->physics, world, body, 1);
+    WorldPhysics_RemoveBody(&world->physics, world, body, 1);
 }
 
 // 0x824F7BB8
-void Rope_GetClass_callback_helper_824F7BB8(Rope* rope)
+void Rope_UpdateBounds(Rope* rope)
 {
     const PhysicsRope* const physics = rope->physicsRope;
     if (!physics)
@@ -588,7 +588,7 @@ void Rope_GetClass_callback_helper_824F7BB8(Rope* rope)
             continue;
         Vec4 bodyMin;
         Vec4 bodyMax;
-        Common_util_82216F80(body, &bodyMin, &bodyMax);
+        HavokEntity_GetBox(body, &bodyMin, &bodyMax);
         min = Min(min, Add(bodyMin, Scale(margin, -1.0f)));
         max = Max(max, Add(bodyMax, margin));
     }
@@ -596,10 +596,10 @@ void Rope_GetClass_callback_helper_824F7BB8(Rope* rope)
     rope->boxMax = max;
 
     const Vec4 centre{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f, (min.z + max.z) * 0.5f, 0.0f};
-    rope->translation = Common_util_82217A50(rope) ? TransformPoint(centre, rope->attachment->inverseParentFrame) : centre;
+    rope->translation = Entity_GetParentKind(rope) ? TransformPoint(centre, rope->attachment->inverseParentFrame) : centre;
     rope->hasTransform = 0;
     rope->wantedPosition = rope->translation;
-    Common_util_82217AC8(rope);
+    Entity_UpdateTransform(rope);
 
     const Vec4 low = Add(min, Scale(centre, -1.0f));
     const Vec4 high = Add(max, Scale(centre, -1.0f));
@@ -614,20 +614,20 @@ void Rope_GetClass_callback_helper_824F7BB8(Rope* rope)
 }
 
 // 0x824F7F00
-void vehicleBlockStickyBall_shared(Rope* rope)
+void Rope_AddStartSegment(Rope* rope)
 {
     void* const world = PhysicsWorld(rope);
     const bool heldStart = rope->startConstraint != nullptr;
     const bool heldEnd = rope->endConstraint != nullptr;
     Rope_RemoveEndConstraint(rope, kStart);
     Rope_RemoveEndConstraint(rope, kEnd);
-    vehicleBlockStickyBall_shared_helper(rope->physicsRope, world);
+    PhysicsRope_AddStartSegment(rope->physicsRope, world);
     const int32_t first = rope->physicsRope->firstActive;
     const int32_t last = rope->physicsRope->endActive;
     if (!HasStart(rope) && first == 0 && last > 0)
-        Rope_util_824F7808(rope, kStart);
+        Rope_AddEndToWorld(rope, kStart);
     if (!HasEnd(rope) && last == rope->segmentCount && first < last)
-        Rope_util_824F7808(rope, kEnd);
+        Rope_AddEndToWorld(rope, kEnd);
     rope->firstActive = first;
     rope->endActive = last;
     if (heldStart)
@@ -664,7 +664,7 @@ void Rope_CreateEndConstraint(Rope* rope, int32_t end, const Vec4* point, float 
     const Vec4 pivot{end ? half : -half, 0.0f, 0.0f, 0.0f};
     HavokReferencedObject* const constraint =
         Constraint_CreateMalleableBallAndSocket(body, HavokWorld_FixedBody(world), pivot, worldPoint);
-    SetF32_1C(static_cast<HavokReferencedObject*>(HavokConstraint_Data(constraint)), strength);
+    hkpMalleableConstraintData_SetStrength(static_cast<HavokReferencedObject*>(HavokConstraint_Data(constraint)), strength);
     hkpWorld_AddConstraint(world, constraint);
     if (end)
     {
@@ -747,7 +747,7 @@ void Rope_DetachBodyFromEnd(Rope* rope, int32_t end)
 }
 
 // 0x824F8540
-int32_t Rope_GetClass_callback_helper_824F8540(const Rope* rope, Vec4* min, Vec4* max)
+int32_t Rope_GetExtendedBox(const Rope* rope, Vec4* min, Vec4* max)
 {
     if (rope->firstActive == rope->endActive)
         return 0;
@@ -773,7 +773,7 @@ int32_t Rope_GetClass_callback_helper_824F8540(const Rope* rope, Vec4* min, Vec4
 }
 
 // 0x824F8670
-float vehicleBlockStickyBall_InitClass_callback_helper(const Rope* rope)
+float Rope_GetHeldMass(const Rope* rope)
 {
     float mass = 0.0f;
     if (HasStart(rope) && rope->startAttachment->getHeldMass)
@@ -871,8 +871,8 @@ int32_t Rope_Init(Object* object, const ObjCreateParams* createParams)
     }
     if (rope->usesOneModel == 1)
     {
-        Rope_shared(rope);
-        rope->unk1B6[0] = 1;
+        Rope_PoseBones(rope);
+        rope->hasGrabJoints = 1;
     }
     return 1;
 }
@@ -882,7 +882,7 @@ void Rope_Destroy(Object* object)
 {
     auto* const rope = static_cast<Rope*>(reinterpret_cast<Entity*>(object));
     if (LevelScript* const script = RecordingScript())
-        Collectable_util(script, rope);
+        LevelScript_RemovePartHandles(script, rope);
     if (rope->magnetModel)
         DelayedRelease_Free(rope->magnetModel);
     if (rope->ballModel)
@@ -892,7 +892,7 @@ void Rope_Destroy(Object* object)
 }
 
 // 0x824F8D28
-void Rope_Slot5(Entity* entity, GameWorld* world)
+void Rope_Step(Entity* entity, GameWorld* world)
 {
     auto* const rope = static_cast<Rope*>(entity);
     const float deltaTime = rope->frameTime;
@@ -901,7 +901,7 @@ void Rope_Slot5(Entity* entity, GameWorld* world)
     if (HasEnd(rope) && rope->endAttachment->step)
         rope->endAttachment->step(rope->endAttachment, deltaTime);
     Rope_UpdateChainRattleAudio(rope);
-    Rope_GetClass_callback_helper_824F93E0(rope);
+    Rope_UpdateStraightness(rope);
 
     const auto* const first = InlineArray_Begin<CollisionContact>(rope->collisionInfo.contacts);
     const auto* const last = InlineArray_End<CollisionContact>(rope->collisionInfo.contacts);
@@ -913,11 +913,11 @@ void Rope_Slot5(Entity* entity, GameWorld* world)
                                });
     if (rope->ignoreTouchTime != 0.0f)
         rope->ignoreTouchTime = CountDown(rope->ignoreTouchTime, rope->frameTime);
-    avatar_Slot5(rope, world);
+    avatar_Step(rope, world);
 }
 
 // 0x824F8E78. The bones of the segments that aren't in the world are shrunk to nothing.
-void Rope_shared(Rope* rope)
+void Rope_PoseBones(Rope* rope)
 {
     constexpr float kHiddenScale = 0.0001f; // flt_82100058
     constexpr int32_t kBoneBuffers = 4;
@@ -932,13 +932,13 @@ void Rope_shared(Rope* rope)
             const Vec4 position = TransformPoint(rope->segmentPositions[i], rope->inverseTransform);
             Matrix44 transform = Matrix44_RotationQuaternion(rope->segmentRotations[i]);
             transform.r[3] = Vec4{position.x, position.y, position.z, 1.0f};
-            Common_util_82217308(bones, bone, transform);
-            Rope_util_8252E7A8(rope, bone, 1.0f);
+            EntityBones_SetMatrix(bones, bone, transform);
+            Entity_RecordBoneScale(rope, bone, 1.0f);
         }
         else
         {
-            Rope_util_8252E7A8(rope, bone, kHiddenScale);
-            Common_util_82217308(bones, bone, Matrix44_Scaling(kHiddenScale, kHiddenScale, kHiddenScale));
+            Entity_RecordBoneScale(rope, bone, kHiddenScale);
+            EntityBones_SetMatrix(bones, bone, Matrix44_Scaling(kHiddenScale, kHiddenScale, kHiddenScale));
         }
     }
 }
@@ -972,29 +972,29 @@ void Rope_UpdateChainRattleAudio(Rope* rope)
     if (rope->rattleAmount == 0.0f)
     {
         rope->isRattling = 0;
-        Common_util_8239F790(&rope->rattleEmitter, true, 0);
+        AudioEmitter_Release(&rope->rattleEmitter, true, 0);
         return;
     }
 
     if (!rope->isRattling)
     {
-        Common_util_82261608(&rope->world->audioWorkspace, &rope->rattleEmitter, &rope->rattleCue, rope, kSoundIndex, nullptr, nullptr,
+        AudioEmitter_PlayCue(&rope->world->audioWorkspace, &rope->rattleEmitter, &rope->rattleCue, rope, kSoundIndex, nullptr, nullptr,
                              1.0f);
         rope->isRattling = 1;
     }
     AudioEmitter_SetSliderValue(rope->rattleEmitter.emitter, kRattle, rope->rattleAmount);
-    VehicleEngine_util(rope->rattleEmitter.emitter, kRattle);
+    LevelScript_RecordCueSlider(rope->rattleEmitter.emitter, kRattle);
     if (!rope->ropeOwner)
         return;
     WorldMessageSfxFadeValue message{};
     WorldMessage_Init(&message, kObjMsgBanjoAvatarGetSfxFadeValue);
     Send(rope->ropeOwner, &message);
     AudioEmitter_SetSliderValue(rope->rattleEmitter.emitter, kDuck, message.editingDuck);
-    VehicleEngine_util(rope->rattleEmitter.emitter, kDuck);
+    LevelScript_RecordCueSlider(rope->rattleEmitter.emitter, kDuck);
 }
 
 // 0x824F93E0. It's straight while no segment but the last turns far from the mean of those before it.
-void Rope_GetClass_callback_helper_824F93E0(Rope* rope)
+void Rope_UpdateStraightness(Rope* rope)
 {
     constexpr float kStraightDot = 0.9f;
     constexpr Vec4 kForward{1.0f, 0.0f, 0.0f, 0.0f};
@@ -1056,11 +1056,11 @@ void Rope_HandleMessage(Object* object, void* message)
             LetGoOf(rope, removed);
             break;
         }
-        Common_util_8239F790(&rope->rattleEmitter, true, 0);
+        AudioEmitter_Release(&rope->rattleEmitter, true, 0);
         rope->isRattling = 0;
         LevelScript* const script = RecordingScript();
         if (script && script->keepsHandles)
-            Collectable_util(script, rope);
+            LevelScript_RemovePartHandles(script, rope);
         break;
     }
     case kObjMsgSceneMoveToPositionHavok:
@@ -1129,13 +1129,13 @@ void Rope_HandleMessage(Object* object, void* message)
     case kObjMsgBanjoAvatarGetExtendedAabb:
     {
         auto* const box = static_cast<WorldMessageExtendedAabb*>(message);
-        box->hasBox = Rope_GetClass_callback_helper_824F8540(rope, &box->boxMin, &box->boxMax);
+        box->hasBox = Rope_GetExtendedBox(rope, &box->boxMin, &box->boxMax);
         break;
     }
     case kObjMsgBanjoAvatarMagnetCheckAttach:
     {
         auto* const check = static_cast<WorldMessageMagnetCheckAttach*>(message);
-        const auto* const other = static_cast<const RopeEndKind1*>(check->otherEnd);
+        const auto* const other = static_cast<const RopeEndMagnet*>(check->otherEnd);
         if (other->owner == rope->ropeOwner || (other->otherOwner && other->otherOwner == rope->ropeOwner) ||
             check->ownEnd == rope->startAttachment || check->ownEnd == rope->endAttachment)
             check->mayAttach = 0;
@@ -1187,7 +1187,7 @@ void Rope_HandleMessage(Object* object, void* message)
 }
 
 // 0x8252E6D0
-void Rope_GetClass_callback_helper_8252E6D0(Entity* entity, int32_t index, WorldDrawEntry* entry,
+void Rope_RecordSegment(Entity* entity, int32_t index, WorldDrawEntry* entry,
                                             bool shown)
 {
     constexpr int32_t kUnrecordedType = 77;
@@ -1199,7 +1199,7 @@ void Rope_GetClass_callback_helper_8252E6D0(Entity* entity, int32_t index, World
         return;
     if (shown)
     {
-        Collectable_util_82530410(script, entity, index, entry);
+        LevelScript_UpdatePartHandle(script, entity, index, entry);
         return;
     }
     const ScriptHandle* const handle = ScriptHandles_Find(&script->handles, entity, 0);
@@ -1210,12 +1210,12 @@ void Rope_GetClass_callback_helper_8252E6D0(Entity* entity, int32_t index, World
     if (!segment)
         return;
     HandleIdEvent event{static_cast<uint32_t>(segment->id)};
-    script->recorder->vf4(script, kEventSegmentHidden, &event);
+    script->recorder->RecordEvent(script, kEventSegmentHidden, &event);
     ScriptHandles_Remove(&script->handles, segment);
 }
 
 // 0x8252E7A8
-void Rope_util_8252E7A8(Entity* entity, int32_t bone, float scale)
+void Entity_RecordBoneScale(Entity* entity, int32_t bone, float scale)
 {
     constexpr int32_t kBoneHandle = 1;
     constexpr int32_t kBonePool = 9;
@@ -1225,7 +1225,7 @@ void Rope_util_8252E7A8(Entity* entity, int32_t bone, float scale)
     if (!script)
         return;
     const ScriptHandle* const handle = ScriptHandles_Find(&script->handles, entity, 0);
-    if (!handle || !entity->model || bone >= Common_util_82210708(entity->model))
+    if (!handle || !entity->model || bone >= ModelInstance_GetBoneCount(entity->model))
         return;
 
     const int32_t key = (static_cast<int32_t>(handle->id) << 8) + bone;
@@ -1237,14 +1237,14 @@ void Rope_util_8252E7A8(Entity* entity, int32_t bone, float scale)
         entry->kindBone.entity = entity;
         entry->kindBone.sentScale = -1.0f;
         BoneHandleEvent event{static_cast<uint32_t>(entry->id), static_cast<uint32_t>(handle->id), bone};
-        script->recorder->vf4(script, kEventBoneAdded, &event);
-        Object_SetByte65(entry->kindId, entry);
+        script->recorder->RecordEvent(script, kEventBoneAdded, &event);
+        ScriptHandle_SetSendsOnce(entry->kindId, entry);
     }
-    Object_SetByte65(entry->kindId, entry);
+    ScriptHandle_SetSendsOnce(entry->kindId, entry);
     if (scale == entry->kindBone.sentScale)
         return;
     BoneScaleEvent event{static_cast<uint32_t>(entry->id), scale};
-    script->recorder->vf4(script, kEventBoneScale, &event);
+    script->recorder->RecordEvent(script, kEventBoneScale, &event);
     entry->kindBone.sentScale = scale;
-    DataRef_82004B5C(entry->kindId, script, entry, true);
+    ScriptHandleKind_SendCurrentTransform(entry->kindId, script, entry, true);
 }

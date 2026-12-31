@@ -88,10 +88,10 @@ void XuiListItem_ShowState(const XuiListItemData* item, const XuiShowStateData* 
     if (void* const list = focus ? nullptr : XuiListItem_FindParentList(item))
     {
         void* current = nullptr;
-        Common_util_823B1600(list, &current);
+        XuiList_GetCurrentItemAndControl(list, &current);
         if (current == outer)
         {
-            const bool checked = XuiSend_XM_2000(outer) != 0;
+            const bool checked = XuiControl_IsChecked(outer) != 0;
             if (enabled && checked)
                 PlayStates(item, u"NormalSelCheck", u"EndNormalSelCheck");
             else if (enabled)
@@ -109,9 +109,9 @@ void XuiListItem_ShowState(const XuiListItemData* item, const XuiShowStateData* 
     if (!base)
         return;
     if (data->focusChanged)
-        XuiSend_XM_2006_Focus(base, data->hasFocus);
+        XuiControl_SendShowFocusState(base, data->hasFocus);
     else
-        XuiSend_XM_2006(base);
+        XuiControl_SendShowState(base);
 }
 
 // Message 2015: the list has the text of its items; the item's own is another association of it.
@@ -174,7 +174,7 @@ int32_t XuiListItem_ProcessMessage(void*, XuiMessage* message, void* instance)
     {
         if (message->id == kXmKeyDown)
         {
-            if (*Common_util_82A24528(static_cast<const XuiKeyData*>(message->payload)->user))
+            if (*XuiFocus_GetPressedControlSlot(static_cast<const XuiKeyData*>(message->payload)->user))
             {
                 message->isHandled = 1;
                 return 0;
@@ -206,7 +206,7 @@ int32_t XuiListItem_ProcessMessage(void*, XuiMessage* message, void* instance)
         }
         break;
     }
-    case kXm2006:
+    case kXmShowVisualState:
         message->isHandled = 1;
         XuiListItem_ShowState(item, static_cast<const XuiShowStateData*>(message->payload));
         break;
@@ -214,7 +214,7 @@ int32_t XuiListItem_ProcessMessage(void*, XuiMessage* message, void* instance)
         return GetItemText(item, message);
     case kXmControlGetImage:
         return GetItemImage(item, message);
-    case kXm2022:
+    case kXmNavigate:
     {
         const auto* const data = static_cast<const XuiNavigateData*>(message->payload);
         if (XuiGetClassObject(data->source, g_xuiListItemClass) != item->object)
@@ -227,7 +227,7 @@ int32_t XuiListItem_ProcessMessage(void*, XuiMessage* message, void* instance)
         }
         break;
     }
-    case kXm2048:
+    case kXmGetTabStopControl:
     {
         auto* const data = static_cast<XuiNavigateData*>(message->payload);
         if (data->direction != 0 && data->direction != 1)
@@ -236,7 +236,7 @@ int32_t XuiListItem_ProcessMessage(void*, XuiMessage* message, void* instance)
         {
             XuiMessage ask{};
             XuiNavigateData answer{};
-            XuiMsgInit_XM_2048(&ask, &answer, data->direction, list);
+            XuiMessage_InitGetTabStopControl(&ask, &answer, data->direction, list);
             XuiSendMessage(list, &ask);
             *data = answer;
         }
@@ -286,12 +286,12 @@ int32_t XuiScrollEnd_ProcessMessage(void* object, XuiMessage* message, void* ins
         if (end->state == kScrollEndScrolling)
             XuiHtmlPresenter_NotifyParents(object, kXnScrollEnd);
     }
-    else if (message->id == kXm2006)
+    else if (message->id == kXmShowVisualState)
     {
         message->isHandled = 1;
         XuiScrollEnd_ShowState(end);
     }
-    else if (message->id == kXm2023)
+    else if (message->id == kXmSetScrollEndState)
     {
         const int32_t state = *static_cast<const int32_t*>(message->payload);
         message->isHandled = 1;
@@ -305,7 +305,7 @@ int32_t XuiScrollEnd_ProcessMessage(void* object, XuiMessage* message, void* ins
 }
 
 // 0x82A339E8. The thumb's place in the body for what's in view; it keeps its own across the bar.
-void UsesStr_ScrollBarBody_helper_82A339E8(const XuiScrollBarData* bar, Vec4* place, float* width, float* height)
+void XuiScrollBar_ComputeThumbRect(const XuiScrollBarData* bar, Vec4* place, float* width, float* height)
 {
     Vec4 position{};
     float bodyWidth = 0.0f;
@@ -362,7 +362,7 @@ void XuiScrollBar_UpdateThumb(const XuiScrollBarData* bar)
     Vec4 place{};
     float width = 0.0f;
     float height = 0.0f;
-    UsesStr_ScrollBarBody_helper_82A339E8(bar, &place, &width, &height);
+    XuiScrollBar_ComputeThumbRect(bar, &place, &width, &height);
     XuiElement_SetPositionFromHandle(bar->thumb, &place);
     XuiElementSetBounds(bar->thumb, width, height);
 }
@@ -391,7 +391,7 @@ int32_t XuiScrollBar_ProcessMessage(void* object, XuiMessage* message, void* ins
         XuiScrollBar_UpdateThumb(bar);
         break;
     }
-    case kXm2006:
+    case kXmShowVisualState:
     {
         message->isHandled = 1;
         void* visual = nullptr;
@@ -400,7 +400,7 @@ int32_t XuiScrollBar_ProcessMessage(void* object, XuiMessage* message, void* ins
             XuiControlPlayStateFrames(object, u"Normal", u"EndNormal", nullptr, nullptr);
         break;
     }
-    case kXm2056:
+    case kXmSetScrollRange:
     {
         const auto* const range = static_cast<const XuiScrollRangeData*>(message->payload);
         message->isHandled = 1;
@@ -410,7 +410,7 @@ int32_t XuiScrollBar_ProcessMessage(void* object, XuiMessage* message, void* ins
         XuiScrollBar_UpdateThumb(bar);
         break;
     }
-    case kXm2061:
+    case kXmLaidOut:
         message->isHandled = 1;
         XuiScrollBar_UpdateThumb(bar);
         break;

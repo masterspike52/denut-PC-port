@@ -31,9 +31,9 @@ constexpr uint32_t kD3dIndex32 = 6;
 constexpr uint32_t kD3dUsageCpuCached = 4; // D3DUSAGE_CPU_CACHED_MEMORY, which the game gives the buffers it rewrites
 
 // Fill in a header; its data is at the base offset until XGOffsetResourceAddress moves it. In buffers.cpp.
-void Common_util_827E2BD8(uint32_t length, uint32_t usage, uint32_t pool, uint32_t baseOffset,
+void XGSetVertexBufferHeader(uint32_t length, uint32_t usage, uint32_t pool, uint32_t baseOffset,
                           D3DVertexBuffer* buffer); // 0x827E2BD8
-void Common_util_827E2C70(uint32_t length, uint32_t usage, uint32_t format, uint32_t pool, uint32_t baseOffset,
+void XGSetIndexBufferHeader(uint32_t length, uint32_t usage, uint32_t format, uint32_t pool, uint32_t baseOffset,
                           D3DIndexBuffer* buffer); // 0x827E2C70
 
 // 0x821B8048, as libraries/d3d.h has it for textures: the data is at an offset from the address given.

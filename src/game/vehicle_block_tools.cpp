@@ -35,7 +35,7 @@ constexpr uint32_t kFirstRole = 77;
 constexpr uint32_t kSecondRole = 78;
 constexpr int32_t kOnState = 1;
 constexpr int32_t kOffState = 3;
-constexpr int32_t kLockUntilDone = 3; // Common_util_821C95F8's
+constexpr int32_t kLockUntilDone = 3; // vehicleBlock_SetAnimMode's
 constexpr int32_t kLights = 5;        // a chameleon's, the model values 1 to 5
 constexpr float kLightStep = 0.2f;
 constexpr int32_t kStartTime = 5;     // an effect parameter: the world time it's spawned at
@@ -91,14 +91,14 @@ Vec4 Rotation(const VehicleBlock* block)
 // Goes to the state whatever its lock, then locks it.
 void ForceState(VehicleBlock* block, int32_t state)
 {
-    Common_util_821C95F8(block, 0);
+    vehicleBlock_SetAnimMode(block, 0);
     Block_ChangeState(block, state, kLockUntilDone);
 }
 
 bool HasBlock(const Entity* vehicle, const VehicleBlock* block)
 {
     return std::any_of(vehicle->blocks, vehicle->blocksEnd,
-                       [block](const Entity_1498& entry) { return entry.block == block; });
+                       [block](const VehicleBlockEntry& entry) { return entry.block == block; });
 }
 
 // The point the detacher lets go at, or null.
@@ -113,13 +113,13 @@ VehicleBlockPoint* FindPoint(const VehicleBlockDetacher* self)
 void Push(void* body, float dt, const Vec4& force, const Vec4& point)
 {
     hkpEntity_Activate(body);
-    HavokMotion_Vf21(HavokEntity_Motion(body), dt, &force, &point);
+    HavokMotion_ApplyPointForce(HavokEntity_Motion(body), dt, &force, &point);
 }
 
 void SetLights(VehicleBlockChameleon* self, uint8_t value)
 {
     for (int32_t i = 0; i < kLights; ++i)
-        Common_util_8260FDC8(self, static_cast<uint8_t>(i + 1), value);
+        vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i + 1), value);
 }
 
 void FillUp(VehicleBlockChameleon* self)
@@ -129,7 +129,7 @@ void FillUp(VehicleBlockChameleon* self)
     SetLights(self, 1);
 }
 
-void SetChargeSlider(VehicleBlockChameleon* self, Entity* vehicle, Entity_1390_Handle* handle)
+void SetChargeSlider(VehicleBlockChameleon* self, Entity* vehicle, BlockSoundHandle* handle)
 {
     Block_SetSlider(vehicle, self, handle, "gadget_recharge", std::min(std::max(self->charge * 100.0f, 0.0f), 100.0f));
 }
@@ -148,7 +148,7 @@ void ForSmokeLocators(const VehicleBlock* block, Visit visit)
 {
     constexpr const char* kName = "smokeSphere";
     const ModelInstanceEffects* const effects = &block->model->effects;
-    for (EffectInstance* locator = Common_util_82235610(effects, kName); locator;)
+    for (EffectInstance* locator = LocatorList_FindInstanceByName(effects, kName); locator;)
     {
         visit(locator);
         const Effect* const next = LocatorList_FindNextByName(effects, kName, locator->ownerEffect);
@@ -161,7 +161,7 @@ class ReplenisherBoneHook final : public AnimBoneHook
 {
 public:
     // 0x82619578. Turns the bone about its axis where it is, its own rotation left out.
-    void vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+    void PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
              Matrix44* out) const override
     {
         const auto* const turn = static_cast<const VehicleBlockReplenisherBone*>(context);
@@ -200,9 +200,9 @@ void ShowLiquid(VehicleBlockLiquidSquirter* self, bool shown)
          locator = LocatorList_FindNextByName(&self->model->effects, "liquidEffect", locator))
     {
         if (shown)
-            Common_util_821DDB40(locator);
+            Effect_Activate(locator);
         else
-            Common_util_821DA768(locator);
+            Effect_Deactivate(locator);
     }
 }
 
@@ -237,10 +237,10 @@ void vehicleBlockDetacher_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockDetacher_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockDetacher_DetachFromVehicle;
     table->update = vehicleBlockDetacher_Update;
-    table->secondUpdate = vehicleBlockDetacher_InitClass_callback_8260A900;
-    table->onSplit = vehicleBlock_Slot14;
-    table->fire = vehicleBlockDetacher_InitClass_callback_8260AAB8;
-    table->canFire = vehicleBlockDetacher_InitClass_callback_8260AB68;
+    table->secondUpdate = vehicleBlockDetacher_SecondUpdate;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->fire = vehicleBlockDetacher_Fire;
+    table->canFire = vehicleBlockDetacher_CanFire;
 }
 
 // 0x8260A198
@@ -296,10 +296,10 @@ int32_t vehicleBlockDetacher_AttachToVehicle(VehicleBlock* block, Entity* vehicl
 {
     constexpr uint32_t kSlot5Flags = 0x40403;
     auto* const self = Detacher(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->detachSoundHandle = Block_MakeSound(vehicle, self->detachSound, MultiRef_callback_825F9878);
-    self->emptySoundHandle = Block_MakeSound(vehicle, self->emptySound, MultiRef_callback_825F9878);
+    self->detachSoundHandle = Block_MakeSound(vehicle, self->detachSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->emptySoundHandle = Block_MakeSound(vehicle, self->emptySound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
@@ -309,7 +309,7 @@ void vehicleBlockDetacher_DetachFromVehicle(VehicleBlock* block, Entity* vehicle
     auto* const self = Detacher(block);
     Block_DropSound(vehicle, self, self->detachSoundHandle);
     Block_DropSound(vehicle, self, self->emptySoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8260A578. A few steps after it let go it takes back a join that left the vehicle in one piece.
@@ -337,22 +337,22 @@ void vehicleBlockDetacher_Update(VehicleBlock* block, Entity* vehicle, float dt)
             if (Vehicle_BuildBlockGroups(vehicle) == 1)
             {
                 if (self->detachedBlock && self->vehicle == self->detachedBlock->vehicle)
-                    vehicleBlock_util_82615DC8(self, self->detachedBlock);
+                    vehicleBlock_JoinNearbyPoints(self, self->detachedBlock);
                 self->detachedBlock = nullptr;
             }
         }
     }
-    else if (self->soundPlays && !Common_util_821D15A0(vehicle, self, self->detachSoundHandle))
+    else if (self->soundPlays && !Vehicle_IsBlockSoundPlaying(vehicle, self, self->detachSoundHandle))
     {
         self->soundPlays = 0;
     }
     if (HitByEmp(vehicle))
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8260A900. Pushes the two vehicles apart once the block it let go of is on another.
-void vehicleBlockDetacher_InitClass_callback_8260A900(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockDetacher_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Detacher(block);
     if (self->detachedBlock && self->detachedVehicle && self->detachedVehicle->rigidBody)
@@ -365,11 +365,11 @@ void vehicleBlockDetacher_InitClass_callback_8260A900(VehicleBlock* block, Entit
         self->detachedBlock = nullptr;
         self->detachedVehicle = nullptr;
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x8260AAB8
-void vehicleBlockDetacher_InitClass_callback_8260AAB8(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockDetacher_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     constexpr int32_t kWait = 4;
     auto* const self = Detacher(block);
@@ -387,7 +387,7 @@ void vehicleBlockDetacher_InitClass_callback_8260AAB8(VehicleBlock* block, Entit
 }
 
 // 0x8260AB68
-int32_t vehicleBlockDetacher_InitClass_callback_8260AB68(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockDetacher_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     const auto* const self = Detacher(block);
     if (HitByEmp(vehicle))
@@ -419,14 +419,14 @@ void vehicleBlockChameleon_InitClass(VehicleBlockTable* table)
     table->attachToVehicle = vehicleBlockChameleon_AttachToVehicle;
     table->detachFromVehicle = vehicleBlockChameleon_DetachFromVehicle;
     table->update = vehicleBlockChameleon_Update;
-    table->onSplit = vehicleBlock_Slot14;
-    table->refill = vehicleBlockChameleon_InitClass_callback_82607140;
-    table->fire = vehicleBlockChameleon_InitClass_callback_826071A8;
+    table->onDriverLeft = vehicleBlock_OnDriverLeft;
+    table->refill = vehicleBlockChameleon_Refill;
+    table->fire = vehicleBlockChameleon_Fire;
     table->stopFire = ObjectClass_DoNothing;
-    table->takeNetPair = vehicleBlockChameleon_InitClass_callback_826071F0;
-    table->fillNetPair = vehicleBlockChameleon_InitClass_callback_826073A8;
+    table->takeNetPair = vehicleBlockChameleon_TakeNetPair;
+    table->fillNetPair = vehicleBlockChameleon_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockChameleon_InitClass_callback_826071B0;
+    table->canFire = vehicleBlockChameleon_CanFire;
 }
 
 // 0x82606AC8
@@ -477,15 +477,15 @@ int32_t vehicleBlockChameleon_AttachToVehicle(VehicleBlock* block, Entity* vehic
 {
     constexpr uint32_t kSlot5Flags = 0x50001;
     auto* const self = Chameleon(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, MultiRef_callback_825F9878);
-    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, MultiRef_callback_825F9878);
+    self->onSoundHandle = Block_MakeSound(vehicle, self->onSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->offSoundHandle = Block_MakeSound(vehicle, self->offSound, vehicleBlock_PlaceSoundAtVehicle);
     self->rechargeSoundHandle = Block_MakeSound(vehicle, self->rechargeSound, vehicleBlockChameleon_SetRechargeSliders);
     for (int32_t i = 0; i < kLights; ++i)
     {
-        self->lightOnSoundHandles[i] = Block_MakeSound(vehicle, self->lightOnSounds[i], MultiRef_callback_825F9890);
-        self->lightOffSoundHandles[i] = Block_MakeSound(vehicle, self->lightOffSounds[i], MultiRef_callback_825F9878);
+        self->lightOnSoundHandles[i] = Block_MakeSound(vehicle, self->lightOnSounds[i], vehicleBlock_PlaceAndDuckSound);
+        self->lightOffSoundHandles[i] = Block_MakeSound(vehicle, self->lightOffSounds[i], vehicleBlock_PlaceSoundAtVehicle);
     }
     return 1;
 }
@@ -494,7 +494,7 @@ int32_t vehicleBlockChameleon_AttachToVehicle(VehicleBlock* block, Entity* vehic
 void vehicleBlockChameleon_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Chameleon(block);
-    vehicleBlockChameleon_shared_82607608(self, vehicle, 0);
+    vehicleBlockChameleon_TurnOff(self, vehicle, 0);
     Block_DropSound(vehicle, self, self->onSoundHandle);
     Block_DropSound(vehicle, self, self->offSoundHandle);
     Block_DropSound(vehicle, self, self->rechargeSoundHandle);
@@ -503,21 +503,21 @@ void vehicleBlockChameleon_DetachFromVehicle(VehicleBlock* block, Entity* vehicl
         Block_DropSound(vehicle, self, self->lightOnSoundHandles[i]);
         Block_DropSound(vehicle, self, self->lightOffSoundHandles[i]);
     }
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82606E78. A light goes out or comes on with each fifth of its charge.
 void vehicleBlockChameleon_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = Chameleon(block);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
     Block_TakeNetPair(self, vehicle);
     const float before = self->charge;
     if (self->isOn)
     {
         if (IsHeld(vehicle))
         {
-            vehicleBlockChameleon_shared_82607608(self, vehicle, 1);
+            vehicleBlockChameleon_TurnOff(self, vehicle, 1);
         }
         else
         {
@@ -528,14 +528,14 @@ void vehicleBlockChameleon_Update(VehicleBlock* block, Entity* vehicle, float dt
                 const float level = 1.0f - static_cast<float>(i + 1) * kLightStep;
                 if (before > level && self->charge <= level)
                 {
-                    Common_util_8260FDC8(self, static_cast<uint8_t>(i + 1), 0);
+                    vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i + 1), 0);
                     Block_PlayAtVehicle(vehicle, self, self->lightOffSoundHandles[i]);
                 }
             }
             if (self->charge <= 0.0f)
             {
                 self->charge = 0.0f;
-                vehicleBlockChameleon_shared_82607608(self, vehicle, 0);
+                vehicleBlockChameleon_TurnOff(self, vehicle, 0);
             }
         }
     }
@@ -547,7 +547,7 @@ void vehicleBlockChameleon_Update(VehicleBlock* block, Entity* vehicle, float dt
             const float level = 1.0f - static_cast<float>(i) * kLightStep;
             if (before < level && self->charge >= level)
             {
-                Common_util_8260FDC8(self, static_cast<uint8_t>(i + 1), 1);
+                vehicleBlock_SetModelValue(self, static_cast<uint8_t>(i + 1), 1);
                 Block_PlayAtVehicle(vehicle, self, self->lightOnSoundHandles[i]);
                 Block_SetSlider(vehicle, self, self->lightOnSoundHandles[i], "editing_duck", vehicle->editingDuck);
             }
@@ -563,19 +563,19 @@ void vehicleBlockChameleon_Update(VehicleBlock* block, Entity* vehicle, float dt
 }
 
 // 0x82607140
-void vehicleBlockChameleon_InitClass_callback_82607140(VehicleBlock* block, Entity*)
+void vehicleBlockChameleon_Refill(VehicleBlock* block, Entity*)
 {
     FillUp(Chameleon(block));
 }
 
 // 0x826071A8
-void vehicleBlockChameleon_InitClass_callback_826071A8(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockChameleon_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
-    vehicleBlockChameleon_shared(block, vehicle);
+    vehicleBlockChameleon_TurnOn(block, vehicle);
 }
 
 // 0x826071F0
-void vehicleBlockChameleon_InitClass_callback_826071F0(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockChameleon_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     auto* const self = Chameleon(block);
     if (pair[0])
@@ -583,11 +583,11 @@ void vehicleBlockChameleon_InitClass_callback_826071F0(VehicleBlock* block, Enti
         if (self->isOn)
             return;
         FillUp(self);
-        vehicleBlockChameleon_shared(self, vehicle);
+        vehicleBlockChameleon_TurnOn(self, vehicle);
     }
     else if (self->isOn)
     {
-        vehicleBlockChameleon_util(vehicle, 0, 0);
+        Vehicle_SetChameleon(vehicle, 0, 0);
         self->isOn = 0;
         FillUp(self);
         Block_StopSound(vehicle, self, self->onSoundHandle);
@@ -595,14 +595,14 @@ void vehicleBlockChameleon_InitClass_callback_826071F0(VehicleBlock* block, Enti
 }
 
 // 0x826073A8
-void vehicleBlockChameleon_InitClass_callback_826073A8(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockChameleon_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     pair[1] = 0;
     pair[0] = Chameleon(block)->isOn;
 }
 
 // 0x826071B0
-int32_t vehicleBlockChameleon_InitClass_callback_826071B0(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockChameleon_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     const auto* const self = Chameleon(block);
     if (HitByEmp(vehicle))
@@ -611,13 +611,13 @@ int32_t vehicleBlockChameleon_InitClass_callback_826071B0(VehicleBlock* block, E
 }
 
 // 0x826073C0
-void vehicleBlockChameleon_shared(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockChameleon_TurnOn(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Chameleon(block);
     if (self->isOn || self->charge != 1.0f || vehicle->isChameleonOn || HitByEmp(vehicle))
         return;
     self->isOn = 1;
-    vehicleBlockChameleon_util(vehicle, 1, 0);
+    Vehicle_SetChameleon(vehicle, 1, 0);
     Block_StopSound(vehicle, self, self->offSoundHandle);
     Block_StopSound(vehicle, self, self->rechargeSoundHandle);
     Block_QueueAtVehicle(vehicle, self, self->onSoundHandle);
@@ -625,7 +625,7 @@ void vehicleBlockChameleon_shared(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x82607560
-void vehicleBlockChameleon_SetRechargeSliders(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockChameleon_SetRechargeSliders(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                               Vec4* position)
 {
     Entity* const vehicle = block->vehicle;
@@ -635,28 +635,28 @@ void vehicleBlockChameleon_SetRechargeSliders(Entity_1390_Handle* handle, int32_
 }
 
 // 0x82607608
-int32_t vehicleBlockChameleon_shared_82607608(VehicleBlock* block, Entity* vehicle, uint32_t unk)
+int32_t vehicleBlockChameleon_TurnOff(VehicleBlock* block, Entity* vehicle, uint32_t unk)
 {
     auto* const self = Chameleon(block);
     if (!self->isOn)
         return 0;
     self->isOn = 0;
-    vehicleBlockChameleon_util(vehicle, 0, unk);
+    Vehicle_SetChameleon(vehicle, 0, unk);
     Block_StopSound(vehicle, self, self->onSoundHandle);
     Block_PlayAtVehicle(vehicle, self, self->offSoundHandle);
-    vehicleBlockChameleon_shared_helper(self, vehicle);
+    vehicleBlockChameleon_StartRechargeSound(self, vehicle);
     return 1;
 }
 
 // 0x826076C0
-void vehicleBlockChameleon_shared_helper(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockChameleon_StartRechargeSound(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = Chameleon(block);
     Block_StopSound(vehicle, self, self->onSoundHandle);
     if (!self->rechargeSoundHandle)
         return;
     Block_QueueAtVehicle(vehicle, self, self->rechargeSoundHandle);
-    vehicleBlockChameleon_util_825F97C8(vehicle, self, self->rechargeSoundHandle, "editing_duck", vehicle->editingDuck, false);
+    Vehicle_SetBlockSoundSlider(vehicle, self, self->rechargeSoundHandle, "editing_duck", vehicle->editingDuck, false);
     SetChargeSlider(self, vehicle, self->rechargeSoundHandle);
 }
 
@@ -681,16 +681,16 @@ void vehicleBlockSmokeSphere_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockSmokeSphere_Init;
     table->destroy = ObjectClass_DoNothing;
     table->handleMessage = vehicleBlockSmokeSphere_HandleMessage;
-    table->attachToVehicle = vehicleBlockSmokeSphere_Slot5;
-    table->detachFromVehicle = vehicleBlockSmokeSphere_Slot6;
-    table->update = vehicleBlockSmokeSphere_Slot7;
+    table->attachToVehicle = vehicleBlockSmokeSphere_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockSmokeSphere_DetachFromVehicle;
+    table->update = vehicleBlockSmokeSphere_Update;
     table->refill = ObjectClass_DoNothing;
-    table->fire = vehicleBlockSmokeSphere_Slot18;
-    table->stopFire = vehicleBlockSmokeSphere_Slot19;
-    table->takeNetPair = vehicleBlockSmokeSphere_Slot20;
-    table->fillNetPair = vehicleBlockSmokeSphere_Slot21;
+    table->fire = vehicleBlockSmokeSphere_Fire;
+    table->stopFire = vehicleBlockSmokeSphere_StopFire;
+    table->takeNetPair = vehicleBlockSmokeSphere_TakeNetPair;
+    table->fillNetPair = vehicleBlockSmokeSphere_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockSmokeSphere_Slot24;
+    table->canFire = vehicleBlockSmokeSphere_CanFire;
 }
 
 // 0x8261CAE8
@@ -735,21 +735,21 @@ void vehicleBlockSmokeSphere_HandleMessage(Object* object, void* message)
 }
 
 // 0x8261CCA0
-int32_t vehicleBlockSmokeSphere_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlockSmokeSphere_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                       int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x50001;
     auto* const self = SmokeSphere(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->smokeSoundHandle = Block_MakeSound(vehicle, self->smokeSound, MultiRef_callback_825F9878);
+    self->smokeSoundHandle = Block_MakeSound(vehicle, self->smokeSound, vehicleBlock_PlaceSoundAtVehicle);
     self->rechargeSoundHandle = Block_MakeSound(vehicle, self->rechargeSound, vehicleBlockSmokeSphere_UpdateRechargeProp);
-    self->rechargedSoundHandle = Block_MakeSound(vehicle, self->rechargedSound, MultiRef_callback_825F9890);
+    self->rechargedSoundHandle = Block_MakeSound(vehicle, self->rechargedSound, vehicleBlock_PlaceAndDuckSound);
     return 1;
 }
 
 // 0x8261CD68
-void vehicleBlockSmokeSphere_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockSmokeSphere_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = SmokeSphere(block);
     if (self->effect)
@@ -757,11 +757,11 @@ void vehicleBlockSmokeSphere_Slot6(VehicleBlock* block, Entity* vehicle, GameWor
     Block_DropSound(vehicle, self, self->smokeSoundHandle);
     Block_DropSound(vehicle, self, self->rechargeSoundHandle);
     Block_DropSound(vehicle, self, self->rechargedSoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x8261CE08
-void vehicleBlockSmokeSphere_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockSmokeSphere_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     auto* const self = SmokeSphere(block);
     GameWorld* const world = vehicle->world;
@@ -776,13 +776,13 @@ void vehicleBlockSmokeSphere_Slot7(VehicleBlock* block, Entity* vehicle, float d
         if (self->timeLeft <= 0.0f)
         {
             self->timeLeft = 0.0f;
-            UsesStr_internalSmoke_helper(self, vehicle);
+            vehicleBlockSmokeSphere_PlayRechargedSound(self, vehicle);
         }
         const float shown = self->timeLeft <= self->rechargeTime ? 1.0f - self->timeLeft / self->rechargeTime
                                                          : (self->timeLeft - self->rechargeTime) / self->effectTime;
         if (self->model && world->effectManager)
         {
-            if (const EffectInstance* const smoke = Common_util_82235610(&self->model->effects, "internalSmoke"))
+            if (const EffectInstance* const smoke = LocatorList_FindInstanceByName(&self->model->effects, "internalSmoke"))
                 smoke->ownerEffect->strength = std::min(std::max(shown, 0.0f), 1.0f);
         }
     }
@@ -795,7 +795,7 @@ void vehicleBlockSmokeSphere_Slot7(VehicleBlock* block, Entity* vehicle, float d
         else
         {
             Vec4 position, direction;
-            Group8261D1F8(self, &position, &direction);
+            vehicleBlockSmokeSphere_GetSmokePlacement(self, &position, &direction);
             Effect* const effect = self->effect->instance->ownerEffect;
             effect->position = position;
             effect->placedPosition = position;
@@ -816,27 +816,27 @@ void vehicleBlockSmokeSphere_Slot7(VehicleBlock* block, Entity* vehicle, float d
         }
         if (self->spinSpeed != 0.0f)
             self->spinAngle = WrapAngle(self->spinSpeed * dt + self->spinAngle);
-        Common_util_82211AD0(self, static_cast<uint32_t>(self->spinBone), kAxisZ, self->spinAngle);
+        vehicleBlock_TurnBone(self, static_cast<uint32_t>(self->spinBone), kAxisZ, self->spinAngle);
     }
     if (HitByEmp(vehicle))
         vehicleBlock_SpawnEMPSmoke(self, world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x8261D0D0
-void vehicleBlockSmokeSphere_Slot18(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockSmokeSphere_Fire(VehicleBlock* block, Entity*, int32_t)
 {
     SmokeSphere(block)->buttonIsHeld = 1;
 }
 
 // 0x8261D0E0
-void vehicleBlockSmokeSphere_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockSmokeSphere_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     SmokeSphere(block)->buttonIsHeld = 0;
 }
 
 // 0x8261D128
-void vehicleBlockSmokeSphere_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockSmokeSphere_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     auto* const self = SmokeSphere(block);
     if (!vehicle->world)
@@ -848,14 +848,14 @@ void vehicleBlockSmokeSphere_Slot20(VehicleBlock* block, Entity* vehicle, int32_
 }
 
 // 0x8261D1E0
-void vehicleBlockSmokeSphere_Slot21(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockSmokeSphere_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     pair[1] = 0;
     pair[0] = SmokeSphere(block)->buttonIsHeld;
 }
 
 // 0x8261D0F0
-int32_t vehicleBlockSmokeSphere_Slot24(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockSmokeSphere_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     if (HitByEmp(vehicle))
         return 2;
@@ -863,7 +863,7 @@ int32_t vehicleBlockSmokeSphere_Slot24(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x8261D1F8
-void Group8261D1F8(const VehicleBlock* block, Vec4* position, Vec4* direction)
+void vehicleBlockSmokeSphere_GetSmokePlacement(const VehicleBlock* block, Vec4* position, Vec4* direction)
 {
     const auto* const self = static_cast<const VehicleBlockSmokeSphere*>(block);
     const Vec4 rotation = Rotation(self);
@@ -872,7 +872,7 @@ void Group8261D1F8(const VehicleBlock* block, Vec4* position, Vec4* direction)
 }
 
 // 0x8261D578
-void UsesStr_smokeSphere_callback(Effect* effect, void* context)
+void vehicleBlockSmokeSphere_OnSmokeEnded(Effect* effect, void* context)
 {
     auto* const self = static_cast<VehicleBlockSmokeSphere*>(context);
     Entity* const vehicle = self->vehicle;
@@ -882,7 +882,7 @@ void UsesStr_smokeSphere_callback(Effect* effect, void* context)
     if (!self->rechargeSoundHandle)
         return;
     Block_QueueAtVehicle(vehicle, self, self->rechargeSoundHandle);
-    vehicleBlockChameleon_util_825F97C8(vehicle, self, self->rechargeSoundHandle, "editing_duck", vehicle->editingDuck, false);
+    Vehicle_SetBlockSoundSlider(vehicle, self, self->rechargeSoundHandle, "editing_duck", vehicle->editingDuck, false);
     Block_SetRechargeSlider(vehicle, self, self->rechargeSoundHandle, self->timeLeft, self->rechargeTime);
 }
 
@@ -891,18 +891,18 @@ void vehicleBlockSmokeSphere_SpawnSmoke(VehicleBlock* block, GameWorld* world)
 {
     auto* const self = SmokeSphere(block);
     Vec4 position, direction;
-    Group8261D1F8(self, &position, &direction);
+    vehicleBlockSmokeSphere_GetSmokePlacement(self, &position, &direction);
     self->effect = World_SpawnEffect(world, &self->effectAsset, &position, self->effectTime, &direction, nullptr,
-                                     UsesStr_smokeSphere_callback, self);
+                                     vehicleBlockSmokeSphere_OnSmokeEnded, self);
     self->timeLeft = self->rechargeTime + self->effectTime;
     if (!world->effectManager || !self->model)
         return;
     const uint32_t now = std::bit_cast<uint32_t>(world->clock.time);
-    ForSmokeLocators(self, [now](EffectInstance* locator) { locator->vf1(kStartTime, now); });
+    ForSmokeLocators(self, [now](EffectInstance* locator) { locator->SetParameter(kStartTime, now); });
 }
 
 // 0x8261D770
-void vehicleBlockSmokeSphere_UpdateRechargeProp(Entity_1390_Handle* handle, int32_t, VehicleBlock* block,
+void vehicleBlockSmokeSphere_UpdateRechargeProp(BlockSoundHandle* handle, int32_t, VehicleBlock* block,
                                                 Vec4* position)
 {
     const auto* const self = SmokeSphere(block);
@@ -913,15 +913,15 @@ void vehicleBlockSmokeSphere_UpdateRechargeProp(Entity_1390_Handle* handle, int3
 }
 
 // 0x8261D828
-void UsesStr_internalSmoke_helper(VehicleBlock* block, Entity* vehicle)
+void vehicleBlockSmokeSphere_PlayRechargedSound(VehicleBlock* block, Entity* vehicle)
 {
     auto* const self = SmokeSphere(block);
     Block_StopSound(vehicle, self, self->smokeSoundHandle);
-    if (!Common_util_821D15A0(vehicle, self, self->rechargeSoundHandle))
+    if (!Vehicle_IsBlockSoundPlaying(vehicle, self, self->rechargeSoundHandle))
         return;
     Block_StopSound(vehicle, self, self->rechargeSoundHandle);
     Block_QueueAtVehicle(vehicle, self, self->rechargedSoundHandle);
-    vehicleBlockChameleon_util_825F97C8(vehicle, self, self->rechargedSoundHandle, "editing_duck", vehicle->editingDuck, false);
+    Vehicle_SetBlockSoundSlider(vehicle, self, self->rechargedSoundHandle, "editing_duck", vehicle->editingDuck, false);
 }
 
 // 0x8261D8F8
@@ -930,13 +930,13 @@ void vehicleBlockSmokeSphere_RemoveSmoke(VehicleBlock* block, GameWorld* world)
     auto* const self = SmokeSphere(block);
     if (!self->effect)
         return;
-    Common_util_821ED860(world->effectManager, self->effect);
+    EffectManager_RemoveEffect(world->effectManager, self->effect);
     self->effect = nullptr;
     if (world->effectManager)
     {
         ForSmokeLocators(self, [](EffectInstance* locator) {
             locator->ownerEffect->isActive = 0;
-            vehicleBlockEnergyShield_util_821DA818(locator->ownerEffect);
+            Effect_RecordDeactivate(locator->ownerEffect);
         });
     }
     self->timeLeft = self->rechargeTime;
@@ -958,10 +958,10 @@ const ObjectClass* VehicleBlockReplenisher_GetClass()
         table->init = VehicleBlockReplenisher_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
-        table->attachToVehicle = VehicleBlockReplenisher_Slot5;
-        table->detachFromVehicle = VehicleBlockReplenisher_Slot6;
-        table->update = VehicleBlockReplenisher_Slot7;
-        table->refill = VehicleBlockReplenisher_Slot17;
+        table->attachToVehicle = VehicleBlockReplenisher_AttachToVehicle;
+        table->detachFromVehicle = VehicleBlockReplenisher_DetachFromVehicle;
+        table->update = VehicleBlockReplenisher_Update;
+        table->refill = VehicleBlockReplenisher_Refill;
     }>();
 }
 
@@ -988,14 +988,14 @@ int32_t VehicleBlockReplenisher_Init(Object* object, const ObjCreateParams* crea
 }
 
 // 0x82618DE0
-int32_t VehicleBlockReplenisher_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t VehicleBlockReplenisher_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                       int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 1;
     auto* const self = Replenisher(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->soundHandle = Block_MakeSound(vehicle, self->sound, MultiRef_callback_825F9890);
+    self->soundHandle = Block_MakeSound(vehicle, self->sound, vehicleBlock_PlaceAndDuckSound);
     if (Block_KeepAnimPlayer(self))
     {
         Block_HookBone(self, self->firstBone.bone, kReplenisherBoneHook, &self->firstBone);
@@ -1006,7 +1006,7 @@ int32_t VehicleBlockReplenisher_Slot5(VehicleBlock* block, Entity* vehicle, uint
 }
 
 // 0x82618EB0
-void VehicleBlockReplenisher_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void VehicleBlockReplenisher_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Replenisher(block);
     if (!self->animPlayer)
@@ -1018,11 +1018,11 @@ void VehicleBlockReplenisher_Slot6(VehicleBlock* block, Entity* vehicle, GameWor
     }
     Block_DropSound(vehicle, self, self->soundHandle);
     --vehicle->replenisherCount;
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82618F70. Gives ammo and fuel back, half as fast when it does both.
-void VehicleBlockReplenisher_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockReplenisher_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr int32_t kFuel = 0;
     constexpr int32_t kAmmo = 1;
@@ -1046,8 +1046,8 @@ void VehicleBlockReplenisher_Slot7(VehicleBlock* block, Entity* vehicle, float d
     self->givesFuel = fuel;
     vehicle->showsAmmoReplenish = ammo;
     vehicle->showsFuelReplenish = fuel;
-    VehicleBlockReplenisher_GetClass_callback_helper(self, dt);
-    const bool plays = Common_util_821D15A0(vehicle, self, self->soundHandle);
+    VehicleBlockReplenisher_UpdateBones(self, dt);
+    const bool plays = Vehicle_IsBlockSoundPlaying(vehicle, self, self->soundHandle);
     if (self->turnTimeLeft <= 0.0f)
     {
         if (plays)
@@ -1060,17 +1060,17 @@ void VehicleBlockReplenisher_Slot7(VehicleBlock* block, Entity* vehicle, float d
     }
     if (HitByEmp(vehicle))
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x826191A8
-void VehicleBlockReplenisher_Slot17(VehicleBlock* block, Entity*)
+void VehicleBlockReplenisher_Refill(VehicleBlock* block, Entity*)
 {
     Replenisher(block)->turnTimeLeft = 0.0f;
 }
 
 // 0x826191B8
-void VehicleBlockReplenisher_GetClass_callback_helper(VehicleBlock* block, float dt)
+void VehicleBlockReplenisher_UpdateBones(VehicleBlock* block, float dt)
 {
     constexpr float kSpeedUp = 2.0943952f;
     constexpr float kTopSpeed = 6.2831855f;
@@ -1110,20 +1110,20 @@ void vehicleBlockLiquidSquirter_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockLiquidSquirter_Init;
     table->destroy = ObjectClass_DoNothing;
     table->handleMessage = vehicleBlockLiquidSquirter_HandleMessage;
-    table->attachToVehicle = vehicleBlockLiquidSquirter_Slot5;
-    table->detachFromVehicle = vehicleBlockLiquidSquirter_Slot6;
-    table->update = vehicleBlockLiquidSquirter_Slot7;
-    table->secondUpdate = vehicleBlockLiquidSquirter_Slot8;
-    table->enterWorld = vehicleBlock_Slot9;
-    table->leaveWorld = vehicleBlock_Slot10;
-    table->addShapes = vehicleBlock_Slot11;
-    table->refill = vehicleBlockLiquidSquirter_Slot17;
-    table->fire = vehicleBlockLiquidSquirter_Slot18;
-    table->stopFire = vehicleBlockLiquidSquirter_Slot19;
-    table->takeNetPair = vehicleBlockBalloon_callback_82614DC0<VehicleBlockLiquidSquirter>;
-    table->fillNetPair = vehicleBlockLiquidSquirter_Slot21;
+    table->attachToVehicle = vehicleBlockLiquidSquirter_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockLiquidSquirter_DetachFromVehicle;
+    table->update = vehicleBlockLiquidSquirter_Update;
+    table->secondUpdate = vehicleBlockLiquidSquirter_SecondUpdate;
+    table->enterWorld = vehicleBlock_EnterWorld;
+    table->leaveWorld = vehicleBlock_LeaveWorld;
+    table->addShapes = vehicleBlock_AddShapes;
+    table->refill = vehicleBlockLiquidSquirter_Refill;
+    table->fire = vehicleBlockLiquidSquirter_Fire;
+    table->stopFire = vehicleBlockLiquidSquirter_StopFire;
+    table->takeNetPair = vehicleBlock_TakeNetPairAsSwitch<VehicleBlockLiquidSquirter>;
+    table->fillNetPair = vehicleBlockLiquidSquirter_FillNetPair;
     table->sendsNetPair = ObjectClass_ReturnOne;
-    table->canFire = vehicleBlockLiquidSquirter_Slot24;
+    table->canFire = vehicleBlockLiquidSquirter_CanFire;
 }
 
 // 0x826143E0
@@ -1176,7 +1176,7 @@ void vehicleBlockLiquidSquirter_HandleMessage(Object* object, void* message)
         if (self->landSoundHandle)
         {
             const Vec4& where = static_cast<const BlockMessageProjectileExploded*>(message)->position;
-            Common_util_825F9708(vehicle, self, self->landSoundHandle, true, &where);
+            Vehicle_PlayBlockSound(vehicle, self, self->landSoundHandle, true, &where);
             self->landPosition = where;
         }
         self->landSoundTimeLeft = kLandedTime;
@@ -1188,33 +1188,33 @@ void vehicleBlockLiquidSquirter_HandleMessage(Object* object, void* message)
 }
 
 // 0x826145E8
-int32_t vehicleBlockLiquidSquirter_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlockLiquidSquirter_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                          int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x150013;
     auto* const self = Squirter(block);
-    if (!vehicleBlock_Slot5(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(self, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
-    self->squirtSoundHandle = Block_MakeSound(vehicle, self->squirtSound, MultiRef_callback_825F9878);
-    self->fillSoundHandle = Block_MakeSound(vehicle, self->fillSound, MultiRef_callback_825F9878);
-    self->landSoundHandle = Block_MakeSound(vehicle, self->landSound, vehicleBlockLiquidSquirter_InitClass_callback_82615290);
-    self->emptySoundHandle = Block_MakeSound(vehicle, self->emptySound, MultiRef_callback_825F9878);
+    self->squirtSoundHandle = Block_MakeSound(vehicle, self->squirtSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->fillSoundHandle = Block_MakeSound(vehicle, self->fillSound, vehicleBlock_PlaceSoundAtVehicle);
+    self->landSoundHandle = Block_MakeSound(vehicle, self->landSound, vehicleBlockLiquidSquirter_PlaceLandSound);
+    self->emptySoundHandle = Block_MakeSound(vehicle, self->emptySound, vehicleBlock_PlaceSoundAtVehicle);
     return 1;
 }
 
 // 0x826146D8
-void vehicleBlockLiquidSquirter_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockLiquidSquirter_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = Squirter(block);
     Block_DropSound(vehicle, self, self->squirtSoundHandle);
     Block_DropSound(vehicle, self, self->fillSoundHandle);
     Block_DropSound(vehicle, self, self->landSoundHandle);
     Block_DropSound(vehicle, self, self->emptySoundHandle);
-    vehicleBlock_Slot6(self, vehicle, world);
+    vehicleBlock_DetachFromVehicle(self, vehicle, world);
 }
 
 // 0x82614B90. Water, or flubber, fills it.
-void vehicleBlockLiquidSquirter_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockLiquidSquirter_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr uint8_t kInWater = 1;
     auto* const self = Squirter(block);
@@ -1222,7 +1222,7 @@ void vehicleBlockLiquidSquirter_Slot7(VehicleBlock* block, Entity* vehicle, floa
     if ((vehicle->probeIdFlags[static_cast<uint8_t>(self->id)] & kInWater) != 0 || GroupIsWater(vehicle) || self->isInFlubber)
         self->liquid = 1.0f;
     vehicleBlockLiquidSquirter_UpdateLiquidEffect(vehicle, self);
-    UsesStr_water_squirter_refill_amount(vehicle, self);
+    vehicleBlockLiquidSquirter_UpdateTank(vehicle, self);
     if (self->landSoundTimeLeft != 0.0f)
     {
         self->landSoundTimeLeft = std::fmax(self->landSoundTimeLeft - vehicle->frameTime, 0.0f);
@@ -1232,11 +1232,11 @@ void vehicleBlockLiquidSquirter_Slot7(VehicleBlock* block, Entity* vehicle, floa
     self->isInFlubber = 0;
     if (HitByEmp(vehicle))
         vehicleBlock_SpawnEMPSmoke(self, vehicle->world);
-    vehicleBlock_Slot7(self, vehicle, dt);
+    vehicleBlock_Update(self, vehicle, dt);
 }
 
 // 0x82614780. Tells all in the way of the liquid that it hit them, but the player's avatar and the vehicle.
-void vehicleBlockLiquidSquirter_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockLiquidSquirter_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr uint32_t kMask = 4;
     auto* const self = Squirter(block);
@@ -1248,7 +1248,7 @@ void vehicleBlockLiquidSquirter_Slot8(VehicleBlock* block, Entity* vehicle, floa
         projectile::Query query(vehicle->world);
         query.Ignore(static_cast<Entity*>(vehicle->world->background));
         query.Ignore(self->vehicle);
-        Common_util_82394E98(query.entry, &from, &to, self->hitRadius, kMask, 0, 0, 0);
+        WorldQuery_SphereCast(query.entry, &from, &to, self->hitRadius, kMask, 0, 0, 0);
         const int32_t count = query.entry->resultCount;
         for (int32_t i = 0; i < count; ++i)
         {
@@ -1257,11 +1257,11 @@ void vehicleBlockLiquidSquirter_Slot8(VehicleBlock* block, Entity* vehicle, floa
             projectile::Send(projectile::HitEntity(query.entry->results[i]), &message);
         }
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
 }
 
 // 0x82614D50
-void vehicleBlockLiquidSquirter_Slot17(VehicleBlock* block, Entity*)
+void vehicleBlockLiquidSquirter_Refill(VehicleBlock* block, Entity*)
 {
     auto* const self = Squirter(block);
     self->shownLiquid = 0.0f;
@@ -1269,19 +1269,19 @@ void vehicleBlockLiquidSquirter_Slot17(VehicleBlock* block, Entity*)
 }
 
 // 0x82614D68
-void vehicleBlockLiquidSquirter_Slot18(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockLiquidSquirter_Fire(VehicleBlock* block, Entity*, int32_t)
 {
     Squirter(block)->switchState = 1;
 }
 
 // 0x82614D78
-void vehicleBlockLiquidSquirter_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockLiquidSquirter_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     Squirter(block)->switchState = 0;
 }
 
 // 0x82614D88
-int32_t vehicleBlockLiquidSquirter_Slot24(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockLiquidSquirter_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     if (HitByEmp(vehicle))
         return 2;
@@ -1289,7 +1289,7 @@ int32_t vehicleBlockLiquidSquirter_Slot24(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x82614DD0
-void vehicleBlockLiquidSquirter_Slot21(VehicleBlock* block, Entity* vehicle, int32_t* pair)
+void vehicleBlockLiquidSquirter_FillNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair)
 {
     const auto* const self = Squirter(block);
     pair[1] = 0;
@@ -1340,7 +1340,7 @@ void vehicleBlockLiquidSquirter_UpdateLiquidEffect(Entity* vehicle, VehicleBlock
 }
 
 // 0x826150E8. The tank follows what is left, with a sound as it fills.
-void UsesStr_water_squirter_refill_amount(Entity* vehicle, VehicleBlock* block)
+void vehicleBlockLiquidSquirter_UpdateTank(Entity* vehicle, VehicleBlock* block)
 {
     auto* const self = Squirter(block);
     const float step = vehicle->frameTime * self->shownFillRate;
@@ -1367,11 +1367,11 @@ void UsesStr_water_squirter_refill_amount(Entity* vehicle, VehicleBlock* block)
     self->tankEffect->firstViewportAlpha = vehicle->firstChameleonOpacity;
     self->tankEffect->secondViewportAlpha = vehicle->secondChameleonOpacity;
     if (!Block_IsReplaying())
-        self->tankInstance->vf1(kFillLevel, std::bit_cast<uint32_t>(self->shownLiquid));
+        self->tankInstance->SetParameter(kFillLevel, std::bit_cast<uint32_t>(self->shownLiquid));
 }
 
 // 0x82615290
-void vehicleBlockLiquidSquirter_InitClass_callback_82615290(Entity_1390_Handle*, int32_t, VehicleBlock* block,
+void vehicleBlockLiquidSquirter_PlaceLandSound(BlockSoundHandle*, int32_t, VehicleBlock* block,
                                                             Vec4* position)
 {
     *position = Squirter(block)->landPosition;

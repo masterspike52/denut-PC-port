@@ -95,12 +95,12 @@ static int32_t entityStrategyCollector_Init(Object* object, const ObjCreateParam
 }
 
 // 0x8247DCB0. In the test track world only what isn't below it counts.
-static int32_t entityStrategyCollector_Slot5_callback(void* entry, void* context)
+static int32_t entityStrategyCollector_KeepNearest(void* entry, void* context)
 {
-    constexpr uint32_t kObjectFlag1 = 1;
+    constexpr uint32_t kCountsAsCollected = 1;
     auto* const query = static_cast<CollectorQuery*>(context);
     auto* const other = static_cast<Entity*>(static_cast<ObjectGridEntry*>(entry)->owner);
-    if (!(other->typeBits & kObjectFlag1) || other->tag != query->strategy->collectedType)
+    if (!(other->typeBits & kCountsAsCollected) || other->tag != query->strategy->collectedType)
         return 1;
     const float distance = Distance(query->entity->position, other->position);
     const bool below = g_loadedDlcCount > 0 && Movie_SameAsset(&g_dlcTestTrackLevelId, other->world) &&
@@ -113,14 +113,14 @@ static int32_t entityStrategyCollector_Slot5_callback(void* entry, void* context
 }
 
 // 0x8247DBA0. Looks for its object nearby and tells the world that it's collected; whether there was one.
-static bool entityStrategyCollector_Slot5_helper(const CollectorStrategy* self, const Entity* entity,
+static bool entityStrategyCollector_CollectNearest(const CollectorStrategy* self, const Entity* entity,
                                                  GameWorld* world)
 {
     constexpr int32_t kGridTypeAny = 0;
     CollectorQuery query = {self, entity, nullptr, 0.0f};
     ObjectGrid* const grid = &world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &entity->position, self->collectRange, kGridTypeAny, entityStrategyCollector_Slot5_callback, slot,
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &entity->position, self->collectRange, kGridTypeAny, entityStrategyCollector_KeepNearest, slot,
                          &query);
     grid->slotsInUse[slot] = 0;
     if (!query.nearest)
@@ -136,11 +136,11 @@ static bool entityStrategyCollector_Slot5_helper(const CollectorStrategy* self, 
 }
 
 // 0x8247D758
-static void entityStrategyCollector_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyCollector_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                           GameWorld* world)
 {
     CollectorStrategy* const self = Self(object);
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     switch (self->currentStrategy)
     {
     case kActorStrategyFar:
@@ -158,7 +158,7 @@ static void entityStrategyCollector_Slot5(Object* object, Entity_AC4* mind, Enti
         if (self->searchDelay <= 0.0f)
         {
             self->searchDelay += 1.0f;
-            if (entityStrategyCollector_Slot5_helper(self, entity, world))
+            if (entityStrategyCollector_CollectNearest(self, entity, world))
             {
                 actorStrategy_SetState(self, kActorStrategyNear);
                 self->hasCollected = 1;
@@ -166,10 +166,10 @@ static void entityStrategyCollector_Slot5(Object* object, Entity_AC4* mind, Enti
             }
         }
         if (!HasGoals(mind) && self->waitingGoals)
-            Common_util_8225B268(mind, &self->waitingGoals);
+            actorMind_AppendGoalsFromAsset(mind, &self->waitingGoals);
         break;
     case kActorStrategyKnockedDown:
-        if (Flag(body, kActorBodyFlagIsStanding) && !Common_util_823D40A8(self))
+        if (Flag(body, kActorBodyFlagIsStanding) && !banjoactorStrategy_QueueHitDialog(self))
             actorStrategy_SetState(self, kActorStrategyFar);
         break;
     case kActorStrategyNear:
@@ -183,9 +183,9 @@ static void entityStrategyCollector_Slot5(Object* object, Entity_AC4* mind, Enti
         else if (HasGoals(mind))
             break;
         else if (!self->hasFinished && self->collectedGoals)
-            Common_util_8225B268(mind, &self->collectedGoals);
+            actorMind_AppendGoalsFromAsset(mind, &self->collectedGoals);
         else if (self->finishedGoals)
-            Common_util_8225B268(mind, &self->finishedGoals);
+            actorMind_AppendGoalsFromAsset(mind, &self->finishedGoals);
         break;
     case kActorStrategyReturnToSetupPosition:
         if (HasGoals(mind))
@@ -214,7 +214,7 @@ static void entityStrategyCollector_HandleMessage(Object* object, void* message)
             self->hasFinished = 1;
         break;
     case kObjMsgSceneActorHit:
-        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && Common_util_821EFE20(self))
+        if (static_cast<const WorldMessageActorHit*>(message)->actor == entity && actorStrategy_CanChangeStrategy(self))
             actorStrategy_SetState(self, kActorStrategyKnockedDown);
         break;
     case kObjMsgSceneAvatarRemoved:
@@ -240,7 +240,7 @@ static void entityStrategyCollector_HandleMessage(Object* object, void* message)
 }
 
 // 0x8247DB48
-static void entityStrategyCollector_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyCollector_OnEnter(Object* object, int32_t state, int32_t old)
 {
     switch (state)
     {
@@ -251,7 +251,7 @@ static void entityStrategyCollector_Slot7(Object* object, int32_t state, int32_t
         ++Self(object)->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -262,10 +262,10 @@ const ObjectClass* EntityStrategyCollector_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyCollector_GetSize, entityStrategyCollector_Init, ObjectClass_DoNothing,
          entityStrategyCollector_HandleMessage, nullptr},
-        entityStrategyCollector_Slot5,
+        entityStrategyCollector_Step,
         ObjectClass_DoNothing,
-        entityStrategyCollector_Slot7,
-        actorStrategy_Slot8,
+        entityStrategyCollector_OnEnter,
+        actorStrategy_OnLeave,
     };
     return &objectClass;
 }

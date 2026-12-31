@@ -473,7 +473,7 @@ void XTS_TaskClose(uint32_t task)
 }
 
 // 0x8225D578
-int32_t Common_util_8225D578(uint32_t task)
+int32_t XTS_TaskPoll(uint32_t task)
 {
     if (task != kManagerTask)
         return StateOf(task);
@@ -484,7 +484,7 @@ int32_t Common_util_8225D578(uint32_t task)
 }
 
 // 0x82BF6CE8. Sends the file of an upload; the game's copy may go before it's done.
-int32_t DataRef_helper_82BF6CE8(uint32_t task, void* data, uint32_t size, uint32_t, uint32_t, uint32_t, uint32_t)
+int32_t ContentManager_BeginUpload(uint32_t task, void* data, uint32_t size, uint32_t, uint32_t, uint32_t, uint32_t)
 {
     if (!data || !size)
         return kBadArgument;
@@ -510,7 +510,7 @@ int32_t DataRef_helper_82BF6CE8(uint32_t task, void* data, uint32_t size, uint32
 }
 
 // 0x82BF6DF8. Fetches a listed item's file.
-int32_t Class82125114_util_helper(uint32_t task, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)
+int32_t ContentManager_BeginDownload(uint32_t task, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)
 {
     const auto transfer = std::make_shared<Transfer>();
     Listed listed;
@@ -532,38 +532,38 @@ int32_t Class82125114_util_helper(uint32_t task, uint32_t, uint32_t, uint32_t, u
 }
 
 // 0x82BF6F08
-bool Class82125114_util_helper_82BF6F08()
+bool ContentManager_IsDownloading()
 {
     return IsMoving(false);
 }
 
 // 0x82BF6FD8
-bool Class82156DB0_util_helper_82BF6FD8()
+bool ContentManager_IsUploading()
 {
     return IsMoving(true);
 }
 
 // 0x82BF70A8
-int32_t ContentTransfer_Update_helper(uint32_t task, uint32_t* progress)
+int32_t ContentManager_GetDownloadProgress(uint32_t task, uint32_t* progress)
 {
     return ReadProgress(task, false, progress);
 }
 
 // 0x82BF7180
-int32_t LocalAlbum_util_helper(uint32_t task, uint32_t* progress)
+int32_t ContentManager_GetUploadProgress(uint32_t task, uint32_t* progress)
 {
     return ReadProgress(task, true, progress);
 }
 
 // 0x82BF7258
-uint32_t Class82156DB0_util_82BF7258()
+uint32_t ContentManager_GetDownloadCount()
 {
     const std::lock_guard lock(s_mutex);
     return static_cast<uint32_t>(s_fetched.size());
 }
 
 // 0x82BF7320. The handle, state and size of an item's file.
-int32_t Class82157F48_util_82BF7320(uint32_t task, uint32_t* info)
+int32_t ContentManager_GetDownloadInfo(uint32_t task, uint32_t* info)
 {
     if (!info)
         return kBadArgument;
@@ -581,7 +581,7 @@ int32_t Class82157F48_util_82BF7320(uint32_t task, uint32_t* info)
 }
 
 // 0x82BF73F0. It's done at once, so there's no task for it.
-int32_t Class82125114_util_82BF73F0(uint32_t handle, void* buffer, uint32_t size, uint32_t* task)
+int32_t ContentManager_ReadDownload(uint32_t handle, void* buffer, uint32_t size, uint32_t* task)
 {
     if (!task || !buffer)
         return kBadArgument;
@@ -598,7 +598,7 @@ int32_t Class82125114_util_82BF73F0(uint32_t handle, void* buffer, uint32_t size
 }
 
 // 0x82BF74D8. The game goes through all of them by index, so one only leaves the list with those after it.
-int32_t Class82156DB0_util_82BF74D8(uint32_t index)
+int32_t ContentManager_RemoveDownload(uint32_t index)
 {
     const std::lock_guard lock(s_mutex);
     if (index >= s_fetched.size())
@@ -610,19 +610,19 @@ int32_t Class82156DB0_util_82BF74D8(uint32_t index)
 }
 
 // 0x82BF77A0
-int32_t UsesStr_FlagForAdminInvestigation(uint32_t, uint32_t entry, uint32_t* task)
+int32_t ContentServer_FlagForAdminInvestigation(uint32_t, uint32_t entry, uint32_t* task)
 {
     return StartCall(task, [=] { return content::Report(static_cast<int32_t>(entry)); });
 }
 
 // 0x82BF7838. Nothing reads what it says of the item, which the buffer is for.
-int32_t UsesStr_SubmitRating(uint32_t, uint32_t entry, int16_t rating, void*, uint32_t* task)
+int32_t ContentServer_SubmitRating(uint32_t, uint32_t entry, int16_t rating, void*, uint32_t* task)
 {
     return StartCall(task, [=] { return content::Rate(static_cast<int32_t>(entry), rating); });
 }
 
 // 0x824A9340. Shares a photo with everyone.
-int32_t Class8212504C_vf4_helper(uint32_t, uint32_t, uint32_t pictureType, uint32_t vehicleType, uint32_t header,
+int32_t ContentServer_SharePhoto(uint32_t, uint32_t, uint32_t pictureType, uint32_t vehicleType, uint32_t header,
                                  const char16_t* author, const char16_t* description, void* thumbnail,
                                  uint32_t* transfer, uint32_t* task)
 {
@@ -636,7 +636,7 @@ int32_t Class8212504C_vf4_helper(uint32_t, uint32_t, uint32_t pictureType, uint3
 }
 
 // 0x824A9630. Sends a replay to a player.
-int32_t Class82125070_vf4_helper(uint32_t, uint32_t, const char16_t* author, const char16_t* name, uint64_t recipient,
+int32_t ContentServer_SendReplay(uint32_t, uint32_t, const char16_t* author, const char16_t* name, uint64_t recipient,
                                  void* thumbnail, uint32_t* transfer, uint32_t* task)
 {
     const auto* const picture = static_cast<const uint8_t*>(thumbnail);
@@ -650,13 +650,13 @@ int32_t Class82125070_vf4_helper(uint32_t, uint32_t, const char16_t* author, con
 }
 
 // 0x824A9980
-int32_t Unreferenced_helper_824A9980(uint32_t, uint32_t entry, uint32_t* task)
+int32_t ContentServer_DeleteReplay(uint32_t, uint32_t entry, uint32_t* task)
 {
     return StartCall(task, [=] { return content::Take(Kind::Replay, static_cast<int32_t>(entry)); });
 }
 
 // 0x824A9B38. Sends a blueprint to a player; it has no file, so this is all of it.
-int32_t Class821250A8_vf4_helper(uint32_t, uint32_t, const char16_t* author, const char16_t* name, uint64_t recipient,
+int32_t ContentServer_SendBlueprint(uint32_t, uint32_t, const char16_t* author, const char16_t* name, uint64_t recipient,
                                  uint32_t dataSize, void* data, uint32_t* transfer, uint32_t* task)
 {
     if (transfer)
@@ -675,13 +675,13 @@ int32_t Class821250A8_vf4_helper(uint32_t, uint32_t, const char16_t* author, con
 }
 
 // 0x824A9E88
-int32_t Unreferenced_helper_824A9E88(uint32_t, uint32_t entry, uint32_t* task)
+int32_t ContentServer_DeleteBlueprint(uint32_t, uint32_t entry, uint32_t* task)
 {
     return StartCall(task, [=] { return content::Take(Kind::Blueprint, static_cast<int32_t>(entry)); });
 }
 
 // 0x824AA2A8. The photos everyone shared, or only the given players'. The name has a % on both ends.
-int32_t Class82125114_vf4_helper(uint32_t, uint32_t pictureType, uint32_t vehicleType, uint32_t level,
+int32_t ContentServer_ListPhotos(uint32_t, uint32_t pictureType, uint32_t vehicleType, uint32_t level,
                                  const char16_t* name, const XSystemTime* since, float maxRating, float minRating,
                                  uint32_t flags, bool byOwners, uint32_t ownerCount, const uint64_t* owners,
                                  uint32_t first, uint32_t most, void* total, void* entries, void* count, uint32_t* task)
@@ -710,7 +710,7 @@ int32_t Class82125114_vf4_helper(uint32_t, uint32_t pictureType, uint32_t vehicl
 }
 
 // 0x824AAA48. The replays sent to the owner, or by the given players.
-int32_t Class82125088_util(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
+int32_t ContentServer_ListReplays(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
                            uint32_t first, uint32_t most, void* total, void* entries, void* count, uint32_t* task)
 {
     return StartList<ListedReplay>(task, Kind::Replay, entries, total, count, most,
@@ -718,14 +718,14 @@ int32_t Class82125088_util(uint32_t, uint64_t owner, uint32_t, uint32_t bySender
 }
 
 // 0x824AAF70
-int32_t Class82125088_util_824AAF70(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
+int32_t ContentServer_CountReplays(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
                                     void* total, void* result, void* count, uint32_t* task)
 {
     return StartCount(task, Kind::Replay, owner, bySenders != 0, total, result, count);
 }
 
 // 0x824AB500. The blueprints sent to the owner, or by the given players.
-int32_t Class821250F4_util(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
+int32_t ContentServer_ListBlueprints(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
                            uint32_t first, uint32_t most, void* total, void* entries, void* count, uint32_t* task)
 {
     return StartList<ListedBlueprint>(task, Kind::Blueprint, entries, total, count, most,
@@ -733,7 +733,7 @@ int32_t Class821250F4_util(uint32_t, uint64_t owner, uint32_t, uint32_t bySender
 }
 
 // 0x824AB880
-int32_t Class821250F4_util_824AB880(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
+int32_t ContentServer_CountBlueprints(uint32_t, uint64_t owner, uint32_t, uint32_t bySenders, uint32_t, const uint64_t*,
                                     void* total, void* result, void* count, uint32_t* task)
 {
     return StartCount(task, Kind::Blueprint, owner, bySenders != 0, total, result, count);

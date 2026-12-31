@@ -139,11 +139,11 @@ extern const CameraDistanceControls kStickDistanceControls;
 extern const CameraDistanceControls kTwoDistanceControls;
 extern const CameraDistanceControls kThreeDistanceControls;
 
-void cameraModeGame_SetAngle(CameraModeValue* value, float target);                       // 0x8223FB48
-void cameraModeGame_shared_helper(CameraModeValue* value, float rate);                    // 0x822BDD30
-void cameraModeGame_shared_822BDDA8(CameraModeValue* value, float now, int32_t setTarget); // 0x822BDDA8
-float cameraModeGame_shared_821DF5B8(float from, float to, float rate, float time);       // 0x821DF5B8
-float cameraModeGame_shared_8223DD20(CameraModeValue* value, float dt);                   // 0x8223DD20, the value
+void CameraModeValue_SetTarget(CameraModeValue* value, float target);                       // 0x8223FB48
+void CameraModeValue_SetRates(CameraModeValue* value, float rate);                    // 0x822BDD30
+void CameraModeValue_SetCurrent(CameraModeValue* value, float now, int32_t setTarget); // 0x822BDDA8
+float Angle_EaseByRate(float from, float to, float rate, float time);       // 0x821DF5B8
+float CameraModeValue_Step(CameraModeValue* value, float dt);                   // 0x8223DD20, the value
 
 // The angle, or the nearer end when it's outside the arc from low up to high.
 float Angle_ClampToArc(float angle, float low, float high);     // 0x823664E0
@@ -152,49 +152,49 @@ float Angle_ClampBetween(float angle, float from, float to);    // 0x82366670, t
 float Pad_GetCameraStickY(WorldPad* pad);                       // 0x821B4050
 void PlayerCamera_GetEuler(const PlayerCamera* camera, float* out); // 0x822C0F50
 void cameraModeSpecialised_GetYawPitchFromQuat(const PlayerCameraView* view, float* yaw, float* pitch); // 0x822BE590
-void cameraModeGame_util_822BE6D8(PlayerCamera* camera, const uint32_t* cue); // 0x822BE6D8, plays the cue
+void PlayerCamera_PlayCue(PlayerCamera* camera, const uint32_t* cue); // 0x822BE6D8, plays the cue
 
 // Whether the control is held, and whether it was just pressed.
-int32_t cameraModeVehicle_util(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
+int32_t PlayerCamera_IsControlHeld(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
                                int32_t control, int32_t held); // 0x82273CB8
-int32_t cameraModeVehicle_util_82273DB8(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
+int32_t PlayerCamera_WasControlPressed(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
                                         int32_t control); // 0x82273DB8
-int32_t Common_util_helper_82273B60(PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
+int32_t PlayerCamera_GetSteppedDistance(PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
                                     int32_t distance); // 0x82273B60
-int32_t Common_util_helper_822BE750(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
+int32_t PlayerCamera_GetDistanceAfterNear(const PlayerCamera* camera, const CameraDistanceControls* table, const WorldPad* pad,
                                     uint32_t previous); // 0x822BE750
 // Steps the camera's distance by the pad; 1 when it changed.
-int32_t Common_util_82273838(PlayerCamera* camera, const CameraDistanceControls* table, WorldPad* pad); // 0x82273838
-int32_t Common_util_82273EC0(const PlayerCamera* camera, int32_t nearFirst); // 0x82273EC0, the distance's index
+int32_t PlayerCamera_StepDistance(PlayerCamera* camera, const CameraDistanceControls* table, WorldPad* pad); // 0x82273838
+int32_t PlayerCamera_GetDistanceIndex(const PlayerCamera* camera, int32_t nearFirst); // 0x82273EC0, the distance's index
 // Turns the held view by the right stick, the angles in degrees.
-void Common_util_822BE2D0(PlayerCamera* camera, float* yaw, float* pitch, int32_t ease, WorldPad* pad, float dt,
+void PlayerCamera_TurnHeldView(PlayerCamera* camera, float* yaw, float* pitch, int32_t ease, WorldPad* pad, float dt,
                           float maxYaw, float maxPitch, float speed); // 0x822BE2D0
 
 // Whether the way from from to the point at the angles and distance is blocked, and how far is clear.
-bool cameraModeGame_shared(PlayerCameraProbe* probe, float distance, float yaw, float pitch, int32_t pointOnly,
+bool PlayerCameraProbe_IsWayBlocked(PlayerCameraProbe* probe, float distance, float yaw, float pitch, int32_t pointOnly,
                            float* reach, const Vec4& from); // 0x822BEF80
-int32_t cameraModeGame_Slot6_helper_822BF078(PlayerCameraProbe* probe, float distance, float yaw, float pitch,
+int32_t PlayerCameraProbe_IsBlockedBeforeMinimum(PlayerCameraProbe* probe, float distance, float yaw, float pitch,
                                              float minimum, float* reach, const Vec4& from); // 0x822BF078
-int32_t cameraModeGame_Slot6_helper_822BF5A8(PlayerCameraProbe* probe, float distance, float yaw, float pitch,
+int32_t PlayerCameraProbe_FindClearYaw(PlayerCameraProbe* probe, float distance, float yaw, float pitch,
                                              float minimum, float* outYaw, int32_t evenSteps,
                                              const Vec4& from); // 0x822BF5A8
-int32_t cameraModeGame_Slot6_helper_822BF190(PlayerCameraProbe* probe, float pitch, float yaw, float distance,
+int32_t PlayerCameraProbe_FindClearPitchRange(PlayerCameraProbe* probe, float pitch, float yaw, float distance,
                                              int32_t pointOnly, float* maxPitch, float* minPitch, int32_t* atMax,
                                              int32_t* atMin, int32_t* blocked, float* bestReach, float* bestPitch,
                                              const Vec4& from); // 0x822BF190
-int32_t cameraModeGame_Slot6_helper_8225FDF8(PlayerCameraProbe* probe, const Vec4* position, float height,
+int32_t PlayerCameraProbe_FindGroundHeight(PlayerCameraProbe* probe, const Vec4* position, float height,
                                              float* out); // 0x8225FDF8
 
 // The view following the one before: its position, the point it looks at, its rotation, then all of them.
-void cameraModeSpecialised_util_822CEB68(const PlayerCameraView* previous, PlayerCameraView* view,
+void PlayerCameraView_FollowPosition(const PlayerCameraView* previous, PlayerCameraView* view,
                                          const GameWorld* world, const Entity* entity, float dt,
                                          int32_t snap); // 0x822CEB68
-void cameraModeString_Slot6_helper_822CED10(const PlayerCameraView* previous, PlayerCameraView* view, Vec4* offset,
+void PlayerCameraView_UpdateLookAtVelocity(const PlayerCameraView* previous, PlayerCameraView* view, Vec4* offset,
                                             const GameWorld* world, const Entity* entity,
                                             float dt); // 0x822CED10
-void cameraModeSpecialised_util_822CEF20(const PlayerCameraView* previous, PlayerCameraView* view,
+void PlayerCameraView_FollowRotation(const PlayerCameraView* previous, PlayerCameraView* view,
                                          float dt); // 0x822CEF20
-void cameraModeString_Slot6_helper_822CEAB8(const PlayerCameraView* previous, PlayerCameraView* view, Vec4* offset,
+void PlayerCameraView_Follow(const PlayerCameraView* previous, PlayerCameraView* view, Vec4* offset,
                                             const GameWorld* world, const Entity* entity, float dt,
                                             int32_t snap, int32_t followLook); // 0x822CEAB8
 

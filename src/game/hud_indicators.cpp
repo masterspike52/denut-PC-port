@@ -50,14 +50,14 @@ struct IndicatorOverrideMessage : WorldMessage
 
 void Send(Object* object, void* message)
 {
-    reinterpret_cast<WorldEntityObject*>(object)->vf3(message);
+    reinterpret_cast<WorldEntityObject*>(object)->HandleMessage(message);
 }
 
 MapIcon* CreateIcon(Profile* player, HudIndicatorEntry* entry)
 {
     Object* const object = entry->object;
     const int32_t type = entry->type;
-    MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player);
+    MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player);
     if (!scene)
         return nullptr;
     return object ? HudIndicator_CreateImage(scene, object, nullptr, type)
@@ -140,7 +140,7 @@ void HudIndicators_LoadType(HudIndicators* indicators, int32_t type)
         return;
 
     const auto* def = reinterpret_cast<const HudIndicatorDef*>(indicators->asset + 0x38);
-    while (def->typeName[0] && WorldChallenges_FindSortedName_wrapper(def->typeName) != type)
+    while (def->typeName[0] && HudIndicators_FindTypeByName(def->typeName) != type)
         ++def;
     if (!def->typeName[0])
         return;
@@ -199,7 +199,7 @@ void HudIndicators_Add(GameWorld* world, HudIndicatorSet* set, Profile* player, 
     if ((hologram && hologramObject) || hologramModel)
     {
         float range = 0.0f;
-        if (Common_util_825481D8(&world->assetId))
+        if (Level_IsShowdownTown(&world->assetId))
             range = 250.0f;
         else if (settings.hologramRangeIndex >= 1 && settings.hologramRangeIndex <= 3)
             range = indicators->hologramRanges[settings.hologramRangeIndex - 1];
@@ -245,7 +245,7 @@ int32_t HudIndicators_AddForLocalPlayers(Entity* entity, HudIndicatorSet* set, i
 
 // 0x82512A38. Gives each local player's shown indicators their missing icons and reads the health of the types that
 // keep it; a slot without a player loses its indicators.
-void WorldHook4_helper_82512A38(HudIndicators* indicators, HudIndicatorSet* set)
+void HudIndicators_UpdateSet(HudIndicators* indicators, HudIndicatorSet* set)
 {
     for (int32_t slot = 0; slot < kLocalPlayerSlots; ++slot)
     {
@@ -350,12 +350,12 @@ void HudIndicators_Remove(HudIndicatorSet* set, Profile* player, Object* object,
         {
             if (Object* const marked = entry->object)
             {
-                if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player))
+                if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player))
                     HudIndicators_DestroyMatching(scene, marked, nullptr);
             }
             else
             {
-                banjoactor_util_8255A548(player, &entry->position);
+                HudIndicators_DestroyIconAt(player, &entry->position);
             }
             entry->icon = nullptr;
         }
@@ -369,7 +369,7 @@ void HudIndicators_Remove(HudIndicatorSet* set, Profile* player, Object* object,
 }
 
 // 0x821DB010. The player's indicator of the object, or without one the first at the position.
-HudIndicatorEntry* Vehicle_util_821DB010(HudIndicatorSet* set, Profile* player, Object* object, const Vec4* position)
+HudIndicatorEntry* HudIndicators_FindEntry(HudIndicatorSet* set, Profile* player, Object* object, const Vec4* position)
 {
     Array* const entries = set->entries[Player_SlotFromController(player)];
     if (!entries)
@@ -385,26 +385,26 @@ HudIndicatorEntry* Vehicle_util_821DB010(HudIndicatorSet* set, Profile* player, 
 }
 
 // 0x821DB0D8
-void Common_util_821DB0D8(Profile* player, MapIcon* icon, int32_t state)
+void HudIndicators_SetIconState(Profile* player, MapIcon* icon, int32_t state)
 {
-    if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player))
-        Common_util_helper_825C8920(scene, icon, state);
+    if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player))
+        MapScene_SetIconState(scene, icon, state);
 }
 
 // 0x825C8A20. Clear while needsSpecOSpy is set and the scene's specOSpyActive isn't, else opacity in state 1 and a
 // quarter of it in 2.
-void entityMindPlayer_util_825C8A20(MapScene* scene, MapIcon* icon)
+void MapScene_UpdateIconOpacity(MapScene* scene, MapIcon* icon)
 {
     if (icon->needsSpecOSpy && !scene->specOSpyActive)
-        Common_util_821E81A0(icon->image, 0.0f);
+        XuiElementSetOpacity(icon->image, 0.0f);
     else if (icon->state == 1)
-        Common_util_821E81A0(icon->image, icon->opacity);
+        XuiElementSetOpacity(icon->image, icon->opacity);
     else if (icon->state == 2)
-        Common_util_821E81A0(icon->image, icon->opacity * 0.25f);
+        XuiElementSetOpacity(icon->image, icon->opacity * 0.25f);
 }
 
 // 0x825C8920. Hides both of the icon's images for state 0 and shows them leaving it, then sets its opacity.
-void Common_util_helper_825C8920(MapScene* scene, MapIcon* icon, int32_t state)
+void MapScene_SetIconState(MapScene* scene, MapIcon* icon, int32_t state)
 {
     if (icon->state == state)
         return;
@@ -419,7 +419,7 @@ void Common_util_helper_825C8920(MapScene* scene, MapIcon* icon, int32_t state)
         XuiElementSetShow(*static_cast<void**>(second), show);
     }
     icon->state = state;
-    entityMindPlayer_util_825C8A20(scene, icon);
+    MapScene_UpdateIconOpacity(scene, icon);
 }
 
 namespace
@@ -427,7 +427,7 @@ namespace
 // Turns the player's indicator for the object or position on or off: its hologram's wantsShown and its icon.
 void SetEntryActive(HudIndicatorSet* set, Profile* player, Object* object, const Vec4* position, int32_t active)
 {
-    HudIndicatorEntry* const entry = Vehicle_util_821DB010(set, player, object, position);
+    HudIndicatorEntry* const entry = HudIndicators_FindEntry(set, player, object, position);
     if (!entry)
         return;
     HologramEffect* const hologram = entry->hologram;
@@ -435,22 +435,22 @@ void SetEntryActive(HudIndicatorSet* set, Profile* player, Object* object, const
     if (hologram && hologram->wantsShown != active)
     {
         hologram->wantsShown = active;
-        Common_util_82529638(hologram);
+        LevelScript_RecordHologramShown(hologram);
     }
     if (entry->icon)
-        Common_util_821DB0D8(player, entry->icon, active != 0);
+        HudIndicators_SetIconState(player, entry->icon, active != 0);
 }
 } // namespace
 
 // 0x825129C0. The level elements' set's indicator.
-void EntityAvatarBoltHead_util_825129C0(HudIndicators* indicators, Profile* player, Object* object,
+void HudIndicators_SetLevelIndicatorActive(HudIndicators* indicators, Profile* player, Object* object,
                                         const Vec4* position, int32_t active)
 {
     SetEntryActive(indicators->levelSet, player, object, position, active);
 }
 
 // 0x8253D040. Each local player's indicator for the entity in the set, or in the level elements' set without one.
-void Vehicle_util_8253D040(Entity* entity, HudIndicatorSet* set, int32_t active)
+void HudIndicators_SetActiveForLocalPlayers(Entity* entity, HudIndicatorSet* set, int32_t active)
 {
     auto* const object = reinterpret_cast<Object*>(entity);
     for (uint32_t slot = 0; slot < 2; ++slot)
@@ -465,13 +465,13 @@ void Vehicle_util_8253D040(Entity* entity, HudIndicatorSet* set, int32_t active)
         else
         {
             auto* const world = reinterpret_cast<GameWorld*>(entity->world);
-            EntityAvatarBoltHead_util_825129C0(&world->level->indicators, player, object, nullptr, active);
+            HudIndicators_SetLevelIndicatorActive(&world->level->indicators, player, object, nullptr, active);
         }
     }
 }
 
 // 0x821ED900. Removes each local slot's indicators with the groups, their icons first; holograms are left alone.
-void WorldHook2_util_821ED900(HudIndicatorSet* set, uint32_t groups)
+void HudIndicators_RemoveGroups(HudIndicatorSet* set, uint32_t groups)
 {
     for (uint32_t slot = 0; slot < 2; ++slot)
     {
@@ -491,12 +491,12 @@ void WorldHook2_util_821ED900(HudIndicatorSet* set, uint32_t groups)
             {
                 if (Object* const marked = entry->object)
                 {
-                    if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player))
+                    if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player))
                         HudIndicators_DestroyMatching(scene, marked, nullptr);
                 }
                 else
                 {
-                    banjoactor_util_8255A548(player, &entry->position);
+                    HudIndicators_DestroyIconAt(player, &entry->position);
                 }
                 entry->icon = nullptr;
             }
@@ -519,12 +519,12 @@ void HudIndicators_ClearPlayer(HudIndicatorSet* set, uint32_t slot)
         {
             if (Object* const object = entry->object)
             {
-                if (MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player))
+                if (MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player))
                     HudIndicators_DestroyMatching(scene, object, nullptr);
             }
             else
             {
-                banjoactor_util_8255A548(player, &entry->position);
+                HudIndicators_DestroyIconAt(player, &entry->position);
             }
         }
         if (entry->hologram)
@@ -552,9 +552,9 @@ void HudIndicators_DestroyMatching(MapScene* scene, Object* object, const Vec4* 
 }
 
 // 0x8255A548. Removes the player's first icon in use at the position.
-void banjoactor_util_8255A548(Profile* player, const Vec4* position)
+void HudIndicators_DestroyIconAt(Profile* player, const Vec4* position)
 {
-    MapScene* const scene = Common_util_822289D8(g_app->layoutStack, player);
+    MapScene* const scene = IngameView_GetMapScene(g_app->layoutStack, player);
     if (!scene)
         return;
     for (MapIcon& icon : scene->icons)
@@ -569,7 +569,7 @@ void banjoactor_util_8255A548(Profile* player, const Vec4* position)
 
 // 0x82256190. The band of the dial the value falls in, with how far round the needle points (each band a fifth).
 // At or below the first threshold that's band 0 at 0; above the last, the last band at 1.
-int32_t Common_util_82256190(const StatusDial* dial, float value, float* fraction)
+int32_t StatusDial_ValueToNeedle(const StatusDial* dial, float value, float* fraction)
 {
     if (value <= dial->thresholds[0])
     {
@@ -600,7 +600,7 @@ int32_t Common_util_82256190(const StatusDial* dial, float value, float* fractio
 
 // 0x8225F050. Spread, the thresholds go evenly from 0 to the value and the band is the last; else the band is the
 // last threshold the value is above, short of the last.
-int32_t Common_util_8225F050(StatusDial* dial, float value, bool spread)
+int32_t StatusDial_SetBandForValue(StatusDial* dial, float value, bool spread)
 {
     dial->band = -1;
     if (spread)
@@ -639,7 +639,7 @@ StatusDial* StatusDial_FromHandle(void* object)
 }
 
 // 0x821CC780. Shows the speed objective's needle and swings it round its dial for the speed.
-void FnTable82100A40_util(MapScene* scene, float speed)
+void MapScene_ShowSpeedTarget(MapScene* scene, float speed)
 {
     constexpr float kNeedleLength = -15.0f; // flt_82DA32D8
     constexpr float kPi = 3.14159274f;
@@ -648,20 +648,20 @@ void FnTable82100A40_util(MapScene* scene, float speed)
     scene->targetBlinks = 0;
     scene->targetBlinkTimer = 0.3f;
     float fraction;
-    Common_util_82256190(scene->speedo, speed, &fraction);
+    StatusDial_ValueToNeedle(scene->speedo, speed, &fraction);
     const float angle = -((fraction * (2.0f * kPi) - kPi) + kPi);
-    const Vec4 tip = WorldHook7_util(Vec4{kNeedleLength, 0.0f, scene->centreY - 12.5f, 0.0f}, angle);
+    const Vec4 tip = Vector3_RotateAboutY(Vec4{kNeedleLength, 0.0f, scene->centreY - 12.5f, 0.0f}, angle);
     const Vec4 position{scene->centreX + tip.x, scene->centreY + tip.z, 0.0f, 0.0f};
     XuiElement_SetPositionFromHandle(scene->speedTarget, &position);
     XuiElement_SetPositionFromHandle(scene->speedTargetAlternate, &position);
     Vec4 rotation;
-    Map_util_82249F50(&rotation, 0.0f, 0.0f, -angle);
+    Quat_FromPitchYawRoll(&rotation, 0.0f, 0.0f, -angle);
     XuiElement_SetRotationFromHandle(scene->speedTarget, &rotation);
     XuiElement_SetRotationFromHandle(scene->speedTargetAlternate, &rotation);
 }
 
 // 0x82233DE8. The Xbox works out the other two angles of the rotation as well and drops them.
-float Common_util_82233DE8(const PlayerCamera* body)
+float PlayerCamera_GetYaw(const PlayerCamera* body)
 {
     const Vec4& q = body->camera.rotation;
     const float x2 = q.x * 2.0f;
@@ -690,7 +690,7 @@ struct SpecOSpyMessage : WorldMessage
 void PlaceArrow(MapScene* scene, MapIcon* icon, const char16_t* image, float x, float y,
                 float drop)
 {
-    Common_util_82A25808(icon->arrowImage, image);
+    XuiImageElement_SetImagePath(icon->arrowImage, image);
     const Vec4 at{icon->halfWidth + x - scene->arrowOffset, icon->halfHeight + y - drop, 0.0f, 0.0f};
     XuiElement_SetPositionFromHandle(icon->arrowImage, &at);
 }
@@ -698,7 +698,7 @@ void PlaceArrow(MapScene* scene, MapIcon* icon, const char16_t* image, float x, 
 
 // 0x82233EF8. Round the player the offset is scaled to the map, kept within iconReach and turned with the player's
 // view; a Spec-O-Spy the player's ride has active stands in for the player.
-void Map_util(MapScene* scene, MapIcon* icon)
+void MapScene_PlaceIcon(MapScene* scene, MapIcon* icon)
 {
     Vec4 position;
     if (icon->object)
@@ -721,7 +721,7 @@ void Map_util(MapScene* scene, MapIcon* icon)
         return;
 
     Vec4 at = avatar->position;
-    float yaw = Common_util_82233DE8(avatar->camera);
+    float yaw = PlayerCamera_GetYaw(avatar->camera);
     Entity* const ride = avatar->ride;
     if (ride && ride->isSpecospyOut)
     {
@@ -732,7 +732,7 @@ void Map_util(MapScene* scene, MapIcon* icon)
         {
             at = spy->position;
             float angles[3];
-            Common_util_82217FD0(spy, angles);
+            Entity_GetWorldAngles(spy, angles);
             yaw = angles[1] - kMapPi;
         }
     }
@@ -755,7 +755,7 @@ void Map_util(MapScene* scene, MapIcon* icon)
             offset.x *= scale;
             offset.z *= scale;
         }
-        const Vec4 turned = WorldHook7_util(offset, -(yaw + kMapPi));
+        const Vec4 turned = Vector3_RotateAboutY(offset, -(yaw + kMapPi));
         x = scene->centreX + turned.x - icon->halfWidth;
         y = scene->centreY + turned.z - icon->halfHeight;
     }
@@ -764,10 +764,10 @@ void Map_util(MapScene* scene, MapIcon* icon)
 
     // The Xbox reads the opacity unset when the getter fails.
     float opacity = 0.0f;
-    BanjoHealthIndicator_util(icon->image, &opacity);
+    XuiElementGetOpacity(icon->image, &opacity);
     if (opacity <= 0.0f)
     {
-        Common_util_821E81A0(icon->arrowImage, 0.0f);
+        XuiElementSetOpacity(icon->arrowImage, 0.0f);
         return;
     }
     const float rise = position.y - at.y;
@@ -776,38 +776,38 @@ void Map_util(MapScene* scene, MapIcon* icon)
     icon->isAboveOrBelow = off;
     if (!off)
     {
-        Common_util_821E81A0(icon->arrowImage, 0.0f);
-        Common_util_821E81A0(icon->arrowImage, opacity);
+        XuiElementSetOpacity(icon->arrowImage, 0.0f);
+        XuiElementSetOpacity(icon->arrowImage, opacity);
         PlaceArrow(scene, icon, scene->levelArrowImage, x, y, 21.0f);
     }
     else if (rise > 0.0f)
     {
-        Common_util_821E81A0(icon->arrowImage, opacity);
+        XuiElementSetOpacity(icon->arrowImage, opacity);
         PlaceArrow(scene, icon, scene->upArrowImage, x, y, 21.0f);
     }
     else if (rise < 0.0f)
     {
-        Common_util_821E81A0(icon->arrowImage, opacity);
+        XuiElementSetOpacity(icon->arrowImage, opacity);
         PlaceArrow(scene, icon, scene->downArrowImage, x, y, 14.25f);
     }
 }
 
 // 0x8254B058
-int32_t Common_util_8254B058(const TextureRecord* texture, const char16_t* name, void** handle, int32_t index)
+int32_t XuiTextureCache_AddTextureRecord(const TextureRecord* texture, const char16_t* name, void** handle, int32_t index)
 {
     XuiTextureInfo info{};
-    info.width = GetU16_24(texture);
-    info.height = GetU16_26(texture);
-    info.unk0C = 1;
-    info.unk08 = 24;
-    info.unk18 = 3;
-    info.unk10 = 0;
+    info.width = TextureRecord_GetWidth(texture);
+    info.height = TextureRecord_GetHeight(texture);
+    info.levelCount = 1;
+    info.depth = 24;
+    info.resourceType = 3;
+    info.usage = 0;
     uint32_t format = 0;
-    StatusDial_util_82BC5998(texture, &format);
+    TextureRecord_GetFormat(texture, &format);
     info.format = format;
     D3DTexture* d3dTexture = nullptr;
     TextureResource_D3DTexture(reinterpret_cast<const TextureAsset*>(texture), &d3dTexture);
-    return StatusDial_util(name, d3dTexture + index, &info, handle);
+    return XuiTextureCache_Add(name, d3dTexture + index, &info, handle);
 }
 
 // 0x82244F58. The type's texture is loaded and named for XUI on first use; the icon gets an image of it and an arrow
@@ -828,7 +828,7 @@ MapIcon* HudIndicator_CreateImage(MapScene* scene, Object* object, const Vec4* p
         {
             scene->iconTextures[type] = Asset_Get(texture, 0);
             WString_Printf(name, kNameLength, kIndicatorTextureName, type, scene->userIndex);
-            Common_util_8254B058(static_cast<const TextureRecord*>(scene->iconTextures[type]), name,
+            XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(scene->iconTextures[type]), name,
                                  &scene->iconTextureHandles[type], 0);
         }
         scene->typeNeedsSpecOSpy[type] = indicators->typeNeedsSpecOSpy[type];
@@ -859,12 +859,12 @@ MapIcon* HudIndicator_CreateImage(MapScene* scene, Object* object, const Vec4* p
     XuiElementAddChild(scene->indicatorGroup, icon->arrowImage);
     XuiElementAddChild(scene->indicatorGroup, icon->image);
     WString_Printf(name, kNameLength, kIndicatorTextureName, type, scene->userIndex);
-    Common_util_82A25808(icon->image, name);
-    Common_util_82A25808(icon->arrowImage, scene->upArrowImage);
+    XuiImageElement_SetImagePath(icon->image, name);
+    XuiImageElement_SetImagePath(icon->arrowImage, scene->upArrowImage);
 
     const auto* const texture = static_cast<const TextureRecord*>(scene->iconTextures[type]);
-    const float width = static_cast<float>(GetU16_24(texture));
-    const float height = static_cast<float>(GetU16_26(texture));
+    const float width = static_cast<float>(TextureRecord_GetWidth(texture));
+    const float height = static_cast<float>(TextureRecord_GetHeight(texture));
     icon->halfWidth = width * 0.325f;
     icon->halfHeight = height * 0.325f;
     icon->needsSpecOSpy = scene->typeNeedsSpecOSpy[type];
@@ -880,8 +880,8 @@ MapIcon* HudIndicator_CreateImage(MapScene* scene, Object* object, const Vec4* p
     XuiObjectSetProperty(icon->arrowImage, id, 0, &value);
     icon->state = 1;
     icon->opacity = 1.0f;
-    entityMindPlayer_util_825C8A20(scene, icon);
-    Map_util(scene, icon);
+    MapScene_UpdateIconOpacity(scene, icon);
+    MapScene_PlaceIcon(scene, icon);
     XUIElementPropVal_Clear(&value);
     return icon;
 }
@@ -921,7 +921,7 @@ void* LoadArrow(const char* name, const char16_t* texture, void** handle)
     AssetId id{};
     NamedAssets_Find(name, &id);
     void* const asset = Asset_Get(&id, 0);
-    Common_util_8254B058(static_cast<const TextureRecord*>(asset), texture, handle, 0);
+    XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(asset), texture, handle, 0);
     return asset;
 }
 
@@ -954,15 +954,15 @@ MapScene::~MapScene()
     {
         if (iconTextures[type])
         {
-            Common_util_82A53258(iconTextureHandles[type], 1);
+            XuiTextureCache_Release(iconTextureHandles[type], 1);
             Asset_Release(iconTextures[type]);
             iconTextures[type] = nullptr;
         }
     }
-    Common_util_82A53258(mapTextureHandle, 1);
-    Common_util_82A53258(upArrowHandle, 1);
-    Common_util_82A53258(downArrowHandle, 1);
-    Common_util_82A53258(levelArrowHandle, 1);
+    XuiTextureCache_Release(mapTextureHandle, 1);
+    XuiTextureCache_Release(upArrowHandle, 1);
+    XuiTextureCache_Release(downArrowHandle, 1);
+    XuiTextureCache_Release(levelArrowHandle, 1);
     ReleaseAsset(mapTexture);
     ReleaseAsset(upArrowTexture);
     ReleaseAsset(downArrowTexture);
@@ -1004,17 +1004,17 @@ int32_t MapScene::OnInit(const void*)
     upArrowTexture = LoadArrow("mapup_arrow", upArrowImage, &upArrowHandle);
     downArrowTexture = LoadArrow("mapdown_arrow", downArrowImage, &downArrowHandle);
     levelArrowTexture = LoadArrow("mapno_arrow", levelArrowImage, &levelArrowHandle);
-    arrowWidth = static_cast<float>(GetU16_24(static_cast<const TextureRecord*>(downArrowTexture)));
+    arrowWidth = static_cast<float>(TextureRecord_GetWidth(static_cast<const TextureRecord*>(downArrowTexture)));
     arrowOffset = arrowWidth * kArrowOffset;
-    arrowHeight = static_cast<float>(GetU16_26(static_cast<const TextureRecord*>(downArrowTexture)));
+    arrowHeight = static_cast<float>(TextureRecord_GetHeight(static_cast<const TextureRecord*>(downArrowTexture)));
 
     mapTexture = Asset_Get(map, 0);
-    mapTextureWidth = GetU16_24(static_cast<const TextureRecord*>(mapTexture));
-    mapTextureHeight = GetU16_26(static_cast<const TextureRecord*>(mapTexture));
+    mapTextureWidth = TextureRecord_GetWidth(static_cast<const TextureRecord*>(mapTexture));
+    mapTextureHeight = TextureRecord_GetHeight(static_cast<const TextureRecord*>(mapTexture));
     char16_t name[2048] = {};
     WString_Printf(name, std::size(name), u"tex://maptexture%d", slot);
-    Common_util_8254B058(static_cast<const TextureRecord*>(mapTexture), name, &mapTextureHandle, 0);
-    Class82155C60_util_82A256B0(mapImage, name);
+    XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(mapTexture), name, &mapTextureHandle, 0);
+    XuiFigure_SetTexture(mapImage, name);
 
     const Vec4 low = world->lowCorner;
     const Vec4 high = world->highCorner;
@@ -1056,13 +1056,13 @@ int32_t MapScene::OnInit(const void*)
 
 // 0x821E05B8. Hides the scene for each reason that holds, turns the map and its arrows with the player or the
 // Spec-O-Spy their ride has active, places the icons and, on a ride, swings the speedo.
-void MapScene::vf6(float)
+void MapScene::Update(float)
 {
     GameWorld* const world = app->activeWorld;
     if (usesHideReasons)
     {
         if (g_isOnline && UIManager_Get()->isInLobby)
-            SetHidden(this, hiddenByPartyLink, !Common_util_824D0BC0());
+            SetHidden(this, hiddenByPartyLink, !MultiplayerPrompts_IsTopMenuHidden());
         const bool shown = !world->holds.holdCounts[1] && world->holds.releaseTimers[1] <= 0.0f && Transitions_IsIdle();
         SetHidden(this, hiddenByGame, !shown);
     }
@@ -1079,9 +1079,9 @@ void MapScene::vf6(float)
 
     Vec4 at = avatar->position;
     float angles[3];
-    Common_util_82217FD0(avatar, angles);
+    Entity_GetWorldAngles(avatar, angles);
     float heading = angles[1];
-    float yaw = Common_util_82233DE8(avatar->camera);
+    float yaw = PlayerCamera_GetYaw(avatar->camera);
     Entity* const ride = avatar->ride;
     if (ride && ride->isSpecospyOut)
     {
@@ -1091,22 +1091,22 @@ void MapScene::vf6(float)
         if (Entity* const spy = message.specOSpy)
         {
             at = spy->position;
-            Common_util_82217FD0(spy, angles);
+            Entity_GetWorldAngles(spy, angles);
             heading = angles[1];
             yaw = angles[1] - kMapPi;
         }
     }
     const float centre[3] = {(at.x - worldMinX) * fillScaleX + fillOffsetX, (at.z - worldMinZ) * fillScaleZ + fillOffsetY, 0.0f};
     Vec4 rotation;
-    Map_util_82249F50(&rotation, 0.0f, 0.0f, yaw);
+    Quat_FromPitchYawRoll(&rotation, 0.0f, 0.0f, yaw);
     XuiElement_SetRotationFromHandle(northMarker, &rotation);
-    Map_util_82249F50(&rotation, 0.0f, 0.0f, yaw - heading + kMapPi);
+    Quat_FromPitchYawRoll(&rotation, 0.0f, 0.0f, yaw - heading + kMapPi);
     XuiElement_SetRotationFromHandle(playerArrow, &rotation);
     Map_c_UpdateFillTransform(this, centre, yaw);
     for (MapIcon& icon : icons)
     {
         if (icon.isUsed)
-            Map_util(this, &icon);
+            MapScene_PlaceIcon(this, &icon);
     }
 
     if (ride)
@@ -1138,8 +1138,8 @@ void MapScene::vf6(float)
             }
             speed = speed - targetSpeed >= 0.0f ? targetSpeed : speed;
         }
-        Common_util_82256190(speedo, speed, &speedo->targetNeedle);
-        Common_util_8225F050(speedo, kSpeedoTop, false);
+        StatusDial_ValueToNeedle(speedo, speed, &speedo->targetNeedle);
+        StatusDial_SetBandForValue(speedo, kSpeedoTop, false);
     }
     else
     {
@@ -1161,15 +1161,15 @@ void MapScene::vf6(float)
     if (speedoFramesFound)
     {
         XuiTimeline* timeline = nullptr;
-        if (Common_util_821CC990(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
+        if (XuiElementGetTimeline(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
             SpeedoDial_PlayTransition(this, timeline->namedFrames[timeline->reachedFrame].name);
     }
     if (!hideCount)
-        g_uiWorld->unk40 = 1;
+        g_uiWorld->isMapShown = 1;
 }
 
 // 0x825C89E0
-void* MapScene::vf21()
+void* MapScene::SaveState()
 {
     auto* const state = static_cast<MapState*>(Mem_Alloc(sizeof(MapState)));
     state->sceneIndex = sceneIndex;
@@ -1186,7 +1186,7 @@ void Map_c_UpdateFillTransform(MapScene* scene, const float* position, float ang
     XUIElementPropVal_Init(&fill);
     XUIElementPropVal_Init(&translation);
     XUIElementPropVal_Init(&rotation);
-    const Vec4 turned = WorldHook7_util(Vec4{-position[0], -position[2], -position[1], 0.0f}, -angle);
+    const Vec4 turned = Vector3_RotateAboutY(Vec4{-position[0], -position[2], -position[1], 0.0f}, -angle);
     const float offset[3] = {-turned.x, -turned.z, -turned.y};
     uint32_t id = 0;
     XuiObjectGetPropertyId(scene->mapImage, u"Fill", &id);

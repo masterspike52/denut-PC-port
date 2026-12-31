@@ -25,14 +25,14 @@ struct Profile;
 struct MultiplayerSession;
 struct GameWorld;
 struct UIManager;
-class UIManager_B4_318; // in game/mp_menu.h
-class UIManager_B4_350; // in game/mp_menu.h
+class MultiPlayerMenu_PrivateCustomSeriesMenu_c; // in game/mp_menu.h
+class SeriesLoadSavePanel; // in game/mp_menu.h
 
 // The frontend callbacks FrontendUi_Init sets; they take g_frontendContext, which g_frontendCreateContext makes.
 extern void* (*g_frontendCreateContext)();
 extern void* dword_82E19A40;
 extern void (*g_frontendOnUpdate)(void* unk, int32_t unk2); // FrontendUi_Init leaves it null
-extern void (*g_frontendOnDraw)(void* unk); // nothing sets it; Game_shared_821D6F28 calls it
+extern void (*g_frontendOnDraw)(void* unk); // nothing sets it; Frontend_Draw calls it
 extern void* g_frontendContext;
 extern bool (*g_frontendFilterMessage)(void* unk, void* message); // nothing sets it; true keeps the message from scenes
 extern void (*g_frontendOnWorldInit)(void* unk);                  // EntitySceneControlFrontend_Init calls it
@@ -45,10 +45,10 @@ void FrontendUi_Init(); // 0x823AE570
 extern GameWorld* g_uiWorld; // the frontend world
 extern int32_t g_uiPauseHolds;         // raised and lowered by the game; its first raise pushes state 3 on the worlds
 extern int32_t g_previousUiPauseHolds; // g_uiPauseHolds as UI_Update last saw it
-void Common_util_823AE8A0(); // 0x823AE8A0
+void UI_AddPauseHold(); // 0x823AE8A0
 
 using MessageBoxCallback = bool (*)(void* unk, Profile* owner);
-// MessageBox_util_825CA040 keeps it at +0xE0 and calls it as (data, nullptr) when the box is replaced.
+// MessageBox_SetButtonCallbacks keeps it at +0xE0 and calls it as (data, nullptr) when the box is replaced.
 using MessageBoxNotify = MessageBoxCallback;
 // The box's game tick calls it with its data and puts the string it fills in the text element.
 using MessageBoxTextSource = void (*)(void* data, std::u16string* text);
@@ -60,14 +60,14 @@ struct MessageBoxScene : UIScene
     explicit MessageBoxScene(int32_t sceneIndex); // 0x825C9BB0
     ~MessageBoxScene() override = default;        // 0x825C9C60, the deleting form
     int32_t OnInit(const void* data) override;    // 0x825C9CB8
-    void vf5() override;                          // 0x825C9ED8
-    void vf6(float frameTime) override;           // 0x825CA120
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825CA310
-    void OnPackageGone(uintptr_t) override {}     // 0x824E3AD0
-    void vf19(uintptr_t world) override;          // 0x825C9F58
+    void OnDestroy() override;                          // 0x825C9ED8
+    void Update(float frameTime) override;           // 0x825CA120
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825CA310
+    void OnWorldReturned(uintptr_t) override {}     // 0x824E3AD0
+    void OnWorldLeft(uintptr_t world) override;          // 0x825C9F58
 
     uint8_t unkB1[0xF];
-    int32_t showsButtons;        // 0xC0, MessageBox_util_825CA040 sets it
+    int32_t showsButtons;        // 0xC0, MessageBox_SetButtonCallbacks sets it
     void* firstData;             // 0xC4, the first button's data
     MessageBoxCallback onFirst;  // 0xC8, the first button's callback
     void* secondData;            // 0xCC
@@ -85,15 +85,15 @@ struct MessageBoxScene : UIScene
     void* yButton = nullptr;      // 0xFC, "buttonY"
     void* otherButtons[12] = {};  // 0x100, the other pad buttons' elements, which do nothing
     int32_t closesNextTick = 0;   // 0x130, set to close the box on its next game tick
-    uint32_t buttonBarScene = ~0u; // 0x134, the button bar scene Common_util_825553C8 opened
-    int32_t isRaised = 0;          // 0x138, set while the box is raised
-    int32_t hadFocus = 0;          // 0x13C, set when it had the focus as it was raised
+    uint32_t buttonBarScene = ~0u; // 0x134, the button bar scene ButtonBar_Open opened
+    int32_t isHiddenByTransition = 0;          // 0x138, set while a transition hides the box
+    int32_t hadFocus = 0;          // 0x13C, set when it had the focus as it was hidden
     uint8_t focusUser = 0;         // 0x140, the user who had the focus
     uint8_t unk141[3];
-    int32_t raisedButtonBar = 0; // 0x144, set when raising it raised the button bar's hideCount
-    int32_t staysOpen = 0;       // 0x148, set when the show call's last argument is nonzero; vf19 leaves the box open
+    int32_t hidButtonBar = 0; // 0x144, set when hiding it hid the button bar too
+    int32_t staysOpen = 0;       // 0x148, the show call's last argument: set, OnWorldLeft leaves the box open
     int32_t isCovered = 0;       // 0x14C, set while another message box is on top; it raised hideCount
-    int32_t enablesCancel;       // 0x150, MessageBox_util_825CA040 enables cancelButton while it's set
+    int32_t enablesCancel;       // 0x150, MessageBox_SetButtonCallbacks enables cancelButton while it's set
     uint8_t unk154[0xC];
 };
 
@@ -129,8 +129,8 @@ extern uint8_t g_mainMenuItemsEnabled[8];
 // Per item of it: what it is; 4 shows the custom series' game count. MultiPlayerMenu_MainMenu_c_RebuildItems sets them.
 extern int32_t g_mainMenuItemKinds[8];
 
-// The busy screen, UIManager_B4::busyScreen, 56 bytes on the Xbox, Mem_Alloc'd by the menu's OnInit.
-struct UIManager_B4_338
+// The busy screen, MultiPlayerMenu_c::busyScreen, 56 bytes on the Xbox, Mem_Alloc'd by the menu's OnInit.
+struct BusyScreen
 {
     // Its state: 0 coming in, 1 shown, 2 going out, 3 hidden; the series load/save panel takes presses only at 3
     // with isWanted clear.
@@ -142,12 +142,12 @@ struct UIManager_B4_338
     struct UIScene* menu;    // 0x34, the menu, whose player gets it
 };
 // Finds its frames once, then hands it the timeline's frame reached.
-void BusyScreen_Update(UIManager_B4_338* busy); // 0x82571218
+void BusyScreen_Update(BusyScreen* busy); // 0x82571218
 // Moves the state on at the frame reached: it loops while wanted and goes out once not.
-void BusyScreen_HandleTimelineEvent(UIManager_B4_338* busy, const char16_t* frame); // 0x825712E8
+void BusyScreen_HandleTimelineEvent(BusyScreen* busy, const char16_t* frame); // 0x825712E8
 
-// The tips box, UIManager_B4::tipsBox, 48 bytes on the Xbox, Mem_Alloc'd by the menu's OnInit.
-struct UIManager_B4_33C
+// The tips box, MultiPlayerMenu_c::tipsBox, 48 bytes on the Xbox, Mem_Alloc'd by the menu's OnInit.
+struct TipsBox
 {
     int32_t state = 3;           // 0x00, its state: 0 coming in, 1 shown, 2 going out, 3 hidden
     int32_t isWanted = 0;        // 0x04, set while it's wanted up
@@ -157,11 +157,11 @@ struct UIManager_B4_33C
     void* tipsBoxText = nullptr; // 0x2C, that one's "tipsBoxText"
 };
 // Finds its frames once, then hands it the timeline's frame reached.
-void Class82150178_vf6_helper_825849F0(UIManager_B4_33C* tips); // 0x825849F0
+void TipsBox_Update(TipsBox* tips); // 0x825849F0
 // Moves the state on at the frame reached, playing the next transition.
-void UsesStr_TipsBoxTransOutDone(UIManager_B4_33C* tips, const char16_t* frame); // 0x82584AC0
+void TipsBox_HandleTimelineEvent(TipsBox* tips, const char16_t* frame); // 0x82584AC0
 
-// The button bar's labels a scene gathers for Common_util_82555650, 224 bytes on the Xbox.
+// The button bar's labels a scene gathers for ButtonBar_SetAllLabels, 224 bytes on the Xbox.
 struct ButtonBarLabels
 {
     ButtonBarLabels();  // 0x82568268
@@ -176,7 +176,7 @@ struct ButtonBarLabels
     std::string start;       // 0xA8
     std::u16string aText; // 0xC4
 };
-void Common_util_82568308(ButtonBarLabels* labels); // 0x82568308, empties them all
+void ButtonBarLabels_Clear(ButtonBarLabels* labels); // 0x82568308, empties them all
 
 struct MultiPlayerMenu_GameInfo_c;   // game/mp_game_info.h
 struct MultiPlayerMenu_StartLobby_c; // game/start_lobby.h
@@ -185,18 +185,18 @@ struct MultiPlayerMenu_StartLobby_c; // game/start_lobby.h
 struct MultiPlayerMenuStackEntry
 {
     int32_t state;           // 0x00, 0 from OnInit
-    UIManager_B4_List* list; // 0x04, the list
+    MultiPlayerMenuList* list; // 0x04, the list
     int32_t startFrame;      // 0x08, with endFrame and doneFrame the transitions: the push's, then the pop's
     int32_t endFrame;        // 0x0C, OnInit sets it and startFrame to 55
     int32_t doneFrame;       // 0x10
     int32_t isPopped;        // 0x14, set once it was popped
 };
 // Pushes the list with its three transitions and plays cue 6.
-void MultiPlayerMenu_c_PushMenu(UIManager_B4* menu, UIManager_B4_List* list, int32_t startFrame, int32_t endFrame,
+void MultiPlayerMenu_c_PushMenu(MultiPlayerMenu_c* menu, MultiPlayerMenuList* list, int32_t startFrame, int32_t endFrame,
                                 int32_t doneFrame); // 0x8256F100
 // "mpfrontend_back" under another menu, else "mpfrontend_exit" while connected without links or
 // "mpfrontend_leaveparty".
-const char* MultiPlayerMenu_c_GetBackButtonKey(const UIManager_B4* menu); // 0x8256CCD8
+const char* MultiPlayerMenu_c_GetBackButtonKey(const MultiPlayerMenu_c* menu); // 0x8256CCD8
 
 struct SpeechBubble;
 struct MultiplayerSceneStack;
@@ -206,18 +206,18 @@ constexpr int kMultiPlayerMenuFrames = 55;
 
 // The MultiPlayerMenu_c scene (vtable 0x82150178, scene 93), what UIManager::menu points to, 1520 bytes on the Xbox;
 // offsets in comments are the Xbox's.
-struct UIManager_B4 : UIScene
+struct MultiPlayerMenu_c : UIScene
 {
-    UIManager_B4();           // 0x8256AD40
-    ~UIManager_B4() override; // 0x8256B030, its deleting form 0x8256AFE0
+    MultiPlayerMenu_c();           // 0x8256AD40
+    ~MultiPlayerMenu_c() override; // 0x8256B030, its deleting form 0x8256AFE0
     int32_t ProcessMessage(XuiMessage* message) override; // MultiPlayerResults::ProcessMessage's body
     int32_t OnInit(const void* data) override;            // 0x8256B150
-    void vf5() override;                                  // 0x8256BEA8
-    void vf6(float frameTime) override;                   // 0x8256CD40
-    int32_t vf13(void* source, int32_t keyCode, uint8_t user) override; // 0x8256E7C0
-    void* vf16(void* target, void* from) override;        // 0x8256F170
-    void OnPackageGone(uintptr_t world) override;         // 0x8256C080, its world came: it sets itself up
-    void vf19(uintptr_t world) override;                  // 0x8256C1E8, its world went
+    void OnDestroy() override;                                  // 0x8256BEA8
+    void Update(float frameTime) override;                   // 0x8256CD40
+    int32_t OnPressing(void* source, int32_t keyCode, uint8_t user) override; // 0x8256E7C0
+    void* OnNavigate(void* target, void* from) override;        // 0x8256F170
+    void OnWorldReturned(uintptr_t world) override;         // 0x8256C080, its world came: it sets itself up
+    void OnWorldLeft(uintptr_t world) override;                  // 0x8256C1E8, its world went
 
     uint8_t unkB1[0xF];
     void* backButton = nullptr;          // 0xC0, "backButton"
@@ -272,28 +272,28 @@ struct UIManager_B4 : UIScene
     int32_t framesFound = 0; // 0x218, set once its named frames were found
     int32_t frames[kMultiPlayerMenuFrames] = {}; // 0x21C, the named frames, as off_82D8BC08 lists them
     MultiPlayerMenu_MainMenu_c* mainMenu = nullptr; // 0x2F8, the main menu list; nothing runs without it
-    UIManager_B4_2FC* networkMenu = nullptr;    // 0x2FC
-    UIManager_B4_300* matchTypeMenu = nullptr;  // 0x300
-    UIManager_B4_304* seriesTypeMenu = nullptr; // 0x304
+    MultiPlayerMenu_NetworkMenu_c* networkMenu = nullptr;    // 0x2FC
+    MultiPlayerMenu_MatchTypeMenu_c* matchTypeMenu = nullptr;  // 0x300
+    MultiPlayerMenu_PrivateSeriesTypeMenu_c* seriesTypeMenu = nullptr; // 0x304
     struct MultiPlayerMenu_SpecificChallengeMenu_c* challengeMenu = nullptr; // 0x308
-    UIManager_B4_30C* matchmakingMenu = nullptr;  // 0x30C
-    UIManager_B4_310* vehicleTypeMenu = nullptr;  // 0x310
-    UIManager_B4_314* teamPlayMenu = nullptr;     // 0x314
-    UIManager_B4_318* customSeriesMenu = nullptr; // 0x318
+    MultiPlayerMenu_MatchMakingOptionsMenu_c* matchmakingMenu = nullptr;  // 0x30C
+    MultiPlayerMenu_VehicleTypeMenu_c* vehicleTypeMenu = nullptr;  // 0x310
+    MultiPlayerMenu_TeamPlayMenu_c* teamPlayMenu = nullptr;     // 0x314
+    MultiPlayerMenu_PrivateCustomSeriesMenu_c* customSeriesMenu = nullptr; // 0x318
     MultiPlayerMenu_PrivateCustomSeriesOptionsMenu_c* customSeriesOptionsMenu = nullptr; // 0x31C
     struct MultiPlayerMenu_SpecificChallengeMenu_c* seriesChallengeMenu = nullptr;       // 0x320, the series' own
-    UIManager_B4_324* componentMenu = nullptr; // 0x324
-    UIManager_B4_List* previousRulesMenu = nullptr; // 0x328
-    UIManager_B4_32C* party = nullptr;   // 0x32C
-    UIManager_B4_330* friends = nullptr; // 0x330
+    MultiPlayerMenu_ComponentOptionsMenu_c* componentMenu = nullptr; // 0x324
+    MultiPlayerMenuList* previousRulesMenu = nullptr; // 0x328
+    MultiPlayerMenu_PartyList_c* party = nullptr;   // 0x32C
+    MultiPlayerMenu_FriendsList_c* friends = nullptr; // 0x330
     uint32_t partyListMode = 2; // 0x334, the party list mode: 0 friends, 1 party, 2 neither
-    UIManager_B4_338* busyScreen = nullptr; // 0x338
-    UIManager_B4_33C* tipsBox = nullptr;    // 0x33C
+    BusyScreen* busyScreen = nullptr; // 0x338
+    TipsBox* tipsBox = nullptr;    // 0x33C
     MultiPlayerMenu_StartLobby_c* startLobby = nullptr; // 0x340
     MultiPlayerMenu_GameInfo_c* gameInfo = nullptr; // 0x344
     void* unk348 = nullptr;
-    UIManager_B4_34C* entryInfo = nullptr; // 0x34C, the game entry info panel
-    UIManager_B4_350* loadSave = nullptr;  // 0x350
+    GameEntryInfoPanel* entryInfo = nullptr; // 0x34C, the game entry info panel
+    SeriesLoadSavePanel* loadSave = nullptr;  // 0x350
     uint32_t gameInfoScene = 0xFFFFFFFFu; // 0x354, the "gameInfoScene" child's scene id
     uint8_t hasLeft = 0;        // 0x358, set, or isLeaving, the prompts make both parties leave with reason 35
     uint8_t isLeaving = 0;      // 0x359
@@ -328,8 +328,8 @@ struct UIManager_B4 : UIScene
     int32_t welcomeKind = 65;   // 0x5C4, the welcome shown: 0 contest, 1 coop
     int32_t previousMusic = -1; // 0x5C8, the music entry on top of the active world's stack at OnInit, -1 for none
     uint8_t playsMusic = 0;     // 0x5CC
-    int32_t dlcMessageBox = -1; // 0x5D0, the DLC message box Group8256DB38 shows, -1 for none
-    uint8_t needsRebuild = 1; // 0x5D4, set by FrontEnd_RebuildMenus and UsesStr_playertwoareyousureguest_helper_8256E1B0
+    int32_t dlcMessageBox = -1; // 0x5D0, the DLC message box MultiPlayerMenu_c_AskToBuyDlc shows, -1 for none
+    uint8_t needsRebuild = 1; // 0x5D4, set by FrontEnd_RebuildMenus and MultiPlayerMenu_c_OnPlayersChanged
     uint8_t showsLobby = 0;   // 0x5D5, set while startLobby shows the challenge waiting for players
     uint8_t infoPageSet = 0;  // 0x5D6, set once gameInfo's page was set from the challenge size
     uint8_t unk5D7 = 0;
@@ -341,31 +341,31 @@ struct UIManager_B4 : UIScene
 int32_t MultiPlayerMenu_c_CreateInstance(void* object, void** instance); // 0x8256A308
 void MultiPlayerMenu_RegisterClasses();                                  // 0x8256FF78
 // Closes the scenes leavePartyBox, leaveMultiplayerBox and dlcMessageBox left open.
-void Class82150178_shared_8256C670(UIManager_B4* menu); // 0x8256C670
-void MultiPlayerMenu_c_CloseButtonMenu(UIManager_B4* menu); // 0x8256C700
+void MultiPlayerMenu_c_CloseBoxes(MultiPlayerMenu_c* menu); // 0x8256C670
+void MultiPlayerMenu_c_CloseButtonMenu(MultiPlayerMenu_c* menu); // 0x8256C700
 // Gathers the button bar's labels for buttonBarMode, opening or closing the bar to suit.
-void UsesStr_mpfrontend_gototesttrack(UIManager_B4* menu); // 0x8256C2C8
+void MultiPlayerMenu_c_UpdateButtonBar(MultiPlayerMenu_c* menu); // 0x8256C2C8
 // Gives the list the user's focus on its current item, the first when it has none; false when it can't.
-bool MultiPlayerMenu_c_FocusListSelection(UIManager_B4* menu, void* const* list); // 0x8256F820
+bool MultiPlayerMenu_c_FocusListSelection(MultiPlayerMenu_c* menu, void* const* list); // 0x8256F820
 // Looks the team play, vehicle and component option captions' texts up as keys in the menu's texts.
-void MultiPlayerMenu_c_LocalizeTexts(UIManager_B4* menu); // 0x8256F5D0
+void MultiPlayerMenu_c_LocalizeTexts(MultiPlayerMenu_c* menu); // 0x8256F5D0
 // The user's focus moved: follows it with the button bar, the tip and the backdrop highlights.
-void Class82150178_vf6_helper_8256C760(UIManager_B4* menu); // 0x8256C760
+void MultiPlayerMenu_c_UpdateFocus(MultiPlayerMenu_c* menu); // 0x8256C760
 // Moves the top menu's transitions, and the start lobby's, on at the frame reached.
-void MultiPlayerMenu_c_HandleTransitionEvent(UIManager_B4* menu, const char16_t* frame); // 0x8256F1E0
+void MultiPlayerMenu_c_HandleTransitionEvent(MultiPlayerMenu_c* menu, const char16_t* frame); // 0x8256F1E0
 // Shows what the party is doing and for how long, for a party list shown to a connected host.
-void MultiPlayerMenu_c_UpdatePartyStatusText(UIManager_B4* menu); // 0x8256E348
+void MultiPlayerMenu_c_UpdatePartyStatusText(MultiPlayerMenu_c* menu); // 0x8256E348
 // A on a DLC item offers the DLC; the menus are refilled once the DLC count is known.
-void UsesStr_PurchaseDLCQuery(UIManager_B4* menu); // 0x8256DDA8
+void MultiPlayerMenu_c_UpdateDlcOffers(MultiPlayerMenu_c* menu); // 0x8256DDA8
 // The leave party box's yes and no; the leave multiplayer box's yes and no.
-bool Class82150178_vf13_callback(void* menu, Profile* owner);          // 0x8256F6F0
-bool Class82150178_vf13_callback_8256F750(void* menu, Profile* owner); // 0x8256F750
-bool Class82150178_vf13_callback_8256F768(void* menu, Profile* owner); // 0x8256F768
-bool Class82150178_vf13_callback_8256F800(void* menu, Profile* owner); // 0x8256F800
+bool MultiPlayerMenu_c_OnLeavePartyConfirmed(void* menu, Profile* owner);          // 0x8256F6F0
+bool MultiPlayerMenu_c_OnLeavePartyDismissed(void* menu, Profile* owner); // 0x8256F750
+bool MultiPlayerMenu_c_OnLeaveMultiplayerConfirmed(void* menu, Profile* owner); // 0x8256F768
+bool MultiPlayerMenu_c_OnLeaveMultiplayerDismissed(void* menu, Profile* owner); // 0x8256F800
 
 // What UIManager::partyNotices holds, 48 bytes on the Xbox: a player who joined or left, for a notice. Its copy
 // assignment is 0x824CEBC8.
-struct UIManager_00
+struct PartyNotice
 {
     std::string name;     // 0x00, the player's name
     uint8_t isLocal = 0;  // 0x1C, set for a local player
@@ -378,7 +378,7 @@ struct UIManager_00
 
 // A friend's session the friends list shows, kept in UIManager::friendSessions, 128 bytes on the Xbox with its links;
 // offsets in comments are the Xbox's.
-struct UIManager_18
+struct FriendSession
 {
     XSessionInfo session;    // 0x00, its id first; a Live look-up fills in the host and key
     int32_t lookupState = 0; // 0x3C, the look-up: 0 to start, 1 running, 2 found, 3 not found
@@ -389,17 +389,17 @@ struct UIManager_18
     std::shared_ptr<LiveQosProbe> probe; // 0x58, the probe
     MatchSlots slots;      // 0x60, the slots the probe reported
     uint8_t gameFlags = 0; // 0x78, its constantFlags
-    uint8_t partyBits = 0; // 0x79, its MultiplayerPrompts_util_824C66A8 bits
+    uint8_t partyBits = 0; // 0x79, its UIManager_GetSessionVariableFlags bits
     int16_t version = 0;   // 0x7A, its protocol version
 };
 
 // UIManager::join, 100 bytes the constructor clears; offsets in comments are the Xbox's.
-struct UIManager_D0
+struct SessionJoin
 {
     UIManager* manager = nullptr; // 0x00, the manager
     uint8_t isWanted = 0;         // 0x04, set while a join is wanted
     uint8_t isLive = 0;           // 0x05, set for a Live session
-    uint8_t updatesMenus = 0;     // 0x06, set to have UsesStr_FriendsCaption point the menus at the session
+    uint8_t updatesMenus = 0;     // 0x06, set to have UIManager_SyncMenusToJoin point the menus at the session
     uint8_t session[0x3C] = {};   // 0x07, the session's XSessionInfo, byte for byte
     int32_t slotId = 0;           // 0x44
     MatchSlots slots;             // 0x48, the party's slots, the slots asked for
@@ -471,7 +471,7 @@ void FriendList_RemoveBySessionId(FriendList* list, const XnKid* id);      // 0x
 void FriendList_RemoveByXuid(FriendList* list, const uint64_t* xuid);      // 0x826A4C38
 void FriendList_RemoveOtherTitles(FriendList* list);                       // 0x826A4F78, keeps this title's
 // Erases the list's friends whose XUID other has too.
-void MatchSearch_vf23_helper_826A4D70(FriendList* list, const FriendList* other); // 0x826A4D70
+void FriendList_RemoveListed(FriendList* list, const FriendList* other); // 0x826A4D70
 
 // The friends in one session, 112 bytes on the Xbox; offsets in comments are the Xbox's.
 struct FriendSessionGroup
@@ -481,7 +481,7 @@ struct FriendSessionGroup
     XnKey key{};               // 0x25, its key
     MatchSlots slots;          // 0x38, its slots
     uint8_t gameFlags = 0;     // 0x50, its constantFlags; the Xbox leaves it and partyBits unset in a new group
-    uint8_t partyBits = 0;     // 0x51, its MultiplayerPrompts_util_824C66A8 bits
+    uint8_t partyBits = 0;     // 0x51, its UIManager_GetSessionVariableFlags bits
     uint8_t isUnreachable = 0; // 0x52, set when it couldn't be reached
     uint16_t version = 0;      // 0x54, its protocol version
     uint8_t hasVersion = 0;    // 0x56, set once version is known
@@ -498,11 +498,11 @@ public:
     std::vector<FriendSessionGroup> groups; // 0x04
 };
 // Groups again the list's friends that are in a session.
-void MatchSearch_vf23_helper_826A5110(FriendSessionList* groups, const FriendList* list); // 0x826A5110
-FriendSessionGroup& MatchSearch_vf23_helper_826A5448(FriendSessionList* groups, uint32_t index); // 0x826A5448
+void FriendSessionList_GroupFriends(FriendSessionList* groups, const FriendList* list); // 0x826A5110
+FriendSessionGroup& FriendSessionList_GetGroup(FriendSessionList* groups, uint32_t index); // 0x826A5448
 
 // What UIManager::matchmaking points to, 72 bytes on the Xbox.
-struct UIManager_168
+struct MatchmakingState
 {
     uint8_t startDialogShown = 0; // 0x00
     uint8_t wasStopped = 0;       // 0x01
@@ -512,17 +512,17 @@ struct UIManager_168
     uint64_t waitDuration = 0;  // 0x18, how long to wait for others, in milliseconds
     uint32_t playersWanted = 0; // 0x20, the players still wanted when last looked
     uint8_t wasRanked = 0;      // 0x24, set when the last query made was ranked
-    std::set<std::array<uint8_t, 8>> joinedMatches; // 0x28, their sessionIds; Group824D1940 empties it
+    std::set<std::array<uint8_t, 8>> joinedMatches; // 0x28, their sessionIds; MultiplayerPrompts_ResetMM empties it
 };
 
 // What UIManager::partyMove points to, 40 bytes on the Xbox.
-struct UIManager_16C
+struct PartyMove
 {
     UIManager* manager;             // 0x00, the manager
     MultiplayerSession* party;      // 0x04, the manager's
     MultiplayerSession* slaveParty; // 0x08, likewise
     uint8_t wantsPartyUp = 0;       // 0x0C
-    uint8_t offersPartyUp = 0;      // 0x0D, set when the results were stamped while WorldHook4_util_824D8C00 held
+    uint8_t offersPartyUp = 0;      // 0x0D, set when the results were stamped while PartyMove_CanPartyUp held
     uint64_t offerTime = 0;         // 0x10, SystemClock milliseconds when offersPartyUp was set
     uint8_t isMoving = 0;           // 0x18, set while the party is being taken to the match in targetSession
     uint8_t targetSession[8] = {};  // 0x19, that match's session id
@@ -536,8 +536,8 @@ struct UIManager
     UIManager(MultiplayerSession* party, MultiplayerSession* slaveParty); // 0x824C4670
     ~UIManager();                                          // 0x824C4550
 
-    std::vector<UIManager_00> partyNotices;          // 0x00
-    std::list<UIManager_18> friendSessions;          // 0x18
+    std::vector<PartyNotice> partyNotices;          // 0x00
+    std::list<FriendSession> friendSessions;          // 0x18
     std::set<std::array<uint8_t, 8>> kickedSessions; // 0x34, the session ids of parties that kicked us
     uint64_t hostWaitStart = 0;                      // 0x58
     uint64_t joinWaitStart = 0;                      // 0x60
@@ -553,29 +553,29 @@ struct UIManager
     uint8_t isInLobby = 1; // 0x92
     uint8_t isCoop = 0;    // 0x93, set when the match type menu was at 4, the co-op one, as a match was made
     std::set<std::array<uint8_t, 8>> kickedMatches; // 0x94, likewise; 824CFF48 won't join a match listed here
-    UIManager_B4* menu = nullptr;                   // 0xB4
+    MultiPlayerMenu_c* menu = nullptr;                   // 0xB4
     uint8_t leavesMultiplayer = 0;                  // 0xB8
     uint8_t isMenuOpen = 0;                         // 0xB9
     uint8_t createFailed = 0;                       // 0xBA
-    uint8_t wasBooted = 0;     // 0xBB, set when the online step stops for UsesStr_playertwoareyousureguest
+    uint8_t wasBooted = 0;     // 0xBB, set when the online step stops for UIManager_UpdateFrontend
     uint8_t wasLive = 0;       // 0xBC, whether the "Party" party was on Live then
-    uint8_t allowsLive = 1;    // 0xBD, GameCallback51 sets it before heading for the multiplayer frontend
+    uint8_t allowsLive = 1;    // 0xBD, Game_LeaveToJoinSession sets it before heading for the multiplayer frontend
     uint8_t isJoiningLive = 0; // 0xBE, set when a Live match was made from a join, until the session is up or lost
     MultiplayerSession* party;      // 0xC0, g_partyParty when it was made
     MultiplayerSession* slaveParty; // 0xC4, g_slaveParty likewise
     uint64_t partyJoinTime = 0; // 0xC8, a SystemClock millisecond time; messages 25 to 27 are dropped for 5 s after
-    UIManager_D0 join; // 0xD0
+    SessionJoin join; // 0xD0
     FriendList friends; // 0x134
     uint8_t isEnumeratingFriends = 0; // 0x158, set while the "Party" party enumerates friendsUser's friends
     int32_t friendsUser = 0;          // 0x15C, the user
     uint64_t friendsTime = 0;         // 0x160, SystemClock milliseconds when the last enumeration ended
-    UIManager_168* matchmaking; // 0x168
-    UIManager_16C* partyMove;   // 0x16C
+    MatchmakingState* matchmaking; // 0x168
+    PartyMove* partyMove;   // 0x16C
     std::list<UIMessage> messages; // 0x170, the queued messages
     uint64_t rejoinTime = 0;    // 0x190, likewise, dropping messages 5, 6, 8, 9 and 49 to 60 for 8.25 seconds
     int32_t welcomeDialog = -1; // 0x198
     Camera fallbackCamera{}; // 0x1A0, the "CarparkFallbackCamera" the multiplayer menu looks through
-    uint8_t wasPlayingAway = 0; // 0x270, the condition UsesStr_playertwoareyousureguest_helper_824CB370 last saw
+    uint8_t wasPlayingAway = 0; // 0x270, the condition UIManager_RefreshVoicesWhenAway last saw
     // 0x274: set while the "take your party with you" box is up, with the match it asked about after it.
     uint8_t takePartyBoxOpen = 0; // 0x274
     uint8_t askedSession[8] = {}; // 0x275, its session id
@@ -584,7 +584,7 @@ struct UIManager
     MatchSlots askedSlots;        // 0x2B4, its slots
     uint8_t askedIsLive = 0;      // 0x2CC, set for a Live match
     uint8_t askedGameFlags = 0;   // 0x2CD, its constantFlags
-    uint8_t askedPartyBits = 0;   // 0x2CE, its MultiplayerPrompts_util_824C66A8 bits
+    uint8_t askedPartyBits = 0;   // 0x2CE, its UIManager_GetSessionVariableFlags bits
     uint16_t askedVersion = 0;    // 0x2D0, its protocol version
     uint8_t askedIsForced = 0;    // 0x2D2, set to join it even if it kicked us
 };
@@ -592,14 +592,14 @@ struct UIManager
 extern UIManager* g_uiManager; // set once UIManager_Get has made the manager
 UIManager* UIManager_Get();    // 0x824C44D8, made on first use
 // Puts fallbackCamera at the level's element of type 0x33, facing back along it, and adds it as viewport 0's camera.
-void Class82150178_SetupCarparkFallbackCamera(UIManager* manager); // 0x824C9D20
+void UIManager_OnMenuOpened(UIManager* manager); // 0x824C9D20
 // Takes the camera away and forgets the notices, the queued messages, the sessions and the session's other players.
-void Class82150178_vf5_helper(UIManager* manager); // 0x824C9E40
-bool Common_util_824CB450(); // 0x824CB450, whether a session player has userContentPrivilege or isBanned set
+void UIManager_OnMenuClosed(UIManager* manager); // 0x824C9E40
+bool Session_HasContentRestrictedPlayer(); // 0x824CB450, whether a session player has userContentPrivilege or isBanned set
 // Both parties online in state 5 and mode 2, the first hosted here with its matchType at most 1, and no session
-// player with Common_util_824CB450's flags.
-bool WorldHook4_util_824D8C00(const UIManager_16C* ui); // 0x824D8C00
-void Class82154FB0_util(UIManager_16C* ui);              // 0x824D8CE8, the results scene's party up
+// player with Session_HasContentRestrictedPlayer's flags.
+bool PartyMove_CanPartyUp(const PartyMove* ui); // 0x824D8C00
+void PartyMove_RequestPartyUp(PartyMove* ui);              // 0x824D8CE8, the results scene's party up
 
 // The Ingame_FullButtonMenu_c (scene 16) and Frontend_FullButtonMenu_c (scene 103) scenes, vtable 0x8215B840,
 // 336 bytes on the Xbox; offsets in comments are the Xbox's.
@@ -608,7 +608,7 @@ struct FullButtonMenu : UIScene
     explicit FullButtonMenu(int32_t sceneIndex);  // 0x825B4C18
     ~FullButtonMenu() override = default;          // 0x825B4BC0, its deleting form
     int32_t OnInit(const void* data) override;    // 0x825B4CC8
-    void vf6(float frameTime) override;           // 0x825B5020
+    void Update(float frameTime) override;           // 0x825B5020
     void RefreshLabels();                         // 0x825B50E8
 
     uint8_t unkB1[0xF];
@@ -654,7 +654,7 @@ struct FaceButtonMenuControl
     int32_t overlays[3] = {3, 3, 3}; // 0x50, each button's overlay: 0 out of ammo, 1 frozen, 2 EMP, 3 none
 };
 int32_t XuiClass_FaceButtonMenu_c_CreateInstance(void* object, void** instance); // 0x823AEFD8
-int32_t Class82001418_ReleaseAssets(FaceButtonMenuControl* control);             // 0x823B13A8
+int32_t FaceButtonMenuControl_ReleaseAssets(FaceButtonMenuControl* control);             // 0x823B13A8
 extern void* g_faceButtonControlClass;     // the XuiClass_FaceButtonMenu_c class
 extern void* g_faceButtonControlBaseClass; // the XuiControl class, with it
 
@@ -663,7 +663,7 @@ struct FaceButtonMenu : UIScene
 {
     FaceButtonMenu() : UIScene(15) {}
     int32_t OnInit(const void* data) override; // 0x825B43D0
-    void* vf21() override;                     // Mem_Alloc_wrapper_825C9488
+    void* SaveState() override;                     // UIScene_SaveSceneIndex
 
     uint8_t unkB1[0xF];
     void* buttonAssignments = nullptr; // 0xC0, its FaceButtonMenuControl's handle, the buttonAssignments element
@@ -683,79 +683,79 @@ int32_t MessageBox_ShowWithContext(Profile* owner, void* world, const char16_t* 
                                    MessageBoxCallback onFirst, void* firstData, const char* second,
                                    MessageBoxCallback onSecond, void* secondData, const char* third,
                                    MessageBoxCallback onThird, void* thirdData, int32_t staysOpen); // 0x8255B118
-uint32_t Common_util_8255AE48(Profile* owner, void* world, const char16_t* text); // 0x8255AE48, a scene id
+uint32_t MessageBox_ShowWithoutButtons(Profile* owner, void* world, const char16_t* text); // 0x8255AE48, a scene id
 int32_t MessageBox_ShowOneButton(Profile* owner, void* world, const char16_t* text, const char* label,
                                  MessageBoxCallback onPress, void* data); // 0x8255AEE0
 void MessageBoxes_Prune();                                       // 0x8255A850
 void MessageBox_Register(uint32_t sceneId, Profile* owner);      // 0x8255B368
 MessageBoxScene* GameApp_XuiObjectFromHandle(void* object);       // 0x8255A7D8
 FullButtonMenu* Frontend_FullButtonMenu_c_FromHandle(void* object); // 0x82555350
-uint32_t Common_util_825553C8(Profile* owner, int32_t buttons, uint8_t isMultiplayer); // 0x825553C8
+uint32_t ButtonBar_Open(Profile* owner, int32_t buttons, uint8_t isMultiplayer); // 0x825553C8
 void FullButtonMenu_SetLabel(FullButtonMenu* menu, const char* label, void** element, void** textElement,
                              uint8_t* hidden); // 0x825B5028
-void ComponentSelection_util_82555430(uint32_t sceneId, int32_t show); // 0x82555430, shows or hides the button bar
+void ButtonBar_SetShown(uint32_t sceneId, int32_t show); // 0x82555430, shows or hides the button bar
 // Label the button bar scene's A, B, X and Y buttons.
-void Class8214D060_util_82555490(uint32_t sceneId, const char* label); // 0x82555490
-void Class8214D060_util_82555500(uint32_t sceneId, const char* label); // 0x82555500
-void Class8214D060_util_82555570(uint32_t sceneId, const char* label); // 0x82555570
-void Class8214D060_util_825555E0(uint32_t sceneId, const char* label); // 0x825555E0
-void Common_util_82555650(uint32_t sceneId, const char* a, const char* b, const char* x, const char* y,
+void ButtonBar_SetALabel(uint32_t sceneId, const char* label); // 0x82555490
+void ButtonBar_SetBLabel(uint32_t sceneId, const char* label); // 0x82555500
+void ButtonBar_SetXLabel(uint32_t sceneId, const char* label); // 0x82555570
+void ButtonBar_SetYLabel(uint32_t sceneId, const char* label); // 0x825555E0
+void ButtonBar_SetAllLabels(uint32_t sceneId, const char* a, const char* b, const char* x, const char* y,
                           const char* rightBumper, const char* start, const char* back); // 0x82555650
-void MessageBox_util_825CA040(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData,
+void MessageBox_SetButtonCallbacks(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData,
                               MessageBoxCallback onSecond, void* secondData, MessageBoxCallback onThird,
                               void* thirdData, MessageBoxNotify notify, void* notifyData); // 0x825CA040
-void Common_shared_825C9F70(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData, int32_t enablesCancel,
+void MessageBox_SetOneButtonCallback(MessageBoxScene* box, MessageBoxCallback onFirst, void* firstData, int32_t enablesCancel,
                             MessageBoxNotify notify, void* notifyData); // 0x825C9F70
-void Class8215E940_util_825CA518(MessageBoxScene* box);         // 0x825CA518
+void MessageBox_HideDuringTransition(MessageBoxScene* box);         // 0x825CA518
 bool Dialog_StopCurrent(RingQueueHolder* queue, int32_t dialog); // 0x823F1030
 struct Dialog* Dialog_FindById(RingQueueHolder* queue, int32_t id); // 0x823F0D48
 void Dialog_ClearAll(RingQueueHolder* queue);                    // 0x823F0DE0
-bool Common_util_823F0CC0(RingQueueHolder* queue, Profile* player); // 0x823F0CC0, messages the player's front dialog
+bool Dialog_EndHeldForPlayer(RingQueueHolder* queue, Profile* player); // 0x823F0CC0, messages the player's front dialog
 void Dialog_PopFront(RingQueueHolder* queue);                    // 0x823F11D0
 void Dialog_Release(RingQueueHolder* queue, struct Dialog* dialog); // 0x823EAE78
 void Dialog_EndCutscene(struct Dialog* dialog);                  // 0x823EBA60
-void WorldHook4_util_helper_823EBF50(struct Dialog* dialog);     // 0x823EBF50, lets go of its actors
+void Dialog_ReleaseActors(struct Dialog* dialog);     // 0x823EBF50, lets go of its actors
 struct DialogManager;
-void WorldHook4_helper(DialogManager* dialogs);        // 0x821BA310, steps the dialog queue
+void DialogManager_Update(DialogManager* dialogs);        // 0x821BA310, steps the dialog queue
 struct GameWorld;
 struct WorldMessage;
 struct Entity;
 DialogManager* Dialog_CreateManager(GameWorld* world);                      // 0x823F05B0
 void Dialog_HandleMessage(DialogManager* dialogs, const WorldMessage* message);       // 0x823F06D8
-void WorldHook1_callback_helper_823EBDD0(RingQueueHolder* queue, struct Dialog* dialog,
+void Dialog_OnAvatarInsertedOrRemoved(RingQueueHolder* queue, struct Dialog* dialog,
                                          const WorldMessage* message);                         // 0x823EBDD0
-void WorldHook1_callback_helper_823EBB20(struct Dialog* dialog, Entity* entity);                // 0x823EBB20
+void Dialog_OnStandInInserted(struct Dialog* dialog, Entity* entity);                // 0x823EBB20
 bool Dialog_Update(RingQueueHolder* queue, struct Dialog* dialog, float frameTime); // 0x823EB4D8, true while one plays
 void Dialog_Start(RingQueueHolder* queue, struct Dialog* dialog); // 0x823EB138
 void Dialog_UpdateCurrentLine(struct Dialog* dialog, float frameTime); // 0x823EC060
 void Dialog_Close(RingQueueHolder* queue, struct Dialog* dialog); // 0x823EC270
 void Dialog_UpdateLine(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823ED208
 int32_t Dialog_StartCutscene(struct DialogLine* line, struct Dialog* dialog);            // 0x823EF628, the line's state
-int32_t WorldHook4_helper_823EF9B0(struct DialogLine* line, float frameTime);           // 0x823EF9B0, the line's state
-int32_t WorldHook4_helper_823EFF98(struct DialogLine* line, float frameTime);           // 0x823EFF98, the line's state
-void WorldHook4_helper_823EC378(struct Dialog* dialog, struct DialogLine* line); // 0x823EC378, the skip
-void WorldHook4_helper_823ECF48(struct Dialog* dialog, struct DialogBoxMotion* motion, float frameTime); // 0x823ECF48
+int32_t Dialog_UpdateActorPairLine(struct DialogLine* line, float frameTime);           // 0x823EF9B0, the line's state
+int32_t Dialog_WaitForActorPair(struct DialogLine* line, float frameTime);           // 0x823EFF98, the line's state
+void Dialog_SkipLine(struct Dialog* dialog, struct DialogLine* line); // 0x823EC378, the skip
+void Dialog_MoveBox(struct Dialog* dialog, struct DialogBoxMotion* motion, float frameTime); // 0x823ECF48
 bool Dialog_GetSideOnCamLocatorPos(struct Dialog* dialog, struct ModelInstance* model, int32_t index,
                                    struct DialogSceneView* view, Vec4* out, float scale); // 0x823ECE18
-void WorldHook4_shared_823EBC80(struct Dialog* dialog, bool first, struct Dialog_100_00* actor,
+void Dialog_ShowSpeakerModel(struct Dialog* dialog, bool first, struct LoadedDialogActor* actor,
                                 struct ModelInstance* model); // 0x823EBC80
-void WorldHook4_shared_helper_823ECC98(struct Dialog* dialog, bool first, struct Dialog_100_00* actor,
+void Dialog_SetUpBoxView(struct Dialog* dialog, bool first, struct LoadedDialogActor* actor,
                                        struct ModelInstance* model); // 0x823ECC98
-bool WorldHook4_helper_823E9708(const struct Dialog_100_00* actor, int32_t set, const uint32_t** talk,
+bool LoadedDialogActor_PickTalkAnim(const struct LoadedDialogActor* actor, int32_t set, const uint32_t** talk,
                                 const uint32_t** after);                                // 0x823E9708
-void WorldHook4_shared_823ECBC8(struct Dialog* dialog);                                 // 0x823ECBC8
-void WorldHook4_helper_823EC4C8(struct DialogLine* line, struct Dialog* dialog);        // 0x823EC4C8
-void WorldHook4_helper_823EC858(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EC858
+void Dialog_PlayAfterTalkAnim(struct Dialog* dialog);                                 // 0x823ECBC8
+void Dialog_StartTalkAnims(struct DialogLine* line, struct Dialog* dialog);        // 0x823EC4C8
+void Dialog_UpdateTalkAnims(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EC858
 int32_t Dialog_UpdateSpeechLine(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EE400
-int32_t WorldHook4_helper_823EE4E8(struct DialogLine* line, struct Dialog* dialog); // 0x823EE4E8, state 0
-int32_t WorldHook4_helper_823EE6A0(struct DialogLine* line, struct Dialog* dialog); // 0x823EE6A0, state 1
-int32_t WorldHook4_helper_823EE760(struct DialogLine* line, struct Dialog* dialog); // 0x823EE760, state 2
-int32_t WorldHook4_helper_823EF2B8(struct DialogLine* line, struct Dialog* dialog); // 0x823EF2B8, state 4
-int32_t WorldHook4_helper_823EF460(struct DialogLine* line, struct Dialog* dialog); // 0x823EF460, state 5
-int32_t WorldHook4_helper_823EF530(struct DialogLine* line, struct Dialog* dialog); // 0x823EF530, state 8
-void WorldHook4_callback(struct Dialog* dialog, struct DialogLine* line);          // 0x823EF5F8
-int32_t WorldHook4_helper_823EE820(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EE820
-int32_t WorldHook4_helper_823EEB68(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EEB68
+int32_t Dialog_BeginSpeechLine(struct DialogLine* line, struct Dialog* dialog); // 0x823EE4E8, state 0
+int32_t Dialog_OpenLineBox(struct DialogLine* line, struct Dialog* dialog); // 0x823EE6A0, state 1
+int32_t Dialog_ShowLineText(struct DialogLine* line, struct Dialog* dialog); // 0x823EE760, state 2
+int32_t Dialog_ClearLineText(struct DialogLine* line, struct Dialog* dialog); // 0x823EF2B8, state 4
+int32_t Dialog_CloseLineBox(struct DialogLine* line, struct Dialog* dialog); // 0x823EF460, state 5
+int32_t Dialog_ChangeBoxSpeaker(struct DialogLine* line, struct Dialog* dialog); // 0x823EF530, state 8
+void Dialog_OnBoxFadedOut(struct Dialog* dialog, struct DialogLine* line);          // 0x823EF5F8
+int32_t Dialog_TypeLineText(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EE820
+int32_t Dialog_WaitAtPageBreak(struct DialogLine* line, struct Dialog* dialog, float frameTime); // 0x823EEB68
 void Dialog_SkipToNextPage(struct DialogLine* line, struct Dialog* dialog);                    // 0x823EEC58
 void Dialog_AdvanceText(struct DialogLine* line, struct Dialog* dialog, float frameTime);      // 0x823EECF8
 float Dialog_GetCharDelay(const struct Dialog* dialog, char16_t c);                           // 0x823EF1B8
@@ -763,24 +763,24 @@ int32_t Dialog_CountPageChars(const struct DialogLine* line);                   
 void Dialog_RefreshRevealedText(struct Dialog* dialog, const struct DialogLine* line);        // 0x823EFBF8
 void Dialog_ShowPage(struct Dialog* dialog, struct DialogLine* line);                         // 0x823EFCA0
 uint32_t Dialog_GetPressedChoiceButton(const struct DialogLine* line, const struct Dialog* dialog); // 0x823EFEB8
-int32_t WorldHook4_helper_823F0030(struct Dialog* dialog, struct DialogLine* line, bool sameSpeaker,
+int32_t Dialog_FinishTyping(struct Dialog* dialog, struct DialogLine* line, bool sameSpeaker,
                                    struct DialogLine* next, bool typeAll);                    // 0x823F0030
 float Dialog_GetPageHoldTime(const struct DialogLine* line);                                  // 0x823F0100
 
 // Queues a dialog asset by priority; -1 when it can't be. Text fills the %s of its lines, parts split by '|';
 // skipIfQueued set, a dialog already queued only takes the next id.
 using DialogCallback = void (*)(void* dialog);
-int32_t Common_util_823F0890(RingQueueHolder* queue, const uint32_t* dialogId, class SceneListObject* object,
+int32_t Dialog_QueueAsset(RingQueueHolder* queue, const uint32_t* dialogId, class SceneListObject* object,
                              Profile* profile, const char* suffix, int32_t popsWhenClosed, DialogCallback callback, int32_t ownScene,
                              const char16_t* text, int32_t holdsWorld, int32_t skipIfQueued, int32_t scene,
                              int32_t scene2); // 0x823F0890
 bool Dialog_IsAssetQueued(RingQueueHolder* queue, const uint32_t* id); // 0x823F1268
-bool Common_util_821B4678(const RingQueueHolder* queue);               // 0x821B4678, the front dialog plays a line
+bool Dialog_IsLinePlaying(const RingQueueHolder* queue);               // 0x821B4678, the front dialog plays a line
 // Clears the timers of dialogs of no lower priority and drops those dialogs.
-void Class82150178_util(RingQueueHolder* queue, uint32_t priority); // 0x823F0E98
+void Dialog_RemoveByPriority(RingQueueHolder* queue, uint32_t priority); // 0x823F0E98
 // Whether the asset's lines may replace the dialog's remaining ones: both allow it, online its priority is no
 // lower, and every line has the playing line's speaker.
-bool Group823EB758(const struct Dialog* dialog, const struct DialogHeaderRecord* asset); // 0x823EB758
+bool Dialog_CanReplaceRemainingLines(const struct Dialog* dialog, const struct DialogHeaderRecord* asset); // 0x823EB758
 void Dialog_ReplaceRemainingLines(RingQueueHolder* queue, struct Dialog* dialog, const struct DialogHeaderRecord* asset,
                                   const char* suffix, const char16_t* text); // 0x823EB820
 void Dialog_Init(RingQueueHolder* queue, struct Dialog* dialog, const uint32_t* id, class SceneListObject* object,
@@ -791,10 +791,10 @@ void Dialog_InitLine(struct DialogLine* line, struct Dialog* dialog, RingQueueHo
                      const struct DialogRecord* record); // 0x823ED128
 void Dialog_InitSpeechLine(struct DialogLine* line, struct Dialog* dialog, RingQueueHolder* queue,
                            const struct DialogSpeechRecord* record); // 0x823ED588
-void Group823EAB38_823EF748(struct DialogLine* line, struct Dialog* dialog, RingQueueHolder* queue,
+void Dialog_InitActorPairLine(struct DialogLine* line, struct Dialog* dialog, RingQueueHolder* queue,
                             const struct DialogPairRecord* record); // 0x823EF748
-struct Entity* UsesStr_dialog_helper(struct Dialog* dialog, uint32_t slot); // 0x823EBBC8
-void UsesStr_dialog_helper_823EC6D0(struct Dialog* dialog, uint32_t slot); // 0x823EC6D0
+struct Entity* Dialog_SpawnStandIn(struct Dialog* dialog, uint32_t slot); // 0x823EBBC8
+void Dialog_PlaceStandIn(struct Dialog* dialog, uint32_t slot); // 0x823EC6D0
 
 extern uint32_t g_pauseScene;          // the pause scene's id, -1 while it's closed
 extern int32_t g_pauseMenuClosing;     // PauseMenu_Open clears it, PauseMenu_Close sets it
@@ -802,10 +802,10 @@ extern uint32_t g_pauseMenuCloseFrame; // g_frameCount when PauseMenu_Close last
 extern void* g_pauseMenuTarget;        // what PauseMenu_Open last opened the pause scene on
 
 void* Audio_PlayCueFromTable(const uint32_t* table, int32_t index); // 0x8255BED0
-int32_t Common_util_8255BF18(const uint32_t* table, GameWorld* world); // 0x8255BF18
+int32_t Audio_PushMusicFromTable(const uint32_t* table, GameWorld* world); // 0x8255BF18
 void PauseMenu_Open(void* target, Profile* player);     // 0x8255B428
 void PauseMenu_Close(Profile* player, int32_t destroy); // 0x8255B598
-Profile* WorldHook4_util_8255B7E8();                    // 0x8255B7E8
+Profile* PauseMenu_GetPlayer();                    // 0x8255B7E8
 void XuiElement_SetTextColor(void* const* element, uint32_t colour); // 0x8254AFD0, an RGBA colour
 
 // Message 2016's data, a control's text: 40 bytes on the Xbox.
@@ -830,7 +830,7 @@ struct XuiSetImageData
     uint32_t unk18;
 };
 
-void AudioSettings_util_helper(XuiMessage* message, XuiSetImageData* data, const char16_t* path); // 0x8254B208, XM 2018
+void XuiMessage_InitSetImage(XuiMessage* message, XuiSetImageData* data, const char16_t* path); // 0x8254B208, XM 2018
 // Gives a volume slider its kind's text and icon: 0 music, 1 sfx, 2 speech. The icon loads with its first user.
-void AudioSettings_util(void* const* slider, int32_t kind); // 0x8254B270
-void AudioSettings_util_8254B348(int32_t kind);             // 0x8254B348, lets the icon go with its last user
+void VolumeSlider_SetTextAndIcon(void* const* slider, int32_t kind); // 0x8254B270
+void VolumeSlider_ReleaseIcon(int32_t kind);             // 0x8254B348, lets the icon go with its last user

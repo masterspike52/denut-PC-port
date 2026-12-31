@@ -35,30 +35,30 @@ public:
 
     explicit LiveSession(const std::string& name); // 0x826C6170
     virtual ~LiveSession(); // 0x826C6368
-    virtual void vf1();     // 0x82277600, the update
+    virtual void Update();     // 0x82277600, the update
     // At 0x826C6430: asks for a session to host with these flags and slots.
-    virtual void vf2(int32_t user, uint8_t flag2, uint8_t flag4, uint8_t flag8, uint8_t flag10, uint8_t flag20,
+    virtual void RequestHost(int32_t user, uint8_t flag2, uint8_t flag4, uint8_t flag8, uint8_t flag10, uint8_t flag20,
                      uint8_t flag100, uint8_t flag200, uint8_t flag400, uint32_t publicSlots, uint32_t privateSlots,
                      uint8_t newConstantFlags, uint8_t newVariableFlags);
     // At 0x826C6500: asks to join the session with this id, key and host.
-    virtual void vf3(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2, uint8_t flag4,
+    virtual void RequestJoin(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2, uint8_t flag4,
                      uint8_t flag8, uint8_t flag10, uint8_t flag20, uint8_t flag100, uint8_t flag200, uint8_t flag400,
                      uint32_t publicSlots, uint32_t privateSlots, uint8_t newConstantFlags, uint8_t newVariableFlags);
     // At 0x826C65D0: joins the session at once, while there's none.
-    virtual void vf4(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2, uint8_t flag4,
+    virtual void JoinNow(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2, uint8_t flag4,
                      uint8_t flag8, uint8_t flag10, uint8_t flag20, uint8_t flag100, uint8_t flag200, uint8_t flag400,
                      uint32_t publicSlots, uint32_t privateSlots, uint8_t newConstantFlags, uint8_t newVariableFlags);
     // At 0x826C6800: the flags and slots XSessionModify may change.
-    virtual void vf5(uint8_t flag10, uint8_t flag100, uint8_t flag200, uint8_t flag400, uint32_t publicSlots,
+    virtual void Modify(uint8_t flag10, uint8_t flag100, uint8_t flag200, uint8_t flag400, uint32_t publicSlots,
                      uint32_t privateSlots);
     // 0x826C64A8, asks for a local session with no XSession
-    virtual void vf6(uint8_t newConstantFlags, uint8_t newVariableFlags);
-    virtual void vf7(bool open);                           // 0x826C6820, flag 0x200 while not open
-    virtual void vf8();                                    // 0x826C6A78, asks for the session to go
-    virtual void vf9();                                    // 0x826C6BF0, stops wanting a Live session started
+    virtual void RequestLocal(uint8_t newConstantFlags, uint8_t newVariableFlags);
+    virtual void SetOpen(bool open);                           // 0x826C6820, flag 0x200 while not open
+    virtual void RequestDelete();                                    // 0x826C6A78, asks for the session to go
+    virtual void RequestEnd();                                    // 0x826C6BF0, stops wanting a Live session started
     // The Xbox's shared empty function at 0x824E3AD0: told before XSessionModify, slots as they are and wanted.
-    virtual void vf10(uint32_t publicSlots, uint32_t wantedPublic, uint32_t privateSlots, uint32_t wantedPrivate) {}
-    virtual void vf11() {} // 0x824E3AD0 too: told once XSessionModify is done or didn't start
+    virtual void OnBeforeModify(uint32_t publicSlots, uint32_t wantedPublic, uint32_t privateSlots, uint32_t wantedPrivate) {}
+    virtual void OnAfterModify() {} // 0x824E3AD0 too: told once XSessionModify is done or didn't start
 
     uint8_t unk04[4];
     int32_t state = 0;             // 0x08, 0 none, 1 creating, 2 hosting, 3 joining, 4 joined, 5 deleting
@@ -114,10 +114,10 @@ public:
     std::set<uint64_t> unk24C[3];          // 0x24C, trees of 8-byte values; nothing seen so far reads them
 };
 
-void LiveSession_util(LiveSession* session);                // 0x821B8E88, makes the create or join asked for
+void LiveSession_StartCreateOrJoin(LiveSession* session);                // 0x821B8E88, makes the create or join asked for
 void LiveSession_AbortPendingIo(LiveSession* session);      // 0x8226ECE8, the delete asked for
-void LiveSession_shared_826C6838(LiveSession* session);     // 0x826C6838, the modify the wanted flags need
-bool LiveSession_util_826C6A98(const LiveSession* session); // 0x826C6A98, true while a call runs
+void LiveSession_ModifyIfNeeded(LiveSession* session);     // 0x826C6838, the modify the wanted flags need
+bool LiveSession_IsBusy(const LiveSession* session); // 0x826C6A98, true while a call runs
 // Join a player to the session: 0 for a local session, else the XSession call's result.
-uint32_t SharedVf0_util_helper_826C6B10(LiveSession* session, int32_t user, bool privateSlot);   // 0x826C6B10
-uint32_t SharedVf0_util_helper_826C6B80(LiveSession* session, uint64_t xuid, bool privateSlot); // 0x826C6B80
+uint32_t LiveSession_JoinLocalPlayer(LiveSession* session, int32_t user, bool privateSlot);   // 0x826C6B10
+uint32_t LiveSession_JoinRemotePlayer(LiveSession* session, uint64_t xuid, bool privateSlot); // 0x826C6B80

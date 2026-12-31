@@ -35,19 +35,19 @@ constexpr uint8_t kKeyframedMotion = 6;
 constexpr uint8_t kFixedMotion = 7;
 constexpr float kShortestStep = 0.0001f; // a 30th on the Xbox, flt_82109E44, where no frame is shorter
 
-Entity_AC0CPUFlubberFall& Fall(Entity* entity)
+EntityAvatarCPUFlubberFallState& Fall(Entity* entity)
 {
     return entity->cpuFlubberFall;
 }
-Entity_AC0CPUFlubberSponge& Hanger(Entity* entity)
+EntityAvatarCPUFlubberSpongeState& Hanger(Entity* entity)
 {
     return entity->cpuFlubberSponge;
 }
-Entity_AC0CPUFlubberSpongeSponge& Sponge(Entity* entity)
+EntityAvatarCPUFlubberSpongeSpongeState& Sponge(Entity* entity)
 {
     return entity->cpuFlubberSpongeSponge;
 }
-Entity_AC0CPUFlubberUnit& Unit(Entity* entity)
+EntityAvatarCPUFlubberUnitState& Unit(Entity* entity)
 {
     return entity->cpuFlubberUnit;
 }
@@ -55,7 +55,7 @@ Entity_AC0CPUFlubberUnit& Unit(Entity* entity)
 void Remove(Entity*& entity)
 {
     if (entity)
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
     entity = nullptr;
 }
 
@@ -73,7 +73,7 @@ void HideAlike(Entity* other, int32_t hidden)
 // Puts the sponge and what it hangs from back, and has the rope made again.
 void ResetSponge(Entity* entity, float challengeLength)
 {
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     GameWorld* const world = entity->world;
     own.hasRope = 0;
     own.areBothInWorld = 0;
@@ -91,9 +91,9 @@ void ResetSponge(Entity* entity, float challengeLength)
 // Makes the unit's tablet at the place, turned as the unit is.
 void SpawnTablet(Entity* entity, const Vec4& position)
 {
-    Entity_AC0CPUFlubberUnit& own = Unit(entity);
+    EntityAvatarCPUFlubberUnitState& own = Unit(entity);
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     own.tablet = SpawnAt(entity->world, &own.tabletAsset, position, angles);
 }
 } // namespace
@@ -108,7 +108,7 @@ const ObjectClass* EntityAvatarCPUFlubberFall_GetClass()
         table.init = EntityAvatarCPUFlubberFall_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarCPUFlubberFall_HandleMessage;
-        table.stepAfterPhysics = EntityAvatarCPUFlubberFall_Slot6;
+        table.stepAfterPhysics = EntityAvatarCPUFlubberFall_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -125,7 +125,7 @@ void EntityAvatarCPUFlubberFall_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarCPUFlubberFall_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUFlubberFall& own = Fall(entity);
+    EntityAvatarCPUFlubberFallState& own = Fall(entity);
     const auto& fall = *static_cast<const EntityAvatarCPUFlubberFallParams*>(params);
     own.halfExtents = Vec4_FromFloats(fall.halfExtents);
     const Vec4 middle = Vec4_Add(entity->position, Vec4_FromFloats(fall.boxOffset));
@@ -136,7 +136,7 @@ int32_t EntityAvatarCPUFlubberFall_Init(Object* object, const ObjCreateParams* p
 }
 
 // 0x82400F30
-void EntityAvatarCPUFlubberFall_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarCPUFlubberFall_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     void* const phantom = Fall(entity).phantom;
     for (int32_t i = 0; i < HavokPhantom_OverlapCount(phantom); ++i)
@@ -148,13 +148,13 @@ void EntityAvatarCPUFlubberFall_Slot6(Entity* entity, GameWorld* world)
             SendTo(inside, &message);
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82400FE8
 void EntityAvatarCPUFlubberFall_HandleMessage(Object* object, void* message)
 {
-    Entity_AC0CPUFlubberFall& own = Fall(AsEntity(object));
+    EntityAvatarCPUFlubberFallState& own = Fall(AsEntity(object));
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgAvatarSceneInsert)
     {
@@ -183,8 +183,8 @@ const ObjectClass* EntityAvatarCPUFlubberSponge_GetClass()
         table.init = EntityAvatarCPUFlubberSponge_Init;
         table.destroy = EntityAvatarCPUFlubberSponge_Destroy;
         table.handleMessage = EntityAvatarCPUFlubberSponge_HandleMessage;
-        table.step = EntityAvatarCPUFlubberSponge_Slot5;
-        table.stepAfterPhysics = EntityAvatarCPUFlubberSponge_Slot6;
+        table.step = EntityAvatarCPUFlubberSponge_Step;
+        table.stepAfterPhysics = EntityAvatarCPUFlubberSponge_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -201,7 +201,7 @@ void EntityAvatarCPUFlubberSponge_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarCPUFlubberSponge_Init(Object* object, const ObjCreateParams* params)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     const auto& sponge = *static_cast<const EntityAvatarCPUFlubberSpongeParams*>(params);
     own.ropeAnchorOnSponge = Vec4_FromFloats(sponge.ropeAnchorOnSponge);
     own.ropeAnchorOnMount = Vec4_FromFloats(sponge.ropeAnchorOnMount);
@@ -229,38 +229,38 @@ int32_t EntityAvatarCPUFlubberSponge_Init(Object* object, const ObjCreateParams*
 // 0x82401270
 void EntityAvatarCPUFlubberSponge_Destroy(Object* object)
 {
-    Entity_AC0CPUFlubberSponge& own = Hanger(AsEntity(object));
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(AsEntity(object));
     Remove(own.rope);
     Remove(own.mount);
     Remove(own.sponge);
 }
 
 // 0x824012F0
-void EntityAvatarCPUFlubberSponge_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarCPUFlubberSponge_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     if (own.sponge)
     {
-        Common_util_823A7DB0(entity, &own.spongeEffects);
+        CalloutEffects_MoveToEntity(entity, &own.spongeEffects);
         const Vec4 position = own.sponge->position;
-        Common_util_8223C9B0(entity, &own.spongeEffects, &position);
+        CalloutEffects_MoveTo(entity, &own.spongeEffects, &position);
     }
     const auto hidden = static_cast<int32_t>(entity->hiddenCount);
     HideAlike(own.sponge, hidden);
     HideAlike(own.rope, hidden);
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x824013C8. The Xbox reads the sponge without checking there's one.
-void EntityAvatarCPUFlubberSponge_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarCPUFlubberSponge_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     if (!own.hasRope)
     {
         if (own.areBothInWorld)
         {
             Remove(own.rope);
-            EntityAvatarCPUFlubberSponge_GetClass_callback_helper(entity);
+            EntityAvatarCPUFlubberSponge_CreateRope(entity);
         }
         else if (own.sponge && own.mount && own.sponge->world && own.mount->world)
         {
@@ -272,17 +272,17 @@ void EntityAvatarCPUFlubberSponge_Slot6(Entity* entity, GameWorld* world)
     const bool stuck = sponge && Sponge(sponge).isStuckToBall;
     if (sponge && (sponge->isHeld || stuck) && own.isSpongeHeld)
     {
-        if (const Entity* const nearest = Common_util_821ECDE8(world, entity, nullptr))
+        if (const Entity* const nearest = World_GetNearestPlayerActor(world, entity, nullptr))
         {
             RopeEnd* const end = static_cast<Rope*>(own.rope)->startAttachment;
             float value;
             float limit;
             if (stuck)
             {
-                const float* const solved = HavokConstraint_Results(static_cast<RopeEndKind0*>(end)->constraint);
+                const float* const solved = HavokConstraint_Results(static_cast<RopeEndAttachment*>(end)->constraint);
                 if (!solved)
                 {
-                    avatar_Slot6(entity, world);
+                    avatar_StepAfterPhysics(entity, world);
                     return;
                 }
                 value = Vec4_Length3(Vec4{*solved, *solved, *solved, 0.0f});
@@ -295,21 +295,21 @@ void EntityAvatarCPUFlubberSponge_Slot6(Entity* entity, GameWorld* world)
             }
             if (value > limit)
             {
-                Common_util_82223698(entity, kCalloutSponge, nullptr);
+                Entity_RunCallouts(entity, kCalloutSponge, nullptr);
                 if (end)
                     end->letGo(end);
                 own.isSpongeHeld = 0;
             }
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x824015E0
 void EntityAvatarCPUFlubberSponge_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
@@ -359,18 +359,18 @@ void EntityAvatarCPUFlubberSponge_HandleMessage(Object* object, void* message)
 }
 
 // 0x824018B8
-void EntityAvatarCPUFlubberSponge_GetClass_callback_helper(Entity* entity)
+void EntityAvatarCPUFlubberSponge_CreateRope(Entity* entity)
 {
-    Entity_AC0CPUFlubberSponge& own = Hanger(entity);
+    EntityAvatarCPUFlubberSpongeState& own = Hanger(entity);
     RopeAttachPoint start;
-    Common_util_8253D7B8(&start, entity, &own.ropeAnchorOnSponge, &kUnitY, &kUnitY, kRopePoint);
+    RopeAttachPoint_Init(&start, entity, &own.ropeAnchorOnSponge, &kUnitY, &kUnitY, kRopePoint);
     start.copiesLayer = 0;
     RopeAttachPoint end;
-    Common_util_8253D7B8(&end, entity, &own.ropeAnchorOnMount, &kUnitY, &kUnitY, kRopePoint);
+    RopeAttachPoint_Init(&end, entity, &own.ropeAnchorOnMount, &kUnitY, &kUnitY, kRopePoint);
     end.body = own.mount->rigidBody;
     start.body = own.sponge->rigidBody;
     const Vec4 position = entity->position;
-    own.rope = AsEntity(Common_util_8253D138(entity->world, &own.ropeAsset, &position, &position, own.ropeLength, false, &start,
+    own.rope = AsEntity(World_CreateRope(entity->world, &own.ropeAsset, &position, &position, own.ropeLength, false, &start,
                                               false, &end, 0, 1));
     own.hasRope = 1;
     own.isSpongeHeld = 1;
@@ -386,7 +386,7 @@ const ObjectClass* EntityAvatarCPUFlubberSpongeSponge_GetClass()
         table.init = EntityAvatarCPUFlubberSpongeSponge_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarCPUFlubberSpongeSponge_HandleMessage;
-        table.step = EntityAvatarCPUFlubberSpongeSponge_Slot5;
+        table.step = EntityAvatarCPUFlubberSpongeSponge_Step;
         return table;
     }();
     return &objectClass;
@@ -402,7 +402,7 @@ void EntityAvatarCPUFlubberSpongeSponge_GetSize(ObjectSizes* sizes)
 // 0x82401A38. The Xbox leaves isInChallenge as it finds it.
 int32_t EntityAvatarCPUFlubberSpongeSponge_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0CPUFlubberSpongeSponge& own = Sponge(AsEntity(object));
+    EntityAvatarCPUFlubberSpongeSpongeState& own = Sponge(AsEntity(object));
     const auto& sponge = *static_cast<const EntityAvatarCPUFlubberSpongeSpongeParams*>(params);
     own.fillTimeLeft = sponge.fillTime;
     own.fillTime = sponge.fillTime;
@@ -414,11 +414,11 @@ int32_t EntityAvatarCPUFlubberSpongeSponge_Init(Object* object, const ObjCreateP
 }
 
 // 0x82401A70
-void EntityAvatarCPUFlubberSpongeSponge_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarCPUFlubberSpongeSponge_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUFlubberSpongeSponge& own = Sponge(entity);
+    EntityAvatarCPUFlubberSpongeSpongeState& own = Sponge(entity);
     if (own.isInEnclosedArea || own.isInFlubber || entity->isProbeInWater)
-        own.fillTimeLeft = std::min(std::max(own.fillTimeLeft - Common_util_822BAB60(entity), 0.0f), own.fillTime);
+        own.fillTimeLeft = std::min(std::max(own.fillTimeLeft - Entity_GetUnpausedFrameTime(entity), 0.0f), own.fillTime);
     const float full = own.isInChallenge ? 1.0f - own.fillTimeLeft / own.fillTime : 1.0f;
     float colour[4];
     Color_UnpackArgb(own.fullColour, colour);
@@ -426,14 +426,14 @@ void EntityAvatarCPUFlubberSpongeSponge_Slot5(Entity* entity, GameWorld* world)
     avatar_SetTintColor(entity, &tint, full, 1);
     ModelInstance_SetGlow(Model(entity), full, 0.0f, 1, 0);
     own.isInFlubber = 0;
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82401B90
 void EntityAvatarCPUFlubberSpongeSponge_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUFlubberSpongeSponge& own = Sponge(entity);
+    EntityAvatarCPUFlubberSpongeSpongeState& own = Sponge(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarInEnclosedAccessPoint:
@@ -486,7 +486,7 @@ const ObjectClass* EntityAvatarCPUFlubberUnit_GetClass()
         table.init = EntityAvatarCPUFlubberUnit_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarCPUFlubberUnit_HandleMessage;
-        table.stepAfterPhysics = EntityAvatarCPUFlubberUnit_Slot6;
+        table.stepAfterPhysics = EntityAvatarCPUFlubberUnit_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -502,7 +502,7 @@ void EntityAvatarCPUFlubberUnit_GetSize(ObjectSizes* sizes)
 // 0x82401D70
 int32_t EntityAvatarCPUFlubberUnit_Init(Object* object, const ObjCreateParams* params)
 {
-    Entity_AC0CPUFlubberUnit& own = Unit(AsEntity(object));
+    EntityAvatarCPUFlubberUnitState& own = Unit(AsEntity(object));
     const auto& unit = *static_cast<const EntityAvatarCPUFlubberUnitParams*>(params);
     own.startsWithTablet = unit.startsWithTablet;
     own.tabletAsset = unit.tabletAsset;
@@ -511,17 +511,17 @@ int32_t EntityAvatarCPUFlubberUnit_Init(Object* object, const ObjCreateParams* p
 }
 
 // 0x82401D98
-void EntityAvatarCPUFlubberUnit_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarCPUFlubberUnit_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0CPUFlubberUnit& own = Unit(entity);
+    EntityAvatarCPUFlubberUnitState& own = Unit(entity);
     if (own.tabletState == kTabletHeld)
     {
         if (own.tabletBody)
         {
             const uint8_t motion = HavokEntity_MotionType(own.tabletBody);
             if (motion != kKeyframedMotion && motion != kFixedMotion)
-                hkpRigidBody_SetMotionType(static_cast<Entity_758_D4*>(own.tabletBody), kKeyframedMotion, 1, 0);
-            Common_util_829DBDC0(&own.tabletPosition, &own.tabletRotation, 1.0f / std::max(kShortestStep, entity->frameTime), own.tabletBody);
+                hkpRigidBody_SetMotionType(static_cast<HavokRigidBody*>(own.tabletBody), kKeyframedMotion, 1, 0);
+            hkpKeyFrameUtility_applyHardKeyFrame(&own.tabletPosition, &own.tabletRotation, 1.0f / std::max(kShortestStep, entity->frameTime), own.tabletBody);
         }
     }
     else if (own.tabletState == kTabletMade)
@@ -535,14 +535,14 @@ void EntityAvatarCPUFlubberUnit_Slot6(Entity* entity, GameWorld* world)
             own.tabletState = kTabletHeld;
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82401EB8. Its tablet is made where the locator is, past the unit's own place at the start but not at a finish.
 void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0CPUFlubberUnit& own = Unit(entity);
+    EntityAvatarCPUFlubberUnitState& own = Unit(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarInserted:
@@ -550,7 +550,7 @@ void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message)
         {
             own.tabletBody = own.tablet->rigidBody;
             own.tabletState = kTabletMade;
-            UsesStr_tabletLocator_82402128(entity, 1);
+            EntityAvatarCPUFlubberUnit_ShowTabletLocator(entity, 1);
         }
         break;
     case kObjMsgSceneAvatarRemoved:
@@ -576,9 +576,9 @@ void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message)
     case kObjMsgBanjoChallengeObjectsInitialised:
         if (own.tabletState == kTabletHeld && own.tablet && entity->gameRef == entity->world->level->gameRef)
         {
-            Common_util_82384340(own.tablet, 0);
+            Entity_RemoveWithChildren(own.tablet, 0);
             own.tabletState = kTabletTaken;
-            UsesStr_tabletLocator_82402128(entity, 0);
+            EntityAvatarCPUFlubberUnit_ShowTabletLocator(entity, 0);
         }
         break;
     case kMsgNotifyFinish:
@@ -589,7 +589,7 @@ void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message)
             SpawnTablet(entity, position);
             own.tabletState = kTabletMade;
         }
-        UsesStr_tabletLocator_82402128(entity, 1);
+        EntityAvatarCPUFlubberUnit_ShowTabletLocator(entity, 1);
         break;
     default:
         break;
@@ -600,7 +600,7 @@ void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message)
 // 0x82402098
 int32_t EntityAvatarCPUFlubberUnit_GetTabletLocator(Entity* entity, Vec4* position)
 {
-    Entity_AC0CPUFlubberUnit& own = Unit(entity);
+    EntityAvatarCPUFlubberUnitState& own = Unit(entity);
     const ModelInstanceEffects* const effects = &Model(entity)->effects;
     if (!own.tabletLocator)
         own.tabletLocator = LocatorList_FindByName(effects, kTabletLocator);
@@ -608,14 +608,14 @@ int32_t EntityAvatarCPUFlubberUnit_GetTabletLocator(Entity* entity, Vec4* positi
         return 0;
     if (position)
     {
-        Common_util_82220E40(Common_util_82235610(effects, kTabletLocator), entity->world, true);
+        EffectInstance_UpdatePlacement(LocatorList_FindInstanceByName(effects, kTabletLocator), entity->world, true);
         *position = own.tabletLocator->placedPosition;
     }
     return 1;
 }
 
 // 0x82402128
-void UsesStr_tabletLocator_82402128(Entity* entity, int32_t shown)
+void EntityAvatarCPUFlubberUnit_ShowTabletLocator(Entity* entity, int32_t shown)
 {
     if (HasEffects(entity))
         ShowLocators(entity, kTabletLocator, shown != 0);

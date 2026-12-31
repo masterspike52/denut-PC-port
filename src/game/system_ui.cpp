@@ -13,7 +13,7 @@ int32_t g_systemUIOpenCount;       // 0x82DE8348
 uint8_t g_systemUIPausedGameplay; // 0x82DE834C
 NotifyNode* g_systemUINotifyNode;
 XOverlapped g_keyboardOverlapped;        // 0x82DE8354
-Keyboard82DE8370 g_keyboardRequest;      // 0x82DE8370
+SystemKeyboardRequest g_keyboardRequest;      // 0x82DE8370
 MarketplaceRequest g_marketplaceRequest; // 0x82DE89C0
 
 namespace
@@ -49,8 +49,8 @@ void SystemUI_Update()
     {
     case 2:
     {
-        const Keyboard82DE8370& keyboard = g_keyboardRequest;
-        if (j_XamShowKeyboardUI(keyboard.profile->padIndex, keyboard.flags, keyboard.defaultText, keyboard.title,
+        const SystemKeyboardRequest& keyboard = g_keyboardRequest;
+        if (XamShowKeyboardUI(keyboard.profile->padIndex, keyboard.flags, keyboard.defaultText, keyboard.title,
                                 keyboard.description, keyboard.result, keyboard.resultLength, &g_keyboardOverlapped) != kUiBusy
             && g_systemUIState != 3)
             SystemUI_SetState(3);
@@ -61,7 +61,7 @@ void SystemUI_Update()
         if (g_keyboardOverlapped.state == kIoPending)
             return;
         void* data = g_keyboardRequest.callbackData;
-        g_keyboardRequest.callback(XGetOverlappedResult_826F0620(&g_keyboardOverlapped) == 0, data);
+        g_keyboardRequest.callback(XGetOverlappedExtendedError(&g_keyboardOverlapped) == 0, data);
         if (g_systemUIState != 0)
             SystemUI_SetState(0);
         break;
@@ -70,7 +70,7 @@ void SystemUI_Update()
     {
         SaveJob& job = g_saveJob;
         const int32_t user = job.profile ? job.profile->padIndex : 0;
-        if (j_XamShowDeviceSelectorUI(user, job.contentType, job.contentFlags, job.requestedBytes, job.deviceOut, &job.overlapped) != kUiBusy
+        if (XamShowDeviceSelectorUI(user, job.contentType, job.contentFlags, job.requestedBytes, job.deviceOut, &job.overlapped) != kUiBusy
             && g_systemUIState != 5)
             SystemUI_SetState(5);
         break;
@@ -85,7 +85,7 @@ void SystemUI_Update()
         const MarketplaceRequest& offer = g_marketplaceRequest;
         const uint64_t offerId = (static_cast<uint64_t>(static_cast<uint32_t>(offer.offerIdHigh)) << 32)
                                | static_cast<uint32_t>(offer.offerIdLow);
-        if (XamShowMarketplaceUI_thunk(offer.profile->padIndex, offer.entryPoint, offerId, offer.contentCategories) == 0
+        if (XamShowMarketplaceUI(offer.profile->padIndex, offer.entryPoint, offerId, offer.contentCategories) == 0
             && g_systemUIState != 7)
             SystemUI_SetState(7);
         break;

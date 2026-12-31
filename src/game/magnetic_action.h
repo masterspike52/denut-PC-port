@@ -55,4 +55,4 @@ float Math_CarlsonEllipticRF(int32_t* error, float y); // 0x82338450
 float Math_CarlsonEllipticRD(int32_t* error, float y); // 0x823386B8
 
 // Takes the action out of its hkpWorld and its bodies out of it.
-void EntityAvatarShowDownTownCrane_util(HavokArrayAction* action); // 0x823A9438
+void HavokArrayAction_RemoveAndClear(HavokArrayAction* action); // 0x823A9438

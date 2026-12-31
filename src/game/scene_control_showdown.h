@@ -15,7 +15,7 @@ class HavokReferencedObject;
 class WorldEntityObject;
 struct AnimMixEvent;
 struct Entity;
-struct Entity_758_D4;
+struct HavokRigidBody;
 struct ModelInstanceAttachment;
 
 // Type 254: the start menu's house, one attachment per toolbar page. 348 bytes on the Xbox.
@@ -54,10 +54,10 @@ void EntitySceneControlBanjoXHouseInterior_GetSize(ObjectSizes* sizes);         
 int32_t EntitySceneControlBanjoXHouseInterior_Init(Object* object, const ObjCreateParams* params); // 0x824469A8
 void EntitySceneControlBanjoXHouseInterior_Destroy(Object* object);                                // 0x82446D90
 void EntitySceneControlBanjoXHouseInterior_HandleMessage(Object* object, void* message);           // 0x82446E18
-void EntitySceneControlBanjoXHouseInterior_Slot5(Object* object, GameWorld* world,
+void EntitySceneControlBanjoXHouseInterior_Step(Object* object, GameWorld* world,
                                                  float frameTime); // 0x82446EB8
 // Plays the sound events; the context is a HouseSoundContext.
-void EntitySceneControlBanjoXHouseInterior_GetClass_callback_82447238(const AnimMixEvent* event, int32_t index,
+void EntitySceneControlBanjoXHouseInterior_PlayAnimSound(const AnimMixEvent* event, int32_t index,
                                                                       float time, void* context,
                                                                       int32_t phase); // 0x82447238
 const ObjectClass* EntitySceneControlBanjoXHouseInterior_GetClass();                  // 0x82446920
@@ -86,14 +86,14 @@ void EntitySceneControlBanjoXJinjoController_GetSize(ObjectSizes* sizes);       
 int32_t EntitySceneControlBanjoXJinjoController_Init(Object* object, const ObjCreateParams* params); // 0x82447350
 void EntitySceneControlBanjoXJinjoController_HandleMessage(Object* object, void* message);           // 0x82447398
 // Puts an object that joined the world in the state the player's progress has it in.
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper(EntitySceneControlBanjoXJinjoController* self,
+void EntitySceneControlBanjoXJinjoController_SetUpObject(EntitySceneControlBanjoXJinjoController* self,
                                                                       Object* object); // 0x82447568
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_82447638(
+void EntitySceneControlBanjoXJinjoController_SetUpMinjo(
     EntitySceneControlBanjoXJinjoController* self, Object* minjo); // 0x82447638
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824476E8(
+void EntitySceneControlBanjoXJinjoController_SetUpHidingPlace(
     EntitySceneControlBanjoXJinjoController* self, Object* hidingPlace); // 0x824476E8
 // Writes the jinjos' and minjos' states to the player's progress.
-void EntitySceneControlBanjoXJinjoController_GetClass_callback_helper_824477A8(
+void EntitySceneControlBanjoXJinjoController_SaveJinjoStatuses(
     EntitySceneControlBanjoXJinjoController* self);                    // 0x824477A8
 const ObjectClass* EntitySceneControlBanjoXJinjoController_GetClass(); // 0x824472C8
 
@@ -124,12 +124,12 @@ struct EntitySceneControlBanjoXShowDownTown : SceneControlObj
     int32_t holdsWorldGroups;  // 0xC4, set while it holds the world's counter groups
     int32_t isRunningScript;   // 0xC8, set while a script it started for the player's progress runs
     int32_t hasSoughtBridges;  // 0xCC, set once it has looked for the bridges
-    Entity_758_D4* flapBridge;                     // 0xD0, "|REFERENCE_flapbridge|"'s body
+    HavokRigidBody* flapBridge;                     // 0xD0, "|REFERENCE_flapbridge|"'s body
     HavokReferencedObject* flapBridgeConstraint;   // 0xD4, its constraint
-    void* unkD8;                                   // 0xD8, the constraint's data
-    Entity_758_D4* flappyBridge;                   // 0xDC, "|REFERENCE_flappybridge1|"'s
+    void* flapBridgeConstraintData;                                   // 0xD8, the constraint's data
+    HavokRigidBody* flappyBridge;                   // 0xDC, "|REFERENCE_flappybridge1|"'s
     HavokReferencedObject* flappyBridgeConstraint; // 0xE0
-    void* unkE4;                                   // 0xE4
+    void* flappyBridgeConstraintData;                                   // 0xE4
 };
 struct EntitySceneControlBanjoXShowDownTownParams : SceneControlObjParams
 {
@@ -146,17 +146,17 @@ static_assert(sizeof(EntitySceneControlBanjoXShowDownTownParams) == 0xC0);
 void EntitySceneControlBanjoXShowDownTown_GetSize(ObjectSizes* sizes);                            // 0x8244EA98
 int32_t EntitySceneControlBanjoXShowDownTown_Init(Object* object, const ObjCreateParams* params); // 0x8244EAB0
 void EntitySceneControlBanjoXShowDownTown_Destroy(Object* object);                                // 0x8244EC40
-void EntitySceneControlBanjoXShowDownTown_Slot5(Object* object, GameWorld* world,
+void EntitySceneControlBanjoXShowDownTown_Step(Object* object, GameWorld* world,
                                                 float frameTime);                     // 0x8244EC78
-void EntitySceneControlBanjoXShowDownTown_Slot6(Object* object, GameWorld* world);      // 0x8244ED20
+void EntitySceneControlBanjoXShowDownTown_LateStep(Object* object, GameWorld* world);      // 0x8244ED20
 void EntitySceneControlBanjoXShowDownTown_HandleMessage(Object* object, void* message); // 0x8244F010
 // Moves the rewards the player has the jiggies for to those to give, less any already had.
-void EntitySceneControlBanjoXShowDownTown_shared(EntitySceneControlBanjoXShowDownTown* self); // 0x8244F150
-void EntitySceneControlBanjoXShowDownTown_GetClass_callback_helper(
+void EntitySceneControlBanjoXShowDownTown_UpdateRewardLists(EntitySceneControlBanjoXShowDownTown* self); // 0x8244F150
+void EntitySceneControlBanjoXShowDownTown_GiveRewards(
     EntitySceneControlBanjoXShowDownTown* self); // 0x8244F260, gives them, a kind at a time
 // Places the DLC's portal markers and says so once.
 void EntitySceneControlBanjoXShowDownTown_SpawnDlcPortalMarkers(GameWorld* world); // 0x8244F8B0
 // Starts the scripts for Goldtt's house and the first item won; whether one is running.
-int32_t UsesStr_aid_dialog_banjoxdlc_showdowntown_goldtt(EntitySceneControlBanjoXShowDownTown* self,
+int32_t EntitySceneControlBanjoXShowDownTown_UpdateDlcDialogs(EntitySceneControlBanjoXShowDownTown* self,
                                                          GameWorld* world); // 0x8244F9F0
 const ObjectClass* EntitySceneControlBanjoXShowDownTown_GetClass();         // 0x821C7A38

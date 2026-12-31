@@ -51,24 +51,24 @@ constexpr int32_t kSlotSound = 4;
 
 constexpr float kPizzaGrowTime = 2.0f;
 
-Entity_AC0WorldOfSportBallCover& BallCover(Entity* entity)
+EntityAvatarWorldOfSportBallCoverState& BallCover(Entity* entity)
 {
     return entity->worldOfSportBallCover;
 }
 
-Entity_AC0WorldOfSportHurdle& Hurdle(Entity* entity)
+EntityAvatarWorldOfSportHurdleState& Hurdle(Entity* entity)
 {
     return entity->worldOfSportHurdle;
 }
 
-Entity_AC0WorldOfSportPizzaStall& PizzaStall(Entity* entity)
+EntityAvatarWorldOfSportPizzaStallState& PizzaStall(Entity* entity)
 {
     return entity->worldOfSportPizzaStall;
 }
 
-Entity_758_D4* Body(const Entity* entity)
+HavokRigidBody* Body(const Entity* entity)
 {
-    return static_cast<Entity_758_D4*>(entity->rigidBody);
+    return static_cast<HavokRigidBody*>(entity->rigidBody);
 }
 
 // Gives the body the cover holds back to its own actuator.
@@ -96,7 +96,7 @@ bool IsUpright(float start, float angle)
 
 void MoveHurdleTo(Entity* entity, const Vec4& end, float time)
 {
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(entity);
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(entity);
     own.moveTimeLeft = time;
     own.moveDuration = time;
     own.moveTarget = end;
@@ -111,7 +111,7 @@ void StartHurdleDust(Entity* entity)
     for (auto* entry = InlineArray_Begin<WorldOfSportHurdleDust>(dust); entry < end; ++entry)
     {
         if (entity->world)
-            Common_util_8229C850(entity->callouts, kCalloutDust, Group822755D0_823A8098, nullptr, entity,
+            AvatarCallout_RunWithId(entity->callouts, kCalloutDust, AvatarCallout_RunKeepingEffects, nullptr, entity,
                                  &entry->effects);
     }
 }
@@ -121,10 +121,10 @@ void EndHurdleDust(Entity* entity)
     const InlineArray& dust = Hurdle(entity).dusts;
     auto* const end = InlineArray_End<WorldOfSportHurdleDust>(dust);
     for (auto* entry = InlineArray_Begin<WorldOfSportHurdleDust>(dust); entry < end; ++entry)
-        Common_util_821B6020(entity, &entry->effects);
+        CalloutEffects_Stop(entity, &entry->effects);
 }
 
-int32_t HasPizzaRoom(const Entity_AC0WorldOfSportPizzaStall& own)
+int32_t HasPizzaRoom(const EntityAvatarWorldOfSportPizzaStallState& own)
 {
     return own.pizzas.count < own.maxPizzas;
 }
@@ -145,10 +145,10 @@ const ObjectClass* EntityAvatarWorldOfSportBallCover_GetClass()
         avatar_InitClass(&table);
         table.getSize = EntityAvatarWorldOfSportBallCover_GetSize;
         table.init = EntityAvatarWorldOfSportBallCover_Init;
-        table.destroy = InlineArray_Free_thunk_82430C68;
+        table.destroy = EntityAvatarWorldOfSportBallCover_Destroy;
         table.handleMessage = EntityAvatarWorldOfSportBallCover_HandleMessage;
-        table.step = EntityAvatarWorldOfSportBallCover_Slot5;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportBallCover_Slot6;
+        table.step = EntityAvatarWorldOfSportBallCover_Step;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportBallCover_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -159,7 +159,7 @@ int32_t EntityAvatarWorldOfSportBallCover_Init(Object* object, const ObjCreatePa
 {
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityAvatarWorldOfSportBallCoverParams*>(createParams);
-    Entity_AC0WorldOfSportBallCover& own = BallCover(entity);
+    EntityAvatarWorldOfSportBallCoverState& own = BallCover(entity);
     own.bounceCue = params->bounceCue;
     own.bounceInterval = params->bounceInterval;
     own.unk0C = params->unk1C8;
@@ -181,13 +181,13 @@ int32_t EntityAvatarWorldOfSportBallCover_Init(Object* object, const ObjCreatePa
 }
 
 // 0x82430C68
-void InlineArray_Free_thunk_82430C68(Object* object)
+void EntityAvatarWorldOfSportBallCover_Destroy(Object* object)
 {
     InlineArray_Free(&BallCover(AsEntity(object)).bouncedEntities);
 }
 
 // 0x82430C70
-void EntityAvatarWorldOfSportBallCover_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportBallCover_Step(Entity* entity, GameWorld* world)
 {
     InlineArray* const entries = &BallCover(entity).bouncedEntities;
     for (auto* entry = InlineArray_Begin<WorldOfSportBallCoverEntry>(*entries);
@@ -199,17 +199,17 @@ void EntityAvatarWorldOfSportBallCover_Slot5(Entity* entity, GameWorld* world)
         if (entry->ignoreTimeLeft != 0.0f)
             continue;
         ReleaseBall(entry);
-        InlineArray_Remove_822ED9F0(entries, entry);
+        InlineArray_RemoveUnordered(entries, entry);
         --entry;
     }
-    EntityAvatarWorldOfSportBallCover_GetClass_callback_helper(entity);
-    avatar_Slot5(entity, world);
+    EntityAvatarWorldOfSportBallCover_UpdateWobble(entity);
+    avatar_Step(entity, world);
 }
 
 // 0x82430D38
-void EntityAvatarWorldOfSportBallCover_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportBallCover_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportBallCover& own = BallCover(entity);
+    EntityAvatarWorldOfSportBallCoverState& own = BallCover(entity);
     if (own.bounceDelayLeft != 0.0f)
         own.bounceDelayLeft = std::fmax(own.bounceDelayLeft - entity->frameTime, 0.0f);
     if (own.bounceDelayLeft == 0.0f)
@@ -217,11 +217,11 @@ void EntityAvatarWorldOfSportBallCover_Slot6(Entity* entity, GameWorld* world)
         auto* const end = InlineArray_End<CollisionContact>(entity->collisionInfo.contacts);
         for (auto* contact = InlineArray_Begin<CollisionContact>(entity->collisionInfo.contacts); contact < end; ++contact)
         {
-            EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_824310A8(
+            EntityAvatarWorldOfSportBallCover_BounceEntity(
                 entity, static_cast<Entity*>(contact->otherEntity), &contact->point);
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82430DC0
@@ -243,7 +243,7 @@ void EntityAvatarWorldOfSportBallCover_HandleMessage(Object* object, void* messa
             if (removed != entity && removed != entry->ball)
                 continue;
             ReleaseBall(entry);
-            InlineArray_Remove_822ED9F0(entries, entry);
+            InlineArray_RemoveUnordered(entries, entry);
             --entry;
         }
         break;
@@ -253,7 +253,7 @@ void EntityAvatarWorldOfSportBallCover_HandleMessage(Object* object, void* messa
 }
 
 // 0x82430EE0
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_82430EE0(Entity* entity, Entity* other)
+void EntityAvatarWorldOfSportBallCover_AddBouncedEntity(Entity* entity, Entity* other)
 {
     auto* const entry = static_cast<WorldOfSportBallCoverEntry*>(InlineArray_Push(&BallCover(entity).bouncedEntities));
     entry->ball = other;
@@ -272,13 +272,13 @@ void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_82430EE0(Entity*
 }
 
 // 0x82430F88
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper(Entity* entity)
+void EntityAvatarWorldOfSportBallCover_UpdateWobble(Entity* entity)
 {
-    Entity_AC0WorldOfSportBallCover& own = BallCover(entity);
+    EntityAvatarWorldOfSportBallCoverState& own = BallCover(entity);
     own.wobbleAngle += kTwoPi / s_wobblePeriod * entity->frameTime;
     if (own.wobbleAngle > kTwoPi)
         own.wobbleAngle = 0.0f;
-    own.wobbleFactor = Math_Remap(Math_Sin_8221C130(own.wobbleAngle), -1.0f, 1.0f, s_minWobble, s_maxWobble);
+    own.wobbleFactor = Math_Remap(Math_PolynomialSin(own.wobbleAngle), -1.0f, 1.0f, s_minWobble, s_maxWobble);
     if (own.wobbleTimeLeft != 0.0f)
         own.wobbleTimeLeft = std::fmax(own.wobbleTimeLeft - entity->frameTime, 0.0f);
     const float left = Math_Remap(own.wobbleTimeLeft, 0.0f, s_wobbleTime, 0.0f, 1.0f);
@@ -291,7 +291,7 @@ void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper(Entity* entity)
 }
 
 // 0x824310A8
-void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_824310A8(Entity* entity, Entity* other,
+void EntityAvatarWorldOfSportBallCover_BounceEntity(Entity* entity, Entity* other,
                                                                          const Vec4* point)
 {
     constexpr int32_t kMotionKeyframed = 6;
@@ -302,7 +302,7 @@ void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_824310A8(Entity*
     const uint8_t motionType = HavokEntity_MotionType(body);
     if (motionType == kMotionFixed || motionType == kMotionKeyframed)
         return;
-    Entity_AC0WorldOfSportBallCover& own = BallCover(entity);
+    EntityAvatarWorldOfSportBallCoverState& own = BallCover(entity);
     for (auto* entry = InlineArray_Begin<WorldOfSportBallCoverEntry>(own.bouncedEntities);
          entry < InlineArray_End<WorldOfSportBallCoverEntry>(own.bouncedEntities); ++entry)
     {
@@ -327,11 +327,11 @@ void EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_824310A8(Entity*
     else
     {
         hkpEntity_Activate(body);
-        HavokMotion_Vf19(HavokEntity_Motion(body), &bounce, point);
+        HavokMotion_ApplyPointImpulse(HavokEntity_Motion(body), &bounce, point);
         hkpEntity_Activate(body);
-        HavokMotion_Vf19(HavokEntity_Motion(body), &across, point);
+        HavokMotion_ApplyPointImpulse(HavokEntity_Motion(body), &across, point);
     }
-    EntityAvatarWorldOfSportBallCover_GetClass_callback_helper_82430EE0(entity, other);
+    EntityAvatarWorldOfSportBallCover_AddBouncedEntity(entity, other);
     World_PlayCue(entity->world, &own.bounceCue, &entity->position, nullptr, 1.0f);
     own.wobbleAngle = 0.0f;
     own.bounceDelayLeft = own.bounceInterval;
@@ -355,7 +355,7 @@ const ObjectClass* EntityAvatarWorldOfSportDomino_GetClass()
         table.init = EntityAvatarWorldOfSportDomino_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarWorldOfSportDomino_HandleMessage;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportDomino_Slot6;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportDomino_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -365,19 +365,19 @@ const ObjectClass* EntityAvatarWorldOfSportDomino_GetClass()
 int32_t EntityAvatarWorldOfSportDomino_Init(Object* object, const ObjCreateParams*)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportDomino& own = entity->worldOfSportDomino;
+    EntityAvatarWorldOfSportDominoState& own = entity->worldOfSportDomino;
     own.state = kDominoStanding;
     own.startPosition = entity->position;
-    Common_util_82217FD0(entity, own.startAngles);
+    Entity_GetWorldAngles(entity, own.startAngles);
     entity->collisionFlags |= 0x200;
     return 1;
 }
 
 // 0x824336A8
-void EntityAvatarWorldOfSportDomino_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportDomino_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     EntityAvatarWorldOfSportDomino_UpdateState(entity);
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x824336F0
@@ -433,9 +433,9 @@ void EntityAvatarWorldOfSportDomino_UpdateState(Entity* entity)
 // 0x82433890
 bool EntityAvatarWorldOfSportDomino_IsToppled(Entity* entity)
 {
-    const Entity_AC0WorldOfSportDomino& own = entity->worldOfSportDomino;
+    const EntityAvatarWorldOfSportDominoState& own = entity->worldOfSportDomino;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return !IsUpright(own.startAngles[0], angles[0]) || !IsUpright(own.startAngles[2], angles[2]);
 }
 
@@ -454,10 +454,10 @@ const ObjectClass* EntityAvatarWorldOfSportHurdle_GetClass()
         avatar_InitClass(&table);
         table.getSize = EntityAvatarWorldOfSportHurdle_GetSize;
         table.init = EntityAvatarWorldOfSportHurdle_Init;
-        table.destroy = InlineArray_Free_thunk_82434DE0;
+        table.destroy = EntityAvatarWorldOfSportHurdle_Destroy;
         table.handleMessage = EntityAvatarWorldOfSportHurdle_HandleMessage;
-        table.step = EntityAvatarWorldOfSportHurdle_Slot5;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportHurdle_Slot6;
+        table.step = EntityAvatarWorldOfSportHurdle_Step;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportHurdle_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -466,7 +466,7 @@ const ObjectClass* EntityAvatarWorldOfSportHurdle_GetClass()
 // 0x82434D80
 int32_t EntityAvatarWorldOfSportHurdle_Init(Object* object, const ObjCreateParams* createParams)
 {
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(AsEntity(object));
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(AsEntity(object));
     const auto* const params = static_cast<const EntityAvatarWorldOfSportHurdleParams*>(createParams);
     own.riseTime = params->riseTime;
     own.sinkTime = params->sinkTime;
@@ -478,30 +478,30 @@ int32_t EntityAvatarWorldOfSportHurdle_Init(Object* object, const ObjCreateParam
 }
 
 // 0x82434DE0
-void InlineArray_Free_thunk_82434DE0(Object* object)
+void EntityAvatarWorldOfSportHurdle_Destroy(Object* object)
 {
     InlineArray_Free(&Hurdle(AsEntity(object)).dusts);
 }
 
 // 0x82434DE8
-void EntityAvatarWorldOfSportHurdle_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportHurdle_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(entity);
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(entity);
     own.stateTime += entity->frameTime;
     own.moveTimeLeft = std::fmax(own.moveTimeLeft - entity->frameTime, 0.0f);
     auto* const end = InlineArray_End<WorldOfSportHurdleDust>(own.dusts);
     for (auto* entry = InlineArray_Begin<WorldOfSportHurdleDust>(own.dusts); entry < end; ++entry)
     {
-        if (Common_util_82271610(entity, &entry->effects))
-            Common_util_823A7FB0(entity, &entry->effects, &entry->position, &entry->direction);
+        if (CalloutEffects_HasRunning(entity, &entry->effects))
+            CalloutEffects_PlaceAlong(entity, &entry->effects, &entry->position, &entry->direction);
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82434E98
-void EntityAvatarWorldOfSportHurdle_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportHurdle_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(entity);
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(entity);
     if (own.wantsChange)
     {
         if (own.state == kHurdleUp)
@@ -521,17 +521,17 @@ void EntityAvatarWorldOfSportHurdle_Slot6(Entity* entity, GameWorld* world)
     }
 
     const float t = own.moveDuration > 0.0f ? (own.moveDuration - own.moveTimeLeft) / own.moveDuration : 0.0f;
-    const float eased = -(Math_Cos_8221C298(t * std::numbers::pi_v<float>) * 0.5f - 0.5f);
+    const float eased = -(Math_PolynomialCos(t * std::numbers::pi_v<float>) * 0.5f - 0.5f);
     const Vec4 position = Vec4_AddScaled(own.moveStart, Vec4_Sub(own.moveTarget, own.moveStart), eased);
-    Common_util_829DBDC0(&position, &own.startRotation, 1.0f / entity->frameTime, entity->rigidBody);
-    avatar_Slot6(entity, world);
+    hkpKeyFrameUtility_applyHardKeyFrame(&position, &own.startRotation, 1.0f / entity->frameTime, entity->rigidBody);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82435078
 void EntityAvatarWorldOfSportHurdle_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(entity);
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsertHavok:
@@ -564,32 +564,32 @@ int32_t EntityAvatarWorldOfSportHurdle_SetState(Entity* entity, int32_t state)
     constexpr int32_t kCalloutSinking = 187;
     constexpr int32_t kCalloutStop = 188;
     constexpr int32_t kCalloutRising = 238;
-    Entity_AC0WorldOfSportHurdle& own = Hurdle(entity);
+    EntityAvatarWorldOfSportHurdleState& own = Hurdle(entity);
     own.wantsChange = 0;
     switch (state)
     {
     case kHurdleDown:
-        Common_util_82223698(entity, kCalloutStop, nullptr);
+        Entity_RunCallouts(entity, kCalloutStop, nullptr);
         EndHurdleDust(entity);
         break;
     case kHurdleUp:
         if (own.state == kHurdleDown)
             MoveHurdleTo(entity, own.upPosition, entity->frameTime);
-        Common_util_82223698(entity, kCalloutStop, nullptr);
+        Entity_RunCallouts(entity, kCalloutStop, nullptr);
         EndHurdleDust(entity);
         break;
     case kHurdleRising:
         if (own.state != kHurdleDown)
             return 0;
         MoveHurdleTo(entity, own.upPosition, own.riseTime);
-        Common_util_82223698(entity, kCalloutRising, nullptr);
+        Entity_RunCallouts(entity, kCalloutRising, nullptr);
         StartHurdleDust(entity);
         break;
     case kHurdleSinking:
         if (own.state != kHurdleUp)
             return 0;
         MoveHurdleTo(entity, own.downPosition, own.sinkTime);
-        Common_util_82223698(entity, kCalloutSinking, nullptr);
+        Entity_RunCallouts(entity, kCalloutSinking, nullptr);
         StartHurdleDust(entity);
         break;
     }
@@ -608,7 +608,7 @@ void EntityAvatarWorldOfSportHurdle_CollectDustLocators(Entity* entity)
     const Vec4 origin = entity->position;
     const float scale = entity->modelScale;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     for (Effect* locator = LocatorList_FindByName(locators, kLocatorName); locator;
          locator = LocatorList_FindNextByName(locators, kLocatorName, locator))
     {
@@ -637,10 +637,10 @@ const ObjectClass* EntityAvatarWorldOfSportPizzaStall_GetClass()
         avatar_InitClass(&table);
         table.getSize = EntityAvatarWorldOfSportPizzaStall_GetSize;
         table.init = EntityAvatarWorldOfSportPizzaStall_Init;
-        table.destroy = InlineArray_Free_thunk_82435648;
+        table.destroy = EntityAvatarWorldOfSportPizzaStall_Destroy;
         table.handleMessage = EntityAvatarWorldOfSportPizzaStall_HandleMessage;
-        table.step = EntityAvatarWorldOfSportPizzaStall_Slot5;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportPizzaStall_Slot6;
+        table.step = EntityAvatarWorldOfSportPizzaStall_Step;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportPizzaStall_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -650,31 +650,31 @@ const ObjectClass* EntityAvatarWorldOfSportPizzaStall_GetClass()
 int32_t EntityAvatarWorldOfSportPizzaStall_Init(Object* object, const ObjCreateParams* createParams)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportPizzaStall& own = PizzaStall(entity);
+    EntityAvatarWorldOfSportPizzaStallState& own = PizzaStall(entity);
     const auto* const params = static_cast<const EntityAvatarWorldOfSportPizzaStallParams*>(createParams);
     own.pizzaSpeed = params->pizzaSpeed;
     own.maxPizzas = params->maxPizzas;
     own.timeSincePizza = 0.0f;
     own.pizzaAsset = params->pizzaAsset;
     own.startPosition = entity->position;
-    Common_util_82217FD0(entity, own.startAngles);
+    Entity_GetWorldAngles(entity, own.startAngles);
     own.unk40 = 0;
-    avatar_util(entity, 1);
+    Entity_GetOrCreateAnimSlots(entity, 1);
     InlineArray_Init(&own.pizzas, sizeof(WorldOfSportPizzaStallEntry), 0, 0);
     return 1;
 }
 
 // 0x82435648
-void InlineArray_Free_thunk_82435648(Object* object)
+void EntityAvatarWorldOfSportPizzaStall_Destroy(Object* object)
 {
     InlineArray_Free(&PizzaStall(AsEntity(object)).pizzas);
 }
 
 // 0x82435650
-void EntityAvatarWorldOfSportPizzaStall_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportPizzaStall_Step(Entity* entity, GameWorld* world)
 {
-    avatar_Slot5(entity, world);
-    Entity_AC0WorldOfSportPizzaStall& own = PizzaStall(entity);
+    avatar_Step(entity, world);
+    EntityAvatarWorldOfSportPizzaStallState& own = PizzaStall(entity);
     const float step = entity->frameTime;
     for (auto* entry = InlineArray_Begin<WorldOfSportPizzaStallEntry>(own.pizzas);
          entry < InlineArray_End<WorldOfSportPizzaStallEntry>(own.pizzas); ++entry)
@@ -702,20 +702,20 @@ void EntityAvatarWorldOfSportPizzaStall_Slot5(Entity* entity, GameWorld* world)
         {
             scale = std::fmax(entry->age * 0.5f, 0.001f);
         }
-        Common_util_822BA900(entry->pizza, scale, 1);
+        Entity_SetScale(entry->pizza, scale, 1);
     }
 
     const int32_t room = HasPizzaRoom(own);
     if (own.wasBoltHeadTurnable != room)
     {
-        Common_util_82542FC8(entity, room);
+        Entity_SetBoltHeadActive(entity, room);
         own.wasBoltHeadTurnable = room;
     }
     own.timeSincePizza += entity->frameTime;
 }
 
 // 0x82435790
-void EntityAvatarWorldOfSportPizzaStall_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportPizzaStall_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     const InlineArray& pizzas = PizzaStall(entity).pizzas;
     auto* const end = InlineArray_End<WorldOfSportPizzaStallEntry>(pizzas);
@@ -727,7 +727,7 @@ void EntityAvatarWorldOfSportPizzaStall_Slot6(Entity* entity, GameWorld* world)
         hkpEntity_Activate(pizza->rigidBody);
         entry->wasActivated = 1;
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82435810
@@ -735,7 +735,7 @@ void EntityAvatarWorldOfSportPizzaStall_HandleMessage(Object* object, void* mess
 {
     constexpr int32_t kCalloutMade = 9;
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportPizzaStall& own = PizzaStall(entity);
+    EntityAvatarWorldOfSportPizzaStallState& own = PizzaStall(entity);
     auto* const begin = InlineArray_Begin<WorldOfSportPizzaStallEntry>(own.pizzas);
     auto* const end = InlineArray_End<WorldOfSportPizzaStallEntry>(own.pizzas);
     switch (static_cast<const WorldMessage*>(message)->type)
@@ -745,8 +745,8 @@ void EntityAvatarWorldOfSportPizzaStall_HandleMessage(Object* object, void* mess
         {
             if (static_cast<const WorldMessageAvatarInserted*>(message)->object != entry->pizza)
                 continue;
-            Common_util_82223698(entry->pizza, kCalloutMade, nullptr);
-            Common_util_822BA900(entry->pizza, 0.01f, 0);
+            Entity_RunCallouts(entry->pizza, kCalloutMade, nullptr);
+            Entity_SetScale(entry->pizza, 0.01f, 0);
         }
         break;
     case kObjMsgSceneAvatarRemoved:
@@ -754,14 +754,14 @@ void EntityAvatarWorldOfSportPizzaStall_HandleMessage(Object* object, void* mess
         {
             if (static_cast<const WorldMessageAvatarInserted*>(message)->object == entry->pizza)
             {
-                InlineArray_Remove_822ED9F0(&own.pizzas, entry);
+                InlineArray_RemoveUnordered(&own.pizzas, entry);
                 break;
             }
         }
         break;
     case kObjMsgSceneBegin:
         own.wasBoltHeadTurnable = HasPizzaRoom(own);
-        Common_util_82542F10(entity, own.wasBoltHeadTurnable, 0, 0, 0.0f, 0.0f, 0);
+        Entity_RegisterBoltHead(entity, own.wasBoltHeadTurnable, 0, 0, 0.0f, 0.0f, 0);
         if (!own.spawnLocator)
             own.spawnLocator = LocatorList_FindByName(&Model(entity)->effects, "pizzaSpawnLocator");
         break;
@@ -780,14 +780,14 @@ void EntityAvatarWorldOfSportPizzaStall_HandleMessage(Object* object, void* mess
 void EntityAvatarWorldOfSportPizzaStall_SpawnPizzaAtLocator(Entity* entity)
 {
     constexpr float kThreeQuarterTurn = 4.712389f;
-    Entity_AC0WorldOfSportPizzaStall& own = PizzaStall(entity);
+    EntityAvatarWorldOfSportPizzaStallState& own = PizzaStall(entity);
     Vec4 position{};
     Vec4 direction{};
     float angles[3]{};
     EntityAvatarWorldOfSportPizzaStall_GetSpawnLocatorTransform(entity, &position, angles, &direction);
     angles[0] += kThreeQuarterTurn;
     Entity* const pizza = AsEntity(
-        Common_util_82384028(entity->world, &own.pizzaAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
+        World_CreateObjectAt(entity->world, &own.pizzaAsset, &position, angles, 1.0f, entity->gameRef, 0, 0));
     if (!pizza)
         return;
     pizza->velocity = Vec4_Scaled(Vec3_Normalize(direction), own.pizzaSpeed);
@@ -804,7 +804,7 @@ void EntityAvatarWorldOfSportPizzaStall_SpawnPizzaAtLocator(Entity* entity)
 int32_t EntityAvatarWorldOfSportPizzaStall_GetSpawnLocatorTransform(Entity* entity, Vec4* position, float* angles,
                                                                     Vec4* direction)
 {
-    Entity_AC0WorldOfSportPizzaStall& own = PizzaStall(entity);
+    EntityAvatarWorldOfSportPizzaStallState& own = PizzaStall(entity);
     if (!own.spawnLocator)
         own.spawnLocator = LocatorList_FindByName(&Model(entity)->effects, "pizzaSpawnLocator");
     if (!own.spawnLocator)
@@ -822,7 +822,7 @@ int32_t EntityAvatarWorldOfSportPizzaStall_GetSpawnLocatorTransform(Entity* enti
 }
 
 // 0x82436B58
-void EntityAvatarMiscAnimDelete_callback(ObjectSizes* sizes)
+void EntityAvatarWorldOfSportSumoBlock_GetSize(ObjectSizes* sizes)
 {
     sizes->objectSize = sizeof(Entity);
     sizes->paramsSize = sizeof(EntityAvatarWorldOfSportSumoBlockParams);
@@ -834,10 +834,10 @@ const ObjectClass* EntityAvatarWorldOfSportSumoBlock_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = EntityAvatarMiscAnimDelete_callback;
+        table.getSize = EntityAvatarWorldOfSportSumoBlock_GetSize;
         table.init = EntityAvatarWorldOfSportSumoBlock_Init;
         table.destroy = ObjectClass_DoNothing;
-        table.step = EntityAvatarWorldOfSportSumoBlock_Slot5;
+        table.step = EntityAvatarWorldOfSportSumoBlock_Step;
         return table;
     }();
     return &objectClass;
@@ -846,7 +846,7 @@ const ObjectClass* EntityAvatarWorldOfSportSumoBlock_GetClass()
 // 0x82436C00
 int32_t EntityAvatarWorldOfSportSumoBlock_Init(Object* object, const ObjCreateParams* createParams)
 {
-    Entity_AC0WorldOfSportSumoBlock& own = AsEntity(object)->worldOfSportSumoBlock;
+    EntityAvatarWorldOfSportSumoBlockState& own = AsEntity(object)->worldOfSportSumoBlock;
     const auto* const params = static_cast<const EntityAvatarWorldOfSportSumoBlockParams*>(createParams);
     own.impactCue = params->impactCue;
     own.impactInterval = params->impactInterval;
@@ -855,12 +855,12 @@ int32_t EntityAvatarWorldOfSportSumoBlock_Init(Object* object, const ObjCreatePa
 }
 
 // 0x82436C28
-void EntityAvatarWorldOfSportSumoBlock_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportSumoBlock_Step(Entity* entity, GameWorld* world)
 {
-    constexpr uint32_t kFlagNew = 0x1;
+    constexpr uint32_t kContactUnmovable = 0x1;
     constexpr uint32_t kFlagIgnored = 0x4;
-    constexpr uint32_t kFlagImpact = 0x800000;
-    Entity_AC0WorldOfSportSumoBlock& own = entity->worldOfSportSumoBlock;
+    constexpr uint32_t kRecordFromPhysics = 0x800000;
+    EntityAvatarWorldOfSportSumoBlockState& own = entity->worldOfSportSumoBlock;
     if (own.impactDelayLeft != 0.0f)
         own.impactDelayLeft = std::fmax(own.impactDelayLeft - entity->frameTime, 0.0f);
     if (own.impactDelayLeft == 0.0f)
@@ -870,7 +870,7 @@ void EntityAvatarWorldOfSportSumoBlock_Slot5(Entity* entity, GameWorld* world)
         for (const auto* record = InlineArray_Begin<CollisionContactRecord>(entity->collisionInfo.records); record < end;
              ++record, ++contact)
         {
-            if ((record->flags & kFlagIgnored) || !(record->flags & kFlagImpact) || !(record->flags & kFlagNew) ||
+            if ((record->flags & kFlagIgnored) || !(record->flags & kRecordFromPhysics) || !(record->flags & kContactUnmovable) ||
                 !(contact->impulse > own.minImpulse))
                 continue;
             if (own.impactCue)
@@ -879,7 +879,7 @@ void EntityAvatarWorldOfSportSumoBlock_Slot5(Entity* entity, GameWorld* world)
             break;
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82443B38
@@ -888,11 +888,11 @@ const ObjectClass* EntityPropsTestTrackHurdle_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = MultiRef_callback_82443B20;
+        table.getSize = avatarSubclass_GetSize;
         table.init = EntityPropsTestTrackHurdle_Init;
         table.destroy = EntityPropsTestTrackHurdle_Destroy;
         table.handleMessage = EntityPropsTestTrackHurdle_HandleMessage;
-        table.step = EntityPropsTestTrackHurdle_Slot5;
+        table.step = EntityPropsTestTrackHurdle_Step;
         return table;
     }();
     return &objectClass;
@@ -911,14 +911,14 @@ void EntityPropsTestTrackHurdle_Destroy(Object*)
 }
 
 // 0x82443C80
-void EntityPropsTestTrackHurdle_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsTestTrackHurdle_Step(Entity* entity, GameWorld* world)
 {
-    for (const Entity_758* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
+    for (const MovingPart* part = entity->movingParts; part < entity->movingPartsEnd; ++part)
     {
         if (part->worldState == 1)
             entity->testTrackHurdle.isBroken = 1;
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82443CC8

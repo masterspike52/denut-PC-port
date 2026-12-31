@@ -175,7 +175,7 @@ int32_t ViewVisible(const RenderSpatial* spatial, const WorldDrawEntry* entry, i
         return 1;
     const Vec4 min{centre.x - radius, centre.y - radius, centre.z - radius, centre.w - radius};
     const Vec4 max{centre.x + radius, centre.y + radius, centre.z + radius, centre.w + radius};
-    return Group82379490_82382EA8(spatial->occlusionBuffer, &min, &max) != 0;
+    return RenderOcclusionBuffer_IsBoxVisible(spatial->occlusionBuffer, &min, &max) != 0;
 }
 
 // Whether the item is seen in the frustum: isInFirstCascade to isInShadowTile.
@@ -241,7 +241,7 @@ void BoxExtent(const Vec4& min, const Vec4& max, Vec4* extent, Vec4* centre)
 } // namespace
 
 // 0x82382C28
-int32_t* RenderVector_PushBack4(RenderIntVector* vector)
+int32_t* RenderIntVector_PushBack(RenderIntVector* vector)
 {
     if (vector->end == vector->capacityEnd)
     {
@@ -326,7 +326,7 @@ void RenderSpatial_RecreateGrids(RenderSpatial* spatial, const ModelInstance* le
 }
 
 // 0x82381958. The count is taken whole; past 128 the Xbox writes on past the occluders.
-void DataRef_helper_82381958(RenderSpatial* spatial, const ModelInstance* level)
+void RenderSpatial_LoadOccluders(RenderSpatial* spatial, const ModelInstance* level)
 {
     const auto* const chunk = static_cast<const uint32_t*>(Chunks(level)->chunks[kModelOccludersSlot]);
     if (!chunk)
@@ -361,7 +361,7 @@ void DataRef_helper_82381958(RenderSpatial* spatial, const ModelInstance* level)
 }
 
 // 0x823813D8
-void DataRef_helper_823813D8(RenderSpatial* spatial, int32_t index, const Frustum* frustum)
+void RenderSpatial_SetFrustum(RenderSpatial* spatial, int32_t index, const Frustum* frustum)
 {
     RenderSpatialFrustum& target = spatial->frustums[index];
     target.frustum = *frustum;
@@ -371,11 +371,11 @@ void DataRef_helper_823813D8(RenderSpatial* spatial, int32_t index, const Frustu
         target.planes[i] = Vec4{plane[0], plane[1], plane[2], -plane[3]};
     }
     for (SpatialGrid* const grid : spatial->grids)
-        DataRef_helper_82382290(grid, index, target.planes, 0, grid->columns, 0, grid->layers, 0, grid->rows);
+        SpatialGrid_MarkCellsInFrustum(grid, index, target.planes, 0, grid->columns, 0, grid->layers, 0, grid->rows);
 }
 
 // 0x823814A8
-void DataRef_helper_823814A8(RenderSpatial* spatial, const Matrix44* view, const Matrix44* projection,
+void RenderSpatial_DrawOccluders(RenderSpatial* spatial, const Matrix44* view, const Matrix44* projection,
                              const Vec4* eye)
 {
     for (int32_t i = 0; i < spatial->occluderCount; ++i)
@@ -401,7 +401,7 @@ void DataRef_helper_823814A8(RenderSpatial* spatial, const Matrix44* view, const
     {
         if (spatial->occluders[i].isInView)
         {
-            DataRef_helper_82382CC0(buffer, spatial->occluders[i].corners);
+            RenderOcclusionBuffer_DrawBox(buffer, spatial->occluders[i].corners);
             ++spatial->drawnOccluders;
         }
     }
@@ -452,7 +452,7 @@ SpatialGrid* SpatialGrid_Init(SpatialGrid* grid, const Vec4* min, const Vec4* ma
 }
 
 // 0x82382290
-void DataRef_helper_82382290(SpatialGrid* grid, int32_t index, const Vec4* planes, int32_t x0, int32_t x1, int32_t y0,
+void SpatialGrid_MarkCellsInFrustum(SpatialGrid* grid, int32_t index, const Vec4* planes, int32_t x0, int32_t x1, int32_t y0,
                              int32_t y1, int32_t z0, int32_t z1)
 {
     Vec4 min, max;
@@ -473,9 +473,9 @@ void DataRef_helper_82382290(SpatialGrid* grid, int32_t index, const Vec4* plane
         const int32_t zSplit = depth == 1 ? z0 : (z0 + z1) / 2;
         const int32_t xEnd = width == 1 ? x1 : (x0 + x1) / 2;
         const int32_t zEnd = depth == 1 ? z1 : (z0 + z1) / 2;
-        DataRef_helper_82382290(grid, index, planes, x0, xEnd, y0, y1, z0, zEnd);
-        DataRef_helper_82382290(grid, index, planes, xSplit, x1, y0, y1, z0, zEnd);
-        DataRef_helper_82382290(grid, index, planes, x0, xEnd, y0, y1, zSplit, z1);
+        SpatialGrid_MarkCellsInFrustum(grid, index, planes, x0, xEnd, y0, y1, z0, zEnd);
+        SpatialGrid_MarkCellsInFrustum(grid, index, planes, xSplit, x1, y0, y1, z0, zEnd);
+        SpatialGrid_MarkCellsInFrustum(grid, index, planes, x0, xEnd, y0, y1, zSplit, z1);
         // The last quarter goes round again.
         x0 = xSplit;
         z0 = zSplit;
@@ -554,7 +554,7 @@ void SpatialGrid_CollectSphereCells(const SpatialGrid* grid, const Vec4* centre,
                 SpatialGrid_CellBounds(grid, static_cast<uint32_t>(x), static_cast<uint32_t>(y),
                                        static_cast<uint32_t>(z), &min, &max);
                 if (Aabb_OverlapsSphere(centre, radius, &min, &max))
-                    *RenderVector_PushBack4(cells) = CellKey(index, x, y, z);
+                    *RenderIntVector_PushBack(cells) = CellKey(index, x, y, z);
             }
         }
     }
@@ -675,7 +675,7 @@ int32_t SkipList_Erase(RendererLights* lights, int32_t handle)
 }
 
 // 0x8237B770, on the list at 0x58. Gives every light's node back to the pool and empties the list.
-void RenderCacheLists_Reset(RendererLights* lights)
+void RendererLights_Reset(RendererLights* lights)
 {
     RendererLightNode* const head = &lights->head;
     if (lights->lightCount)
@@ -702,7 +702,7 @@ void RenderCacheLists_Reset(RendererLights* lights)
 }
 
 // 0x8237A2E0. The Xbox's hash map gets 2048 buckets and a load factor of 4; the pool holds 80 nodes.
-RendererLights* RenderCache_Init(RendererLights* lights)
+RendererLights* RendererLights_Init(RendererLights* lights)
 {
     new (lights) RendererLights;
     lights->cells.max_load_factor(4.0f);
@@ -717,7 +717,7 @@ RendererLights* RenderCache_Init(RendererLights* lights)
     cells.capacityEnd = block + 4;
     cells.count = 0;
     lights->nodePool = BlockPool_Create(80, sizeof(RendererLightNode));
-    RenderCacheLists_Reset(lights);
+    RendererLights_Reset(lights);
     lights->lock.owner = 0;
     lights->lock.recursion = 0;
     lights->lock.event = nullptr;
@@ -726,12 +726,12 @@ RendererLights* RenderCache_Init(RendererLights* lights)
 }
 
 // 0x8237A410
-void RenderCache_Destroy(RendererLights* lights)
+void RendererLights_Destroy(RendererLights* lights)
 {
     RecursiveLock_Enter(&lights->lock, 0, platform::CurrentThreadId() + 1);
     if (platform::Event* event = lights->lock.event.exchange(nullptr))
         platform::DestroyEvent(event);
-    RenderCacheLists_Reset(lights);
+    RendererLights_Reset(lights);
     BlockPool* const pool = lights->nodePool;
     Mem_Free(pool->data);
     Mem_Free(pool->free);
@@ -747,7 +747,7 @@ void RenderCache_Destroy(RendererLights* lights)
 }
 
 // 0x8237A6E0
-void DataRef_helper_8237A6E0(const RendererLightChanges* lists, RendererLights* lights,
+void RendererLights_ApplyChanges(const RendererLightChanges* lists, RendererLights* lights,
                              const RenderSpatial* spatial)
 {
     for (const int32_t* handle = lists->knownHandles; handle < lists->handlesEnd; ++handle)
@@ -784,14 +784,14 @@ void DataRef_helper_8237A6E0(const RendererLightChanges* lists, RendererLights* 
             else
             {
                 along = data.coneCosine * radius;
-                radius = Math_Sin_8221C130(Math_Acos(data.coneCosine)) * radius;
+                radius = Math_PolynomialSin(Math_Acos(data.coneCosine)) * radius;
             }
             centre = Vec4{data.direction[0] * along + position.x, data.direction[1] * along + position.y,
                           data.direction[2] * along + position.z, 0.0f};
         }
         for (int32_t i = 0; i < 3; ++i)
             SpatialGrid_CollectSphereCells(spatial->grids[i], &centre, radius, &light->cells, i);
-        *RenderVector_PushBack4(&light->cells) = -1;
+        *RenderIntVector_PushBack(&light->cells) = -1;
 
         const int32_t* const end = light->cells.end;
         for (const int32_t* key = light->cells.first; key < end; ++key)
@@ -805,7 +805,7 @@ void DataRef_helper_8237A6E0(const RendererLightChanges* lists, RendererLights* 
 }
 
 // 0x8237ACC0. Slots past the cell's lights read stale stack on the Xbox; here they are zero.
-void Group821DFFF0_8237ACC0(RendererLights* lights, DrawContext* context, uint32_t count, int32_t cell)
+void RendererLights_SetCellConstants(RendererLights* lights, DrawContext* context, uint32_t count, int32_t cell)
 {
     ShaderLight data[6] = {};
     uint32_t used = 0;
@@ -826,7 +826,7 @@ void Group821DFFF0_8237ACC0(RendererLights* lights, DrawContext* context, uint32
         bools[i][0] = i < used;
         bools[i][1] = data[i].coneCosine >= 0.0f;
     }
-    if (Group821DFFF0_82333758(&context->boolConstantCache[115], bools, sizeof(bools)))
+    if (Memory_Differs(&context->boolConstantCache[115], bools, sizeof(bools)))
     {
         std::memcpy(&context->boolConstantCache[115], bools, sizeof(bools));
         D3DDevice_SetBoolConstants(context->device, 115, &bools[0][0], 12);
@@ -834,7 +834,7 @@ void Group821DFFF0_8237ACC0(RendererLights* lights, DrawContext* context, uint32
 }
 
 // 0x82382CC0
-void DataRef_helper_82382CC0(RenderOcclusionBuffer* buffer, const Vec4* corners)
+void RenderOcclusionBuffer_DrawBox(RenderOcclusionBuffer* buffer, const Vec4* corners)
 {
     static constexpr int32_t kTriangles[12][3] = {{0, 1, 2}, {2, 1, 4}, {1, 5, 4}, {4, 5, 7}, {5, 3, 7}, {7, 3, 6},
                                                   {3, 0, 6}, {6, 0, 2}, {2, 4, 6}, {6, 4, 7}, {1, 0, 5}, {5, 0, 3}};
@@ -846,15 +846,15 @@ void DataRef_helper_82382CC0(RenderOcclusionBuffer* buffer, const Vec4* corners)
     {
         const Vec4 points[3] = {clip[triangle[0]], clip[triangle[1]], clip[triangle[2]]};
         Vec4 polygon[11];
-        const int32_t count = Group82379490_823832E8(points, 3, polygon);
-        Group82379490_823831B0(polygon, count, polygon);
+        const int32_t count = Polygon_ClipToNearPlane(points, 3, polygon);
+        RenderOcclusionBuffer_ProjectPoints(polygon, count, polygon);
         for (int32_t i = 2; i < count; ++i)
-            DataRef_helper_823833C8(buffer, &polygon[i], &polygon[i - 1], &polygon[0]);
+            RenderOcclusionBuffer_DrawTriangle(buffer, &polygon[i], &polygon[i - 1], &polygon[0]);
     }
 }
 
 // 0x82382EA8
-int32_t Group82379490_82382EA8(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max)
+int32_t RenderOcclusionBuffer_IsBoxVisible(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max)
 {
     // The faces' corners, each in the order the Xbox clips them.
     static constexpr int32_t kFaces[6][4] = {{0, 1, 2, 4}, {1, 5, 4, 7}, {5, 3, 7, 6},
@@ -893,7 +893,7 @@ int32_t Group82379490_82382EA8(const RenderOcclusionBuffer* buffer, const Vec4* 
     }
     if (inFront)
     {
-        Group82379490_823831B0(points, 8, points);
+        RenderOcclusionBuffer_ProjectPoints(points, 8, points);
         for (const Vec4& point : points)
             take(point);
     }
@@ -903,17 +903,17 @@ int32_t Group82379490_82382EA8(const RenderOcclusionBuffer* buffer, const Vec4* 
         {
             const Vec4 quad[4] = {points[face[0]], points[face[1]], points[face[2]], points[face[3]]};
             Vec4 polygon[8];
-            const int32_t count = Group82379490_823832E8(quad, 4, polygon);
-            Group82379490_823831B0(polygon, count, polygon);
+            const int32_t count = Polygon_ClipToNearPlane(quad, 4, polygon);
+            RenderOcclusionBuffer_ProjectPoints(polygon, count, polygon);
             for (int32_t i = 0; i < count; ++i)
                 take(polygon[i]);
         }
     }
-    return Group82379490_823838F8(buffer, &low, &high);
+    return RenderOcclusionBuffer_IsRectVisible(buffer, &low, &high);
 }
 
 // 0x823832E8
-int32_t Group82379490_823832E8(const Vec4* points, int32_t count, Vec4* out)
+int32_t Polygon_ClipToNearPlane(const Vec4* points, int32_t count, Vec4* out)
 {
     int32_t written = 0;
     for (int32_t i = 0; i < count; ++i)
@@ -935,7 +935,7 @@ int32_t Group82379490_823832E8(const Vec4* points, int32_t count, Vec4* out)
 }
 
 // 0x823831B0
-void Group82379490_823831B0(const Vec4* points, int32_t count, Vec4* out)
+void RenderOcclusionBuffer_ProjectPoints(const Vec4* points, int32_t count, Vec4* out)
 {
     const Vec4 scale{96.0f, -48.0f, 256.0f, 1.0f}; // unk_82E2DD70
     const Vec4 bias{96.0f, 48.0f, 0.0f, 0.0f};     // unk_82E2DD60
@@ -954,7 +954,7 @@ void Group82379490_823831B0(const Vec4* points, int32_t count, Vec4* out)
 }
 
 // 0x823833C8. Half-space edges in 28.4 fixed point over 8 by 8 blocks.
-void DataRef_helper_823833C8(RenderOcclusionBuffer* buffer, const Vec4* a, const Vec4* b, const Vec4* c)
+void RenderOcclusionBuffer_DrawTriangle(RenderOcclusionBuffer* buffer, const Vec4* a, const Vec4* b, const Vec4* c)
 {
     const int32_t x1 = static_cast<int32_t>(a->x * 16.0f + 0.5f);
     const int32_t y1 = static_cast<int32_t>(a->y * 16.0f + 0.5f);
@@ -1042,7 +1042,7 @@ void DataRef_helper_823833C8(RenderOcclusionBuffer* buffer, const Vec4* a, const
 }
 
 // 0x823838F8
-int32_t Group82379490_823838F8(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max)
+int32_t RenderOcclusionBuffer_IsRectVisible(const RenderOcclusionBuffer* buffer, const Vec4* min, const Vec4* max)
 {
     const float depth = min->z >= 0.0f ? min->z : 0.0f;
     const int32_t x0 = Clamp(static_cast<int32_t>(min->x), kPixelsAcross);
@@ -1081,7 +1081,7 @@ int32_t Group82379490_823838F8(const RenderOcclusionBuffer* buffer, const Vec4* 
 }
 
 // 0x82379490
-void Group82379490(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
+void RendererDrawItem_CullBySphere(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
                    const int32_t* states, const Vec4* centre, float radius)
 {
     item->gridCell = cell;
@@ -1098,7 +1098,7 @@ void Group82379490(const RenderSpatial* spatial, RendererDrawItem* item, int32_t
 }
 
 // 0x823792D8
-void DataRef_helper_823792D8(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
+void RendererDrawItem_CullByBox(const RenderSpatial* spatial, RendererDrawItem* item, int32_t cell,
                              const int32_t* states, const Vec4* centre, const Vec4* min, const Vec4* max, float radius)
 {
     item->gridCell = cell;
@@ -1112,13 +1112,13 @@ void DataRef_helper_823792D8(const RenderSpatial* spatial, RendererDrawItem* ite
             continue;
         }
         const bool hidden = frustum == 2 && spatial->drawnOccluders && occlude &&
-                            !Group82379490_82382EA8(spatial->occlusionBuffer, min, max);
+                            !RenderOcclusionBuffer_IsBoxVisible(spatial->occlusionBuffer, min, max);
         Shown(item, frustum) = !hidden;
     }
 }
 
 // 0x82378650
-void DataRef_helper_82378650(RendererDrawItems* items, int32_t viewport, const RenderSpatial* spatial,
+void RendererDrawItems_Cull(RendererDrawItems* items, int32_t viewport, const RenderSpatial* spatial,
                              int32_t frustum)
 {
     for (int32_t i = 0; i < items->itemCounts[viewport]; ++i)
@@ -1133,12 +1133,12 @@ void DataRef_helper_82378650(RendererDrawItems* items, int32_t viewport, const R
         else if (flags & 2)
             Shown(item, frustum) = 1;
         else
-            Group82379490(spatial, item, item->gridCell, CellStates(spatial, item->gridCell), &entry->center, entry->radius);
+            RendererDrawItem_CullBySphere(spatial, item, item->gridCell, CellStates(spatial, item->gridCell), &entry->center, entry->radius);
     }
 }
 
 // 0x82378788
-void DataRef_helper_82378788(RendererDrawItems* items, const RenderSpatial* spatial, int32_t viewport,
+void RendererDrawItems_AddModelParts(RendererDrawItems* items, const RenderSpatial* spatial, int32_t viewport,
                              const Matrix44& view, int32_t index, int32_t buffer)
 {
     WorldDrawEntry* const entry = items->items[viewport][index].entry;
@@ -1148,16 +1148,16 @@ void DataRef_helper_82378788(RendererDrawItems* items, const RenderSpatial* spat
     if (model->objectState.boxes && model->objectState.boxes->boxCount)
     {
         for (uint32_t i = 0; model->objectState.boxes && i < model->objectState.boxes->boxCount; ++i)
-            DataRef_helper_823788C0(items, spatial, model, &model->objectState, static_cast<int32_t>(i), viewport);
+            RendererDrawItems_AddModelBox(items, spatial, model, &model->objectState, static_cast<int32_t>(i), viewport);
         entry->flags[0] |= 0x10000;
         entry->flags[1] |= 0x10000;
     }
-    DataRef_helper_82378B10(items, spatial, model, viewport, view, buffer);
+    RendererDrawItems_AddAttachments(items, spatial, model, viewport, view, buffer);
 }
 
 // 0x823788C0. The Xbox takes the radius's root from an estimate.
-void DataRef_helper_823788C0(RendererDrawItems* items, const RenderSpatial* spatial, ModelInstance* model,
-                             const ModelInstance_13C* block, int32_t box, int32_t viewport)
+void RendererDrawItems_AddModelBox(RendererDrawItems* items, const RenderSpatial* spatial, ModelInstance* model,
+                             const ModelObjectState* block, int32_t box, int32_t viewport)
 {
     const ModelBox& source = block->boxes->boxes[box];
     Vec4 extent, centre;
@@ -1168,7 +1168,7 @@ void DataRef_helper_823788C0(RendererDrawItems* items, const RenderSpatial* spat
     const float radius = std::sqrt(extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) * 0.5f;
     if (!AnyState(states) && !RayTracing_Reaches(items, viewport, spatial->cameraPosition, centre, radius))
         return;
-    WorldDrawEntry* const entry = Common_util_8221A110(items->drawList);
+    WorldDrawEntry* const entry = WorldDrawList_AddEntry(items->drawList);
     entry->model = model;
     *entry->frames = g_identityMatrix;
     entry->radius = radius;
@@ -1178,19 +1178,19 @@ void DataRef_helper_823788C0(RendererDrawItems* items, const RenderSpatial* spat
     entry->boxIndex = id;
     entry->flags[1] |= 0x14000;
     RendererDrawItem* const item = PushItem(items, viewport, entry);
-    Group82379490(spatial, item, cell, states, &entry->center, entry->radius);
+    RendererDrawItem_CullBySphere(spatial, item, cell, states, &entry->center, entry->radius);
 }
 
 // 0x82378B10
-void DataRef_helper_82378B10(RendererDrawItems* items, const RenderSpatial* spatial, const ModelInstance* model,
+void RendererDrawItems_AddAttachments(RendererDrawItems* items, const RenderSpatial* spatial, const ModelInstance* model,
                              int32_t viewport, const Matrix44& view, int32_t buffer)
 {
     for (int32_t i = 0; i < model->steppedCount; ++i)
-        DataRef_helper_82378BC0(items, spatial, model->steppedAttachments[i], viewport, view, buffer);
+        RendererDrawItems_AddAttachment(items, spatial, model->steppedAttachments[i], viewport, view, buffer);
 }
 
 // 0x82378BC0. Box entries keep the cell set's states, not their boxes' own.
-void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spatial,
+void RendererDrawItems_AddAttachment(RendererDrawItems* items, const RenderSpatial* spatial,
                              ModelInstanceAttachment* attachment, int32_t viewport, const Matrix44& view,
                              int32_t buffer)
 {
@@ -1202,7 +1202,7 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
     {
         const int32_t count = static_cast<int32_t>(attachment->lastChild - attachment->firstChild) + 1;
         for (int32_t i = 0; i < count; ++i)
-            DataRef_helper_82378BC0(items, spatial, attachment->firstChild[i], viewport, view, buffer);
+            RendererDrawItems_AddAttachment(items, spatial, attachment->firstChild[i], viewport, view, buffer);
         return;
     }
 
@@ -1258,7 +1258,7 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
                     boxCell = RenderSpatial_FindGridCell(spatial, &extent, &middle);
                     box.gridCell = boxCell;
                 }
-                WorldDrawEntry* const entry = Common_util_8221A110(list);
+                WorldDrawEntry* const entry = WorldDrawList_AddEntry(list);
                 entry->frames = const_cast<Matrix44*>(attachment->firstFrame);
                 entry->model = model;
                 entry->radius = boxRadius;
@@ -1275,12 +1275,12 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
                     entry->flags[1] |= 0x100;
                 }
                 RendererDrawItem* const item = PushItem(items, viewport, entry);
-                DataRef_helper_823792D8(spatial, item, boxCell, states, &boxCentre, &boxMin, &boxMax, boxRadius);
+                RendererDrawItem_CullByBox(spatial, item, boxCell, states, &boxCentre, &boxMin, &boxMax, boxRadius);
             }
         }
         else
         {
-            WorldDrawEntry* const entry = Common_util_8221A110(list);
+            WorldDrawEntry* const entry = WorldDrawList_AddEntry(list);
             entry->model = model;
             entry->frames = const_cast<Matrix44*>(attachment->firstFrame);
             entry->frameCount = frames;
@@ -1296,7 +1296,7 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
                 entry->flags[1] |= 0x100;
             }
             RendererDrawItem* const item = PushItem(items, viewport, entry);
-            DataRef_helper_823792D8(spatial, item, cell, states, &entry->center, &min, &max, entry->radius);
+            RendererDrawItem_CullByBox(spatial, item, cell, states, &entry->center, &min, &max, entry->radius);
         }
     }
 
@@ -1304,12 +1304,12 @@ void DataRef_helper_82378BC0(RendererDrawItems* items, const RenderSpatial* spat
     {
         const ModelInstance* const model = attachment->instance;
         for (int32_t i = 0; i < model->steppedCount; ++i)
-            DataRef_helper_82378BC0(items, spatial, model->steppedAttachments[i], viewport, view, buffer);
+            RendererDrawItems_AddAttachment(items, spatial, model->steppedAttachments[i], viewport, view, buffer);
     }
 }
 
 // 0x82379748
-void Array28_RadixSortU16Key(RendererDrawItem* items, RendererDrawItem* scratch,
+void RendererDrawItems_SortByKey(RendererDrawItem* items, RendererDrawItem* scratch,
                              int32_t count)
 {
     RendererDrawItem* from = items;
@@ -1329,7 +1329,7 @@ void Array28_RadixSortU16Key(RendererDrawItem* items, RendererDrawItem* scratch,
 }
 
 // 0x82378018. Past 32 balls the rest of the items are left.
-void DataRef_helper_82378018(RendererShadowBalls* balls, const RendererDrawItems* items,
+void RendererShadowBalls_Collect(RendererShadowBalls* balls, const RendererDrawItems* items,
                              const RendererFrameBuffer* buffer, int32_t viewport)
 {
     balls->ballCounts[viewport] = 0;

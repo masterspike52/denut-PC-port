@@ -32,12 +32,12 @@ void VisitGrouping(Codec& c, uint32_t at)
     c.Record("hint", at + 0x84, VisitMiscHint);
 }
 
-// The 40 bytes AssetTable_FindEntry40ByName of game/garage_block_sets.cpp steps by; the colour is at 0x24.
+// The 40 bytes PaintColours_FindByName of game/garage_block_sets.cpp steps by; the colour is at 0x24.
 void VisitPaintColour(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, 0x20);
+    c.Text("name", at, 0x20);
     c.Aid("unk20", at + 0x20);
-    c.U32("unk24", at + 0x24);
+    c.U32("colour", at + 0x24);
 }
 
 // "block_properties": the garage looks it up, but nothing reads what it holds.

@@ -28,7 +28,7 @@ constexpr size_t kRecentSearches = 10; // the check values a party keeps in its 
 
 uint8_t g_messageTypesRegistered; // 0x82E296BC, set once the message types were registered; nothing reads it
 
-// What Network_InitSessions_callback leaves behind about the message it handled last, for the debugger.
+// What Network_HandleDeliveredMessages leaves behind about the message it handled last, for the debugger.
 uint32_t g_handledPeer;            // 0x82E2DE88, the peer
 int32_t g_handledMessageIndex;     // 0x82E2DE8C, the message's place in the peer's list
 uint32_t g_peerHandledMessage;     // 0x82E2DE90, set once one of the peer's messages was handled
@@ -71,36 +71,36 @@ void ReadReceiptId(NetMessage* message, BitStream* stream)
 
 // 0x82DA2578
 const NetMessageType kNetMessageTypes[26] = {
-    {0, Class82166B40_Create, 0, 1, "SL Find>", 0x1F, 0x1F},
+    {0, SysLinkFindMsg_c_Create, 0, 1, "SL Find>", 0x1F, 0x1F},
     {1, SysLinkFindResponseMsg_c_Create, 0, 1, "SL Find<", 0x1F, 0x1F},
     {2, AutoRequestMsg_Create, 0, 0, "Auto-Req", 0x1F, 0x1F},
     {3, AutoReceiptMsg_Create, 0, 0, "Auto-Rcpt", 0x1F, 0x1F},
-    {4, Class82163CB0_Create, 0, 0, "Join Req", 0x2, 0x1F},
-    {5, Class821665A0_Create, 0, 0, "Join Reply", 0x10, 0x2},
-    {6, Class82164620_Create, 0, 0, "Ping", 0x2, 0x1F},
-    {7, Class82166488_Create, 0, 0, "Conn Err", 0x2, 0x0},
-    {8, Class82165F78_Create, 0, 0, "Sync Mach", 0x1F, 0x1F},
+    {4, JoinMsg_c_Create, 0, 0, "Join Req", 0x2, 0x1F},
+    {5, JoinReplyMsg_c_Create, 0, 0, "Join Reply", 0x10, 0x2},
+    {6, PingMsg_c_Create, 0, 0, "Ping", 0x2, 0x1F},
+    {7, ConnectionErrorMsg_c_Create, 0, 0, "Conn Err", 0x2, 0x0},
+    {8, SyncMachinesMsg_c_Create, 0, 0, "Sync Mach", 0x1F, 0x1F},
     {9, MachineKeysMsg_Create, 0, 0, "Sync Mach List", 0x1F, 0x1F},
-    {10, Class821658D8_Create, 0, 0, "Leave Game", 0x1F, 0x1F},
-    {11, Class821663D8_Create, 0, 0, "Conn Query", 0x1F, 0x1F},
-    {12, Class82163458_Create, 0, 0, "Net Vars", 0x2, 0x2},
-    {13, Class821638B0_Create, 0, 0, "Net Obj", 0x2, 0x2},
-    {14, Class82163930_Create, 0, 0, "Net Spam", 0x2, 0x2},
-    {15, Class82165B30_Create, 0, 0, "Owner Request", 0x2, 0x2},
-    {16, Class82165C48_Create, 0, 0, "Owner Transfer", 0x2, 0x2},
-    {17, Unreferenced_826BF4E0, 0, 0, "New Owner", 0x2, 0x2},
-    {18, Class82165A68_Create, 0, 0, "Owner VarState sync", 0x2, 0x2},
+    {10, LeaveGameMsg_c_Create, 0, 0, "Leave Game", 0x1F, 0x1F},
+    {11, ConnectionQueryMsg_c_Create, 0, 0, "Conn Query", 0x1F, 0x1F},
+    {12, NetVarMsg_c_Create, 0, 0, "Net Vars", 0x2, 0x2},
+    {13, CreateNetObjMsg_c_Create, 0, 0, "Net Obj", 0x2, 0x2},
+    {14, FWNetObjSpamMessage_c_Create, 0, 0, "Net Spam", 0x2, 0x2},
+    {15, NetObjOwnershipRequest_c_Create, 0, 0, "Owner Request", 0x2, 0x2},
+    {16, NetObjOwnershipTransfer_c_Create, 0, 0, "Owner Transfer", 0x2, 0x2},
+    {17, NetObjNewOwner_c_Create, 0, 0, "New Owner", 0x2, 0x2},
+    {18, NetObjOwnerVarStateSync_c_Create, 0, 0, "Owner VarState sync", 0x2, 0x2},
     {19, ForwardNetObjMsg_c_Create, 0, 0, "Forward Net Obj Msg", 0x2, 0x2},
     {20, VoiceMsg_c_Create, 0, 0, "Voice", 0x1F, 0x1F},
     {21, TalkerMuteMessage_Create, 0, 0, "Voice Mute", 0x1F, 0x1F},
     {22, PartyQosMessage_Create, 0, 0, "Party QOS", 0x1F, 0x1F},
     {23, SyncTimeMsg_c_Create, 0, 0, "Sync Time", 0x1F, 0x1F},
-    {24, Class821666D8_Create, 0, 0, "Arbitration", 0x0, 0x0},
+    {24, Arbitration_Msg_c_Create, 0, 0, "Arbitration", 0x0, 0x0},
     {25, TerminatorMsg_Create, 0, 1, "Terminator", 0x1F, 0x1F},
 };
 
 // 0x826C16D0
-void SysLinkFindMsg_c::vf20(BitStream* stream)
+void SysLinkFindMsg_c::WriteFields(BitStream* stream)
 {
     BitStream_WriteBits(stream, g_currentNetworkSettings->protocolVersion, 32);
     WriteCheckValue(stream, checkValue);
@@ -109,7 +109,7 @@ void SysLinkFindMsg_c::vf20(BitStream* stream)
 }
 
 // 0x826C1768
-void SysLinkFindMsg_c::vf21(BitStream* stream)
+void SysLinkFindMsg_c::ReadFields(BitStream* stream)
 {
     versionMatched = ReadVersion(stream);
     if (!versionMatched)
@@ -120,7 +120,7 @@ void SysLinkFindMsg_c::vf21(BitStream* stream)
 }
 
 // 0x826C18C8
-std::string SysLinkFindMsg_c::vf24(int32_t)
+std::string SysLinkFindMsg_c::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     text << "SysLinkFindMsg_c - ";
@@ -134,27 +134,27 @@ std::string SysLinkFindMsg_c::vf24(int32_t)
 }
 
 // 0x826C19A0
-bool SysLinkFindMsg_c::vf27()
+bool SysLinkFindMsg_c::HandleForParty()
 {
     if (versionMatched == 1)
     {
-        if (MultiplayerSession* const party = Common_util_826885D0(hostPartyIndex))
-            SysLinkFindMsg_c_vf27_helper(party, checkValue, searcherPartyIndex);
+        if (MultiplayerSession* const party = MultiplayerSession_GetByIndex(hostPartyIndex))
+            MultiplayerSession_AnswerSysLinkSearch(party, checkValue, searcherPartyIndex);
     }
     return true;
 }
 
 // 0x826BE918
-NetMessage* Class82166B40_Create()
+NetMessage* SysLinkFindMsg_c_Create()
 {
     return new SysLinkFindMsg_c;
 }
 
 // 0x826C3460. The name is the first local player's that's neither marked nor a guest.
-void SysLinkFindMsg_c_vf27_helper(MultiplayerSession* party, uint64_t check, uint32_t searcher)
+void MultiplayerSession_AnswerSysLinkSearch(MultiplayerSession* party, uint64_t check, uint32_t searcher)
 {
     if (party->isMatchOver || party->mode != kSystemLinkMode || !party->localMachine || !party->localMachine->isHost ||
-        !party->vf8())
+        !party->AnswersSearches())
         return;
     std::list<uint64_t>& recent = party->recentSearches;
     if (std::find(recent.begin(), recent.end(), check) != recent.end())
@@ -166,9 +166,9 @@ void SysLinkFindMsg_c_vf27_helper(MultiplayerSession* party, uint64_t check, uin
     std::string name;
     for (const auto& [key, player] : party->netObjects->localObjectsByClass.at(1))
     {
-        if (!static_cast<uint8_t>(PlayerFields(player)->isAi()->vf14()) && !player->profile->isGuest)
+        if (!static_cast<uint8_t>(PlayerFields(player)->isAi()->GetLocalValue()) && !player->profile->isGuest)
         {
-            name = Common_util_82693270(player);
+            name = NetPlayer_GetName(player);
             break;
         }
     }
@@ -176,7 +176,7 @@ void SysLinkFindMsg_c_vf27_helper(MultiplayerSession* party, uint64_t check, uin
         new SysLinkFindResponseMsg_c(check, searcher, static_cast<uint32_t>(party->partyId), &session->sessionInfo.sessionId,
                                      &session->sessionInfo.sessionKey, &g_currentNetworkSettings->address, name.c_str(), &session->contexts,
                                      &party->slots);
-    Common_util_8269B890(party, response, party->broadcastId);
+    MultiplayerSession_SendMessage(party, response, party->broadcastId);
 }
 
 // 0x826C3818
@@ -198,7 +198,7 @@ SysLinkFindResponseMsg_c::SysLinkFindResponseMsg_c(uint64_t check, uint32_t sear
 SysLinkFindResponseMsg_c::~SysLinkFindResponseMsg_c() = default;
 
 // 0x826C3960
-void SysLinkFindResponseMsg_c::vf20(BitStream* stream)
+void SysLinkFindResponseMsg_c::WriteFields(BitStream* stream)
 {
     constexpr int32_t kSlotBits = 5;
     BitStream_WriteBits(stream, g_currentNetworkSettings->protocolVersion, 32);
@@ -220,7 +220,7 @@ void SysLinkFindResponseMsg_c::vf20(BitStream* stream)
 }
 
 // 0x826C3B28
-void SysLinkFindResponseMsg_c::vf21(BitStream* stream)
+void SysLinkFindResponseMsg_c::ReadFields(BitStream* stream)
 {
     versionMatched = ReadVersion(stream);
     if (!versionMatched)
@@ -238,11 +238,11 @@ void SysLinkFindResponseMsg_c::vf21(BitStream* stream)
         const uint32_t value = BitStream_ReadBitsOrZero(stream, 32);
         contexts.insert({context, value});
     }
-    SysLinkFindResponseMsg_c_vf21_helper(&slots, stream);
+    MatchSlots_ReadBits(&slots, stream);
 }
 
 // 0x826C3DA8. The Xbox doesn't check the context lookups.
-std::string SysLinkFindResponseMsg_c::vf24(int32_t asHtml)
+std::string SysLinkFindResponseMsg_c::FormatMessageText(int32_t asHtml)
 {
     const bool html = (asHtml & 0xFF) != 0;
     std::ostringstream text;
@@ -259,19 +259,19 @@ std::string SysLinkFindResponseMsg_c::vf24(int32_t asHtml)
     for (const auto& [contextId, valueId] : contexts)
     {
         LiveContext* const context = SlaveNetParty_FindLiveContextById(party, contextId);
-        const std::string value = Class821654B0_ToString(LiveSearch_FindValueById(context, valueId), html);
-        text << " [" << Class821654AC_ToString(context, html) << "," << value << "]" << std::endl;
+        const std::string value = LiveContextValue_ToDebugString(LiveSearch_FindValueById(context, valueId), html);
+        text << " [" << LiveContext_ToDebugString(context, html) << "," << value << "]" << std::endl;
     }
     return text.str();
 }
 
 // 0x826C40E8
-bool SysLinkFindResponseMsg_c::vf27()
+bool SysLinkFindResponseMsg_c::HandleForParty()
 {
     if (versionMatched)
     {
-        if (MultiplayerSession* const party = Common_util_826885D0(searcherPartyIndex))
-            SysLinkFindResponseMsg_c_vf27_helper(party, checkValue, &sessionId, &sessionKey, &hostAddress, hostName, &contexts, &slots);
+        if (MultiplayerSession* const party = MultiplayerSession_GetByIndex(searcherPartyIndex))
+            MultiplayerSession_HandleSysLinkAnswer(party, checkValue, &sessionId, &sessionKey, &hostAddress, hostName, &contexts, &slots);
     }
     return true;
 }
@@ -283,7 +283,7 @@ NetMessage* SysLinkFindResponseMsg_c_Create()
 }
 
 // 0x826C4150. This build makes no system link search, so none is ever found.
-void SysLinkFindResponseMsg_c_vf27_helper(MultiplayerSession* party, uint64_t check, const XnKid* id, const XnKey* key,
+void MultiplayerSession_HandleSysLinkAnswer(MultiplayerSession* party, uint64_t check, const XnKid* id, const XnKey* key,
                                           const XnAddr* address, const char* name,
                                           const std::map<uint32_t, uint32_t>* contexts, const MatchSlots* slots)
 {
@@ -293,14 +293,14 @@ void SysLinkFindResponseMsg_c_vf27_helper(MultiplayerSession* party, uint64_t ch
     {
         if (session->kind == 0 && static_cast<SysLinkSearch*>(session)->checkValue == check)
         {
-            SysLinkFindResponseMsg_c_vf27_helper_826A7008(session, id, key, address, name, contexts, slots);
+            MatchSearch_TakeSyslinkAnswer(session, id, key, address, name, contexts, slots);
             return;
         }
     }
 }
 
 // 0x826A4518
-void SysLinkFindResponseMsg_c_vf21_helper(MatchSlots* slots, BitStream* stream)
+void MatchSlots_ReadBits(MatchSlots* slots, BitStream* stream)
 {
     constexpr int32_t kSlotBits = 5;
     uint32_t counts[4];
@@ -313,18 +313,18 @@ void SysLinkFindResponseMsg_c_vf21_helper(MatchSlots* slots, BitStream* stream)
     slots->hasSlots = counts[2] + counts[3] != 0 && counts[2] >= counts[0] && counts[3] >= counts[1];
 }
 
-void AutoRequestMsg::vf20(BitStream* stream)
+void AutoRequestMsg::WriteFields(BitStream* stream)
 {
     WriteReceiptId(this, stream);
 }
 
-void AutoRequestMsg::vf21(BitStream* stream)
+void AutoRequestMsg::ReadFields(BitStream* stream)
 {
     ReadReceiptId(this, stream);
 }
 
 // 0x826B6330
-std::string AutoRequestMsg::vf24(int32_t)
+std::string AutoRequestMsg::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     text << "CAutoRequestMsg_c - ReceiptId {" << static_cast<unsigned long>(packetNumber) << "}";
@@ -337,18 +337,18 @@ NetMessage* AutoRequestMsg_Create()
     return new AutoRequestMsg;
 }
 
-void AutoReceiptMsg::vf20(BitStream* stream)
+void AutoReceiptMsg::WriteFields(BitStream* stream)
 {
     WriteReceiptId(this, stream);
 }
 
-void AutoReceiptMsg::vf21(BitStream* stream)
+void AutoReceiptMsg::ReadFields(BitStream* stream)
 {
     ReadReceiptId(this, stream);
 }
 
 // 0x826B63E0
-std::string AutoReceiptMsg::vf24(int32_t)
+std::string AutoReceiptMsg::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     text << "CAutoReceiptMsg_c - ReceiptId {" << static_cast<unsigned long>(packetNumber) << "}";
@@ -362,7 +362,7 @@ NetMessage* AutoReceiptMsg_Create()
 }
 
 // 0x826B6F28
-std::string TerminatorMsg::vf24(int32_t)
+std::string TerminatorMsg::FormatMessageText(int32_t)
 {
     return "TerminatorMsg_c ";
 }
@@ -374,25 +374,25 @@ NetMessage* TerminatorMsg_Create()
 }
 
 // 0x826BEB78
-NetMessage* Class82163CB0_Create()
+NetMessage* JoinMsg_c_Create()
 {
     return new JoinMsg_c;
 }
 
 // 0x826BEC40
-NetMessage* Class821665A0_Create()
+NetMessage* JoinReplyMsg_c_Create()
 {
     return new JoinReplyMsg_c;
 }
 
 // 0x826BEC88
-NetMessage* Class82164620_Create()
+NetMessage* PingMsg_c_Create()
 {
     return new PingMsg_c;
 }
 
 // 0x826BED38
-NetMessage* Class82166488_Create()
+NetMessage* ConnectionErrorMsg_c_Create()
 {
     return new ConnectionErrorMsg_c;
 }
@@ -404,49 +404,49 @@ NetMessage* MachineKeysMsg_Create()
 }
 
 // 0x826BEF80
-NetMessage* Class821658D8_Create()
+NetMessage* LeaveGameMsg_c_Create()
 {
     return new LeaveGameMsg_c;
 }
 
 // 0x826BF030
-NetMessage* Class821663D8_Create()
+NetMessage* ConnectionQueryMsg_c_Create()
 {
     return new ConnectionQueryMsg_c;
 }
 
 // 0x826BF100
-NetMessage* Class82163458_Create()
+NetMessage* NetVarMsg_c_Create()
 {
     return new NetVarMsg_c;
 }
 
 // 0x826BF338
-NetMessage* Class82165B30_Create()
+NetMessage* NetObjOwnershipRequest_c_Create()
 {
     return new NetObjOwnershipRequest_c;
 }
 
 // 0x826BF400
-NetMessage* Class82165C48_Create()
+NetMessage* NetObjOwnershipTransfer_c_Create()
 {
     return new NetObjOwnershipTransfer_c;
 }
 
 // 0x826BF4E0
-NetMessage* Unreferenced_826BF4E0()
+NetMessage* NetObjNewOwner_c_Create()
 {
     return new NetObjNewOwner_c;
 }
 
 // 0x826BF528
-NetMessage* Class82165A68_Create()
+NetMessage* NetObjOwnerVarStateSync_c_Create()
 {
     return new NetObjOwnerVarStateSync_c;
 }
 
 // 0x824BC110
-NetMessageType NetworkSettings::vf5(int32_t type) const
+NetMessageType NetworkSettings::GetMessageType(int32_t type) const
 {
     switch (type)
     {
@@ -463,7 +463,7 @@ NetMessageType NetworkSettings::vf5(int32_t type) const
 }
 
 // 0x824BC1F0. Types 1 and 2 both make the default state; the Xbox reads before its table for type 0.
-NetFieldCounted* NetworkSettings::vf6(int32_t type) const
+NetFieldCounted* NetworkSettings::MakeCountedValue(int32_t type) const
 {
     switch (type)
     {
@@ -492,7 +492,7 @@ NetFieldCounted* NetworkSettings::vf6(int32_t type) const
 }
 
 // 0x826BE6E8
-bool Network_InitSessions_helper_826BE6E8()
+bool Network_RegisterMessageTypes()
 {
     bool complete = true;
     g_messageTypesRegistered = 1;
@@ -506,27 +506,27 @@ bool Network_InitSessions_helper_826BE6E8()
         g_messageCreators[entry.type] = entry.create;
         g_messageSequenceBits[entry.type] = entry.sequenceBits;
         g_messageAllowsBroadcast[entry.type] = entry.allowsBroadcast;
-        Network_InitSessions_helper_82675C20(entry.type, entry.name);
+        NetworkStats_SetMessageTypeName(entry.type, entry.name);
     }
     for (int32_t type = kBuiltInTypes; type < g_currentNetworkSettings->messageTypeCount; ++type)
     {
-        const NetMessageType entry = g_currentNetworkSettings->vf5(type);
+        const NetMessageType entry = g_currentNetworkSettings->GetMessageType(type);
         if (!entry.create)
             continue;
         g_messageCreators[entry.type] = entry.create;
         g_messageSequenceBits[entry.type] = entry.sequenceBits;
         g_messageAllowsBroadcast[entry.type] = entry.allowsBroadcast;
-        Network_InitSessions_helper_82675C20(entry.type, entry.name);
+        NetworkStats_SetMessageTypeName(entry.type, entry.name);
     }
     return complete;
 }
 
 // 0x82699F20. A peer's user data holds its party; the Xbox's 4 bytes are a pointer's size here.
-void Network_InitSessions_helper_82699F20()
+void Network_InitMessaging()
 {
     const int32_t count = g_currentNetworkSettings->messageTypeCount;
-    g_readMessageType = Network_util_8269A3A0;
-    g_writeMessageType = ForwardNetObjMsg_util;
+    g_readMessageType = NetMessageType_Read;
+    g_writeMessageType = NetMessageType_Write;
     g_messageTypeCount = count;
     g_messageCreators =
         static_cast<NetMessage* (**)()>(Mem_Alloc(static_cast<uint32_t>(sizeof(*g_messageCreators) * count)));
@@ -539,53 +539,53 @@ void Network_InitSessions_helper_82699F20()
         g_messageAllowsBroadcast[type] = 0;
     }
     g_hasSequenceState = 0;
-    Network_InitSessions_helper_82675B50(count);
-    Network_InitSessions_helper_826BE6E8();
+    NetworkStats_CreateMessageTypes(count);
+    Network_RegisterMessageTypes();
     Network_Startup();
     Network_CreateVdpSocket();
-    ContentService_util_82A05190();
+    XOnlineStartup();
     g_lastLinkCheckTime = SystemClock_GetInstance()->GetSeconds();
-    g_ethernetConnected = NetDll_XNetGetEthernetLinkStatus_thunk() & 1;
+    g_ethernetConnected = XNetGetEthernetLinkStatus() & 1;
     g_peerUserDataSize = sizeof(MultiplayerSession*);
     g_maxNetPeers = g_currentNetworkSettings->maxPeers;
-    Network_InitSessions_helper_82675A78();
+    NetworkStats_ClearTotals();
     g_networkStatsRow = 0;
     g_networkStatsSecond = static_cast<uint32_t>(SystemClock_GetInstance()->GetMilliseconds() / 1000);
-    g_acceptsNewPeer = Network_InitSessions_callback_82687D90;
+    g_acceptsNewPeer = Network_CanAcceptNewPeer;
     g_networkStatsEnabled = 1;
-    g_handleReceivedMessages = Network_InitSessions_callback;
-    g_createAckRequest = Network_InitSessions_callback_82687F28;
-    g_createAck = Network_InitSessions_callback_82687FE8;
-    g_onPeerRelayChanged = Network_InitSessions_callback_826880A8;
+    g_handleReceivedMessages = Network_HandleDeliveredMessages;
+    g_createAckRequest = Network_CreateAckRequest;
+    g_createAck = Network_CreateAck;
+    g_onPeerRelayChanged = Network_ReconnectRelayedPeer;
     g_createTerminator = TerminatorMsg_Create;
-    g_onPacketSent = Network_InitSessions_callback_82688108;
-    g_onPacketReceived = Network_InitSessions_callback_82688168;
+    g_onPacketSent = Network_NotifyPacketSent;
+    g_onPacketReceived = Network_NotifyPacketReceived;
 }
 
 // 0x82687D90
-bool Network_InitSessions_callback_82687D90(int32_t peer, BitStream* stream, const XnKid*)
+bool Network_CanAcceptNewPeer(int32_t peer, BitStream* stream, const XnKid*)
 {
-    if (Network_util_8269A3A0(stream) != kJoinType)
+    if (NetMessageType_Read(stream) != kJoinType)
         return false;
     auto* const join = new JoinMsg_c;
-    join->vf4(stream);
+    join->Read(stream);
     const uint32_t host = join->hostParty;
     const bool matched = join->isVersionMatched != 0;
     delete join;
     if (!matched)
         return false;
-    MultiplayerSession* const party = Common_util_826885D0(host);
-    if (!party || MultiplayerPrompts_util_82695848(party))
+    MultiplayerSession* const party = MultiplayerSession_GetByIndex(host);
+    if (!party || MultiplayerSession_IsMigratingHost(party))
         return false;
     if (!party->localMachine || !party->localMachine->isHost || party->state != kConnected)
         return false;
-    if (Common_util_8268C338(party, peer))
+    if (MultiplayerSession_FindMachineByPeer(party, peer))
         return false;
     return Network_FindPeer(static_cast<uint32_t>(peer)) != nullptr;
 }
 
 // 0x82258D70
-void Network_InitSessions_callback()
+void Network_HandleDeliveredMessages()
 {
     for (const auto& [id, entry] : g_netPeers)
     {
@@ -596,8 +596,8 @@ void Network_InitSessions_callback()
         while (message)
         {
             g_handledMessage = message;
-            g_handledMessageType = message->vf1();
-            const bool handled = message->vf9();
+            g_handledMessageType = message->GetType();
+            const bool handled = message->Handle();
             g_previousHandlingResult = g_lastHandlingResult;
             g_lastHandlingResult = handled;
             g_peerHandledMessage = g_peerHandledMessage || handled;
@@ -614,7 +614,7 @@ void Network_InitSessions_callback()
 }
 
 // 0x82687F28
-NetMessage* Network_InitSessions_callback_82687F28(int32_t receipt)
+NetMessage* Network_CreateAckRequest(int32_t receipt)
 {
     auto* const message = new AutoRequestMsg;
     message->packetNumber = receipt;
@@ -622,7 +622,7 @@ NetMessage* Network_InitSessions_callback_82687F28(int32_t receipt)
 }
 
 // 0x82687FE8
-NetMessage* Network_InitSessions_callback_82687FE8(int32_t receipt)
+NetMessage* Network_CreateAck(int32_t receipt)
 {
     auto* const message = new AutoReceiptMsg;
     message->packetNumber = receipt;
@@ -630,7 +630,7 @@ NetMessage* Network_InitSessions_callback_82687FE8(int32_t receipt)
 }
 
 // 0x826880A8. The Xbox reads the user data of a peer that isn't there.
-void Network_InitSessions_callback_826880A8(int32_t peer)
+void Network_ReconnectRelayedPeer(int32_t peer)
 {
     NetPeer* const entry = Network_FindPeer(static_cast<uint32_t>(peer));
     if (MultiplayerSession* const party = *static_cast<MultiplayerSession**>(entry->userData))
@@ -638,17 +638,17 @@ void Network_InitSessions_callback_826880A8(int32_t peer)
 }
 
 // 0x82688108
-void Network_InitSessions_callback_82688108(int32_t peer, BitStream* stream, bool acked)
+void Network_NotifyPacketSent(int32_t peer, BitStream* stream, bool acked)
 {
     NetPeer* const entry = Network_FindPeer(static_cast<uint32_t>(peer));
     if (MultiplayerSession* const party = *static_cast<MultiplayerSession**>(entry->userData))
-        party->vf21(peer, stream, acked);
+        party->OnPacketSent(peer, stream, acked);
 }
 
 // 0x82688168
-void Network_InitSessions_callback_82688168(int32_t from, int32_t origin, BitStream* stream)
+void Network_NotifyPacketReceived(int32_t from, int32_t origin, BitStream* stream)
 {
     NetPeer* const entry = Network_FindPeer(static_cast<uint32_t>(from));
     if (MultiplayerSession* const party = *static_cast<MultiplayerSession**>(entry->userData))
-        party->vf22(from, origin, stream);
+        party->OnPacketReceived(from, origin, stream);
 }

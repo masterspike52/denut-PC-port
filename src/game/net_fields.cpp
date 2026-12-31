@@ -40,62 +40,62 @@ NetField::NetField(uint32_t bytes)
 }
 
 // 0x826775D0 is the deleting form: the destructor and Mem_Free.
-// 0x826776D0. Unlike ObjectFieldCodec_shared, it checks for a party and leaves checksDefaultOnly alone.
+// 0x826776D0. Unlike NetField_DeleteOwnerSide, it checks for a party and leaves checksDefaultOnly alone.
 NetField::~NetField()
 {
     NetFieldOwner* const owner = this->owner;
-    if (owner && owner->vf1())
+    if (owner && owner->AsPeers())
     {
         if (party)
         {
             for (const auto& [key, machine] : party->machines)
-                ObjectFieldCodec_util_82677FF8(this, machine);
+                NetField_DropQueuedMessageTo(this, machine);
         }
     }
-    else if (owner && owner->vf3())
+    else if (owner && owner->AsDirect())
     {
-        ObjectFieldCodec_util_826780A8(this);
+        NetField_DropQueuedMessageToOwner(this);
     }
-    else if (owner && owner->vf5())
+    else if (owner && owner->AsOwnerValues())
     {
         if (party)
         {
             for (const auto& [key, machine] : party->machines)
-                ObjectFieldCodec_util_82677FF8(this, machine);
+                NetField_DropQueuedMessageTo(this, machine);
         }
     }
     if (party)
-        SharedVf0_util_826887B8(party, this);
+        MultiplayerSession_RemoveDirtyField(party, this);
     delete this->owner;
     this->owner = nullptr;
-    Class82116C18_Dtor(&current);
+    NetFieldValue_Destroy(&current);
 }
 
 // 0x824BE980
-void NetBytesField::vf14(uint8_t* out, uint32_t offset, uint32_t size, const NetMachine* machine)
+void NetBytesField::CopyByteRangeForMachine(uint8_t* out, uint32_t offset, uint32_t size, const NetMachine* machine)
 {
-    std::memcpy(out, SharedVf14_util_8235EDD8(this, machine) + offset, size);
+    std::memcpy(out, NetField_GetBytesForMachine(this, machine) + offset, size);
 }
 
 // 0x824BEFD8
-void NetBytesField::vf16(uint8_t* out, uint32_t offset, uint32_t size)
+void NetBytesField::CopyLocalByteRange(uint8_t* out, uint32_t offset, uint32_t size)
 {
-    std::memcpy(out, SharedVf16_util(this) + offset, size);
+    std::memcpy(out, NetField_GetBytesForLocalMachine(this) + offset, size);
 }
 
 template <uint32_t Bytes>
 NetBytesFieldOf<Bytes>::~NetBytesFieldOf() = default;
 
 template <uint32_t Bytes>
-void NetBytesFieldOf<Bytes>::vf13(uint8_t* out, NetMachine* machine)
+void NetBytesFieldOf<Bytes>::CopyBytesForMachine(uint8_t* out, NetMachine* machine)
 {
-    vf14(out, 0, Bytes, machine);
+    CopyByteRangeForMachine(out, 0, Bytes, machine);
 }
 
 template <uint32_t Bytes>
-void NetBytesFieldOf<Bytes>::vf15(void* out)
+void NetBytesFieldOf<Bytes>::CopyLocalBytes(void* out)
 {
-    vf16(static_cast<uint8_t*>(out), 0, Bytes);
+    CopyLocalByteRange(static_cast<uint8_t*>(out), 0, Bytes);
 }
 
 template <uint32_t Bytes>
@@ -103,48 +103,48 @@ NetBytesMember<Bytes>::~NetBytesMember() = default;
 
 // The instances' Xbox functions; a member's destructor thunk from its 0x38 sub-object has its own line.
 template NetBytesFieldOf<1>::~NetBytesFieldOf();               // 0x8235EB68
-template void NetBytesFieldOf<1>::vf13(uint8_t*, NetMachine*); // 0x82362298
-template void NetBytesFieldOf<1>::vf15(void*);                 // 0x824BCA60
+template void NetBytesFieldOf<1>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x82362298
+template void NetBytesFieldOf<1>::CopyLocalBytes(void*);                 // 0x824BCA60
 // 0x8235FBD8, NetBytesMember<1>'s from its 0x38 sub-object
 template NetBytesMember<1>::~NetBytesMember();                  // 0x8235EB00
 template NetBytesFieldOf<25>::~NetBytesFieldOf();               // 0x82362328
-template void NetBytesFieldOf<25>::vf13(uint8_t*, NetMachine*); // 0x82362380
-template void NetBytesFieldOf<25>::vf15(void*);                 // 0x823623A0
+template void NetBytesFieldOf<25>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x82362380
+template void NetBytesFieldOf<25>::CopyLocalBytes(void*);                 // 0x823623A0
 // 0x82362320, NetBytesMember<25>'s from its 0x38 sub-object
 template NetBytesMember<25>::~NetBytesMember();                 // 0x823622B8
 template NetBytesFieldOf<8>::~NetBytesFieldOf();                // 0x823608B0
-template void NetBytesFieldOf<8>::vf13(uint8_t*, NetMachine*);  // 0x82360908
-template void NetBytesFieldOf<8>::vf15(void*);                  // 0x82360928
+template void NetBytesFieldOf<8>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x82360908
+template void NetBytesFieldOf<8>::CopyLocalBytes(void*);                  // 0x82360928
 template NetBytesFieldOf<16>::~NetBytesFieldOf();               // 0x82360940
-template void NetBytesFieldOf<16>::vf13(uint8_t*, NetMachine*); // 0x82360998
-template void NetBytesFieldOf<16>::vf15(void*);                 // 0x823609B8
+template void NetBytesFieldOf<16>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x82360998
+template void NetBytesFieldOf<16>::CopyLocalBytes(void*);                 // 0x823609B8
 template NetBytesFieldOf<5>::~NetBytesFieldOf();                // 0x824BFC98
-template void NetBytesFieldOf<5>::vf13(uint8_t*, NetMachine*);  // 0x824BE9B8
-template void NetBytesFieldOf<5>::vf15(void*);                  // 0x824BE968
+template void NetBytesFieldOf<5>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x824BE9B8
+template void NetBytesFieldOf<5>::CopyLocalBytes(void*);                  // 0x824BE968
 template NetBytesFieldOf<64>::~NetBytesFieldOf();               // 0x824C0FE0
-template void NetBytesFieldOf<64>::vf13(uint8_t*, NetMachine*); // 0x824C1038
-template void NetBytesFieldOf<64>::vf15(void*);                 // 0x824C1058
+template void NetBytesFieldOf<64>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x824C1038
+template void NetBytesFieldOf<64>::CopyLocalBytes(void*);                 // 0x824C1058
 template NetBytesFieldOf<62>::~NetBytesFieldOf();               // 0x8235A308
-template void NetBytesFieldOf<62>::vf13(uint8_t*, NetMachine*); // 0x8235C568
-template void NetBytesFieldOf<62>::vf15(void*);                 // 0x8235C550
+template void NetBytesFieldOf<62>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x8235C568
+template void NetBytesFieldOf<62>::CopyLocalBytes(void*);                 // 0x8235C550
 template NetBytesFieldOf<3>::~NetBytesFieldOf();                // 0x8235EA40
-template void NetBytesFieldOf<3>::vf13(uint8_t*, NetMachine*);  // 0x8235C588
-template void NetBytesFieldOf<3>::vf15(void*);                  // 0x824B4370
+template void NetBytesFieldOf<3>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x8235C588
+template void NetBytesFieldOf<3>::CopyLocalBytes(void*);                  // 0x824B4370
 // 0x8235E8E0, the rotation field's (vtable 0x821167D0)
 // 0x8235FC68, a net object key field's (vtable 0x82116C40)
 template NetBytesFieldOf<4>::~NetBytesFieldOf();                // 0x8235E758
-template void NetBytesFieldOf<4>::vf13(uint8_t*, NetMachine*);  // 0x8235D028
-template void NetBytesFieldOf<4>::vf15(void*);                  // 0x82361568
+template void NetBytesFieldOf<4>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x8235D028
+template void NetBytesFieldOf<4>::CopyLocalBytes(void*);                  // 0x82361568
 template NetBytesFieldOf<2>::~NetBytesFieldOf();                // 0x824BFD58
-template void NetBytesFieldOf<2>::vf13(uint8_t*, NetMachine*);  // 0x824BD250
-template void NetBytesFieldOf<2>::vf15(void*);                  // 0x824BD238
+template void NetBytesFieldOf<2>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x824BD250
+template void NetBytesFieldOf<2>::CopyLocalBytes(void*);                  // 0x824BD238
 template NetBytesFieldOf<10>::~NetBytesFieldOf();               // 0x824BFB38
-template void NetBytesFieldOf<10>::vf13(uint8_t*, NetMachine*); // 0x824BD790
-template void NetBytesFieldOf<10>::vf15(void*);                 // 0x824BD778
+template void NetBytesFieldOf<10>::CopyBytesForMachine(uint8_t*, NetMachine*); // 0x824BD790
+template void NetBytesFieldOf<10>::CopyLocalBytes(void*);                 // 0x824BD778
 template NetBytesFieldOf<6>::~NetBytesFieldOf();                // 0x8235E888
-template void NetBytesFieldOf<6>::vf13(uint8_t*, NetMachine*);  // 0x8235D1E8
-template void NetBytesFieldOf<6>::vf15(void*);                  // 0x8235D1D0
-// 0x82361580 is NetBytesFieldOf<16>'s slot 16, a copy of NetBytesField::vf16.
+template void NetBytesFieldOf<6>::CopyBytesForMachine(uint8_t*, NetMachine*);  // 0x8235D1E8
+template void NetBytesFieldOf<6>::CopyLocalBytes(void*);                  // 0x8235D1D0
+// 0x82361580 is NetBytesFieldOf<16>'s slot 16, a copy of NetBytesField::CopyLocalByteRange.
 
 // 0x82362028
 NetByteField::~NetByteField() = default;
@@ -168,22 +168,22 @@ void InstallField(NetFieldBlock* block, NetField* field, NetFieldDesc* desc)
 }
 
 // 0x8268FB00
-int32_t NetByteField::vf13(NetMachine* machine)
+int32_t NetByteField::GetValueForMachine(NetMachine* machine)
 {
     NetFieldOwner* const owner = this->owner;
-    if (owner && owner->vf4())
-        return PeerByte(&owner->vf4()->peerValues, machine->peerSlot);
-    if (owner && owner->vf5())
-        return PeerByte(&owner->vf5()->peerValues, machine->peerSlot);
+    if (owner && owner->AsReceived())
+        return PeerByte(&owner->AsReceived()->peerValues, machine->peerSlot);
+    if (owner && owner->AsOwnerValues())
+        return PeerByte(&owner->AsOwnerValues()->peerValues, machine->peerSlot);
     return *reinterpret_cast<const uint8_t*>(&current.contents);
 }
 
 // 0x8268FA50
-int32_t NetByteField::vf14()
+int32_t NetByteField::GetLocalValue()
 {
     NetFieldOwner* const owner = this->owner;
-    if ((owner && owner->vf4()) || (owner && owner->vf5()))
-        return vf13(party->localMachine);
+    if ((owner && owner->AsReceived()) || (owner && owner->AsOwnerValues()))
+        return GetValueForMachine(party->localMachine);
     return *reinterpret_cast<const uint8_t*>(&current.contents);
 }
 
@@ -192,22 +192,22 @@ int32_t NetByteField::vf14()
 NetWordField::~NetWordField() = default;
 
 // 0x82686D40
-int32_t NetWordField::vf13(NetMachine* machine)
+int32_t NetWordField::GetValueForMachine(NetMachine* machine)
 {
     NetFieldOwner* const owner = this->owner;
-    if (owner && owner->vf4())
-        return static_cast<int32_t>(owner->vf4()->peerValues.contents[machine->peerSlot]);
-    if (owner && owner->vf5())
-        return static_cast<int32_t>(owner->vf5()->peerValues.contents[machine->peerSlot]);
+    if (owner && owner->AsReceived())
+        return static_cast<int32_t>(owner->AsReceived()->peerValues.contents[machine->peerSlot]);
+    if (owner && owner->AsOwnerValues())
+        return static_cast<int32_t>(owner->AsOwnerValues()->peerValues.contents[machine->peerSlot]);
     return static_cast<int32_t>(current.contents);
 }
 
 // 0x8268FE98
-int32_t NetWordField::vf14()
+int32_t NetWordField::GetLocalValue()
 {
     NetFieldOwner* const owner = this->owner;
-    if ((owner && owner->vf4()) || (owner && owner->vf5()))
-        return vf13(party->localMachine);
+    if ((owner && owner->AsReceived()) || (owner && owner->AsOwnerValues()))
+        return GetValueForMachine(party->localMachine);
     return static_cast<int32_t>(current.contents);
 }
 
@@ -215,9 +215,9 @@ int32_t NetWordField::vf14()
 NetObjectFields::~NetObjectFields() = default;
 
 // 0x8267D128
-bool NetObjectFields::vf1(NetField* field, NetMachine* machine)
+bool NetObjectFields::CanSendField(NetField* field, NetMachine* machine)
 {
-    return SharedVf1_util_8267CD50(object, field, machine);
+    return NetObj_CanSendFieldToLink(object, field, machine);
 }
 
 // 0x8235F328
@@ -234,27 +234,27 @@ PlayerNetFields::PlayerNetFields(MultiplayerObject* object) : NetObjectFields(ob
 PlayerNetFields::~PlayerNetFields() = default;
 
 // 0x82692FF8. The scalars start at their descriptions' defaults.
-void PlayerNetFields::vf2()
+void PlayerNetFields::InstallFields()
 {
     auto* const descs = static_cast<PlayerNetFieldDescs*>(this->descs);
     InstallField(this, &xuidField, &descs->xuid);
     InstallField(this, &gamerTagField, &descs->gamerTag);
     InstallField(this, &userIndexField, &descs->userIndex);
-    Common_util_8227F428(&userIndexField.current, &descs->userIndex.defaultValue);
+    NetFieldValue_Assign(&userIndexField.current, &descs->userIndex.defaultValue);
     InstallField(this, &headsetField, &descs->hasHeadset);
-    Common_util_8227F428(&headsetField.current, &descs->hasHeadset.defaultValue);
+    NetFieldValue_Assign(&headsetField.current, &descs->hasHeadset.defaultValue);
     InstallField(this, &privateSlotField, &descs->usesPrivateSlot);
-    Common_util_8227F428(&privateSlotField.current, &descs->usesPrivateSlot.defaultValue);
+    NetFieldValue_Assign(&privateSlotField.current, &descs->usesPrivateSlot.defaultValue);
     InstallField(this, &aiField, &descs->isAi);
-    Common_util_8227F428(&aiField.current, &descs->isAi.defaultValue);
+    NetFieldValue_Assign(&aiField.current, &descs->isAi.defaultValue);
     InstallField(this, &gamercardField, &descs->hasValidGamercard);
-    Common_util_8227F428(&gamercardField.current, &descs->hasValidGamercard.defaultValue);
+    NetFieldValue_Assign(&gamercardField.current, &descs->hasValidGamercard.defaultValue);
     InstallField(this, &guestField, &descs->isGuest);
-    Common_util_8227F428(&guestField.current, &descs->isGuest.defaultValue);
+    NetFieldValue_Assign(&guestField.current, &descs->isGuest.defaultValue);
 }
 
 // 0x8235F440
-NetFieldBlock* StatsNetParty_vf20_callback_8235F440(MultiplayerObject* object)
+NetFieldBlock* PlayerNetFields_Create(MultiplayerObject* object)
 {
     return new PlayerNetFields(object);
 }
@@ -270,16 +270,16 @@ NetMachineFields::NetMachineFields(MultiplayerSession* party)
 NetMachineFields::~NetMachineFields() = default;
 
 // 0x82362158. The descriptions are the party's machine fields, whose first two are the base party's.
-void NetMachineFields::vf2()
+void NetMachineFields::InstallFields()
 {
-    auto* const descs = static_cast<MachineNetFieldDescs*>(party->vf17());
+    auto* const descs = static_cast<MachineNetFieldDescs*>(party->GetMachineFieldDescs());
     InstallField(this, &migrationStateField, &descs->migrationState);
     InstallField(this, &migrationSessionField, &descs->migrationNewSession);
 }
 
 // 0x82362218
-void NetMachineFields::vf3(NetMachine*)
+void NetMachineFields::InitOwnerSides(NetMachine*)
 {
-    Common_util_82678268(&migrationStateField, machine->vf4(), machine);
-    Common_util_82678268(&migrationSessionField, machine->vf4(), machine);
+    NetField_InitPeersSide(&migrationStateField, machine->IsLocalMachine(), machine);
+    NetField_InitPeersSide(&migrationSessionField, machine->IsLocalMachine(), machine);
 }

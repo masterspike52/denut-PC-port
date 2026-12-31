@@ -73,13 +73,13 @@ XuiControlData* ControlData(void* control)
 // Inlined at each use: the outer object is told to show its state.
 int32_t SendShowState(const XuiControlData* control)
 {
-    return XuiSend_XM_2006(XuiGetOuter(control->object));
+    return XuiControl_SendShowState(XuiGetOuter(control->object));
 }
 
 int32_t SendSkinChanged(const XuiControlData* control)
 {
     XuiMessage message{};
-    XuiObject_XuiMessage_82A661E0(&message, kXmSkinChanged);
+    XuiMessage_Init(&message, kXmSkinChanged);
     return XuiSendMessage(XuiGetOuter(control->object), &message);
 }
 
@@ -206,7 +206,7 @@ int32_t XuiControl_ApplyVisual(XuiControlData* control)
 }
 
 // 0x82A31600. Message 2021: presses the control unless one of its parents won't have it.
-void UsesStr_PressDisable(XuiControlData* control, XuiMessage* message)
+void XuiControl_Press(XuiControlData* control, XuiMessage* message)
 {
     auto* const press = static_cast<XuiPressData*>(message->payload);
     void* const outer = XuiGetOuter(control->object);
@@ -216,22 +216,22 @@ void UsesStr_PressDisable(XuiControlData* control, XuiMessage* message)
     {
         if (XuiButton_IsPressed(outer))
         {
-            XuiList_util_82A31500(outer, press->user, 1);
+            XuiControl_NotifyPressing(outer, press->user, 1);
             return;
         }
-        if (XuiList_util_82A31500(outer, press->user, 0))
+        if (XuiControl_NotifyPressing(outer, press->user, 0))
             return;
         press->wasPressed = 1;
         if (press->isKeyPress)
-            XuiControl_util_82A24568(outer, 1, press->user);
-        XuiSend_XM_2040(outer, 1);
-        XuiSend_XM_2001_82A2FEF8(outer, XuiSend_XM_2000(outer) == 0);
+            XuiFocus_SetPressedControl(outer, 1, press->user);
+        XuiControl_SetPressed(outer, 1);
+        XuiControl_SetChecked(outer, XuiControl_IsChecked(outer) == 0);
         XuiControlGetVisual(outer, &visual);
         if (!visual)
         {
-            Common_util_82A31578(outer, press->user);
-            XuiSend_XM_2040(outer, 0);
-            XuiControl_util_82A24568(outer, 0, press->user);
+            XuiControl_NotifyPressed(outer, press->user);
+            XuiControl_SetPressed(outer, 0);
+            XuiFocus_SetPressedControl(outer, 0, press->user);
             return;
         }
     }
@@ -248,31 +248,31 @@ void UsesStr_PressDisable(XuiControlData* control, XuiMessage* message)
             return;
         press->wasPressed = 1;
         if (press->isKeyPress)
-            XuiControl_util_82A24568(outer, 1, press->user);
-        XuiSend_XM_2040(outer, 1);
+            XuiFocus_SetPressedControl(outer, 1, press->user);
+        XuiControl_SetPressed(outer, 1);
     }
     control->pressUser = press->user;
-    XuiSend_XM_2006(outer);
+    XuiControl_SendShowState(outer);
 }
 
 // 0x822299E8. Message 15: lets the control go once its pressed frames ended, which is when the press counts.
-void XuiControl_ProcessMessage_helper(XuiControlData* control)
+void XuiControl_FinishPress(XuiControlData* control)
 {
     void* const outer = XuiGetOuter(control->object);
     if (!XuiButton_IsPressed(outer))
         return;
-    XuiSend_XM_2040(outer, 0);
-    XuiControl_util_82A24568(outer, 0, control->pressUser);
+    XuiControl_SetPressed(outer, 0);
+    XuiFocus_SetPressedControl(outer, 0, control->pressUser);
     if (XuiControlIsEnabled(outer))
-        Common_util_82A31578(outer, control->pressUser);
-    XuiSend_XM_2006(outer);
+        XuiControl_NotifyPressed(outer, control->pressUser);
+    XuiControl_SendShowState(outer);
 
     void* visual = nullptr;
     XuiControlGetVisual(outer, &visual);
     if (!visual)
         return;
     XuiTimeline* timeline = nullptr;
-    Common_util_821CC990(visual, &timeline);
+    XuiElementGetTimeline(visual, &timeline);
     if (timeline)
         XuiTimeline_ShowEnd(timeline);
 }
@@ -281,7 +281,7 @@ void XuiControl_ProcessMessage_helper(XuiControlData* control)
 void MoveFocus(const XuiControlData* control, void* to)
 {
     void* const focus = XuiElementGetFocusInside(control->object);
-    j_XuiElementSetUserFocus(to, focus ? XuiElementGetFocusUser(focus) : kXuiAnyUser);
+    XuiElement_FocusForUser(to, focus ? XuiElementGetFocusUser(focus) : kXuiAnyUser);
 }
 
 // Message 36: an arrow key or Tab navigates.
@@ -318,7 +318,7 @@ void NavigateWithKey(XuiControlData* control, XuiMessage* message)
     XuiMessage navigate{};
     XuiNavigateData data;
     void* const outer = XuiGetOuter(control->object);
-    XuiMsgInit_XM_2022(&navigate, &data, direction, outer);
+    XuiMessage_InitNavigate(&navigate, &data, direction, outer);
     XuiSendMessage(outer, &navigate);
     if (navigate.isHandled)
     {
@@ -331,7 +331,7 @@ void NavigateWithKey(XuiControlData* control, XuiMessage* message)
         return;
     message->isHandled = 1;
     XuiMessage enter{};
-    XuiMsgInit_XM_2048(&enter, &data, back, outer);
+    XuiMessage_InitGetTabStopControl(&enter, &data, back, outer);
     XuiSendMessage(outer, &enter);
     if (enter.isHandled && !data.isStopped)
         MoveFocus(control, data.target);
@@ -368,14 +368,14 @@ void ChangeFocus(XuiControlData* control, XuiMessage* message, bool gained)
     const auto* const focus = static_cast<const XuiFocusData*>(message->payload);
     message->isHandled = 1;
     void* const outer = XuiGetOuter(control->object);
-    XuiSend_XM_2006_Focus(outer, gained);
+    XuiControl_SendShowFocusState(outer, gained);
     XuiMessage notify{};
     XuiNotifyData data;
     void* other = nullptr;
     if (gained)
-        XuiMsgInit_XM_NOTIFY_2(&notify, &data, &other, outer, focus->otherElement);
+        XuiMessage_InitSetFocusNotify(&notify, &data, &other, outer, focus->otherElement);
     else
-        XuiMsgInit_XM_NOTIFY_3(&notify, &data, &other, outer, focus->otherElement);
+        XuiMessage_InitKillFocusNotify(&notify, &data, &other, outer, focus->otherElement);
     void* parent = nullptr;
     XuiElementGetParent(outer, &parent);
     XuiBubbleMessage(parent, &notify);
@@ -505,7 +505,7 @@ int32_t XuiControl_ProcessMessage(void* object, XuiMessage* message, void* insta
         break;
     case kXmSkinChanged:
         message->isHandled = 1;
-        if (!KeTlsGetValue_wrapper())
+        if (!XuiIsLoading())
         {
             const int32_t result = XuiControl_ApplyVisual(control);
             if (result < 0)
@@ -518,7 +518,7 @@ int32_t XuiControl_ProcessMessage(void* object, XuiMessage* message, void* insta
         break;
     case kXmWantFocus:
         message->isHandled = 1;
-        *static_cast<int32_t*>(message->payload) = XuiElementIsShown_82A25F30(XuiGetOuter(object))
+        *static_cast<int32_t*>(message->payload) = XuiElementGetShowState(XuiGetOuter(object))
             && !XuiControl_FocusDisabledAbove(XuiGetOuter(object), 1);
         break;
     case kXmSetFocus:
@@ -526,22 +526,22 @@ int32_t XuiControl_ProcessMessage(void* object, XuiMessage* message, void* insta
         ChangeFocus(control, message, message->id == kXmSetFocus);
         break;
     case kXmTimelineEnd:
-        XuiControl_ProcessMessage_helper(control);
+        XuiControl_FinishPress(control);
         break;
     case kXmSetShowState:
     {
         void* base = nullptr;
         XuiGetBaseObject(object, &base);
         XuiSendMessage(base, message);
-        if (!XuiElementIsShown_82A25F30(XuiGetOuter(object)) && XuiElementHasFocus(object))
+        if (!XuiElementGetShowState(XuiGetOuter(object)) && XuiElementHasFocus(object))
         {
             void* parent = nullptr;
             XuiElementGetParent(object, &parent);
-            j_XuiElementSetUserFocus(parent, XuiElementGetFocusUser(object));
+            XuiElement_FocusForUser(parent, XuiElementGetFocusUser(object));
         }
         break;
     }
-    case kXm33:
+    case kXmChildSaving:
     {
         auto* const child = static_cast<XuiChildSavingData*>(message->payload);
         void* parent = nullptr;
@@ -563,7 +563,7 @@ int32_t XuiControl_ProcessMessage(void* object, XuiMessage* message, void* insta
             if (XuiButton_IsPressed(outer))
             {
                 XuiFocus_Forget(outer);
-                XuiSend_XM_2040(outer, 0);
+                XuiControl_SetPressed(outer, 0);
             }
             XuiControl_RemoveVisual(control);
         }
@@ -574,32 +574,32 @@ int32_t XuiControl_ProcessMessage(void* object, XuiMessage* message, void* insta
         break;
     case kXmControlSetEnable:
         SetFlag(control, message, kControlEnabled);
-        if (!KeTlsGetValue_wrapper())
+        if (!XuiIsLoading())
             SendShowState(control);
         break;
-    case kXm2006:
+    case kXmShowVisualState:
         message->isHandled = 1;
         XuiControl_ShowState(control, static_cast<const XuiShowStateData*>(message->payload));
         break;
-    case kXm2009:
+    case kXmGetItemControl:
         FindChildByTabIndex(control, message);
         break;
     case kXmControlGetText:
     case kXmControlSetText:
     case kXmControlGetImage:
     case kXmControlSetImage:
-    case kXm2043:
+    case kXmGetHtmlSource:
         return TextOrImage(control, message);
-    case kXm2021:
-        UsesStr_PressDisable(control, message);
+    case kXmPress:
+        XuiControl_Press(control, message);
         break;
-    case kXm2022:
+    case kXmNavigate:
         return Navigate(control, message);
-    case kXm2039:
+    case kXmControlGetPressed:
         message->isHandled = 1;
         *static_cast<int32_t*>(message->payload) = (control->flags & kControlPressed) != 0;
         break;
-    case kXm2040:
+    case kXmControlSetPressed:
         SetFlag(control, message, kControlPressed);
         break;
     default:
@@ -679,9 +679,9 @@ void* XuiControl_FollowNavigation(void* from, void* control, uint32_t direction,
         void* parent = nullptr;
         XuiElementGetParent(control, &parent);
         if (parent)
-            next = XuiControl_util_82A48638(parent, path);
+            next = XuiElement_FindByPath(parent, path);
         if (next && next != XuiGetOuter(from)
-            && ((onlyShown && !XuiElementIsShown_82A25F30(next)) || (onlyEnabled && !XuiControlIsEnabled(next))
+            && ((onlyShown && !XuiElementGetShowState(next)) || (onlyEnabled && !XuiControlIsEnabled(next))
                 || XuiElement_IsFocusRecursionDisabled(next)))
             next = XuiControl_FollowNavigation(from, next, direction, onlyEnabled, onlyShown);
     }
@@ -823,16 +823,16 @@ int32_t XuiInput_GetNavDirection(const void* key, int32_t keyboard)
 }
 
 // 0x82A24528. The Xbox has four users, so any other gets the shared one.
-void** Common_util_82A24528(uint8_t user)
+void** XuiFocus_GetPressedControlSlot(uint8_t user)
 {
     return g_usersShareFocus || user >= std::size(g_userPressedControls) ? &g_sharedPressedControl : &g_userPressedControls[user];
 }
 
 // 0x82A24568
-int32_t XuiControl_util_82A24568(void* control, int32_t pressed, uint8_t user)
+int32_t XuiFocus_SetPressedControl(void* control, int32_t pressed, uint8_t user)
 {
     void* const outer = XuiGetOuter(control);
-    void** const held = Common_util_82A24528(user);
+    void** const held = XuiFocus_GetPressedControlSlot(user);
     if (pressed)
         *held = outer;
     else if (*held == outer)
@@ -868,7 +868,7 @@ void* XuiHtmlPresenter_ParentControl(void* element)
 }
 
 // 0x82A48638
-void* XuiControl_util_82A48638(void* element, const char16_t* path)
+void* XuiElement_FindByPath(void* element, const char16_t* path)
 {
     std::u16string_view rest(path);
     while (true)
@@ -900,11 +900,11 @@ void XuiScene_NumberControl(void* parent, void* control, int32_t* next)
     if (element && !element->next)
         XuiControl_SetTabIndex(control, (*next)++);
     else
-        *next = XuiScene_NumberControl_82A2DF68(parent);
+        *next = XuiScene_NumberAllControls(parent);
 }
 
 // 0x82A2DF68
-int32_t XuiScene_NumberControl_82A2DF68(void* parent)
+int32_t XuiScene_NumberAllControls(void* parent)
 {
     int32_t count = 0;
     void* child = nullptr;

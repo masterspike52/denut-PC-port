@@ -33,9 +33,9 @@ void ShowEffects(const VehicleBlock* block, const Entity* vehicle, const char* n
          effect = LocatorList_FindNextByName(effects, name, effect))
     {
         if (shown)
-            Common_util_821DDB40(effect);
+            Effect_Activate(effect);
         else
-            Common_util_821DA768(effect);
+            Effect_Deactivate(effect);
     }
 }
 
@@ -76,18 +76,18 @@ const ObjectClass* VehicleBlockAmmo_GetClass()
     return VehicleBlockTable_Get<[](VehicleBlockTable* table) {
         vehicleBlock_InitClass(table);
         table->getSize = VehicleBlockAmmo_GetSize;
-        table->init = VehicleBlockAmmo_GetClass_callback_825FF998;
+        table->init = VehicleBlockAmmo_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
         table->attachToVehicle = VehicleBlockAmmo_AttachToVehicle;
         table->detachFromVehicle = VehicleBlockAmmo_DetachFromVehicle;
-        table->update = UsesStr_replenish_8225B428;
-        table->refill = VehicleBlockAmmo_callback;
+        table->update = VehicleBlockAmmo_Update;
+        table->refill = VehicleBlockAmmo_Refill;
     }>();
 }
 
 // 0x825FF998
-int32_t VehicleBlockAmmo_GetClass_callback_825FF998(Object* object, const ObjCreateParams* created)
+int32_t VehicleBlockAmmo_Init(Object* object, const ObjCreateParams* created)
 {
     auto* const self = static_cast<VehicleBlockAmmo*>(object);
     const auto* const params = static_cast<const VehicleBlockAmmoParams*>(created);
@@ -102,7 +102,7 @@ int32_t VehicleBlockAmmo_AttachToVehicle(VehicleBlock* block, Entity* vehicle, u
                                          int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x11;
-    if (!vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     AddStore(static_cast<VehicleBlockAmmo*>(block), vehicle->ammoCapacity, vehicle->resourcesLeft[kResourceAmmo]);
     ++vehicle->ammoBlockCount;
@@ -114,18 +114,18 @@ void VehicleBlockAmmo_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, Ga
 {
     TakeStore(static_cast<VehicleBlockAmmo*>(block), vehicle, vehicle->ammoCapacity, kResourceAmmo);
     --vehicle->ammoBlockCount;
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8225B428
-void UsesStr_replenish_8225B428(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockAmmo_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     ShowReplenish(static_cast<VehicleBlockAmmo*>(block), vehicle, vehicle->showsAmmoReplenish);
-    vehicleBlock_Slot7(block, vehicle, dt);
+    vehicleBlock_Update(block, vehicle, dt);
 }
 
 // 0x8260DEB8
-void VehicleBlockAmmo_callback(VehicleBlock* block, Entity*)
+void VehicleBlockAmmo_Refill(VehicleBlock* block, Entity*)
 {
     auto* const self = static_cast<VehicleBlockAmmo*>(block);
     self->keptAmount = self->capacity;
@@ -144,22 +144,22 @@ const ObjectClass* VehicleBlockArmour_GetClass()
     return VehicleBlockTable_Get<[](VehicleBlockTable* table) {
         vehicleBlock_InitClass(table);
         table->getSize = VehicleBlockArmour_GetSize;
-        table->init = VehicleBlockArmour_GetClass_callback_826007F0;
+        table->init = VehicleBlockArmour_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = VehicleBlockArmour_HandleMessage;
-        table->attachToVehicle = vehicleBlock_Slot5_wrapper_826009E8;
-        table->detachFromVehicle = vehicleBlock_Slot6;
-        table->update = vehicleBlock_Slot7;
+        table->attachToVehicle = VehicleBlockArmour_AttachToVehicle;
+        table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+        table->update = vehicleBlock_Update;
     }>();
 }
 
 // 0x826007F0
-int32_t VehicleBlockArmour_GetClass_callback_826007F0(Object* object, const ObjCreateParams*)
+int32_t VehicleBlockArmour_Init(Object* object, const ObjCreateParams*)
 {
     auto* const self = static_cast<VehicleBlock*>(object);
     if (!Block_StateLocked(self))
         Block_StartState(self, 3);
-    Common_util_821C95F8(self, 3);
+    vehicleBlock_SetAnimMode(self, 3);
     return 1;
 }
 
@@ -171,12 +171,12 @@ void VehicleBlockArmour_HandleMessage(Object* object, void* message)
     auto* const self = static_cast<VehicleBlock*>(object);
     if (*static_cast<const int32_t*>(message) == kObjMsgBanjoVehicleBlockBeingEditedChange)
     {
-        Common_util_821C95F8(self, 0);
-        if (static_cast<const VehicleMessageInt*>(message)->unk04)
-            vehicleBlockWeapon_util_826004A0(self, 2, kHalfway, 0.0f, 0, 1, 1);
+        vehicleBlock_SetAnimMode(self, 0);
+        if (static_cast<const VehicleMessageInt*>(message)->value)
+            vehicleBlock_PlayAnimStateWithSpeed(self, 2, kHalfway, 0.0f, 0, 1, 1);
         else
-            vehicleBlockWeapon_util_826004A0(self, 3, 0.0f, kClosingSpeed, 0, 0, 1);
-        Common_util_821C95F8(self, 3);
+            vehicleBlock_PlayAnimStateWithSpeed(self, 3, 0.0f, kClosingSpeed, 0, 0, 1);
+        vehicleBlock_SetAnimMode(self, 3);
     }
     vehicleBlock_HandleMessage(object, message);
 }
@@ -190,10 +190,10 @@ const ObjectClass* VehicleBlockAutopilot_GetClass()
         table->init = ObjectClass_ReturnOne;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
-        table->attachToVehicle = vehicleBlock_Slot5_wrapper_82600F50;
-        table->detachFromVehicle = vehicleBlock_Slot6;
-        table->update = vehicleBlock_Slot7;
-        table->onSplit = vehicleBlock_Slot14;
+        table->attachToVehicle = vehicleBlock_AttachWithUpdates;
+        table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+        table->update = vehicleBlock_Update;
+        table->onDriverLeft = vehicleBlock_OnDriverLeft;
     }>();
 }
 
@@ -206,10 +206,10 @@ const ObjectClass* VehicleBlockConnector_GetClass()
         table->init = ObjectClass_ReturnOne;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
-        table->attachToVehicle = vehicleBlock_Slot5_wrapper_82600F50;
-        table->detachFromVehicle = vehicleBlock_Slot6;
-        table->update = vehicleBlock_Slot7;
-        table->onSplit = vehicleBlock_Slot14;
+        table->attachToVehicle = vehicleBlock_AttachWithUpdates;
+        table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+        table->update = vehicleBlock_Update;
+        table->onDriverLeft = vehicleBlock_OnDriverLeft;
     }>();
 }
 
@@ -218,14 +218,14 @@ const ObjectClass* VehicleBlockFuel_GetClass()
 {
     return VehicleBlockTable_Get<[](VehicleBlockTable* table) {
         vehicleBlock_InitClass(table);
-        table->getSize = VehicleBlockFuel_callback<VehicleBlockFuel, VehicleBlockAmmoParams>;
+        table->getSize = vehicleBlock_GetClassSizes<VehicleBlockFuel, VehicleBlockAmmoParams>;
         table->init = VehicleBlockFuel_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = VehicleBlockFuel_HandleMessage;
         table->attachToVehicle = VehicleBlockFuel_AttachToVehicle;
         table->detachFromVehicle = VehicleBlockFuel_DetachFromVehicle;
-        table->update = UsesStr_replenish;
-        table->refill = VehicleBlockAmmo_callback;
+        table->update = VehicleBlockFuel_Update;
+        table->refill = VehicleBlockAmmo_Refill;
     }>();
 }
 
@@ -239,7 +239,7 @@ int32_t VehicleBlockFuel_Init(Object* object, const ObjCreateParams* created)
     self->unk488 = params->unk3C8;
     const ModelInstanceEffects* const effects = &self->model->effects;
     self->capsuleEffects[0] = LocatorList_FindByName(effects, kCapsule);
-    self->capsuleInstances[0] = Common_util_82235610(effects, kCapsule);
+    self->capsuleInstances[0] = LocatorList_FindInstanceByName(effects, kCapsule);
     for (size_t i = 1; i < std::size(self->capsuleEffects) && self->capsuleEffects[i - 1]; ++i)
     {
         self->capsuleEffects[i] = LocatorList_FindNextByName(effects, kCapsule, self->capsuleEffects[i - 1]);
@@ -259,7 +259,7 @@ void VehicleBlockFuel_HandleMessage(Object* object, void* message)
         void* const sound = static_cast<const WorldMessagePlayingChildImpactSound*>(message)->sound->emitter;
         AudioEmitter_SetSliderValue(sound, kTankSlider,
                                     vehicle->resourcesLeft[kResourceEngines] / vehicle->fuelCapacity * 100.0f);
-        VehicleEngine_util(sound, kTankSlider);
+        LevelScript_RecordCueSlider(sound, kTankSlider);
     }
     else if (type == kObjMsgBanjoVehicleSetFuelVisible && vehicle)
     {
@@ -273,7 +273,7 @@ int32_t VehicleBlockFuel_AttachToVehicle(VehicleBlock* block, Entity* vehicle, u
                                          int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     constexpr uint32_t kSlot5Flags = 0x11;
-    if (!vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | kSlot5Flags))
         return 0;
     AddStore(static_cast<VehicleBlockFuel*>(block), vehicle->fuelCapacity, vehicle->resourcesLeft[kResourceEngines]);
     ++vehicle->fuelBlockCount;
@@ -285,11 +285,11 @@ void VehicleBlockFuel_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, Ga
 {
     TakeStore(static_cast<VehicleBlockFuel*>(block), vehicle, vehicle->fuelCapacity, kResourceEngines);
     --vehicle->fuelBlockCount;
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x82234468
-void UsesStr_replenish(VehicleBlock* block, Entity* vehicle, float dt)
+void VehicleBlockFuel_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr int32_t kLevelParam = 11;
     auto* const self = static_cast<VehicleBlockFuel*>(block);
@@ -297,7 +297,7 @@ void UsesStr_replenish(VehicleBlock* block, Entity* vehicle, float dt)
     for (size_t i = 0; i < std::size(self->capsuleEffects); ++i)
     {
         if (self->capsuleInstances[i])
-            self->capsuleInstances[i]->vf1(kLevelParam, std::bit_cast<uint32_t>(level));
+            self->capsuleInstances[i]->SetParameter(kLevelParam, std::bit_cast<uint32_t>(level));
         if (Effect* const effect = self->capsuleEffects[i])
         {
             effect->firstViewportAlpha = vehicle->firstChameleonOpacity;
@@ -305,7 +305,7 @@ void UsesStr_replenish(VehicleBlock* block, Entity* vehicle, float dt)
         }
     }
     ShowReplenish(self, vehicle, vehicle->showsFuelReplenish);
-    vehicleBlock_Slot7(block, vehicle, dt);
+    vehicleBlock_Update(block, vehicle, dt);
 }
 
 // 0x82618A18
@@ -317,26 +317,26 @@ const ObjectClass* VehicleBlockRemoteControl_GetClass()
         table->init = ObjectClass_ReturnOne;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
-        table->attachToVehicle = VehicleBlockRemoteControl_Slot5;
-        table->detachFromVehicle = VehicleBlockRemoteControl_Slot6;
-        table->update = vehicleBlock_Slot7;
-        table->onSplit = vehicleBlock_Slot14;
+        table->attachToVehicle = VehicleBlockRemoteControl_AttachToVehicle;
+        table->detachFromVehicle = VehicleBlockRemoteControl_DetachFromVehicle;
+        table->update = vehicleBlock_Update;
+        table->onDriverLeft = vehicleBlock_OnDriverLeft;
     }>();
 }
 
 // 0x82618AC0. It counts even when the vehicle doesn't take it.
-int32_t VehicleBlockRemoteControl_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t VehicleBlockRemoteControl_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                         int32_t rotation, uint32_t* shift, uint32_t flags)
 {
     ++vehicle->remoteControlCount;
-    return vehicleBlock_Slot5(block, vehicle, position, rotation, shift, flags | 1) != 0;
+    return vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, flags | 1) != 0;
 }
 
 // 0x82618AF8
-void VehicleBlockRemoteControl_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void VehicleBlockRemoteControl_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     --vehicle->remoteControlCount;
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x8261E780. The Xbox gives its own 1168 bytes.
@@ -355,9 +355,9 @@ const ObjectClass* VehicleBlockSpoiler_GetClass()
         table->init = VehicleBlockSpoiler_Init;
         table->destroy = ObjectClass_DoNothing;
         table->handleMessage = vehicleBlock_HandleMessage;
-        table->attachToVehicle = vehicleBlock_Slot5_wrapper_82600F50;
-        table->detachFromVehicle = vehicleBlock_Slot6;
-        table->update = vehicleBlock_Slot7;
+        table->attachToVehicle = vehicleBlock_AttachWithUpdates;
+        table->detachFromVehicle = vehicleBlock_DetachFromVehicle;
+        table->update = vehicleBlock_Update;
     }>();
 }
 

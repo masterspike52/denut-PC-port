@@ -160,19 +160,19 @@ uint32_t IoChannel_PollTransfers(IoChannel* channel, uint32_t* count)
             Mem_Free(transfer);
         }
 
-        const uint32_t loopStatus = command->vf6();
+        const uint32_t loopStatus = command->GetLoopStatus();
         if (status == kIoSuccess)
         {
-            AsyncCore_util_826D3770(command);
+            IoCommand_CompleteWithSuccess(command);
             if (command->ownsResult && command->result)
-                IoResult_Free_82294618(command->result);
+                IoResult_Delete(command->result);
             delete command;
         }
         else if (status != kIoPending && status != kIoIncomplete)
         {
             IoCommand_Complete(command, status);
             if (command->ownsResult && command->result)
-                IoResult_Free_82294618(command->result);
+                IoResult_Delete(command->result);
             delete command;
             return status;
         }

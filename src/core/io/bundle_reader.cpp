@@ -11,7 +11,7 @@ constexpr uint32_t kFunctionFailed = 1627; // ERROR_FUNCTION_FAILED
 } // namespace
 
 // 0x826B9BC8
-uint32_t BundleReader::vf1(void*, IoFile*, uint32_t, void*, IoResult*)
+uint32_t BundleReader::OnReadStarted(void*, IoFile*, uint32_t, void*, IoResult*)
 {
     return 0;
 }

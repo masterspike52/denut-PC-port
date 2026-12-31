@@ -5,7 +5,7 @@ namespace assets
 {
 void VisitExplosionEffect(Codec& c, uint32_t at)
 {
-    c.U32("unk00", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
+    c.U32("effectKind", at); // the effect's kind, which EffectManager_CreateEffect picks its system by
     c.F32("thetaRate", at + 0x04);
     c.F32("thetaDuration", at + 0x08);
     c.F32("thetaLife", at + 0x0C);

@@ -31,7 +31,7 @@ namespace
 constexpr uint32_t kSystemUINotification = 9;                // XN_SYS_UI
 constexpr uint32_t kInviteAcceptedNotification = 0x2000007; // XN_LIVE_INVITE_ACCEPTED
 constexpr uint64_t kLiveNotificationArea = 2;
-constexpr int32_t kAchievement41 = 41;
+constexpr int32_t kAchievementWhatsThatSmell = 41;
 constexpr uint32_t kNotificationPositionDefault = 2;
 constexpr uint32_t kNotificationPositionMoved = 5;
 constexpr uint8_t kSessionPlayerIndex = 0xFF;
@@ -126,7 +126,7 @@ void Session_InsertPlayer(Profile* player, uint32_t value)
 
 // 0x82285D20. Records each session player still the local profile at its pad, granted or offline, in promptedPlayers;
 // any other player, or no first player yet, sets lostLocalProfile.
-void MultiplayerPrompts_Update_helper_82285D20()
+void Session_RecordPromptedPlayers()
 {
     if (!g_session.hasFirstPlayer)
     {
@@ -267,7 +267,7 @@ void Session_UpdatePlayers()
             }
             else
             {
-                XMsgInProcessCall_wrapper(1);
+                XamSetGuestSigninOffered(1);
                 XamShowSigninUI(4, 2);
                 g_session.signInPad = static_cast<int32_t>(i);
                 g_session.systemUIVisible = 1;
@@ -345,7 +345,7 @@ void Session_UpdatePlayers()
             else
             {
                 if (!profile->isGuest)
-                    Player_LoadSave(profile, 0, Session_OnSaveLoaded, !transition, 1);
+                    Profile_ChooseSaveDevice(profile, 0, Session_OnSaveLoaded, !transition, 1);
                 g_session.wasSignedOut[slot] = 0;
             }
         }
@@ -375,19 +375,19 @@ void Session_UpdatePresence()
         }
         if (!inSession)
         {
-            Presence_Set_821CC008(profile, kPresenceContext, 0, false);
+            Presence_SetValue(profile, kPresenceContext, 0, false);
             continue;
         }
 
         if (!CurrentWorld() || Game_IsLoading())
             continue;
         GameWorld* const world = CurrentWorld();
-        Challenges* const challenges = world->level->challenges;
-        auto hasChallenge = [&] { return challenges && Challenges_Includes(challenges, profile); };
+        PitStopGarage* const garage = world->level->garage;
+        auto isInGarage = [&] { return garage && Garage_IncludesPlayer(garage, profile); };
 
         if (Level_IsTransition(&world->assetId))
         {
-            Presence_Set_821CC008(profile, kPresenceContext, 0, false);
+            Presence_SetValue(profile, kPresenceContext, 0, false);
             continue;
         }
 
@@ -399,31 +399,31 @@ void Session_UpdatePresence()
         }
         else if (Movie_SameAsset(&g_garageLevelId, &world->assetId))
         {
-            context = hasChallenge() ? 4 : 5;
+            context = isInGarage() ? 4 : 5;
         }
         else if (!g_isOnline)
         {
             if (Movie_SameAsset(&g_klungosArcadeLevelId, &world->assetId))
             {
-                Presence_Set_821CC008(profile, kPresenceContext, 1, false);
-                Presence_Set_821CC008(profile, 4, 1, false);
+                Presence_SetValue(profile, kPresenceContext, 1, false);
+                Presence_SetValue(profile, 4, 1, false);
             }
             else if (world->levelNumber < 9 && world->levelNumber > 0)
             {
-                Presence_Set_821CC008(profile, kPresenceContext, 1, false);
-                Presence_Set_821CC008(profile, 4, world->levelNumber, false);
+                Presence_SetValue(profile, kPresenceContext, 1, false);
+                Presence_SetValue(profile, 4, world->levelNumber, false);
             }
             else
             {
                 continue;
             }
-            Presence_Set_821CC008(profile, kPresenceProfileValue, profile->counters[kPresenceCounter], true);
+            Presence_SetValue(profile, kPresenceProfileValue, profile->counters[kPresenceCounter], true);
             continue;
         }
         if (context != -1)
         {
-            Presence_Set_821CC008(profile, kPresenceContext, context, false);
-            Presence_Set_821CC008(profile, kPresenceProfileValue, profile->counters[kPresenceCounter], true);
+            Presence_SetValue(profile, kPresenceContext, context, false);
+            Presence_SetValue(profile, kPresenceProfileValue, profile->counters[kPresenceCounter], true);
             continue;
         }
 
@@ -432,20 +432,20 @@ void Session_UpdatePresence()
         MultiplayerInfo* const info = Multiplayer_GetInfo();
         if (info->isSeries && info->isSeriesRunning)
         {
-            Presence_Set_821CC008(profile, kPresenceContext, 3, false);
-            Presence_Set_821CC008(profile, 8, Multiplayer_IsTeamGame(), false);
-            Presence_Set_821CC008(profile, 0x10000005, Multiplayer_GetRound(Multiplayer_GetInfo()) + 1, true);
-            Presence_Set_821CC008(profile, 0x10000006, Multiplayer_GetInfo()->seriesGames, true);
+            Presence_SetValue(profile, kPresenceContext, 3, false);
+            Presence_SetValue(profile, 8, Multiplayer_IsTeamGame(), false);
+            Presence_SetValue(profile, 0x10000005, Multiplayer_GetRound(Multiplayer_GetInfo()) + 1, true);
+            Presence_SetValue(profile, 0x10000006, Multiplayer_GetInfo()->seriesGames, true);
         }
         else if (!MultiplayerUiBusy() && multiplayer && state->state == 5)
         {
-            Presence_Set_821CC008(profile, kPresenceContext, 6, false);
-            Presence_Set_821CC008(profile, 8, Multiplayer_IsTeamGame(), false);
-            Presence_Set_821CC008(profile, 5, multiplayer->id, false);
+            Presence_SetValue(profile, kPresenceContext, 6, false);
+            Presence_SetValue(profile, 8, Multiplayer_IsTeamGame(), false);
+            Presence_SetValue(profile, 5, multiplayer->id, false);
         }
         else if (MultiplayerUiBusy())
         {
-            Presence_Set_821CC008(profile, kPresenceContext, hasChallenge() ? 8 : 7, false);
+            Presence_SetValue(profile, kPresenceContext, isInGarage() ? 8 : 7, false);
         }
     }
 }
@@ -479,9 +479,9 @@ void Session_Reset()
     g_firstPlayerPad = 255;
 
     if (g_session.banjoProfile)
-        g_session.banjoProfile->vf0();
+        g_session.banjoProfile->Release();
     if (g_session.kazooieProfile)
-        g_session.kazooieProfile->vf0();
+        g_session.kazooieProfile->Release();
 
     if (g_storageBoxesReady)
     {
@@ -526,10 +526,10 @@ void Session_Update()
         const int32_t status = UserStatusCache_Query(UserStatusCache_Get(), key);
         if (status == 2)
         {
-            if (!profile->hasAchievement41)
+            if (!profile->hasDevAchievement)
             {
-                profile->hasAchievement41 = 1;
-                Player_AwardAchievement(profile, kAchievement41);
+                profile->hasDevAchievement = 1;
+                Player_AwardAchievement(profile, kAchievementWhatsThatSmell);
             }
         }
         else if (status == 1)
@@ -549,7 +549,7 @@ void Session_Update()
                 uint32_t inviteId = 0;
                 uintptr_t inviteParam;
                 if (platform::NotifyGetNext(profile->liveListener, kInviteAcceptedNotification, &inviteId, &inviteParam))
-                    Player_OnInviteAccepted(profile);
+                    Profile_MountContent(profile);
             }
         }
     }
@@ -557,12 +557,12 @@ void Session_Update()
     if (!g_session.remoteProfilesCreated)
     {
         for (Profile*& remote : g_session.remoteProfiles)
-            remote = Profile_CreateRemote(std::string("BanjoHolder"));
+            remote = Profile_CreateAI(std::string("BanjoHolder"));
         g_session.remoteProfilesCreated = 1;
     }
 
     Session_UpdatePlayers();
-    if (g_isNetworkReady && g_partyParty->isJoinPending && !g_isOnline && !Live_HasPendingInvite())
+    if (g_isNetworkReady && g_partyParty->isJoinPending && !g_isOnline && !Storage_IsMessageBoxOpen())
         Hooks_Call(51, 0);
     Session_UpdatePresence();
 
@@ -646,7 +646,7 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
         if (g_session.confirmedKazooiePad != -1)
         {
             // The Xbox also looks the profile up here and drops the result.
-            UsesStr_Kazooie(static_cast<uint32_t>(g_session.confirmedKazooiePad), slot);
+            Session_AddKazooieToSlot(static_cast<uint32_t>(g_session.confirmedKazooiePad), slot);
             g_session.confirmedKazooiePad = -1;
             return true;
         }
@@ -659,7 +659,7 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
         {
             if (!requested && g_session.signInPad == -1)
             {
-                XMsgInProcessCall_wrapper(1);
+                XamSetGuestSigninOffered(1);
                 XamShowSigninUI(1, 0x400000);
                 g_session.signInPad = static_cast<int32_t>(index);
                 g_session.systemUIVisible = 1;
@@ -668,24 +668,24 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
         }
         if (slot == 0)
         {
-            Session_util(profile);
+            Session_SetFirstPlayer(profile);
             return true;
         }
 
         MultiplayerSession* const party = g_partyParty;
-        if (party->state != 5 || Common_util_8268CDE8(party) <= 1)
+        if (party->state != 5 || MultiplayerSession_CountPlayers(party) <= 1)
         {
             Session_AddPlayerToSlot(profile, slot);
             return true;
         }
 
         char16_t text[kJoinTextLength] = {};
-        const bool host = Common_util_8268C768(party) && party->localMachine && party->localMachine->isHost;
+        const bool host = MultiplayerSession_HasHost(party) && party->localMachine && party->localMachine->isHost;
         LocTextReader_Get(&g_multiplayerText,
                           host ? "mpmenus_playertwotrytojoinpartywhenhost" : "mpmenus_playertwotrytojoinparty", text,
                           kJoinTextLength, 1);
-        g_session.joinBoxScene = MessageBox_ShowYesNo(nullptr, CurrentWorld(), text, "confirm", Session_AddPlayer_callback,
-                                               nullptr, "cancel", Session_AddPlayer_callback_822882E8, nullptr, 0, 0,
+        g_session.joinBoxScene = MessageBox_ShowYesNo(nullptr, CurrentWorld(), text, "confirm", Session_OnJoinConfirmed,
+                                               nullptr, "cancel", Session_OnJoinCancelled, nullptr, 0, 0,
                                                0);
         g_session.joinBoxPad = static_cast<int32_t>(index);
         g_session.joinBoxOpen = 1;
@@ -694,7 +694,7 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
 
     if (!requested)
     {
-        XMsgInProcessCall_wrapper(1);
+        XamSetGuestSigninOffered(1);
         XamShowSigninUI(g_session.playerCount ? 4 : 1, needsPrivilege ? 2 : 0);
         g_session.signInPad = static_cast<int32_t>(index);
         g_session.systemUIVisible = 1;
@@ -703,24 +703,24 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
 
     if (!g_session.hasFirstPlayer)
     {
-        g_session.banjoProfile = Session_util_82287408(std::string("Banjo"), index);
-        Session_util(g_session.banjoProfile);
+        g_session.banjoProfile = Profile_CreateNamedLocal(std::string("Banjo"), index);
+        Session_SetFirstPlayer(g_session.banjoProfile);
     }
     else if (slot == 1 && g_isOnline && !needsPrivilege)
     {
         MultiplayerSession* const party = g_partyParty;
-        if (party->state == 5 && Common_util_8268CDE8(party) > 1)
+        if (party->state == 5 && MultiplayerSession_CountPlayers(party) > 1)
         {
             char16_t text[kJoinTextLength] = {};
             LocTextReader_Get(&g_multiplayerText, "mpmenus_playertwotrytojoinparty", text, kJoinTextLength, 1);
-            MessageBox_ShowYesNo(nullptr, CurrentWorld(), text, "confirm", Session_AddPlayer_callback_822882B8,
-                                 nullptr, "cancel", Session_AddPlayer_callback_822882E8, nullptr, 0, 0, 0);
+            MessageBox_ShowYesNo(nullptr, CurrentWorld(), text, "confirm", Session_OnKazooieJoinConfirmed,
+                                 nullptr, "cancel", Session_OnJoinCancelled, nullptr, 0, 0, 0);
             g_session.joinBoxPad = static_cast<int32_t>(index);
             g_session.joinBoxOpen = 1;
         }
         else
         {
-            UsesStr_Kazooie(index, slot);
+            Session_AddKazooieToSlot(index, slot);
         }
     }
     g_session.signInPad = -1;
@@ -739,7 +739,7 @@ void Session_ReleaseHolders(bool retire)
             continue;
         if (retire)
             Session_RetirePlayers(profile);
-        profile->vf0();
+        profile->Release();
         g_session.releasedPlayers[k - 1] = profile;
         g_session.players[k - 1] = nullptr;
         --g_session.playerCount;
@@ -782,14 +782,14 @@ void Session_AddPlayerToSlot(Profile* profile, uint32_t slot)
     if (!profile->isSignedOut && !profile->isGuest)
     {
         profile->canSave = 0;
-        Player_LoadSave(profile, 0, Session_OnSaveLoaded, false, 1);
+        Profile_ChooseSaveDevice(profile, 0, Session_OnSaveLoaded, false, 1);
     }
 }
 
 // 0x822883C8. Makes the "Kazooie" profile for the pad and puts it in the slot.
-void UsesStr_Kazooie(uint32_t index, uint32_t slot)
+void Session_AddKazooieToSlot(uint32_t index, uint32_t slot)
 {
-    g_session.kazooieProfile = Session_util_82287408(std::string("Kazooie"), index);
+    g_session.kazooieProfile = Profile_CreateNamedLocal(std::string("Kazooie"), index);
     g_session.players[slot] = g_session.kazooieProfile;
     g_session.signInPad = -1;
     g_session.confirmedSlotPad = -1;
@@ -801,7 +801,7 @@ void UsesStr_Kazooie(uint32_t index, uint32_t slot)
 }
 
 // 0x82286B88. Makes the pad's profile the session's player: -1 takes the first signed-in pad, 255 the current player.
-bool Common_util_82286B88(int32_t pad)
+bool Session_SetFirstPlayerFromPad(int32_t pad)
 {
     Profile* const first = g_session.players[0];
     Profile* const profile = pad == 255 ? first : Profile_FindLocal(pad);
@@ -816,7 +816,7 @@ bool Common_util_82286B88(int32_t pad)
         {
             if (Profile* found = Profile_FindLocal(i))
             {
-                Session_util(found);
+                Session_SetFirstPlayer(found);
                 return true;
             }
         }
@@ -824,7 +824,7 @@ bool Common_util_82286B88(int32_t pad)
     }
     if (!profile || profile->isSignedOut || profile->isGuest)
     {
-        XMsgInProcessCall_wrapper(0);
+        XamSetGuestSigninOffered(0);
         XamShowSigninUI(1, 0);
         Session_Reset();
         g_session.signInPad = pad;
@@ -837,7 +837,7 @@ bool Common_util_82286B88(int32_t pad)
 }
 
 // 0x82285AD8. Makes the profile the session's first player; a guest brings its sponsor in as the second.
-void Session_util(Profile* profile)
+void Session_SetFirstPlayer(Profile* profile)
 {
     g_session.playerCount = 1;
     g_session.players[0] = profile;
@@ -856,14 +856,14 @@ void Session_util(Profile* profile)
     else
     {
         profile->canSave = 0;
-        Player_LoadSave(profile, 0, Session_OnSaveLoaded, false, 1);
+        Profile_ChooseSaveDevice(profile, 0, Session_OnSaveLoaded, false, 1);
     }
     g_session.wasSignedOut[0] = profile->isSignedOut;
     Hooks_Call(49, 0);
 }
 
 // 0x82287408. Makes a local profile for the pad through CreateProfile and records it like Profile_CreateLocal.
-Profile* Session_util_82287408(const std::string& name, uint32_t index)
+Profile* Profile_CreateNamedLocal(const std::string& name, uint32_t index)
 {
     const ProfileCreateArg arg = {};
     Profile* const profile = SystemClock_GetInstance()->CreateProfile(1, 0, static_cast<int32_t>(index), 0, arg, name,
@@ -874,7 +874,7 @@ Profile* Session_util_82287408(const std::string& name, uint32_t index)
 }
 
 // 0x82288288. The join box's confirm: hands the pad to Session_AddPlayerToSlot on the next call.
-bool Session_AddPlayer_callback(void*, Profile*)
+bool Session_OnJoinConfirmed(void*, Profile*)
 {
     g_session.joinBoxOpen = 0;
     g_session.joinBoxScene = -1;
@@ -883,8 +883,8 @@ bool Session_AddPlayer_callback(void*, Profile*)
     return true;
 }
 
-// 0x822882B8. The second join box's confirm: hands the pad to UsesStr_Kazooie on the next call.
-bool Session_AddPlayer_callback_822882B8(void*, Profile*)
+// 0x822882B8. The second join box's confirm: hands the pad to Session_AddKazooieToSlot on the next call.
+bool Session_OnKazooieJoinConfirmed(void*, Profile*)
 {
     g_session.joinBoxOpen = 0;
     g_session.joinBoxScene = -1;
@@ -894,7 +894,7 @@ bool Session_AddPlayer_callback_822882B8(void*, Profile*)
 }
 
 // 0x822882E8. Both join boxes' cancel.
-bool Session_AddPlayer_callback_822882E8(void*, Profile*)
+bool Session_OnJoinCancelled(void*, Profile*)
 {
     g_session.joinBoxOpen = 0;
     g_session.joinBoxScene = -1;

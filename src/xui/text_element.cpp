@@ -122,7 +122,7 @@ int32_t XuiText_ProcessMessage(void*, XuiMessage* message, void* instance)
         if (result < 0)
             return result;
         const XuiTextStyle style{text->colour, text->shadowColour, text->font, text->lineSpacing};
-        return XuiText_util_82A32400(&style, text->object, text->text, text->style, 0.0f, 0, nullptr,
+        return XuiText_DrawInElement(&style, text->object, text->text, text->style, 0.0f, 0, nullptr,
                                      static_cast<XuiRenderData*>(message->payload));
     }
     case kXmDiscardResources:
@@ -161,21 +161,21 @@ int32_t XuiText_Register()
 }
 
 // 0x82A25780
-void Common_util_82A25780(void* element, const char16_t* text)
+void XuiTextElement_SetText(void* element, const char16_t* text)
 {
     if (TextData* const data = TextOf(element))
         XuiClass_XuiCopyString(&data->text, text);
 }
 
 // 0x82A257D0
-const char16_t* Common_util_82A257D0(void* element)
+const char16_t* XuiTextElement_GetText(void* element)
 {
     const TextData* const data = TextOf(element);
     return data ? data->text : nullptr;
 }
 
 // 0x82A27378 with 0x82A26098
-void Class82004560_util(void* element, const char16_t* text, float* rect)
+void XuiTextElement_MeasureText(void* element, const char16_t* text, float* rect)
 {
     if (!rect)
         return;
@@ -186,5 +186,5 @@ void Class82004560_util(void* element, const char16_t* text, float* rect)
     rect[1] = 0.0f;
     XuiElementGetBounds(element, &rect[2], &rect[3]);
     if (!text || MakeFont(data) >= 0)
-        XuiEdit_util_82A50220(data->font, text, -1, data->style, data->lineSpacing, rect);
+        XuiFont_MeasureText(data->font, text, -1, data->style, data->lineSpacing, rect);
 }

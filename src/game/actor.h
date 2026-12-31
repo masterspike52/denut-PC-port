@@ -11,8 +11,8 @@ struct Entity;
 struct TargetBox; // 0x823A0968
 struct WorldPad;
 
-// What an actor's slot 13 takes.
-struct ActorSlot13Arg
+// What an actor's isOtherScared takes.
+struct ActorScaredQuery
 {
     Entity* entity; // 0x00
     int32_t unk04;  // 0x04, set, the answer is 0
@@ -21,7 +21,7 @@ struct ActorSlot13Arg
 // The class table of an actor, type 5, and of every class deriving from it.
 struct ActorClass : AvatarClass
 {
-    int32_t (*unk34)(Entity* entity, const ActorSlot13Arg* arg); // 0x34
+    int32_t (*isOtherScared)(Entity* entity, const ActorScaredQuery* arg); // 0x34
     TargetBox* (*getTarget)(Entity* entity);                     // 0x38, its strategy's target, or null
 };
 
@@ -56,20 +56,20 @@ void actor_GetSize(ObjectSizes* sizes);                            // 0x8227CCE0
 int32_t actor_Init(Object* object, const ObjCreateParams* params); // 0x8227D190
 void actor_Destroy(Object* object);                                // 0x8227D490
 void actor_HandleMessage(Object* object, void* message);           // 0x82224FB8
-MultiplayerObject* actor_Slot4(struct MultiplayerSession* party);  // 0x8227CDE8
-void actor_Slot5(Entity* entity, GameWorld* world);                // 0x8221A3B0
-void actor_Slot6(Entity* entity, GameWorld* world);                // 0x82216278
+MultiplayerObject* actor_CreateNetObject(struct MultiplayerSession* party);  // 0x8227CDE8
+void actor_Step(Entity* entity, GameWorld* world);                // 0x8221A3B0
+void actor_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82216278
 
 // The pad it's driven by: 0 none, 1 a scene's, 2 an actor's, 3 its player's.
 void actor_SetSceneMode(Entity* entity, int32_t mode); // 0x82282158
-void actor_Slot5_helper_82282038(Entity* entity);      // 0x82282038, a step of its pad
+void actor_StepPad(Entity* entity);      // 0x82282038, a step of its pad
 // Gives it the asset's mind or strategy in place of the one it has; null or 0 leaves it without.
-void banjoactor_util_8227D5F0(Entity* entity, const AssetId* mind); // 0x8227D5F0
-void banjoactor_util_8227D720(Entity* entity, const AssetId* strategy,
+void actor_SetMind(Entity* entity, const AssetId* mind); // 0x8227D5F0
+void actor_SetStrategy(Entity* entity, const AssetId* strategy,
                               GameWorld* world); // 0x8227D720
-void actor_HandleMessage_helper(Entity* entity, GameWorld* world);       // 0x8227D8A8, joins the world's lists
-void actor_HandleMessage_helper_8227D980(Entity* entity, void* message); // 0x8227D980, tells its three parts
-void actor_HandleMessage_helper_8227DA10(Entity* entity);                // 0x8227DA10, finds its shapes
+void actor_RegisterInWorld(Entity* entity, GameWorld* world);       // 0x8227D8A8, joins the world's lists
+void actor_SendToParts(Entity* entity, void* message); // 0x8227D980, tells its three parts
+void actor_OnSceneBegin(Entity* entity);                // 0x8227DA10, finds its shapes
 
 // A level's pads past the scene's own, which stand on the world only while there are any.
 void MultiplayerScene_AddPad(MultiplayerPads** scene, WorldPad* pad);    // 0x823941B0

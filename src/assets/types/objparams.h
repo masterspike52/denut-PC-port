@@ -24,7 +24,7 @@ std::span<const ObjParamsClass> SceneParamsClasses();
 std::span<const ObjParamsClass> StateParamsClasses();
 std::span<const ObjParamsClass> StrategyParamsClasses();
 
-// What several groups share: AvatarParams, Entity_1390_Record, VehicleEditorParams, and one name of a list of them.
+// What several groups share: AvatarParams, BlockSoundRecord, VehicleEditorParams, and one name of a list of them.
 void VisitAvatarParams(Codec& c, uint32_t at);
 void VisitParamsSound(Codec& c, uint32_t at);
 void VisitParamsEditor(Codec& c, uint32_t at);

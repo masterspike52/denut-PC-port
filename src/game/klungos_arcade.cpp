@@ -35,13 +35,13 @@ constexpr const char* kArcadeSection = "klungosarcade"; // off_82D8BFFC[0]
 constexpr const char* kDlcSection = "klungosdlc";       // off_82D8C014[0]
 constexpr uint8_t kSharedSlot = 255;
 constexpr uint32_t kMessageNotify = 14;
-constexpr int32_t kNotify2 = 2;
+constexpr int32_t kNotifyFocus = 2;
 constexpr uint32_t kButtonStart = 0x10;
 constexpr uint32_t kButtonA = 0x1000;
 constexpr uint32_t kButtonB = 0x2000;
 constexpr int32_t kGameplayPaused = 2; // g_gameplayState while the game is paused
 constexpr uint8_t kStorageBoxUp = 1;   // g_storageBoxState while the storage device box is up
-constexpr int32_t kArcadeGameWon = 6;  // KlungosArcade_104::state once a level is won
+constexpr int32_t kArcadeGameWon = 6;  // KlungosArcadePlayer::state once a level is won
 constexpr int32_t kDlcGameWon = 14;    // KlungosDLCShip::state once a level is won
 constexpr int32_t kArcadeLevels = 5;
 constexpr int32_t kDlcLevels = 8;
@@ -53,7 +53,7 @@ constexpr float kDlcCreditsEndTime = 149.0f;    // and the DLC's, unless its ove
 constexpr float kDlcOverlaysAt = 0.96f; // the DLC's overlays show once the ship's x passes this much of the width
 constexpr float kDlcShipResetX = -200.0f;
 
-// What a scene closes with: where the machine goes next (Common_util_8244AD20, KlungosDLC_SetState).
+// What a scene closes with: where the machine goes next (KlungosArcade_ShowScreen, KlungosDLC_SetState).
 enum : int32_t
 {
     kToQuit = 1,
@@ -79,9 +79,9 @@ enum : int32_t
 constexpr int32_t kDlcGameCreditsEnd = 13;
 constexpr int32_t kDlcGameOverlays = 16;
 
-// The arcade player's states EntitySceneControlBanjoXKlungosArcade_util places it for.
+// The arcade player's states KlungosArcadePlayer_SetState places it for.
 constexpr int32_t kPlayerStart = 0;
-constexpr int32_t kPlayerState2 = 2;
+constexpr int32_t kPlayerDying = 2;
 constexpr int32_t kPlayerCredits = 5;
 
 // The arcade's scenes IngameView_ShowFullViewport opens.
@@ -133,7 +133,7 @@ void PlayCueOn(const GameWorld* world, const uint32_t* cue)
 {
     const uint32_t workspace = world->audioWorkspace;
     Audio_PlayCueHash(cue, workspace, 1.0f);
-    Common_util_822617F0(nullptr, cue, nullptr, nullptr, workspace, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, cue, nullptr, nullptr, workspace, false, nullptr, 1.0f);
 }
 
 void Close(UIScene* scene)
@@ -174,8 +174,8 @@ void LookUp(const char16_t* key, char16_t* text, bool dlc)
 // Replaces a text element's key with the text it names.
 void LocalizeText(void* element, char16_t* text, bool dlc = false)
 {
-    LookUp(Common_util_82A257D0(element), text, dlc);
-    Common_util_82A25780(element, text);
+    LookUp(XuiTextElement_GetText(element), text, dlc);
+    XuiTextElement_SetText(element, text);
 }
 
 // The same for a control's own text.
@@ -191,7 +191,7 @@ bool FocusedDisabled(void* button)
     return XuiElementHasFocus(button) && !XuiControlIsEnabled(button);
 }
 
-// 0x825D4C10, both main menus' vf13: each button closes the menu with where it leads.
+// 0x825D4C10, both main menus' OnPressing: each button closes the menu with where it leads.
 template <typename Menu>
 int32_t PressMainMenuButton(Menu& menu, void* source)
 {
@@ -209,9 +209,9 @@ int32_t PressMainMenuButton(Menu& menu, void* source)
     return 1;
 }
 
-bool IsNotify2(const XuiMessage* message)
+bool IsFocusNotify(const XuiMessage* message)
 {
-    return message->id == kMessageNotify && static_cast<const XuiNotifyData*>(message->payload)->kind == kNotify2;
+    return message->id == kMessageNotify && static_cast<const XuiNotifyData*>(message->payload)->kind == kNotifyFocus;
 }
 
 // Stops the music and names the next, when the arcade has a world.
@@ -219,7 +219,7 @@ void SwitchMusic(EntitySceneControlBanjoXKlungosArcade* arcade, const uint32_t* 
 {
     if (!arcade->world)
         return;
-    Common_util_8239F790(&arcade->musicEmitter, true, 1);
+    AudioEmitter_Release(&arcade->musicEmitter, true, 1);
     arcade->currentMusic = music;
 }
 
@@ -230,7 +230,7 @@ void ShowScene(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t scene)
 } // namespace
 
 // 0x82448B98
-void Group82448B98(KlungosArcade_108* sprite)
+void KlungosArcadeBoss_Reset(KlungosArcadeBoss* sprite)
 {
     EntitySceneControlBanjoXKlungosArcade* const arcade = sprite->arcadeGame;
     KlungosArcadeSprite* const own = sprite->projectile;
@@ -278,7 +278,7 @@ void Group82448B98(KlungosArcade_108* sprite)
 }
 
 // 0x82449338. State 2 stops the music, plays dyingCue and flips the player upside down.
-void EntitySceneControlBanjoXKlungosArcade_util(KlungosArcade_104* player, int32_t state)
+void KlungosArcadePlayer_SetState(KlungosArcadePlayer* player, int32_t state)
 {
     player->state = state;
     if (state == kPlayerStart)
@@ -293,12 +293,12 @@ void EntitySceneControlBanjoXKlungosArcade_util(KlungosArcade_104* player, int32
         player->canJump = 0;
         player->before.isKnown = false;
     }
-    if (state == kPlayerState2)
+    if (state == kPlayerDying)
     {
         EntitySceneControlBanjoXKlungosArcade* const arcade = player->arcadeGame;
         SwitchMusic(arcade, nullptr);
         arcade->jingleEmitter.source = -1;
-        Common_util_82261608(&arcade->world->audioWorkspace, &arcade->jingleEmitter, &arcade->dyingCue, nullptr, 0, nullptr, nullptr,
+        AudioEmitter_PlayCue(&arcade->world->audioWorkspace, &arcade->jingleEmitter, &arcade->dyingCue, nullptr, 0, nullptr, nullptr,
                              1.0f);
         player->scaleX = 1.0f;
         player->scaleY = -1.0f;
@@ -329,7 +329,7 @@ void EntitySceneControlBanjoXKlungosArcade_PlaySound(const EntitySceneControlBan
 }
 
 // 0x8244AD20
-void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t result)
+void KlungosArcade_ShowScreen(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t result)
 {
     arcade->requestedScreen = result;
     arcade->currentScreen = result;
@@ -348,7 +348,7 @@ void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t
         ShowScene(arcade, kSceneArcadeLevelMenu);
         return;
     case kToCredits:
-        EntitySceneControlBanjoXKlungosArcade_util(arcade->player, kPlayerCredits);
+        KlungosArcadePlayer_SetState(arcade->player, kPlayerCredits);
         arcade->player->x = static_cast<float>(arcade->screenWidth + 100);
         arcade->player->transformChanged = 1;
         SwitchMusic(arcade, &arcade->levelMusic);
@@ -357,7 +357,7 @@ void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t
     case kToPlay:
         if (arcade->currentLevel == kArcadeLevels - 1)
         {
-            Group82448B98(arcade->levelBoss);
+            KlungosArcadeBoss_Reset(arcade->levelBoss);
             SwitchMusic(arcade, &arcade->lastLevelMusic);
         }
         else
@@ -368,7 +368,7 @@ void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t
         arcade->backgroundScroll = 0.0f;
         arcade->scrollXBefore = 0.0f;
         arcade->backgroundScrollBefore = 0.0f;
-        EntitySceneControlBanjoXKlungosArcade_util(arcade->player, kPlayerStart);
+        KlungosArcadePlayer_SetState(arcade->player, kPlayerStart);
         return;
     case kToQuit:
         SwitchMusic(arcade, nullptr);
@@ -380,19 +380,19 @@ void Common_util_8244AD20(EntitySceneControlBanjoXKlungosArcade* arcade, int32_t
 }
 
 // 0x8244AFB0
-void KlungosArcadeLevelWon_c_vf6_callback(void*)
+void KlungosArcade_OnLevelWonDialogDone(void*)
 {
     g_klungosArcade->isDialogOpen = 0;
 }
 
 // 0x8244AFC8
-void KlungosArcadeLevelWon_c_vf3_helper_8244AFC8(EntitySceneControlBanjoXKlungosArcade* arcade)
+void KlungosArcade_GoToNextLevel(EntitySceneControlBanjoXKlungosArcade* arcade)
 {
     const int32_t next = arcade->currentLevel + 1;
     if (next >= kArcadeLevels)
     {
         arcade->currentLevel = 0;
-        Common_util_8244AD20(arcade, kToCredits);
+        KlungosArcade_ShowScreen(arcade, kToCredits);
         return;
     }
     arcade->currentLevel = next;
@@ -403,15 +403,15 @@ void KlungosArcadeLevelWon_c_vf3_helper_8244AFC8(EntitySceneControlBanjoXKlungos
 }
 
 // 0x8244B070
-void KlungosArcadeLevelWon_c_vf6_helper(EntitySceneControlBanjoXKlungosArcade* arcade)
+void KlungosArcade_AwardLevelWin(EntitySceneControlBanjoXKlungosArcade* arcade)
 {
     if (arcade->currentLevel <= arcade->lastWonLevel)
         return;
     arcade->lastWonLevel = arcade->currentLevel;
     Profile* const player = arcade->playerSlot == kSharedSlot ? g_session.players[0] : Profile_FindLocal(arcade->playerSlot);
     arcade->isDialogOpen = 1;
-    Common_util_823F0890(g_uiWorld->level->dialogQueue, &arcade->levelWonDialog, nullptr, player, "", 1,
-                         KlungosArcadeLevelWon_c_vf6_callback, 0, nullptr, 0, 0, 0, 0);
+    Dialog_QueueAsset(g_uiWorld->level->dialogQueue, &arcade->levelWonDialog, nullptr, player, "", 1,
+                         KlungosArcade_OnLevelWonDialogDone, 0, nullptr, 0, 0, 0, 0);
     Profile* const first = g_session.players[0];
     Player_AddNotes(first, arcade->levelNotes[arcade->currentLevel], 0, 0);
     int32_t& won = first->counters[kArcadeLevelsCounter];
@@ -474,9 +474,9 @@ void KlungosDLC_PlaySoundCue(const KlungosDLC* dlc, const uint32_t* cue)
 }
 
 // 0x825C1BE8
-int32_t UIScene_ProcessMessage_wrapper(UIScene* scene, XuiMessage* message)
+int32_t UIScene_ProcessMessageExceptFocus(UIScene* scene, XuiMessage* message)
 {
-    if (IsNotify2(message))
+    if (IsFocusNotify(message))
         return 0;
     return scene->UIScene::ProcessMessage(message);
 }
@@ -494,14 +494,14 @@ KlungosArcadeCredits::~KlungosArcadeCredits()
     if (nextScreen)
     {
         arcadeGame->canSkipCredits = 1;
-        Common_util_8244AD20(arcadeGame, nextScreen);
+        KlungosArcade_ShowScreen(arcadeGame, nextScreen);
     }
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosArcadeCredits::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825D35C0
@@ -536,7 +536,7 @@ void KlungosArcadeCredits_c_SetLocalizedText(KlungosArcadeCredits* scene)
 }
 
 // 0x825D37F8. Scrolls the credits up; past their end the end window widens and its text fades out.
-void KlungosArcadeCredits::vf6(float frameTime)
+void KlungosArcadeCredits::Update(float frameTime)
 {
     if (g_gameplayState == kGameplayPaused)
         return;
@@ -565,7 +565,7 @@ void KlungosArcadeCredits::vf6(float frameTime)
             XuiElementSetBounds(theEndWindow, grown, endHeight);
         const float elapsed = playerX - static_cast<float>(arcade->screenWidth);
         if (elapsed > 0.0f)
-            Common_util_821E81A0(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
+            XuiElementSetOpacity(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
         if (elapsed > kArcadeCreditsEndTime)
         {
             nextScreen = kToMainMenu;
@@ -576,7 +576,7 @@ void KlungosArcadeCredits::vf6(float frameTime)
     position.y -= scrollSpeed * frameTime;
     XuiElement_SetPositionFromHandle(creditsScroll, &position);
     if (position.y < top)
-        EntitySceneControlBanjoXKlungosArcade_util(arcade->player, 5);
+        KlungosArcadePlayer_SetState(arcade->player, 5);
 }
 
 // 0x825D3A28
@@ -596,10 +596,10 @@ KlungosArcadeGamePaused::~KlungosArcadeGamePaused()
     }
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosArcadeGamePaused::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825D3B60
@@ -618,7 +618,7 @@ int32_t KlungosArcadeGamePaused::OnInit(const void* data)
 }
 
 // 0x825D3CA0. Start unpauses, once a frame has gone by without it.
-void KlungosArcadeGamePaused::vf6(float)
+void KlungosArcadeGamePaused::Update(float)
 {
     const bool start = (PadPressed(userIndex) & kButtonStart) != 0;
     if (!start)
@@ -639,7 +639,7 @@ int32_t KlungosArcadeLevelMenu_c_CreateInstance(void* object, void** instance)
 // 0x825D3E58. A moved selection plays the move cue, unless it was the menu's own focus.
 int32_t KlungosArcadeLevelMenu::ProcessMessage(XuiMessage* message)
 {
-    if (!IsNotify2(message))
+    if (!IsFocusNotify(message))
         return UIScene::ProcessMessage(message);
     if (hadSelectionChange)
     {
@@ -655,7 +655,7 @@ int32_t KlungosArcadeLevelMenu::ProcessMessage(XuiMessage* message)
 KlungosArcadeLevelMenu::~KlungosArcadeLevelMenu()
 {
     if (nextScreen)
-        Common_util_8244AD20(arcadeGame, nextScreen);
+        KlungosArcade_ShowScreen(arcadeGame, nextScreen);
 }
 
 // 0x825D3FA0
@@ -694,35 +694,35 @@ void KlungosArcadeLevelMenu_c_SetupLevelButtons(KlungosArcadeLevelMenu* scene)
         void* const status = scene->statusTexts[i];
         if (arcade->lastWonLevel >= i)
         {
-            Common_util_82A25780(status, u"won");
+            XuiTextElement_SetText(status, u"won");
         }
         else if (arcade->lastUnlockedLevel >= i)
         {
             if (i != arcade->lastWonLevel + 1)
             {
                 XuiSend_XM_CONTROL_SET_ENABLE(button, 0);
-                Common_util_821E81A0(status, 0.6f);
+                XuiElementSetOpacity(status, 0.6f);
             }
-            Common_util_82A25780(status, u"notwon");
+            XuiTextElement_SetText(status, u"notwon");
         }
         else
         {
             char16_t label[64];
             WString_Printf(label, 64, u"unknown%d", i + 1);
             XuiSend_XM_CONTROL_SET_ENABLE(button, 0);
-            Common_util_821E81A0(status, 0.5f);
-            Common_util_82A25780(status, u"lock");
+            XuiElementSetOpacity(status, 0.5f);
+            XuiTextElement_SetText(status, u"lock");
             XuiControlSetText_Inline(button, label);
         }
         LocalizeControl(button, text);
         LocalizeText(status, text);
     }
     scene->skipsSelectionCue = 1;
-    j_XuiElementSetUserFocus(scene->levelButtons[scene->arcadeGame->currentLevel], kSharedSlot);
+    XuiElement_FocusForUser(scene->levelButtons[scene->arcadeGame->currentLevel], kSharedSlot);
 }
 
 // 0x825D4368. Picks the pressed level.
-int32_t KlungosArcadeLevelMenu::vf13(void* source, int32_t, uint8_t)
+int32_t KlungosArcadeLevelMenu::OnPressing(void* source, int32_t, uint8_t)
 {
     int32_t level = 0;
     while (source != levelButtons[level])
@@ -738,7 +738,7 @@ int32_t KlungosArcadeLevelMenu::vf13(void* source, int32_t, uint8_t)
 }
 
 // 0x825D4410
-void KlungosArcadeLevelMenu::vf6(float)
+void KlungosArcadeLevelMenu::Update(float)
 {
     if (PadPressed(userIndex) & kButtonB)
     {
@@ -761,13 +761,13 @@ int32_t KlungosArcadeLevelWon_c_CreateInstance(void* object, void** instance)
 KlungosArcadeLevelWon::~KlungosArcadeLevelWon()
 {
     if (g_klungosArcade)
-        KlungosArcadeLevelWon_c_vf3_helper_8244AFC8(arcadeGame);
+        KlungosArcade_GoToNextLevel(arcadeGame);
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosArcadeLevelWon::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825D4620
@@ -784,14 +784,14 @@ int32_t KlungosArcadeLevelWon::OnInit(const void* data)
 }
 
 // 0x825D4718. Once the level is won it tells the arcade, then closes when the arcade lets it.
-void KlungosArcadeLevelWon::vf6(float)
+void KlungosArcadeLevelWon::Update(float)
 {
     if (arcadeGame->player->state != kArcadeGameWon)
         return;
     if (!hasReportedWin)
     {
         hasReportedWin = 1;
-        KlungosArcadeLevelWon_c_vf6_helper(arcadeGame);
+        KlungosArcade_AwardLevelWin(arcadeGame);
     }
     if (!arcadeGame->isDialogOpen)
         Close(this);
@@ -806,7 +806,7 @@ int32_t KlungosArcadeMainMenu_c_CreateInstance(void* object, void** instance)
 // 0x825D4850. A moved selection plays the move cue.
 int32_t KlungosArcadeMainMenu::ProcessMessage(XuiMessage* message)
 {
-    if (!IsNotify2(message))
+    if (!IsFocusNotify(message))
         return UIScene::ProcessMessage(message);
     if (hadSelectionChange)
         PlayCue(arcadeGame, &arcadeGame->selectionCue);
@@ -818,7 +818,7 @@ int32_t KlungosArcadeMainMenu::ProcessMessage(XuiMessage* message)
 KlungosArcadeMainMenu::~KlungosArcadeMainMenu()
 {
     if (nextScreen)
-        Common_util_8244AD20(arcadeGame, nextScreen);
+        KlungosArcade_ShowScreen(arcadeGame, nextScreen);
 }
 
 // 0x825D4980
@@ -849,13 +849,13 @@ void KlungosArcadeMainMenu_c_SetLocalizedText(KlungosArcadeMainMenu* scene)
 }
 
 // The vtable holds PressMainMenuButton's 0x825D4C10 here.
-int32_t KlungosArcadeMainMenu::vf13(void* source, int32_t, uint8_t)
+int32_t KlungosArcadeMainMenu::OnPressing(void* source, int32_t, uint8_t)
 {
     return PressMainMenuButton(*this, source);
 }
 
 // 0x825D4C78
-void KlungosArcadeMainMenu::vf6(float)
+void KlungosArcadeMainMenu::Update(float)
 {
     if (!isClosing)
         return;
@@ -874,13 +874,13 @@ int32_t KlungosArcadeSplashScreen_c_CreateInstance(void* object, void** instance
 KlungosArcadeSplashScreen::~KlungosArcadeSplashScreen()
 {
     if (nextScreen)
-        Common_util_8244AD20(arcadeGame, nextScreen);
+        KlungosArcade_ShowScreen(arcadeGame, nextScreen);
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosArcadeSplashScreen::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825D4E40. The arcade is played from the slot the splash screen opened for.
@@ -907,7 +907,7 @@ void KlungosArcadeSplashScreen_c_SetLocalizedText(KlungosArcadeSplashScreen* sce
 }
 
 // 0x825D5010
-void KlungosArcadeSplashScreen::vf6(float)
+void KlungosArcadeSplashScreen::Update(float)
 {
     if (!(PadPressed(userIndex) & kButtonStart))
         return;
@@ -939,10 +939,10 @@ KlungosDLCCredits::~KlungosDLCCredits()
     }
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosDLCCredits::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825BFFD8. The two overlays start hidden.
@@ -954,10 +954,10 @@ int32_t KlungosDLCCredits::OnInit(const void* data)
     XuiElementGetChildById(creditsWindow, u"CreditsScroll", &creditsScroll);
     XuiElementGetChildById(creditsWindow, u"crashOverlay", &crashOverlay);
     XuiElementSetShow(crashOverlay, 0);
-    Common_util_821E81A0(crashOverlay, 0.0f);
+    XuiElementSetOpacity(crashOverlay, 0.0f);
     XuiElementGetChildById(creditsWindow, u"assertionOverlay", &assertionOverlay);
     XuiElementSetShow(assertionOverlay, 0);
-    Common_util_821E81A0(assertionOverlay, 0.0f);
+    XuiElementSetOpacity(assertionOverlay, 0.0f);
     XuiElementGetChildById(creditsWindow, u"TheEndWindow", &theEndWindow);
     XuiElementGetChildById(creditsScroll, u"titleText", &titleText);
     XuiElementGetChildById(theEndWindow, u"theEndText", &theEndText);
@@ -983,13 +983,13 @@ void KlungosDLCCredits_c_LocalizeTexts(KlungosDLCCredits* scene)
 }
 
 // 0x825C0280
-void KlungosDLCCredits_c_vf6_callback(void*)
+void KlungosDLCCredits_OnDialogDone(void*)
 {
     g_klungosDLCCredits->creditsStep = kCreditsAfterDialog;
 }
 
 // 0x825C0298. Scrolls the credits, widens the end, shows the overlays, queues the end dialog and fades out.
-void KlungosDLCCredits::vf6(float frameTime)
+void KlungosDLCCredits::Update(float frameTime)
 {
     if (g_gameplayState == kGameplayPaused || g_storageBoxState == kStorageBoxUp)
         return;
@@ -1032,16 +1032,16 @@ void KlungosDLCCredits::vf6(float frameTime)
             XuiElementSetBounds(theEndWindow, grown, height);
         const float elapsed = shipX - static_cast<float>(dlcGame->screenWidth);
         if (elapsed > 0.0f)
-            Common_util_821E81A0(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
+            XuiElementSetOpacity(theEndText, 1.0f - std::min(elapsed, kCreditsFadeTime) / kCreditsFadeTime);
         if (isAtOverlays)
         {
             stepTime = 0.0f;
             creditsStep = kCreditsOverlays;
             KlungosDLCShip_SetState(dlcGame->ship, kDlcGameOverlays);
             XuiElementSetShow(crashOverlay, 1);
-            Common_util_821E81A0(crashOverlay, 1.0f);
+            XuiElementSetOpacity(crashOverlay, 1.0f);
             XuiElementSetShow(assertionOverlay, 1);
-            Common_util_821E81A0(assertionOverlay, 1.0f);
+            XuiElementSetOpacity(assertionOverlay, 1.0f);
             return;
         }
         if (elapsed > kDlcCreditsEndTime)
@@ -1057,8 +1057,8 @@ void KlungosDLCCredits::vf6(float frameTime)
         {
             creditsStep = kCreditsDialog;
             stepTime = 0.0f;
-            Common_util_823F0890(g_uiWorld->level->dialogQueue, &dlcGame->creditsDialog, nullptr, Owner(this), "", 1,
-                                 KlungosDLCCredits_c_vf6_callback, 0, nullptr, 0, 0, 0, 0);
+            Dialog_QueueAsset(g_uiWorld->level->dialogQueue, &dlcGame->creditsDialog, nullptr, Owner(this), "", 1,
+                                 KlungosDLCCredits_OnDialogDone, 0, nullptr, 0, 0, 0, 0);
         }
         return;
     case kCreditsAfterDialog:
@@ -1070,9 +1070,9 @@ void KlungosDLCCredits::vf6(float frameTime)
             game->x = kDlcShipResetX;
             game->transformChanged = 1;
             game->before.isKnown = false;
-            Common_util_821E81A0(theEndText, 0.0f);
-            Common_util_821E81A0(crashOverlay, 0.0f);
-            Common_util_821E81A0(assertionOverlay, 0.0f);
+            XuiElementSetOpacity(theEndText, 0.0f);
+            XuiElementSetOpacity(crashOverlay, 0.0f);
+            XuiElementSetOpacity(assertionOverlay, 0.0f);
             stepTime = 0.0f;
             creditsStep = kCreditsFading;
         }
@@ -1107,10 +1107,10 @@ KlungosDLCGamePaused::~KlungosDLCGamePaused()
     }
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosDLCGamePaused::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825C07F0
@@ -1129,7 +1129,7 @@ int32_t KlungosDLCGamePaused::OnInit(const void* data)
 }
 
 // 0x825C0930. Start unpauses, once a frame has gone by without it.
-void KlungosDLCGamePaused::vf6(float)
+void KlungosDLCGamePaused::Update(float)
 {
     if (g_storageBoxState == kStorageBoxUp)
         return;
@@ -1149,12 +1149,12 @@ int32_t KlungosDLCLevelMenu_c_CreateInstance(void* object, void** instance)
     return CreateScene<KlungosDLCLevelMenu>(object, instance);
 }
 
-// 0x825C0B00. A moved selection goes to KlungosDLCLevelMenu_c_vf1_helper.
+// 0x825C0B00. A moved selection goes to KlungosDLCLevelMenu_OnFocusMoved.
 int32_t KlungosDLCLevelMenu::ProcessMessage(XuiMessage* message)
 {
-    if (!IsNotify2(message))
+    if (!IsFocusNotify(message))
         return UIScene::ProcessMessage(message);
-    return KlungosDLCLevelMenu_c_vf1_helper(this, static_cast<const XuiNotifyData*>(message->payload)->source);
+    return KlungosDLCLevelMenu_OnFocusMoved(this, static_cast<const XuiNotifyData*>(message->payload)->source);
 }
 
 // 0x825C0B28 is KlungosDLCLevelMenu's deleting dtor: the body below, then Mem_Free.
@@ -1204,7 +1204,7 @@ void KlungosDLCLevelMenu_c_UpdateLevelButtons(KlungosDLCLevelMenu* scene)
             XuiSend_XM_CONTROL_SET_ENABLE(scene->levelButtons[i], 1);
             status = i + 1 == open ? u"notwon" : u"won";
         }
-        Common_util_82A25780(scene->statusTexts[i], status);
+        XuiTextElement_SetText(scene->statusTexts[i], status);
         LocalizeText(scene->statusTexts[i], text, true);
     }
 }
@@ -1220,11 +1220,11 @@ void KlungosDLCLevelMenu_c_SetupTexts(KlungosDLCLevelMenu* scene)
         LocalizeControl(button, text, true);
     KlungosDLCLevelMenu_c_UpdateLevelButtons(scene);
     scene->skipsSelectionCue = 1;
-    j_XuiElementSetUserFocus(scene->levelButtons[scene->dlcGame->currentLevel], kSharedSlot);
+    XuiElement_FocusForUser(scene->levelButtons[scene->dlcGame->currentLevel], kSharedSlot);
 }
 
 // 0x825C0F98. Starts the pressed level.
-int32_t KlungosDLCLevelMenu::vf13(void* source, int32_t, uint8_t)
+int32_t KlungosDLCLevelMenu::OnPressing(void* source, int32_t, uint8_t)
 {
     int32_t level = 0;
     while (source != levelButtons[level])
@@ -1240,13 +1240,13 @@ int32_t KlungosDLCLevelMenu::vf13(void* source, int32_t, uint8_t)
 }
 
 // 0x825C1040
-int32_t KlungosDLCLevelMenu_c_vf1_helper(KlungosDLCLevelMenu* scene, void* source)
+int32_t KlungosDLCLevelMenu_OnFocusMoved(KlungosDLCLevelMenu* scene, void* source)
 {
     for (int32_t i = 0; i < kDlcLevels; ++i)
     {
-        Common_util_821E81A0(scene->statusTexts[i], 0.5f);
+        XuiElementSetOpacity(scene->statusTexts[i], 0.5f);
         if (source == scene->levelButtons[i] && i < scene->dlcGame->openLevelCount)
-            Common_util_821E81A0(scene->statusTexts[i], 1.0f);
+            XuiElementSetOpacity(scene->statusTexts[i], 1.0f);
     }
     if (scene->hadSelectionChange)
     {
@@ -1258,7 +1258,7 @@ int32_t KlungosDLCLevelMenu_c_vf1_helper(KlungosDLCLevelMenu* scene, void* sourc
 }
 
 // 0x825C1120. A press on a locked level plays its cue; B goes back to the main menu.
-void KlungosDLCLevelMenu::vf6(float)
+void KlungosDLCLevelMenu::Update(float)
 {
     if (g_storageBoxState == kStorageBoxUp)
         return;
@@ -1294,10 +1294,10 @@ KlungosDLCLevelWon::~KlungosDLCLevelWon()
         KlungosDLC_AdvanceToNextLevel(dlcGame);
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosDLCLevelWon::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825C13D8
@@ -1314,7 +1314,7 @@ int32_t KlungosDLCLevelWon::OnInit(const void* data)
 }
 
 // 0x825C14D0. Once the level is won it awards it, then closes when the machine lets it.
-void KlungosDLCLevelWon::vf6(float)
+void KlungosDLCLevelWon::Update(float)
 {
     if (dlcGame->ship->state != kDlcGameWon)
         return;
@@ -1336,7 +1336,7 @@ int32_t KlungosDLCMainMenu_c_CreateInstance(void* object, void** instance)
 // 0x825C1608. A moved selection plays the move cue.
 int32_t KlungosDLCMainMenu::ProcessMessage(XuiMessage* message)
 {
-    if (!IsNotify2(message))
+    if (!IsFocusNotify(message))
         return UIScene::ProcessMessage(message);
     if (hadSelectionChange)
         PlayCue(dlcGame, &dlcGame->selectionCue);
@@ -1379,14 +1379,14 @@ void KlungosDLCMainMenu_c_LocalizeTexts(KlungosDLCMainMenu* scene)
 }
 
 // The vtable holds PressMainMenuButton's 0x825D4C10 here.
-int32_t KlungosDLCMainMenu::vf13(void* source, int32_t, uint8_t)
+int32_t KlungosDLCMainMenu::OnPressing(void* source, int32_t, uint8_t)
 {
     return PressMainMenuButton(*this, source);
 }
 
 // 0x825C19D0. The Xbox checks the three buttons eight times over,
 // so a press on a disabled one plays its cue eight times.
-void KlungosDLCMainMenu::vf6(float)
+void KlungosDLCMainMenu::Update(float)
 {
     if (g_storageBoxState == kStorageBoxUp)
         return;
@@ -1418,10 +1418,10 @@ KlungosDLCSplashScreen::~KlungosDLCSplashScreen()
         KlungosDLC_SetState(dlcGame, nextScreen);
 }
 
-// The vtable holds UIScene_ProcessMessage_wrapper itself here.
+// The vtable holds UIScene_ProcessMessageExceptFocus itself here.
 int32_t KlungosDLCSplashScreen::ProcessMessage(XuiMessage* message)
 {
-    return UIScene_ProcessMessage_wrapper(this, message);
+    return UIScene_ProcessMessageExceptFocus(this, message);
 }
 
 // 0x825C1CB0. The machine is played from the slot the splash screen opened for.
@@ -1448,7 +1448,7 @@ void KlungosDLCSplashScreen_c_LocalizeTexts(KlungosDLCSplashScreen* scene)
 }
 
 // 0x825C1E90
-void KlungosDLCSplashScreen::vf6(float)
+void KlungosDLCSplashScreen::Update(float)
 {
     if (g_storageBoxState == kStorageBoxUp || !(PadPressed(userIndex) & kButtonStart))
         return;

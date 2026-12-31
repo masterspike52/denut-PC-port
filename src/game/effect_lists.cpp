@@ -72,7 +72,7 @@ EffectListInstance::~EffectListInstance()
     for (Child* child = firstChild; child;)
     {
         Child* const next = child->next;
-        Common_util_821ED860(childManager, child->effect);
+        EffectManager_RemoveEffect(childManager, child->effect);
         Mem_Free(child);
         child = next;
     }
@@ -80,15 +80,15 @@ EffectListInstance::~EffectListInstance()
 }
 
 // 0x822FFC68
-int32_t EffectListInstance::vf1(int32_t param, uintptr_t value)
+int32_t EffectListInstance::SetParameter(int32_t param, uintptr_t value)
 {
     for (Child* child = firstChild; child; child = child->next)
-        child->instance->vf1(param, value);
+        child->instance->SetParameter(param, value);
     if (param != 5)
-        return EffectInstance::vf1(param, value);
+        return EffectInstance::SetParameter(param, value);
     startTime = lastUpdateTime;
     ownerEffect->isActive = 1;
-    Common_util_8221BA90(this, 5, 0, 0);
+    EffectInstance_RecordParameter(this, 5, 0, 0);
     return 0;
 }
 
@@ -143,7 +143,7 @@ EffectListSystem::~EffectListSystem()
 // 0x822FFD00, EffectListSystem's deleting destructor: the body above, then Mem_Free.
 
 // 0x822FFDD0
-EffectInstance* EffectListSystem::vf1(void* asset, Effect* effect, float time, const AssetId* id, void*)
+EffectInstance* EffectListSystem::CreateInstance(void* asset, Effect* effect, float time, const AssetId* id, void*)
 {
     auto* const node = static_cast<Node*>(Mem_Alloc(sizeof(Node)));
     node->instance = new EffectListInstance(effect, asset, time, id, manager);
@@ -153,7 +153,7 @@ EffectInstance* EffectListSystem::vf1(void* asset, Effect* effect, float time, c
 }
 
 // 0x82266D00
-void EffectListSystem::vf3(GameWorld*, float time)
+void EffectListSystem::Update(GameWorld*, float time)
 {
     for (Node* node = firstNode; node;)
     {
@@ -166,7 +166,7 @@ void EffectListSystem::vf3(GameWorld*, float time)
         }
         else
         {
-            Common_util_821ED860(manager, effect);
+            EffectManager_RemoveEffect(manager, effect);
             node = next;
         }
     }

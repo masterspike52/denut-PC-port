@@ -50,7 +50,7 @@ static_assert(sizeof(EntitySceneControlBanjoXStartScreenParams) == 0xC8);
 void EntitySceneControlBanjoXStartScreen_GetSize(ObjectSizes* sizes);                            // 0x8244FB38
 int32_t EntitySceneControlBanjoXStartScreen_Init(Object* object, const ObjCreateParams* params); // 0x8244FB50
 void EntitySceneControlBanjoXStartScreen_HandleMessage(Object* object, void* message);           // 0x8244FBF0
-void EntitySceneControlBanjoXStartScreen_Slot5(Object* object, GameWorld* world, float frameTime); // 0x8244FDB8
+void EntitySceneControlBanjoXStartScreen_Step(Object* object, GameWorld* world, float frameTime); // 0x8244FDB8
 void EntitySceneControlBanjoXStartScreen_SetState(EntitySceneControlBanjoXStartScreen* self,
                                                   int32_t state); // 0x82450080
 const ObjectClass* EntitySceneControlBanjoXStartScreen_GetClass(); // 0x82275020
@@ -71,12 +71,12 @@ void EntitySceneControlBanjoXStartScreenButtonHandler_GetSize(ObjectSizes* sizes
 int32_t EntitySceneControlBanjoXStartScreenButtonHandler_Init(Object* object,
                                                               const ObjCreateParams* params); // 0x82450188
 void EntitySceneControlBanjoXStartScreenButtonHandler_Destroy(Object* object);                // 0x824501A0
-void j_sceneControlObj_HandleMessage(Object* object, void* message);                          // 0x824501C0
-void EntitySceneControlBanjoXStartScreenButtonHandler_Slot5(Object* object, GameWorld* world,
+void sceneControlObj_ForwardMessage(Object* object, void* message);                          // 0x824501C0
+void EntitySceneControlBanjoXStartScreenButtonHandler_Step(Object* object, GameWorld* world,
                                                             float frameTime); // 0x824501C8
 bool EntitySceneControlBanjoXStartScreenButtonHandler_OnNoProfileConfirm(void* data, Profile* owner); // 0x82450528
 bool EntitySceneControlBanjoXStartScreenButtonHandler_OnNoProfileCancel(void* data, Profile* owner);  // 0x82450570
-bool UsesStr_startscreen_bootedlostconnection_callback_824505B8(void* data, Profile* owner);          // 0x824505B8
+bool EntitySceneControlBanjoXStartScreenButtonHandler_OnBootedBoxClosed(void* data, Profile* owner);          // 0x824505B8
 const ObjectClass* EntitySceneControlBanjoXStartScreenButtonHandler_GetClass();                       // 0x821B1360
 
 // Type 247: makes a vehicle editor for the scene. 192 bytes on the Xbox.
@@ -86,7 +86,7 @@ struct EntitySceneControlEditVehicle : SceneControlObj
     VehicleEditor* editor; // 0x80, the editor
     Entity* ownedEntity;   // 0x84, taken out of the world with it
     uint8_t unk88[4];
-    AssetIdList* unk8C; // 0x8C
+    AssetIdList* assetIds; // 0x8C
     uint8_t unk90[4];
     uint32_t unk94; // 0x94
     uint32_t unk98; // 0x98
@@ -132,7 +132,7 @@ struct EntitySceneControlSpiralMountFatBanjo : SceneControlObj
 {
     AssetId firstScript;    // 0x70
     AssetId secondScript;   // 0x74
-    Entity* playerEntity;   // 0x78, the entity, from Common_util_821F4D38
+    Entity* playerEntity;   // 0x78, the entity, from World_GetLocalPlayerActor
     float scriptDelay;      // 0x7C, how long until the next script
     float startScriptDelay; // 0x80, where it starts from
     float minScriptDelay;   // 0x84, the least and the most time between two

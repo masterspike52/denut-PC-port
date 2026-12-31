@@ -47,7 +47,7 @@ HavokActionMouseSpring::HavokActionMouseSpring(const Vec4* point, const Vec4* go
     if (void* const world = HavokEntity_World(body))
     {
         HavokSphereShape sphere;
-        hkpSphereShape_ctor_8292ACF0(&sphere, 1.0f);
+        hkpSphereShape_ctor(&sphere, 1.0f);
         const Matrix44 at{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, *goal}};
         HavokCollidable collidable;
         hkpCollidable_Ctor(&collidable, &sphere, &at);
@@ -73,23 +73,23 @@ void HavokActionMouseSpring::ApplyAction(const HavokStepInfo* step)
     hkVector4_setTransformedPos(&point, &transform, &localPoint);
     const Vec4 offset = Vec4_Sub(point, target);
 
-    void* motion = Class82115894_util_8296AEF8(body);
+    void* motion = hkpRigidBody_getStoredDynamicMotion(body);
     if (!motion)
         motion = HavokEntity_Motion(body);
     const float inverseMass = HavokMotion_InverseInertiaAndMass(motion).w;
     const Vec4 arm = Vec4_Sub(point, HavokEntity_CenterOfMass(body));
     Matrix44 armCross{};
-    Class82115894_util(&armCross, &arm);
+    hkMatrix3_setCrossSkewSymmetric(&armCross, &arm);
     Matrix44 inverseInertia{};
-    HavokMotion_Vf10(motion, &inverseInertia);
+    HavokMotion_GetInverseInertiaWorld(motion, &inverseInertia);
     Matrix44 response{};
     response.r[0].x = inverseMass;
     response.r[1].y = inverseMass;
     response.r[2].z = inverseMass;
     Matrix44 half{};
-    hkMatrix3_setMul_8291F118(&half, &armCross, &inverseInertia);
+    hkMatrix3_setMul(&half, &armCross, &inverseInertia);
     Matrix44 turning{};
-    hkMatrix3_setMul_8291F118(&turning, &half, &armCross);
+    hkMatrix3_setMul(&turning, &half, &armCross);
     hkMatrix3_sub(&response, &turning);
     if (hkMatrix3_invert(&response, kInvertEpsilon) != 0)
         return;
@@ -108,7 +108,7 @@ void HavokActionMouseSpring::ApplyAction(const HavokStepInfo* step)
     const Vec4 change = Vec4_Add(Vec4_Scaled(speed, Frame_ShareOver(damping, step->deltaTime, kXboxStepRate)),
                                  Vec4_Scaled(offset, pull));
     Vec4 impulse;
-    hkVector4_setRotatedDir_8291BCF0(&impulse, &response, &change);
+    hkVector4_setMulMatrix3(&impulse, &response, &change);
     impulse = Vec4_Scaled(impulse, -1.0f);
 
     const float most = maxAcceleration * step->deltaTime * hkpRigidBody_getMass(motion);
@@ -116,7 +116,7 @@ void HavokActionMouseSpring::ApplyAction(const HavokStepInfo* step)
     if (squared > most * most)
         impulse = Vec4_Scaled(impulse, 1.0f / std::sqrt(squared) * most);
     hkpEntity_Activate(body);
-    HavokMotion_Vf19(HavokEntity_Motion(body), &impulse, &point);
+    HavokMotion_ApplyPointImpulse(HavokEntity_Motion(body), &impulse, &point);
 }
 
 // 0x82338FA0

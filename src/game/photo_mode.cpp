@@ -139,7 +139,7 @@ int32_t PhotoMode_Enter(PhotoMode* mode, Profile* player, void (*onExit)(), cons
     mode->onExit = onExit;
     mode->justEntered = 1;
     GameWorld* const world = mode->world;
-    EnclosedArea* const group = Group8221A350_82516A48(mode, player, key);
+    EnclosedArea* const group = PhotoMode_FindStartArea(mode, player, key);
     PhotoMode_SetState(mode, 1);
 
     const Vec4 position = mode->camera.position;
@@ -159,7 +159,7 @@ int32_t PhotoMode_Enter(PhotoMode* mode, Profile* player, void (*onExit)(), cons
             entry->start = position;
         }
     }
-    Group8221A350_82516800(mode);
+    PhotoMode_UpdateUnderwaterFlag(mode);
 
     mode->startPosition = mode->camera.position;
     Entity* anchor = PlayerAvatar(world, player);
@@ -226,14 +226,14 @@ void PhotoMode_SetState(PhotoMode* mode, int32_t state)
         {
             Audio_PlayCueFromTable(g_frontendSounds, kMenuShowSound);
             IngameView_ShowButtonMenu(player, 2);
-            Class82159A48_util_825527F8(player, "PhotoTakePhoto", "PhotoQuit", "", "PhotoAlbum", "", "", "", "", "", "");
+            FullButtonMenu_SetAllLabels(player, "PhotoTakePhoto", "PhotoQuit", "", "PhotoAlbum", "", "", "", "", "", "");
         }
         break;
     case 4:
         if (g_session.hasFirstPlayer)
         {
             IngameView_ShowButtonMenu(player, 8);
-            Class82159A48_util_825527F8(player, "save", "cancel", "ChooseStorageDevice", "", "", "", "", "", "", "");
+            FullButtonMenu_SetAllLabels(player, "save", "cancel", "ChooseStorageDevice", "", "", "", "", "", "", "");
         }
         break;
     case 0:
@@ -247,7 +247,7 @@ void PhotoMode_SetState(PhotoMode* mode, int32_t state)
         if (g_session.hasFirstPlayer)
         {
             GameText_GetIngame("savegameinprogress", text, kTextCapacity, 1);
-            mode->savingBox = static_cast<int32_t>(Common_util_8255AE48(player, mode->world, text));
+            mode->savingBox = static_cast<int32_t>(MessageBox_ShowWithoutButtons(player, mode->world, text));
             mode->saveStartTime = Time_SinceStartup();
         }
         break;
@@ -274,7 +274,7 @@ void PhotoMode_SetState(PhotoMode* mode, int32_t state)
         break;
     case 13:
         if (g_session.hasFirstPlayer)
-            Player_LoadSave(player, 1, UsesStr_ReplayPhotoHideShow_callback_82516F68, reinterpret_cast<uintptr_t>(mode),
+            Profile_ChooseSaveDevice(player, 1, PhotoMode_OnStoragePicked, reinterpret_cast<uintptr_t>(mode),
                             0);
         break;
     case 14:
@@ -291,7 +291,7 @@ void PhotoMode_SetState(PhotoMode* mode, int32_t state)
 
 // 0x82516A48. The keyed entry's group; without a key, the player's view's while viewport camera is that view's,
 // else the slot's viewport camera's.
-EnclosedArea* Group8221A350_82516A48(PhotoMode* mode, Profile* player, const void* key)
+EnclosedArea* PhotoMode_FindStartArea(PhotoMode* mode, Profile* player, const void* key)
 {
     GameWorld* const world = mode->world;
     const uint32_t slot = g_session.hasFirstPlayer ? Player_SlotFromController(player) : 0;
@@ -313,14 +313,14 @@ EnclosedArea* Group8221A350_82516A48(PhotoMode* mode, Profile* player, const voi
 }
 
 // 0x82516800. Moves the camera's entry along, then marks the camera under water (0x20) when it's below the water,
-// or when its group's enclosed box isn't open or it's past the box's plane; else 0x10.
-void Group8221A350_82516800(PhotoMode* mode)
+// or in an enclosed area with water and has no box or is past the box's plane; else 0x10.
+void PhotoMode_UpdateUnderwaterFlag(PhotoMode* mode)
 {
     GameWorld* const world = mode->world;
     const Vec4 position = mode->camera.position;
     bool hidden = false;
     float height = 0.0f;
-    if (world->water && Common_util_8221D328(world->water, &position.x, &height, nullptr, 0) && height > position.y)
+    if (world->water && LevelWater_GetHeight(world->water, &position.x, &height, nullptr, 0) && height > position.y)
     {
         hidden = true;
     }
@@ -418,7 +418,7 @@ const PadSample& StepPads(PhotoMode* mode)
 // A press of any of the buttons, unless the quit box is up or an invite waits.
 bool Pressed(const PadSample& sample, uint32_t buttons)
 {
-    return (sample.pressed & buttons) && g_quitMessageBoxId == -1 && !Live_HasPendingInvite();
+    return (sample.pressed & buttons) && g_quitMessageBoxId == -1 && !Storage_IsMessageBoxOpen();
 }
 
 void StopEffect(PhotoMode* mode)
@@ -457,7 +457,7 @@ void PlaceAcross(PhotoMode* mode)
 } // namespace
 
 // 0x82269D20. States 8 and 9 hold their message 3 seconds; after the step the flash fades.
-void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
+void PhotoMode_Update(PhotoMode* mode)
 {
     PlaceAcross(mode);
     if (mode->state == 8)
@@ -475,9 +475,9 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
     {
     case 1:
     {
-        Group8221A350_82516800(mode);
+        PhotoMode_UpdateUnderwaterFlag(mode);
         const PadSample& sample = StepPads(mode);
-        Group823AEA80(mode->viewfinderQuad);
+        ScreenTextureQuad_Queue(mode->viewfinderQuad);
         if (Pressed(sample, kButtonB))
         {
             PhotoMode_Exit(mode);
@@ -520,7 +520,7 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
                 {
                     Audio_PlayCueFromTable(g_frontendSounds, kMenuShowSound);
                     IngameView_ShowButtonMenu(player, 2);
-                    Class82159A48_util_825527F8(player, "PhotoTakePhoto", "PhotoQuit", "", "PhotoAlbum", "", "", "", "", "", "");
+                    FullButtonMenu_SetAllLabels(player, "PhotoTakePhoto", "PhotoQuit", "", "PhotoAlbum", "", "", "", "", "", "");
                 }
                 else
                 {
@@ -534,7 +534,7 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
 
     case 2:
     {
-        Group8221A350_82516800(mode);
+        PhotoMode_UpdateUnderwaterFlag(mode);
         int32_t next = 1;
         if (g_systemUIState != 1 && !g_systemUIBlockers)
         {
@@ -562,9 +562,9 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
     }
 
     case 3:
-        Group8221A350_82516800(mode);
+        PhotoMode_UpdateUnderwaterFlag(mode);
         Audio_PlayCueFromTable(g_frontendSounds, kShutterSound);
-        if (WorldHook8_util(&g_photoTexture))
+        if (FrontBuffer_CopyToTexture(&g_photoTexture))
         {
             PhotoMode_SetState(mode, 4);
             mode->flash = kFlashStart;
@@ -573,9 +573,9 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
 
     case 4:
     {
-        Group8221A350_82516800(mode);
+        PhotoMode_UpdateUnderwaterFlag(mode);
         const PadSample& sample = StepPads(mode);
-        Group823AEA80(mode->polaroidQuad);
+        ScreenTextureQuad_Queue(mode->polaroidQuad);
         if (Pressed(sample, kButtonX))
         {
             Audio_PlayCueFromTable(g_frontendSounds, kDeviceSound);
@@ -594,26 +594,26 @@ void UsesStr_ReplayPhotoHideShow(PhotoMode* mode)
             PhotoMode_SetState(mode, 12);
             return;
         }
-        if (!Profile_FindLocal_wrapper(player))
+        if (!Profile_IsContentDeviceReady(player))
         {
             PhotoMode_SetState(mode, 14);
             return;
         }
         Audio_PlayCueFromTable(g_frontendSounds, kSaveSound);
         PhotoAlbum* const album = PhotoAlbum_Get();
-        UsesStr_ReplayPhotoHideShow_helper_82516250(mode, &g_photoTexture, true, true);
+        PhotoMode_EncodePhoto(mode, &g_photoTexture, true, true);
         ReplayAlbum_FindSaved(album);
         if (Array_Count(album->SaveSlotAlbum::usedSlots) < album->SaveSlotAlbum::slotCount)
         {
             PhotoMode_SetState(mode, 7);
             PhotoAlbum_SavePhoto(album, -1, nullptr, nullptr, nullptr, nullptr, true, mode->photoBuffer, mode->thumbnailBuffer,
-                                 MultiRef_callback_82516F10, mode);
+                                 PhotoMode_OnPhotoSaved, mode);
         }
         else
         {
             // A full album lets the player pick a photo to save over.
             PhotoMode_SetState(mode, 5);
-            mode->albumScene = static_cast<int32_t>(OpenAlbum(mode, UsesStr_ReplayPhotoHideShow_callback, true));
+            mode->albumScene = static_cast<int32_t>(OpenAlbum(mode, PhotoMode_OnAlbumSlotPicked, true));
         }
         return;
     }
@@ -645,13 +645,13 @@ int32_t PhotoMode_Exit(PhotoMode* mode)
     level->display->healthBadges->isShown = 1;
     PhotoMode_SetState(mode, 0);
     if (EnclosedAreaSegment* const entry = FindSegment(world, &mode->camera))
-        InlineArray_Remove_822ED9F0(&world->enclosedAreaSegments, entry);
+        InlineArray_RemoveUnordered(&world->enclosedAreaSegments, entry);
     if (Profile* const player = g_session.players[0])
     {
         Entity* const avatar = PlayerAvatar(world, player);
         IngameView_HideButtonMenu(player, 0xFFE, 1);
         if (avatar)
-            entityStateDriveVehicle_util_82552D70(avatar);
+            IngameView_UpdateFaceButtonMenu(avatar);
     }
     StopEffect(mode);
     if (mode->onExit)
@@ -660,7 +660,7 @@ int32_t PhotoMode_Exit(PhotoMode* mode)
 }
 
 // 0x82515F40
-bool Group822E9860_82515F40(D3DTexture* texture, D3DXBuffer** photo, D3DXBuffer** thumbnail)
+bool Photo_EncodeJpegAndThumbnail(D3DTexture* texture, D3DXBuffer** photo, D3DXBuffer** thumbnail)
 {
     constexpr uint32_t kJpeg = 1; // D3DXIFF_JPG
     constexpr uint32_t kPng = 3;  // D3DXIFF_PNG
@@ -671,7 +671,7 @@ bool Group822E9860_82515F40(D3DTexture* texture, D3DXBuffer** photo, D3DXBuffer*
         *photo = nullptr;
     if (thumbnail)
         *thumbnail = nullptr;
-    if (Class82156DB0_util_82700B38(&jpeg, kJpeg, texture, nullptr) < 0)
+    if (D3DXSaveTextureToFileInMemory(&jpeg, kJpeg, texture, nullptr) < 0)
         return false;
     if (thumbnail)
     {
@@ -682,9 +682,9 @@ bool Group822E9860_82515F40(D3DTexture* texture, D3DXBuffer** photo, D3DXBuffer*
         const auto smallWidth = static_cast<uint32_t>(static_cast<int64_t>(width * scale));
         const auto smallHeight = static_cast<uint32_t>(static_cast<int64_t>(static_cast<float>(desc.height) * scale));
         D3DTexture* small = nullptr;
-        if (Group822E9860(jpeg->GetBufferPointer(), jpeg->GetBufferSize(), smallWidth, smallHeight, &small) >= 0)
+        if (D3DTexture_CreateFromImage(jpeg->GetBufferPointer(), jpeg->GetBufferSize(), smallWidth, smallHeight, &small) >= 0)
         {
-            if (Class82156DB0_util_82700B38(thumbnail, kPng, small, nullptr) >= 0)
+            if (D3DXSaveTextureToFileInMemory(thumbnail, kPng, small, nullptr) >= 0)
                 made = true;
             Resource_UnbindAndRelease(&small);
         }
@@ -697,7 +697,7 @@ bool Group822E9860_82515F40(D3DTexture* texture, D3DXBuffer** photo, D3DXBuffer*
 }
 
 // 0x82516250. Releases the buffers asked for first.
-bool UsesStr_ReplayPhotoHideShow_helper_82516250(PhotoMode* mode, D3DTexture* texture, bool photo, bool thumbnail)
+bool PhotoMode_EncodePhoto(PhotoMode* mode, D3DTexture* texture, bool photo, bool thumbnail)
 {
     if (photo && mode->photoBuffer)
     {
@@ -709,11 +709,11 @@ bool UsesStr_ReplayPhotoHideShow_helper_82516250(PhotoMode* mode, D3DTexture* te
         mode->thumbnailBuffer->Release();
         mode->thumbnailBuffer = nullptr;
     }
-    return Group822E9860_82515F40(texture, photo ? &mode->photoBuffer : nullptr, thumbnail ? &mode->thumbnailBuffer : nullptr);
+    return Photo_EncodeJpegAndThumbnail(texture, photo ? &mode->photoBuffer : nullptr, thumbnail ? &mode->thumbnailBuffer : nullptr);
 }
 
 // 0x82516E20. Saves over the slot the album picked, or goes back to flying.
-void UsesStr_ReplayPhotoHideShow_callback(PhotoMode* mode)
+void PhotoMode_OnAlbumSlotPicked(PhotoMode* mode)
 {
     PhotoAlbum* const album = PhotoAlbum_Get();
     mode->albumScene = -1;
@@ -723,7 +723,7 @@ void UsesStr_ReplayPhotoHideShow_callback(PhotoMode* mode)
     {
         PhotoMode_SetState(mode, 7);
         PhotoAlbum_SavePhoto(album, mode->pickedEntry, nullptr, nullptr, nullptr, nullptr, true, mode->photoBuffer, mode->thumbnailBuffer,
-                             MultiRef_callback_82516F10, mode);
+                             PhotoMode_OnPhotoSaved, mode);
         mode->pickedEntry = -1;
     }
     else
@@ -741,7 +741,7 @@ void PhotoMode_OnSceneClosed(PhotoMode* mode)
 }
 
 // 0x82516F10. 9 once saved, 11 without room, else 8.
-void MultiRef_callback_82516F10(int32_t error, void* mode)
+void PhotoMode_OnPhotoSaved(int32_t error, void* mode)
 {
     auto* const photoMode = static_cast<PhotoMode*>(mode);
     if (!error)
@@ -760,7 +760,7 @@ bool PhotoMode_OnErrorDismissed(void* mode, Profile*)
 }
 
 // 0x82516F68
-void UsesStr_ReplayPhotoHideShow_callback_82516F68(uintptr_t mode, Profile*)
+void PhotoMode_OnStoragePicked(uintptr_t mode, Profile*)
 {
     PhotoMode_SetState(reinterpret_cast<PhotoMode*>(mode), 4);
 }
@@ -773,19 +773,19 @@ bool PhotoMode_OnNoStorageDismissed(void* mode, Profile*)
 }
 
 // 0x825162F0. Where the move takes the camera: x, y and z at 10, 5 and 20 a second, turned by its angles.
-void WorldHook7_helper_825162F0(const Camera* camera, const float* move, float step, float speed, Vec4* out)
+void PhotoMode_CalcMovedPosition(const Camera* camera, const float* move, float step, float speed, Vec4* out)
 {
     const Vec4 local{speed * 10.0f * move[0] * step, speed * 5.0f * move[1] * step, speed * 20.0f * move[2] * step,
                      0.0f};
-    *out = Add(camera->position, Common_util_82234CA8(&camera->pitch, local));
+    *out = Add(camera->position, Vector3_RotateByEulerXYZ(&camera->pitch, local));
 }
 
 // 0x822BF848. Slides a sphere from from toward to, off what it hits, up to ten times; the first step goes no further
 // than limit. When the last try finds nothing to slide off, it stays at from.
-void WorldHook7_helper_822BF848(GameWorld* world, Vec4* out, const Vec4& from, const Vec4& to, float limit)
+void World_SlideCameraSphere(GameWorld* world, Vec4* out, const Vec4& from, const Vec4& to, float limit)
 {
     constexpr float kClearance = 0.751f; // flt_8210A11C
-    WorldQuery* const entry = Common_util_8223A330(world->queries);
+    WorldQuery* const entry = WorldQueries_ClaimQuery(world->queries);
     *out = to;
     entry->collisionLayers = kCastLayers;
     uint32_t tries = 10;
@@ -794,7 +794,7 @@ void WorldHook7_helper_822BF848(GameWorld* world, Vec4* out, const Vec4& from, c
     {
         Vec4 end = *out;
         --tries;
-        if (!Common_util_82394E98(entry, &from, &end, kCastRadius, kCastMask, kCastExclude, 0, 0))
+        if (!WorldQuery_SphereCast(entry, &from, &end, kCastRadius, kCastMask, kCastExclude, 0, 0))
         {
             if (!tries)
                 *out = from;
@@ -831,18 +831,18 @@ void WorldHook7_helper_822BF848(GameWorld* world, Vec4* out, const Vec4& from, c
 
 // 0x822BFAC0. 1 when a sphere at the point overlaps something, or a thin cast to the target hits an entity other
 // than self. behind, if given, says the overlap, or that such a hit faces away from the cast past 0.01 out.
-int32_t WorldHook7_helper_822BFAC0(GameWorld* world, const Entity* self, int32_t* behind, const Vec4& point,
+int32_t World_IsCameraBlocked(GameWorld* world, const Entity* self, int32_t* behind, const Vec4& point,
                                    const Vec4& target)
 {
     constexpr float kThinRadius = 0.1f;  // flt_820FF3BC
     constexpr float kNearEnough = 0.01f; // flt_821051C0
-    WorldQuery* const entry = Common_util_8223A330(world->queries);
+    WorldQuery* const entry = WorldQueries_ClaimQuery(world->queries);
     entry->collisionLayers = kCastLayers;
-    const int32_t overlaps = WorldHook7_util_82241D38(entry, &point, kCastRadius, kCastMask, kCastExclude, 0) > 0;
+    const int32_t overlaps = WorldQuery_SphereOverlap(entry, &point, kCastRadius, kCastMask, kCastExclude, 0) > 0;
     int32_t result = overlaps;
     int32_t away = overlaps;
     Vec4 end = target;
-    if (!overlaps && Common_util_82394E98(entry, &point, &end, kThinRadius, kCastMask, kCastExclude, 0, 0))
+    if (!overlaps && WorldQuery_SphereCast(entry, &point, &end, kThinRadius, kCastMask, kCastExclude, 0, 0))
     {
         const auto* const hit = reinterpret_cast<const CastHit*>(entry->results[0].hits->begin);
         if (hit && self && hit->entity && hit->entity != self)
@@ -852,7 +852,7 @@ int32_t WorldHook7_helper_822BFAC0(GameWorld* world, const Entity* self, int32_t
             if (std::fabs(offset.x) > kNearEnough || std::fabs(offset.y) > kNearEnough ||
                 std::fabs(offset.z) > kNearEnough)
             {
-                if (Dot3(banjoactorBody_util_82264788(hit), offset) > 0.0f)
+                if (Dot3(CastHit_GetFaceNormal(hit), offset) > 0.0f)
                     away = 1;
             }
         }
@@ -865,7 +865,7 @@ int32_t WorldHook7_helper_822BFAC0(GameWorld* world, const Entity* self, int32_t
 
 // 0x82516C30. With the camera inside something, tries points 1 to 29 out along back, up, forward, right and left,
 // and takes the first that's clear; failing that, the first that only hits a face turned toward the player.
-void WorldHook7_helper_82516C30(PhotoMode* mode)
+void PhotoMode_MoveCameraOutOfWalls(PhotoMode* mode)
 {
     Camera& camera = mode->camera;
     const float yaw = camera.yaw;
@@ -877,19 +877,19 @@ void WorldHook7_helper_82516C30(PhotoMode* mode)
     {
         if (Entity* const entity = mode->world->players[profile->padIndex].entity)
         {
-            const EntityAC8* const mind = entity->body;
-            void* const body = mind->physicsKind ? entity->rigidBody : mind->capsule->characterBody->rigidBody;
+            const ActorBody* const actorBody = entity->body;
+            void* const body = actorBody->physicsKind ? entity->rigidBody : actorBody->capsule->characterBody->rigidBody;
             if (body)
-                target = Common_util_8234ABB0(body);
+                target = HavokRigidBody_GetCurrentPosition(body);
             player = entity;
         }
     }
-    if (!WorldHook7_helper_822BFAC0(mode->world, player, nullptr, start, target))
+    if (!World_IsCameraBlocked(mode->world, player, nullptr, start, target))
         return;
 
     // The Xbox's v36 | v68 and v41 | v73; v36 and v41 aren't set, so they're taken as -z and x.
-    const Vec4 forward = WorldHook7_util(FromConstant(kVecNegUnitZ), yaw);
-    const Vec4 right = WorldHook7_util(FromConstant(kVecUnitX), yaw);
+    const Vec4 forward = Vector3_RotateAboutY(FromConstant(kVecNegUnitZ), yaw);
+    const Vec4 right = Vector3_RotateAboutY(FromConstant(kVecUnitX), yaw);
     const Vec4 directions[5] = {Vec4{-forward.x, -forward.y, -forward.z, -forward.w}, FromConstant(kVecUnitY),
                                 forward, right, Vec4{-right.x, -right.y, -right.z, -right.w}};
     bool found = false;
@@ -900,7 +900,7 @@ void WorldHook7_helper_82516C30(PhotoMode* mode)
         for (const Vec4& direction : directions)
         {
             const Vec4 candidate = MulAdd(direction, static_cast<float>(distance), start);
-            if (!WorldHook7_helper_822BFAC0(mode->world, player, &behind, candidate, target))
+            if (!World_IsCameraBlocked(mode->world, player, &behind, candidate, target))
             {
                 camera.position = candidate;
                 return;
@@ -918,7 +918,7 @@ void WorldHook7_helper_82516C30(PhotoMode* mode)
 
 // 0x82268538. In state 1 flies the camera from its pad: the left stick and d-pad move it (the triggers speed it up
 // and slow it), the right stick turns it, and its focus follows the eased distance to what it looks at.
-void WorldHook7_helper_82268538(PhotoMode* mode)
+void PhotoMode_FlyCamera(PhotoMode* mode)
 {
     constexpr float kTurnRate = -2.0943952f; // flt_82109894
     constexpr float kRange = 30.0f;          // flt_821024E0
@@ -927,7 +927,7 @@ void WorldHook7_helper_82268538(PhotoMode* mode)
         const float step = g_frameTime;
         float speed = 1.0f;
         if (mode->justEntered)
-            WorldHook7_helper_82516C30(mode);
+            PhotoMode_MoveCameraOutOfWalls(mode);
         const WorldPad* const pad = mode->pad;
         const PadSample& sample = pad->state.samples[pad->state.latestIndex];
         if (sample.held & 0x40)
@@ -947,25 +947,25 @@ void WorldHook7_helper_82268538(PhotoMode* mode)
 
         Camera& camera = mode->camera;
         Vec4 wanted;
-        WorldHook7_helper_825162F0(&camera, move, step, speed, &wanted);
+        PhotoMode_CalcMovedPosition(&camera, move, step, speed, &wanted);
         const Vec4 offset = Sub(wanted, mode->startPosition);
         if (Length3(offset) > kRange)
             wanted = MulAdd(Vec3_Normalize(offset), kRange, mode->startPosition);
         Vec4 position;
-        WorldHook7_helper_822BF848(mode->world, &position, camera.position, wanted, step * 4.0f);
+        World_SlideCameraSphere(mode->world, &position, camera.position, wanted, step * 4.0f);
         camera.position = position;
         camera.roll = step * -0.0f + camera.roll;
         camera.yaw = turn * step * kTurnRate + camera.yaw;
         camera.pitch = pitch * step * kTurnRate + camera.pitch;
-        entityMindPlayer_util_8221E908(&camera, &camera.lookAt);
+        Camera_GetDirection(&camera, &camera.lookAt);
         camera.lookAt = MulAdd(camera.lookAt, 3.0f, camera.position);
 
         Vec4 direction;
-        entityMindPlayer_util_8221E908(&camera, &direction);
+        Camera_GetDirection(&camera, &direction);
         Vec4 seen = MulAdd(direction, 2000.0f, camera.position);
-        WorldQuery* const query = Common_util_8223A330(mode->world->queries);
+        WorldQuery* const query = WorldQueries_ClaimQuery(mode->world->queries);
         ClearIgnored(query);
-        Common_util_82241C30(query, &camera.position, &seen, kCastMask, 1, 0);
+        WorldQuery_CastRay(query, &camera.position, &seen, kCastMask, 1, 0);
         ReleaseQuery(query);
         mode->focusDistance +=
             (Length3(Sub(camera.position, seen)) - mode->focusDistance) * Frame_ShareOver(0.12f, step);
@@ -996,14 +996,14 @@ void PhotoMode_Init(PhotoMode* mode, GameWorld* world)
 
     AssetId id;
     NamedAssets_Find("photo_viewfinder", &id);
-    Group823AE9F8(&mode->viewfinderQuad, &id, 0xFFFFFFFF);
+    ScreenTextureQuad_Create(&mode->viewfinderQuad, &id, 0xFFFFFFFF);
     mode->viewfinderQuad->y = static_cast<float>(height / 2);
 
     NamedAssets_Find("photo_polaroid", &id);
-    Group823AE9F8(&mode->polaroidQuad, &id, 0xFFFFFFFF);
+    ScreenTextureQuad_Create(&mode->polaroidQuad, &id, 0xFFFFFFFF);
     ScreenTextureQuad* const polaroid = mode->polaroidQuad;
-    const float textureWidth = static_cast<float>(GetU16_24(polaroid->texture));
-    const float textureHeight = static_cast<float>(GetU16_26(polaroid->texture));
+    const float textureWidth = static_cast<float>(TextureRecord_GetWidth(polaroid->texture));
+    const float textureHeight = static_cast<float>(TextureRecord_GetHeight(polaroid->texture));
     const float scale = polaroid->scaleX;
     const float fit = kPolaroidWidth / (scale * textureWidth);
     const float shownWidth = scale * textureWidth * fit;
@@ -1032,7 +1032,7 @@ void PhotoMode_Init(PhotoMode* mode, GameWorld* world)
     }
     Camera_Init(&mode->camera, "Photo_Camera_Name", 3);
     mode->camera.aspectMode = 3;
-    mode->camera.flags |= kCameraFlag10;
+    mode->camera.flags |= kCameraFlagDepthOfField;
     mode->focusDistance = 10.0f;
     mode->state = 0;
     mode->startPosition = Vec4{};

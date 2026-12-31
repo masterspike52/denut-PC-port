@@ -75,12 +75,12 @@ constexpr float kDistances[3] = {6.0f, 10.0f, 20.0f};                           
 constexpr float kStickPush = 0.6f; // flt_82102F50, and flt_8210041C negated
 constexpr float kEffectTime = 0.1f; // flt_820FF3BC
 
-ChallengesSlot& Slot(Challenges* garage, Profile* player)
+GaragePlayerSlot& Slot(PitStopGarage* garage, Profile* player)
 {
     return garage->slots[Player_SlotFromController(player)];
 }
 
-App_50* Owner()
+ViewportLayoutStack* Owner()
 {
     return g_app->layoutStack;
 }
@@ -105,13 +105,13 @@ Vec4 Transform(const Matrix44& m, float x, float y, float z)
                 x * m.r[0].w + y * m.r[1].w + z * m.r[2].w + m.r[3].w};
 }
 
-struct WorldLevel* Level(Challenges* garage)
+struct WorldLevel* Level(PitStopGarage* garage)
 {
     return garage->world->level;
 }
 
 // Points the slot's camera at target from position; snap puts it there at once.
-void MoveCamera(ChallengesSlot& slot, const Vec4& target, const Vec4& position, int32_t snap)
+void MoveCamera(GaragePlayerSlot& slot, const Vec4& target, const Vec4& position, int32_t snap)
 {
     slot.cameraWasMoved = 1;
     slot.cameraPosition = position;
@@ -120,7 +120,7 @@ void MoveCamera(ChallengesSlot& slot, const Vec4& target, const Vec4& position, 
     if (snap)
     {
         slot.camera.position = position;
-        WorldHook7_util_822BD840(&slot.camera, &target);
+        Camera_LookAt(&slot.camera, &target);
     }
 }
 }  // namespace
@@ -142,39 +142,39 @@ uint32_t Player_SlotFromController(Profile* profile)
 }
 
 // 0x824ED228. True when either value in the profile's slot is set.
-bool Challenges_Includes(Challenges* challenges, Profile* profile)
+bool Garage_IncludesPlayer(PitStopGarage* garage, Profile* profile)
 {
-    const ChallengesSlot& slot = challenges->slots[Player_SlotFromController(profile)];
+    const GaragePlayerSlot& slot = garage->slots[Player_SlotFromController(profile)];
     return slot.isEntering != 0 || slot.mode != 0;
 }
 
 // 0x824ED278
-bool banjoactor_util_824ED278(Challenges* challenges, Entity* entity, Profile* player, int32_t transition)
+bool Garage_BeginEntering(PitStopGarage* garage, Entity* entity, Profile* player, int32_t transition)
 {
     constexpr uint32_t kAllGroups = 0xFFFF;
-    ChallengesSlot& slot = challenges->slots[Player_SlotFromController(player)];
+    GaragePlayerSlot& slot = garage->slots[Player_SlotFromController(player)];
     slot.entity = entity;
-    challenges->enteringPlayerSlot = Player_SlotFromController(player);
-    challenges->visitDialogId = -1;
+    garage->enteringPlayerSlot = Player_SlotFromController(player);
+    garage->visitDialogId = -1;
     slot.takenPosition = entity->position;
-    Common_util_82217FD0(entity, slot.takenAngles);
+    Entity_GetWorldAngles(entity, slot.takenAngles);
     slot.entityPosition = slot.takenPosition;
     slot.entityAngles[0] = slot.takenAngles[0];
     slot.entityAngles[1] = slot.takenAngles[1];
     slot.entityAngles[2] = slot.takenAngles[2];
-    Common_util_82383B88(&challenges->world->holds, kAllGroups, 0);
+    EntityGroupPauses_HoldOrRelease(&garage->world->holds, kAllGroups, 0);
     if (transition)
     {
-        challenges->holdsTransition = 1;
+        garage->holdsTransition = 1;
         Transitions_Begin(0, 0);
     }
     slot.isEntering = 1;
-    challenges->leavesVehicleBehind = 0;
+    garage->leavesVehicleBehind = 0;
     return true;
 }
 
 // 0x824EC148
-void EntityAvatarPitStop_DestroyGarage(Challenges* garage)
+void Garage_Destroy(PitStopGarage* garage)
 {
     InlineArray_Free(&garage->paintSets);
     if (garage->hints)
@@ -196,13 +196,13 @@ void EntityAvatarPitStop_DestroyGarage(Challenges* garage)
     }
     for (uint32_t i = 0; i < 2; ++i)
     {
-        ChallengesSlot& slot = garage->slots[i];
+        GaragePlayerSlot& slot = garage->slots[i];
         if (slot.mode)
         {
             Profile* const player = Session_GetLocalPlayerInSlot(i, false);
-            EntityAvatarPitStop_SetGarageMode(garage, player, 0, 0);
+            Garage_SetMode(garage, player, 0, 0);
             if (Slot(garage, player).tutorialAsset)
-                EntityAvatarPitStop_EndGarageTutorial(garage, player, 0);
+                Garage_EndTutorial(garage, player, 0);
         }
         CameraSystem_RemoveCamera(&slot.camera);
         if (WorldPad* const pad = slot.pad)
@@ -218,7 +218,7 @@ void EntityAvatarPitStop_DestroyGarage(Challenges* garage)
         }
         if (slot.editor)
         {
-            entityMindPlayer_util_8262D3B8(slot.editor);
+            VehicleEditor_Free(slot.editor);
             slot.editor = nullptr;
         }
         slot.entity = nullptr;
@@ -266,15 +266,15 @@ void EntityAvatarPitStop_DestroyGarage(Challenges* garage)
 }
 
 // 0x824F0208
-bool Class8215BD30_util_824F0208(Challenges* garage, Profile* player, int32_t hint)
+bool Garage_ShowHint(PitStopGarage* garage, Profile* player, int32_t hint)
 {
     if (Slot(garage, player).tutorialAsset)
         return false;
-    return SharedVf6_util_825138C0(Level(garage), player, &garage->hints[hint]);
+    return WorldLevel_SetHint(Level(garage), player, &garage->hints[hint]);
 }
 
 // 0x824EB010
-int32_t entityMindPlayer_util_824EB010(Challenges* garage, Profile* player)
+int32_t Garage_CountOtherVehicleBlocks(PitStopGarage* garage, Profile* player)
 {
     const Array* const vehicles = Slot(garage, player).otherVehicles;
     int32_t blocks = 0;
@@ -290,20 +290,20 @@ int32_t entityMindPlayer_util_824EB010(Challenges* garage, Profile* player)
 }
 
 // 0x824FAE98. Gives each of the vehicle's blocks back to the player, then takes the vehicle out with remove.
-void Class8215BD30_shared(Profile* player, Entity* vehicle, int32_t remove)
+void Player_TakeBackVehicleBlocks(Profile* player, Entity* vehicle, int32_t remove)
 {
     if (!vehicle)
         return;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
-        entityMindPlayer_util_824FAF08(&entry->block->asset, player, 1, 0);
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        GarageBlocks_TakeOrGiveBack(&entry->block->asset, player, 1, 0);
     if (remove)
-        Common_util_82384340(vehicle, 0);
+        Entity_RemoveWithChildren(vehicle, 0);
 }
 
 // 0x824EC398
-void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int32_t mode, int32_t queue)
+void Garage_SetMode(PitStopGarage* garage, Profile* player, int32_t mode, int32_t queue)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (queue)
     {
         slot.queuedMode = mode;
@@ -316,7 +316,7 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
         WorldLevel* const level = Level(garage);
         level->previousHint.dialogId = 0;
         level->hint.dialogId = 0;
-        Common_util_823F0CC0(level->dialogQueue, player);
+        Dialog_EndHeldForPlayer(level->dialogQueue, player);
     }
     slot.previousMode = slot.mode;
     bool hide = false;
@@ -324,8 +324,8 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
     switch (slot.previousMode)
     {
     case 1:
-        GaragePartsDisplay_util_824EAAF0(garage, player);
-        GaragePartsDisplay_util_824EABA0(garage, player);
+        Garage_EndFirstPageCutscene(garage, player);
+        Garage_EndSecondPageCutscene(garage, player);
         slot.lastExitPage = slot.exitPage;
         break;
     case 2:
@@ -337,9 +337,9 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
         break;
     case 4:
         if (mode != 9)
-            entityMindPlayer_util_8262D5F8(slot.editor, player);
+            VehicleEditor_StopEditing(slot.editor, player);
         if (mode)
-            GaragePartsDisplay_util_82555C80(player, 0, 1, 0);
+            IngameView_FocusGarage(player, 0, 1, 0);
         release = true;
         hide = mode != 3;
         break;
@@ -352,7 +352,7 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
         }
         break;
     case 6:
-        GaragePartsDisplay_util_helper_824F0760(garage, player, mode);
+        Garage_LeavePlaceBlockMode(garage, player, mode);
         break;
     case 7:
         slot.modeTakesInput = 0;
@@ -365,14 +365,14 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
         break;
     case 9:
         if (mode)
-            GaragePartsDisplay_util_82555C80(player, 1, 0, 0);
+            IngameView_FocusGarage(player, 1, 0, 0);
         if (mode == 1)
         {
             IngameView_HideGarage(player);
             IngameView_HidePreviewer(player);
         }
-        entityMindPlayer_util_8262D5F8(slot.editor, player);
-        Class8215BD30_util_824EAE58(garage, player, 0);
+        VehicleEditor_StopEditing(slot.editor, player);
+        Garage_TakeBackVehicle(garage, player, 0);
         slot.blockGroupsAreStale = 1;
         release = true;
         break;
@@ -391,46 +391,46 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
     switch (mode)
     {
     case 1:
-        UsesStr_exit(garage, player, slot.previousMode);
+        Garage_EnterMenuMode(garage, player, slot.previousMode);
         break;
     case 2:
         FullButtonMenu_ClearAllTexts(player);
-        Common_util_82552510(player, "exit_garage");
-        Common_util_82552580(player, "back");
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
+        FullButtonMenu_SetALabel(player, "exit_garage");
+        FullButtonMenu_SetBLabel(player, "back");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
         slot.cameraPitchStep = 3;
         slot.cameraYawStep = 1;
         slot.cameraDistanceStep = 1;
         slot.modeTakesInput = 1;
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
         break;
     case 3:
-        GaragePartsDisplay_util_helper_824F0340(garage, player, slot.previousMode);
+        Garage_EnterPaintsMode(garage, player, slot.previousMode);
         break;
     case 4:
-        GaragePartsDisplay_util_helper(garage, player, slot.previousMode);
+        Garage_EnterPaintBlocksMode(garage, player, slot.previousMode);
         break;
     case 5:
-        GaragePartsDisplay_util_helper_824F0440(garage, player, slot.previousMode);
+        Garage_EnterWorkshopMode(garage, player, slot.previousMode);
         break;
     case 6:
-        UsesStr_modifymode(garage, player, slot.previousMode);
+        Garage_EnterPlaceBlockMode(garage, player, slot.previousMode);
         break;
     case 7:
         IngameView_ShowGarage(garage, 63, player);
-        GaragePartsDisplay_util_82555AF0(garage, player, 4, 1, 0);
+        IngameView_SetGarageDisplayMode(garage, player, 4, 1, 0);
         slot.modeTakesInput = 1;
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
         Garage_SetMenuFaceButtons(player, 0);
         break;
     case 8:
         IngameView_ShowGarage(garage, 64, player);
         FullButtonMenu_ClearAllTexts(player);
-        Common_util_82552580(player, "back");
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
+        FullButtonMenu_SetBLabel(player, "back");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
         break;
     case 9:
-        UsesStr_bench(garage, player, slot.previousMode);
+        Garage_EnterModifyMode(garage, player, slot.previousMode);
         break;
     default:
         break;
@@ -438,9 +438,9 @@ void EntityAvatarPitStop_SetGarageMode(Challenges* garage, Profile* player, int3
 }
 
 // 0x824F0AD0
-void EntityAvatarPitStop_EndGarageTutorial(Challenges* garage, Profile* player, int32_t exit)
+void Garage_EndTutorial(PitStopGarage* garage, Profile* player, int32_t exit)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (slot.tutorialFlag)
         Player_SetFlag(player, 0, slot.tutorialFlag, true);
     if (slot.tutorialAsset)
@@ -449,7 +449,7 @@ void EntityAvatarPitStop_EndGarageTutorial(Challenges* garage, Profile* player, 
         slot.tutorialAsset = nullptr;
         slot.tutorialStep = nullptr;
     }
-    Common_util_823B9450(Owner(), player, 0);
+    IngameView_HideReturnUI(Owner(), player, 0);
     World_StopMovie(garage->world);
     slot.tutorialClass[0] = 0;
     slot.tutorialGrouping[0] = 0;
@@ -467,21 +467,21 @@ void EntityAvatarPitStop_EndGarageTutorial(Challenges* garage, Profile* player, 
     }
     if (slot.tutorialRunsFromMode)
     {
-        GaragePartsDisplay_util_82555C80(player, 0, 0, 1);
-        GaragePartsDisplay_util_82555AF0(garage, player, 4, 1, 0);
+        IngameView_FocusGarage(player, 0, 0, 1);
+        IngameView_SetGarageDisplayMode(garage, player, 4, 1, 0);
     }
     else if (exit)
     {
-        EntityAvatarPitStop_ExitGarage(garage, player);
+        Garage_Exit(garage, player);
     }
 }
 
 // 0x824EF2D8. False while a scene is open, blocksClosing is set or a player's mode 7 holds it.
-bool EntityAvatarPitStop_ExitGarage(Challenges* garage, Profile* player)
+bool Garage_Exit(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     bool busy = false;
-    for (const ChallengesSlot& other : garage->slots)
+    for (const GaragePlayerSlot& other : garage->slots)
     {
         if (other.mode == 7 && other.isSaving)
         {
@@ -493,19 +493,19 @@ bool EntityAvatarPitStop_ExitGarage(Challenges* garage, Profile* player)
         return false;
     if (g_isOnline)
     {
-        EntityAvatarPitStop_util_824EE648(garage, player);
+        Garage_LeaveForTestDriveOrMultiplayer(garage, player);
     }
     else if (Movie_SameAsset(&g_dlcTestTrackLevelId, garage->world))
     {
-        EntityAvatarPitStop_util_helper(garage, player);
+        Garage_LeaveIntoDlcTestTrack(garage, player);
     }
     else if (!slot.isLeaving)
     {
-        GaragePartsDisplay_util_82633D78(slot.editor, 26, nullptr);
+        VehicleEditor_PlayCue(slot.editor, 26, nullptr);
         if (Slot(garage, player).tutorialAsset)
         {
             slot.hasUnsavedChanges = 0;
-            EntityAvatarPitStop_EndGarageTutorial(garage, player, 0);
+            Garage_EndTutorial(garage, player, 0);
         }
         IngameView_HideGarage(player);
         IngameView_CloseLoadVehicle(player);
@@ -522,20 +522,20 @@ bool EntityAvatarPitStop_ExitGarage(Challenges* garage, Profile* player)
 }
 
 // 0x824EE588
-bool EntityAvatarPitStop_util_helper(Challenges* garage, Profile* player)
+bool Garage_LeaveIntoDlcTestTrack(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
-    if (!slot.isLeavingToMultiplayer)
+    GaragePlayerSlot& slot = Slot(garage, player);
+    if (!slot.isLeavingForTestDriveOrMultiplayer)
     {
-        GaragePartsDisplay_util_82633D78(slot.editor, 26, nullptr);
+        VehicleEditor_PlayCue(slot.editor, 26, nullptr);
         if (Slot(garage, player).tutorialAsset)
-            EntityAvatarPitStop_EndGarageTutorial(garage, player, 0);
+            Garage_EndTutorial(garage, player, 0);
         IngameView_HideGarage(player);
         IngameView_CloseLoadVehicle(player);
         IngameView_HideGarageModeDisplay(player);
         IngameView_HidePreviewer(player);
         Dialog_ClearAll(Level(garage)->dialogQueue);
-        slot.isLeavingToTestTrack = 1;
+        slot.isLeavingIntoDlcTestTrack = 1;
         garage->holdsTransition = 1;
         Transitions_Begin(0, 0);
     }
@@ -543,20 +543,20 @@ bool EntityAvatarPitStop_util_helper(Challenges* garage, Profile* player)
 }
 
 // 0x824EE648
-bool EntityAvatarPitStop_util_824EE648(Challenges* garage, Profile* player)
+bool Garage_LeaveForTestDriveOrMultiplayer(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
-    if (!slot.isLeavingToMultiplayer)
+    GaragePlayerSlot& slot = Slot(garage, player);
+    if (!slot.isLeavingForTestDriveOrMultiplayer)
     {
-        GaragePartsDisplay_util_82633D78(slot.editor, 26, nullptr);
+        VehicleEditor_PlayCue(slot.editor, 26, nullptr);
         if (Slot(garage, player).tutorialAsset)
-            EntityAvatarPitStop_EndGarageTutorial(garage, player, 0);
+            Garage_EndTutorial(garage, player, 0);
         IngameView_HideGarage(player);
         IngameView_CloseLoadVehicle(player);
         IngameView_HideGarageModeDisplay(player);
         IngameView_HidePreviewer(player);
         Dialog_ClearAll(Level(garage)->dialogQueue);
-        slot.isLeavingToMultiplayer = 1;
+        slot.isLeavingForTestDriveOrMultiplayer = 1;
         garage->holdsTransition = 1;
         Transitions_Begin(0, 0);
     }
@@ -564,9 +564,9 @@ bool EntityAvatarPitStop_util_824EE648(Challenges* garage, Profile* player)
 }
 
 // 0x824EAAF0
-void GaragePartsDisplay_util_824EAAF0(Challenges* garage, Profile* player)
+void Garage_EndFirstPageCutscene(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     slot.firstCutsceneDelay = RandomUnit() * 8.0f + 2.0f;
     if (slot.firstCutscene)
     {
@@ -576,9 +576,9 @@ void GaragePartsDisplay_util_824EAAF0(Challenges* garage, Profile* player)
 }
 
 // 0x824EABA0
-void GaragePartsDisplay_util_824EABA0(Challenges* garage, Profile* player)
+void Garage_EndSecondPageCutscene(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     slot.secondCutsceneDelay = RandomUnit() * 8.0f + 2.0f;
     if (slot.secondCutscene)
     {
@@ -588,14 +588,14 @@ void GaragePartsDisplay_util_824EABA0(Challenges* garage, Profile* player)
 }
 
 // 0x824EAE58
-void Class8215BD30_util_824EAE58(Challenges* garage, Profile* player, int32_t which)
+void Garage_TakeBackVehicle(PitStopGarage* garage, Profile* player, int32_t which)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (which == 0)
     {
         if (!slot.spawnedVehicle)
             return;
-        Class8215BD30_shared(player, slot.spawnedVehicle, 1);
+        Player_TakeBackVehicleBlocks(player, slot.spawnedVehicle, 1);
         if (garage->takeBackEffect)
         {
             const Vec4 position = slot.spawnedVehicle->position;
@@ -606,47 +606,47 @@ void Class8215BD30_util_824EAE58(Challenges* garage, Profile* player, int32_t wh
     }
     else if (which == 1 && slot.benchVehicle)
     {
-        Class8215BD30_shared(player, slot.benchVehicle, 1);
+        Player_TakeBackVehicleBlocks(player, slot.benchVehicle, 1);
         slot.benchVehicle = nullptr;
     }
 }
 
 // 0x824EAF38
-void Class8215BD30_util_824EAF38(Challenges* garage, Profile* player)
+void Garage_TakeBackOtherVehicles(PitStopGarage* garage, Profile* player)
 {
     const Array* const vehicles = Slot(garage, player).otherVehicles;
     Entity* const* const end = reinterpret_cast<Entity* const*>(vehicles->end);
     for (Entity* const* it = reinterpret_cast<Entity* const*>(vehicles->begin); it < end; ++it)
-        Class8215BD30_shared(player, *it, 1);
+        Player_TakeBackVehicleBlocks(player, *it, 1);
 }
 
 // 0x824EB088
-void Class8215BD30_util_824EB088(Challenges* garage, Profile* player)
+void Garage_PutEmptyVehicleOnBench(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     VehicleSpawner spawn(garage->world, &garage->garagePosition, &kIdentity);
     spawn.player = player;
     spawn.isRaised = 1;
-    slot.benchVehicle = FnTable821007C8_util_8254CB50(&spawn);
+    slot.benchVehicle = VehicleSpawner_Spawn(&spawn);
     slot.hasUnsavedChanges = 0;
-    Vehicle_util_825E7E90(slot.benchVehicle, 1);
+    Vehicle_AddOrRemoveEditor(slot.benchVehicle, 1);
     slot.blockGroupsAreStale = 1;
 }
 
 namespace
 {
-// Inlined into Group8221A350_824EB100 and 824EB2B8: spawns the blueprint at the garage, leaving each block the
+// Inlined into Garage_LoadBlueprintOntoBench and 824EB2B8: spawns the blueprint at the garage, leaving each block the
 // player lacks a model with garage hint 26.
-Entity* SpawnBlueprint(Challenges* garage, Profile* player, const VehicleBlueprint* data)
+Entity* SpawnBlueprint(PitStopGarage* garage, Profile* player, const VehicleBlueprint* data)
 {
     Array* models = Array_Create(sizeof(const VehicleBlueprintBlock*), 16); // 4-byte entries on the Xbox
     for (int32_t i = 0; i < data->blockCount; ++i)
     {
         const VehicleBlueprintBlock* const block = &data->blocks[i];
-        if (!entityMindPlayer_util_824FAF08(&block->asset, player, 0, 0))
+        if (!GarageBlocks_TakeOrGiveBack(&block->asset, player, 0, 0))
         {
             *static_cast<const VehicleBlueprintBlock**>(Array_Push(&models)) = block;
-            Class8215BD30_util_824F0208(garage, player, 26);
+            Garage_ShowHint(garage, player, 26);
         }
     }
     BlueprintSpawner spawn(garage->world, &garage->garagePosition, &kIdentity);
@@ -655,15 +655,15 @@ Entity* SpawnBlueprint(Challenges* garage, Profile* player, const VehicleBluepri
     spawn.makesLooseBlocks = 1;
     spawn.isRaised = 1;
     spawn.player = player;
-    Entity* const vehicle = Common_util_8254CEF0(&spawn);
+    Entity* const vehicle = BlueprintSpawner_Spawn(&spawn);
     Mem_Free(models);
     return vehicle;
 }
 
 // The tail both share once the vehicle is on the bench.
-void PlaceOnBench(Challenges* garage, ChallengesSlot& slot)
+void PlaceOnBench(PitStopGarage* garage, GaragePlayerSlot& slot)
 {
-    Vehicle_util_825E7E90(slot.benchVehicle, 1);
+    Vehicle_AddOrRemoveEditor(slot.benchVehicle, 1);
     slot.blockGroupsAreStale = 1;
     if (garage->blueprintSpawnEffect)
         World_SpawnEffect(garage->world, &garage->blueprintSpawnEffect, &garage->garagePosition, kEffectTime, nullptr, nullptr, nullptr,
@@ -672,39 +672,39 @@ void PlaceOnBench(Challenges* garage, ChallengesSlot& slot)
 } // namespace
 
 // 0x824EB100. The Xbox makes the models array before checking the blueprint loaded, and leaks it when it didn't.
-void Group8221A350_824EB100(Challenges* garage, Profile* player, const AssetId* id)
+void Garage_LoadBlueprintOntoBench(PitStopGarage* garage, Profile* player, const AssetId* id)
 {
     constexpr AssetId kLastStorageId = 1000;
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     void* const asset = *id && *id <= kLastStorageId ? Storage_LoadAssetSync(id, player, 0, 0, 0) : Asset_Get(id, 1);
     if (!asset)
         return;
     slot.benchVehicle = SpawnBlueprint(garage, player, static_cast<const VehicleBlueprint*>(asset));
     Asset_Release(asset);
-    GaragePartsDisplay_util_82633D78(slot.editor, 43, nullptr);
+    VehicleEditor_PlayCue(slot.editor, 43, nullptr);
     slot.hasUnsavedChanges = 0;
     slot.blueprintId = *id;
     PlaceOnBench(garage, slot);
 }
 
 // 0x824EB2B8. The Xbox leaks the models array without a blueprint, as 0x824EB100 does.
-void UsesStr_blueprintsdisplay_receiveconfirm_helper_824EB2B8(Challenges* garage, Profile* player,
+void Garage_PutReceivedBlueprintOnBench(PitStopGarage* garage, Profile* player,
                                                               const VehicleBlueprint* blueprint)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (!blueprint)
         return;
     slot.benchVehicle = SpawnBlueprint(garage, player, blueprint);
-    GaragePartsDisplay_util_82633D78(slot.editor, 43, nullptr);
+    VehicleEditor_PlayCue(slot.editor, 43, nullptr);
     slot.hasUnsavedChanges = 1;
     PlaceOnBench(garage, slot);
 }
 
 // 0x824EB430
-bool Group8221A350_824EB430(Challenges* garage, Profile* player, const AssetId* id, const char16_t* name,
+bool Garage_SaveBenchVehicle(PitStopGarage* garage, Profile* player, const AssetId* id, const char16_t* name,
                             void (*callback)(IoResult*, void*), void* userData)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     slot.blueprintId = *id;
     if (slot.benchVehicle->missingBlocksFrames == -1)
         slot.benchVehicle->missingBlocksFrames = 2;
@@ -716,13 +716,13 @@ bool Group8221A350_824EB430(Challenges* garage, Profile* player, const AssetId* 
 }
 
 // 0x824EB4E0. Spawns an empty vehicle for the player and destroys it once the blueprint is gone.
-void UsesStr_skip_to_workshop_helper(Challenges* garage, Profile* player, const AssetId* id)
+void Garage_DeleteBlueprint(PitStopGarage* garage, Profile* player, const AssetId* id)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     const Vec4 position{}; // the Xbox passes whatever v77 holds
     VehicleSpawner spawn(garage->world, &position, nullptr);
     spawn.player = player;
-    Entity* const vehicle = FnTable821007C8_util_8254CB50(&spawn);
+    Entity* const vehicle = VehicleSpawner_Spawn(&spawn);
     WorldLink& link = vehicle->insertLink;
     if (link.prev)
         link.prev->next = link.next;
@@ -730,32 +730,32 @@ void UsesStr_skip_to_workshop_helper(Challenges* garage, Profile* player, const 
         link.next->prev = link.prev;
     link.prev = nullptr;
     link.next = nullptr;
-    Group8228F978(id, player);
+    Storage_RemoveAssetSync(id, player);
     if (Movie_SameAsset(&slot.blueprintId, id))
-        UsesStr_skip_to_workshop_helper_824EB5B0(garage, player, 1);
+        Garage_MarkBenchVehicleUnsaved(garage, player, 1);
     Object_DestroyAndFree(vehicle);
 }
 
 // 0x824EB5B0
-void UsesStr_skip_to_workshop_helper_824EB5B0(Challenges* garage, Profile* player, int32_t reset)
+void Garage_MarkBenchVehicleUnsaved(PitStopGarage* garage, Profile* player, int32_t reset)
 {
     const uint32_t index = Player_SlotFromController(player);
-    ChallengesSlot& slot = garage->slots[index];
+    GaragePlayerSlot& slot = garage->slots[index];
     if (reset && index < 2)
         slot.blueprintId = garage->fallbackBlueprints[index];
     slot.hasUnsavedChanges = 1;
 }
 
 // 0x824F0888. The shopping trolley tutorial runs its DLC script in its place.
-bool EntityAvatarPitStop_StartGarageTutorial(Challenges* garage, Profile* player, uint32_t index, int32_t fromMode)
+bool Garage_StartTutorial(PitStopGarage* garage, Profile* player, uint32_t index, int32_t fromMode)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (Movie_SameAsset(&garage->tutorials, &kNone))
         return false;
     if (auto* const table = static_cast<const GarageTutorialEntry*>(Asset_Get(&garage->tutorials, 0)))
     {
         const GarageTutorialEntry& entry = table[index];
-        Class82150178_util_8255B868(player, "quit_tutorial");
+        IngameView_ShowBackPrompt(player, "quit_tutorial");
         if (fromMode)
         {
             int32_t mode = 4;
@@ -769,13 +769,13 @@ bool EntityAvatarPitStop_StartGarageTutorial(Challenges* garage, Profile* player
             case 6: mode = 10; break;
             default: break;
             }
-            GaragePartsDisplay_util_82555AF0(garage, player, mode, 1, 0);
+            IngameView_SetGarageDisplayMode(garage, player, mode, 1, 0);
         }
         else
         {
-            Class8215BD30_util_824EAE58(garage, player, 1);
-            Class8215BD30_util_824EAF38(garage, player);
-            Class8215BD30_util_824EB088(garage, player);
+            Garage_TakeBackVehicle(garage, player, 1);
+            Garage_TakeBackOtherVehicles(garage, player);
+            Garage_PutEmptyVehicleOnBench(garage, player);
         }
         const AssetId trolley = AssetId_FromName("aid_garagetutorial_banjox_buildshoppingtrolley", 0);
         const AssetId dlcTrolley = AssetId_FromName("aid_garagetutorial_banjoxdlc_buildshoppingtrolley", 0);
@@ -798,7 +798,7 @@ bool EntityAvatarPitStop_StartGarageTutorial(Challenges* garage, Profile* player
         Dialog_ClearAll(level->dialogQueue);
         level->previousHint.dialogId = 0;
         level->hint.dialogId = 0;
-        Common_util_823F0CC0(level->dialogQueue, player);
+        Dialog_EndHeldForPlayer(level->dialogQueue, player);
         slot.spawnBlock = 0;
         Asset_Release(const_cast<GarageTutorialEntry*>(table));
     }
@@ -807,9 +807,9 @@ bool EntityAvatarPitStop_StartGarageTutorial(Challenges* garage, Profile* player
 }
 
 // 0x824EB910
-void GaragePartsDisplay_util_824EB910(Challenges* garage, Profile* player, int32_t input, int32_t snap)
+void Garage_UpdateCamera(PitStopGarage* garage, Profile* player, int32_t input, int32_t snap)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     VehicleEditor* const editor = slot.editor;
     Vec4 target;
     Vec4 rotation;
@@ -829,7 +829,7 @@ void GaragePartsDisplay_util_824EB910(Challenges* garage, Profile* player, int32
     else
     {
         // The Xbox reads the bench vehicle here without checking there is one.
-        Vehicle_util_8262D6B0(editor, &target);
+        VehicleEditor_GetCursorPosition(editor, &target);
         rotation = slot.benchVehicle->rotation;
     }
     float pitch = 0.0f;
@@ -884,7 +884,7 @@ void GaragePartsDisplay_util_824EB910(Challenges* garage, Profile* player, int32
                 if (*cue)
                 {
                     Audio_PlayCueHash(cue, world->audioWorkspace, 1.0f);
-                    Common_util_822617F0(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
+                    LevelScript_RecordCue(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
                 }
             }
         }
@@ -893,54 +893,54 @@ void GaragePartsDisplay_util_824EB910(Challenges* garage, Profile* player, int32
     // The Xbox passes the base in a vector register it never set; taken as zero.
     const float distance = kDistances[slot.cameraDistanceStep];
     const Vec4 offset =
-        cameraModeGame_util_8221EEB8(Vec4{}, kPitches[slot.cameraPitchStep], kYaws[slot.cameraYawStep] + yaw, distance);
+        Vector3_MoveAlongAngles(Vec4{}, kPitches[slot.cameraPitchStep], kYaws[slot.cameraYawStep] + yaw, distance);
     const Vec4 position{target.x + offset.x, target.y + offset.y, target.z + offset.z, target.w + offset.w};
     slot.cameraDistance = distance;
     MoveCamera(slot, target, position, snap);
 }
 
 // 0x824F0340
-void GaragePartsDisplay_util_helper_824F0340(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterPaintsMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
     bool shown = false;
     if (previous != 4)
     {
         IngameView_ShowGarage(garage, 62, player);
         IngameView_ShowPreviewer(player);
-        Class8215BD30_util_824F0208(garage, player, 52);
+        Garage_ShowHint(garage, player, 52);
         shown = true;
     }
-    GaragePartsDisplay_util_82555AF0(garage, player, 3, 1, 0);
+    IngameView_SetGarageDisplayMode(garage, player, 3, 1, 0);
     IngameView_PreviewerSetBlockSize(player, &kNone, 1);
     IngameView_ShowButtonMenu(player, 2);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552510(player, "select");
-    Common_util_82552580(player, "garagemenu");
-    GaragePartsDisplay_util_82552788(player, "exit_garage");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBLabel(player, "garagemenu");
+    FullButtonMenu_SetBackLabel(player, "exit_garage");
     Slot(garage, player).modeTakesInput = 1;
     if (!previous || shown)
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
 }
 
 // 0x824F0268
-void GaragePartsDisplay_util_helper(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterPaintBlocksMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
-    ChallengesSlot& slot = Slot(garage, player);
-    Class8215BD30_util_82555DE8(player, 0, 0);
+    GaragePlayerSlot& slot = Slot(garage, player);
+    IngameView_UnfocusGarage(player, 0, 0);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552580(player, "back");
-    GaragePartsDisplay_util_82552788(player, "exit_garage");
+    FullButtonMenu_SetBLabel(player, "back");
+    FullButtonMenu_SetBackLabel(player, "exit_garage");
     if (EditorIdle(slot.editor))
-        Common_util_8262D4D8(slot.editor, slot.benchVehicle, nullptr, player, 1, nullptr, nullptr, 1);
+        VehicleEditor_StartEditing(slot.editor, slot.benchVehicle, nullptr, player, 1, nullptr, nullptr, 1);
     slot.modeTakesInput = 1;
     if (!previous)
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
 }
 
 // 0x824F0440
-void GaragePartsDisplay_util_helper_824F0440(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterWorkshopMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     bool shown = false;
     if (previous != 6 && previous != 9)
     {
@@ -949,24 +949,24 @@ void GaragePartsDisplay_util_helper_824F0440(Challenges* garage, Profile* player
         shown = true;
     }
     slot.buttonHoldoffFrames = 2;
-    GaragePartsDisplay_util_82555AF0(garage, player, 1, 1, 0);
-    GaragePartsDisplay_util_82556148(player, 0, 0xFFFFFFFFu, u"");
+    IngameView_SetGarageDisplayMode(garage, player, 1, 1, 0);
+    IngameView_PreviewerSetPaintColour(player, 0, 0xFFFFFFFFu, u"");
     IngameView_ShowButtonMenu(player, 2);
-    UsesStr_closeinfo(garage, player, 0);
+    Garage_SetWorkshopFaceButtons(garage, player, 0);
     slot.modeTakesInput = 1;
     if (!previous || shown)
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
 }
 
 // 0x824F0760
-void GaragePartsDisplay_util_helper_824F0760(Challenges* garage, Profile* player, int32_t mode)
+void Garage_LeavePlaceBlockMode(PitStopGarage* garage, Profile* player, int32_t mode)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     if (mode != 9)
-        entityMindPlayer_util_8262D5F8(slot.editor, player);
-    Class8215BD30_util_824EAE58(garage, player, 0);
+        VehicleEditor_StopEditing(slot.editor, player);
+    Garage_TakeBackVehicle(garage, player, 0);
     if (mode != 9 && mode)
-        GaragePartsDisplay_util_82555C80(player, 1, 0, 0);
+        IngameView_FocusGarage(player, 1, 0, 0);
     if (mode == 1)
     {
         IngameView_HideGarage(player);
@@ -977,84 +977,84 @@ void GaragePartsDisplay_util_helper_824F0760(Challenges* garage, Profile* player
 }
 
 // 0x824F0650. Spawns the slot's block to fit, or goes back to the previous mode when the player has none.
-void UsesStr_modifymode(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterPlaceBlockMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     slot.spawnedVehicle = nullptr;
-    if (!Group8221A350_824EB610(garage, player))
+    if (!Garage_SpawnPickedBlock(garage, player))
     {
-        EntityAvatarPitStop_SetGarageMode(garage, player, previous, 1);
+        Garage_SetMode(garage, player, previous, 1);
         return;
     }
-    Class8215BD30_util_82555DE8(player, 0, 0);
+    IngameView_UnfocusGarage(player, 0, 0);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetBLabel(player, "back");
     if (slot.tutorialAsset)
     {
-        GaragePartsDisplay_util_82552788(player, "exit");
+        FullButtonMenu_SetBackLabel(player, "exit");
     }
     else
     {
-        Common_util_825525F0(player, "modifymode");
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
+        FullButtonMenu_SetXLabel(player, "modifymode");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
     }
-    slot.unk22C = 0;
+    slot.isPlacingDone = 0;
     slot.awaitsSpawnedVehicle = 1;
     slot.modeTakesInput = 1;
     if (!previous)
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
 }
 
 // 0x824EA248
-void UsesStr_exit(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterMenuMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     IngameView_ShowButtonMenu(player, 128);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552510(player, "select");
-    GaragePartsDisplay_util_82552788(player, "exit");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBackLabel(player, "exit");
     slot.buttonHoldoffFrames = 2;
     if (slot.tutorialAsset)
     {
-        Group8221A350_824EA778(garage, player, 0, 1);
-        Common_util_82552510(player, slot.tutorialPage == 5 || slot.tutorialPage == 0 ? "select" : "");
+        Garage_ShowMenuPage(garage, player, 0, 1);
+        FullButtonMenu_SetALabel(player, slot.tutorialPage == 5 || slot.tutorialPage == 0 ? "select" : "");
     }
     else
     {
         const uint32_t page = !previous || slot.lastExitPage == 5 ? 3 : slot.lastExitPage;
-        Group8221A350_824EA778(garage, player, page, 1);
+        Garage_ShowMenuPage(garage, player, page, 1);
     }
 }
 
 // 0x824F18E8
-void UsesStr_bench(Challenges* garage, Profile* player, int32_t previous)
+void Garage_EnterModifyMode(PitStopGarage* garage, Profile* player, int32_t previous)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552580(player, "bench");
-    GaragePartsDisplay_util_82552788(player, "exit_garage");
-    Class8215BD30_util_82555DE8(player, 1, 0);
+    FullButtonMenu_SetBLabel(player, "bench");
+    FullButtonMenu_SetBackLabel(player, "exit_garage");
+    IngameView_UnfocusGarage(player, 1, 0);
     if (EditorIdle(slot.editor))
-        Common_util_8262D4D8(slot.editor, slot.benchVehicle, slot.spawnedVehicle, player, 1, nullptr, nullptr, 0);
+        VehicleEditor_StartEditing(slot.editor, slot.benchVehicle, slot.spawnedVehicle, player, 1, nullptr, nullptr, 0);
     slot.modeTakesInput = 1;
     if (!previous || (previous != 6 && previous != 5))
-        GaragePartsDisplay_util_824EB910(garage, player, 0, 1);
+        Garage_UpdateCamera(garage, player, 0, 1);
 }
 
 // 0x824F0538
-void UsesStr_closeinfo(Challenges* garage, Profile* player, int32_t single)
+void Garage_SetWorkshopFaceButtons(PitStopGarage* garage, Profile* player, int32_t single)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     UIScene* const scene = IngameView_GetComponentInfoScene(Owner(), player);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552510(player, "select");
-    Common_util_82552580(player, scene ? "closeinfo" : slot.tutorialAsset ? "" : "garagemenu");
-    GaragePartsDisplay_util_82552788(player, "exit_garage");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBLabel(player, scene ? "closeinfo" : slot.tutorialAsset ? "" : "garagemenu");
+    FullButtonMenu_SetBackLabel(player, "exit_garage");
     if (single)
-        SharedVf1_util_825526D0(player);
+        FullButtonMenu_SetRightBumperToInfo(player);
     Entity* const vehicle = slot.benchVehicle;
     if (vehicle && vehicle->blocks != vehicle->blocksEnd && !slot.tutorialAsset)
-        Common_util_825525F0(player, "modifymode");
+        FullButtonMenu_SetXLabel(player, "modifymode");
 }
 
 // 0x824E9C20
@@ -1062,17 +1062,17 @@ void Garage_SetMenuFaceButtons(Profile* player, int32_t skip)
 {
     IngameView_ShowButtonMenu(player, 2);
     FullButtonMenu_ClearAllTexts(player);
-    Common_util_82552510(player, "select");
-    Common_util_82552580(player, "garagemenu");
-    GaragePartsDisplay_util_82552788(player, "exit_garage");
+    FullButtonMenu_SetALabel(player, "select");
+    FullButtonMenu_SetBLabel(player, "garagemenu");
+    FullButtonMenu_SetBackLabel(player, "exit_garage");
     if (skip)
-        Common_util_825525F0(player, "skip_to_workshop");
+        FullButtonMenu_SetXLabel(player, "skip_to_workshop");
 }
 
 // 0x824EA778
-void Group8221A350_824EA778(Challenges* garage, Profile* player, uint32_t page, int32_t snap)
+void Garage_ShowMenuPage(PitStopGarage* garage, Profile* player, uint32_t page, int32_t snap)
 {
-    ChallengesSlot& slot = Slot(garage, player);
+    GaragePlayerSlot& slot = Slot(garage, player);
     const bool lit = static_cast<int32_t>(page) == slot.tutorialPage || slot.tutorialPage == 5;
     bool has = false;
     if (Entity* const vehicle = slot.benchVehicle; vehicle && lit)
@@ -1088,44 +1088,44 @@ void Group8221A350_824EA778(Challenges* garage, Profile* player, uint32_t page, 
         switch (page)
         {
         case 0:
-            GaragePartsDisplay_util_82555AF0(garage, player, 0, lit, 1);
+            IngameView_SetGarageDisplayMode(garage, player, 0, lit, 1);
             break;
         case 1:
-            GaragePartsDisplay_util_82555AF0(garage, player, 3, has, 1);
+            IngameView_SetGarageDisplayMode(garage, player, 3, has, 1);
             select = has;
             break;
         case 2:
             has = has && !g_isOnline && !Movie_SameAsset(&g_dlcTestTrackLevelId, garage->world);
-            GaragePartsDisplay_util_82555AF0(garage, player, 2, has, 1);
+            IngameView_SetGarageDisplayMode(garage, player, 2, has, 1);
             select = has;
             break;
         case 3:
-            GaragePartsDisplay_util_82555AF0(garage, player, 1, lit, 1);
+            IngameView_SetGarageDisplayMode(garage, player, 1, lit, 1);
             break;
         default:
-            GaragePartsDisplay_util_82555AF0(garage, player, 4, lit, 1);
+            IngameView_SetGarageDisplayMode(garage, player, 4, lit, 1);
             break;
         }
-        Common_util_82552510(player, select ? "select" : "");
+        FullButtonMenu_SetALabel(player, select ? "select" : "");
     }
-    GaragePartsDisplay_util_824EAAF0(garage, player);
-    GaragePartsDisplay_util_824EABA0(garage, player);
+    Garage_EndFirstPageCutscene(garage, player);
+    Garage_EndSecondPageCutscene(garage, player);
     if (slot.tutorialAsset)
-        Common_util_82552510(player, static_cast<int32_t>(page) == slot.tutorialPage || slot.tutorialPage == 5 ? "select" : "");
+        FullButtonMenu_SetALabel(player, static_cast<int32_t>(page) == slot.tutorialPage || slot.tutorialPage == 5 ? "select" : "");
     slot.exitPage = page;
     constexpr int32_t kHints[5] = {3, 5, 7, 4, 6};
     if (page < 5)
-        Class8215BD30_util_824F0208(garage, player, kHints[page]);
+        Garage_ShowHint(garage, player, kHints[page]);
     slot.waitsForStickCenter = 1;
-    GaragePartsDisplay_util_82633D78(slot.editor, 29, nullptr);
+    VehicleEditor_PlayCue(slot.editor, 29, nullptr);
     Vec4 target;
     Vec4 position;
-    Group8221A350_824EAA50(garage, player, &target, &position);
+    Garage_GetMenuPageCamera(garage, player, &target, &position);
     MoveCamera(slot, target, position, snap);
 }
 
 // 0x824EAA50. Where the camera goes for the slot's exit page, and what it looks at; nothing past page 4.
-void Group8221A350_824EAA50(Challenges* garage, Profile* player, Vec4* target, Vec4* position)
+void Garage_GetMenuPageCamera(PitStopGarage* garage, Profile* player, Vec4* target, Vec4* position)
 {
     constexpr uint32_t kOrder[5] = {0, 2, 4, 1, 3};
     const uint32_t page = Slot(garage, player).exitPage;
@@ -1136,10 +1136,10 @@ void Group8221A350_824EAA50(Challenges* garage, Profile* player, Vec4* target, V
 }
 
 // 0x824EB610
-Entity* Group8221A350_824EB610(Challenges* garage, Profile* player)
+Entity* Garage_SpawnPickedBlock(PitStopGarage* garage, Profile* player)
 {
-    ChallengesSlot& slot = Slot(garage, player);
-    if (!entityMindPlayer_util_824FAF08(&slot.spawnBlock, player, 0, 0))
+    GaragePlayerSlot& slot = Slot(garage, player);
+    if (!GarageBlocks_TakeOrGiveBack(&slot.spawnBlock, player, 0, 0))
         return nullptr;
     VehicleBlock* const block = VehicleBlock_CreateFromAsset(&slot.spawnBlock, nullptr, garage->world, 0, 0);
     VehicleEditor* const editor = slot.editor;
@@ -1150,7 +1150,7 @@ Entity* Group8221A350_824EB610(Challenges* garage, Profile* player)
     }
     else
     {
-        Vehicle_util_8262D6B0(editor, &position);
+        VehicleEditor_GetCursorPosition(editor, &position);
         const int32_t turn = block->ignoresTurn ? static_cast<int32_t>(RandomUnit() * 24.0f) : editor->placedTurn;
         editor->turn = turn;
         editor->placedTurn = turn;
@@ -1164,7 +1164,7 @@ Entity* Group8221A350_824EB610(Challenges* garage, Profile* player)
             break;
         }
     }
-    const int32_t turnIndex = entityStateDriveVehicle_util_82367D30(turn);
+    const int32_t turnIndex = BlockTurn_FindNearest(turn);
     Vec4 rotation = kIdentity;
     if (slot.benchVehicle)
         rotation = Quat_Multiply(kIdentity, slot.benchVehicle->rotation);
@@ -1176,7 +1176,7 @@ Entity* Group8221A350_824EB610(Challenges* garage, Profile* player)
     spawn.block = block;
     spawn.player = player;
     spawn.turn = turnIndex;
-    slot.spawnedVehicle = FnTable82100A40_util_8254CD78(&spawn);
+    slot.spawnedVehicle = SingleBlockSpawner_Spawn(&spawn);
     if (garage->blockSpawnEffect)
         World_SpawnEffect(garage->world, &garage->blockSpawnEffect, &position, kEffectTime, nullptr, nullptr, nullptr, nullptr);
     return slot.spawnedVehicle;

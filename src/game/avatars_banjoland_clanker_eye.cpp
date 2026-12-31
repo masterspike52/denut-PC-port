@@ -44,17 +44,17 @@ class EyeHook final : public AnimBoneHook
 {
 public:
     // The same code as the collectables' hook.
-    void vf0(const ModelAsset_10_54*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
+    void PlaceBone(const RenderGraph*, uint32_t, void* context, const Matrix44* parent, const Matrix44* local,
              Matrix44* out) const override
     {
         Matrix44 turn;
-        WarpPadEffect_util(&turn, *static_cast<const float*>(context));
+        Matrix44_SetRotationY(&turn, *static_cast<const float*>(context));
         *out = Matrix44_Multiply(Matrix44_Multiply(turn, *local), *parent);
     }
 };
 const EyeHook kEyeHook{};
 
-// What UsesStr_blink_helper_8239DA30 hands its grid callback, 56 bytes on the Xbox.
+// What World_FindNearestEntityAlongYaw hands its grid callback, 56 bytes on the Xbox.
 struct WatchQuery
 {
     Vec4 point;
@@ -63,19 +63,19 @@ struct WatchQuery
     float yaw;           // 0x18, the yaw to look along
     float maxYawOffset;  // 0x1C, and how far off it something may be
     float radiusSquared; // 0x20, the squared radius
-    uint32_t flags;      // 0x24, the World_util_8239DBB8 flags; 0x4000 adds a check
+    uint32_t flags;      // 0x24, the Entity_PassesQueryFlags flags; 0x4000 adds a check
     int32_t (*filter)(Entity* unk, Entity* entity); // 0x28, an extra filter, or null
     Entity* nearest;              // 0x2C, the nearest match so far
     float nearestDistanceSquared; // 0x30, its squared distance
     float nearestYaw;             // 0x34, and its yaw
 };
 
-Entity_AC0BanjolandClankerEye& Eye(Entity* entity)
+EntityAvatarBanjolandClankerEyeState& Eye(Entity* entity)
 {
     return entity->banjolandClankerEye;
 }
 
-void KeepQuiet(Entity_AC0BanjolandClankerEye& own)
+void KeepQuiet(EntityAvatarBanjolandClankerEyeState& own)
 {
     own.quietTimeLeft = (own.maxQuietTime - own.minQuietTime) * Random() + own.minQuietTime;
 }
@@ -83,7 +83,7 @@ void KeepQuiet(Entity_AC0BanjolandClankerEye& own)
 // Queues the dialog unless it still keeps quiet or has one going.
 void QueueWhenQuiet(Entity* entity, const AssetId* dialog)
 {
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     if (own.quietTimeLeft > 0.0f || !*dialog || own.lastDialogId != -1)
         return;
     own.lastDialogId = QueueDialog(entity, dialog);
@@ -95,7 +95,7 @@ void QueueWhenQuiet(Entity* entity, const AssetId* dialog)
 // The most damage any of its contacts does, leaving out the world's own avatar and the type it watches.
 float WorstDamage(Entity* entity)
 {
-    const Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    const EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     const GameWorld* const world = entity->world;
     const InlineArray& contacts = entity->collisionInfo.contacts;
     float worst = 0.0f;
@@ -108,7 +108,7 @@ float WorstDamage(Entity* entity)
         if ((other && other->tag == own.watchedType) || other == world->background)
             continue;
         const float damage = contact->damageRow == -2 ? 0.0f
-                                                  : Vehicle_util_82385140(&world->collisionEffects, contact->damageRow, own.damageColumn,
+                                                  : CollisionDamageTable_GetDamage(&world->collisionEffects, contact->damageRow, own.damageColumn,
                                                                           contact->impulse, contact->damageScale);
         worst = std::max(worst, damage);
     }
@@ -133,8 +133,8 @@ const ObjectClass* EntityPropsBanjolandClankerEye_GetClass()
         table.init = EntityPropsBanjolandClankerEye_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsBanjolandClankerEye_HandleMessage;
-        table.step = EntityPropsBanjolandClankerEye_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityPropsBanjolandClankerEye_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -147,7 +147,7 @@ int32_t EntityPropsBanjolandClankerEye_Init(Object* object, const ObjCreateParam
         return 0;
     Entity* const entity = AsEntity(object);
     const auto* const params = static_cast<const EntityPropsBanjolandClankerEyeParams*>(createParams);
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     own.hitDialog = params->hitDialog;
     own.defeatedDialog = params->defeatedDialog;
     own.targetGoneDialog = params->targetGoneDialog;
@@ -158,7 +158,7 @@ int32_t EntityPropsBanjolandClankerEye_Init(Object* object, const ObjCreateParam
     own.minHitDamage = params->minHitDamage;
     if (!entity->animPlayer)
         entity->animPlayer = AnimPlayer_Create(Model(entity));
-    Common_util_826CA058(entity->animPlayer, static_cast<uint16_t>(Common_util_82219C48(entity, kEyeBone)), &kEyeHook,
+    AnimPlayer_HookBone(entity->animPlayer, static_cast<uint16_t>(Entity_GetSkeletonBoneIndex(entity, kEyeBone)), &kEyeHook,
                          &own.turnAngle);
     own.lastDialogId = -1;
     own.hasSaidDefeated = 0;
@@ -166,13 +166,13 @@ int32_t EntityPropsBanjolandClankerEye_Init(Object* object, const ObjCreateParam
 }
 
 // 0x8243EF60
-void EntityPropsBanjolandClankerEye_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsBanjolandClankerEye_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
-    const float step = Common_util_822BAB60(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
+    const float step = Entity_GetUnpausedFrameTime(entity);
     own.blinkDelay = std::max(own.blinkDelay - step, 0.0f);
     if (!s_clankerEyes.hasFirstEye || !s_clankerEyes.hasSecondEye)
-        EntityPropsBanjolandClankerEye_util(entity);
+        EntityPropsBanjolandClankerEye_PairWithOtherEye(entity);
     if (own.isFirstEye)
     {
         if (own.blinkDelay == 0.0f)
@@ -188,18 +188,18 @@ void EntityPropsBanjolandClankerEye_Slot5(Entity* entity, GameWorld* world)
     }
 
     if (WorstDamage(entity) > own.minHitDamage)
-        UsesStr_blink_helper_8243F698(entity, &own.hitDialog, 1);
+        EntityPropsBanjolandClankerEye_QueueDialog(entity, &own.hitDialog, 1);
     own.timeSinceDialog += step;
     own.quietTimeLeft = std::max(own.quietTimeLeft - step, 0.0f);
     if (own.isAttached)
         own.hasSaidDefeated = 0;
-    else if (!own.hasSaidDefeated && own.isChallengeRunning && UsesStr_blink_helper_8243F698(entity, &own.defeatedDialog, 1))
+    else if (!own.hasSaidDefeated && own.isChallengeRunning && EntityPropsBanjolandClankerEye_QueueDialog(entity, &own.defeatedDialog, 1))
         own.hasSaidDefeated = 1;
 
-    UsesStr_blink_helper(entity);
+    EntityPropsBanjolandClankerEye_WatchTarget(entity);
     own.turnAngle += (own.targetAngle - own.turnAngle) * step * 3.0f;
     if (s_clankerEyes.blinks)
-        Common_util_821C5848(entity, Common_util_8229BE40(entity, "blink", nullptr));
+        Entity_PlayAnimEntry(entity, Entity_PickAnim(entity, "blink", nullptr));
     if (!own.isAttached)
         own.turnAngle = 0.0f;
     if (TargetBox* const box = entity->targetBox)
@@ -208,7 +208,7 @@ void EntityPropsBanjolandClankerEye_Slot5(Entity* entity, GameWorld* world)
         {
             if (!own.hasReleasedTargetBox)
             {
-                Common_util_823A0B18(box);
+                TargetBox_RaiseRemovedCount(box);
                 own.hasReleasedTargetBox = 1;
             }
         }
@@ -218,14 +218,14 @@ void EntityPropsBanjolandClankerEye_Slot5(Entity* entity, GameWorld* world)
             own.hasReleasedTargetBox = 0;
         }
     }
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x8243F220
 void EntityPropsBanjolandClankerEye_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
@@ -244,7 +244,7 @@ void EntityPropsBanjolandClankerEye_HandleMessage(Object* object, void* message)
         break;
     }
     case kObjMsgSceneBegin:
-        EntityPropsBanjolandClankerEye_util(entity);
+        EntityPropsBanjolandClankerEye_PairWithOtherEye(entity);
         break;
     case kObjMsgObjectGetHealth:
         static_cast<WorldMessageHealth*>(message)->health = 1.0f - own.totalDamage / own.detachTotalDamage;
@@ -266,26 +266,26 @@ void EntityPropsBanjolandClankerEye_HandleMessage(Object* object, void* message)
 }
 
 // 0x8243F420. Only the first eye looks for something; the other goes by what it found.
-void UsesStr_blink_helper(Entity* entity)
+void EntityPropsBanjolandClankerEye_WatchTarget(Entity* entity)
 {
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     ClankerEyes& eyes = s_clankerEyes;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const float facing = angles[1];
     if (own.isFirstEye)
     {
         eyes.hasTarget = false;
         float yaw = facing;
         float distance = 10.0f;
-        if (EntityAvatarShowDownTownPoliceSpawner_util_8239D980(entity->world, entity, &eyes.middle, own.watchedType,
+        if (World_FindNearestInGrid(entity->world, entity, &eyes.middle, own.watchedType,
                                                                 kWatchRadius) &&
             own.isChallengeRunning)
             QueueWhenQuiet(entity, &own.targetSeenDialog);
-        if (UsesStr_blink_helper_8239DA30(entity->world, entity, facing, &yaw, &distance, own.watchedType, &eyes.middle) ||
-            UsesStr_blink_helper_8239DA30(entity->world, entity, facing, &yaw, &distance, 0, &eyes.middle))
+        if (World_FindNearestEntityAlongYaw(entity->world, entity, facing, &yaw, &distance, own.watchedType, &eyes.middle) ||
+            World_FindNearestEntityAlongYaw(entity->world, entity, facing, &yaw, &distance, 0, &eyes.middle))
         {
-            eyes.target = cameraModeGame_util_8221EEB8(eyes.middle, 0.0f, yaw, distance);
+            eyes.target = Vector3_MoveAlongAngles(eyes.middle, 0.0f, yaw, distance);
             eyes.hasTarget = true;
         }
     }
@@ -297,15 +297,15 @@ void UsesStr_blink_helper(Entity* entity)
     float yaw;
     if (Vector3_ToYaw(&yaw, Subtract(eyes.target, entity->position)))
     {
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         own.targetAngle = Angle_ClampBetween(camera_modes::WrapPi(yaw - angles[1]), -kMaxTurn, kMaxTurn);
     }
 }
 
 // 0x8243F698
-int32_t UsesStr_blink_helper_8243F698(Entity* entity, const AssetId* dialog, int32_t force)
+int32_t EntityPropsBanjolandClankerEye_QueueDialog(Entity* entity, const AssetId* dialog, int32_t force)
 {
-    Entity_AC0BanjolandClankerEye& own = Eye(entity);
+    EntityAvatarBanjolandClankerEyeState& own = Eye(entity);
     if (!own.isChallengeRunning || (!force && own.quietTimeLeft > 0.0f))
         return 0;
     if (!*dialog || own.lastDialogId != -1)
@@ -319,7 +319,7 @@ int32_t UsesStr_blink_helper_8243F698(Entity* entity, const AssetId* dialog, int
 }
 
 // 0x8243F7D8
-void EntityPropsBanjolandClankerEye_util(Entity* entity)
+void EntityPropsBanjolandClankerEye_PairWithOtherEye(Entity* entity)
 {
     const InlineArray& avatars = entity->world->objects;
     const void* first = nullptr;
@@ -348,7 +348,7 @@ void EntityPropsBanjolandClankerEye_util(Entity* entity)
 }
 
 // 0x8239DA30
-Entity* UsesStr_blink_helper_8239DA30(GameWorld* world, Entity* entity, float yaw, float* yawOut,
+Entity* World_FindNearestEntityAlongYaw(GameWorld* world, Entity* entity, float yaw, float* yawOut,
                                       float* distanceOut, int32_t type, const Vec4* point)
 {
     WatchQuery query{};
@@ -361,8 +361,8 @@ Entity* UsesStr_blink_helper_8239DA30(GameWorld* world, Entity* entity, float ya
     query.nearestDistanceSquared = kWatchRadius * kWatchRadius;
     query.nearestYaw = yaw + kPi;
     ObjectGrid* const grid = &world->objectGrid;
-    const int32_t slot = Common_util_82230050(grid);
-    Common_util_8222BB58(grid, &query.point, kWatchRadius, 1, UsesStr_blink_callback, slot, &query);
+    const int32_t slot = ObjectGrid_ClaimQuerySlot(grid);
+    ObjectGrid_QueryCube(grid, &query.point, kWatchRadius, 1, WatchQuery_KeepNearest, slot, &query);
     grid->slotsInUse[slot] = 0;
     if (query.nearest)
     {
@@ -375,11 +375,11 @@ Entity* UsesStr_blink_helper_8239DA30(GameWorld* world, Entity* entity, float ya
 }
 
 // 0x8239DF00
-int32_t UsesStr_blink_callback(void* entry, void* context)
+int32_t WatchQuery_KeepNearest(void* entry, void* context)
 {
     auto& query = *static_cast<WatchQuery*>(context);
     auto* const entity = static_cast<Entity*>(static_cast<const ObjectGridEntry*>(entry)->owner);
-    if (!World_util_8239DBB8(query.watcher, entity, query.flags) || (query.objectType && entity->tag != query.objectType))
+    if (!Entity_PassesQueryFlags(query.watcher, entity, query.flags) || (query.objectType && entity->tag != query.objectType))
         return 1;
     const Vec4 way = Subtract(entity->position, query.point);
     const float distanceSquared = Dot3(way, way);
@@ -387,7 +387,7 @@ int32_t UsesStr_blink_callback(void* entry, void* context)
     Vector3_ToYaw(&yaw, way);
     if (!(distanceSquared < query.nearestDistanceSquared) || !(std::fabs(camera_modes::WrapPi(yaw - query.yaw)) < query.maxYawOffset))
         return 1;
-    if ((query.flags & 0x4000) && !EntityAvatarShowDownTownPoliceSpawner_util_8239DD90(query.watcher, entity))
+    if ((query.flags & 0x4000) && !Entity_CanReachEntity(query.watcher, entity))
         return 1;
     if (query.filter && !query.filter(query.watcher, entity))
         return 1;

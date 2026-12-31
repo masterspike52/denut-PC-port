@@ -62,15 +62,15 @@ public:
     uint32_t CollectMatching(const AssetNameFilter*, AssetIdList**) override { return kIoSuccess; }
     uint32_t CollectByType(uint32_t, AssetIdList**) override { return kIoSuccess; }
     void AddAsset(const AssetKey*, IoFile*, uintptr_t) override {}
-    void vf15(const AssetKey*) override {}
+    void RemoveAsset(const AssetKey*) override {}
     void AddIfMissing(const AssetKey*, IoFile*) override {}
-    bool vf17() override { return false; } // it has no files to read bit by bit
-    AssetFileReader* vf18(IoFile*, void*, int32_t) override { return nullptr; }
-    void vf19(AssetFileReader*) override {}
-    AssetDatabaseTask* vf20(const AssetKey*, uintptr_t, uint32_t, IoFile**) override { return nullptr; }
-    void vf21(AssetDatabaseTask*) override {}
-    AssetDatabaseTask* vf22(const AssetKey*, IoFile**) override { return nullptr; }
-    void vf23(AssetDatabaseTask*) override {}
+    bool SupportsReaders() override { return false; } // it has no files to read bit by bit
+    AssetFileReader* CreateReader(IoFile*, void*, int32_t) override { return nullptr; }
+    void DestroyReader(AssetFileReader*) override {}
+    AssetDatabaseTask* CreateAddTask(const AssetKey*, uintptr_t, uint32_t, IoFile**) override { return nullptr; }
+    void DestroyAddTask(AssetDatabaseTask*) override {}
+    AssetDatabaseTask* CreateRemoveTask(const AssetKey*, IoFile**) override { return nullptr; }
+    void DestroyRemoveTask(AssetDatabaseTask*) override {}
 };
 } // namespace
 

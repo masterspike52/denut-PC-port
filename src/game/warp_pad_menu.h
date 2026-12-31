@@ -17,8 +17,8 @@ struct WarpPadMenu : UIScene
     ~WarpPadMenu() override = default;                              // 0x825D6D20, its deleting form
     int32_t ProcessMessage(XuiMessage* message) override;           // 0x825D6C08
     int32_t OnInit(const void* data) override;                      // 0x825D6D78
-    void vf6(float frameTime) override;                             // 0x825D6FD8
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825D6F08
+    void Update(float frameTime) override;                             // 0x825D6FD8
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825D6F08
 
     uint8_t unkB1[0xC0 - 0xB1];
     void* warpPadList = nullptr; // 0xC0, "warpPadList"
@@ -35,8 +35,8 @@ struct WarpPadMenu_ListWarpPads : XuiClassList
     WarpPadMenu_ListWarpPads();                               // in 0x825D6C70
     ~WarpPadMenu_ListWarpPads() override;                     // 0x825D7038, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;      // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825D70A0
-    int32_t vf12() override;                                  // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825D70A0
+    int32_t GetItemCount() override;                                  // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     LocTextReader texts{}; // 0x20, "warppads_loctext"'s "warppad" section

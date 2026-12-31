@@ -33,13 +33,13 @@ public:
     virtual uint32_t OpenWrite(IoTransfer* transfer) = 0;
     virtual uint32_t CheckOpen(IoTransfer* transfer) = 0;
     virtual uint32_t Close(IoTransfer* transfer) = 0;
-    virtual uint32_t vf7(IoTransfer* transfer) = 0;
+    virtual uint32_t PollClose(IoTransfer* transfer) = 0;
     virtual uint32_t Read(IoTransfer* transfer) = 0;
     virtual uint32_t GetReadResult(IoTransfer* transfer) = 0;
     virtual uint32_t Write(IoTransfer* transfer) = 0;
     virtual uint32_t Poll(IoTransfer* transfer) = 0;
     virtual uint32_t Delete(IoTransfer* transfer) = 0;
-    virtual uint32_t vf13(IoTransfer* transfer) = 0;
+    virtual uint32_t PollDelete(IoTransfer* transfer) = 0;
     virtual uint32_t TransferStateSize() = 0;
     virtual void FinishTransfer(IoTransfer* transfer) = 0;
     virtual IoDevice* Clone() = 0;
@@ -61,13 +61,13 @@ public:
     uint32_t OpenWrite(IoTransfer* transfer) override;       // 0x826CFA28
     uint32_t CheckOpen(IoTransfer* transfer) override;       // 0x826CFAD8
     uint32_t Close(IoTransfer* transfer) override;           // 0x826CFB00
-    uint32_t vf7(IoTransfer* transfer) override;             // 0x826B9BC8, returns 0
+    uint32_t PollClose(IoTransfer* transfer) override;             // 0x826B9BC8, returns 0
     uint32_t Read(IoTransfer* transfer) override;            // 0x826CFB88
     uint32_t GetReadResult(IoTransfer* transfer) override;   // 0x826CFC90
     uint32_t Write(IoTransfer* transfer) override;           // 0x826CFCE8
     uint32_t Poll(IoTransfer* transfer) override;            // 0x826CFE00
     uint32_t Delete(IoTransfer* transfer) override;          // 0x826CFE80
-    uint32_t vf13(IoTransfer* transfer) override;            // 0x826B9BC8, returns 0
+    uint32_t PollDelete(IoTransfer* transfer) override;            // 0x826B9BC8, returns 0
     uint32_t TransferStateSize() override;                   // 0x826C21E8
     void FinishTransfer(IoTransfer* transfer) override;      // 0x826CFED8
     IoDevice* Clone() override;                              // 0x826CFF20

@@ -6,10 +6,10 @@
 
 struct Entity;
 
-// What MPPlayerText_c_vf4 copies from App_OpenScene's third argument to params; 12 bytes on the Xbox.
+// What MPPlayerText::OnInit copies from App_OpenScene's third argument to params; 12 bytes on the Xbox.
 struct MPPlayerTextParams
 {
-    Entity* entity;       // 0x00, the entity ReplaySaving_Update_helper_8226CCE0 opens it for
+    Entity* entity;       // 0x00, the entity PlayerSights_UpdateNameTags opens it for
     uint32_t slot;        // 0x04, the player slot
     Entity* replayEntity; // 0x08, the entity a replay's score display opens it for
 };
@@ -20,9 +20,9 @@ struct MPPlayerText : UIScene
 {
     MPPlayerText() : UIScene(23) {}
     int32_t OnInit(const void* data) override; // 0x825C8CE0, data is an MPPlayerTextParams
-    void vf5() override;                       // 0x825C8E80
-    void vf6(float frameTime) override;        // 0x825C9100
-    void* vf21() override;                     // Mem_Alloc_wrapper_825C9488
+    void OnDestroy() override;                       // 0x825C8E80
+    void Update(float frameTime) override;        // 0x825C9100
+    void* SaveState() override;                     // UIScene_SaveSceneIndex
 
     uint8_t unkB1[0xF];
     void* tag = nullptr;         // 0xC0, the "tag", sized to fit the name
@@ -49,10 +49,10 @@ struct MPPlayerText : UIScene
     float viewportTop = 0.0f;  // 0x11C, and top
 };
 
-void ReplaySaving_util_825C94C8(MPPlayerText* scene, const char* name, uint32_t colour); // 0x825C94C8
+void MPPlayerText_SetNameAndColour(MPPlayerText* scene, const char* name, uint32_t colour); // 0x825C94C8
 int32_t MPPlayerText_c_CreateInstance(void* object, void** instance); // 0x825C8A88
 // Fits the scene to its player's viewport; without a camera for it, a 1 by 1 box at the corner.
-void MPPlayerText_shared(MPPlayerText* scene); // 0x825C8BB0
+void MPPlayerText_FitToViewport(MPPlayerText* scene); // 0x825C8BB0
 // Projects the point by the current camera into the viewport; false behind the eye. On screen means within 1.4 of
 // the centre in the projected units.
-bool MPPlayerText_c_vf6_helper(const Vec4* point, float* screen, int32_t* onScreen); // 0x825C8E90
+bool MPPlayerText_ProjectPoint(const Vec4* point, float* screen, int32_t* onScreen); // 0x825C8E90

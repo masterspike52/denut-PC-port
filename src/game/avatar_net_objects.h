@@ -24,10 +24,10 @@ public:
     explicit PropsNetObj(const RemoteObjectParams* params); // a remote one, inlined in 0x8235F790
     ~PropsNetObj();
 
-    void vf0(int32_t flags) override; // 0x823FDB70
-    bool vf5() override;              // 0x826B9BD0
-    uint16_t vf14() override;         // 0x826BC6E0, 5
-    bool vf31() override;             // 0x826B9BD0
+    void Destroy(int32_t flags) override; // 0x823FDB70
+    bool CanPassToHost() override;              // 0x826B9BD0
+    uint16_t GetClassId() override;         // 0x826BC6E0, 5
+    bool ClaimsWhenTouched() override;             // 0x826B9BD0
 };
 
 // A ball's (vtable 0x82122F30, 34 slots), 384 bytes on the Xbox: "entityAvatarBallNetObj_c", class 12. Its fields
@@ -39,14 +39,12 @@ public:
     explicit EntityAvatarBallNetObj(const RemoteObjectParams* params); // a remote one, inlined in 0x824C08D0
     ~EntityAvatarBallNetObj();
 
-    using AvatarNetObj::vf24;
-
-    void vf0(int32_t flags) override;     // 0x823F3138
-    bool vf5() override;                  // 0x826B9BD0
-    MultiplayerObject_vf8 vf8() override; // 0x823F31A0
-    uint16_t vf14() override;             // 0x82299350, 12
-    void vf24(Profile* player) override;  // 0x823F31D0
-    bool vf31() override;                 // 0x826B9BD0
+    void Destroy(int32_t flags) override;     // 0x823F3138
+    bool CanPassToHost() override;                  // 0x826B9BD0
+    NetObjOwnershipPermission GetOwnershipPermission() override; // 0x823F31A0
+    uint16_t GetClassId() override;             // 0x82299350, 12
+    void OnTouchedByPlayer(Profile* player) override;  // 0x823F31D0
+    bool ClaimsWhenTouched() override;                 // 0x826B9BD0
 };
 
 // A projectile's (vtable 0x82123620, 34 slots), 416 bytes on the Xbox: "entityAvatarProjectileNetObj_c", class 13.
@@ -58,20 +56,20 @@ public:
     explicit EntityAvatarProjectileNetObj(const RemoteObjectParams* params); // a remote one, inlined in 0x824C0A10
     ~EntityAvatarProjectileNetObj();
 
-    void vf0(int32_t flags) override;     // 0x824167F8
-    bool vf5() override;                  // 0x826B9BC8
-    MultiplayerObject_vf8 vf8() override; // 0x82417240, {0, 23}: it never changes owner
-    bool vf13(NetMachine* link) override; // 0x82417258, once a turn of g_localProjectileNetObjs
-    uint16_t vf14() override;             // 0x828B0D88, 13
-    bool vf17() override;                 // 0x82416908, launches one of its firing block's own projectiles
-    intptr_t vf18() override;             // 0x82416A28, ends its projectile
-    bool vf19() override;                 // 0x82416A60, sends its firing block's key
-    uint32_t vf25() override;             // 0x826B9BC8, 0
-    bool vf27() override;                 // 0x82416EA8
-    bool vf28() override;                 // 0x82416ED0
-    bool vf29() override;                 // 0x82416E78
-    bool vf30() override;                 // 0x826B9BD0
-    bool vf32() override;                 // 0x826B9BD0
+    void Destroy(int32_t flags) override;     // 0x824167F8
+    bool CanPassToHost() override;                  // 0x826B9BC8
+    NetObjOwnershipPermission GetOwnershipPermission() override; // 0x82417240, {0, 23}: it never changes owner
+    bool ShouldSendUpdateTo(NetMachine* link) override; // 0x82417258, once a turn of g_localProjectileNetObjs
+    uint16_t GetClassId() override;             // 0x828B0D88, 13
+    bool CreateLinkedObject() override;   // 0x82416908, launches one of its firing block's own projectiles
+    void DestroyLinkedObject() override;  // 0x82416A28, ends its projectile
+    void OnObjectLinked() override;       // 0x82416A60, sends its firing block's key
+    bool WarpsOnFarMoves() override;      // 0x826B9BC8, false
+    bool SendsTransform() override;                 // 0x82416EA8
+    bool TakesTransform() override;                 // 0x82416ED0
+    bool MovesThroughActuator() override;                 // 0x82416E78
+    bool ExtrapolatesFromLastSample() override;                 // 0x826B9BD0
+    bool UsesSentVelocity() override;                 // 0x826B9BD0
 
     AvatarProjectile* GetProjectile() const;
 
@@ -91,10 +89,10 @@ public:
     explicit EntityAvatarHoopNetObj(const RemoteObjectParams* params); // a remote one, inlined in 0x824C0C68
     ~EntityAvatarHoopNetObj();
 
-    void vf0(int32_t flags) override;     // 0x82434BD0
-    bool vf5() override;                  // 0x826B9BD0
-    MultiplayerObject_vf8 vf8() override; // 0x82434C38, {0, 25}
-    uint16_t vf14() override;             // 0x82A57B08, 15
+    void Destroy(int32_t flags) override;     // 0x82434BD0
+    bool CanPassToHost() override;                  // 0x826B9BD0
+    NetObjOwnershipPermission GetOwnershipPermission() override; // 0x82434C38, {0, 25}
+    uint16_t GetClassId() override;             // 0x82A57B08, 15
 };
 
 MultiplayerObject* EntityAvatarBallNetObj_New(MultiplayerSession* party); // 0x823F30C0, a new one of the party's
@@ -104,9 +102,9 @@ EntityAvatarProjectileNetObj* EntityAvatarProjectileNetObj_New(MultiplayerSessio
 MultiplayerObject* EntityAvatarHoopNetObj_New(MultiplayerSession* party);
 
 // Launches one of the firing block's projectiles as its fields say and gives it that one; false when none is idle.
-bool EntityAvatarProjectileNetObj_vf17_helper(EntityAvatarProjectileNetObj* net, MultiplayerObject* blockNet); // 0x824177B8
+bool EntityAvatarProjectileNetObj_FireFromBlock(EntityAvatarProjectileNetObj* net, MultiplayerObject* blockNet); // 0x824177B8
 // Launches the first of the weapon's remote projectiles at rest without a net object, or gives null.
-AvatarProjectile* EntityAvatarProjectileNetObj_vf17_helper_82626070(VehicleBlock* block, const Vec4* position,
+AvatarProjectile* vehicleBlockWeapon_FireRemoteProjectile(VehicleBlock* block, const Vec4* position,
                                                      const Vec4* rotation, const Vec4* velocity); // 0x82626070
 // Frees the projectile's net object, or lets go of a remote one, and ends its flight.
-void WeaponBlockNetObject_vf9_helper(AvatarProjectile* projectile); // 0x824178A8
+void AvatarProjectile_EndFlightAndNetObject(AvatarProjectile* projectile); // 0x824178A8

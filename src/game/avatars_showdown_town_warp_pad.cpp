@@ -35,7 +35,7 @@ enum : int32_t
     kPicked,
 };
 
-Entity_AC0WarpPad& Warp(Entity* entity)
+EntityAvatarWarpPadState& Warp(Entity* entity)
 {
     return entity->warpPad;
 }
@@ -47,7 +47,7 @@ Entity** Find(const InlineArray& entities, const void* entity)
     return found == end ? nullptr : found;
 }
 
-bool IsOn(const Entity_AC0WarpPad& warp, const Entity* entity)
+bool IsOn(const EntityAvatarWarpPadState& warp, const Entity* entity)
 {
     return Find(warp.entitiesOnPad, entity) != nullptr;
 }
@@ -55,7 +55,7 @@ bool IsOn(const Entity_AC0WarpPad& warp, const Entity* entity)
 void Drop(InlineArray* entities, const void* entity)
 {
     if (Entity** const found = Find(*entities, entity))
-        InlineArray_Remove_822ED9F0(entities, found);
+        InlineArray_RemoveUnordered(entities, found);
 }
 
 void PushOnce(InlineArray* entities, Entity* entity)
@@ -67,14 +67,14 @@ void PushOnce(InlineArray* entities, Entity* entity)
 // The box its phantom covers, from a unit below the pad.
 void PhantomBox(Entity* entity, Vec4 (&box)[2])
 {
-    const Entity_AC0WarpPad& warp = Warp(entity);
+    const EntityAvatarWarpPadState& warp = Warp(entity);
     const float half = warp.isPhantomEnlarged ? warp.phantomHalfWidth * 3.0f : warp.phantomHalfWidth;
     const Vec4& position = entity->position;
     box[0] = Vec4_Sub(position, Vec4{half, 1.0f, half, 0.0f});
     box[1] = Vec4_Add(position, Vec4{half, warp.phantomHeight, half, 0.0f});
 }
 
-bool OtherPadUnlocked(const Entity_AC0WarpPad& warp)
+bool OtherPadUnlocked(const EntityAvatarWarpPadState& warp)
 {
     for (int32_t i = 0; i < kWarpPads; ++i)
     {
@@ -86,7 +86,7 @@ bool OtherPadUnlocked(const Entity_AC0WarpPad& warp)
 }
 
 // Whether the player using the pad is still on it in a ride that can warp.
-bool CanWarp(const Entity_AC0WarpPad& warp)
+bool CanWarp(const EntityAvatarWarpPadState& warp)
 {
     if (!IsOn(warp, warp.player))
         return false;
@@ -97,7 +97,7 @@ bool CanWarp(const Entity_AC0WarpPad& warp)
 // Marks the player as on a pad and gives whether they press its button.
 bool PressesWarp(Entity* player)
 {
-    const WorldPad* const pad = Common_util_8227D588(player);
+    const WorldPad* const pad = Entity_GetUsablePad(player);
     if (!pad)
         return false;
     player->blockedButtons |= kOnWarpPad;
@@ -107,12 +107,12 @@ bool PressesWarp(Entity* player)
 // A player on the idle pad gets the prompt in a ride that can warp, and on foot a dialog now and then.
 void StepIdle(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     if (warp.dialogWait != 0.0f)
         warp.dialogWait = std::max(warp.dialogWait - entity->frameTime, 0.0f);
     if (!warp.entitiesOnPad.count || !OtherPadUnlocked(warp))
         return;
-    Entity* const player = Common_util_821F4D38(world);
+    Entity* const player = World_GetLocalPlayerActor(world);
     if (!IsOn(warp, player))
         return;
     if (const Entity* const ride = player->ride)
@@ -124,26 +124,26 @@ void StepIdle(Entity* entity, GameWorld* world)
         }
         return;
     }
-    if (warp.dialogWait != 0.0f || !warp.dialogs[2] || !Common_util_823998F0(world))
+    if (warp.dialogWait != 0.0f || !warp.dialogs[2] || !World_CanTakeScriptRequest(world))
         return;
     RingQueueHolder* const queue = world->level->dialogQueue;
-    if (Common_util_821B4678(queue))
+    if (Dialog_IsLinePlaying(queue))
         return;
-    Common_util_823F0890(queue, &warp.dialogs[2], nullptr, g_session.players[0], "", 1, nullptr, 0, nullptr, 0, 0, 0,
+    Dialog_QueueAsset(queue, &warp.dialogs[2], nullptr, g_session.players[0], "", 1, nullptr, 0, nullptr, 0, 0, 0,
                          0);
     warp.dialogWait = kDialogWait;
 }
 
-// Steps the state and gives whether the pad has the player's mind hold its place.
+// Steps the state and gives whether the pad has the player's body hold its place.
 bool StepState(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     switch (warp.state)
     {
     case kLocked:
     {
-        Entity* const player = Common_util_821F4D38(world);
-        if (!IsOn(warp, player) || !Common_util_823998F0(world))
+        Entity* const player = World_GetLocalPlayerActor(world);
+        if (!IsOn(warp, player) || !World_CanTakeScriptRequest(world))
             return false;
         if (EntityAvatarShowDownTownWarpPad_Unlock(entity, world))
         {
@@ -186,7 +186,7 @@ bool StepState(Entity* entity, GameWorld* world)
 // Notes the pad for the others' menus and puts its phantom in the world.
 void Inserted(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     WarpPadPlacement& entry = world->level->warpPads[warp.padId];
     entry.position = entity->position;
     QuaternionToAngles(entity->rotation, entry.angles);
@@ -198,12 +198,12 @@ void Inserted(Entity* entity, GameWorld* world)
     PhantomBox(entity, box);
     warp.phantom = avatars_misc::NewPhantom(box[0], box[1], kFilterInfo);
     HavokWorldObject_SetUserData(warp.phantom, entity);
-    Common_util_8238EB08(&world->physics, warp.phantom, 0);
+    WorldPhysics_AddPhantom(&world->physics, warp.phantom, 0);
 }
 
 void Removed(Entity* entity, const void* object)
 {
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     Drop(&warp.entitiesOnPad, object);
     Drop(&warp.warpedEntities, object);
     if (object == warp.player)
@@ -234,8 +234,8 @@ const ObjectClass* EntityAvatarShowDownTownWarpPad_GetClass()
         };
         table.destroy = [](Object* object) { EntityAvatarShowDownTownWarpPad_Destroy(AsEntity(object)); };
         table.handleMessage = EntityAvatarShowDownTownWarpPad_HandleMessage;
-        table.step = EntityAvatarShowDownTownWarpPad_Slot5;
-        table.stepAfterPhysics = EntityAvatarShowDownTownWarpPad_Slot6;
+        table.step = EntityAvatarShowDownTownWarpPad_Step;
+        table.stepAfterPhysics = EntityAvatarShowDownTownWarpPad_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -249,35 +249,35 @@ void EntityAvatarShowDownTownWarpPad_GetSize(ObjectSizes* sizes)
 }
 
 // 0x82426220
-void EntityAvatarShowDownTownWarpPad_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownWarpPad_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     if (StepState(entity, world))
     {
         if (warp.hasLeavePlace)
         {
-            Common_util_82279770(warp.player->body, &warp.leavePosition, &warp.leaveRotation);
-            warp.mindHoldsLeavePlace = 1;
+            ActorBody_SetCameraPlacement(warp.player->body, &warp.leavePosition, &warp.leaveRotation);
+            warp.bodyHoldsLeavePlace = 1;
         }
     }
-    else if (warp.mindHoldsLeavePlace)
+    else if (warp.bodyHoldsLeavePlace)
     {
-        EntityAC8* const mind = warp.player->body;
-        if (mind->placesCamera)
+        ActorBody* const body = warp.player->body;
+        if (body->placesCamera)
         {
-            mind->cameraJumps = 1;
-            mind->releasesCamera = 1;
+            body->cameraJumps = 1;
+            body->releasesCamera = 1;
         }
-        warp.mindHoldsLeavePlace = 0;
+        warp.bodyHoldsLeavePlace = 0;
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82426588
 void EntityAvatarShowDownTownWarpPad_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
@@ -288,7 +288,7 @@ void EntityAvatarShowDownTownWarpPad_HandleMessage(Object* object, void* message
         Removed(entity, static_cast<const WorldMessageAvatarInserted*>(message)->object);
         break;
     case kObjMsgSceneBegin:
-        EntityAvatarShowDownTownWarpPad_GetClass_callback_helper_82428050(entity);
+        EntityAvatarShowDownTownWarpPad_SetUpLeavePlace(entity);
         break;
     case kObjMsgBanjoDialogEnded:
         if (warp.unlockDialogId != -1 && static_cast<const WorldMessageDialogEnded*>(message)->dialog->id == warp.unlockDialogId)
@@ -303,12 +303,12 @@ void EntityAvatarShowDownTownWarpPad_HandleMessage(Object* object, void* message
     avatar_HandleMessage(object, message);
 }
 
-// 0x82426940. Gathers what's in the phantom, a vehicle's driver too, then does avatar_Slot6's last three steps.
-void EntityAvatarShowDownTownWarpPad_Slot6(Entity* entity, GameWorld*)
+// 0x82426940. Gathers what's in the phantom, a vehicle's driver too, then does avatar_StepAfterPhysics's last three steps.
+void EntityAvatarShowDownTownWarpPad_StepAfterPhysics(Entity* entity, GameWorld*)
 {
     constexpr uint32_t kWarpsProperty = 0x201D;
     constexpr uint32_t kVehicleProperty = 0x2009;
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     if (warp.phantom)
     {
         if (warp.rebuildsPhantom)
@@ -331,25 +331,25 @@ void EntityAvatarShowDownTownWarpPad_Slot6(Entity* entity, GameWorld*)
             PushOnce(&warp.entitiesOnPad, owner);
             if (!HavokEntity_HasProperty(body, kVehicleProperty))
                 continue;
-            if (Entity* const driver = Common_util_82200AA0(owner))
+            if (Entity* const driver = Vehicle_GetDriver(owner))
                 PushOnce(&warp.entitiesOnPad, driver);
         }
     }
-    avatar_util_822165E0(entity);
-    Common_util_8221A8A0(entity);
-    avatar_util_82349728(&entity->movingPartList, entity->world);
+    avatar_UpdateNetFollow(entity);
+    Entity_UpdateCollisionSoundsAndEffects(entity);
+    MovingPartList_UpdateSoundsAndEffects(&entity->movingPartList, entity->world);
 }
 
 // 0x82428050. Where the player leaves the pad: its level element's place, turned to face the other way.
-void EntityAvatarShowDownTownWarpPad_GetClass_callback_helper_82428050(Entity* entity)
+void EntityAvatarShowDownTownWarpPad_SetUpLeavePlace(Entity* entity)
 {
     if (!entity->linkedElementId)
         return;
-    Entity_AC0WarpPad& warp = Warp(entity);
+    EntityAvatarWarpPadState& warp = Warp(entity);
     const LevelElementLists* const lists = entity->world->elementLists;
     float angles[3];
-    Common_util_823936E0(lists, entity->linkedElementId, &warp.leavePosition);
-    Common_util_82393740(lists, entity->linkedElementId, angles);
+    LevelElements_GetPosition(lists, entity->linkedElementId, &warp.leavePosition);
+    LevelElements_GetAngles(lists, entity->linkedElementId, angles);
     angles[0] = -angles[0];
     angles[1] += 3.1415927f;
     warp.leaveRotation = Quat_Normalize(Quat_FromEuler(angles));

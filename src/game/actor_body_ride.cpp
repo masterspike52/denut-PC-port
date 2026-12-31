@@ -65,7 +65,7 @@ const HudIndicatorEntry* FindIndicator(const HudIndicatorSet* set, const Object*
 void PutIndicator(HudIndicatorSet* set, Object* object, bool ridden)
 {
     Profile* const player = g_session.players[0];
-    HudIndicatorEntry* const entry = Vehicle_util_821DB010(set, player, object, nullptr);
+    HudIndicatorEntry* const entry = HudIndicators_FindEntry(set, player, object, nullptr);
     if (!entry)
         return;
     entry->isHidden = ridden;
@@ -73,18 +73,18 @@ void PutIndicator(HudIndicatorSet* set, Object* object, bool ridden)
     if (entry->hologram && entry->hologram->wantsShown != shown)
     {
         entry->hologram->wantsShown = shown;
-        Common_util_82529638(entry->hologram);
+        LevelScript_RecordHologramShown(entry->hologram);
     }
     if (entry->icon)
-        Common_util_821DB0D8(player, entry->icon, shown);
+        HudIndicators_SetIconState(player, entry->icon, shown);
 }
 
-void SpawnBlueprint(EntityAC8* body, const Vec4& position)
+void SpawnBlueprint(ActorBody* body, const Vec4& position)
 {
     Entity* const entity = body->entity;
     BlueprintAssetSpawner spawn(entity->world, &body->rideAsset, &position, &kIdentityRotation);
     PassOn(entity, &spawn);
-    Entity* const vehicle = Common_util_8254CEF0(&spawn);
+    Entity* const vehicle = BlueprintSpawner_Spawn(&spawn);
     body->rideVehicle = vehicle;
     body->rideObject = reinterpret_cast<Object*>(vehicle);
     if (!vehicle)
@@ -100,7 +100,7 @@ void SpawnBlueprint(EntityAC8* body, const Vec4& position)
 }
 
 // Makes the entity the asset describes, or a vehicle of the one block it does.
-void SpawnAsset(EntityAC8* body, const Vec4& position)
+void SpawnAsset(ActorBody* body, const Vec4& position)
 {
     Entity* const entity = body->entity;
     GameWorld* const world = entity->world;
@@ -109,7 +109,7 @@ void SpawnAsset(EntityAC8* body, const Vec4& position)
     if (IsKindOf(type, kEntityType))
     {
         const float angles[3] = {};
-        Object* const made = Common_util_82384028(world, &body->rideAsset, &position, angles, 1.0f, entity->gameRef,
+        Object* const made = World_CreateObjectAt(world, &body->rideAsset, &position, angles, 1.0f, entity->gameRef,
                                                   !entity->leavingGameRef && entity->gameRef, 0);
         body->rideVehicle = reinterpret_cast<Entity*>(made);
         body->rideObject = made;
@@ -123,14 +123,14 @@ void SpawnAsset(EntityAC8* body, const Vec4& position)
         spawn.block = block;
         spawn.turn = 0;
         PassOn(entity, &spawn);
-        body->rideVehicle = FnTable82100A40_util_8254CD78(&spawn);
+        body->rideVehicle = SingleBlockSpawner_Spawn(&spawn);
     }
     Mem_Free(params);
 }
 } // namespace
 
 // 0x823CE778
-void banjoactorBody_util_823CE778(EntityAC8* body, void* message)
+void actorBody_HandleRideMessage(ActorBody* body, void* message)
 {
     Entity* const entity = body->entity;
     switch (static_cast<const WorldMessage*>(message)->type)
@@ -139,7 +139,7 @@ void banjoactorBody_util_823CE778(EntityAC8* body, void* message)
     {
         const auto* const move = static_cast<const ActorMoveToMessage*>(message);
         if (body->rideVehicle)
-            banjoactor_util_822B0B20(body->rideVehicle, &move->position, move->angles, &move->velocity, &move->angularVelocity, 0);
+            Entity_MoveToPositionWithVelocity(body->rideVehicle, &move->position, move->angles, &move->velocity, &move->angularVelocity, 0);
         break;
     }
     case kObjMsgAvatarSceneInsert:
@@ -164,7 +164,7 @@ void banjoactorBody_util_823CE778(EntityAC8* body, void* message)
     }
     case kObjMsgSceneAvatarInserted:
         if (body->rideVehicle && static_cast<const WorldMessageAvatarInserted*>(message)->object == body->rideVehicle)
-            banjoactorBody_util_helper(body);
+            actorBody_StartRiding(body);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
@@ -174,37 +174,37 @@ void banjoactorBody_util_823CE778(EntityAC8* body, void* message)
         if (removed == body->rideVehicle)
             body->rideVehicle = nullptr;
         if (removed == entity)
-            banjoactorBody_util_helper_823CEC68(body);
+            actorBody_StopRiding(body);
         break;
     }
     }
 }
 
 // 0x823CEB98
-void banjoactorBody_util_helper(EntityAC8* body)
+void actorBody_StartRiding(ActorBody* body)
 {
     Entity* const ride = body->rideVehicle;
     ++ride->noCarryCount;
     ride->stateFlags |= kEntityRidden;
-    if (CollisionInfoListener* const listener = avatar_util_82226410(ride, ride->rigidBody)->listener)
+    if (CollisionInfoListener* const listener = Entity_GetBodyCollisionInfo(ride, ride->rigidBody)->listener)
     {
         listener->scalesMass = 1;
         listener->inverseMassScale = 1.0f / kRideMassScale;
         listener->otherInverseMassScale = 1.0f / kRiddenIntoMassScale;
     }
-    body->rideDamageRowBefore = Common_util_822A0A30(ride, nullptr, nullptr, nullptr);
+    body->rideDamageRowBefore = Entity_GetDamageRow(ride, nullptr, nullptr, nullptr);
     ride->collisionInfo.effectRow = kCollisionSoundFindByMessage;
     if (ride->type == kVehicleType)
         ride->vehicleFlags |= kVehicleRidden;
 }
 
 // 0x823CEC68. The Xbox takes the set from the ride's world.
-void banjoactorBody_util_helper_823CEC68(EntityAC8* body)
+void actorBody_StopRiding(ActorBody* body)
 {
     Entity* const ride = body->rideVehicle;
     --ride->noCarryCount;
     ride->stateFlags &= ~kEntityRidden;
-    if (CollisionInfoListener* const listener = avatar_util_82226410(ride, ride->rigidBody)->listener)
+    if (CollisionInfoListener* const listener = Entity_GetBodyCollisionInfo(ride, ride->rigidBody)->listener)
     {
         listener->scalesMass = 0;
         listener->inverseMassScale = 1.0f;

@@ -30,7 +30,7 @@ using namespace actor_state;
 extern ParticleSpawnParams g_attachedFxSpawnParams; // avatar_callouts.cpp
 
 // Goes on from a knock-down: to its state after it, or once its health has run out to that one's, or out of the world.
-void entityStateKnockDown_shared_82469198(ActorState* state, Entity* entity, EntityAC8* body); // 0x82469198
+void entityStateKnockDown_GoToAfterState(ActorState* state, Entity* entity, ActorBody* body); // 0x82469198
 void entityStateKnockDown_SetPhase(ActorState* state, int32_t phase);                          // 0x82468E90
 
 namespace
@@ -99,9 +99,9 @@ void Damp(void* havok, const Vec4& velocity, float scale, float time)
 } // namespace
 
 // 0x823CC410
-void entityStateDizzy_Init_helper(EntityAC8* body, uint8_t unk17, const char* name)
+void banjoactorBody_HoldBuddy(ActorBody* body, uint8_t hidesForCarry, const char* name)
 {
-    EntityAC8_800* const held = body->buddy;
+    BuddyCarryAnimSet* const held = body->buddy;
     if (!held)
         return;
     if (name)
@@ -112,29 +112,29 @@ void entityStateDizzy_Init_helper(EntityAC8* body, uint8_t unk17, const char* na
     if (!held->holdCount)
     {
         held->fadesAfterStart = 0;
-        held->hidesForCarry = unk17;
+        held->hidesForCarry = hidesForCarry;
     }
     ++held->holdCount;
 }
 
 // 0x823A2978
-void entityStateDizzy_util_823A2978(ActorState* state, EntityAC8* body)
+void actorState_ReturnToStand(ActorState* state, ActorBody* body)
 {
     Entity* const entity = body->entity;
-    const uint16_t kind = Common_util_821E1C48(entity);
+    const uint16_t kind = Entity_GetDroneActionKind(entity);
     if (kind == 6 || kind == 9 || kind == 11 || kind == 14)
     {
         int32_t changed;
         if (entity->droneKind)
-            entityStateDizzy_util_823A3320(entity, &changed);
+            Entity_EnterDroneWaitState(entity, &changed);
         else
-            entityStateDizzy_util_823A3470(entity, kind, &changed);
+            Entity_EnterDroneActionState(entity, kind, &changed);
         if (changed)
             return;
     }
-    body->unk454 = 1;
+    body->hasRecoveredFromHit = 1;
     body->holdsRegeneration = 0;
-    state->nextState = ClassState28(body);
+    state->nextState = actorState_GetStandState(body);
 }
 
 // 0x82457738. The Xbox gives its own 208 bytes.
@@ -149,7 +149,7 @@ int32_t entityStateDizzy_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateDizzy*>(object);
     const auto* const own = static_cast<const EntityStateDizzyParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->timeLeft = body->dizzyTime;
     self->tiltsWithGround = own->tiltsWithGround;
@@ -186,7 +186,7 @@ int32_t entityStateDizzy_Init(Object* object, const ObjCreateParams* params)
         avatar_PlaySlotSound(entity, 4, &own->sound, nullptr, nullptr, 0);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
-    entityStateDizzy_Init_helper(body, 0, own->buddyAnimation);
+    banjoactorBody_HoldBuddy(body, 0, own->buddyAnimation);
     if (body->buddy)
         body->buddy->fadesAfterStart = 1;
     return 1;
@@ -196,7 +196,7 @@ int32_t entityStateDizzy_Init(Object* object, const ObjCreateParams* params)
 void entityStateDizzy_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateDizzy*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     ReleaseCarried(body);
     --body->stunnedCount;
@@ -205,7 +205,7 @@ void entityStateDizzy_Destroy(Object* object)
     {
         WorldMessage message;
         WorldMessage_Init(&message, kObjMsgEffectKill);
-        self->effect->vf6(&message);
+        self->effect->HandleMessage(&message);
         self->effect = nullptr;
     }
     if (self->activeFlag)
@@ -216,19 +216,19 @@ void entityStateDizzy_Destroy(Object* object)
         if (self->restoresShift)
             SetCenterOfMassShift(entity, self->shiftBefore);
     }
-    Common_util_8239F790(&entity->soundSlots[4].handle, true, 0);
+    AudioEmitter_Release(&entity->soundSlots[4].handle, true, 0);
 }
 
 // 0x82457AE8
-void entityStateDizzy_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateDizzy_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateDizzy*>(object);
     self->runTime += entity->frameTime;
     if (body->physicsKind != 1)
     {
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
         if (self->tiltsWithGround)
-            Common_util_821E3CC0(body);
+            actorBody_TiltWithGround(body);
     }
     const float time = entity->frameTime;
     if (body->regeneratesHealth)
@@ -236,13 +236,13 @@ void entityStateDizzy_Slot5(Object* object, EntityAC8* body, Entity* entity, Gam
         if (Sample(pad).pressed & kFaceButtons)
             self->fastTimeLeft = self->fastTime;
         const Animation* const animation = PrimaryAnimation(entity);
-        float length = animation ? entityStateDizzy_util(&animation->clip) : 0.0f;
+        float length = animation ? AnimClip_GetLength(&animation->clip) : 0.0f;
         if (self->fastTimeLeft > 0.0f)
         {
             body->regeneratesFaster = 1;
             length /= self->fastScale;
         }
-        Actor_SetAnimSlotSpeed(entity, 0, length);
+        Actor_SetAnimSlotDuration(entity, 0, length);
         if (self->fastTimeLeft != 0.0f)
             self->fastTimeLeft = CountDown(self->fastTimeLeft, entity->frameTime);
         if (body->maxHealth != 0.0f && body->health / body->maxHealth != 1.0f)
@@ -259,16 +259,16 @@ void entityStateDizzy_Slot5(Object* object, EntityAC8* body, Entity* entity, Gam
     }
     if (!self->afterState)
     {
-        entityStateDizzy_util_823A2978(self, body);
+        actorState_ReturnToStand(self, body);
         return;
     }
-    body->unk454 = 1;
+    body->hasRecoveredFromHit = 1;
     body->holdsRegeneration = 0;
     self->nextState = self->afterState;
 }
 
 // 0x82457CC0
-void entityStateDizzy_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateDizzy_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateDizzy*>(object);
     if (body->physicsKind != 1)
@@ -302,8 +302,8 @@ const ObjectClass* EntityStateDizzy_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateDizzy_GetSize, entityStateDizzy_Init,
                                                 entityStateDizzy_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateDizzy_Slot5,
-                                               entityStateDizzy_Slot6};
+                                               entityStateDizzy_Step,
+                                               entityStateDizzy_LateStep};
     return &objectClass;
 }
 
@@ -335,8 +335,8 @@ struct EntityStateFlippedParams : ActorStateParams
 static_assert(sizeof(EntityStateFlippedParams) == 0x10C);
 
 constexpr int32_t kCalloutHit = 159; // avatarCalloutId_Incidental_Hit
-constexpr uint32_t kContactLive = 1;
-constexpr uint32_t kContactEndsFlip = 0x800000;
+constexpr uint32_t kContactUnmovable = 1;
+constexpr uint32_t kRecordFromPhysics = 0x800000;
 } // namespace
 
 // 0x8245FCC0. The Xbox gives its own 124 bytes.
@@ -351,7 +351,7 @@ int32_t entityStateFlipped_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFlipped*>(object);
     const auto* const own = static_cast<const EntityStateFlippedParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->pushImpulse = Math_Remap(entity->mass, own->lowMass, own->highMass, own->lowMassPush, own->highMassPush);
     self->upImpulse = Math_Remap(entity->mass, own->lowMass, own->highMass, own->lowMassUp, own->highMassUp);
@@ -362,7 +362,7 @@ int32_t entityStateFlipped_Init(Object* object, const ObjCreateParams* params)
     self->afterState = StateByName(own->afterState);
     SetFlag(body, kActorBodyFlagIsInKnockDown);
     if (body->physicsKind == 1)
-        Common_util_82223698(entity, kCalloutHit, nullptr);
+        Entity_RunCallouts(entity, kCalloutHit, nullptr);
     return 1;
 }
 
@@ -373,7 +373,7 @@ void entityStateFlipped_Destroy(Object* object)
 }
 
 // 0x8245FE68
-void entityStateFlipped_Slot5(Object* object, EntityAC8*, Entity* entity, GameWorld*, WorldPad*)
+void entityStateFlipped_Step(Object* object, ActorBody*, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateFlipped*>(object);
     self->minTimeLeft -= entity->frameTime;
@@ -383,7 +383,7 @@ void entityStateFlipped_Slot5(Object* object, EntityAC8*, Entity* entity, GameWo
     for (const auto* contact = InlineArray_Begin<CollisionContactRecord>(contacts);
          contact != InlineArray_End<CollisionContactRecord>(contacts); ++contact)
     {
-        if ((contact->flags & kContactLive) && (contact->flags & kContactEndsFlip))
+        if ((contact->flags & kContactUnmovable) && (contact->flags & kRecordFromPhysics))
         {
             self->nextState = self->afterState;
             return;
@@ -392,7 +392,7 @@ void entityStateFlipped_Slot5(Object* object, EntityAC8*, Entity* entity, GameWo
 }
 
 // 0x8245FEF0
-void entityStateFlipped_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateFlipped_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateFlipped*>(object);
     void* const havok = entity->rigidBody;
@@ -409,7 +409,7 @@ void entityStateFlipped_Slot6(Object* object, EntityAC8* body, Entity* entity, G
     hkpRigidBody_applyLinearImpulse(havok, &push);
     const Vec4 axis = Vec3_Normalize(Vec3_Cross(push, Vec4{0.0f, -1.0f, 0.0f, 0.0f}));
     const Vec4 turn{axis.x * self->turnImpulse, axis.y * self->turnImpulse, axis.z * self->turnImpulse, axis.w * self->turnImpulse};
-    Common_util_82335580(havok, &turn);
+    HavokRigidBody_ApplyAngularImpulse(havok, &turn);
 }
 
 // 0x8245FCD8
@@ -417,8 +417,8 @@ const ObjectClass* EntityStateFlipped_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFlipped_GetSize, entityStateFlipped_Init,
                                                 entityStateFlipped_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateFlipped_Slot5,
-                                               entityStateFlipped_Slot6};
+                                               entityStateFlipped_Step,
+                                               entityStateFlipped_LateStep};
     return &objectClass;
 }
 
@@ -491,7 +491,7 @@ int32_t entityStateFlyback_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFlyback*>(object);
     const auto* const own = static_cast<const EntityStateFlybackParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->afterState = StateByName(own->afterState);
     self->deadState = StateByName(own->deadState);
@@ -527,7 +527,7 @@ int32_t entityStateFlyback_Init(Object* object, const ObjCreateParams* params)
 
     body->wantsDamageEffects = 1;
     if (const Effect* const trail = FlyBackTrail(entity))
-        trail->instance->vf1(5, 0);
+        trail->instance->SetParameter(5, 0);
     ++body->mover->playsImpactCallout;
     self->calloutDelay = 0.2f;
     return 1;
@@ -536,7 +536,7 @@ int32_t entityStateFlyback_Init(Object* object, const ObjCreateParams* params)
 // 0x82461278
 void entityStateFlyback_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<EntityStateFlyback*>(object)->body;
+    ActorBody* const body = static_cast<EntityStateFlyback*>(object)->body;
     --body->noInputCount;
     --body->stunnedCount;
     ClearFlag(body, kActorBodyFlagIsInKnockDown);
@@ -547,7 +547,7 @@ void entityStateFlyback_Destroy(Object* object)
 }
 
 // 0x82461328
-void entityStateFlyback_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateFlyback_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateFlyback*>(object);
     self->runTime += entity->frameTime;
@@ -555,29 +555,29 @@ void entityStateFlyback_Slot5(Object* object, EntityAC8* body, Entity* entity, G
     {
         self->fallingTimeLeft = CountDown(self->fallingTimeLeft, entity->frameTime);
         if (self->fallingTimeLeft == 0.0f)
-            entityStateFlyback_util(self, body, self->afterState, self->deadState);
+            actorState_ChangeToDyingOrNext(self, body, self->afterState, self->deadState);
     }
     if (entity->entityKind == 1 && self->calloutDelay != 0.0f)
     {
         self->calloutDelay = CountDown(self->calloutDelay, entity->frameTime);
         if (self->calloutDelay == 0.0f)
-            Common_util_82223698(entity, kCalloutHit, nullptr);
+            Entity_RunCallouts(entity, kCalloutHit, nullptr);
     }
     if (self->timeLeft != 0.0f)
     {
         self->timeLeft = CountDown(self->timeLeft, entity->frameTime);
         if (self->timeLeft == 0.0f)
-            entityStateFlyback_util(self, body, self->afterState, self->deadState);
+            actorState_ChangeToDyingOrNext(self, body, self->afterState, self->deadState);
     }
 }
 
 // 0x82461448
-void entityStateFlyback_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateFlyback_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateFlyback*>(object);
     if (self->isThrown || ++self->stepsBeforeThrow < 2)
         return;
-    if (EntityAC8_704* const mover = body->mover)
+    if (ActorRigidMover* const mover = body->mover)
     {
         mover->hasGoalRotation = 0;
         if (mover->rotationDashpot)
@@ -607,13 +607,13 @@ void entityStateFlyback_Slot6(Object* object, EntityAC8* body, Entity* entity, G
     const Vec4 way = Vec3_Normalize(self->flyDirection);
     const Vec4 push{way.x * strength, way.y * strength, way.z * strength, way.w * strength};
     Vec4 axis;
-    Common_util_82257258(entity, &axis);
+    Entity_GetUpAxis(entity, &axis);
     axis = Vec3_Normalize(axis);
     hkpRigidBody_applyLinearImpulse(havok, &push);
     const Vec4 up{0.0f, self->upImpulse, 0.0f, 0.0f};
     hkpRigidBody_applyLinearImpulse(havok, &up);
     const Vec4 turn{axis.x * self->turnImpulse, axis.y * self->turnImpulse, axis.z * self->turnImpulse, axis.w * self->turnImpulse};
-    Common_util_82335580(havok, &turn);
+    HavokRigidBody_ApplyAngularImpulse(havok, &turn);
     self->isThrown = 1;
 }
 
@@ -631,8 +631,8 @@ const ObjectClass* EntityStateFlyback_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFlyback_GetSize, entityStateFlyback_Init,
                                                 entityStateFlyback_Destroy, entityStateFlyback_HandleMessage, nullptr},
-                                               entityStateFlyback_Slot5,
-                                               entityStateFlyback_Slot6};
+                                               entityStateFlyback_Step,
+                                               entityStateFlyback_LateStep};
     return &objectClass;
 }
 
@@ -652,7 +652,7 @@ struct EntityStateFrozen : ActorState
     int32_t afterState;          // 0x60, the state after it, 0 for its class's own
     StateCallout waterState;     // 0x64
     int32_t waterTopState;       // 0x70, the state at the water's top
-    StateOffFloor offFloorState; // 0x74
+    StateOnFloor onFloorState; // 0x74
     float thawSpeed;             // 0x80, the body's
     AssetId breakCue;            // 0x84, a cue as it breaks; nothing sets it or freezeCue
     AssetId freezeCue;           // 0x88, and as it freezes
@@ -672,9 +672,9 @@ struct EntityStateFrozenParams : ActorStateParams
     float riseAcceleration;         // 0x138
     float waterGravityScale;        // 0x13C
     StateCalloutParams waterState;  // 0x140
-    char offFloorState[0x40];       // 0x1C4
-    int32_t offFloorIgnoresMovable; // 0x204
-    int32_t offFloorIgnoresTarget;  // 0x208
+    char onFloorState[0x40];       // 0x1C4
+    int32_t onFloorIgnoresMovable; // 0x204
+    int32_t onFloorIgnoresTarget;  // 0x208
     char waterTopState[0x40];       // 0x20C
 };
 static_assert(sizeof(EntityStateFrozenParams) == 0x24C);
@@ -686,14 +686,14 @@ struct FrozenHitByFireMessage : WorldMessage
 
 constexpr float kShakenOut = 20.0f;
 
-bool InAir(const EntityAC8* body)
+bool InAir(const ActorBody* body)
 {
     return body->bodyMode >= 3 && body->bodyMode <= 4;
 }
 } // namespace
 
 // 0x8236D9B8
-void entityStateFrozen_Slot5_helper(FrozenShake* shake, const float* stick, float time)
+void FrozenShake_Step(FrozenShake* shake, const float* stick, float time)
 {
     const float x = shake->lastStick[0] - stick[0];
     const float y = shake->lastStick[1] - stick[1];
@@ -737,17 +737,17 @@ int32_t entityStateFrozen_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFrozen*>(object);
     const auto* const own = static_cast<const EntityStateFrozenParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const WorldPad* const pad = entity->pad;
     self->thawSpeed = own->thawSpeed;
     self->riseAcceleration = own->riseAcceleration;
     self->afterState = StateByName(own->afterState);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->waterTopState = StateByName(own->waterTopState);
-    self->offFloorState.state = StateByName(own->offFloorState);
-    self->offFloorState.ignoresMovable = own->offFloorIgnoresMovable;
-    self->offFloorState.ignoresTarget = own->offFloorIgnoresTarget;
+    self->onFloorState.state = StateByName(own->onFloorState);
+    self->onFloorState.ignoresMovable = own->onFloorIgnoresMovable;
+    self->onFloorState.ignoresTarget = own->onFloorIgnoresTarget;
     body->thawSpeed = self->thawSpeed;
     const PadSample& sample = Sample(pad);
     self->startSticks[0] = sample.leftX;
@@ -775,7 +775,7 @@ int32_t entityStateFrozen_Init(Object* object, const ObjCreateParams* params)
 void entityStateFrozen_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateFrozen*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     body->thawSpeed = 1.0f;
     --body->stunnedCount;
     ClearStepAssist(body);
@@ -786,24 +786,24 @@ void entityStateFrozen_Destroy(Object* object)
         body->medium = self->mediumBefore;
     }
     if (body->buddyRestartsAfterThaw)
-        Common_util_823CC480(body);
+        actorBody_RestartBuddy(body);
 }
 
 // 0x82461DC8
-void entityStateFrozen_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad)
+void entityStateFrozen_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateFrozen*>(object);
     self->runTime += entity->frameTime;
     const float left = body->frozenTimeLeft;
-    Common_util_822302C8(body);
+    actorBody_StandUpright(body);
     if (InAir(body))
     {
-        if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+        if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
             return;
-        if (body->bodyMode == 4 && Common_util_82540360(self, &self->waterTopState))
+        if (body->bodyMode == 4 && actorState_ChangeAtWaterTop(self, &self->waterTopState))
             return;
     }
-    else if (Common_util_82540360(self, &self->waterTopState) || Common_util_821F31D0(self, &self->waterState))
+    else if (actorState_ChangeAtWaterTop(self, &self->waterTopState) || actorState_ChangeOnEnteringWater(self, &self->waterState))
     {
         return;
     }
@@ -815,21 +815,21 @@ void entityStateFrozen_Slot5(Object* object, EntityAC8* body, Entity* entity, Ga
             World_PlayCue(world, &self->breakCue, &entity->position, nullptr, 1.0f);
     }
     if (left <= 0.0f)
-        self->nextState = self->afterState ? self->afterState : ClassState28(body);
-    entityStateFrozen_Slot5_helper(&self->shake, &Sample(pad).leftX, body->entity->frameTime);
+        self->nextState = self->afterState ? self->afterState : actorState_GetStandState(body);
+    FrozenShake_Step(&self->shake, &Sample(pad).leftX, body->entity->frameTime);
     if (self->shake.breakOutAmount == kShakenOut)
         body->frozenTimeLeft = 0.0f;
 }
 
 // 0x82461F98
-void entityStateFrozen_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateFrozen_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     const auto* const self = static_cast<EntityStateFrozen*>(object);
     if (body->physicsKind != 1 || !entity->isProbeInWater || entity->isPartlySubmerged)
         return;
     void* const havok = entity->rigidBody;
     const Vec4 force{0.0f, self->riseAcceleration * hkpRigidBody_getMass(HavokEntity_Motion(havok)), 0.0f, 0.0f};
-    Common_util_82256130(havok, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(havok, entity->frameTime, &force);
 }
 
 // 0x82462030
@@ -846,8 +846,8 @@ const ObjectClass* EntityStateFrozen_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFrozen_GetSize, entityStateFrozen_Init,
                                                 entityStateFrozen_Destroy, entityStateFrozen_HandleMessage, nullptr},
-                                               entityStateFrozen_Slot5,
-                                               entityStateFrozen_Slot6};
+                                               entityStateFrozen_Step,
+                                               entityStateFrozen_LateStep};
     return &objectClass;
 }
 
@@ -889,12 +889,12 @@ int32_t entityStateGetUp_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateGetUp*>(object);
     const auto* const own = static_cast<const EntityStateGetUpParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->steerTime = own->steerTime;
     self->offFloorTime = own->offFloorTime;
     self->holdsCounters = own->holdsCounters;
     self->activeFlag = FlagByName(own->activeFlag);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->slideState = StateByName(own->slideState);
     self->fallState = StateByName(own->fallState);
     ++body->noInputCount;
@@ -917,7 +917,7 @@ int32_t entityStateGetUp_Init(Object* object, const ObjCreateParams* params)
 void entityStateGetUp_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateGetUp*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->isLocked)
     {
         --body->noInputCount;
@@ -936,18 +936,18 @@ void entityStateGetUp_Destroy(Object* object)
 }
 
 // 0x82462398
-void entityStateGetUp_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateGetUp_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateGetUp*>(object);
     self->runTime += entity->frameTime;
-    if (Common_util_821F31D0(self, &self->waterState) || Common_util_821F3118(self, &self->slideState, 0))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState) || actorState_ChangeOnSliding(self, &self->slideState, 0))
         return;
-    if (self->fallState && Common_util_821E8B38(self->body, 1.0f))
+    if (self->fallState && actorBody_IsOverDrop(self->body, 1.0f))
     {
         self->nextState = self->fallState;
         return;
     }
-    Common_util_822302C8(body);
+    actorBody_StandUpright(body);
     if (PrimaryCrossed(entity, self->offFloorTime))
         ClearFlag(body, kActorBodyFlagIsLyingOnTheFloor);
     const PadSample& sample = Sample(entity->pad);
@@ -960,7 +960,7 @@ void entityStateGetUp_Slot5(Object* object, EntityAC8* body, Entity* entity, Gam
     }
     const Animation* const animation = PrimaryAnimation(entity);
     if (!animation || Animation_IsFinished(animation) || (moved && !self->isLocked))
-        entityStateDizzy_util_823A2978(self, body);
+        actorState_ReturnToStand(self, body);
 }
 
 // 0x82462070
@@ -968,7 +968,7 @@ const ObjectClass* EntityStateGetUp_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateGetUp_GetSize, entityStateGetUp_Init,
                                                 entityStateGetUp_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateGetUp_Slot5,
+                                               entityStateGetUp_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -1011,13 +1011,13 @@ int32_t entityStateHit_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateHit*>(object);
     const auto* const own = static_cast<const EntityStateHitParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->afterState = StateByName(own->afterState);
     self->deadState = StateByName(own->deadState);
     self->locksTargetCylinder = own->locksTargetCylinder;
     self->stickEndTime = own->stickEndTime;
     self->pushScale = own->pushScale;
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->wasPushed = body->physicsKind != 1;
     ++body->stunnedCount;
     ++body->noInputCount;
@@ -1033,7 +1033,7 @@ int32_t entityStateHit_Init(Object* object, const ObjCreateParams* params)
 void entityStateHit_Destroy(Object* object)
 {
     const auto* const self = static_cast<EntityStateHit*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     --body->noInputCount;
     --body->stunnedCount;
     ClearStepAssist(body);
@@ -1048,27 +1048,27 @@ void entityStateHit_Destroy(Object* object)
 }
 
 // 0x82462A08
-void entityStateHit_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateHit_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateHit*>(object);
     self->runTime += entity->frameTime;
-    Common_util_822302C8(body);
-    if (Common_util_821F31D0(self, &self->waterState))
+    actorBody_StandUpright(body);
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
-    const bool steered = Common_util_82206CB0(entity) && !StickIdle(entity->pad, entity) &&
+    const bool steered = Entity_IsLocalHumanPlayer(entity) && !StickIdle(entity->pad, entity) &&
                          Actor_GetPrimaryAnimTime(entity) >= self->stickEndTime;
     if (steered || Avatar_IsBaseAnimFinished(entity))
-        entityStateFlyback_util(self, body, self->afterState, self->deadState);
+        actorState_ChangeToDyingOrNext(self, body, self->afterState, self->deadState);
 }
 
 // 0x82462AF8
-void entityStateHit_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateHit_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateHit*>(object);
     if (body->physicsKind != 1 || self->wasPushed)
         return;
     self->wasPushed = 1;
-    Common_util_82223698(entity, kCalloutBreakOff, nullptr);
+    Entity_RunCallouts(entity, kCalloutBreakOff, nullptr);
     const Vec4& hit = body->hitPush;
     const Vec4 impulse{hit.x * self->pushScale, hit.y * self->pushScale, hit.z * self->pushScale, hit.w * self->pushScale};
     hkpRigidBody_applyLinearImpulse(entity->rigidBody, &impulse);
@@ -1079,8 +1079,8 @@ const ObjectClass* EntityStateHit_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateHit_GetSize, entityStateHit_Init, entityStateHit_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStateHit_Slot5,
-                                               entityStateHit_Slot6};
+                                               entityStateHit_Step,
+                                               entityStateHit_LateStep};
     return &objectClass;
 }
 
@@ -1133,9 +1133,9 @@ int32_t entityStateHitFreeze_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateHitFreeze*>(object);
     const auto* const own = static_cast<const EntityStateHitFreezeParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    const auto& level = own->kinds[Common_util_82548628(body)];
+    const auto& level = own->kinds[actorBody_GetSizeIndex(body)];
     self->afterState = StateByName(own->afterState);
     self->unk64 = StateByName(own->unkE8);
     self->shrinkScale = level.shrinkScale;
@@ -1144,7 +1144,7 @@ int32_t entityStateHitFreeze_Init(Object* object, const ObjCreateParams* params)
     self->isShrinking = 1;
     self->scaleBefore = entity->scaleZ;
     self->facesCamera = own->facesCamera;
-    self->duration = entity->entityKind == 5 ? GetF32_8_wrapper_wrapper(entity, 0) : level.duration;
+    self->duration = entity->entityKind == 5 ? Actor_GetAnimSlotDuration(entity, 0) : level.duration;
     self->timeLeft = self->duration;
     ++body->noInputCount;
     body->leftStickByCamera = 1;
@@ -1163,7 +1163,7 @@ int32_t entityStateHitFreeze_Init(Object* object, const ObjCreateParams* params)
     {
         const int32_t index = own->picksByHitLevel ? body->recentHitCount - 1
                                           : static_cast<int32_t>(Random() * static_cast<float>(count));
-        self->animation = Common_util_8229BE40(entity, own->animations[index], body->hasAnimationSuffix ? body->animationSuffix : nullptr);
+        self->animation = Entity_PickAnim(entity, own->animations[index], body->hasAnimationSuffix ? body->animationSuffix : nullptr);
     }
 
     Vec4 toward{};
@@ -1187,15 +1187,15 @@ int32_t entityStateHitFreeze_Init(Object* object, const ObjCreateParams* params)
     entity->hasTransform = 0;
     entity->rotation = Quat_Normalize(rotation);
     entity->wantedRotation = entity->rotation;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
     entity->bodyFlags |= 4;
-    EntityAC8_704* const mover = body->mover;
+    ActorRigidMover* const mover = body->mover;
     mover->goalRotation = rotation;
     mover->hasGoalRotation = 1;
     mover->goalPosition = position;
     mover->hasGoalPosition = 1;
     if (self->animation)
-        Common_util_821C5848(entity, self->animation);
+        Entity_PlayAnimEntry(entity, self->animation);
     if (attacker)
     {
         const Vec4 heading = Vec3_Normalize(attacker->velocity);
@@ -1215,7 +1215,7 @@ int32_t entityStateHitFreeze_Init(Object* object, const ObjCreateParams* params)
 void entityStateHitFreeze_Destroy(Object* object)
 {
     const auto* const self = static_cast<EntityStateHitFreeze*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     --body->stunnedCount;
     --body->noInputCount;
     ClearFlag(body, kActorBodyFlagIsBeingHit);
@@ -1224,12 +1224,12 @@ void entityStateHitFreeze_Destroy(Object* object)
         body->mover->hasGoalRotation = 0;
         body->mover->hasGoalPosition = 0;
     }
-    Common_util_822BA900(body->entity, self->scaleBefore, 0);
+    Entity_SetScale(body->entity, self->scaleBefore, 0);
     body->wantsDamageEffects = 0;
 }
 
 // 0x824631A0
-void entityStateHitFreeze_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateHitFreeze_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateHitFreeze*>(object);
     self->runTime += entity->frameTime;
@@ -1262,7 +1262,7 @@ void entityStateHitFreeze_Slot5(Object* object, EntityAC8* body, Entity* entity,
     {
         scale = Math_Remap(self->shrinkTimeLeft, 0.0f, self->shrinkTime, self->scaleBefore, self->shrinkScale * self->scaleBefore);
     }
-    Common_util_822BA900(entity, scale, 0);
+    Entity_SetScale(entity, scale, 0);
 }
 
 // 0x82463300
@@ -1290,7 +1290,7 @@ const ObjectClass* EntityStateHitFreeze_GetClass()
     static const ActorPartClass objectClass = {{entityStateHitFreeze_GetSize, entityStateHitFreeze_Init,
                                                 entityStateHitFreeze_Destroy, entityStateHitFreeze_HandleMessage,
                                                 nullptr},
-                                               entityStateHitFreeze_Slot5,
+                                               entityStateHitFreeze_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -1343,7 +1343,7 @@ struct EntityStateKnockDown : ActorState
     float landYaw;            // 0x168, and yaw
     float fallEndHeight;      // 0x16C, how near the ground a fall ends
     float unk170;             // 0x170
-    Entity* unk174;           // 0x174, the body's attackingActor
+    Entity* attackingActor;           // 0x174, the body's attackingActor
     int32_t hasLoweredCount;  // 0x17C, set once it has lowered the body's knockedDownCount again
     int32_t holdsCounters;    // 0x180, set, the counters are held up
     float deadLieTime;        // 0x184, how long it lies once its health has run out, negative for a second
@@ -1384,11 +1384,11 @@ float TurnToward(float angle, float target, float part)
 // Leaves the state, or has it lie there once its health has run out.
 void EndOrLie(EntityStateKnockDown* self)
 {
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (LifeSpent(body))
         entityStateKnockDown_SetPhase(self, kPhaseLying);
     else
-        entityStateKnockDown_shared_82469198(self, body->entity, body);
+        entityStateKnockDown_GoToAfterState(self, body->entity, body);
 }
 
 bool PrimaryDone(const Entity* entity)
@@ -1406,12 +1406,12 @@ void SendImpact(Entity* entity)
 } // namespace
 
 // 0x82469198
-void entityStateKnockDown_shared_82469198(ActorState* state, Entity* entity, EntityAC8* body)
+void entityStateKnockDown_GoToAfterState(ActorState* state, Entity* entity, ActorBody* body)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
     if (body->health != 0.0f || body->maxHealth == 0.0f)
     {
-        if (body->states.states && Common_util_821C5540(&body->states, self->afterState))
+        if (body->states.states && actorBody_FindState(&body->states, self->afterState))
             self->nextState = self->afterState;
     }
     else if (self->deadState)
@@ -1420,26 +1420,26 @@ void entityStateKnockDown_shared_82469198(ActorState* state, Entity* entity, Ent
     }
     else
     {
-        Common_util_823A3140(entity);
+        Entity_Die(entity);
     }
 }
 
 // 0x82469230. Slows it along the ground.
-void entityStateKnockDown_Slot5_helper(Entity* entity, EntityAC8* body)
+void entityStateKnockDown_SlowOnGround(Entity* entity, ActorBody* body)
 {
     Vec4 velocity = body->entity->velocity;
     const float y = velocity.y;
     const Vec4 still{0.0f, 0.0f, 0.0f, 0.0f}; // flt_82E2B730
-    Common_util_82239818(&velocity, &still, 3.5f, 99999.898f, entity->world);
+    Vector3_AccelerateToward(&velocity, &still, 3.5f, 99999.898f, entity->world);
     velocity.y = y;
     Actor_SetVelocity(body, &velocity, false);
 }
 
 // 0x824692C8
-void entityStateKnockDown_shared_helper(ActorState* state, EntityAC8* body)
+void entityStateKnockDown_LandOnFloor(ActorState* state, ActorBody* body)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
-    Common_util_823A2BE0(body);
+    actorBody_PlayLandingCallout(body);
     if (!self->hasLoweredCount && !LifeSpent(body))
     {
         --body->knockedDownCount;
@@ -1449,29 +1449,29 @@ void entityStateKnockDown_shared_helper(ActorState* state, EntityAC8* body)
 }
 
 // 0x823A3D18
-void entityStateKnockDown_util_823A3D18(Entity* entity, uint8_t surface, const Vec4* position, const Vec4* direction)
+void Entity_RunBodyImpactCallout(Entity* entity, uint8_t surface, const Vec4* position, const Vec4* direction)
 {
-    static constexpr int32_t kKnockDownCallouts[25] = {37, 41, 49, 55, 36, 50, 42, 59, 38, 60, 57, 58, 44, // 0x82D98FD0
+    static constexpr int32_t kBodyImpactCallouts[25] = {37, 41, 49, 55, 36, 50, 42, 59, 38, 60, 57, 58, 44, // 0x82D98FD0
                                                    45, 40, 43, 56, 51, 52, 39, 46, 47, 54, 53, 48};
     ParticleSpawnParams& params = g_attachedFxSpawnParams;
     Vector3_Store(params.position, *position);
     Vector3_Store(params.direction, *direction);
     params.flags = 0x21;
-    const int32_t callout = kKnockDownCallouts[std::min<size_t>(surface, std::size(kKnockDownCallouts) - 1)];
-    if (!Common_util_82223698(entity, callout, &params))
-        Common_util_82223698(entity, kKnockDownCallouts[0], &params);
+    const int32_t callout = kBodyImpactCallouts[std::min<size_t>(surface, std::size(kBodyImpactCallouts) - 1)];
+    if (!Entity_RunCallouts(entity, callout, &params))
+        Entity_RunCallouts(entity, kBodyImpactCallouts[0], &params);
 }
 
 // 0x82469360
-void entityStateKnockDown_shared_helper_82469360(Entity* entity, const Vec4* position, float pitch, float yaw)
+void entityStateKnockDown_RunBodyImpact(Entity* entity, const Vec4* position, float pitch, float yaw)
 {
     const float angles[3] = {pitch, yaw, 0.0f};
     const Vec4 direction = Vector3_RotateByEuler(angles, Vec4{0.0f, 0.0f, 1.0f, 0.0f});
-    entityStateKnockDown_util_823A3D18(entity, static_cast<uint8_t>(entity->body->impactSurface), position, &direction);
+    Entity_RunBodyImpactCallout(entity, static_cast<uint8_t>(entity->body->impactSurface), position, &direction);
 }
 
 // 0x824693D8
-void entityStateKnockDown_Init_helper(ActorState* state, EntityAC8* body, const Vec4* velocity, float pitch)
+void entityStateKnockDown_Launch(ActorState* state, ActorBody* body, const Vec4* velocity, float pitch)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
     self->pitchTime = 2.0f;
@@ -1488,35 +1488,35 @@ void entityStateKnockDown_Init_helper(ActorState* state, EntityAC8* body, const 
 void entityStateKnockDown_SetPhase(ActorState* state, int32_t phase)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->phase == kPhaseFlying)
-        Common_util_821B6020(entity, &self->calloutEffects);
+        CalloutEffects_Stop(entity, &self->calloutEffects);
     self->phase = phase;
     self->phaseTime = 0.0f;
     float angles[3];
     switch (phase)
     {
     case kPhaseFlying:
-        Common_util_821C5848(entity, self->flyAnimation);
-        entityStateKnockDown_util_8229B440(entity, 0, self->pitchTime, 1);
+        Entity_PlayAnimEntry(entity, self->flyAnimation);
+        Avatar_SetAnimLayerPlayFade(entity, 0, self->pitchTime, 1);
         if (entity->world)
-            Common_util_8229C850(entity->callouts, kCalloutFlying, Group822755D0_823A8098, nullptr, entity,
+            AvatarCallout_RunWithId(entity->callouts, kCalloutFlying, AvatarCallout_RunKeepingEffects, nullptr, entity,
                                  &self->calloutEffects);
         break;
     case kPhaseLanded:
     {
-        entityStateKnockDown_shared_helper(self, body);
+        entityStateKnockDown_LandOnFloor(self, body);
         Vec4 velocity = entity->velocity;
         velocity.x *= 0.69999999f;
         velocity.z *= 0.69999999f;
         Actor_SetVelocity(body, &velocity, false);
-        Common_util_821C5848(entity, self->landAnimation);
-        Common_util_82217FD0(entity, angles);
+        Entity_PlayAnimEntry(entity, self->landAnimation);
+        Entity_GetWorldAngles(entity, angles);
         self->landPitch = angles[0];
         self->landAnimationTime = Actor_GetPrimaryAnimTime(entity);
         SendImpact(entity);
-        entityStateKnockDown_shared_helper_82469360(entity, &self->impactPosition, kHalfPi, 0.0f);
+        entityStateKnockDown_RunBodyImpact(entity, &self->impactPosition, kHalfPi, 0.0f);
         break;
     }
     case kPhaseHitWall:
@@ -1524,30 +1524,30 @@ void entityStateKnockDown_SetPhase(ActorState* state, int32_t phase)
         const Vec4 still{0.0f, 0.0f, 0.0f, 0.0f};
         Actor_SetVelocity(body, &still, false);
         body->gravityScale = 0.0f;
-        Common_util_821C5848(entity, self->otherHitWallAnimation ? self->otherHitWallAnimation : self->hitWallAnimation);
-        Common_util_82217FD0(entity, angles);
+        Entity_PlayAnimEntry(entity, self->otherHitWallAnimation ? self->otherHitWallAnimation : self->hitWallAnimation);
+        Entity_GetWorldAngles(entity, angles);
         self->landPitch = angles[0];
         self->landYaw = angles[1];
         self->landAnimationTime = Actor_GetPrimaryAnimTime(entity);
         SendImpact(entity);
-        entityStateKnockDown_shared_helper_82469360(entity, &self->impactPosition, 0.0f, self->targetYaw);
+        entityStateKnockDown_RunBodyImpact(entity, &self->impactPosition, 0.0f, self->targetYaw);
         break;
     }
     case kPhaseOffWall:
-        Common_util_821C5848(entity, self->offWallAnimation);
-        entityStateKnockDown_shared_helper_82469360(entity, &self->impactPosition, 0.0f, self->targetYaw);
+        Entity_PlayAnimEntry(entity, self->offWallAnimation);
+        entityStateKnockDown_RunBodyImpact(entity, &self->impactPosition, 0.0f, self->targetYaw);
         break;
     case kPhaseWallLanded:
-        entityStateKnockDown_shared_helper(self, body);
-        Common_util_821C5848(entity, self->wallLandAnimation);
-        entityStateKnockDown_shared_helper_82469360(entity, &self->impactPosition, kHalfPi, 0.0f);
+        entityStateKnockDown_LandOnFloor(self, body);
+        Entity_PlayAnimEntry(entity, self->wallLandAnimation);
+        entityStateKnockDown_RunBodyImpact(entity, &self->impactPosition, kHalfPi, 0.0f);
         break;
     case kPhaseFalling:
         body->gravityScale = self->gravityScaleBefore;
         break;
     case kPhaseFallLanded:
-        entityStateKnockDown_shared_helper(self, body);
-        Common_util_821C5848(entity, self->fallLandAnimation);
+        entityStateKnockDown_LandOnFloor(self, body);
+        Entity_PlayAnimEntry(entity, self->fallLandAnimation);
         SendImpact(entity);
         self->impactPosition = body->contacts[0].position;
         break;
@@ -1561,7 +1561,7 @@ void entityStateKnockDown_SetPhase(ActorState* state, int32_t phase)
 }
 
 // 0x82469708. Whether the velocity runs it into the hit's wall.
-bool entityStateKnockDown_Slot5_helper_82469708(const CastHit* hit, const Vec4* velocity)
+bool entityStateKnockDown_IsRunningIntoWall(const CastHit* hit, const Vec4* velocity)
 {
     if (velocity->x == 0.0f && velocity->z == 0.0f)
         return false;
@@ -1573,22 +1573,22 @@ bool entityStateKnockDown_Slot5_helper_82469708(const CastHit* hit, const Vec4* 
 }
 
 // 0x824695A0. It has hit the wall.
-void entityStateKnockDown_Slot5_helper_824695A0(ActorState* state, EntityAC8* body, const CastHit* hit)
+void entityStateKnockDown_OnHitWall(ActorState* state, ActorBody* body, const CastHit* hit)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
     Entity* const entity = body->entity;
     self->impactPosition = hit->position;
     body->impactSurface = hit->surface;
     const bool spent = body->health == 0.0f && body->maxHealth != 0.0f;
-    const EntityAC8_440* const hitReactions = body->hitReactions;
+    const ActorHitReactions* const hitReactions = body->hitReactions;
     if (hitReactions && hitReactions->deathWallAction && Random() <= hitReactions->deathWallChance && spent)
     {
-        entityStateKnockDown_util(body);
+        actorBody_SendDying(body);
         if (hitReactions->deathWallAction == 1 || hitReactions->deathWallAction == 2)
         {
-            entityStateKnockDown_util_823A31B8(entity);
-            if (!Common_util_82206CB0(entity))
-                Common_util_82384340(entity, 0);
+            Entity_SendDied(entity);
+            if (!Entity_IsLocalHumanPlayer(entity))
+                Entity_RemoveWithChildren(entity, 0);
         }
     }
     else
@@ -1598,11 +1598,11 @@ void entityStateKnockDown_Slot5_helper_824695A0(ActorState* state, EntityAC8* bo
             self->targetYaw = yaw;
         entityStateKnockDown_SetPhase(self, kPhaseHitWall);
     }
-    Common_util_82223698(entity, kCalloutHitWall, nullptr);
+    Entity_RunCallouts(entity, kCalloutHitWall, nullptr);
 }
 
 // 0x82469488. Whether it has come down or run into a wall, time being how long the state had run.
-void entityStateKnockDown_Slot5_helper_82469488(ActorState* state, Entity* entity, EntityAC8* body, float time)
+void entityStateKnockDown_CheckImpact(ActorState* state, Entity* entity, ActorBody* body, float time)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(state);
     const Vec4 velocity = body->entity->velocity;
@@ -1617,17 +1617,17 @@ void entityStateKnockDown_Slot5_helper_82469488(ActorState* state, Entity* entit
             return;
         }
         EndOrLie(self);
-        entityStateKnockDown_shared_82469198(self, entity, body);
+        entityStateKnockDown_GoToAfterState(self, entity, body);
     }
     else if (self->hitWallAnimation && Flag(body, kActorBodyFlagIsContactingWall) &&
-             entityStateKnockDown_Slot5_helper_82469708(&body->contacts[1], &velocity))
+             entityStateKnockDown_IsRunningIntoWall(&body->contacts[1], &velocity))
     {
-        entityStateKnockDown_Slot5_helper_824695A0(self, body, &body->contacts[1]);
+        entityStateKnockDown_OnHitWall(self, body, &body->contacts[1]);
     }
 }
 
 // 0x82469830. Turns it as its phase has it.
-void entityStateKnockDown_Slot5_helper_82469830(ActorState* state, Entity* entity, EntityAC8* body, float time)
+void entityStateKnockDown_UpdateAngles(ActorState* state, Entity* entity, ActorBody* body, float time)
 {
     const auto* const self = static_cast<EntityStateKnockDown*>(state);
     float angles[3];
@@ -1643,11 +1643,11 @@ void entityStateKnockDown_Slot5_helper_82469830(ActorState* state, Entity* entit
     {
         const float part =
             Math_Remap(Actor_GetPrimaryAnimTime(entity), self->landAnimationTime, self->landAnimationTime + kBlendTime, 0.0f, 1.0f);
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         angles[0] = TurnToward(self->landPitch, 0.0f, part);
         if (self->phase == kPhaseHitWall)
             angles[1] = TurnToward(self->landYaw, self->targetYaw, part);
-        Common_util_82224670(entity, angles, 0);
+        Entity_SetAngles(entity, angles, 0);
         return;
     }
     default:
@@ -1658,7 +1658,7 @@ void entityStateKnockDown_Slot5_helper_82469830(ActorState* state, Entity* entit
         angles[2] = 0.0f;
         break;
     }
-    Common_util_822276F0(body->entity, angles);
+    Entity_SetWantedAngles(body->entity, angles);
 }
 
 // 0x82467C50. The Xbox gives its own 400 bytes.
@@ -1673,7 +1673,7 @@ int32_t entityStateKnockDown_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(object);
     const auto* const own = static_cast<const EntityStateKnockDownParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     body->ignoresRootMotion = 1;
     body->leftStickByCamera = 1;
@@ -1686,19 +1686,19 @@ int32_t entityStateKnockDown_Init(Object* object, const ObjCreateParams* params)
     const EntityAnimEntry** const animations[] = {&self->flyAnimation, &self->landAnimation, &self->hitWallAnimation, &self->otherHitWallAnimation,
                                                   &self->offWallAnimation, &self->wallLandAnimation, &self->fallLandAnimation};
     for (size_t i = 0; i < std::size(animations); ++i)
-        *animations[i] = Common_util_8229BE40(entity, own->animations[i], body->hasAnimationSuffix ? body->animationSuffix : nullptr);
+        *animations[i] = Entity_PickAnim(entity, own->animations[i], body->hasAnimationSuffix ? body->animationSuffix : nullptr);
     self->afterState = StateByName(own->afterState);
     self->deadState = StateByName(own->deadState);
     self->wasPushed = 0;
     self->pushScale = own->pushScale;
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->unk150 = 1;
-    self->unk174 = body->attackingActor;
+    self->attackingActor = body->attackingActor;
     self->fallEndHeight = own->fallEndHeight * entity->scaleY;
     self->unk170 = own->unk380;
     self->deadLieTime = own->deadLieTime;
     self->activeFlag = FlagByName(own->activeFlag);
-    self->callout = Common_util_82223760(own->callout);
+    self->callout = AvatarCallout_FindId(own->callout);
     self->startPosition = entity->position;
 
     const Entity* const attacker = body->attacker;
@@ -1738,7 +1738,7 @@ int32_t entityStateKnockDown_Init(Object* object, const ObjCreateParams* params)
             velocity = Vec4{way.x * kMaxDamped, way.y * kMaxDamped, way.z * kMaxDamped, way.w * kMaxDamped};
         }
         velocity.y = std::max(velocity.y, LengthXZ(velocity) * 0.5f);
-        entityStateKnockDown_Init_helper(self, body, &velocity, own->flyPitch);
+        entityStateKnockDown_Launch(self, body, &velocity, own->flyPitch);
         body->capsule->targetTurn = kOnItsFront;
         body->capsule->flags |= 0x100u;
         entityStateKnockDown_SetPhase(self, kPhaseFlying);
@@ -1749,7 +1749,7 @@ int32_t entityStateKnockDown_Init(Object* object, const ObjCreateParams* params)
     if (LifeSpent(body) && IsLocal(entity))
     {
         SetFlag(body, kActorBodyFlagIsDying);
-        entityStateKnockDown_util(body);
+        actorBody_SendDying(body);
     }
     if (!self->waterState.state || (!body->checksDeepWater && !body->waterWatchCount))
     {
@@ -1772,7 +1772,7 @@ int32_t entityStateKnockDown_Init(Object* object, const ObjCreateParams* params)
 void entityStateKnockDown_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     body->gravityScale = self->gravityScaleBefore;
     body->ignoresRootMotion = 0;
@@ -1782,7 +1782,7 @@ void entityStateKnockDown_Destroy(Object* object)
     --body->unk6F;
     ClearFlag(body, kActorBodyFlagIsInKnockDown);
     ClearFlag(body, kActorBodyFlagIsLyingOnTheFloor);
-    Common_util_821B6020(entity, &self->calloutEffects);
+    CalloutEffects_Stop(entity, &self->calloutEffects);
     if (!self->hasLoweredCount)
     {
         --body->knockedDownCount;
@@ -1815,7 +1815,7 @@ void entityStateKnockDown_Destroy(Object* object)
 }
 
 // 0x82468958
-void entityStateKnockDown_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateKnockDown_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(object);
     const float time = self->runTime;
@@ -1823,21 +1823,21 @@ void entityStateKnockDown_Slot5(Object* object, EntityAC8* body, Entity* entity,
     self->runTime = time + entity->frameTime;
     if (!self->calloutPlayed && entity->frameTime > 0.0f)
     {
-        Common_util_82223698(entity, self->callout > 0 ? self->callout : kCalloutKnockDown, nullptr);
+        Entity_RunCallouts(entity, self->callout > 0 ? self->callout : kCalloutKnockDown, nullptr);
         self->calloutPlayed = 1;
     }
-    if (Common_util_821F31D0(self, &self->waterState))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
-    entityStateJump_util_82540958(body, &self->splash);
+    StateSplash_Step(body, &self->splash);
     switch (self->phase)
     {
     case kPhaseFlying:
-        entityStateKnockDown_Slot5_helper_82469488(self, entity, body, time);
+        entityStateKnockDown_CheckImpact(self, entity, body, time);
         break;
     case kPhaseLanded:
     case kPhaseWallLanded:
     case kPhaseFallLanded:
-        entityStateKnockDown_Slot5_helper(entity, body);
+        entityStateKnockDown_SlowOnGround(entity, body);
         if (PrimaryDone(entity))
             EndOrLie(self);
         break;
@@ -1861,17 +1861,17 @@ void entityStateKnockDown_Slot5(Object* object, EntityAC8* body, Entity* entity,
             break;
         }
         EndOrLie(self);
-        entityStateKnockDown_shared_82469198(self, entity, body);
+        entityStateKnockDown_GoToAfterState(self, entity, body);
         break;
     }
     case kPhaseLying:
-        entityStateKnockDown_Slot5_helper(entity, body);
+        entityStateKnockDown_SlowOnGround(entity, body);
         if (self->lieTimeLeft != 0.0f)
         {
             self->lieTimeLeft = CountDown(self->lieTimeLeft, entity->frameTime);
             if (self->lieTimeLeft == 0.0f)
             {
-                entityStateKnockDown_shared_82469198(self, entity, body);
+                entityStateKnockDown_GoToAfterState(self, entity, body);
                 break;
             }
         }
@@ -1885,11 +1885,11 @@ void entityStateKnockDown_Slot5(Object* object, EntityAC8* body, Entity* entity,
         }
         break;
     }
-    entityStateKnockDown_Slot5_helper_82469830(self, entity, body, time);
+    entityStateKnockDown_UpdateAngles(self, entity, body, time);
 }
 
 // 0x82468D10
-void entityStateKnockDown_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateKnockDown_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateKnockDown*>(object);
     if (body->physicsKind != 1 || self->wasPushed)
@@ -1916,7 +1916,7 @@ const ObjectClass* EntityStateKnockDown_GetClass()
     static const ActorPartClass objectClass = {{entityStateKnockDown_GetSize, entityStateKnockDown_Init,
                                                 entityStateKnockDown_Destroy, entityStateKnockDown_HandleMessage,
                                                 nullptr},
-                                               entityStateKnockDown_Slot5,
-                                               entityStateKnockDown_Slot6};
+                                               entityStateKnockDown_Step,
+                                               entityStateKnockDown_LateStep};
     return &objectClass;
 }

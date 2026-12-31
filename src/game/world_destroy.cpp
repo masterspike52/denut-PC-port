@@ -66,7 +66,7 @@ void SendToActiveObjects(GameWorld* world, void* message, bool keepAlive)
         if (keepAlive)
             LoadingScreen_KeepAlive();
         if (entry->object->sceneState == 3)
-            entry->object->vf3(message);
+            entry->object->HandleMessage(message);
     }
 }
 
@@ -84,13 +84,13 @@ void ClearShapes(InlineArray* shapes)
 } // namespace
 
 // 0x8239EDB0. The task goes after the last link reached through previous from the list head.
-void Level_Destroy_helper_8239EDB0(GameWorld* world)
+void World_SaveObjectPlacements(GameWorld* world)
 {
     if (!world->levelNumber)
         return;
     auto* const task = static_cast<WorldPendingTask*>(Mem_AllocZeroed(sizeof(WorldPendingTask)));
     task->levelNumber = world->levelNumber;
-    InlineArray_Init(&task->placements, sizeof(WorldPendingTask_0C), 0, 0);
+    InlineArray_Init(&task->placements, sizeof(WorldPendingTaskPlacement), 0, 0);
 
     WorldPendingTaskLink* link = &g_pendingTasks;
     while (link->previous)
@@ -107,11 +107,11 @@ void Level_Destroy_helper_8239EDB0(GameWorld* world)
     message.task = task;
     SendToActiveObjects(world, &message, true);
     if (task->placements.end == task->placements.data)
-        World_RunPendingTask(task);
+        WorldPendingTask_Destroy(task);
 }
 
 // 0x8239F660
-void Level_Destroy_helper_8239F660(GameWorld* world)
+void World_FreeScripts(GameWorld* world)
 {
     WorldScripts& block = world->scripts;
     while (block.stackIndex >= 0)
@@ -155,20 +155,20 @@ void Level_Destroy_helper_8239F660(GameWorld* world)
 }
 
 // 0x82391510
-void Level_Destroy_helper_82391510(GameWorld* world)
+void World_TearDown(GameWorld* world)
 {
     world->isTearingDown = 1;
     WorldRenderer_DevicesFromWorkers(world->renderer);
     Hooks_Call(4, reinterpret_cast<intptr_t>(world));
     if (world->physics.isActive)
-        World_util(&world->physics, world);
+        WorldPhysics_FinishStep(&world->physics, world);
     LoadingScreen_KeepAlive();
     CutscenePlayer_StopAll(world->cutscenePlayer);
     LoadingScreen_KeepAlive();
     CutCamQueue_Clear(world->cutCams);
     LoadingScreen_KeepAlive();
     if ((world->flags & 2) && g_session.hasFirstPlayer)
-        Level_Destroy_helper_8239EDB0(world->unk15A8);
+        World_SaveObjectPlacements(world->pendingTaskWorld);
     World_DestroyNuttyAcresBackgroundCollision(world);
 
     WorldMessage sceneEnd{};
@@ -178,17 +178,17 @@ void Level_Destroy_helper_82391510(GameWorld* world)
     WorldMessage objectsEnd{};
     WorldMessage_Init(&objectsEnd, kObjMsgSceneEnd);
     SendToActiveObjects(world, &objectsEnd, false);
-    World_util_8238B010(world->objectHolder, &objectsEnd);
+    WorldObjectHolder_SendMessage(world->objectHolder, &objectsEnd);
     LoadingScreen_KeepAlive();
 
     WorldMessageObject removed{};
     WorldMessage_Init(&removed, kObjMsgSceneControllerRemoved);
     for (WorldLink* link = world->sceneObjectsToDestroy.next; link;)
     {
-        SceneControlObj* const object = SceneControlObj::FromLink50(link);
+        SceneControlObj* const object = SceneControlObj::FromDestroyLink(link);
         link = link->next;
         removed.object = object;
-        Common_util_8220B828(world, &removed);
+        World_SendToObjects(world, &removed);
         WorldMessages_Post(world, &removed);
         Object_DestroyAndFree(object);
     }
@@ -196,10 +196,10 @@ void Level_Destroy_helper_82391510(GameWorld* world)
 
     WorldMessageRigidBody bodyRemoved{};
     WorldMessage_Init(&bodyRemoved, kObjMsgSceneRigidBodyRemoved);
-    Common_util_8220B828(world, &bodyRemoved);
-    World_util_8238B010(world->objectHolder, &bodyRemoved);
+    World_SendToObjects(world, &bodyRemoved);
+    WorldObjectHolder_SendMessage(world->objectHolder, &bodyRemoved);
     ParticleEmitters_FreeParticlesWithBody(&world->particles, nullptr);
-    Common_util_821BE050(world, false);
+    World_FreeLeavingObjects(world, false);
     LoadingScreen_KeepAlive();
     while (WorldLink* const link = world->arrivingObjects.next)
         Object_DestroyAndFree(WorldEntityObject::FromLink(link));
@@ -232,7 +232,7 @@ void Level_Destroy_helper_82391510(GameWorld* world)
         Mem_Free(world->objectGrid.cells);
         world->objectGrid.cells = nullptr;
     }
-    Common_util_822732D8(&world->objectGrid.bucketPool.arena);
+    ChunkedArena_Free(&world->objectGrid.bucketPool.arena);
     LoadingScreen_KeepAlive();
     g_billboardCount = 0;
     LoadingScreen_KeepAlive();
@@ -268,7 +268,7 @@ void Level_Destroy_helper_82391510(GameWorld* world)
     if (g_frontendOnWorldDestroy)
         g_frontendOnWorldDestroy(g_frontendContext);
     LoadingScreen_KeepAlive();
-    Level_Destroy_helper_82396178(&world->navigation);
+    WorldNavigation_Destroy(&world->navigation);
     LoadingScreen_KeepAlive();
     g_framesSinceWorldDestroy = 0;
 
@@ -301,16 +301,16 @@ void Level_Destroy_helper_82391510(GameWorld* world)
     LevelElementLists* const elements = world->elementLists;
     if (elements->lowIds)
     {
-        Level_util_82364958(elements->lowIds);
+        LevelElementList_Free(elements->lowIds);
         elements->lowIds = nullptr;
     }
     if (elements->highIds)
     {
-        Level_util_82364958(elements->highIds);
+        LevelElementList_Free(elements->highIds);
         elements->highIds = nullptr;
     }
     LoadingScreen_KeepAlive();
-    Level_Destroy_helper_8239F660(world);
+    World_FreeScripts(world);
     LoadingScreen_KeepAlive();
     if (g_gameMode == 2 || g_gameMode == 4)
         Game_SetMode(1);
@@ -337,13 +337,13 @@ void Level_Destroy_helper_82391510(GameWorld* world)
     LoadingScreen_KeepAlive();
     g_environmentConstants.lightBoxes = nullptr;
     LoadingScreen_KeepAlive();
-    Level_util_82B48D48();
+    Audio_UnloadIdleWavebanks();
     LoadingScreen_KeepAlive();
     world->isTearingDown = 0;
 }
 
 // 0x8238DA10
-void Banjobg_util_8238DA10(ScatterPatch* entry)
+void ScatterPatch_ReleaseResources(ScatterPatch* entry)
 {
     if (entry->model)
         DelayedRelease_Free(entry->model);
@@ -526,13 +526,13 @@ void FreeBodySets(GameWorld* world)
 // Frees the blob instances with their trails, then the blob sets.
 void FreeBlobs(FxBlobsManager* manager)
 {
-    for (FxBlobsManager_04* node = manager->instances; node;)
+    for (FxBlobsInstanceEntry* node = manager->instances; node;)
     {
-        FxBlobsManager_04* const next = node->next;
+        FxBlobsInstanceEntry* const next = node->next;
         FxBlobsInstance* const instance = node->instance;
-        for (FxBlobsInstance_04* trail = instance->firstTrail; trail;)
+        for (FxBlobTrail* trail = instance->firstTrail; trail;)
         {
-            FxBlobsInstance_04* const after = trail->next;
+            FxBlobTrail* const after = trail->next;
             Mem_Free(trail);
             trail = after;
         }
@@ -543,9 +543,9 @@ void FreeBlobs(FxBlobsManager* manager)
     }
     manager->instances = nullptr;
 
-    for (FxBlobsManager_00* set = manager->sets; set;)
+    for (FxBlobSetEntry* set = manager->sets; set;)
     {
-        FxBlobsManager_00* const next = set->next;
+        FxBlobSetEntry* const next = set->next;
         FxBlobs_Destroy(set->blobSet);
         Mem_Free(set);
         set = next;
@@ -584,7 +584,7 @@ void FreeGrid(WorldGrid* grid)
 {
     {
         ScopedRecursiveLock scope(&grid->lock);
-        Level_Destroy_helper_822D86F0(grid);
+        WorldGrid_Free(grid);
     }
     RecursiveLock_Enter(&grid->lock, 0, platform::CurrentThreadId() + 1);
     if (platform::Event* const event = grid->lock.event)
@@ -597,12 +597,12 @@ void FreeGrid(WorldGrid* grid)
 } // namespace
 
 // 0x823903A8
-void Level_Destroy_helper_823903A8(GameWorld* world)
+void World_Destroy(GameWorld* world)
 {
     WorldRenderer_DevicesFromWorkers(world->renderer);
     if (world->isLoading)
         Level_FinishLoad(world->stateAfterLoad, true);
-    Common_util_821BE050(world, true);
+    World_FreeLeavingObjects(world, true);
     while (g_delayedReleases.count)
     {
         DelayedRelease_Free(reinterpret_cast<DelayedRelease*>(g_delayedReleases.data)->object);
@@ -626,7 +626,7 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     {
         WorldPath* const next = entry->next;
         if (!entry->groupMask)
-            Common_util_822CFFC0(entry);
+            WorldPath_Destroy(entry);
         entry = next;
     }
     if (world->collisionEffects)
@@ -640,16 +640,16 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     world->actorGroups.world = nullptr;
     if (WorldEnvironment* const environment = world->environment)
     {
-        WorldEnvironment_3B4* const lights = environment->lightBoxes;
+        WorldEnvironmentLightBoxes* const lights = environment->lightBoxes;
         if (lights->boxes)
-            Level_Destroy_helper_82219598(lights->boxes);
+            SortedBoxes_Destroy(lights->boxes);
         Mem_Free(lights);
         Mem_Free(environment);
         world->environment = nullptr;
     }
     FreeBlock(world->depthOfField);
     FreeEmitterTables(&world->particles);
-    Level_Destroy_helper_8238E130(&world->physics);
+    WorldPhysics_Destroy(&world->physics);
     FreeBlock(world->setup.background);
     FreeBlock(world->setup.queuedObjects);
     FreeBlock(world->elementLists);
@@ -721,7 +721,7 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
 
     if (world->objectHolder)
     {
-        Level_Destroy_helper_8238ACC8(world->objectHolder);
+        WorldObjectHolder_Destroy(world->objectHolder);
         world->objectHolder = nullptr;
     }
     if (CutscenePlayer* const player = world->cutscenePlayer)
@@ -751,7 +751,7 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     }
     if (LevelWater* const water = world->water)
     {
-        Level_Destroy_helper_82385568(water);
+        LevelWater_DestroyBodiesAndSim(water);
         FreeBlock(water->sheets);
         FreeBlock(water->pendingLevels);
         Mem_Free(water);
@@ -768,17 +768,17 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     if (WorldMusic* const scene = world->music)
     {
         while (scene->musicDepth)
-            Common_util_823A0040(scene, scene->musicStack, &scene->musicDepth);
+            WorldMusic_PopTrack(scene, scene->musicStack, &scene->musicDepth);
         while (scene->backgroundDepth)
         {
             if (scene->backgroundDepth > 0)
-                Common_util_823A0040(scene, scene->backgroundStack, &scene->backgroundDepth);
+                WorldMusic_PopTrack(scene, scene->backgroundStack, &scene->backgroundDepth);
         }
         Mem_Free(scene);
         world->music = nullptr;
     }
     Audio_DestroyWorkspace(world->audioWorkspace);
-    Level_Destroy_helper_82B48D10();
+    Audio_ResetGlobalVariables();
     while (WorldLink* const link = world->audioPaths.next)
     {
         if (link->prev)
@@ -806,7 +806,7 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     {
         g_viewportCallbacks[1][0] = RenderCallbackSlot{};
         g_viewportCallbacks[1][1] = RenderCallbackSlot{};
-        Level_Destroy_helper_823138C0(world->screenDroplets);
+        ScreenDroplets_Destroy(world->screenDroplets);
         world->screenDroplets = nullptr;
     }
     for (WorldBlobsNode* entry = world->blobSets; entry;)
@@ -837,7 +837,7 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     }
     if (world->effectManager)
     {
-        Level_Destroy_helper_823176F8(world->effectManager);
+        EffectManager_Destroy(world->effectManager);
         Mem_Free(world->effectManager);
         world->effectManager = nullptr;
     }
@@ -874,14 +874,14 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     ReleaseResource(world->ambientOcclusion.colorSurface);
     ReleaseResource(world->ambientOcclusion.secondSurface);
     ReleaseVertexShader(world->decalCullShader);
-    for (WorldPartFE8_Entry* entry = world->decalEntries; entry;)
+    for (VolumetricDecalSet* entry = world->decalEntries; entry;)
     {
-        WorldPartFE8_Entry* const next = entry->next;
-        Level_Destroy_helper_82331950(entry);
+        VolumetricDecalSet* const next = entry->next;
+        VolumetricDecalSet_Destroy(entry);
         entry = next;
     }
     world->decalEntries = nullptr;
-    Level_Destroy_helper_82332388(&world->wind);
+    WorldWind_ReleaseResources(&world->wind);
     ReleaseVertexShader(world->ghostBlocks.vertexShader);
     ReleasePixelShader(world->ghostBlocks.pixelShader);
     ModelMembranes_ReleaseResources();
@@ -898,13 +898,13 @@ void Level_Destroy_helper_823903A8(GameWorld* world)
     InlineArray_Free(&world->turningParts.queuedMotions);
     for (auto* entry = InlineArray_Begin<ScatterPatch>(world->scatterPatches);
          entry < InlineArray_End<ScatterPatch>(world->scatterPatches); ++entry)
-        Banjobg_util_8238DA10(entry);
+        ScatterPatch_ReleaseResources(entry);
     InlineArray_Free(&world->scatterPatches);
     World_PrepareForLoad();
 
     for (AssetId& id : world->bundles.bundles)
     {
-        UsesStr_aid_bundle_banjox_common(&id);
+        BundleDatabase_DeactivateById(&id);
         FileStreamer_WaitForPending(0);
         BundleSlots_Release(&id);
         id = 0;

@@ -133,7 +133,7 @@ void EntitySceneControlBanjoXStartScreen_HandleMessage(Object* object, void* mes
     case kObjMsgSceneEnd:
         self->world->releasesBundles = 1;
         if (g_startScreen)
-            Common_util_823B37A0(g_startScreen, 1);
+            UIScene_Destroy(g_startScreen, 1);
         break;
     case kObjMsgSceneStackDemotion:
         if (self->screenState == 1)
@@ -149,7 +149,7 @@ void EntitySceneControlBanjoXStartScreen_HandleMessage(Object* object, void* mes
 }
 
 // 0x8244FDB8
-void EntitySceneControlBanjoXStartScreen_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXStartScreen_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXStartScreen*>(object);
     const bool shown = g_startScreen != nullptr;
@@ -202,7 +202,7 @@ void EntitySceneControlBanjoXStartScreen_Slot5(Object* object, GameWorld* world,
     if (!g_allowsStartScreen)
     {
         if (shown && g_startScreen)
-            Common_util_823B37A0(g_startScreen, 1);
+            UIScene_Destroy(g_startScreen, 1);
     }
     else if (!shown)
     {
@@ -243,7 +243,7 @@ const ObjectClass* EntitySceneControlBanjoXStartScreen_GetClass()
         table.init = EntitySceneControlBanjoXStartScreen_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlBanjoXStartScreen_HandleMessage;
-        table.step = EntitySceneControlBanjoXStartScreen_Slot5;
+        table.step = EntitySceneControlBanjoXStartScreen_Step;
         return table;
     }();
     return &objectClass;
@@ -274,13 +274,13 @@ void EntitySceneControlBanjoXStartScreenButtonHandler_Destroy(Object*)
 }
 
 // 0x824501C0
-void j_sceneControlObj_HandleMessage(Object* object, void* message)
+void sceneControlObj_ForwardMessage(Object* object, void* message)
 {
     sceneControlObj_HandleMessage(object, message);
 }
 
 // 0x824501C8. Says why the players were sent back here, else loads the scene for the first pad that presses a button.
-void EntitySceneControlBanjoXStartScreenButtonHandler_Slot5(Object* object, GameWorld* world, float frameTime)
+void EntitySceneControlBanjoXStartScreenButtonHandler_Step(Object* object, GameWorld* world, float frameTime)
 {
     auto* const self = static_cast<EntitySceneControlBanjoXStartScreenButtonHandler*>(object);
     char16_t text[kTextCapacity];
@@ -293,7 +293,7 @@ void EntitySceneControlBanjoXStartScreenButtonHandler_Slot5(Object* object, Game
                                                                 : "startscreen_bootedlostconnection";
         GameText_GetFrontEnd(key, text, kTextCapacity, 1);
         MessageBox_ShowOneButton(nullptr, g_currentWorldSlot ? g_currentWorldSlot->world : nullptr, text, "confirm",
-                                 UsesStr_startscreen_bootedlostconnection_callback_824505B8, self);
+                                 EntitySceneControlBanjoXStartScreenButtonHandler_OnBootedBoxClosed, self);
         UIManager* const manager = UIManager_Get();
         manager->wasBooted = 0;
         manager->wasLive = 0;
@@ -315,7 +315,7 @@ void EntitySceneControlBanjoXStartScreenButtonHandler_Slot5(Object* object, Game
         if (g_startScreenPad != -1 && g_session.hasFirstPlayer && g_session.players[0]->padIndex == g_startScreenPad)
             pad = g_startScreenPad;
 
-        if (pad != -1 && !Common_util_82286B88(pad))
+        if (pad != -1 && !Session_SetFirstPlayerFromPad(pad))
         {
             g_startScreenPad = pad;
         }
@@ -366,7 +366,7 @@ bool EntitySceneControlBanjoXStartScreenButtonHandler_OnNoProfileCancel(void* da
 }
 
 // 0x824505B8
-bool UsesStr_startscreen_bootedlostconnection_callback_824505B8(void* data, Profile*)
+bool EntitySceneControlBanjoXStartScreenButtonHandler_OnBootedBoxClosed(void* data, Profile*)
 {
     static_cast<EntitySceneControlBanjoXStartScreenButtonHandler*>(data)->isBootedBoxUp = 0;
     g_allowsStartScreen = 1;
@@ -383,8 +383,8 @@ const ObjectClass* EntitySceneControlBanjoXStartScreenButtonHandler_GetClass()
         table.getSize = EntitySceneControlBanjoXStartScreenButtonHandler_GetSize;
         table.init = EntitySceneControlBanjoXStartScreenButtonHandler_Init;
         table.destroy = EntitySceneControlBanjoXStartScreenButtonHandler_Destroy;
-        table.handleMessage = j_sceneControlObj_HandleMessage;
-        table.step = EntitySceneControlBanjoXStartScreenButtonHandler_Slot5;
+        table.handleMessage = sceneControlObj_ForwardMessage;
+        table.step = EntitySceneControlBanjoXStartScreenButtonHandler_Step;
         return table;
     }();
     return &objectClass;
@@ -404,9 +404,9 @@ int32_t EntitySceneControlEditVehicle_Init(Object* object, const ObjCreateParams
 {
     auto* const self = static_cast<EntitySceneControlEditVehicle*>(object);
     const auto* const own = static_cast<const EntitySceneControlEditVehicleParams*>(params);
-    self->editor = entityMindPlayer_util_8262D128(nullptr, nullptr, &own->editorParams, -1.0f);
+    self->editor = VehicleEditor_Create(nullptr, nullptr, &own->editorParams, -1.0f);
     self->unk94 = own->unkA4;
-    self->unk8C = AssetIdList_Create(32);
+    self->assetIds = AssetIdList_Create(32);
     self->unkB0 = 0;
     self->unk98 = 0;
     self->unkAC = 0;
@@ -422,19 +422,19 @@ void EntitySceneControlEditVehicle_Destroy(Object* object)
     auto* const self = static_cast<EntitySceneControlEditVehicle*>(object);
     if (self->editor)
     {
-        entityMindPlayer_util_8262D3B8(self->editor);
+        VehicleEditor_Free(self->editor);
         self->editor = nullptr;
     }
     if (self->ownedEntity)
     {
-        Common_util_82384340(self->ownedEntity, 0);
+        Entity_RemoveWithChildren(self->ownedEntity, 0);
         self->ownedEntity = nullptr;
     }
-    if (self->unk8C)
+    if (self->assetIds)
     {
-        Mem_Free(self->unk8C->array);
-        Mem_Free(self->unk8C);
-        self->unk8C = nullptr;
+        Mem_Free(self->assetIds->array);
+        Mem_Free(self->assetIds);
+        self->assetIds = nullptr;
     }
 }
 
@@ -443,7 +443,7 @@ void EntitySceneControlEditVehicle_HandleMessage(Object* object, void* message)
 {
     auto* const self = static_cast<EntitySceneControlEditVehicle*>(object);
     if (MessageType(message) == kObjMsgSceneBegin)
-        entityMindPlayer_util_8262DFC8(self->editor, self->world, Session_GetLocalPlayerInSlot(0, false), 1);
+        VehicleEditor_SetWorldAndPlayer(self->editor, self->world, Session_GetLocalPlayerInSlot(0, false), 1);
     sceneControlObj_HandleMessage(object, message);
 }
 
@@ -458,7 +458,7 @@ const ObjectClass* EntitySceneControlEditVehicle_GetClass()
         table.init = EntitySceneControlEditVehicle_Init;
         table.destroy = EntitySceneControlEditVehicle_Destroy;
         table.handleMessage = EntitySceneControlEditVehicle_HandleMessage;
-        table.step = Unreferenced_821B3EA8;
+        table.step = sceneControlObj_Step;
         table.lateStep = ObjectClass_DoNothing;
         table.renderScenePass = ObjectClass_DoNothing;
         return table;
@@ -502,8 +502,8 @@ const ObjectClass* EntitySceneControlFrontend_GetClass()
         table.getSize = EntitySceneControlFrontend_GetSize;
         table.init = EntitySceneControlFrontend_Init;
         table.destroy = EntitySceneControlFrontend_Destroy;
-        table.handleMessage = j_sceneControlObj_HandleMessage;
-        table.step = Unreferenced_821B3EA8;
+        table.handleMessage = sceneControlObj_ForwardMessage;
+        table.step = sceneControlObj_Step;
         return table;
     }();
     return &objectClass;
@@ -538,16 +538,16 @@ void EntitySceneControlSpiralMountFatBanjo_Update(Object* object, GameWorld* wor
     self->age += frameTime;
     if (world->cutscenePlayer->current || world->level->gameId)
     {
-        EntitySceneControlSpiralMountFatBanjo_util(reinterpret_cast<SceneListObject*>(object));
+        SceneListObject_QueueDestroy(reinterpret_cast<SceneListObject*>(object));
         return;
     }
     if (!self->playerEntity)
-        self->playerEntity = Common_util_821F4D38(world);
+        self->playerEntity = World_GetLocalPlayerActor(world);
     if (!self->playerEntity)
         return;
 
-    const EntityAC8_118* const flags = self->playerEntity->body->flags;
-    if (!Common_util_823998F0(world) || Common_util_821B4678(world->level->dialogQueue))
+    const ActorBodyFlags* const flags = self->playerEntity->body->flags;
+    if (!World_CanTakeScriptRequest(world) || Dialog_IsLinePlaying(world->level->dialogQueue))
     {
         self->scriptDelay = self->startScriptDelay;
         return;
@@ -563,7 +563,7 @@ void EntitySceneControlSpiralMountFatBanjo_Update(Object* object, GameWorld* wor
     self->scriptDelay = RandomBetween(self->minScriptDelay, self->maxScriptDelay);
     Random();
     const AssetId* const script = static_cast<int32_t>(g_randomSeed) > 0 ? &self->firstScript : &self->secondScript;
-    Common_util_823999D0(&world->scriptRequests, script, 1);
+    WorldScriptRequests_RequestDialog(&world->scriptRequests, script, 1);
 }
 
 // 0x82450E18
@@ -633,7 +633,7 @@ const ObjectClass* EntitySceneControlViewReplay_GetClass()
         table.init = ObjectClass_ReturnOne;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntitySceneControlViewReplay_HandleMessage;
-        table.step = Unreferenced_821B3EA8;
+        table.step = sceneControlObj_Step;
         return table;
     }();
     return &objectClass;

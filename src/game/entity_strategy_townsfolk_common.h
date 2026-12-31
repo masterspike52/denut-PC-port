@@ -44,12 +44,12 @@ struct TownsfolkStrategy : BanjoActorStrategy // 368 bytes on the Xbox
     float meetingWaitTime;         // 0x128, how long it waits for others at a meeting
     float meetingDelay;            // 0x12C, the time left of that, or until it starts to listen
     float maxListenDelay;          // 0x130, the longest the latter is
-    float unk134;                  // 0x134, a parameter of the goal that turns it to a talker
+    float listenTurnTime;                  // 0x134, a parameter of the goal that turns it to a talker
     float meetingDistance;         // 0x138, how far from the first one there the middle of a meeting is
     float meetingRadius;           // 0x13C, how far from that middle others stand
     AssetId dialogs[6];            // 0x140, its dialogs by the kind of the region it was put in, regionKind
     int32_t dialogId;              // 0x158, the dialog's id while it talks to a player, or -1
-    const Element47Entry* region; // 0x15C, the region it was put in, or null
+    const LevelElementFillerRegionEntry* region; // 0x15C, the region it was put in, or null
     uint32_t regionKind;          // 0x160, that region's dialogIndex, or 4
 };
 
@@ -101,22 +101,22 @@ inline Vec4 SpotPoint(const TownsfolkSpot* spot)
 } // namespace entity_strategy
 
 // Whether what the spot is on, if anything, is upright and still.
-bool entityStrategyTownsfolk_util_825150D0(GameWorld* world, const TownsfolkSpot* spot); // 0x825150D0
+bool TownsfolkSpot_IsUprightAndStill(GameWorld* world, const TownsfolkSpot* spot); // 0x825150D0
 // Holds still what the spot is on, and keeps the entity from colliding with it.
-void entityStrategyTownsfolk_Slot7_helper(TownsfolkSpots* spots, TownsfolkSpot* spot,
+void TownsfolkSpots_HoldSpotStill(TownsfolkSpots* spots, TownsfolkSpot* spot,
                                           Entity* entity); // 0x82514C80
 // Takes a place at the meeting spot, by being who it was made with; the first one there attracts others.
-int32_t entityStrategyTownsfolk_util_824967C8(TownsfolkStrategy* self, Entity* entity, TownsfolkSpot* spot,
+int32_t entityStrategyTownsfolk_JoinMeeting(TownsfolkStrategy* self, Entity* entity, TownsfolkSpot* spot,
                                               GameWorld* world, const Entity* by); // 0x824967C8
 // Picks a spot to go to, of any kind but 0 with anyOther, else of kind 0. keepSpot has it keep its spot on failure.
-int32_t UsesStr_actorBodyFlagId_IsStanding_helper(TownsfolkStrategy* self, Entity* entity, int32_t anyOther,
+int32_t entityStrategyTownsfolk_ChooseSpot(TownsfolkStrategy* self, Entity* entity, int32_t anyOther,
                                                   int32_t keepSpot); // 0x82496060
 // Makes a meeting spot half way to the other one.
-int32_t UsesStr_actorBodyFlagId_IsStanding_helper_82496228(TownsfolkStrategy* self, Entity* entity,
+int32_t entityStrategyTownsfolk_MeetHalfWay(TownsfolkStrategy* self, Entity* entity,
                                                            const Entity* other); // 0x82496228
 // Goes to the spot instead of its own when that has room.
-int32_t entityStrategyTownsfolk_HandleMessage_helper_824963F8(TownsfolkStrategy* self, Entity* entity,
+int32_t entityStrategyTownsfolk_SwitchToSpot(TownsfolkStrategy* self, Entity* entity,
                                                               TownsfolkSpot* spot); // 0x824963F8
 // Leaves the spot, which may be null, and the actors its entity waits for; remember leaves it out for a while.
-void entityStrategyTownsfolk_util_82496E38(TownsfolkStrategy* self, TownsfolkSpot* spot, Entity* entity,
+void entityStrategyTownsfolk_LeaveSpot(TownsfolkStrategy* self, TownsfolkSpot* spot, Entity* entity,
                                            int32_t remember); // 0x82496E38

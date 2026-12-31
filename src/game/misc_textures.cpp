@@ -29,8 +29,8 @@ void MiscTextures_Init()
 {
     static const AssetId s_watermarkTextureId = AssetId_FromName("aid_texture_common_misc_blackwhiteblock", 0); // 0x82E294C8
     g_watermarkTexture = static_cast<TextureRecord*>(Asset_Get(&s_watermarkTextureId, 0));
-    g_watermarkTwoOverWidth = 2.0f / static_cast<float>(GetU16_24(g_watermarkTexture));
-    const uint16_t width = GetU16_24(g_watermarkTexture);
+    g_watermarkTwoOverWidth = 2.0f / static_cast<float>(TextureRecord_GetWidth(g_watermarkTexture));
+    const uint16_t width = TextureRecord_GetWidth(g_watermarkTexture);
     g_watermarkLeft = 4;
     g_watermarkRight = (static_cast<int32_t>(g_displaySettings.width) - 6) / 2;
     g_watermarkTop = 4;
@@ -68,7 +68,7 @@ uint8_t WatermarkCode(char character)
 
 // 0x822ED0C0. The blocks' places come from a generator seeded with 1234567890 each call. The Xbox also copies
 // g_watermarkTwoOverWidth and g_watermarkOneOverWidth into a static once (flt_82E294CC), which nothing reads.
-void Game_RenderFrame_helper_822ED0C0()
+void Watermark_Draw()
 {
     struct Vertex
     {
@@ -81,8 +81,8 @@ void Game_RenderFrame_helper_822ED0C0()
 
     Text_DrawDiagonalBanner(g_bannerText);
     uint32_t seed = 1234567890;
-    Game_shared_82253470();
-    Game_util_82266CC0(g_watermarkTexture, 0, 0);
+    Render_BeginScreenDraw();
+    TextureRecord_BindFrame(g_watermarkTexture, 0, 0);
     const Matrix44 constants = Matrix44_Transpose(g_projectionMatrix);
     D3DDevice_SetVertexShaderConstantF(g_device, 0, &constants.r[0].x, 4, 1ull << 63);
 
@@ -122,5 +122,5 @@ void Game_RenderFrame_helper_822ED0C0()
         }
         device->commandPosition = device->verticesEnd;
     }
-    Game_shared();
+    Render_EndScreenDraw();
 }

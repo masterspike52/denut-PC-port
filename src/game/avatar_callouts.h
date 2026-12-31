@@ -7,7 +7,7 @@
 #include "core/math.h"
 
 struct Entity;
-struct EntityAudioPoint10;
+struct ModelNode;
 struct InlineArray;
 struct ParticleSpawnParams;
 struct Effect;
@@ -27,8 +27,8 @@ static_assert(sizeof(AvatarCallout) == 0x50);
 
 extern const char* const kCalloutNames[268]; // the callout names, sorted
 
-int32_t Common_util_82223760(const char* name); // 0x82223760, the name's id: its index plus 1, 0 when unknown
-bool Common_util_82223698(Entity* entity, int32_t id, ParticleSpawnParams* params); // 0x82223698
+int32_t AvatarCallout_FindId(const char* name); // 0x82223760, the name's id: its index plus 1, 0 when unknown
+bool Entity_RunCallouts(Entity* entity, int32_t id, ParticleSpawnParams* params); // 0x82223698
 
 // A particle effect in an entity's attachedEffects, 96 bytes on the Xbox. Kind 0 follows a bone, 1 a model
 // node, 2 the entity with attachKinds as its attach kinds; flags 8 without 1 or 2 spawn it once and drop it.
@@ -49,18 +49,18 @@ struct AvatarAttachedFx
     AssetId particles;     // 0x44, the particles
     int16_t bone;          // 0x48, kind 0's bone, or -1
     uint8_t unk4A[2];
-    const EntityAudioPoint10* modelNode; // 0x4C, kind 1's model node
+    const ModelNode* modelNode; // 0x4C, kind 1's model node
     int32_t attachKinds;   // 0x50, kind 2's attach kinds
     uint8_t unk54[0xC];
 };
 
 // Runs the callout on the entity, at params' position when it has one; the Xbox's r6 is unused.
-void Group822755D0_82275780(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity); // 0x82275780
+void AvatarCallout_Run(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity); // 0x82275780
 // Kind 1: the cue, then the particles; their handle, also through out.
-int32_t Group822755D0(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
+int32_t AvatarCallout_PlayCueAndParticles(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
                       int32_t* out); // 0x822755D0
 // The shared spawn params set to the entity's position, angles and facing, the facing over modelScale times scaleZ.
-ParticleSpawnParams* Group822755D0_823A5F08(Entity* entity); // 0x823A5F08
+ParticleSpawnParams* avatar_FillFxSpawnParams(Entity* entity); // 0x823A5F08
 AvatarAttachedFx* avatar_AddAttachedFxEntry(Entity* entity, InlineArray* array, const AssetId* asset, int32_t kind,
                                             uint32_t flags); // 0x8229DBF8
 AvatarAttachedFx* avatar_AddBoneAttachedFxEntry(Entity* entity, InlineArray* array, const AssetId* asset,
@@ -71,19 +71,19 @@ int32_t avatar_PlayAttachedFx(Entity* entity, const AssetId* asset, int16_t bone
                               const ParticleSpawnParams* params); // 0x8229DAF8
 int32_t avatar_AttachFxToModelNode(const AvatarCallout* callout, const ParticleSpawnParams* params,
                                    Entity* entity); // 0x8229C910
-int32_t Group822755D0_8229C9F0(const AvatarCallout* callout, const ParticleSpawnParams* params,
+int32_t avatar_AttachFxToEntity(const AvatarCallout* callout, const ParticleSpawnParams* params,
                                Entity* entity); // 0x8229C9F0
 // Spawns the entry's particles where it sits; true when they keep going.
 bool avatar_SpawnAttachedFx(Entity* entity, AvatarAttachedFx* fx); // 0x8229DDC8
 void avatar_GetAttachedFxPlacement(Entity* entity, const AvatarAttachedFx* fx, Vec4* position,
                                    float* angles); // 0x8229DF98
 // Kind 7: rumbles a pad with the callout's asset while group 1's count and time in the world's holds are clear.
-void Group822755D0_8229CBD0(const AvatarCallout* callout, const ParticleSpawnParams* params,
+void AvatarCallout_RumblePad(const AvatarCallout* callout, const ParticleSpawnParams* params,
                             Entity* entity); // 0x8229CBD0
 // Kind 10: a cue and an effect, at a model node or bone; always -1, also through result.
-int32_t Group822755D0_8229CCC8(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
-                               int32_t* result, Effect** effect, const EntityAudioPoint10** node); // 0x8229CCC8
-int32_t Group822755D0_8229CF18(Entity* entity, const AssetId* asset, const ParticleSpawnParams* params,
+int32_t AvatarCallout_PlayCueAndEffect(const AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
+                               int32_t* result, Effect** effect, const ModelNode** node); // 0x8229CCC8
+int32_t avatar_SpawnCalloutEffect(Entity* entity, const AssetId* asset, const ParticleSpawnParams* params,
                                Effect** out, const Vec4* position); // 0x8229CF18, always -1
 // Kind 11: one CalloutSpriteEffect sprite at the entity.
-void Group822755D0_8229CAC8(const AvatarCallout* callout, Entity* entity); // 0x8229CAC8
+void AvatarCallout_SpawnSprite(const AvatarCallout* callout, Entity* entity); // 0x8229CAC8

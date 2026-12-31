@@ -29,7 +29,7 @@ void FreeCharacterPart(void* p, size_t size)
 } // namespace
 
 // 0x82344080
-EntityAC8_6F8_54::EntityAC8_6F8_54(const HavokCharacterRigidBodyCinfo* info)
+HavokCharacterRigidBody::HavokCharacterRigidBody(const HavokCharacterRigidBodyCinfo* info)
 {
     referenceCount = 1;
     HavokRigidBodyCinfo body;
@@ -46,12 +46,12 @@ EntityAC8_6F8_54::EntityAC8_6F8_54(const HavokCharacterRigidBodyCinfo* info)
     body.materialAndLimits[6] = 0.1f;
     body.motionType = 9;
     body.quality = 8;
-    body.unkB5 = 1;
+    body.contactShapeKeyCount = 1;
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kBodySize, kBodyMemoryClass);
     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kBodySize;
     rigidBody = hkpRigidBody_ctorWithCinfo(memory, &body);
     const Matrix44 neverTurns{};
-    actorBody_HandleMessage_helper_8296A600(rigidBody, &neverTurns);
+    hkpRigidBody_setInertiaInvLocal(rigidBody, &neverTurns);
     hkpWorldObject_AddProperty(rigidBody, kPropertyDebugColour,
                                static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(info->debugColour))));
     up = info->up;
@@ -61,9 +61,9 @@ EntityAC8_6F8_54::EntityAC8_6F8_54(const HavokCharacterRigidBodyCinfo* info)
     unk28 = info->unk5C;
 
     void* const listenerMemory =
-        hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(EntityAC8_6F8_54_0C), kCharacterMemoryClass);
-    auto* const listener = new (listenerMemory) EntityAC8_6F8_54_0C;
-    listener->memSizeAndFlags = sizeof(EntityAC8_6F8_54_0C);
+        hkThreadMemory_allocateChunk(t_havokThreadMemory, sizeof(HavokCharacterRigidBodyListener), kCharacterMemoryClass);
+    auto* const listener = new (listenerMemory) HavokCharacterRigidBodyListener;
+    listener->memSizeAndFlags = sizeof(HavokCharacterRigidBodyListener);
     listener->referenceCount = 1;
     listener->up = info->up;
     listener->acceleration = Vec4{};
@@ -80,7 +80,7 @@ EntityAC8_6F8_54::EntityAC8_6F8_54(const HavokCharacterRigidBodyCinfo* info)
 }
 
 // 0x82344288
-EntityAC8_6F8_54::~EntityAC8_6F8_54()
+HavokCharacterRigidBody::~HavokCharacterRigidBody()
 {
     hkpEntity_RemoveCollisionListener(rigidBody, static_cast<HavokCollisionListener*>(contactListener));
     HavokReferencedObject_RemoveReference(contactListener);
@@ -90,18 +90,18 @@ EntityAC8_6F8_54::~EntityAC8_6F8_54()
     HavokReferencedObject_RemoveReference(static_cast<HavokReferencedObject*>(rigidBody));
 }
 
-void EntityAC8_6F8_54::operator delete(void* p, size_t size)
+void HavokCharacterRigidBody::operator delete(void* p, size_t size)
 {
     FreeCharacterPart(p, size);
 }
 
-void EntityAC8_6F8_54_0C::operator delete(void* p, size_t size)
+void HavokCharacterRigidBodyListener::operator delete(void* p, size_t size)
 {
     FreeCharacterPart(p, size);
 }
 
 // 0x82343D28
-void EntityAC8_6F8_54_0C::vf0(HavokContactPointAddedEvent* event)
+void HavokCharacterRigidBodyListener::contactPointAddedCallback(HavokContactPointAddedEvent* event)
 {
     if (event->isRejected || !gripsLeaningContacts)
         return;
@@ -112,7 +112,7 @@ void EntityAC8_6F8_54_0C::vf0(HavokContactPointAddedEvent* event)
 
 // 0x82343DB8. What its weight and acceleration press on another body harder than maxForce makes that body as much
 // heavier.
-void EntityAC8_6F8_54_0C::vf3(void* message)
+void HavokCharacterRigidBodyListener::contactProcessCallback(void* message)
 {
     const auto* const event = static_cast<const HavokContactProcessEvent*>(message);
     const bool isA = HavokWorldObject_Collidable(event->callbackBody) == event->collidableA;

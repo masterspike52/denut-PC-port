@@ -70,12 +70,12 @@ void BindWaterTextures(const FxFog* fog)
     SetFetchField(g_device, 4, 10, 0);
     SetFetchField(g_device, 4, 13, 0);
     SetFetchField(g_device, 4, 16, 0);
-    Game_util_821EFD38(g_device, 0, 16, 0x70);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 16, 0x70);
 }
 } // namespace
 
 // 0x8231DC90
-Vec4 Game_RenderFrame_helper_8231DC90()
+Vec4 FxFog_GetWaterFogFactors()
 {
     const Camera* const camera = g_currentCamera;
     const float nearPlane = camera->nearPlane;
@@ -94,7 +94,7 @@ Vec4 Game_RenderFrame_helper_8231DC90()
 }
 
 // 0x8231DDA8
-void Game_util_8231DDA8(float angle, float* out)
+void FxFog_GetRippleRotation(float angle, float* out)
 {
     float sine;
     float cosine;
@@ -111,14 +111,14 @@ void Game_util_8231DDA8(float angle, float* out)
 }
 
 // 0x823A0B98
-int32_t Game_RenderFrame_helper_823A0B98(GameWorld* world, const float* point, float* height,
+int32_t World_GetWaterHeight(GameWorld* world, const float* point, float* height,
                                          LevelWaterHit* hit)
 {
-    return world->water && Common_util_8221D328(world->water, point, height, hit, 0) ? 1 : 0;
+    return world->water && LevelWater_GetHeight(world->water, point, height, hit, 0) ? 1 : 0;
 }
 
 // 0x821E6B70
-int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3DTexture* texture,
+int32_t FxFog_Render(GameWorld* world, int32_t viewport, D3DTexture* texture,
                                          D3DTexture* texture2)
 {
     FxFog* const fog = world->fog;
@@ -141,12 +141,12 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
         const Vec4 eye = EyeFromView(view);
         const Vec4 ahead{eye.x + view.r[0].z * -2.0f, eye.y + view.r[1].z * -2.0f, eye.z + view.r[2].z * -2.0f, 0.0f};
         float eyeHeight = 0.0f;
-        const bool eyeWater = world->water && Common_util_8221D328(world->water, &eye.x, &eyeHeight, nullptr, 0);
+        const bool eyeWater = world->water && LevelWater_GetHeight(world->water, &eye.x, &eyeHeight, nullptr, 0);
         float aheadHeight = 0.0f;
         Vec4 down{};
         Vec4 current{};
         LevelWaterHit hit{};
-        const int32_t aheadWater = Common_util_821F4EF8(world, &ahead, &aheadHeight, &down, &current, &hit);
+        const int32_t aheadWater = World_GetWaterAt(world, &ahead, &aheadHeight, &down, &current, &hit);
         if (eyeWater && aheadWater && !(eye.y - eyeHeight >= 1.0f))
         {
             // At the surface: the water and air fogs together, with the water's colour.
@@ -155,16 +155,16 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
             device->dirtyPixelConstants |= 0x80;
             PutConstant(device->pixelConstant225, Vec4{waterFog, 0.0f, env.desaturation, 0.0f});
             device->dirtyPixelConstants |= 0x80;
-            PutConstant(device->pixelConstant226, Game_RenderFrame_helper_8231DC90());
+            PutConstant(device->pixelConstant226, FxFog_GetWaterFogFactors());
             device->dirtyPixelConstants |= 0x80;
             PutConstant(device->pixelConstant227, env.fogColor);
             device->dirtyPixelConstants |= 0x80;
             PutConstant(device->pixelConstant228, Vec4{fogStart, 0.0f, env.desaturation, 0.0f});
             device->dirtyPixelConstants |= 0x40;
-            PutConstant(device->pixelConstant229, Game_shared_8226D880());
+            PutConstant(device->pixelConstant229, Fog_GetDepthFactors());
             device->dirtyPixelConstants |= 0x40;
             float rotation[8];
-            Game_util_8231DDA8(fog->time, rotation);
+            FxFog_GetRippleRotation(fog->time, rotation);
             D3DDevice_SetPixelShaderConstantF(g_device, 192, rotation, 2, 0x8000);
             SetViewConstants(view, projection, fog->time, eyeHeight, eye);
             const float swell = hit.body ? hit.body->sheet->swellHeight * kThird : 0.0f;
@@ -177,7 +177,7 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
         else
         {
             D3DDevice* const device = g_device;
-            PutConstant(device->pixelConstant226, Game_shared_8226D880());
+            PutConstant(device->pixelConstant226, Fog_GetDepthFactors());
             device->dirtyPixelConstants |= 0x80;
             PutConstant(device->pixelConstant224, env.fogColor);
             device->dirtyPixelConstants |= 0x80;
@@ -192,14 +192,14 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
         device->dirtyPixelConstants |= 0x80;
         PutConstant(device->pixelConstant225, Vec4{waterFog, 0.0f, env.desaturation, 0.0f});
         device->dirtyPixelConstants |= 0x80;
-        PutConstant(device->pixelConstant226, Game_RenderFrame_helper_8231DC90());
+        PutConstant(device->pixelConstant226, FxFog_GetWaterFogFactors());
         device->dirtyPixelConstants |= 0x80;
         float rotation[8];
-        Game_util_8231DDA8(fog->time, rotation);
+        FxFog_GetRippleRotation(fog->time, rotation);
         D3DDevice_SetPixelShaderConstantF(g_device, 192, rotation, 2, 0x8000);
         const Vec4 eye = EyeFromView(view);
         float height = 0.0f;
-        if (!Game_RenderFrame_helper_823A0B98(world, &eye.x, &height, nullptr))
+        if (!World_GetWaterHeight(world, &eye.x, &height, nullptr))
             height = 999999.0f;
         SetViewConstants(view, projection, fog->time, height, eye);
         PutConstant(g_device->pixelConstant200, env.waterEffectColor);
@@ -221,7 +221,7 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
     D3DDevice_SetPixelShader(g_device, shader);
     D3DDevice_SetTexture(g_device, 0, texture2, kSampler0);
     D3DTexture depthView;
-    Game_util_8225CB70(&depthView);
+    Render_GetDepthTextureAsColour(&depthView);
     D3DDevice_SetTexture(g_device, 1, &depthView, kSampler1);
     SetFetchField(g_device, 1, 10, 2);
     SetFetchField(g_device, 1, 13, 2);
@@ -230,7 +230,7 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
     SetFetchField(g_device, 0, 13, 2);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
-    D3DDevice_SetStateBit31(g_device, 1);
+    D3DDevice_SetAlphaBlendEnable(g_device, 1);
     device->depthEnabled = 1;
     device->depthStencil = (device->depthStencil & ~2u) | (device->depthStencilSurface ? 2u : 0u);
     device->dirtyStates |= 0x20800;
@@ -240,7 +240,7 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
     device->dirtyStates |= 0x800;
     device->halfPixelOffset &= ~1u;
     device->dirtyMiscStates |= 1ull << 35;
-    D3DDevice_SetStateBit31(g_device, 0);
+    D3DDevice_SetAlphaBlendEnable(g_device, 0);
     D3DDevice_SetTexture(g_device, 2, texture, kSampler2);
     SetFetchField(g_device, 2, 10, 2);
     SetFetchField(g_device, 2, 13, 2);
@@ -254,36 +254,36 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
     D3DTexture_GetLevelDesc(texture, 0, &desc);
     g_wantsStackedSplit = 1;
     float u0;
-    float v0;
+    float topV;
     float u1;
-    float v1;
+    float bottomV;
     if (g_splitIsStacked)
     {
         const float inverse = 1.0f / static_cast<float>(desc.height);
         u0 = 0.0f;
         u1 = 1.0f;
-        v0 = static_cast<float>(port.y) * inverse;
-        v1 = static_cast<float>(port.y + port.height) * inverse;
+        topV = static_cast<float>(port.y) * inverse;
+        bottomV = static_cast<float>(port.y + port.height) * inverse;
     }
     else
     {
         const float inverse = 1.0f / static_cast<float>(desc.width);
-        v0 = 0.0f;
-        v1 = 1.0f;
+        topV = 0.0f;
+        bottomV = 1.0f;
         u1 = static_cast<float>(port.x + port.width) * inverse;
         u0 = static_cast<float>(port.x) * inverse;
     }
     g_fogTriangle[2][2] = u0;
-    g_fogTriangle[1][3] = v0;
-    g_fogTriangle[0][3] = v0;
+    g_fogTriangle[1][3] = topV;
+    g_fogTriangle[0][3] = topV;
     g_fogTriangle[1][2] = u1;
-    g_fogTriangle[2][3] = v1;
+    g_fogTriangle[2][3] = bottomV;
     g_fogTriangle[0][2] = u0;
     const float width = static_cast<float>(desc.width);
     const float height = static_cast<float>(desc.height);
     const float texelU = 1.0f / width;
     const float texelV = 1.0f / height;
-    PutConstant(device->pixelConstant199, Vec4{u0, v0, u1 - texelU * 1.5f, v1 - texelV * 1.5f});
+    PutConstant(device->pixelConstant199, Vec4{u0, topV, u1 - texelU * 1.5f, bottomV - texelV * 1.5f});
     device->dirtyPixelConstants |= 0x4000;
     PutConstant(device->pixelConstant201, Vec4{(g_fogTriangle[1][2] - g_fogTriangle[0][2]) / width,
                                       (g_fogTriangle[2][3] - g_fogTriangle[0][3]) / height, texelU * g_fogTriangle[0][2],
@@ -297,7 +297,7 @@ int32_t Game_RenderFrame_helper_821E6B70(GameWorld* world, int32_t viewport, D3D
     D3DDevice_SetTexture(g_device, 4, nullptr, kSampler4);
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x60u;
     device->dirtyStates |= 0x20800;
-    Game_util_821EFD38(g_device, 0, 32, 0x60);
+    D3DDevice_SetShaderGPRAllocation(g_device, 0, 32, 0x60);
     fog->time = world->clock.time;
     return 1;
 }

@@ -1,7 +1,5 @@
 #include "game/net_linked_object.h"
 
-#include <cstdlib>
-
 #include "core/memory.h"
 #include "game/level_elements.h"
 #include "game/net_base_fields.h"
@@ -18,7 +16,7 @@ ObjNetFields* FieldsOf(const MultiplayerObject* net)
 // The run number its object counts under, 0 for none.
 uint32_t RunNumber(const MultiplayerObject* net)
 {
-    return static_cast<uint8_t>(FieldsOf(net)->criticalId.vf14());
+    return static_cast<uint8_t>(FieldsOf(net)->criticalId.GetLocalValue());
 }
 } // namespace
 
@@ -49,7 +47,7 @@ ObjNetObj::~ObjNetObj()
 }
 
 // 0x8236AB58
-void ObjNetObj::vf0(int32_t flags)
+void ObjNetObj::Destroy(int32_t flags)
 {
     this->~ObjNetObj();
     if (flags & 1)
@@ -57,103 +55,103 @@ void ObjNetObj::vf0(int32_t flags)
 }
 
 // 0x824B11A0
-Object* ObjNetObj::vf1()
+Object* ObjNetObj::GetConstFields()
 {
     return reinterpret_cast<Object*>(fields);
 }
 
 // 0x824B11A0
-uint8_t* ObjNetObj::vf2()
+uint8_t* ObjNetObj::GetFields()
 {
     return reinterpret_cast<uint8_t*>(fields);
 }
 
 // 0x8236ADB0
-bool ObjNetObj::vf3()
+bool ObjNetObj::TryFinishSetup()
 {
     if (linkedObject)
         return true;
-    return g_canMakeNetEntities && vf17();
+    return g_canMakeNetEntities && CreateLinkedObject();
 }
 
 // 0x8267EE90
-std::string ObjNetObj::vf4(bool html)
+std::string ObjNetObj::FormatDebugString(bool html)
 {
     return NetObj_FormatDebugString(this, html);
 }
 
 // 0x826B9BC8
-bool ObjNetObj::vf5()
+bool ObjNetObj::CanPassToHost()
 {
     return false;
 }
 
 // 0x8227F418
-float ObjNetObj::vf6()
+float ObjNetObj::GetDestroyDelay()
 {
     return 2.0f;
 }
 
 // 0x826B9BD0
-bool ObjNetObj::vf7()
+bool ObjNetObj::CanRequestOwnership()
 {
     return true;
 }
 
 // 0x82357AB8
-MultiplayerObject_vf8 ObjNetObj::vf8()
+NetObjOwnershipPermission ObjNetObj::GetOwnershipPermission()
 {
     return {0, 1};
 }
 
 // 0x82616A68
-void ObjNetObj::vf9(NetMachine*)
+void ObjNetObj::OnOwnerChanged(NetMachine*)
 {
     if (linkedObject)
         linkedObject->isLocal = NetObj_IsLocal(this) ? 1 : 0;
 }
 
 // 0x824E3AD0
-void ObjNetObj::vf10(NetPriorityOrigin*) {}
+void ObjNetObj::FillPriorityOrigin(NetPriorityOrigin*) {}
 
 // 0x82357AA8
-MultiplayerObject_vf11 ObjNetObj::vf11()
+NetObjHandoverPriority ObjNetObj::GetHandoverPriority()
 {
     return {0.0f};
 }
 
 // 0x826B9BC8
-bool ObjNetObj::vf12()
+bool ObjNetObj::TakesNearbyObjects()
 {
     return false;
 }
 
 // 0x826B9BD0
-bool ObjNetObj::vf13(NetMachine*)
+bool ObjNetObj::ShouldSendUpdateTo(NetMachine*)
 {
     return true;
 }
 
 // 0x82353320
-uint16_t ObjNetObj::vf14()
+uint16_t ObjNetObj::GetClassId()
 {
     return 2;
 }
 
 // 0x826B9BD0
-bool ObjNetObj::vf15()
+bool ObjNetObj::CarriesVoice()
 {
     return true;
 }
 
 // 0x826B9BD0
-bool ObjNetObj::vf16()
+bool ObjNetObj::CanBeSent()
 {
     return true;
 }
 
 // 0x8236AE18
-bool ObjNetObj::vf17()
+bool ObjNetObj::CreateLinkedObject()
 {
     ObjCreateParams params;
     ObjCreateParams_InitNull(&params);
@@ -162,15 +160,14 @@ bool ObjNetObj::vf17()
 }
 
 // 0x8236AE60
-intptr_t ObjNetObj::vf18()
+void ObjNetObj::DestroyLinkedObject()
 {
     Object_DestroyAndFree(linkedObject);
     linkedObject = nullptr;
-    return 0;
 }
 
-// 0x8236AE98. The Xbox needs linkedObject set; what it returns goes unused.
-bool ObjNetObj::vf19()
+// 0x8236AE98. It needs linkedObject set.
+void ObjNetObj::OnObjectLinked()
 {
     Object* const object = linkedObject;
     ObjNetFields* const fields = FieldsOf(this);
@@ -180,48 +177,19 @@ bool ObjNetObj::vf19()
             NetField_SetUIntInRange(&fields->assetHash, NetworkEnum_FindIndex(&object->assetId));
         NetField_SetUIntInRange(&fields->flags, object->typeBits);
         if (!object->countsInRun)
-            return true;
+            return;
         NetField_SetByteInRange(&fields->criticalId, static_cast<uint8_t>(object->runNumber));
         ++g_deferredRunObjectCounts[object->runNumber];
-        return true;
+        return;
     }
-    object->typeBits = static_cast<uint32_t>(fields->flags.vf14());
+    object->typeBits = static_cast<uint32_t>(fields->flags.GetLocalValue());
     const uint32_t run = RunNumber(this);
     if (!run)
-        return true;
+        return;
     object->countsInRun = 1;
     object->runNumber = run;
     ++g_deferredRunObjectCounts[run];
-    return true;
 }
-
-// 0x826B9BD0
-void ObjNetObj::vf20() {}
-
-// 0x826B9BD0
-void ObjNetObj::vf21() {}
 
 // 0x824E3AD0
-void ObjNetObj::vf22() {}
-
-// 0x824E3AD0. It gives back whatever was there on the Xbox, which nothing reads.
-bool ObjNetObj::vf23(int32_t)
-{
-    return true;
-}
-
-// Slots 24 to 26 aren't in the Xbox vtable; a call through them would run whatever follows it.
-int32_t ObjNetObj::vf24()
-{
-    std::abort();
-}
-
-uint32_t ObjNetObj::vf25()
-{
-    std::abort();
-}
-
-bool ObjNetObj::vf26()
-{
-    std::abort();
-}
+void ObjNetObj::WriteBlockList() {}

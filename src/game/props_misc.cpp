@@ -69,14 +69,14 @@ void DropAction(Entity* entity, T*& action)
 {
     if (!action)
         return;
-    Common_util_8238EAB0(&entity->world->physics, action);
+    WorldPhysics_RemoveAction(&entity->world->physics, action);
     HavokReferencedObject_RemoveReference(action);
     action = nullptr;
 }
 
 void WakeBody(void* body)
 {
-    Common_util_8296A518(body, 1);
+    hkpRigidBody_SetDeactivatorType(body, 1);
     hkpEntity_Activate(body);
 }
 
@@ -86,7 +86,7 @@ bool Within(const Vec4& a, const Vec4& b, float reach)
 }
 
 // Whether it's still about where it hovers, turned the same way.
-bool InPlace(const Entity* entity, const Entity_AC0PropsHover& own)
+bool InPlace(const Entity* entity, const EntityAvatarPropsHoverState& own)
 {
     const Vec4& turned = entity->rotation;
     const Vec4& wanted = own.hoverRotation;
@@ -97,23 +97,23 @@ bool InPlace(const Entity* entity, const Entity_AC0PropsHover& own)
 }
 
 // Puts it back where it hovers, once nothing's there.
-void PutBack(Entity* entity, Entity_AC0PropsHover& own, GameWorld* world)
+void PutBack(Entity* entity, EntityAvatarPropsHoverState& own, GameWorld* world)
 {
     constexpr uint32_t kQueryFilter = 12;
     constexpr uint32_t kAllTypes = 0xFFFFFFFF;
-    WorldQuery* const query = Common_util_8223A330(world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(world->queries);
     query->collisionLayers = kQueryFilter;
-    if (!WorldHook7_util_82241D38(query, &own.hoverPosition, Size(entity), kAllTypes, 0, 1))
+    if (!WorldQuery_SphereOverlap(query, &own.hoverPosition, Size(entity), kAllTypes, 0, 1))
     {
         new EntityBreakUpEffect(world, entity, 0, 1, nullptr, nullptr, nullptr, nullptr);
         own.putBackDelay = kPutBackTime;
-        Common_util_82223698(entity, kCalloutPutBack, nullptr);
+        Entity_RunCallouts(entity, kCalloutPutBack, nullptr);
         float angles[3];
         QuaternionToAngles(own.hoverRotation, angles);
-        Common_util_821D23E0(entity, &own.hoverPosition, angles, 0, 0);
-        Common_util_823A5D18(entity);
+        Entity_MoveToPosition(entity, &own.hoverPosition, angles, 0, 0);
+        Entity_RemoveFromVisibleList(entity);
         new EntityGenerateEffect(world, entity, nullptr, 0.5f, 1.0f, 1.5f, 128, 2.1f, 0);
-        Common_util_82223698(entity, kCalloutAppear, nullptr);
+        Entity_RunCallouts(entity, kCalloutAppear, nullptr);
     }
     query->ignored.count = 0;
     query->ignored.end = query->ignored.data;
@@ -122,8 +122,8 @@ void PutBack(Entity* entity, Entity_AC0PropsHover& own, GameWorld* world)
 
 Entity* MakeAnother(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0PropsRespawner& own = entity->propsRespawner;
-    return AsEntity(Common_util_82384028(world, &reinterpret_cast<const Object*>(entity)->assetId, &own.spawnPosition,
+    const EntityAvatarPropsRespawnerState& own = entity->propsRespawner;
+    return AsEntity(World_CreateObjectAt(world, &reinterpret_cast<const Object*>(entity)->assetId, &own.spawnPosition,
                                          own.spawnAngles, 1.0f, entity->gameRef, 0, 0));
 }
 } // namespace
@@ -138,8 +138,8 @@ const ObjectClass* EntityPropsCollectable_GetClass()
         table.init = EntityPropsCollectable_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsCollectable_HandleMessage;
-        table.step = EntityPropsCollectable_Slot5;
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = EntityPropsCollectable_Step;
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -156,7 +156,7 @@ void EntityPropsCollectable_GetSize(ObjectSizes* sizes)
 int32_t EntityPropsCollectable_Init(Object* object, const ObjCreateParams* params)
 {
     const auto& collectable = *static_cast<const EntityPropsCollectableParams*>(params);
-    Entity_AC0PropsCollectable& own = AsEntity(object)->propsCollectable;
+    EntityAvatarPropsCollectableState& own = AsEntity(object)->propsCollectable;
     own.isCollected = 0;
     own.collectDistance = collectable.collectDistance;
     own.collectorType = ObjType_FindByName(collectable.collectorTypeName);
@@ -164,13 +164,13 @@ int32_t EntityPropsCollectable_Init(Object* object, const ObjCreateParams* param
 }
 
 // 0x824400C0. The message doesn't say who took it, though it goes to them too.
-void EntityPropsCollectable_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsCollectable_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsCollectable& own = entity->propsCollectable;
+    EntityAvatarPropsCollectableState& own = entity->propsCollectable;
     if (!own.isCollected)
     {
         const Vec4 position = entity->position;
-        if (Entity* const who = Common_util_8239D8C8(world, entity, &position, own.collectorType, own.collectDistance))
+        if (Entity* const who = World_FindNearestObject(world, entity, &position, own.collectorType, own.collectDistance))
         {
             own.isCollected = 1;
             WorldMessageCollectedObject message{};
@@ -180,7 +180,7 @@ void EntityPropsCollectable_Slot5(Entity* entity, GameWorld* world)
             SendTo(who, &message);
         }
     }
-    props_Slot5(entity, world);
+    props_Step(entity, world);
 }
 
 // 0x82440170
@@ -201,8 +201,8 @@ const ObjectClass* EntityPropsHover_GetClass()
         table.init = EntityPropsHover_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsHover_HandleMessage;
-        table.step = EntityPropsHover_Slot5;
-        table.stepAfterPhysics = EntityPropsHover_Slot6;
+        table.step = EntityPropsHover_Step;
+        table.stepAfterPhysics = EntityPropsHover_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -222,7 +222,7 @@ int32_t EntityPropsHover_Init(Object* object, const ObjCreateParams* params)
         return 0;
     const auto& hover = *static_cast<const EntityPropsHoverParams*>(params);
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsHover& own = entity->propsHover;
+    EntityAvatarPropsHoverState& own = entity->propsHover;
     own.hoverPosition = entity->position;
     own.hoverRotation = entity->rotation;
     own.isHovering = 1;
@@ -236,19 +236,19 @@ int32_t EntityPropsHover_Init(Object* object, const ObjCreateParams* params)
 }
 
 // 0x82441690
-void EntityPropsHover_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsHover_Step(Entity* entity, GameWorld* world)
 {
     if (entity->hiddenCount)
         StopSound(entity, kHoverSound);
     else if (!AudioEmitter_IsPlaying(&entity->soundSlots[kHoverSound].handle))
-        Common_util_82223698(entity, kCalloutHovering, nullptr);
-    props_Slot5(entity, world);
+        Entity_RunCallouts(entity, kCalloutHovering, nullptr);
+    props_Step(entity, world);
 }
 
 // 0x82441710
-void EntityPropsHover_Slot6(Entity* entity, GameWorld* world)
+void EntityPropsHover_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsHover& own = entity->propsHover;
+    EntityAvatarPropsHoverState& own = entity->propsHover;
     if (own.hovers)
     {
         if (own.fallImpulse != 0.0f && own.isHovering && entity->collisionInfo.contacts.count)
@@ -266,8 +266,8 @@ void EntityPropsHover_Slot6(Entity* entity, GameWorld* world)
         {
             const Vec4 position = entity->position;
             float angles[3];
-            Common_util_82217FD0(entity, angles);
-            EntityAvatarNuttyAcresMrPatch_util(entity, &own.fallEffects, &position, angles);
+            Entity_GetWorldAngles(entity, angles);
+            CalloutEffects_PlaceByAngles(entity, &own.fallEffects, &position, angles);
         }
     }
     else if (InPlace(entity, own))
@@ -295,16 +295,16 @@ void EntityPropsHover_Slot6(Entity* entity, GameWorld* world)
             StopPulling(entity);
         }
     }
-    avatar_Slot6(entity, world);
-    Common_util_823703C0(entity);
-    Common_util_821DD6A0(entity);
+    avatar_StepAfterPhysics(entity, world);
+    props_ApplyDrag(entity);
+    props_UpdateBody(entity);
 }
 
 // 0x82441C48
 void EntityPropsHover_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsHover& own = entity->propsHover;
+    EntityAvatarPropsHoverState& own = entity->propsHover;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
@@ -316,7 +316,7 @@ void EntityPropsHover_HandleMessage(Object* object, void* message)
         GameWorld* const world = entity->world;
         int32_t index;
         uint8_t kind = 0;
-        Common_util_824A2270(&world->assetId, &index, &kind);
+        WorldChallenges_FindActOfLevel(&world->assetId, &index, &kind);
         if (kind && ((1u << kind) & own.noHoverChallengeKinds))
             own.isKeptFromHovering = 1;
         if (own.rockAction || own.isKeptFromHovering || !own.hovers)
@@ -325,12 +325,12 @@ void EntityPropsHover_HandleMessage(Object* object, void* message)
         own.rockAction = NewAction<HavokActionFloaty>(own.rockOffset, own.rockForce, kFloatyPeriod);
         hkpArrayAction_AddEntity(own.rockAction, body);
         AddAction(&world->physics, own.rockAction);
-        Common_util_82223698(entity, kCalloutHovering, nullptr);
+        Entity_RunCallouts(entity, kCalloutHovering, nullptr);
         WakeBody(body);
         break;
     }
     case kObjMsgSceneEnd:
-        Common_util_821B6020(entity, &own.fallEffects);
+        CalloutEffects_Stop(entity, &own.fallEffects);
         break;
     default:
         break;
@@ -348,7 +348,7 @@ const ObjectClass* EntityPropsJiggy_GetClass()
         table.init = EntityPropsJiggy_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsJiggy_HandleMessage;
-        table.step = EntityPropsJiggy_Slot5;
+        table.step = EntityPropsJiggy_Step;
         return table;
     }();
     return &objectClass;
@@ -368,7 +368,7 @@ int32_t EntityPropsJiggy_Init(Object* object, const ObjCreateParams* params)
         return 0;
     const auto& jiggy = *static_cast<const EntityPropsJiggyParams*>(params);
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsJiggy& own = entity->propsJiggy;
+    EntityAvatarPropsJiggyState& own = entity->propsJiggy;
     if (jiggy.maker)
     {
         auto* const maker = reinterpret_cast<Entity*>(Caff_Pointer(jiggy.maker));
@@ -377,10 +377,10 @@ int32_t EntityPropsJiggy_Init(Object* object, const ObjCreateParams* params)
         position.y += entity->modelScale * entity->capsuleHeight * entity->scaleZ * 0.5f;
         projectile::SetPosition(entity, position);
         float angles[3];
-        Common_util_82217FD0(maker, angles);
+        Entity_GetWorldAngles(maker, angles);
         angles[0] = 0.0f;
         angles[2] = 0.0f;
-        Common_util_82224670(entity, angles, 0);
+        Entity_SetAngles(entity, angles, 0);
     }
     own.timeLeft = kJiggyTime;
     own.timesOut = jiggy.timesOut;
@@ -392,7 +392,7 @@ int32_t EntityPropsJiggy_Init(Object* object, const ObjCreateParams* params)
 void EntityPropsJiggy_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsJiggy& own = entity->propsJiggy;
+    EntityAvatarPropsJiggyState& own = entity->propsJiggy;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
@@ -409,7 +409,7 @@ void EntityPropsJiggy_HandleMessage(Object* object, void* message)
         static_cast<MessageContainerVehicle*>(message)->vehicle = own.containerVehicle;
         break;
     case kMsgJiggyDisintegrate:
-        EntityPropsJiggy_shared(entity);
+        EntityPropsJiggy_Disintegrate(entity);
         break;
     default:
         break;
@@ -418,35 +418,35 @@ void EntityPropsJiggy_HandleMessage(Object* object, void* message)
 }
 
 // 0x824420D0
-void EntityPropsJiggy_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsJiggy_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsJiggy& own = entity->propsJiggy;
-    props_Slot5(entity, world);
+    EntityAvatarPropsJiggyState& own = entity->propsJiggy;
+    props_Step(entity, world);
     if (!own.timesOut)
     {
-        EntityPropsJiggy_GetClass_callback_helper(entity, world);
+        EntityPropsJiggy_UpdateIndicator(entity, world);
     }
     else if (own.timeLeft != 0.0f)
     {
         own.timeLeft = std::max(own.timeLeft - entity->frameTime, 0.0f);
         if (own.timeLeft == 0.0f)
-            EntityPropsJiggy_shared(entity);
+            EntityPropsJiggy_Disintegrate(entity);
     }
 }
 
 // 0x82442160
-void EntityPropsJiggy_shared(Entity* entity)
+void EntityPropsJiggy_Disintegrate(Entity* entity)
 {
     new EntityBreakUpEffect(entity->world, entity, 1, 0, nullptr, nullptr, nullptr, nullptr);
-    Common_util_82223698(entity, kCalloutJiggyGone, nullptr);
-    Common_util_823A5D68(entity, false);
+    Entity_RunCallouts(entity, kCalloutJiggyGone, nullptr);
+    Entity_RemoveFromPhysicalList(entity, false);
 }
 
 // 0x824421F0
-void EntityPropsJiggy_GetClass_callback_helper(Entity* entity, GameWorld* world)
+void EntityPropsJiggy_UpdateIndicator(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsJiggy& own = entity->propsJiggy;
-    const Entity* const player = Common_util_821F4D38(world);
+    EntityAvatarPropsJiggyState& own = entity->propsJiggy;
+    const Entity* const player = World_GetLocalPlayerActor(world);
     if (!player)
         return;
     bool held = player->carriedEntity == entity;
@@ -482,8 +482,8 @@ const ObjectClass* EntityPropsRespawner_GetClass()
         table.init = EntityPropsRespawner_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsRespawner_HandleMessage;
-        table.step = props_Slot5; // through the jump at 0x823F3CE0
-        table.stepAfterPhysics = MultiRef_callback_823F3CE8;
+        table.step = props_Step; // through the jump at 0x823F3CE0
+        table.stepAfterPhysics = propsSubclass_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -503,7 +503,7 @@ int32_t EntityPropsRespawner_Init(Object* object, const ObjCreateParams* params)
         return 0;
     Entity* const entity = AsEntity(object);
     entity->propsRespawner.spawnPosition = entity->position;
-    Common_util_82217FD0(entity, entity->propsRespawner.spawnAngles);
+    Entity_GetWorldAngles(entity, entity->propsRespawner.spawnAngles);
     return 1;
 }
 
@@ -527,7 +527,7 @@ void EntityPropsRespawner_HandleMessage(Object* object, void* message)
     case kObjMsgBanjoChallengeCollectedObject:
     {
         const auto* const collected = static_cast<const WorldMessageCollectedObject*>(message);
-        if (collected->unk10 && reinterpret_cast<const Entity*>(collected->object) == entity)
+        if (collected->vanishes && reinterpret_cast<const Entity*>(collected->object) == entity)
             MakeAnother(entity, entity->world);
         break;
     }
@@ -547,8 +547,8 @@ const ObjectClass* EntityPropsTarget_GetClass()
         table.init = EntityPropsTarget_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsTarget_HandleMessage;
-        table.step = EntityPropsTarget_Slot5;
-        table.stepAfterPhysics = EntityPropsTarget_Slot6;
+        table.step = EntityPropsTarget_Step;
+        table.stepAfterPhysics = EntityPropsTarget_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -566,7 +566,7 @@ int32_t EntityPropsTarget_Init(Object* object, const ObjCreateParams* params)
 {
     const auto& target = *static_cast<const EntityPropsTargetParams*>(params);
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsTarget& own = entity->propsTarget;
+    EntityAvatarPropsTargetState& own = entity->propsTarget;
     StartEffects(entity, kCalloutTarget, &own.effects);
     ++entity->noCarryCount;
     own.spin = Vec4_FromFloats(target.spin);
@@ -584,25 +584,25 @@ int32_t EntityPropsTarget_Init(Object* object, const ObjCreateParams* params)
 }
 
 // 0x82443090
-void EntityPropsTarget_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsTarget_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsTarget& own = entity->propsTarget;
+    EntityAvatarPropsTargetState& own = entity->propsTarget;
     if (!own.isShown)
         avatar_Hide(entity, 1);
     if (own.showDistance > 0.0f && !own.isShown)
     {
-        const Entity* const player = Common_util_821F4D38(world);
+        const Entity* const player = World_GetLocalPlayerActor(world);
         if (player && Vec4_Length3(Vec4_Sub(player->position, entity->position)) < own.showDistance)
             EntityPropsTarget_SetVisible(entity, 1);
     }
-    Common_util_823A7DB0(entity, &own.effects);
-    props_Slot5(entity, world);
+    CalloutEffects_MoveToEntity(entity, &own.effects);
+    props_Step(entity, world);
 }
 
 // 0x82443178
-void EntityPropsTarget_Slot6(Entity* entity, GameWorld* world)
+void EntityPropsTarget_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0PropsTarget& own = entity->propsTarget;
+    const EntityAvatarPropsTargetState& own = entity->propsTarget;
     if (HoverAction* const action = own.hoverAction)
     {
         action->lift = 1.0f;     // flt_82D8F758
@@ -612,14 +612,14 @@ void EntityPropsTarget_Slot6(Entity* entity, GameWorld* world)
         action->verticalSpeedKept = 0.5f;   // flt_82D8F76C
         action->horizontalSpeedKept = 0.5f; // flt_82D8F768
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82443220
 void EntityPropsTarget_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsTarget& own = entity->propsTarget;
+    EntityAvatarPropsTargetState& own = entity->propsTarget;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgSceneAvatarRemoved:
@@ -655,13 +655,13 @@ void EntityPropsTarget_HandleMessage(Object* object, void* message)
 // 0x824433A0
 void EntityPropsTarget_SetVisible(Entity* entity, int32_t visible)
 {
-    Entity_AC0PropsTarget& own = entity->propsTarget;
+    EntityAvatarPropsTargetState& own = entity->propsTarget;
     if (visible == own.isShown)
         return;
     if (visible)
     {
         FreeBody(entity);
-        Common_util_82223698(entity, kCalloutAppear, nullptr);
+        Entity_RunCallouts(entity, kCalloutAppear, nullptr);
         new EntityGenerateEffect(entity->world, entity, nullptr, 0.5f, 0.5f, 0.0f, 128, 2.1f, 0);
     }
     else
@@ -682,8 +682,8 @@ const ObjectClass* EntityPropsTerroriumGerm_GetClass()
         table.init = EntityPropsTerroriumGerm_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityPropsTerroriumGerm_HandleMessage;
-        table.step = EntityPropsTerroriumGerm_Slot5;
-        table.stepAfterPhysics = EntityPropsTerroriumGerm_Slot6;
+        table.step = EntityPropsTerroriumGerm_Step;
+        table.stepAfterPhysics = EntityPropsTerroriumGerm_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -700,7 +700,7 @@ void EntityPropsTerroriumGerm_GetSize(ObjectSizes* sizes)
 int32_t EntityPropsTerroriumGerm_Init(Object* object, const ObjCreateParams* params)
 {
     const auto& germ = *static_cast<const EntityPropsTerroriumGermParams*>(params);
-    Entity_AC0PropsTerroriumGerm& own = AsEntity(object)->propsTerroriumGerm;
+    EntityAvatarPropsTerroriumGermState& own = AsEntity(object)->propsTerroriumGerm;
     own.hoverAction = nullptr;
     own.turnAction = nullptr;
     own.floats = germ.floats;
@@ -714,9 +714,9 @@ int32_t EntityPropsTerroriumGerm_Init(Object* object, const ObjCreateParams* par
 }
 
 // 0x82443570. The Xbox doesn't check that one dividing floats.
-void EntityPropsTerroriumGerm_Slot5(Entity* entity, GameWorld* world)
+void EntityPropsTerroriumGerm_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0PropsTerroriumGerm& own = entity->propsTerroriumGerm;
+    EntityAvatarPropsTerroriumGermState& own = entity->propsTerroriumGerm;
     if (!own.hasDivided)
     {
         const auto* const end = InlineArray_End<CollisionContact>(entity->collisionInfo.contacts);
@@ -734,13 +734,13 @@ void EntityPropsTerroriumGerm_Slot5(Entity* entity, GameWorld* world)
         if (hardest && most >= 0.0f && own.hoverAction)
         {
             own.hoverAction->stepForce = Vec4_Scaled(hardest->normal, own.hitStrength * entity->mass);
-            entityStateDriveVehicle_util_82265BD0(entity, "hit", nullptr);
+            Entity_PlayAnimByName(entity, "hit", nullptr);
         }
     }
-    props_Slot5(entity, world);
+    props_Step(entity, world);
     if (!own.hasDivided && own.health <= 0.0f)
     {
-        entityStateDriveVehicle_util_82265BD0(entity, "divide", nullptr);
+        Entity_PlayAnimByName(entity, "divide", nullptr);
         entity->radiusScale *= kGermGrowth;
         if (own.hoverAction)
         {
@@ -753,13 +753,13 @@ void EntityPropsTerroriumGerm_Slot5(Entity* entity, GameWorld* world)
 }
 
 // 0x824436E8
-void EntityPropsTerroriumGerm_Slot6(Entity* entity, GameWorld* world)
+void EntityPropsTerroriumGerm_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     if (HavokActionAngularDashpot* const action = entity->propsTerroriumGerm.turnAction)
     {
         action->strength = kGermTurn;
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         float yaw = angles[1];
         if (entity->rigidBody)
         {
@@ -772,14 +772,14 @@ void EntityPropsTerroriumGerm_Slot6(Entity* entity, GameWorld* world)
         Math_SinCos(yaw * 0.5f, &sine, &cosine);
         action->targetRotation = Vec4{0.0f, sine, 0.0f, cosine};
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82443848
 void EntityPropsTerroriumGerm_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0PropsTerroriumGerm& own = entity->propsTerroriumGerm;
+    EntityAvatarPropsTerroriumGermState& own = entity->propsTerroriumGerm;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsertHavok:

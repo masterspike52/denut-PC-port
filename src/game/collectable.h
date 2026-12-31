@@ -33,10 +33,10 @@ public:
     static void* operator new(size_t size) noexcept;
     static void operator delete(void* p); // the deleting destructor is 0x82384520
 
-    void vf0(HavokContactPointAddedEvent* event) override; // 0x82384568, DataRef_8211E704
-    void vf1(void* event) override;                        // 0x82384770, DataRef_8211E708
-    void vf2(void*) override {}                            // DoNothing on the Xbox
-    void vf3(void*) override {}                            // DoNothing on the Xbox
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override; // 0x82384568
+    void contactPointConfirmedCallback(void* event) override;                        // 0x82384770
+    void contactPointRemovedCallback(void*) override {}                            // DoNothing on the Xbox
+    void contactProcessCallback(void*) override {}                            // DoNothing on the Xbox
 
     void* Touched() const { return wasTouched ? touchingBody : nullptr; }
     void Reset(); // inlined at each use
@@ -71,13 +71,13 @@ void Collectable_GetSize(ObjectSizes* sizes);                            // 0x82
 int32_t Collectable_Init(Object* object, const ObjCreateParams* params); // 0x823E8080
 void Collectable_Destroy(Object* object);                                // 0x823E83B8
 void Collectable_HandleMessage(Object* object, void* message);           // 0x821D4488
-void Collectable_Slot5(Entity* entity, GameWorld* world);                // 0x82254D68
+void Collectable_Step(Entity* entity, GameWorld* world);                // 0x82254D68
 void PhysicsObject_HandleImpact(Entity* entity, GameWorld* world);       // 0x8221EAA0
-WorldDrawEntry* Collectable_GetClass_callback_8221E218(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* Collectable_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                                     WorldDrawList* list); // 0x8221E218
 
 // Drops the pool 15 handles of the entity's parts from the recording.
-void Collectable_util(LevelScript* script, void* entity); // 0x821BD1A0
+void LevelScript_RemovePartHandles(LevelScript* script, void* entity); // 0x821BD1A0
 // Records where the entity's part is, from its draw entry; a part not seen yet gets a pool 15 handle and event 105.
-void Collectable_util_82530410(LevelScript* script, void* entity, int32_t index,
+void LevelScript_UpdatePartHandle(LevelScript* script, void* entity, int32_t index,
                                const WorldDrawEntry* entry); // 0x82530410

@@ -92,7 +92,7 @@ float flt_82D89584 = 50.0f;
 float flt_82D89588 = 50.0f;
 
 // 0x826752E8. Walks the record's ring of packet numbers from the oldest.
-bool MultiplayerPrompts_util_826752E8(const NetMessage* message, int32_t packet)
+bool NetMessage_WasSentInPacket(const NetMessage* message, int32_t packet)
 {
     const NetMessageResendRecord* const record = message->resendRecord;
     uint32_t i = static_cast<uint32_t>(record->oldestPacket);
@@ -108,19 +108,19 @@ bool MultiplayerPrompts_util_826752E8(const NetMessage* message, int32_t packet)
 }
 
 // 0x82675350
-NetMessage* MultiplayerPrompts_util_helper_82675350(BitStream* stream, int32_t peer)
+NetMessage* NetMessage_CreateFromStream(BitStream* stream, int32_t peer)
 {
     const int32_t type = g_readMessageType(stream);
     if (type < 0 || type >= g_messageTypeCount)
         return nullptr;
-    if (peer == SharedVf0_util_8226BDB0() && !g_messageAllowsBroadcast[type])
+    if (peer == Network_FindBroadcastPeer() && !g_messageAllowsBroadcast[type])
         return nullptr;
     NetMessage* (*const make)() = g_messageCreators[type];
     return make ? make() : nullptr;
 }
 
 // 0x826753E0. Each received window starts with the quarter ahead of the newest marked.
-PeerSequenceState** SharedVf0_util_helper_826753E0()
+PeerSequenceState** PeerSequenceStates_Create()
 {
     g_hasSequenceState = 1;
     size_t size = sizeof(PeerSequenceState*) * g_messageTypeCount;
@@ -167,20 +167,20 @@ PeerSequenceState** SharedVf0_util_helper_826753E0()
 }
 
 // 0x82675548
-void MultiplayerPrompts_util_helper_82675548(int32_t peer, int32_t type, uint8_t missed)
+void NetworkStats_CountMissed(int32_t peer, int32_t type, uint8_t missed)
 {
     for (; missed; missed >>= 1)
     {
         if (missed & 1)
         {
-            MultiplayerPrompts_util_82675C90(peer, kStatPeer, kStatMissed, 1, 0);
-            MultiplayerPrompts_util_82675DB0(type, kStatMissed, 1, 0);
+            NetworkStats_AddForPeer(peer, kStatPeer, kStatMissed, 1, 0);
+            NetworkStats_AddForMessageType(type, kStatMissed, 1, 0);
         }
     }
 }
 
 // 0x826755C0. Clears the bits from a quarter ahead of the old newest to a quarter ahead of the new one.
-void MultiplayerPrompts_util_helper_826755C0(PeerSequenceState** state, int32_t type, uint32_t sequence)
+void PeerSequenceStates_AdvanceNewest(PeerSequenceState** state, int32_t type, uint32_t sequence)
 {
     PeerSequenceState* const numbers = state[type];
     uint8_t* const received = Received(numbers);
@@ -203,7 +203,7 @@ void MultiplayerPrompts_util_helper_826755C0(PeerSequenceState** state, int32_t 
     if (split)
     {
         const auto keep = static_cast<uint8_t>((1 << (fromBit + 1)) - 1);
-        MultiplayerPrompts_util_helper_82675548(peer, type, static_cast<uint8_t>(~(received[fromByte] | keep)));
+        NetworkStats_CountMissed(peer, type, static_cast<uint8_t>(~(received[fromByte] | keep)));
         i = fromByte + 1;
         received[fromByte] &= keep;
     }
@@ -211,39 +211,39 @@ void MultiplayerPrompts_util_helper_826755C0(PeerSequenceState** state, int32_t 
     {
         for (const uint32_t bytes = (count + 7) >> 3; i != bytes; ++i)
         {
-            MultiplayerPrompts_util_helper_82675548(peer, type, static_cast<uint8_t>(~received[i]));
+            NetworkStats_CountMissed(peer, type, static_cast<uint8_t>(~received[i]));
             received[i] = 0;
         }
         i = 0;
     }
     for (; i != toByte; ++i)
     {
-        MultiplayerPrompts_util_helper_82675548(peer, type, static_cast<uint8_t>(~received[i]));
+        NetworkStats_CountMissed(peer, type, static_cast<uint8_t>(~received[i]));
         received[i] = 0;
     }
     if (split)
     {
         const auto keep = static_cast<uint8_t>(0xFF << (toBit + 1));
-        MultiplayerPrompts_util_helper_82675548(peer, type, static_cast<uint8_t>(~(received[toByte] | keep)));
+        NetworkStats_CountMissed(peer, type, static_cast<uint8_t>(~(received[toByte] | keep)));
         received[toByte] &= keep;
     }
     if (fromByte == toByte && toBit > fromBit)
     {
         const auto keep = static_cast<uint8_t>(((1 << (fromBit + 1)) - 1) | (0xFF << (toBit + 1)));
-        MultiplayerPrompts_util_helper_82675548(peer, type, static_cast<uint8_t>(~(received[toByte] | keep)));
+        NetworkStats_CountMissed(peer, type, static_cast<uint8_t>(~(received[toByte] | keep)));
         received[toByte] &= keep;
     }
 }
 
 // 0x826757B0. Lowers each type's oldest still out to the sequenced messages on the list that are older.
-void MultiplayerPrompts_util_826757B0(PeerSequenceState** state, const IntrusiveList* list)
+void PeerSequenceStates_LowerOldestQueued(PeerSequenceState** state, const IntrusiveList* list)
 {
     for (NetMessage* message = list->first; message; message = message->next)
     {
-        if (g_messageSequenceBits[message->vf1()] <= 0 || !message->hasSequence)
+        if (g_messageSequenceBits[message->GetType()] <= 0 || !message->hasSequence)
             continue;
         const uint32_t sequence = message->sequence;
-        const int32_t type = message->vf1();
+        const int32_t type = message->GetType();
         PeerSequenceState* const numbers = state[type];
         const uint32_t count = 1u << g_messageSequenceBits[type];
         const uint32_t oldest = numbers->oldestQueued;
@@ -263,14 +263,14 @@ void MultiplayerPrompts_util_826757B0(PeerSequenceState** state, const Intrusive
 }
 
 // 0x82675890. The window runs from half behind the newest to a quarter ahead of it.
-bool MultiplayerPrompts_util_82675890(PeerSequenceState** state, int32_t type, uint32_t sequence)
+bool PeerSequenceStates_MarkReceived(PeerSequenceState** state, int32_t type, uint32_t sequence)
 {
     PeerSequenceState* const numbers = state[type];
     uint8_t* const received = Received(numbers);
     if (received[sequence >> 3] & (1 << (sequence & 7)))
     {
-        MultiplayerPrompts_util_82675C90(static_cast<int32_t>(g_readingPeer), kStatPeer, kStatRepeat, 1, 0);
-        MultiplayerPrompts_util_82675DB0(type, kStatRepeat, 1, 0);
+        NetworkStats_AddForPeer(static_cast<int32_t>(g_readingPeer), kStatPeer, kStatRepeat, 1, 0);
+        NetworkStats_AddForMessageType(type, kStatRepeat, 1, 0);
         return false;
     }
     const uint32_t newest = numbers->newestReceived;
@@ -285,20 +285,20 @@ bool MultiplayerPrompts_util_82675890(PeerSequenceState** state, int32_t type, u
                                         : sequence > behind && sequence <= ahead;
     if (!inside)
     {
-        MultiplayerPrompts_util_82675C90(static_cast<int32_t>(g_readingPeer), kStatPeer, kStatOutside, 1, 0);
-        MultiplayerPrompts_util_82675DB0(type, kStatOutside, 1, 0);
+        NetworkStats_AddForPeer(static_cast<int32_t>(g_readingPeer), kStatPeer, kStatOutside, 1, 0);
+        NetworkStats_AddForMessageType(type, kStatOutside, 1, 0);
         return false;
     }
     received[sequence >> 3] |= static_cast<uint8_t>(1 << (sequence & 7));
     const bool newer = ahead <= newest ? sequence > newest || sequence <= ahead
                                        : sequence > newest && sequence <= ahead;
     if (newer)
-        MultiplayerPrompts_util_helper_826755C0(state, type, sequence);
+        PeerSequenceStates_AdvanceNewest(state, type, sequence);
     return true;
 }
 
 // 0x82675A00
-bool MultiplayerPrompts_util_82675A00(int32_t peer, int32_t kind)
+bool NetworkStats_CountsPeer(int32_t peer, int32_t kind)
 {
     if (!g_networkStatsEnabled || (!g_statsCountPeerZero && !peer) || (g_statsOnlyOnePeer && peer != g_statsPeer))
         return false;
@@ -310,7 +310,7 @@ bool MultiplayerPrompts_util_82675A00(int32_t peer, int32_t kind)
 }
 
 // 0x82675A78
-void Network_InitSessions_helper_82675A78()
+void NetworkStats_ClearTotals()
 {
     flt_82D89588 = 0.0f;
     flt_82D89578 = 0.0f;
@@ -323,7 +323,7 @@ void Network_InitSessions_helper_82675A78()
 }
 
 // 0x82675B50. Row 0 starts as whatever Mem_Alloc hands back.
-void Network_InitSessions_helper_82675B50(int32_t count)
+void NetworkStats_CreateMessageTypes(int32_t count)
 {
     g_statsMessageTypeCount = count;
     g_messageTypeStats = static_cast<int32_t(*)[25][48]>(Mem_Alloc(static_cast<uint32_t>(sizeof(StatRows) * count)));
@@ -336,7 +336,7 @@ void Network_InitSessions_helper_82675B50(int32_t count)
 }
 
 // 0x8225FBF0
-void MultiplayerPrompts_util_helper_8225FBF0()
+void NetworkStats_ClearThisUpdate()
 {
     ClearRow(g_networkStats, 0);
     for (const auto& [id, peer] : g_netPeers)
@@ -346,7 +346,7 @@ void MultiplayerPrompts_util_helper_8225FBF0()
 }
 
 // 0x821D3190
-void MultiplayerPrompts_util_helper_821D3190()
+void NetworkStats_AdvanceSecond()
 {
     const uint32_t second = static_cast<uint32_t>(SystemClock_GetInstance()->GetMilliseconds() / 1000);
     if (second == g_networkStatsSecond)
@@ -370,7 +370,7 @@ void MultiplayerPrompts_util_helper_821D3190()
 }
 
 // 0x82675C20
-void Network_InitSessions_helper_82675C20(int32_t type, const char* name)
+void NetworkStats_SetMessageTypeName(int32_t type, const char* name)
 {
     if (type < 0 || type >= g_statsMessageTypeCount)
         return;
@@ -379,39 +379,39 @@ void Network_InitSessions_helper_82675C20(int32_t type, const char* name)
 }
 
 // 0x82675C90
-void MultiplayerPrompts_util_82675C90(int32_t peer, int32_t kind, int32_t stat, int32_t value, int32_t flagged)
+void NetworkStats_AddForPeer(int32_t peer, int32_t kind, int32_t stat, int32_t value, int32_t flagged)
 {
-    if (!MultiplayerPrompts_util_82675A00(peer, kind))
+    if (!NetworkStats_CountsPeer(peer, kind))
         return;
     AddStat(Network_FindPeer(static_cast<uint32_t>(peer))->stats, stat, value, flagged);
     AddStat(g_networkStats, stat, value, flagged);
 }
 
 // 0x82675DB0
-void MultiplayerPrompts_util_82675DB0(int32_t type, int32_t stat, int32_t value, int32_t flagged)
+void NetworkStats_AddForMessageType(int32_t type, int32_t stat, int32_t value, int32_t flagged)
 {
     if (g_networkStatsEnabled && type < g_statsMessageTypeCount)
         AddStat(g_messageTypeStats[type], stat, value, flagged);
 }
 
 // 0x82675E70
-void MultiplayerPrompts_shared_82675E70(int32_t peer, int32_t kind, int32_t value)
+void NetworkStats_KeepPeakPacketSize(int32_t peer, int32_t kind, int32_t value)
 {
-    if (!MultiplayerPrompts_util_82675A00(peer, kind))
+    if (!NetworkStats_CountsPeer(peer, kind))
         return;
     KeepPeak(Network_FindPeer(static_cast<uint32_t>(peer))->stats, kStatPeak, value);
     KeepPeak(g_networkStats, kStatPeak, value);
 }
 
 // 0x82675F70
-PacketCapture* MultiplayerPrompts_shared_82675F70()
+PacketCapture* PacketCapture_Get()
 {
     static PacketCapture s_capture; // 0x82E2B7A8
     return &s_capture;
 }
 
 // 0x82675FF8. A sent packet keeps the bytes written so far, a received one the whole buffer.
-void MultiplayerPrompts_shared_82675FF8(PacketCapture* capture, const BitStream* stream, int32_t peer, int32_t relayedPeer,
+void PacketCapture_AddPacket(PacketCapture* capture, const BitStream* stream, int32_t peer, int32_t relayedPeer,
                                         int32_t kind, bool sent, bool isSplit, uint64_t now)
 {
     if (g_captureDisabled)

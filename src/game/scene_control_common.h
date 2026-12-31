@@ -115,12 +115,12 @@ static_assert(sizeof(EntitySceneControlBaddieAttackParams) == 0x20C);
 
 void EntitySceneControlBaddieAttack_GetSize(ObjectSizes* sizes);                             // 0x822F04D8
 int32_t EntitySceneControlBaddieAttack_Init(Object* object, const ObjCreateParams* params);  // 0x822F0578
-void InlineArray_Free_thunk_822F0630(Object* object);                                        // 0x822F0630
-void EntitySceneControlBaddieAttack_Slot5(Object* object, GameWorld* world, float frameTime); // 0x822F0638
+void EntitySceneControlBaddieAttack_Destroy(Object* object);                                        // 0x822F0630
+void EntitySceneControlBaddieAttack_Step(Object* object, GameWorld* world, float frameTime); // 0x822F0638
 void EntitySceneControlBaddieAttack_HandleMessage(Object* object, void* message);            // 0x822F07E8
 // Holds back the actors already in the world.
-void EntitySceneControlBaddieAttack_GetClass_callback_helper(EntitySceneControlBaddieAttack* self); // 0x822F0900
-void EntitySceneControlBaddieAttack_GetClass_callback_helper_822F09B8(
+void EntitySceneControlBaddieAttack_HoldExistingBaddies(EntitySceneControlBaddieAttack* self); // 0x822F0900
+void EntitySceneControlBaddieAttack_StartWave(
     EntitySceneControlBaddieAttack* self);                                                   // 0x822F09B8, a wave
 const ObjectClass* EntitySceneControlBaddieAttack_GetClass();                                // 0x822F04F0
 
@@ -151,8 +151,8 @@ void EntitySceneControlE3Demo_GetSize(ObjectSizes* sizes);                      
 int32_t EntitySceneControlE3Demo_Init(Object* object, const ObjCreateParams* params); // 0x822F0B38
 void EntitySceneControlE3Demo_Destroy(Object* object);                                // 0x822F0C08
 void EntitySceneControlE3Demo_HandleMessage(Object* object, void* message);           // 0x822F0C20
-void EntitySceneControlE3Demo_Slot5(Object* object, GameWorld* world, float frameTime); // 0x822F0CA8
-void UsesStr_E3Demo_helper(EntitySceneControlE3Demo* self); // 0x822F0E20, loads the next level after a minute
+void EntitySceneControlE3Demo_Step(Object* object, GameWorld* world, float frameTime); // 0x822F0CA8
+void EntitySceneControlE3Demo_RequestLevelWhenIdle(EntitySceneControlE3Demo* self); // 0x822F0E20, loads the next level after a minute
 const ObjectClass* EntitySceneControlE3Demo_GetClass();                               // 0x822F0AB0
 
 // Type 34: plays up to eight emitters round a point, each on and off for random times. 576 bytes on the Xbox.
@@ -204,13 +204,13 @@ struct EntitySceneControlFxParams : SceneControlObjParams
 static_assert(sizeof(EntitySceneControlFxParams) == 0xE8);
 
 void EntitySceneControlFx_GetSize(ObjectSizes* sizes);                            // 0x822F1030
-void EntitySceneControlFx_shared(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry); // 0x822F10D0, off
-void EntitySceneControlFx_shared_822F1180(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry,
+void EntitySceneControlFx_StopEmitter(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry); // 0x822F10D0, off
+void EntitySceneControlFx_StartEmitter(EntitySceneControlFx* self, EntitySceneControlFx::Entry* entry,
                                           int32_t runAhead);                      // 0x822F1180, on
 int32_t EntitySceneControlFx_Init(Object* object, const ObjCreateParams* params); // 0x822F1398
-void EntitySceneControlFx_GetClass_callback_helper(EntitySceneControlFx* self);   // 0x822F1440
+void EntitySceneControlFx_PlaceEmitters(EntitySceneControlFx* self);   // 0x822F1440
 void EntitySceneControlFx_HandleMessage(Object* object, void* message);           // 0x822F15E0
-void EntitySceneControlFx_Slot5(Object* object, GameWorld* world, float frameTime); // 0x822F1630
+void EntitySceneControlFx_Step(Object* object, GameWorld* world, float frameTime); // 0x822F1630
 const ObjectClass* EntitySceneControlFx_GetClass();                               // 0x822F1048
 
 // Type 30: throws objects out of entities of a type, or at type 46 elements. 272 bytes on the Xbox.
@@ -281,7 +281,7 @@ static_assert(sizeof(EntitySceneControlPropGeneratorParams) == 0x170);
 void EntitySceneControlPropGenerator_GetSize(ObjectSizes* sizes);                            // 0x822F16D8
 int32_t EntitySceneControlPropGenerator_Init(Object* object, const ObjCreateParams* params); // 0x822F1778
 void EntitySceneControlPropGenerator_Destroy(Object* object);                                // 0x822F1908
-void EntitySceneControlPropGenerator_Slot5(Object* object, GameWorld* world, float frameTime); // 0x822F1960
+void EntitySceneControlPropGenerator_Step(Object* object, GameWorld* world, float frameTime); // 0x822F1960
 void EntitySceneControlPropGenerator_HandleMessage(Object* object, void* message);           // 0x822F2028
 const ObjectClass* EntitySceneControlPropGenerator_GetClass();                               // 0x822F16F0
 
@@ -305,7 +305,7 @@ struct EntitySceneControlPropRespawner : SceneControlObj
     float secondAngles[3]; // 0xF0
     AssetId propAsset;     // 0xFC, the object
     int32_t challengeBits; // 0x100, the gameRef of those it counts
-    int32_t unk104;        // 0x104, a callout's id
+    int32_t callout;        // 0x104, a callout's id
     uint8_t unk108[8];
 };
 struct EntitySceneControlPropRespawnerParams : SceneControlObjParams
@@ -323,10 +323,10 @@ static_assert(sizeof(EntitySceneControlPropRespawnerParams) == 0x13C);
 
 void EntitySceneControlPropRespawner_GetSize(ObjectSizes* sizes);                            // 0x822F23F8
 int32_t EntitySceneControlPropRespawner_Init(Object* object, const ObjCreateParams* params); // 0x822F2498
-void EntitySceneControlPropRespawner_Slot5(Object* object, GameWorld* world, float frameTime); // 0x822F2518
+void EntitySceneControlPropRespawner_Step(Object* object, GameWorld* world, float frameTime); // 0x822F2518
 void EntitySceneControlPropRespawner_HandleMessage(Object* object, void* message);           // 0x822F2668
 // Takes the two elements' positions and angles.
-void EntitySceneControlPropRespawner_GetClass_callback_helper(EntitySceneControlPropRespawner* self); // 0x822F27D0
+void EntitySceneControlPropRespawner_FindPlaces(EntitySceneControlPropRespawner* self); // 0x822F27D0
 const ObjectClass* EntitySceneControlPropRespawner_GetClass();                               // 0x822F2410
 
 // Type 32: lights the region the player is in, and turns the hands of a clock model. 132 bytes on the Xbox.
@@ -347,11 +347,11 @@ struct EntitySceneControlRegionalLightsAnimsParams : SceneControlObjParams
 static_assert(sizeof(EntitySceneControlRegionalLightsAnimsParams) == 0xB0);
 
 // Turns the animated attachments standing in the shapes with the id on or off.
-void EntitySceneControlRegionalLightsAnims_GetClass_callback_helper(ModelInstance* model, GameWorld* world,
+void ModelInstance_SetRegionLightsOn(ModelInstance* model, GameWorld* world,
                                                                     int32_t id, int32_t on); // 0x822E7D98
 void EntitySceneControlRegionalLightsAnims_GetSize(ObjectSizes* sizes);                            // 0x822F28B8
 int32_t EntitySceneControlRegionalLightsAnims_Init(Object* object, const ObjCreateParams* params); // 0x822F2958
-void EntitySceneControlRegionalLightsAnims_Slot5(Object* object, GameWorld* world,
+void EntitySceneControlRegionalLightsAnims_Step(Object* object, GameWorld* world,
                                                  float frameTime);                                 // 0x822F2980
 void EntitySceneControlRegionalLightsAnims_HandleMessage(Object* object, void* message);           // 0x822F2BF8
 ModelInstance* ModelAttachments_FindByModelId(ModelInstance* model, const AssetId* id);            // 0x822F2CB8

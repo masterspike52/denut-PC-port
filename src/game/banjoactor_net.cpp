@@ -36,7 +36,7 @@ BanjoactorNetFields* BanjoFields(const MultiplayerObject* net)
 
 bool IsSet(NetField& field)
 {
-    return static_cast<uint8_t>(field.vf14()) != 0;
+    return static_cast<uint8_t>(field.GetLocalValue()) != 0;
 }
 
 bool InOnlineLobby()
@@ -44,7 +44,7 @@ bool InOnlineLobby()
     return g_isOnline && UIManager_Get()->isInLobby;
 }
 
-bool Drives(const Entity_C40* seat)
+bool Drives(const VehicleSeat* seat)
 {
     return seat && seat->firstPoint && seat->isDriverSeat;
 }
@@ -74,15 +74,15 @@ void FindPlayer(MultiplayerObject* net, const Entity* entity)
     else
     {
         NetObjKey key;
-        Common_util_82356E58(&key, &fields->groupUserKey);
+        NetField_ReadObjKey(&key, &fields->groupUserKey);
         if (!key.isValid)
             return;
-        player = Class821638AC_FindNetObj(net->party->netObjects, &key);
+        player = PartyNetObjects_Find(net->party->netObjects, &key);
     }
     if (player)
     {
         net->player = player;
-        banjoactor_Slot5_helper_823D2A98(net);
+        BanjoactorNetObj_OnPlayerFound(net);
     }
 }
 
@@ -108,26 +108,26 @@ void StepRemote(MultiplayerObject* net, Entity* entity, GameWorld* world)
     if (entity->strategy && world)
     {
         actorStrategy_SetState(entity->strategy, kStrategyOver);
-        banjoactor_util_8227D720(entity, nullptr, world);
-        banjoactor_util_8227D5F0(entity, nullptr);
+        actor_SetStrategy(entity, nullptr, world);
+        actor_SetMind(entity, nullptr);
     }
     BanjoactorNetFields* const fields = BanjoFields(net);
-    net->actorFlags[2] = static_cast<uint8_t>(fields->isInGarage.vf14());
+    net->actorFlags[2] = static_cast<uint8_t>(fields->isInGarage.GetLocalValue());
     NetObjKey key;
-    Common_util_82356E58(&key, &fields->carryAvatarKey);
-    EntityAC8* const body = entity->body;
+    NetField_ReadObjKey(&key, &fields->carryAvatarKey);
+    ActorBody* const body = entity->body;
     if (!key.isValid)
     {
         if (net->actorFlags[1])
         {
-            banjoactor_util_8253D990(body, 0);
+            actorBody_LetGoOfCarried(body, 0);
             net->actorFlags[1] = 0;
         }
         return;
     }
     if (net->actorFlags[1])
         return;
-    const MultiplayerObject* const carried = Class821638AC_FindNetObj(g_slaveParty->netObjects, &key);
+    const MultiplayerObject* const carried = PartyNetObjects_Find(g_slaveParty->netObjects, &key);
     if (carried && carried->linkedObject)
     {
         body->pickUpBody = nullptr;
@@ -143,7 +143,7 @@ MultiplayerObject* StepRide(MultiplayerObject* net, Entity* entity, GameWorld* w
     constexpr int32_t kPlaceCategory = 3;
     constexpr uint8_t kColourDiffers = 0x80; // VehicleBlock::drawFlags
     Entity* const ride = entity->ride;
-    Entity_C40* const seat = entity->seat;
+    VehicleSeat* const seat = entity->seat;
     if (!ride)
         return nullptr;
     const bool drives = Drives(seat);
@@ -158,10 +158,10 @@ MultiplayerObject* StepRide(MultiplayerObject* net, Entity* entity, GameWorld* w
     {
         if (challenge)
         {
-            for (const Entity_1498* entry = ride->blocks; entry < ride->blocksEnd; ++entry)
+            for (const VehicleBlockEntry* entry = ride->blocks; entry < ride->blocksEnd; ++entry)
             {
                 uint32_t colour;
-                Common_util_824B2B48(&colour, net->player);
+                NetPlayer_GetColour(&colour, net->player);
                 VehicleBlock* const block = entry->block;
                 block->colour = colour;
                 block->drawFlags = static_cast<uint8_t>((block->assetColour != colour ? kColourDiffers : 0) |
@@ -205,22 +205,22 @@ void StepReplayEntry(MultiplayerObject* net, const Entity* entity, const GameWor
         const Entity* const ride = entity->ride;
         if (runs && ride && ride->health != 0.0f)
         {
-            banjoactor_Slot5_helper_824DB7B0(Common_util_82261A88(), profile, net, rideNet);
+            PlayerRewinds_FollowPlayer(PlayerRewinds_Get(), profile, net, rideNet);
             return;
         }
     }
-    banjoactor_util_824DC028(&Common_util_82261A88()->entries[profile->padIndex]);
+    PlayerRewind_Clear(&PlayerRewinds_Get()->entries[profile->padIndex]);
 }
 
 void StepLocal(MultiplayerObject* net, Entity* entity, GameWorld* world)
 {
     if (!net->tellsLinks)
-        banjoactor_util_8236A890(reinterpret_cast<Entity*>(net->linkedObject));
+        avatar_SendNetChanges(reinterpret_cast<Entity*>(net->linkedObject));
     bool inGarage = false;
     if (InOnlineLobby() && world)
     {
-        Challenges* const garage = world->level->challenges;
-        inGarage = garage && Challenges_Includes(garage, entity->player);
+        PitStopGarage* const garage = world->level->garage;
+        inGarage = garage && Garage_IncludesPlayer(garage, entity->player);
     }
     BanjoactorNetFields* const fields = BanjoFields(net);
     NetField_SetBool(&fields->isEnabled, !inGarage);
@@ -243,7 +243,7 @@ void StepLocal(MultiplayerObject* net, Entity* entity, GameWorld* world)
             return;
         key = carried->netObject->key;
     }
-    Common_util_82356EC0(&fields->carryAvatarKey, &key);
+    NetField_WriteObjKey(&fields->carryAvatarKey, &key);
 }
 
 // Starts it fading to 0.3 of its colour, keeping what it had.
@@ -261,30 +261,30 @@ void StartFading(Entity* entity, bool capsuleLayer)
     entity->colour.w = 0.3f;
     entity->colourWeight = 1.0f;
     entity->drawFlags |= kFades;
-    banjoactor_Slot5_helper_825286B0(entity);
+    Entity_RecordOpacity(entity);
 }
 } // namespace
 
 // 0x823D2A98
-void banjoactor_Slot5_helper_823D2A98(MultiplayerObject* net)
+void BanjoactorNetObj_OnPlayerFound(MultiplayerObject* net)
 {
     if (NetObj_IsLocal(net))
     {
         const NetObjKey key = net->player->key;
-        Common_util_82356EC0(&BanjoFields(net)->groupUserKey, &key);
+        NetField_WriteObjKey(&BanjoFields(net)->groupUserKey, &key);
     }
     net->player->entityObject = net;
-    Common_util_8227D818(reinterpret_cast<Entity*>(net->linkedObject), net->player->profile);
+    Entity_SetPlayer(reinterpret_cast<Entity*>(net->linkedObject), net->player->profile);
 }
 
 // 0x825286B0
-void banjoactor_Slot5_helper_825286B0(Entity* entity)
+void Entity_RecordOpacity(Entity* entity)
 {
     constexpr int32_t kEvent = 115;
     struct // 8 bytes
     {
         uint32_t handleId; // 0x00
-        float unk04;
+        float opacity;
     } event;
     LevelScript* const script = entity->world ? &entity->world->level->script : Level_CurrentScript();
     if (!script || !script->keepsHandles || script->isReplay || !script->isRecording)
@@ -292,13 +292,13 @@ void banjoactor_Slot5_helper_825286B0(Entity* entity)
     if (const ScriptHandle* const handle = ScriptHandles_Find(&script->handles, entity, 0))
     {
         event.handleId = handle->id;
-        event.unk04 = entity->colour.w;
-        script->recorder->vf4(script, kEvent, &event);
+        event.opacity = entity->colour.w;
+        script->recorder->RecordEvent(script, kEvent, &event);
     }
 }
 
 // 0x824DB7B0
-void banjoactor_Slot5_helper_824DB7B0(ReplayPlayerStreams* list, Profile* profile, MultiplayerObject* player,
+void PlayerRewinds_FollowPlayer(PlayerRewinds* list, Profile* profile, MultiplayerObject* player,
                                       MultiplayerObject* ride)
 {
     NetObjLinkList* const playerLinks =
@@ -306,18 +306,18 @@ void banjoactor_Slot5_helper_824DB7B0(ReplayPlayerStreams* list, Profile* profil
     NetObjLinkList* const rideLinks = ride ? &static_cast<ObjNetObj*>(ride)->links : nullptr;
     PlayerRewind* const entry = &list->entries[profile->padIndex];
     if (entry->isActive && (entry->playerLink.list != playerLinks || entry->rideLink.list != rideLinks))
-        banjoactor_util_824DC028(entry);
+        PlayerRewind_Clear(entry);
     if (entry->isActive)
         return;
     const uint32_t slot = Player_SlotFromController(profile);
     entry->isActive = 1;
-    VehicleNetObj_util_824DB620(&entry->rideLink, rideLinks);
-    VehicleNetObj_util_824DB620(&entry->playerLink, playerLinks);
+    NetObjLink_SetList(&entry->rideLink, rideLinks);
+    NetObjLink_SetList(&entry->playerLink, playerLinks);
     entry->playerSlot = slot;
 }
 
 // 0x823D2068
-void banjoactor_Slot5_helper_823D2068(MultiplayerObject* net)
+void BanjoactorNetObj_Step(MultiplayerObject* net)
 {
     auto* const entity = reinterpret_cast<Entity*>(net->linkedObject);
     if (!entity)
@@ -343,11 +343,11 @@ void banjoactor_Slot5_helper_823D2068(MultiplayerObject* net)
         net->isFrozen = 0;
     }
 
-    if (InOnlineLobby() || !entity->player || Common_util_8226D180())
+    if (InOnlineLobby() || !entity->player || Multiplayer_IsCoopGame())
         return;
     const uint32_t value = Session_LookupPlayerValue(entity->player);
     Entity* ride = entity->ride;
-    if (ride && Common_util_82200AA0(ride) != entity)
+    if (ride && Vehicle_GetDriver(ride) != entity)
         ride = nullptr;
     if (!world->level->players[value].hasFinished[0])
         return;
@@ -355,7 +355,7 @@ void banjoactor_Slot5_helper_823D2068(MultiplayerObject* net)
         StartFading(entity, true);
     if (ride && !ride->isGhost)
     {
-        Vehicle_util_825D8B80(ride);
+        Vehicle_StopAllBlocks(ride);
         StartFading(ride, false);
     }
 }

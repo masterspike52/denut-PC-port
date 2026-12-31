@@ -190,7 +190,7 @@ const AssetTypeInfo* AssetType_Get(uint32_t type)
 }
 
 // 0x82BF3C38. Puts the type in the id's top 8 bits.
-AssetId* Common_util_82BF3C38(AssetId* id, uint32_t type)
+AssetId* AssetId_SetType(AssetId* id, uint32_t type)
 {
     *id = (type << 24) | (*id & 0xFFFFFF);
     return id;
@@ -233,7 +233,7 @@ float AssetType_GetVersion(uint32_t type)
 }
 
 // 0x82BF3E08. The Xbox returns a leftover register for an unknown name; its only callers pass known ones.
-float BundleDatabase_util_82BF3E08(const char* typeName)
+float AssetType_GetVersionByName(const char* typeName)
 {
     for (uint32_t type = 0; type < AssetType_Count; ++type)
     {

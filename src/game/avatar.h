@@ -45,35 +45,35 @@ void avatar_GetSize(ObjectSizes* sizes);                  // 0x822EF990, the Xbo
 int32_t avatar_Init(Object* object, const ObjCreateParams* params); // 0x822B0420
 void avatar_Destroy(Object* object);                                // 0x822B0900
 void avatar_HandleMessage(Object* object, void* message);           // 0x8220B938
-MultiplayerObject* avatar_Slot4(MultiplayerSession* party);         // 0x8229D300
-void avatar_Slot5(Entity* entity, GameWorld* world);                // 0x82218AC8
-void avatar_Slot6(Entity* entity, GameWorld* world);                // 0x82217398
-int32_t avatar_Slot7(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask,
+MultiplayerObject* avatar_CreateNetObject(MultiplayerSession* party);         // 0x8229D300
+void avatar_Step(Entity* entity, GameWorld* world);                // 0x82218AC8
+void avatar_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82217398
+int32_t avatar_CastRay(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask,
                      CastHit* hit); // 0x822B0150
-int32_t avatar_Slot8(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, Array** hits); // 0x822B0230
-int32_t avatar_Slot9(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
+int32_t avatar_CastRayAll(Entity* entity, const Vec4* from, Vec4* to, uint32_t mask, Array** hits); // 0x822B0230
+int32_t avatar_CastSphere(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
                      CastHit* hit); // 0x822AFF80
-int32_t avatar_Slot10(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
+int32_t avatar_CastSphereAll(Entity* entity, const Vec4* from, Vec4* to, float radius, uint32_t mask,
                       Array** hits); // 0x822B0068
-int32_t avatar_Slot11(Entity* entity, const Vec4* point, float radius, uint32_t mask, Array** hits); // 0x822B0310
-WorldDrawEntry* Unreferenced_82227628(Entity* entity, void* const* localPlayers,
+int32_t avatar_OverlapSphere(Entity* entity, const Vec4* point, float radius, uint32_t mask, Array** hits); // 0x822B0310
+WorldDrawEntry* avatar_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                    WorldDrawList* list); // 0x82227628
 
 // The avatar_Init and avatar_Destroy steps, in avatar.cpp.
 bool avatar_SetModel(Entity* entity, const AssetId* id,
                      GameWorld* world); // 0x822B0BC8, false when the model can't be made
-void avatar_Init_helper_8229E100(Entity* entity);  // 0x8229E100, the sizes its model gives
+void avatar_InitBoundsFromModel(Entity* entity);  // 0x8229E100, the sizes its model gives
 void avatar_InitTintAndModelFlags(Entity* entity); // 0x8229D350
-void avatar_Init_helper_822AFD90(Entity* entity);  // 0x822AFD90, the kinds of its model's spheres
-int32_t avatar_Init_helper_825271C0(const Entity* entity); // 0x825271C0, its script handle's pool
-void avatar_Init_helper(Entity* entity, const AvatarParams* params); // 0x8229BD00, its named animations
-void avatar_shared_8229AF28(Entity* entity);       // 0x8229AF28, drops its animation player and slots
-int32_t Common_util_8229AFD0(Entity* entity, const AssetId* animation,
+void avatar_InitQueryMask(Entity* entity);  // 0x822AFD90, the kinds of its model's spheres
+int32_t avatar_GetScriptHandlePool(const Entity* entity); // 0x825271C0, its script handle's pool
+void avatar_InitAnimSet(Entity* entity, const AvatarParams* params); // 0x8229BD00, its named animations
+void avatar_DestroyAnimation(Entity* entity);       // 0x8229AF28, drops its animation player and slots
+int32_t avatar_PlayLoopedAnim(Entity* entity, const AssetId* animation,
                              const AssetId* events); // 0x8229AFD0, plays it in slot 0, looping
 
 // Adds its model to the draw list, flagged for each viewport; localPlayers holds the two local players' entities.
-WorldDrawEntry* Common_util_82219FD8(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* Entity_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                   WorldDrawList* list); // 0x82219FD8
 // Whether the segment stays outside the entity's bounding sphere, the second's grown by radius.
-bool avatar_shared_822AFE28(const Entity* entity, const Vec4* from, const Vec4* to); // 0x822AFE28
-bool avatar_shared_822AFED0(const Entity* entity, const Vec4* from, const Vec4* to, float radius); // 0x822AFED0
+bool avatar_IsOutOfRayReach(const Entity* entity, const Vec4* from, const Vec4* to); // 0x822AFE28
+bool avatar_IsOutOfSphereCastReach(const Entity* entity, const Vec4* from, const Vec4* to, float radius); // 0x822AFED0

@@ -23,7 +23,7 @@ constexpr float kSegmentMaxLinearVelocity = 200.0f; // flt_82D9E71C
 constexpr float kSegmentMaxAngularVelocity = 1.0f; // flt_82D9E720
 constexpr float kSegmentFriction = 0.5f;           // flt_82D9E724
 constexpr float kSpringToleranceScale = 0.5f;      // flt_82D9E72C
-constexpr float kLimitsUnk7 = 0.9f;                // flt_82D9E738
+constexpr float kLimitsTau = 0.9f;                // flt_82D9E738
 constexpr int8_t kSegmentQuality = 5;              // 4 when dword_82D9E770, 1 here, is 0
 
 void* AllocHavok(int32_t size, int32_t memoryClass)
@@ -286,15 +286,15 @@ HavokReferencedObject* Rope_CreateSegmentShape(float length, float radius, float
     if (std::fabs(length - radius * 2.0f) < kSphereTolerance)
     {
         HavokReferencedObject* const memory = AllocHavokObject(kSphereSize, kShapeMemoryClass);
-        hkpSphereShape_ctor_8292ACF0(reinterpret_cast<HavokSphereShape*>(memory), radius);
-        Common_util_829D40F0(radius, mass, out);
+        hkpSphereShape_ctor(reinterpret_cast<HavokSphereShape*>(memory), radius);
+        hkpInertiaTensorComputer_computeSphere(radius, mass, out);
         return memory;
     }
     const Vec4 vertexA = AlongX(length * 0.5f - radius);
     const Vec4 vertexB = AlongX(radius - length * 0.5f);
     HavokReferencedObject* const memory = AllocHavokObject(kCapsuleSize, kShapeMemoryClass);
     HavokReferencedObject* const shape = hkpCapsuleShape_ctor(memory, vertexA, vertexB, radius);
-    Rope_util_829D67F8(&vertexA, &vertexB, radius, mass, out);
+    hkpInertiaTensorComputer_computeCapsule(&vertexA, &vertexB, radius, mass, out);
     return shape;
 }
 
@@ -356,8 +356,8 @@ PhysicsRope* Rope_Build(PhysicsRope* rope, Rope* owner, const PhysicsRopeParams*
     HavokMassProperties firstMass{};
     HavokMassProperties lastMass{};
     rope->rope = owner;
-    rope->addBody = Rope_GetClass_callback_callback_824F79B0;
-    rope->removeBody = Rope_GetClass_callback_callback_824F7B68;
+    rope->addBody = Rope_AddBodyToWorld;
+    rope->removeBody = Rope_RemoveBodyFromWorld;
     rope->bodyAfter = nullptr;
     rope->bodyBefore = nullptr;
 
@@ -402,7 +402,7 @@ PhysicsRope* Rope_Build(PhysicsRope* rope, Rope* owner, const PhysicsRopeParams*
     info.materialAndLimits[5] = kSegmentMaxAngularVelocity;
     info.deactivationTypes[0] = 2;
     info.quality = kSegmentQuality;
-    info.unkB5 = 2;
+    info.contactShapeKeyCount = 2;
 
     const float count = static_cast<float>(rope->segmentCount);
     const Vec4 step{(params->endPosition.x - params->startPosition.x) / count, (params->endPosition.y - params->startPosition.y) / count,
@@ -479,7 +479,7 @@ PhysicsRope* Rope_Build(PhysicsRope* rope, Rope* owner, const PhysicsRopeParams*
             }
             rope->limits[i] = Constraint_CreateRagdollLimits(rope->bodies[i], rope->bodies[i + 1], kTwist, kTwist, *planeA,
                                                             *planeB, -params->coneLimit, params->coneLimit, -params->planeLimit,
-                                                            params->planeLimit, -params->twistLimit, params->twistLimit, kLimitsUnk7);
+                                                            params->planeLimit, -params->twistLimit, params->twistLimit, kLimitsTau);
         }
     }
     rope->unk104 = 0;
@@ -522,7 +522,7 @@ void Rope_RemoveFromWorld(PhysicsRope* rope, void* world, int32_t removeBodies)
 }
 
 // 0x823500E8
-void vehicleBlockStickyBall_shared_helper(PhysicsRope* rope, void* world)
+void PhysicsRope_AddStartSegment(PhysicsRope* rope, void* world)
 {
     int32_t result;
     if (rope->endActive - rope->firstActive > 1)
@@ -594,7 +594,7 @@ void Rope_RemoveSegmentsFromStart(PhysicsRope* rope, void* world, int32_t count)
 }
 
 // 0x823A95E8. Only for a body with property 0x2009 and a mesh shape (type 10), or one under a tree (type 11).
-uint32_t Rope_GetClass_callback_callback_helper_823A95E8(void* body, uint32_t object)
+uint32_t HavokEntity_FindObjectShapeKey(void* body, uint32_t object)
 {
     constexpr uint32_t kNoKey = 0xFFFFFFFF;
     constexpr uint32_t kPropertyShapeTable = 0x2009;

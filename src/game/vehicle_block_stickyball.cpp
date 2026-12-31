@@ -41,7 +41,7 @@ constexpr uint32_t kReplayIn = 16;
 
 struct WorldMessageWinch : WorldMessage // the winch's four, 8 bytes on the Xbox
 {
-    VehicleBlockStickyBall_480* winch; // 0x04, left out of FireOut and RopeGrown
+    VehicleBlockStickyBallWinch* winch; // 0x04, left out of FireOut and RopeGrown
 };
 
 VehicleBlockStickyBall* StickyBall(VehicleBlock* block)
@@ -68,7 +68,7 @@ void TellBallsEnd(Rope* rope, int32_t sticks, int32_t isDriven)
         rope->endAttachment->setEnabled(rope->endAttachment, sticks, isDriven);
 }
 
-HavokReferencedObject* FirstBody(const VehicleBlockStickyBall_480* winch)
+HavokReferencedObject* FirstBody(const VehicleBlockStickyBallWinch* winch)
 {
     const PhysicsRope* const physics = winch->rope->physicsRope;
     return physics->bodies[physics->firstActive];
@@ -87,7 +87,7 @@ float FirstSegmentLength(const Rope* rope)
     return first == rope->segmentCount - 1 ? rope->lastLength : rope->segmentLength;
 }
 
-void Tell(const VehicleBlockStickyBall_480* winch, int32_t type, VehicleBlockStickyBall_480* about)
+void Tell(const VehicleBlockStickyBallWinch* winch, int32_t type, VehicleBlockStickyBallWinch* about)
 {
     WorldMessageWinch message{};
     WorldMessage_Init(&message, type);
@@ -115,7 +115,7 @@ void KeepRope(Entity* vehicle, Rope* rope)
 }
 
 // The winch lets go of the rope, its constraint with it.
-void ForgetWinchRope(VehicleBlockStickyBall_480* winch)
+void ForgetWinchRope(VehicleBlockStickyBallWinch* winch)
 {
     if (winch->rope && !winch->isWoundIn)
         vehicleBlockStickyBall_DestroyConstraint(winch);
@@ -123,15 +123,15 @@ void ForgetWinchRope(VehicleBlockStickyBall_480* winch)
 }
 
 // Another segment comes out behind the first, which the slide then holds.
-void AddSegment(VehicleBlockStickyBall_480* winch)
+void AddSegment(VehicleBlockStickyBallWinch* winch)
 {
     vehicleBlockStickyBall_DestroyConstraint(winch);
-    vehicleBlockStickyBall_InitClass_callback_helper_82551728(winch);
-    vehicleBlockStickyBall_shared(winch->rope);
+    vehicleBlockStickyBall_PlaceNextSegment(winch);
+    Rope_AddStartSegment(winch->rope);
 }
 
 // The ball's hold on a point lasts a while at most, and not while the vehicle moves fast along the rope.
-void StepBallsHold(VehicleBlockStickyBall_480* winch, float dt)
+void StepBallsHold(VehicleBlockStickyBallWinch* winch, float dt)
 {
     constexpr float kLongest = 3.5f;
     constexpr float kFastest = 40.0f;
@@ -141,7 +141,7 @@ void StepBallsHold(VehicleBlockStickyBall_480* winch, float dt)
         Rope_RemoveEndConstraint(rope, kEnd);
     Vec4 position;
     Vec4 rotation;
-    vehicleBlockStickyBall_shared_825518D8(winch, &position, &rotation, 1, winch->segmentLength * -0.5f);
+    vehicleBlockStickyBall_GetWinchPlacement(winch, &position, &rotation, 1, winch->segmentLength * -0.5f);
     const Vec4 held = TransformPoint(rope->endHoldPoint, rope->ropeOwner->transform);
     const Vec4 along = Vec3_Normalize(Sub(position, held));
     const void* const body = winch->vehicle->rigidBody;
@@ -153,21 +153,21 @@ void StepBallsHold(VehicleBlockStickyBall_480* winch, float dt)
 }
 
 // Runs the slide's motor for what the winch is to do.
-void DriveSlide(VehicleBlockStickyBall_480* winch)
+void DriveSlide(VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kSpeed = 11.0f;
     void* const data = HavokConstraint_Data(winch->constraint);
     switch (winch->state)
     {
     case StickyBallWinch::Free:
-        vehicleBlockStickyBall_InitClass_callback_helper_8296DC08(data, winch->constraint, false);
+        hkpPrismaticConstraintData_SetMotorEnabled(data, winch->constraint, false);
         break;
     case StickyBallWinch::In:
-        vehicleBlockStickyBall_InitClass_callback_helper_8296DC08(data, winch->constraint, true);
+        hkpPrismaticConstraintData_SetMotorEnabled(data, winch->constraint, true);
         HavokPrismatic_SetMotorTarget(data, -(winch->segmentLength * kSpeed));
         break;
     case StickyBallWinch::Out:
-        vehicleBlockStickyBall_InitClass_callback_helper_8296DC08(data, winch->constraint, true);
+        hkpPrismaticConstraintData_SetMotorEnabled(data, winch->constraint, true);
         HavokPrismatic_SetMotorTarget(data, kSpeed);
         break;
     default:
@@ -176,7 +176,7 @@ void DriveSlide(VehicleBlockStickyBall_480* winch)
 }
 
 // The rope running out: once a segment has slid all the way, the next one follows, or it's all out.
-void StepOut(VehicleBlockStickyBall_480* winch, float slid, float dt)
+void StepOut(VehicleBlockStickyBallWinch* winch, float slid, float dt)
 {
     constexpr float kEndOfSlide = 0.0001f;
     Rope* const rope = winch->rope;
@@ -190,7 +190,7 @@ void StepOut(VehicleBlockStickyBall_480* winch, float slid, float dt)
     if (rope->physicsRope->firstActive)
     {
         AddSegment(winch);
-        vehicleBlockStickyBall_shared_82550F40(winch);
+        vehicleBlockStickyBall_CreateSlideConstraint(winch);
         Tell(winch, kBlockMsgStickyBallRopeGrown, nullptr);
         return;
     }
@@ -203,7 +203,7 @@ void StepOut(VehicleBlockStickyBall_480* winch, float slid, float dt)
 }
 
 // Winding in: once a segment has slid all the way it's taken off, and too long over one ends it all.
-void StepIn(VehicleBlockStickyBall_480* winch, float slid, float dt)
+void StepIn(VehicleBlockStickyBallWinch* winch, float slid, float dt)
 {
     constexpr float kLongest = 1.5f;
     constexpr float kEndOfSlide = 0.0001f;
@@ -227,14 +227,14 @@ void StepIn(VehicleBlockStickyBall_480* winch, float slid, float dt)
     }
     vehicleBlockStickyBall_DestroyConstraint(winch);
     Rope_RemoveStartSegments(winch->rope, 1);
-    vehicleBlockStickyBall_shared_82550F40(winch);
+    vehicleBlockStickyBall_CreateSlideConstraint(winch);
 }
 
 // What the winch is told to do this step, with whether the ball is to stick; -1 leaves it as it is.
 int32_t ChooseState(VehicleBlockStickyBall* self, Entity* vehicle, int32_t* looks, int32_t* driven)
 {
     constexpr int32_t kAsItIs = -1;
-    const VehicleBlockStickyBall_480& winch = self->winch;
+    const VehicleBlockStickyBallWinch& winch = self->winch;
     if (winch.rope && winch.rope->endConstraint && self->letGoTimeLeft == 0.0f)
         return static_cast<int32_t>(StickyBallWinch::Free);
 
@@ -243,7 +243,7 @@ int32_t ChooseState(VehicleBlockStickyBall* self, Entity* vehicle, int32_t* look
     {
         self->hasFired = 1;
         if (self->fireRumble)
-            Common_util_825E93B8(vehicle, &self->fireRumble);
+            Vehicle_RumbleDriverPad(vehicle, &self->fireRumble);
         if (self->fireIsRemote)
         {
             self->wantsFire = 0;
@@ -255,7 +255,7 @@ int32_t ChooseState(VehicleBlockStickyBall* self, Entity* vehicle, int32_t* look
 
     const bool letGo = (self->buttonIsHeld && self->canWindIn) || self->grabbedTimeLeft > 0.0f || self->letGoTimeLeft > 0.0f ||
                        vehicle->editorCount > 0 || vehicle->isPickedUp || (vehicle->vehicleFlags & kHitByEmp) ||
-                       vehicle->isRewinding || vehicle->isGhost || !Common_util_825DC4F0(vehicle);
+                       vehicle->isRewinding || vehicle->isGhost || !Vehicle_CanUseControls(vehicle);
     if (letGo)
     {
         *driven = 0;
@@ -316,7 +316,7 @@ void StepWinchSounds(VehicleBlockStickyBall* self, Entity* vehicle, float dt)
     if (self->soundMotion)
     {
         const Vec4 position = self->transform.r[3];
-        Common_util_825F9708(vehicle, self, self->soundMotion == 1 ? self->windInSoundHandle : self->runOutSoundHandle, false, &position);
+        Vehicle_PlayBlockSound(vehicle, self, self->soundMotion == 1 ? self->windInSoundHandle : self->runOutSoundHandle, false, &position);
     }
 }
 
@@ -331,11 +331,11 @@ void PaintRope(const VehicleBlockStickyBall* self, Rope* rope)
     if (script && script->keepsHandles && !script->isReplay)
     {
         ScriptHandle* const entry = ScriptHandles_Find(&script->handles, static_cast<Entity*>(rope), 0);
-        if (entry && (!entry->entityRecord.hasRecordedColour || entry->entityRecord.recordedColour != colour))
+        if (entry && (!entry->entityRecord.hasRecordedTint || entry->entityRecord.recordedTint != colour))
         {
-            entry->entityRecord.recordedColour = colour;
-            entry->entityRecord.hasRecordedColour = 1;
-            vehicleBlockStickyBall_util_8252E0F8(script, entry);
+            entry->entityRecord.recordedTint = colour;
+            entry->entityRecord.hasRecordedTint = 1;
+            LevelScript_RecordObjectTint(script, entry);
         }
     }
     rope->drawColor = colour;
@@ -345,16 +345,16 @@ void PaintRope(const VehicleBlockStickyBall* self, Rope* rope)
 void TintRope(VehicleBlockStickyBall* self, Entity* vehicle, Rope* rope)
 {
     const bool fading = vehicle->isChameleonOn || vehicle->isChameleonEnding;
-    Common_util_8229D778(rope, fading);
+    Entity_SetFaded(rope, fading);
     if (fading)
     {
         rope->firstOpacity = vehicle->firstChameleonOpacity;
         rope->secondOpacity = vehicle->secondChameleonOpacity;
     }
     float tint[4];
-    Vehicle_util_8260B4B0(self, vehicle, Level_CurrentScript(), tint);
+    vehicleBlock_GetDamageTint(self, vehicle, Level_CurrentScript(), tint);
     rope->colour = Vec4{tint[0], tint[1], tint[2], tint[3]};
-    Common_util_825299F8(rope);
+    LevelScript_RecordColour(rope);
     rope->colourWeight = 1.0f;
 }
 
@@ -376,7 +376,7 @@ void MeasurePull(VehicleBlockStickyBall* self, const Entity* vehicle, float dt)
         return;
     const float gravity = Length3(HavokWorld_Gravity(t_threadContext.world));
     const float mass = hkpRigidBody_getMass(HavokEntity_Motion(vehicle->rigidBody));
-    const float weight = vehicleBlockStickyBall_InitClass_callback_helper(rope) * gravity * down;
+    const float weight = Rope_GetHeldMass(rope) * gravity * down;
     self->tautPullTime = down * kTime;
     const float stopping = kPart / dt * (kSlowest - Dot3(velocity, along)) * mass;
     self->tautPull = Scale(along, std::min(stopping, weight));
@@ -386,21 +386,21 @@ void MeasurePull(VehicleBlockStickyBall* self, const Entity* vehicle, float dt)
 void SetUpWinch(VehicleBlockStickyBall* self, Entity* vehicle)
 {
     constexpr float kFront = 0.5f;
-    VehicleBlockStickyBall_480* const winch = &self->winch;
+    VehicleBlockStickyBallWinch* const winch = &self->winch;
     Vec4 position;
     Vec4 rotation;
-    vehicleBlockStickyBall_InitClass_callback_helper_826219B8(self, &position, &rotation, kFront);
+    vehicleBlockStickyBall_GetFrontPlacement(self, &position, &rotation, kFront);
     winch->vehicle = vehicle;
     winch->block = self;
     winch->rope = self->rope;
     winch->localPosition = position;
     winch->localRotation = rotation;
     winch->segmentLength = FirstSegmentLength(self->rope);
-    self->needsWinchBody = !vehicleBlockStickyBall_shared_82550D90(winch);
+    self->needsWinchBody = !vehicleBlockStickyBall_AttachFirstSegment(winch);
     if (self->needsWindIn)
     {
         self->needsWindIn = 0;
-        vehicleBlockStickyBall_shared_826218B0(self);
+        vehicleBlockStickyBall_OnWoundIn(self);
     }
 }
 } // namespace
@@ -426,17 +426,17 @@ void vehicleBlockStickyBall_InitClass(VehicleBlockTable* table)
     table->init = vehicleBlockStickyBall_Init;
     table->destroy = vehicleBlockStickyBall_Destroy;
     table->handleMessage = vehicleBlockStickyBall_HandleMessage;
-    table->attachToVehicle = vehicleBlockStickyBall_Slot5;
-    table->detachFromVehicle = vehicleBlockStickyBall_Slot6;
-    table->update = vehicleBlockStickyBall_Slot7;
-    table->secondUpdate = vehicleBlockStickyBall_Slot8;
-    table->enterWorld = vehicleBlockStickyBall_Slot9;
-    table->leaveWorld = vehicleBlockStickyBall_Slot10;
-    table->fire = vehicleBlockStickyBall_Slot18;
-    table->stopFire = vehicleBlockStickyBall_Slot19;
-    table->takeNetPair = vehicleBlockStickyBall_Slot20;
-    table->fillNetPair = vehicleBlockStickyBall_Slot21;
-    table->canFire = vehicleBlockStickyBall_Slot24;
+    table->attachToVehicle = vehicleBlockStickyBall_AttachToVehicle;
+    table->detachFromVehicle = vehicleBlockStickyBall_DetachFromVehicle;
+    table->update = vehicleBlockStickyBall_Update;
+    table->secondUpdate = vehicleBlockStickyBall_SecondUpdate;
+    table->enterWorld = vehicleBlockStickyBall_EnterWorld;
+    table->leaveWorld = vehicleBlockStickyBall_LeaveWorld;
+    table->fire = vehicleBlockStickyBall_Fire;
+    table->stopFire = vehicleBlockStickyBall_StopFire;
+    table->takeNetPair = vehicleBlockStickyBall_TakeNetPair;
+    table->fillNetPair = vehicleBlockStickyBall_FillNetPair;
+    table->canFire = vehicleBlockStickyBall_CanFire;
 }
 
 // 0x82620300
@@ -476,8 +476,8 @@ int32_t vehicleBlockStickyBall_Init(Object* object, const ObjCreateParams* creat
     self->motionChangeTime = 0.0f;
     self->fireRumble = params->fireRumble;
 
-    VehicleBlockStickyBall_480& winch = self->winch;
-    winch.unk00 = params->unk3C4;
+    VehicleBlockStickyBallWinch& winch = self->winch;
+    winch.maxFrictionForce = params->maxFrictionForce;
     winch.motorForce = params->motorForce;
     winch.unk08 = params->unk3CC;
     winch.vehicle = nullptr;
@@ -497,10 +497,10 @@ int32_t vehicleBlockStickyBall_Init(Object* object, const ObjCreateParams* creat
     winch.isStill = 0;
     winch.unk78 = 0;
     winch.unk7C = 0;
-    Common_util_8260FDC8(self, kHeldValue, 0);
+    vehicleBlock_SetModelValue(self, kHeldValue, 0);
 
     HavokReferencedObject* const shape = AllocHavokObject(kSphereSize, kShapeMemoryClass);
-    hkpSphereShape_ctor_8292ACF0(reinterpret_cast<HavokSphereShape*>(shape), kRadius);
+    hkpSphereShape_ctor(reinterpret_cast<HavokSphereShape*>(shape), kRadius);
     const Matrix44 transform{
         {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}}};
     self->phantom =
@@ -515,7 +515,7 @@ void vehicleBlockStickyBall_Destroy(Object* object)
     auto* const self = static_cast<VehicleBlockStickyBall*>(object);
     if (self->rope)
     {
-        Common_util_82384340(self->rope, 0);
+        Entity_RemoveWithChildren(self->rope, 0);
         self->rope = nullptr;
     }
     if (self->phantom)
@@ -541,18 +541,18 @@ void vehicleBlockStickyBall_HandleMessage(Object* object, void* message)
         }
         break;
     case kObjMsgSceneMoveToPositionHavok:
-        vehicleBlockStickyBall_shared_826218B0(self);
+        vehicleBlockStickyBall_OnWoundIn(self);
         return;
     case kBlockMsgStickyBallFullyRetracted:
         Block_PlayAtVehicle(vehicle, self, self->allInSoundHandle);
-        vehicleBlockStickyBall_shared_826218B0(self);
+        vehicleBlockStickyBall_OnWoundIn(self);
         break;
     case kBlockMsgStickyBallFullyExtended:
         Block_PlayAtVehicle(vehicle, self, self->allOutSoundHandle);
         break;
     case kBlockMsgStickyBallFireOut:
         Block_PlayAtVehicle(vehicle, self, self->fireSoundHandle);
-        vehicleBlockStickyBall_InitClass_callback_helper_826217C0(self);
+        vehicleBlockStickyBall_OnFired(self);
         break;
     case kObjMsgBanjoAvatarStickyBallForceDetach:
         if (static_cast<const WorldMessageRopeCount*>(message)->rope == self->rope && Block_IsLocal(self))
@@ -574,10 +574,10 @@ void vehicleBlockStickyBall_HandleMessage(Object* object, void* message)
         if (self->rope)
         {
             ForgetWinchRope(&self->winch);
-            Common_util_82384340(self->rope, 0);
+            Entity_RemoveWithChildren(self->rope, 0);
             self->rope = nullptr;
         }
-        vehicleBlockStickyBall_InitClass_callback_helper_82621B30(vehicle, self);
+        vehicleBlockStickyBall_StopSounds(vehicle, self);
         break;
     case kVehicleMsgCollision:
         if (g_isOnline && BallHolds(self->winch.rope) &&
@@ -596,24 +596,24 @@ void vehicleBlockStickyBall_HandleMessage(Object* object, void* message)
 }
 
 // 0x82620878. The flags are its own; the ones given are dropped.
-int32_t vehicleBlockStickyBall_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlockStickyBall_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                      int32_t rotation, uint32_t* shift, uint32_t)
 {
     constexpr uint32_t kSlot5Flags = 0x74103;
     auto* const self = StickyBall(block);
-    if (!vehicleBlock_Slot5(block, vehicle, position, rotation, shift, kSlot5Flags))
+    if (!vehicleBlock_AttachToVehicle(block, vehicle, position, rotation, shift, kSlot5Flags))
         return 0;
-    self->windInSoundHandle = Block_MakeSound(vehicle, self->windInSound, MultiRef_callback_825F9890);
-    self->allInSoundHandle = Block_MakeSound(vehicle, self->allInSound, MultiRef_callback_825F9890);
-    self->runOutSoundHandle = Block_MakeSound(vehicle, self->runOutSound, MultiRef_callback_825F9890);
-    self->allOutSoundHandle = Block_MakeSound(vehicle, self->allOutSound, MultiRef_callback_825F9890);
-    self->unk664 = Block_MakeSound(vehicle, self->unk668, MultiRef_callback_825F9890);
-    self->fireSoundHandle = Block_MakeSound(vehicle, self->fireSound, MultiRef_callback_825F9890);
+    self->windInSoundHandle = Block_MakeSound(vehicle, self->windInSound, vehicleBlock_PlaceAndDuckSound);
+    self->allInSoundHandle = Block_MakeSound(vehicle, self->allInSound, vehicleBlock_PlaceAndDuckSound);
+    self->runOutSoundHandle = Block_MakeSound(vehicle, self->runOutSound, vehicleBlock_PlaceAndDuckSound);
+    self->allOutSoundHandle = Block_MakeSound(vehicle, self->allOutSound, vehicleBlock_PlaceAndDuckSound);
+    self->unk664 = Block_MakeSound(vehicle, self->unk668, vehicleBlock_PlaceAndDuckSound);
+    self->fireSoundHandle = Block_MakeSound(vehicle, self->fireSound, vehicleBlock_PlaceAndDuckSound);
     return 1;
 }
 
 // 0x826209B8
-void vehicleBlockStickyBall_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockStickyBall_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = StickyBall(block);
     Block_DropSound(vehicle, self, self->windInSoundHandle);
@@ -622,23 +622,23 @@ void vehicleBlockStickyBall_Slot6(VehicleBlock* block, Entity* vehicle, GameWorl
     Block_DropSound(vehicle, self, self->allOutSoundHandle);
     Block_DropSound(vehicle, self, self->unk664);
     Block_DropSound(vehicle, self, self->fireSoundHandle);
-    vehicleBlock_Slot6(block, vehicle, world);
+    vehicleBlock_DetachFromVehicle(block, vehicle, world);
 }
 
 // 0x82620A98
-void vehicleBlockStickyBall_Slot7(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockStickyBall_Update(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kTouchFree = 0.4f; // while it runs a touch leaves the ball's hold alone
     auto* const self = StickyBall(block);
     if (Block_IsReplaying())
     {
-        vehicleBlock_Slot7(block, vehicle, dt);
+        vehicleBlock_Update(block, vehicle, dt);
         return;
     }
     Block_TakeNetPair(block, vehicle);
     StepHoldTime(self, vehicle);
     int32_t looks = 1;
-    int32_t driven = Common_util_82200AA0(vehicle) != nullptr;
+    int32_t driven = Vehicle_GetDriver(vehicle) != nullptr;
     Rope* const rope = self->rope;
     if (self->wantsFire && rope)
         rope->ignoreTouchTime = kTouchFree;
@@ -657,51 +657,51 @@ void vehicleBlockStickyBall_Slot7(VehicleBlock* block, Entity* vehicle, float dt
         PaintRope(self, rope);
         TintRope(self, vehicle, rope);
     }
-    vehicleBlock_Slot7(block, vehicle, dt);
+    vehicleBlock_Update(block, vehicle, dt);
 }
 
 // 0x826210D8
-void vehicleBlockStickyBall_Slot8(VehicleBlock* block, Entity* vehicle, float dt)
+void vehicleBlockStickyBall_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt)
 {
     constexpr float kFront = 1.5f;
     auto* const self = StickyBall(block);
     Vec4 position;
     Vec4 rotation;
-    vehicleBlockStickyBall_InitClass_callback_helper_826219B8(self, &position, &rotation, kFront);
+    vehicleBlockStickyBall_GetFrontPlacement(self, &position, &rotation, kFront);
     const Matrix44 transform{{{1.0f, 0.0f, 0.0f, 0.0f},
                               {0.0f, 1.0f, 0.0f, 0.0f},
                               {0.0f, 0.0f, 1.0f, 0.0f},
                               TransformPoint(position, vehicle->transform)}};
-    Common_util_829784F8(self->phantom, &transform);
+    hkpShapePhantom_setTransform(self->phantom, &transform);
     if (!Block_IsReplaying() && HavokEntity_World(vehicle->rigidBody))
     {
         if (self->needsWinchBody && self->rope->physicsRope)
             SetUpWinch(self, vehicle);
         if (!self->needsWinchBody)
         {
-            vehicleBlockStickyBall_InitClass_callback_helper_82550668(&self->winch, dt);
+            vehicleBlockStickyBall_UpdateWinch(&self->winch, dt);
             MeasurePull(self, vehicle, dt);
             if (self->tautPullTime > 0.0f)
                 self->tautPullTime = std::max(self->tautPullTime - vehicle->frameTime, 0.0f);
         }
         if (self->buttonIsHeld && !self->winch.awaitsFirstRun && !self->rope->endConstraint)
-            self->canWindIn = !vehicleBlockWing_util_8260F288(self);
+            self->canWindIn = !vehicleBlock_IsUnfoldingBlocked(self);
     }
-    Common_util_8260F5C8(self, vehicle, dt);
+    vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
     self->usesFoldedPhantom = 1;
 }
 
 // 0x82621490
-void vehicleBlockStickyBall_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world)
+void vehicleBlockStickyBall_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world)
 {
     auto* const self = StickyBall(block);
     if (Block_IsReplaying())
         return;
     if (!self->rope)
     {
-        self->rope = vehicleBlockStickyBall_InitClass_callback_helper_8253D4C0(vehicle->world, &self->ropeAsset,
+        self->rope = World_CreateStickyBallRope(vehicle->world, &self->ropeAsset,
                                                                                  &kNowhere, self->ropeLength);
-        Common_util_823A5D18(self->rope);
+        Entity_RemoveFromVisibleList(self->rope);
     }
     Rope* const rope = self->rope;
     if (!self->winch.isWoundIn)
@@ -722,11 +722,11 @@ void vehicleBlockStickyBall_Slot9(VehicleBlock* block, Entity* vehicle, GameWorl
         HavokWorldObject_SetUserData(self->phantom, vehicle);
         self->foldedPhantom = self->phantom;
     }
-    vehicleBlock_Slot9(block, vehicle, world);
+    vehicleBlock_EnterWorld(block, vehicle, world);
 }
 
 // 0x826215E0
-void vehicleBlockStickyBall_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld*)
+void vehicleBlockStickyBall_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld*)
 {
     auto* const self = StickyBall(block);
     if (self->phantom)
@@ -747,14 +747,14 @@ void vehicleBlockStickyBall_Slot10(VehicleBlock* block, Entity* vehicle, GameWor
 }
 
 // 0x826216C8
-void vehicleBlockStickyBall_Slot18(VehicleBlock* block, Entity* vehicle, int32_t)
+void vehicleBlockStickyBall_Fire(VehicleBlock* block, Entity* vehicle, int32_t)
 {
     if (!(vehicle->vehicleFlags & kHitByEmp))
         StickyBall(block)->buttonIsHeld = 1;
 }
 
 // 0x826216E0
-void vehicleBlockStickyBall_Slot19(VehicleBlock* block, Entity*, int32_t)
+void vehicleBlockStickyBall_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     auto* const self = StickyBall(block);
     self->hasFired = 0;
@@ -763,7 +763,7 @@ void vehicleBlockStickyBall_Slot19(VehicleBlock* block, Entity*, int32_t)
 }
 
 // 0x826216F8
-int32_t vehicleBlockStickyBall_Slot24(VehicleBlock* block, Entity* vehicle)
+int32_t vehicleBlockStickyBall_CanFire(VehicleBlock* block, Entity* vehicle)
 {
     const auto* const self = StickyBall(block);
     if (vehicle->vehicleFlags & kHitByEmp)
@@ -772,7 +772,7 @@ int32_t vehicleBlockStickyBall_Slot24(VehicleBlock* block, Entity* vehicle)
 }
 
 // 0x82621740
-void vehicleBlockStickyBall_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockStickyBall_TakeNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     auto* const self = StickyBall(block);
     if (pair[0])
@@ -789,7 +789,7 @@ void vehicleBlockStickyBall_Slot20(VehicleBlock* block, Entity*, int32_t* pair)
 }
 
 // 0x82621778
-void vehicleBlockStickyBall_Slot21(VehicleBlock* block, Entity*, int32_t* pair)
+void vehicleBlockStickyBall_FillNetPair(VehicleBlock* block, Entity*, int32_t* pair)
 {
     const auto* const self = StickyBall(block);
     pair[0] = !self->winch.awaitsFirstRun;
@@ -797,48 +797,48 @@ void vehicleBlockStickyBall_Slot21(VehicleBlock* block, Entity*, int32_t* pair)
 }
 
 // 0x826217C0
-void vehicleBlockStickyBall_InitClass_callback_helper_826217C0(VehicleBlockStickyBall* block)
+void vehicleBlockStickyBall_OnFired(VehicleBlockStickyBall* block)
 {
-    VehicleBlockStickyBall_480* const winch = &block->winch;
-    vehicleBlockStickyBall_util_824DCA88(Common_util_82261A88(), block->vehicle, kReplayFired);
-    Common_util_8260FDC8(block, kHeldValue, 0);
+    VehicleBlockStickyBallWinch* const winch = &block->winch;
+    PlayerRewinds_AddVehicleFlags(PlayerRewinds_Get(), block->vehicle, kReplayFired);
+    vehicleBlock_SetModelValue(block, kHeldValue, 0);
     if (winch->isWoundIn)
     {
         ++block->vehicle->stickyBallsOut;
         KeepRope(block->vehicle, block->rope);
     }
     if (!Block_IsReplaying())
-        Common_util_823A5E00(block->rope);
+        Entity_ReturnToVisibleList(block->rope);
     if (!winch->isWoundIn)
         return;
     winch->isAllOut = 0;
     winch->awaitsFirstRun = 1;
     winch->isWoundIn = 0;
-    vehicleBlockStickyBall_shared(winch->rope);
-    vehicleBlockStickyBall_shared_82550D90(winch);
+    Rope_AddStartSegment(winch->rope);
+    vehicleBlockStickyBall_AttachFirstSegment(winch);
     TellBallsEnd(winch->rope, 1, 0);
 }
 
 // 0x826218B0
-void vehicleBlockStickyBall_shared_826218B0(VehicleBlockStickyBall* block)
+void vehicleBlockStickyBall_OnWoundIn(VehicleBlockStickyBall* block)
 {
-    VehicleBlockStickyBall_480* const winch = &block->winch;
-    vehicleBlockStickyBall_util_824DCA88(Common_util_82261A88(), block->vehicle, kReplayIn);
+    VehicleBlockStickyBallWinch* const winch = &block->winch;
+    PlayerRewinds_AddVehicleFlags(PlayerRewinds_Get(), block->vehicle, kReplayIn);
     if (!winch->isWoundIn)
     {
         ForgetRope(block->vehicle, block->rope);
         --block->vehicle->stickyBallsOut;
     }
     if (block->rope && !Block_IsReplaying())
-        Common_util_823A5D18(block->rope);
+        Entity_RemoveFromVisibleList(block->rope);
     if (!winch->isWoundIn)
-        vehicleBlockStickyBall_shared_helper_82550E88(winch);
+        vehicleBlockStickyBall_ResetWinch(winch);
     if (!Block_IsReplaying())
-        Common_util_8260FDC8(block, kHeldValue, 1);
+        vehicleBlock_SetModelValue(block, kHeldValue, 1);
 }
 
 // 0x826219B8
-void vehicleBlockStickyBall_InitClass_callback_helper_826219B8(const VehicleBlockStickyBall* block, Vec4* position,
+void vehicleBlockStickyBall_GetFrontPlacement(const VehicleBlockStickyBall* block, Vec4* position,
                                                                Vec4* rotation, float distance)
 {
     const Vec4& turn = kBlockTurns[block->turn];
@@ -847,7 +847,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_826219B8(const VehicleBloc
 }
 
 // 0x82621B30
-void vehicleBlockStickyBall_InitClass_callback_helper_82621B30(Entity* vehicle, VehicleBlockStickyBall* block)
+void vehicleBlockStickyBall_StopSounds(Entity* vehicle, VehicleBlockStickyBall* block)
 {
     Block_StopSound(vehicle, block, block->windInSoundHandle);
     Block_StopSound(vehicle, block, block->allInSoundHandle);
@@ -859,7 +859,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82621B30(Entity* vehicle, 
 
 // 0x8253D4C0. It's to lie along the direction of the identity quaternion's xyz, which is none, so it ends where it
 // starts.
-Rope* vehicleBlockStickyBall_InitClass_callback_helper_8253D4C0(GameWorld* world, const AssetId* asset,
+Rope* World_CreateStickyBallRope(GameWorld* world, const AssetId* asset,
                                                                 const Vec4* position, float length)
 {
     constexpr int32_t kStickyBallEnd = 2;
@@ -874,7 +874,7 @@ Rope* vehicleBlockStickyBall_InitClass_callback_helper_8253D4C0(GameWorld* world
     const Matrix44 frame{
         {{0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
     const Vec4 rotation = Quat_Normalize(Quat_FromMatrix(frame));
-    Common_util_822B9CE8(params, &rotation);
+    AvatarParams_SetAnglesFromQuat(params, &rotation);
     params->endPosition[0] = position->x;
     params->endPosition[1] = position->y;
     params->endPosition[2] = position->z;
@@ -891,7 +891,7 @@ Rope* vehicleBlockStickyBall_InitClass_callback_helper_8253D4C0(GameWorld* world
 }
 
 // 0x82550668. Told it's all in, the block resets the winch before this goes on.
-void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStickyBall_480* winch, float dt)
+void vehicleBlockStickyBall_UpdateWinch(VehicleBlockStickyBallWinch* winch, float dt)
 {
     winch->motion = 0;
     if (!winch->rope || (winch->isWoundIn && winch->state != StickyBallWinch::Fire))
@@ -900,7 +900,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStick
         StepBallsHold(winch, dt);
     if (winch->state == StickyBallWinch::Fire)
     {
-        vehicleBlockStickyBall_InitClass_callback_helper_82550CC0(winch);
+        vehicleBlockStickyBall_FireWinch(winch);
         winch->state = StickyBallWinch::Free;
     }
     if (winch->state == StickyBallWinch::LetGo)
@@ -911,18 +911,18 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStick
         if (winch->isStill && !winch->usesSlide)
         {
             vehicleBlockStickyBall_DestroyConstraint(winch);
-            vehicleBlockStickyBall_shared_82550F40(winch);
+            vehicleBlockStickyBall_CreateSlideConstraint(winch);
         }
         winch->isStill = 0;
         winch->state = StickyBallWinch::In;
     }
-    if (vehicleBlockStickyBall_InitClass_callback_helper_82551CF8(winch) ||
-        vehicleBlockStickyBall_InitClass_callback_helper_82551F00(winch))
+    if (vehicleBlockStickyBall_HasFirstSegmentTurnedBack(winch) ||
+        vehicleBlockStickyBall_IsRopeBreakingUp(winch))
     {
         Tell(winch, kBlockMsgStickyBallFullyRetracted, winch);
         return;
     }
-    vehicleBlockStickyBall_InitClass_callback_helper_82551FF0(winch);
+    vehicleBlockStickyBall_UpdateChainStiffness(winch);
 
     if (winch->isAllOut)
     {
@@ -930,7 +930,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStick
         {
             vehicleBlockStickyBall_DestroyConstraint(winch);
             winch->isAllOut = 0;
-            vehicleBlockStickyBall_shared_82550F40(winch);
+            vehicleBlockStickyBall_CreateSlideConstraint(winch);
         }
     }
     else if (winch->awaitsFirstRun)
@@ -947,7 +947,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStick
         {
             AddSegment(winch);
             winch->awaitsFirstRun = 0;
-            vehicleBlockStickyBall_shared_82550F40(winch);
+            vehicleBlockStickyBall_CreateSlideConstraint(winch);
             winch->runOutTime = 0.0f;
         }
     }
@@ -984,16 +984,16 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStick
         return;
     rope->drawsExtraSegment = winch->isStill != 0;
     if (winch->isStill)
-        vehicleBlockStickyBall_shared_825518D8(winch, &rope->extraPosition, &rope->extraRotation, 1, winch->segmentLength * -0.5f);
+        vehicleBlockStickyBall_GetWinchPlacement(winch, &rope->extraPosition, &rope->extraRotation, 1, winch->segmentLength * -0.5f);
 }
 
 // 0x82550CC0. It's held at first to a point a rope's length away.
-void vehicleBlockStickyBall_InitClass_callback_helper_82550CC0(VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_FireWinch(VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kStrength = 0.02f;
     Vec4 position;
     Vec4 end;
-    vehicleBlockStickyBall_InitClass_callback_helper_82551BD0(winch, &position, &end);
+    vehicleBlockStickyBall_GetFireLine(winch, &position, &end);
     Tell(winch, kBlockMsgStickyBallFireOut, nullptr);
     const Vec4 point = TransformPoint(end, winch->vehicle->inverseTransform);
     Rope_CreateEndConstraint(winch->rope, kEnd, &point, kStrength);
@@ -1001,7 +1001,7 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82550CC0(VehicleBlockStick
 }
 
 // 0x82550D90
-int32_t vehicleBlockStickyBall_shared_82550D90(VehicleBlockStickyBall_480* winch)
+int32_t vehicleBlockStickyBall_AttachFirstSegment(VehicleBlockStickyBallWinch* winch)
 {
     if (winch->isWoundIn)
         return 1;
@@ -1009,18 +1009,18 @@ int32_t vehicleBlockStickyBall_shared_82550D90(VehicleBlockStickyBall_480* winch
         return 0;
     Vec4 position;
     Vec4 rotation;
-    vehicleBlockStickyBall_shared_825518D8(winch, &position, &rotation, 1, winch->segmentLength * 0.5f);
-    Common_util_8296B108(FirstBody(winch), &position, &rotation);
-    Common_util_8225FD98(FirstBody(winch), kNowhere, kNowhere);
+    vehicleBlockStickyBall_GetWinchPlacement(winch, &position, &rotation, 1, winch->segmentLength * 0.5f);
+    hkpRigidBody_setPositionAndRotation(FirstBody(winch), &position, &rotation);
+    HavokRigidBody_SetVelocities(FirstBody(winch), kNowhere, kNowhere);
     if (winch->usesSlide)
-        vehicleBlockStickyBall_shared_82550F40(winch);
+        vehicleBlockStickyBall_CreateSlideConstraint(winch);
     else
         vehicleBlockStickyBall_CreateBallSocketConstraint(winch);
     return 1;
 }
 
 // 0x82550E88
-void vehicleBlockStickyBall_shared_helper_82550E88(VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_ResetWinch(VehicleBlockStickyBallWinch* winch)
 {
     winch->isStill = 0;
     vehicleBlockStickyBall_DestroyConstraint(winch);
@@ -1043,7 +1043,7 @@ void vehicleBlockStickyBall_shared_helper_82550E88(VehicleBlockStickyBall_480* w
 }
 
 // 0x82550F40. The rope's body weighs next to nothing in it.
-void vehicleBlockStickyBall_shared_82550F40(VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_CreateSlideConstraint(VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kRopesPart = 0.01f;
     const Entity* const vehicle = winch->vehicle;
@@ -1055,14 +1055,14 @@ void vehicleBlockStickyBall_shared_82550F40(VehicleBlockStickyBall_480* winch)
     winch->constraint = Constraint_CreatePrismatic(
         body, vehicle->rigidBody, Vec4{winch->segmentLength * -0.5f, 0.0f, 0.0f, 0.0f}, winch->localPosition, kAxisX,
         Quat_Rotate(winch->localRotation, kAxisZ), kAxisY, InverseRotate(vehicle->rotation, across), -winch->segmentLength, 0.0f,
-        winch->unk00, winch->motorForce, 1);
+        winch->maxFrictionForce, winch->motorForce, 1);
     HavokConstraint_SetMassFactors(winch->constraint, 1.0f, kRopesPart);
     hkpWorld_AddConstraint(t_threadContext.world, winch->constraint);
     winch->usesSlide = 1;
 }
 
 // 0x825514A8
-void vehicleBlockStickyBall_CreateBallSocketConstraint(VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_CreateBallSocketConstraint(VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kRopesPart = 0.01f;
     winch->segmentLength = FirstSegmentLength(winch->rope);
@@ -1074,7 +1074,7 @@ void vehicleBlockStickyBall_CreateBallSocketConstraint(VehicleBlockStickyBall_48
 }
 
 // 0x82551670. The Xbox doesn't look whether there's one.
-void vehicleBlockStickyBall_DestroyConstraint(VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_DestroyConstraint(VehicleBlockStickyBallWinch* winch)
 {
     if (!winch->constraint)
         return;
@@ -1089,13 +1089,13 @@ void vehicleBlockStickyBall_DestroyConstraint(VehicleBlockStickyBall_480* winch)
 }
 
 // 0x82551728. Every other segment of a rope with limits is turned a quarter about its length.
-void vehicleBlockStickyBall_InitClass_callback_helper_82551728(const VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_PlaceNextSegment(const VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kEighthTurn = 0.78539819f;
     const Rope* const rope = winch->rope;
     Vec4 position;
     Vec4 rotation;
-    vehicleBlockStickyBall_shared_825518D8(winch, &position, &rotation, 1, winch->segmentLength * -0.5f);
+    vehicleBlockStickyBall_GetWinchPlacement(winch, &position, &rotation, 1, winch->segmentLength * -0.5f);
     if (rope->limitsTurn && SegmentsOut(rope) % 2 == 1)
     {
         float sin;
@@ -1103,11 +1103,11 @@ void vehicleBlockStickyBall_InitClass_callback_helper_82551728(const VehicleBloc
         Math_SinCos(kEighthTurn, &sin, &cos);
         rotation = Quat_Multiply(rotation, Vec4{sin, 0.0f, 0.0f, cos});
     }
-    Common_util_8296B108(rope->physicsRope->bodies[rope->physicsRope->firstActive - 1], &position, &rotation);
+    hkpRigidBody_setPositionAndRotation(rope->physicsRope->bodies[rope->physicsRope->firstActive - 1], &position, &rotation);
 }
 
 // 0x825518D8
-void vehicleBlockStickyBall_shared_825518D8(const VehicleBlockStickyBall_480* winch, Vec4* position, Vec4* rotation,
+void vehicleBlockStickyBall_GetWinchPlacement(const VehicleBlockStickyBallWinch* winch, Vec4* position, Vec4* rotation,
                                             int32_t turn, float distance)
 {
     constexpr float kEighthTurn = -0.78539819f;
@@ -1126,16 +1126,16 @@ void vehicleBlockStickyBall_shared_825518D8(const VehicleBlockStickyBall_480* wi
 }
 
 // 0x82551BD0
-void vehicleBlockStickyBall_InitClass_callback_helper_82551BD0(const VehicleBlockStickyBall_480* winch, Vec4* position,
+void vehicleBlockStickyBall_GetFireLine(const VehicleBlockStickyBallWinch* winch, Vec4* position,
                                                                Vec4* end)
 {
     Vec4 rotation;
-    vehicleBlockStickyBall_shared_825518D8(winch, position, &rotation, 0, winch->segmentLength * 0.5f);
+    vehicleBlockStickyBall_GetWinchPlacement(winch, position, &rotation, 0, winch->segmentLength * 0.5f);
     *end = MulAdd(Quat_Rotate(rotation, kAxisZ), winch->rope->ropeLength, *position);
 }
 
 // 0x82551CF8
-bool vehicleBlockStickyBall_InitClass_callback_helper_82551CF8(const VehicleBlockStickyBall_480* winch)
+bool vehicleBlockStickyBall_HasFirstSegmentTurnedBack(const VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kOpposite = -0.9f;
     const Vec4 out = Quat_Rotate(Quat_Multiply(winch->vehicle->rotation, winch->localRotation), kAxisZ);
@@ -1144,7 +1144,7 @@ bool vehicleBlockStickyBall_InitClass_callback_helper_82551CF8(const VehicleBloc
 }
 
 // 0x82551F00
-bool vehicleBlockStickyBall_InitClass_callback_helper_82551F00(const VehicleBlockStickyBall_480* winch)
+bool vehicleBlockStickyBall_IsRopeBreakingUp(const VehicleBlockStickyBallWinch* winch)
 {
     constexpr float kFastestSquared = 90000.0f;
     constexpr float kGapSquared = 9.0f;
@@ -1167,7 +1167,7 @@ bool vehicleBlockStickyBall_InitClass_callback_helper_82551F00(const VehicleBloc
 }
 
 // 0x82551FF0. All 1 while a middle segment touches something, and on another machine's vehicle.
-void vehicleBlockStickyBall_InitClass_callback_helper_82551FF0(const VehicleBlockStickyBall_480* winch)
+void vehicleBlockStickyBall_UpdateChainStiffness(const VehicleBlockStickyBallWinch* winch)
 {
     constexpr uint32_t kCollisionFlag = 0x40;
     constexpr float kAngularCfmScale = 1.5f;

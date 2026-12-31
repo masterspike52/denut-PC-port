@@ -6,13 +6,13 @@
 #include "core/math.h"
 #include "game/app.h"
 
-struct App_50;
+struct ViewportLayoutStack;
 struct Array;
 struct Object;
 struct Profile;
 struct GameWorld;
 
-// An icon of the scene Common_util_822289D8 finds, 80 bytes on the Xbox.
+// An icon of the scene IngameView_GetMapScene finds, 80 bytes on the Xbox.
 struct MapIcon
 {
     Vec4 position;           // 0x00, the position, for an icon without an object
@@ -62,7 +62,7 @@ struct StatusDial
     float needle = 0.0f;                   // 0x18, where the needle is, on its way to targetNeedle
     float previousNeedle = 0.0f;           // 0x1C, where it was the frame before
     float targetNeedle = 0.0f;             // 0x20, how far round the needle points
-    int32_t band = -1;                     // 0x24, the band Common_util_8225F050 picked
+    int32_t band = -1;                     // 0x24, the band StatusDial_SetBandForValue picked
     int32_t shadesToBandEnd = 0;           // 0x28, set to shade from the needle to the end of the band
     int32_t easesNeedle = 1;               // 0x2C, set for a needle that eases to targetNeedle
     int32_t hasLowLevel = 0;               // 0x30, set when it has a low level
@@ -98,8 +98,8 @@ struct MapScene : UIScene // 0x822289D8
     MapScene() : UIScene(12) {}
     ~MapScene() override;                      // 0x825C82C8, its deleting form 0x825C8278
     int32_t OnInit(const void* data) override; // 0x825C83B0
-    void vf6(float frameTime) override;        // 0x821E05B8
-    void* vf21() override;                     // 0x825C89E0
+    void Update(float frameTime) override;        // 0x821E05B8
+    void* SaveState() override;                     // 0x825C89E0
 
     uint8_t unkB1[0xF];
     Vec4 speedoCentre{}; // 0xC0, the speedo's centre: OnInit adds its half size to what the Xbox left here, zero here
@@ -108,7 +108,7 @@ struct MapScene : UIScene // 0x822289D8
     void* northMarker = nullptr;          // 0xD8, the "NorthMarker"
     void* speedoDial = nullptr;           // 0xDC, the "SpeedoDial"
     void* noSpeedoFrame = nullptr;        // 0xE0, the "NoSpeedoFrame"
-    void* speedTarget = nullptr;          // 0xE4, "SpeedTarget", a speed objective's element, hidden by Group8255A5E0
+    void* speedTarget = nullptr;          // 0xE4, "SpeedTarget", a speed objective's element, hidden by IngameView_HideSpeedTarget
     void* speedTargetAlternate = nullptr; // 0xE8, "SpeedTarget1", likewise
     void* policeActive = nullptr;         // 0xEC, "PoliceActive", hidden while g_isOnline is set
     void* policeBribed = nullptr;         // 0xF0, "PoliceBribed", likewise
@@ -147,16 +147,16 @@ struct MapScene : UIScene // 0x822289D8
     float centreX;   // 0xAD4, the speed needle's x; the map's centre for icons round the player
     float centreY;   // 0xAD8, and y
     float iconReach; // 0xADC, how far from the centre icons round the player go
-    float targetSpeed = 0.0f;      // 0xAE0, the target speed FnTable82100A40_util last showed; cleared by Group8255A5E0
-    float targetBlinkTimer = 0.0f; // 0xAE4, the target's blink timer; FnTable82100A40_util sets it to 0.3
+    float targetSpeed = 0.0f;      // 0xAE0, the target speed MapScene_ShowSpeedTarget last showed; cleared by IngameView_HideSpeedTarget
+    float targetBlinkTimer = 0.0f; // 0xAE4, the target's blink timer; MapScene_ShowSpeedTarget sets it to 0.3
     float wholeMapWidth;  // 0xAE8, the whole map's width in pixels
     float wholeMapHeight; // 0xAEC, and height
-    int32_t usesHideReasons;     // 0xAF0, set by OnInit: vf6 then keeps hideCount up for each reason to hide
+    int32_t usesHideReasons;     // 0xAF0, set by OnInit: Update then keeps hideCount up for each reason to hide
     int32_t hiddenByGame;        // 0xAF4, hidden while the world's group 1 holds it or a transition runs
     int32_t hiddenByPartyLink;   // 0xAF8, hidden while the party link is down
     int32_t hiddenWithoutAvatar; // 0xAFC, hidden while the player has no avatar
     int32_t isRiding;            // 0xB00, set while the player rides: the speedo shows
-    int32_t targetBlinks = 0; // 0xB04, set while the target blinks; FnTable82100A40_util clears it
+    int32_t targetBlinks = 0; // 0xB04, set while the target blinks; MapScene_ShowSpeedTarget clears it
     int32_t speedoFramesFound; // 0xB08, set once every speedo frame is found
     int32_t speedoFrames[kSpeedoFrameCount]; // 0xB0C, the speedo frames, as kSpeedoFrames names them
     int32_t specOSpyActive; // 0xB28
@@ -168,7 +168,7 @@ struct MapScene : UIScene // 0x822289D8
     MapIcon pauseMapIcons[64]; // 0x2530, the pause map's icons
 };
 
-// What Map_c's vf21 saves, 12 bytes on the Xbox: only the scene index is set.
+// What Map_c's SaveState saves, 12 bytes on the Xbox: only the scene index is set.
 struct MapState
 {
     int32_t sceneIndex; // 0x00
@@ -252,69 +252,69 @@ struct HudIndicators
     float iconOffset;          // 0x194C, how far that icon sits from the arrow
     float hologramRanges[3];   // 0x1950, the hologram ranges
     uint8_t unk195C[4];
-    uint8_t isShown;              // 0x1960, AssetStreamerHook draws the sets while set
+    uint8_t isShown;              // 0x1960, HudIndicators_DrawViewport draws the sets while set
     uint8_t unk1961[3];
     AssetId mapTexture;              // 0x1964, the map texture Map_c shows
     AssetId mapIconTextures[201];    // 0x1968, by type
     uint32_t typeNeedsSpecOSpy[201]; // 0x1C8C, by type
 };
 
-MapScene* Common_util_822289D8(App_50* owner, Profile* player); // 0x822289D8
+MapScene* IngameView_GetMapScene(ViewportLayoutStack* owner, Profile* player); // 0x822289D8
 void HudIndicators_Init(HudIndicators* indicators, const AssetId* id, GameWorld* world); // 0x825122A8
 void HudIndicators_LoadType(HudIndicators* indicators, int32_t type);  // 0x825136D8
 void HudIndicators_Add(GameWorld* world, HudIndicatorSet* set, Profile* player, Object* object,
                        const Vec4* position, int32_t type, int32_t shown, uint32_t groups, const AssetId* model,
                        bool atFront); // 0x82512550
-void WorldHook4_helper_82512A38(HudIndicators* indicators, HudIndicatorSet* set); // 0x82512A38
+void HudIndicators_UpdateSet(HudIndicators* indicators, HudIndicatorSet* set); // 0x82512A38
 HudIndicatorSet* HudIndicators_CreateSet(HudIndicators* indicators, int32_t mode);  // 0x825123E0
 void HudIndicators_DestroySet(HudIndicators* indicators, HudIndicatorSet* set);     // 0x82512440
 // Without an object, the indicators at the position go.
 void HudIndicators_Remove(HudIndicatorSet* set, Profile* player, Object* object, const Vec4* position); // 0x82512898
-void WorldHook2_util_821ED900(HudIndicatorSet* set, uint32_t groups); // 0x821ED900
-HudIndicatorEntry* Vehicle_util_821DB010(HudIndicatorSet* set, Profile* player, Object* object,
+void HudIndicators_RemoveGroups(HudIndicatorSet* set, uint32_t groups); // 0x821ED900
+HudIndicatorEntry* HudIndicators_FindEntry(HudIndicatorSet* set, Profile* player, Object* object,
                                          const Vec4* position);                   // 0x821DB010
-void Common_util_821DB0D8(Profile* player, MapIcon* icon, int32_t state); // 0x821DB0D8
-void Common_util_helper_825C8920(MapScene* scene, MapIcon* icon, int32_t state); // 0x825C8920
-void entityMindPlayer_util_825C8A20(MapScene* scene, MapIcon* icon);            // 0x825C8A20
+void HudIndicators_SetIconState(Profile* player, MapIcon* icon, int32_t state); // 0x821DB0D8
+void MapScene_SetIconState(MapScene* scene, MapIcon* icon, int32_t state); // 0x825C8920
+void MapScene_UpdateIconOpacity(MapScene* scene, MapIcon* icon);            // 0x825C8A20
 // Turn the player's indicator for the object on or off, in the level elements' set or the entity's in each local
 // player's; a null set takes the level's.
-void EntityAvatarBoltHead_util_825129C0(HudIndicators* indicators, Profile* player, Object* object,
+void HudIndicators_SetLevelIndicatorActive(HudIndicators* indicators, Profile* player, Object* object,
                                         const Vec4* position, int32_t active); // 0x825129C0
 struct Entity;
 // Marks the entity, or the position when given, for both local players; a null set is the level's current one.
 int32_t HudIndicators_AddForLocalPlayers(Entity* entity, HudIndicatorSet* set, int32_t type,
                                          const Vec4* position); // 0x8253CEA8
-void Vehicle_util_8253D040(Entity* entity, HudIndicatorSet* set, int32_t active); // 0x8253D040
+void HudIndicators_SetActiveForLocalPlayers(Entity* entity, HudIndicatorSet* set, int32_t active); // 0x8253D040
 void HudIndicators_ClearPlayer(HudIndicatorSet* set, uint32_t slot);              // 0x825137E8
 void HudIndicators_DestroyMatching(MapScene* scene, Object* object, const Vec4* position); // 0x825C8880
-void banjoactor_util_8255A548(Profile* player, const Vec4* position);              // 0x8255A548
-int32_t Common_util_82256190(const StatusDial* dial, float value, float* fraction); // 0x82256190
-int32_t Common_util_8225F050(StatusDial* dial, float value, bool spread);          // 0x8225F050, the band
+void HudIndicators_DestroyIconAt(Profile* player, const Vec4* position);              // 0x8255A548
+int32_t StatusDial_ValueToNeedle(const StatusDial* dial, float value, float* fraction); // 0x82256190
+int32_t StatusDial_SetBandForValue(StatusDial* dial, float value, bool spread);          // 0x8225F050, the band
 StatusDial* StatusDial_FromHandle(void* object);                                    // 0x821CE280
 int32_t XuiClass_StatusDial_c_CreateInstance(void* object, void** instance);        // 0x823AF2E0
 int32_t XuiClass_StatusDial_c_RegisterClass();                                      // 0x823AF1D0
 // The "DialType" property's setter: takes the type's settings and textures from the "statusdials" asset.
 int32_t StatusDial_SetDialType(uint32_t index, void* object, const XUIElementPropVal* value); // 0x823B4978
 // Makes the texture's frames known to XUI by the name, numbered when there are several.
-void StatusDial_SetDialType_helper(StatusDial* dial, const TextureAsset* texture, const char16_t* name); // 0x823B4C98
+void StatusDial_RegisterNeedleTexture(StatusDial* dial, const TextureAsset* texture, const char16_t* name); // 0x823B4C98
 int32_t StatusDial_PlayTimeline(StatusDial* dial, int32_t start, int32_t end, int32_t loop); // 0x823B4900
 int32_t StatusDial_UpdateNeedle(StatusDial* dial);                                  // 0x821DF1A8
-void StatusDial_UpdateNeedle_helper(StatusDial* dial);                              // 0x821FF250, draws its texture
+void StatusDial_ComposeTexture(StatusDial* dial);                              // 0x821FF250, draws its texture
 extern void* g_statusDialBaseClass; // StatusDial_FromHandle's cached XuiControl class
 extern void* g_statusDialClass;     // and XuiClass_StatusDial_c
-void FnTable82100A40_util(MapScene* scene, float speed);                      // 0x821CC780
+void MapScene_ShowSpeedTarget(MapScene* scene, float speed);                      // 0x821CC780
 struct PlayerCamera;
 struct TextureRecord;
-float Common_util_82233DE8(const PlayerCamera* body); // 0x82233DE8, the yaw of its camera's rotation
+float PlayerCamera_GetYaw(const PlayerCamera* body); // 0x82233DE8, the yaw of its camera's rotation
 // Places the icon on the map, whole or round the player, and its arrow by whether it's above or below the player.
-void Map_util(MapScene* scene, MapIcon* icon); // 0x82233EF8
+void MapScene_PlaceIcon(MapScene* scene, MapIcon* icon); // 0x82233EF8
 int32_t Map_c_CreateInstance(void* object, void** instance); // 0x825C81A8
 // Moves and turns the "Map" image's fill so the point is at its centre and the angle faces up.
 void Map_c_UpdateFillTransform(MapScene* scene, const float* position, float angle); // 0x8225B4E0
 // Brings the speedo in or out as the player gets on or off a ride, once the frame playing has finished.
 void SpeedoDial_PlayTransition(MapScene* scene, const char16_t* frame); // 0x821B3DA8
 // Makes the texture's index'th D3D texture known to XUI by the name.
-int32_t Common_util_8254B058(const TextureRecord* texture, const char16_t* name, void** handle,
+int32_t XuiTextureCache_AddTextureRecord(const TextureRecord* texture, const char16_t* name, void** handle,
                              int32_t index); // 0x8254B058
 // Takes a free icon slot for the object, or for the position without one; null when none is free.
 MapIcon* HudIndicator_CreateImage(MapScene* scene, Object* object, const Vec4* position,

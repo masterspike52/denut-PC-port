@@ -10,7 +10,7 @@
 
 namespace
 {
-constexpr int32_t kAvatarHandle = 0; // the handle types
+constexpr int32_t kObjectHandle = 0; // the handle types
 constexpr int32_t kBoneHandle = 1;
 constexpr int32_t kPartHandle = 4;
 constexpr int32_t kCuePool = 12;
@@ -37,17 +37,17 @@ void CollectObjects(LevelScript* script, int32_t kind, std::vector<uint32_t>* id
 } // namespace
 
 // 0x8252F718
-void avatar_shared_helper_8252F718(LevelScript* script, const ModelInstance* model)
+void Replay_UnregisterModelEffects(LevelScript* script, const ModelInstance* model)
 {
     if (!model)
         return;
     if (model->effects.effects)
     {
         for (int32_t i = 0; i < static_cast<int32_t>(model->effects.effectCount); ++i)
-            RemoveHandle(script, model->effects.effects[i], kAvatarHandle);
+            RemoveHandle(script, model->effects.effects[i], kObjectHandle);
     }
     for (int32_t i = 0; i < model->attachmentCount; ++i)
-        avatar_shared_helper_8252F718(script, model->attachments[i].instance);
+        Replay_UnregisterModelEffects(script, model->attachments[i].instance);
 }
 
 // 0x82528F70
@@ -58,7 +58,7 @@ void Replay_UnregisterAvatar(LevelScript* script, Entity* avatar)
     if (!script || !script->keepsHandles || script->isReplay)
         return;
 
-    ScriptHandle* const handle = ScriptHandles_Find(&script->handles, avatar, kAvatarHandle);
+    ScriptHandle* const handle = ScriptHandles_Find(&script->handles, avatar, kObjectHandle);
     if (handle)
     {
         std::vector<ScriptHandle*> cues;
@@ -73,21 +73,21 @@ void Replay_UnregisterAvatar(LevelScript* script, Entity* avatar)
             ScriptHandles_Remove(&script->handles, cue);
     }
 
-    for (const Entity_758* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
+    for (const MovingPart* part = avatar->movingParts; part < avatar->movingPartsEnd; ++part)
     {
-        RemoveHandle(script, part, kAvatarHandle);
+        RemoveHandle(script, part, kObjectHandle);
         RemoveHandle(script, part, kPartHandle);
     }
-    if (const Entity_7B0* const ragdoll = avatar->ragdoll)
+    if (const EntityRagdoll* const ragdoll = avatar->ragdoll)
     {
         for (uint32_t i = 0; i < ragdoll->ragdoll->entryCount; ++i)
-            RemoveHandle(script, &ragdoll->bodies[i], kAvatarHandle);
+            RemoveHandle(script, &ragdoll->bodies[i], kObjectHandle);
     }
-    avatar_shared_helper_8252F718(script, reinterpret_cast<const ModelInstance*>(avatar->model));
+    Replay_UnregisterModelEffects(script, reinterpret_cast<const ModelInstance*>(avatar->model));
     if (handle && avatar->model)
     {
         // A bone's key is a number: its avatar's id, then the bone.
-        const int32_t bones = Common_util_82210708(avatar->model);
+        const int32_t bones = ModelInstance_GetBoneCount(avatar->model);
         for (int32_t bone = 0; bone < bones; ++bone)
         {
             const uint32_t key = (handle->id << 8) + static_cast<uint32_t>(bone);
@@ -100,7 +100,7 @@ void Replay_UnregisterAvatar(LevelScript* script, Entity* avatar)
     if (script->isRecording)
     {
         const uint32_t id = handle->id;
-        script->recorder->vf4(script, kEventRemoved, &id);
+        script->recorder->RecordEvent(script, kEventRemoved, &id);
     }
     ScriptHandles_Remove(&script->handles, handle);
 }
@@ -118,19 +118,19 @@ void ReplayObjects_RemoveForAvatar(LevelScript* script, Entity* avatar)
         return;
 
     std::vector<uint32_t> ids;
-    const ReplayObject* const own = FnTable821007C8_util_82519A50(script, avatar);
-    CollectObjects(script, kPartKind, &ids, [&](const ReplayObject& object) { return object.kind7.entity == avatar; });
+    const ReplayObject* const own = ReplayObjects_FindByKey(script, avatar);
+    CollectObjects(script, kPartKind, &ids, [&](const ReplayObject& object) { return object.movingPart.entity == avatar; });
     CollectObjects(script, kRagdollKind, &ids,
-                   [&](const ReplayObject& object) { return object.kind23.entity == avatar; });
+                   [&](const ReplayObject& object) { return object.ragdollBody.entity == avatar; });
     CollectObjects(script, kAttachmentKind, &ids,
-                   [&](const ReplayObject& object) { return object.kind16.entity == avatar; });
+                   [&](const ReplayObject& object) { return object.movingPartBone.entity == avatar; });
     if (own)
     {
         CollectObjects(script, kGoesWithKind, &ids,
-                       [&](const ReplayObject& object) { return object.kind15.ownerId == own->id; });
+                       [&](const ReplayObject& object) { return object.objectPart.ownerId == own->id; });
     }
     for (const uint32_t id : ids)
         ReplayObjects_Destroy(script, id);
-    if (const ReplayObject* const left = FnTable821007C8_util_82519A50(script, avatar))
+    if (const ReplayObject* const left = ReplayObjects_FindByKey(script, avatar))
         ReplayObjects_Destroy(script, left->id);
 }

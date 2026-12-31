@@ -59,10 +59,10 @@ struct SpeechBubbleTyping
 
 extern int32_t g_speechBubbleCount; // how many bubbles there are
 int32_t XuiClass_SpeechBubble_CreateInstance(void* object, void** instance);            // 0x823AF0D8
-void SpeechBubble_XuiMessage(XuiMessage* message, int32_t* extents);                    // 0x823B3E88
-void SpeechBubble_XuiMessage_823B3EC0(XuiMessage* message, int32_t* data, int32_t count); // 0x823B3EC0
-void WorldHook4_util_helper_823B3E38(XuiMessage* message, int32_t* data, int32_t value); // 0x823B3E38
-int32_t WorldHook4_util_823B4020(void* control, int32_t value);  // 0x823B4020, sends the control message 0x80E
+void XuiMessage_InitGetExtents(XuiMessage* message, int32_t* extents);                    // 0x823B3E88
+void XuiMessage_InitSetTeletype(XuiMessage* message, int32_t* data, int32_t count); // 0x823B3EC0
+void XuiMessage_InitSetRevealedLength(XuiMessage* message, int32_t* data, int32_t value); // 0x823B3E38
+int32_t HtmlControl_SetRevealedLength(void* control, int32_t value);  // 0x823B4020, sends the control message 0x80E
 int32_t HtmlControl_GetExtents(void* control, int32_t* extents); // 0x823B3F58, four words
 int32_t HtmlControl_SetTeletype(void* control, int32_t count);   // 0x823B3FD8, the characters to show
 void SpeechBubble_Update(SpeechBubble* bubble, float frameTime); // 0x823B44D0
@@ -71,3 +71,6 @@ void SpeechBubble_SetTyping(SpeechBubble* bubble, const SpeechBubbleText* text,
                             const SpeechBubbleTyping* typing); // 0x823B4258
 int32_t SpeechBubble_ShowSpeech(SpeechBubble* bubble, const char16_t* text); // 0x823B42D8, how far the text scrolls
 int32_t SpeechBubble_SetText(SpeechBubble* bubble, const char16_t* text, int32_t speech, int32_t big); // 0x823B43D0
+// The first player's setting when they have made one, else whether the display is standard definition.
+bool SpeechBubble_IsSpeechBig();
+void SpeechBubble_SetSpeechBig(bool isBig); // keeps it in their game; the next line said has it

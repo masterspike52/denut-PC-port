@@ -21,15 +21,15 @@ struct StrategySetupReturn
 };
 
 // Whether the strategy's entity is near where it was placed; extra gets what the record's count adds to the radius.
-bool Group82242B78(const Entity_AC0* strategy, const StrategySetupReturn* record, float* extra); // 0x82242B78
+bool actorStrategy_IsNearSetupPosition(const ActorStrategy* strategy, const StrategySetupReturn* record, float* extra); // 0x82242B78
 // Once the record's time runs out, sends the entity back if it's too far away; whether it did.
-bool Common_util_82242AC8(Entity_AC0* strategy, StrategySetupReturn* record); // 0x82242AC8
+bool actorStrategy_ReturnToSetupWhenAway(ActorStrategy* strategy, StrategySetupReturn* record); // 0x82242AC8
 // Steps kActorStrategyReturnToSetupPosition: walks back, then on to kActorStrategyFar.
-void UsesStr_returntosetupposition(Entity_AC0* strategy, const StrategySetupReturn* record); // 0x823A54F0
+void actorStrategy_StepReturnToSetupPosition(ActorStrategy* strategy, const StrategySetupReturn* record); // 0x823A54F0
 // Queues its "actorhitdialog_" when the local player or its ride hit it; whether it did.
-bool Common_util_823D40A8(BanjoActorStrategy* strategy); // 0x823D40A8
+bool banjoactorStrategy_QueueHitDialog(BanjoActorStrategy* strategy); // 0x823D40A8
 // Whether either is Showdown Town's local player, or the second their ride, while they have a target box.
-bool Common_util_825423C8(const Entity* entity, const Entity* by, const Entity* hitter); // 0x825423C8
+bool Entity_WasHitByPlayerInShowdownTown(const Entity* entity, const Entity* by, const Entity* hitter); // 0x825423C8
 
 namespace entity_strategy
 {
@@ -38,20 +38,20 @@ inline bool PlayerHasFlag(uint32_t flag)
 {
     return flag && g_session.hasFirstPlayer && scene_control::HasFlag(g_session.players[0], flag);
 }
-// Gives the entity a target box with kBoxFlag20 set unless it has one.
-inline void EnsureTargetBox20(const Entity* entity)
+// Gives the entity a target box with kBoxFlagHidden set unless it has one.
+inline void Entity_EnsureHiddenTargetBox(const Entity* entity)
 {
-    constexpr int32_t kBoxFlag20 = 0x20;
+    constexpr int32_t kBoxFlagHidden = 0x20;
     if (entity->targetBox)
         return;
-    EntityAC8* const body = entity->body;
-    body->targetFlags |= kBoxFlag20;
+    ActorBody* const body = entity->body;
+    body->targetFlags |= kBoxFlagHidden;
     if (body->entity->targetBox)
-        body->entity->targetBox->flags |= kBoxFlag20;
-    Common_util_82279710(body);
+        body->entity->targetBox->flags |= kBoxFlagHidden;
+    actorBody_AddTargetBox(body);
 }
 // Points the mind's destination there.
-inline void SetDestination(Entity_AC4* mind, const Vec4& point)
+inline void SetDestination(ActorMind* mind, const Vec4& point)
 {
     mind->destinations[mind->destinationIndex] = point;
     mind->unk180[mind->destinationIndex] = 0.0f;
@@ -73,14 +73,14 @@ inline Entity* FindByTag(const GameWorld* world, int32_t tag)
     return nullptr;
 }
 // Puts property 0x201D on its body's hkpRigidBody.
-void AddProperty201D(const Entity* entity);
+void Entity_MarkForWarpPads(const Entity* entity);
 // Whether it's off its own feet: something holds its body, or it's in a container.
 inline bool IsHeld(const Entity* entity)
 {
     return entity->isHeld || actor_state::Flag(entity->body, kActorBodyFlagIsInContainer);
 }
 // Down, frozen, being hit, zapped or sucked up, or in water its body isn't made for.
-bool IsHelpless(const EntityAC8* body);
+bool IsHelpless(const ActorBody* body);
 } // namespace entity_strategy
 
 const ObjectClass* EntityStrategyCoaster_GetClass();   // 0x821F4278

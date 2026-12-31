@@ -35,7 +35,7 @@ namespace
 constexpr int kModelSizeSlot = 5;    // ModelChunks 0x14
 constexpr int kModelSphereSlot = 10; // ModelChunks 0x28
 constexpr int kModelChunk19Slot = 19; // ModelChunks 0x4C
-constexpr int32_t kRandomValue15 = 4; // a params' modelVariant for a random value from 0 to 3
+constexpr int32_t kRandomVariant = 4; // a params' modelVariant for a random value from 0 to 3
 constexpr uint8_t kModelValue = 15;
 constexpr uint32_t kNavigationActor = 3;
 constexpr uint32_t kNavigationNone = 4;
@@ -85,9 +85,9 @@ bool IsTypeOrDerived(int32_t type, int32_t wanted)
     return false;
 }
 
-Entity_9B0* NewNavigation(Entity* entity, uint32_t kind)
+Navigation* NewNavigation(Entity* entity, uint32_t kind)
 {
-    auto* const navigation = static_cast<Entity_9B0*>(Mem_AllocZeroed(sizeof(Entity_9B0)));
+    auto* const navigation = static_cast<Navigation*>(Mem_AllocZeroed(sizeof(Navigation)));
     navigation->entity = entity;
     auto* const holder = static_cast<NavigationHolder*>(Mem_AllocZeroed(sizeof(NavigationHolder)));
     if (kind == kNavigationActor)
@@ -96,7 +96,7 @@ Entity_9B0* NewNavigation(Entity* entity, uint32_t kind)
         holder->walk->stepReachSquared = 250000;
     }
     holder->kind = static_cast<int32_t>(kind);
-    navigation->unk14 = 1.0f;
+    navigation->agentRetryDelay = 1.0f;
     navigation->holder = holder;
     navigation->findQueryIndex = -1;
     navigation->stepQueryIndex = -1;
@@ -122,15 +122,15 @@ void avatar_InitClass(AvatarClass* objectClass)
     objectClass->init = avatar_Init;
     objectClass->destroy = avatar_Destroy;
     objectClass->handleMessage = avatar_HandleMessage;
-    objectClass->createNetObject = avatar_Slot4;
-    objectClass->step = avatar_Slot5;
-    objectClass->stepAfterPhysics = avatar_Slot6;
-    objectClass->castRay = avatar_Slot7;
-    objectClass->castRayAll = avatar_Slot8;
-    objectClass->castSphere = avatar_Slot9;
-    objectClass->castSphereAll = avatar_Slot10;
-    objectClass->overlapSphere = avatar_Slot11;
-    objectClass->addToDrawList = Unreferenced_82227628;
+    objectClass->createNetObject = avatar_CreateNetObject;
+    objectClass->step = avatar_Step;
+    objectClass->stepAfterPhysics = avatar_StepAfterPhysics;
+    objectClass->castRay = avatar_CastRay;
+    objectClass->castRayAll = avatar_CastRayAll;
+    objectClass->castSphere = avatar_CastSphere;
+    objectClass->castSphereAll = avatar_CastSphereAll;
+    objectClass->overlapSphere = avatar_OverlapSphere;
+    objectClass->addToDrawList = avatar_AddToDrawList;
 }
 
 // 0x822EF990
@@ -141,9 +141,9 @@ void avatar_GetSize(ObjectSizes* sizes)
 }
 
 // 0x8229D300
-MultiplayerObject* avatar_Slot4(MultiplayerSession* party)
+MultiplayerObject* avatar_CreateNetObject(MultiplayerSession* party)
 {
-    return AvatarNetObj_NewType3(party);
+    return AvatarNetObj_New(party);
 }
 
 // 0x822B0420
@@ -154,7 +154,7 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
     auto* const world = reinterpret_cast<GameWorld*>(Caff_Pointer(params->worldAddress));
 
     const Vec4 position{params->position[0], params->position[1], params->position[2], 0.0f};
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
     {
         const Matrix44& inverse = entity->attachment->inverseParentFrame;
         const Vec4 turned = Vec3_TransformNormal(position, inverse);
@@ -167,8 +167,8 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
     }
     entity->hasTransform = 0;
     entity->wantedPosition = entity->translation;
-    Common_util_82224670(entity, params->anglesAndScale, 1);
-    Common_util_822BA900(entity, params->anglesAndScale[3], 0);
+    Entity_SetAngles(entity, params->anglesAndScale, 1);
+    Entity_SetScale(entity, params->anglesAndScale[3], 0);
     entity->hasTransform = 0;
     entity->timeScale = 1.0f;
     entity->modelScale = params->modelScale;
@@ -184,13 +184,13 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
                                     static_cast<float>((tint >> 8) & 0xFF) / 255.0f);
         entity->tintIndex = params->tintIndex;
     }
-    avatar_Init_helper_8229E100(entity);
+    avatar_InitBoundsFromModel(entity);
     avatar_InitPhysics(entity, params);
-    avatar_Init_helper(entity, params);
-    if (params->animationId && !Common_util_8229AFD0(entity, &params->animationId, &params->animationEventsId))
-        avatar_shared_8229AF28(entity);
-    FnTable821007C8_util_821EF490(entity, 1);
-    avatar_Init_helper_822AFD90(entity);
+    avatar_InitAnimSet(entity, params);
+    if (params->animationId && !avatar_PlayLoopedAnim(entity, &params->animationId, &params->animationEventsId))
+        avatar_DestroyAnimation(entity);
+    Entity_SetUsesRootMotion(entity, 1);
+    avatar_InitQueryMask(entity);
 
     for (int i = 0; i < 9; ++i)
     {
@@ -201,12 +201,12 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
         sound.unk0D = point.unk05;
         sound.bone = point.bone == -1
                           ? uint16_t{0xFFFF}
-                          : static_cast<uint16_t>(Common_util_82219C48(entity, static_cast<int16_t>(point.bone)));
+                          : static_cast<uint16_t>(Entity_GetSkeletonBoneIndex(entity, static_cast<int16_t>(point.bone)));
     }
     entity->soundVolume = 1.0f;
     avatar_InitTintAndModelFlags(entity);
     if (entity->attachment && entity->attachment->attachMode)
-        avatar_util_82208878(entity);
+        Entity_UpdateParentFrame(entity);
 
     entity->padIndex = -1;
     if (entity->callouts)
@@ -222,7 +222,7 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
     if (params->attachedFxId)
         if (AvatarAttachedFx* const fx = avatar_AddAttachedFxEntry(entity, &entity->attachedEffects, &params->attachedFxId, 0, 3))
             fx->bone = static_cast<int16_t>(params->attachedFxBone);
-    avatar_util_82395EC8(&entity->gridEntry, entity);
+    ObjectGridEntry_Init(&entity->gridEntry, entity);
     entity->gridEntry.typeBits |= 1;
     if (params->navigationKind != kNavigationNone)
         entity->navigation = NewNavigation(entity, params->navigationKind);
@@ -235,13 +235,13 @@ int32_t avatar_Init(Object* object, const ObjCreateParams* createParams)
         entity->targetBox->allegiance = 1;
     entity->targetKind = 1;
     AppendWorldLink(&world->arrivingObjects, &entity->insertLink);
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
 
     if (LevelScript* const script = Level_CurrentScript();
         script && script->keepsHandles && !script->isReplay && !params->skipsScriptHandle)
     {
         constexpr int32_t kPooledType = 77;
-        const int32_t pool = IsTypeOrDerived(entity->type, kPooledType) ? 22 : avatar_Init_helper_825271C0(entity);
+        const int32_t pool = IsTypeOrDerived(entity->type, kPooledType) ? 22 : avatar_GetScriptHandlePool(entity);
         ScriptHandle* const handle = ScriptHandles_Add(&script->handles, entity, 0, pool);
         ScriptHandleKind_Init(handle->kindId, handle, entity, params);
     }
@@ -266,7 +266,7 @@ void avatar_Destroy(Object* object)
     TreeNode_RemovePromoteChildren(&entity->node);
     if (entity->navigation)
     {
-        avatar_util_823975A8(entity->navigation);
+        Navigation_Free(entity->navigation);
         entity->navigation = nullptr;
     }
     if (entity->callouts)
@@ -287,10 +287,10 @@ void avatar_Destroy(Object* object)
             Asset_Release(entity->animSet);
         entity->animSet = nullptr;
     }
-    avatar_shared_8229AF28(entity);
+    avatar_DestroyAnimation(entity);
     constexpr AssetId kNone = 0; // dword_82108278
     avatar_SetModel(entity, &kNone, nullptr);
-    avatar_Destroy_helper_82B48C48(entity);
+    Audio_StopEntitySounds(entity);
     InlineArray_Free(&entity->attachedEffects);
     avatar_DestroyPhysics(entity);
 }
@@ -307,14 +307,14 @@ bool avatar_SetModel(Entity* entity, const AssetId* id, GameWorld* world)
         return true;
     entity->model = reinterpret_cast<void**>(ModelInstance_Create(id, 0, nullptr, world));
     int32_t value = entity->modelVariant;
-    if (value == kRandomValue15)
+    if (value == kRandomVariant)
         value = static_cast<int32_t>(scene_control::Random() * 4.0f);
-    Common_util_822B0CC0(entity, kModelValue, static_cast<uint8_t>(value), false);
+    Entity_SetModelValue(entity, kModelValue, static_cast<uint8_t>(value), false);
     return entity->model != nullptr;
 }
 
 // 0x8229E100
-void avatar_Init_helper_8229E100(Entity* entity)
+void avatar_InitBoundsFromModel(Entity* entity)
 {
     if (const uint8_t* const sizes = ModelChunkAt(entity, kModelSizeSlot))
     {
@@ -354,7 +354,7 @@ void avatar_InitTintAndModelFlags(Entity* entity)
 }
 
 // 0x822AFD90
-void avatar_Init_helper_822AFD90(Entity* entity)
+void avatar_InitQueryMask(Entity* entity)
 {
     if (const uint8_t* const spheres = ModelChunkAt(entity, kModelSphereSlot))
     {
@@ -370,7 +370,7 @@ void avatar_Init_helper_822AFD90(Entity* entity)
 }
 
 // 0x825271C0
-int32_t avatar_Init_helper_825271C0(const Entity* entity)
+int32_t avatar_GetScriptHandlePool(const Entity* entity)
 {
     static constexpr int32_t kPools[][2] = {{42, 11}, {267, 4}, {5, 17}, {4, 5}, {129, 18}};
     for (const auto& pool : kPools)
@@ -380,7 +380,7 @@ int32_t avatar_Init_helper_825271C0(const Entity* entity)
 }
 
 // 0x8229BD00. Its slots go up to the highest an animation names; some tags get at least two, and tag 9 four.
-void avatar_Init_helper(Entity* entity, const AvatarParams* params)
+void avatar_InitAnimSet(Entity* entity, const AvatarParams* params)
 {
     if (!params->animSetId)
         return;
@@ -402,11 +402,11 @@ void avatar_Init_helper(Entity* entity, const AvatarParams* params)
                                  : tag < 145 && (tag < 9 || (tag > 13 && tag != 17 && (tag <= 132 || tag > 143)));
     if (!plain)
         highest = std::max(highest, tag == 9 ? 3 : 1);
-    avatar_util(entity, highest + 1);
+    Entity_GetOrCreateAnimSlots(entity, highest + 1);
 }
 
 // 0x8229AF28
-void avatar_shared_8229AF28(Entity* entity)
+void avatar_DestroyAnimation(Entity* entity)
 {
     if (entity->animPlayer)
     {
@@ -424,7 +424,7 @@ void avatar_shared_8229AF28(Entity* entity)
 }
 
 // 0x8229AFD0
-int32_t Common_util_8229AFD0(Entity* entity, const AssetId* animation, const AssetId* events)
+int32_t avatar_PlayLoopedAnim(Entity* entity, const AssetId* animation, const AssetId* events)
 {
     AnimMixParams params;
     params.blendType = 32;

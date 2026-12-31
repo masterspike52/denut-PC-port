@@ -17,49 +17,49 @@ float g_speechVolume = 1.0f;                      // 0x82D9F94C
 float g_musicVolume = 1.0f;                       // 0x82D9F950
 
 // 0x8226F7A8
-void World_Update_helper_8226F7A8(uint32_t workspace)
+void Audio_BeginOcclusionQueries(uint32_t workspace)
 {
-    g_audioWorkspaceManager->vf13(workspace);
+    g_audioWorkspaceManager->BeginOcclusionQueries(workspace);
 }
 
 // 0x82259C28
-void* AudioManager_Vf14(uint32_t workspace)
+void* Audio_GetNextOcclusionQuery(uint32_t workspace)
 {
-    return g_audioWorkspaceManager->vf14(workspace);
+    return g_audioWorkspaceManager->GetNextOcclusionQuery(workspace);
 }
 
 // 0x821B8AB0
-void AudioManager_Vf15(uint32_t workspace)
+void Audio_EndOcclusionQueries(uint32_t workspace)
 {
-    g_audioWorkspaceManager->vf15(workspace);
+    g_audioWorkspaceManager->EndOcclusionQueries(workspace);
 }
 
 // 0x821B8A80
-bool AudioSystem_Vf5()
+bool Audio_IsSystemInitialised()
 {
-    return g_audioSystem->Get32_54() != 0;
+    return g_audioSystem->GetEngineStatus() != 0;
 }
 
 // 0x821B8A98
-void AudioSystem_Vf4(float frameTime)
+void Audio_TickSystem(float frameTime)
 {
     g_audioSystem->Tick(frameTime);
 }
 
 // 0x821BA000
-void Audio_Update_helper(uint32_t viewport, int32_t owner, uint32_t workspace)
+void Audio_AddListener(uint32_t viewport, int32_t owner, uint32_t workspace)
 {
-    R1_Audio_AudioListenerManager_c_GetManager(workspace)->vf10(viewport, owner, 0, 0.0f);
+    R1_Audio_AudioListenerManager_c_GetManager(workspace)->AddListenerWithId(viewport, owner, 0, 0.0f);
 }
 
 // 0x821BA250
-void Audio_Update_helper_821BA250(uint32_t viewport, uint32_t workspace)
+void Audio_RemoveListener(uint32_t viewport, uint32_t workspace)
 {
-    R1_Audio_AudioListenerManager_c_GetManager(workspace)->vf1(viewport);
+    R1_Audio_AudioListenerManager_c_GetManager(workspace)->RemoveListener(viewport);
 }
 
 // 0x822740A0
-void Common_util_822740A0(const char* name, float value)
+void Audio_SetGlobalVariable(const char* name, float value)
 {
     g_audioSystem->GlobalVariableSetValue(name, value);
 }
@@ -83,7 +83,7 @@ void meTickPath(uint32_t* workspace, WorldAudioPath* node)
         if (listener >= viewports)
             break;
 
-        const float* position = j_R1_Audio_AudioListenerManager_c_GetManager(*workspace)->vf5(listener);
+        const float* position = Audio_GetListenerManager(*workspace)->GetListenerPosition(listener);
         if (!position)
             continue;
         const float pathValue = R1_Audio_AudioPathManager_c_GetManager(*workspace)->GetVariableValue(node->path,
@@ -94,7 +94,7 @@ void meTickPath(uint32_t* workspace, WorldAudioPath* node)
     if (node->emitter)
         AudioEmitter_SetSliderValue(node->emitter, node->variableName, value);
     else
-        Common_util_822740A0(node->variableName, value);
+        Audio_SetGlobalVariable(node->variableName, value);
 }
 
 // 0x8239F8E8. Makes the audio path (behaviour 2 with a slider name) and a node for it on the world's list, which
@@ -117,7 +117,7 @@ bool sceneSfxCreatePath(GameWorld* world, int32_t path, const char* name, bool l
         std::memcpy(copy, name, length + 1);
         node->variableName = copy;
     }
-    const bool made = j_R1_Audio_AudioPathManager_c_GetManager(world->audioWorkspace)
+    const bool made = Audio_GetPathManager(world->audioWorkspace)
                           ->CreateAudioPath(path, loop ? 1 : 0, name ? 2 : 0, nullptr, 0, nullptr);
 
     WorldLink* after = &world->audioPaths;
@@ -154,69 +154,69 @@ void sceneSfxPlayOnPath(GameWorld* world, int32_t path, const uint32_t* cue)
     }
     if (!node)
         return;
-    void* handle = R1_Audio_audioCuePrepareDispatcher_wrapper_82B48858(*cue, path, world->audioWorkspace);
+    void* handle = Audio_PrepareCueOnPath(*cue, path, world->audioWorkspace);
     if (handle)
     {
-        Common_util_821ED008(handle, 1.0f);
+        Audio_SetSoundVolume(handle, 1.0f);
         handle = audioCuePlayPrepared(handle);
     }
     node->emitter = handle;
-    Common_util_822617F0(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, cue, nullptr, nullptr, world->audioWorkspace, false, nullptr, 1.0f);
 }
 
 // 0x82B48640
 void Audio_CreateManagers(const AudioManagerConfig* config)
 {
-    g_audioSystem = R1_Audio_util_82222610();
+    g_audioSystem = AudioSystem_GetInstance();
     g_audioSystem->Init(config);
-    g_audioWorkspaceManager = R1_Audio_util_82222D18();
-    g_audioCategoryManager = R1_Audio_util_82272818();
+    g_audioWorkspaceManager = AudioWorkspaceManager_GetInstance();
+    g_audioCategoryManager = AudioCategoryManager_GetInstance();
 }
 
 // 0x82B486A0
-void Music_Init_helper(void* data, const char* directory, AssetId id)
+void Audio_LoadSystemData(void* data, const char* directory, AssetId id)
 {
-    g_audioSystem->vf2(static_cast<const AudioSystemData*>(data), directory, id);
+    g_audioSystem->LoadSystemData(static_cast<const AudioSystemData*>(data), directory, id);
 }
 
 // 0x82B488E8. The workspace the handle's sound is in, or 0xFFFFFFFF.
-uint32_t Class82150178_util_82B488E8(void* handle)
+uint32_t Audio_GetSoundWorkspace(void* handle)
 {
-    return g_audioSystem->vf17(handle);
+    return g_audioSystem->GetSoundWorkspace(handle);
 }
 
 // 0x82B48B80
-int32_t Class82150178_vf13_helper_82B48B80(void* handle)
+int32_t Audio_GetSoundCue(void* handle)
 {
-    return g_audioSystem->vf18(handle);
+    return g_audioSystem->GetSoundCueId(handle);
 }
 
 // 0x82299FA8
-bool Class82150178_vf13_helper(void** handle)
+bool Audio_RestartSound(void** handle)
 {
-    const int32_t cue = Class82150178_vf13_helper_82B48B80(*handle);
+    const int32_t cue = Audio_GetSoundCue(*handle);
     if (cue == -1)
         return false;
-    const uint32_t workspace = Class82150178_util_82B488E8(*handle);
+    const uint32_t workspace = Audio_GetSoundWorkspace(*handle);
     LevelScript_ReleaseHandle(*handle);
     Audio_StopCue(*handle, 0);
-    *handle = R1_Audio_audioCuePlayDispatcher_wrapper(static_cast<uint32_t>(cue), workspace);
+    *handle = Audio_PlayCue2d(static_cast<uint32_t>(cue), workspace);
     return *handle != reinterpret_cast<void*>(static_cast<intptr_t>(-1));
 }
 
 // 0x82205A78. Moves the sound source of the handle's sound.
-void entityAvatarBuggy_util_82205A78(void* handle, const float* position)
+void Audio_SetSoundPosition(void* handle, const float* position)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
         R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->SetSoundSourcePosition(source, position);
 }
 
 // 0x8224ADE8. Turns the sound source of the handle's sound.
-void Common_util_8224ADE8(void* handle, const float* direction)
+void Audio_SetSoundDirection(void* handle, const float* direction)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
         R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->SetSoundSourceDirection(source, direction);
@@ -225,38 +225,38 @@ void Common_util_8224ADE8(void* handle, const float* direction)
 // 0x82245920
 bool Audio_CueExists(uint32_t cue)
 {
-    return R1_Audio_util_8222D170(g_audioSystem, cue) != nullptr;
+    return AudioSystem_FindCueInfo(g_audioSystem, cue) != nullptr;
 }
 
 // 0x82B48C80
-bool ScriptCommand_util_helper_82B48C80(uint32_t cue, uint32_t cue2)
+bool Audio_IsSameCue(uint32_t cue, uint32_t cue2)
 {
-    return g_audioSystem->vf19(cue, cue2);
+    return g_audioSystem->IsSameCue(cue, cue2);
 }
 
 // 0x82B48A78
 void Audio_StopCue(void* handle, int32_t immediate)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
-        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->vf32(source, handle, immediate != 0);
+        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->StopSound(source, handle, immediate != 0);
 }
 
 // 0x822261A0. The cue's state, 0 when the handle has no workspace or source.
 int32_t AudioEmitter_IsHandlePlaying(void* handle)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace == 0xFFFFFFFF || source == -1)
         return 0;
-    return R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->vf51(source, handle);
+    return R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->GetSoundState(source, handle);
 }
 
 // 0x82B48AF8. The handle's slider value, 0 when the handle has no workspace or source.
 float Audio_GetSoundSliderValue(void* handle, const char* name)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace == 0xFFFFFFFF || source == -1)
         return 0.0f;
@@ -264,9 +264,9 @@ float Audio_GetSoundSliderValue(void* handle, const char* name)
 }
 
 // 0x82B48D48
-bool Level_util_82B48D48()
+bool Audio_UnloadIdleWavebanks()
 {
-    return R1_Audio_util_82274E60()->vf2();
+    return AudioWavebankManager_GetInstance()->UnloadIdleWavebanks();
 }
 
 // 0x82B48708
@@ -294,36 +294,36 @@ void Audio_StopWorkspaceSounds(int32_t workspace, uint32_t immediate)
 }
 
 // 0x82B48788
-void World_OnLeaving_helper_82B48788(uint32_t workspace)
+void Audio_SuspendWorkspace(uint32_t workspace)
 {
-    g_audioWorkspaceManager->vf19(workspace);
+    g_audioWorkspaceManager->SuspendWorkspace(workspace);
 }
 
 // 0x82B487A8
-void World_OnActivated_helper_82B487A8(uint32_t workspace)
+void Audio_ResumeWorkspace(uint32_t workspace)
 {
-    g_audioWorkspaceManager->vf20(workspace);
+    g_audioWorkspaceManager->ResumeWorkspace(workspace);
 }
 
 // 0x82B48D10. Every global variable back to its default.
-void Level_Destroy_helper_82B48D10()
+void Audio_ResetGlobalVariables()
 {
-    R1_Audio_util_82222610()->vf32();
+    AudioSystem_GetInstance()->ResetGlobalVariables();
 }
 
 // 0x82B48988
 void Audio_PauseSound(void* handle, bool pause)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
         R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->PauseSound(source, handle, pause);
 }
 
 // 0x82B48A08
-bool EntitySceneControlBanjoXKlungosArcade_util_82B48A08(void* handle)
+bool Audio_IsSoundPaused(void* handle)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace == 0xFFFFFFFF || source == -1)
         return false;
@@ -332,44 +332,44 @@ bool EntitySceneControlBanjoXKlungosArcade_util_82B48A08(void* handle)
 }
 
 // 0x82B48CB0
-void Group82B48CB0(const char* category, float target, float duration)
+void Audio_FadeCategory(const char* category, float target, float duration)
 {
-    g_audioCategoryManager->vf0(category, target, duration);
+    g_audioCategoryManager->FadeCategory(category, target, duration);
 }
 
 // 0x82B48CD0. Returns the duck's id.
-uint32_t R1_Audio_util_82B48CD0(const char* category, float target, float duration)
+uint32_t Audio_DuckCategory(const char* category, float target, float duration)
 {
-    return g_audioCategoryManager->vf1(category, target, duration);
+    return g_audioCategoryManager->DuckCategory(category, target, duration);
 }
 
 // 0x82B48CF0
-void R1_Audio_util_82B48CF0(uint32_t duck, float duration)
+void Audio_ReleaseDuck(uint32_t duck, float duration)
 {
-    g_audioCategoryManager->vf3(duck, duration);
+    g_audioCategoryManager->ReleaseDuck(duck, duration);
 }
 
 // 0x82B48D98
-void R1_Audio_AudioDSPManager_c_EnableCompressor_thunk(bool enable)
+void Audio_EnableCompressor(bool enable)
 {
     R1_Audio_AudioDSPManager_c_EnableCompressor(g_audioSystem->masteringVoice, enable);
 }
 
 // 0x82B48DA8
-void R1_Audio_AudioDSPManager_c_SetCompressor_thunk(float gain, float threshold, float ratio, float attack, float release,
+void Audio_SetCompressor(float gain, float threshold, float ratio, float attack, float release,
                                                     float window)
 {
     R1_Audio_AudioDSPManager_c_SetCompressor(g_audioSystem->masteringVoice, gain, threshold, ratio, attack, release, window);
 }
 
 // 0x82B48D78
-void R1_Audio_AudioDSPManager_c_SetBitQuantiseEffect_thunk(float a, float b)
+void Audio_SetBitQuantiser(float a, float b)
 {
     R1_Audio_AudioDSPManager_c_SetBitQuantiseEffect(g_audioSystem->masteringVoice, a, b);
 }
 
 // 0x82B48D88
-void R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(bool enable)
+void Audio_EnableBitQuantiser(bool enable)
 {
     R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect(g_audioSystem->masteringVoice, enable);
 }
@@ -387,32 +387,32 @@ float Audio_LinearToDecibelsThunk(float volume)
 }
 
 // 0x82B48908
-void EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48908(void* handle, Entity** entity, int32_t* index)
+void Audio_GetSoundEntity(void* handle, Entity** entity, int32_t* index)
 {
-    const uint32_t workspace = g_audioSystem->vf17(handle);
+    const uint32_t workspace = g_audioSystem->GetSoundWorkspace(handle);
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
-        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->vf15(source, entity, index);
+        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->GetSoundSourceEntity(source, entity, index);
 }
 
 // 0x82B48BA0
-void EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48BA0(void* handle, Entity* entity, int32_t index,
+void Audio_AttachSoundToEntity(void* handle, Entity* entity, int32_t index,
                                                                   uint32_t workspace)
 {
     const int32_t source = AudioEmitter_GetSourceId(handle);
     if (workspace != 0xFFFFFFFF && source != -1)
-        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->vf14(source, entity, index);
+        R1_Audio_AudioSoundSourceManager_c_GetManager(workspace)->SetSoundSourceEntity(source, entity, index);
 }
 
 // 0x82B48C48
-void avatar_Destroy_helper_82B48C48(const Entity* entity)
+void Audio_StopEntitySounds(const Entity* entity)
 {
-    avatar_Destroy_helper_82B4F950(R1_Audio_util_82222D18(), entity);
+    AudioWorkspaceManager_StopEntitySounds(AudioWorkspaceManager_GetInstance(), entity);
 }
 
-// 0x82B4F950. Hands the entity to the vf16 of every workspace's sound source manager.
-void avatar_Destroy_helper_82B4F950(AudioWorkspaceManager_c* manager, const Entity* entity)
+// 0x82B4F950. Stops the entity's sounds in every workspace's sound source manager.
+void AudioWorkspaceManager_StopEntitySounds(AudioWorkspaceManager_c* manager, const Entity* entity)
 {
     for (const auto& [id, workspace] : manager->workspaces)
-        workspace->sourceManager->vf16(entity);
+        workspace->sourceManager->StopEntitySounds(entity);
 }

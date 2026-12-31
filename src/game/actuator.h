@@ -17,7 +17,7 @@ public:
     static void operator delete(void* p, std::size_t size);
     void ApplyAction(const HavokStepInfo* step) override; // 0x82334888
 
-    void Activate();      // 0x823346B0, UsesStr_Actuator_active
+    void Activate();      // 0x823346B0
     bool UpdatePhantom(); // 0x82335348
     void ApplyLinear(const HavokStepInfo* step);  // 0x82334B40
     void ApplyAngular(const HavokStepInfo* step); // 0x82334D78
@@ -32,7 +32,7 @@ public:
     Vec4 velocity;                    // 0x60, the body's linear velocity, that step
     Vec4 forceScale;                  // 0x70, scales the force by axis; all 1 to start
     float linearDamping;              // 0x80, scales the linear damping
-    float unk84;                      // 0x84
+    float linearSmoothing;                      // 0x84
     float linearPeriod;               // 0x88, the linear period, at least two steps
     float inverseLinearPeriodSquared; // 0x8C, one over its square
     float inverseLinearPeriod;        // 0x90, one over it
@@ -61,7 +61,7 @@ public:
 };
 
 // Gives the actuator new targets, starting from its body's velocities, and makes it active.
-void Vehicle_util_82334750(Actuator* actuator, const Vec4& position, const Vec4& rotation); // 0x82334750
+void Actuator_SetTargets(Actuator* actuator, const Vec4& position, const Vec4& rotation); // 0x82334750
 
 class RigidBodyProbe; // 0x82115E60
 struct Entity;
@@ -71,7 +71,7 @@ struct Entity;
 class HavokActionRigidBodyPhysics final : public HavokUnaryAction
 {
 public:
-    HavokActionRigidBodyPhysics(RigidBodyProbe* probe, void* body); // inlined in RigidBodyPhysics_822AD790
+    HavokActionRigidBodyPhysics(RigidBodyProbe* probe, void* body); // inlined in Entity_StartProbe
     ~HavokActionRigidBodyPhysics() override;                        // 0x823390B8
     static void operator delete(void* p, std::size_t size);
     void ApplyAction(const HavokStepInfo* step) override; // 0x82339128, HavokActionRigidBodyPhysics_ApplyRigidBodyPhysicsAction
@@ -79,24 +79,24 @@ public:
     RigidBodyProbe* probe; // 0x1C, the probe
     int32_t unk20;         // 0x20
     int32_t isRunning;     // 0x24, set while it runs
-    int32_t probeFlags;    // 0x28, the flags the probe's vf1 gets; -1, all of them
+    int32_t probeFlags;    // 0x28, the flags the probe's GatherForces gets; -1, all of them
 };
 
 // The applyForce, applyTorque and applyAngularImpulse the game's actions share: the body is activated, then its
-// motion's vf22, vf23 or vf20.
-void Common_util_82256130(void* body, float deltaTime, const Vec4* force);  // 0x82256130
-void Common_util_82257300(void* body, float deltaTime, const Vec4* torque); // 0x82257300
-void Common_util_82335580(void* body, const Vec4* impulse);                 // 0x82335580
+// motion takes the force, torque or impulse.
+void HavokRigidBody_ApplyForce(void* body, float deltaTime, const Vec4* force);  // 0x82256130
+void HavokRigidBody_ApplyTorque(void* body, float deltaTime, const Vec4* torque); // 0x82257300
+void HavokRigidBody_ApplyAngularImpulse(void* body, const Vec4* impulse);                 // 0x82335580
 // With a probe and a body in a world (not of motion type 7), gives the entity a HavokActionRigidBodyPhysics.
-void RigidBodyPhysics_822AD790(Entity* entity, void* body); // 0x822AD790, the Xbox passes &entity->probe
-void RigidBodyPhysics_822AD790(struct Entity_758* entry, void* body); // likewise its probe
+void Entity_StartProbe(Entity* entity, void* body); // 0x822AD790, the Xbox passes &entity->probe
+void Entity_StartProbe(struct MovingPart* entry, void* body); // likewise its probe
 // Makes the entity's probe a BoxBodyProbe or SphereBodyProbe sized to the body; the Xbox passes &entity->probe.
-void avatar_util_822AD410(Entity* entity, void* body, bool unk, uint32_t unk2); // 0x822AD410
-void avatar_util_822AD410(struct Entity_758* entry, void* body, bool unk, uint32_t dragLevel); // likewise its probe
+void Entity_MakeProbe(Entity* entity, void* body, bool unk, uint32_t unk2); // 0x822AD410
+void Entity_MakeProbe(struct MovingPart* entry, void* body, bool unk, uint32_t dragLevel); // likewise its probe
 // The body's shape's box with no transform, w 0 in both corners.
-void avatar_util_821C1CC8(void* body, Vec4* min, Vec4* max); // 0x821C1CC8
-// Sets its probe's unk104 to its totalVolume times scale (0 to 0.9), and unk61C and unk620 from it.
-void Vehicle_util_822ACEB0(Entity* entity, float scale); // 0x822ACEB0
+void HavokRigidBody_GetShapeBox(void* body, Vec4* min, Vec4* max); // 0x821C1CC8
+// Sets its probe's unk104 to its totalVolume times scale (0 to 0.9), then probeShareVolume and probeVolumeShare.
+void Entity_SetProbeVolumeShare(Entity* entity, float scale); // 0x822ACEB0
 
 // The x, y and z axes, set by static initializers.
 extern Vec4 g_axisX;
@@ -104,11 +104,11 @@ extern Vec4 g_axisY;
 extern Vec4 g_axisZ;
 // The box of the half extents turned by the transform's rows 0 to 2, grown by tolerance, about its r[3]; out is
 // {min, max}.
-void VehicleBlockContainer_util(const Matrix44* transform, const Vec4* halfExtents, float tolerance,
+void Matrix44_GetBoxAabb(const Matrix44* transform, const Vec4* halfExtents, float tolerance,
                                 Vec4* out); // 0x823343C8
 // The turn from current to target, as an axis times an angle; the angle is at most the step's length times
 // g_maxTurnRate.
-Vec4 Class82115548_vf3_helper_82335100(const Vec4& current, const Vec4& target,
+Vec4 Actuator_GetLimitedTurn(const Vec4& current, const Vec4& target,
                                        const HavokStepInfo* step); // 0x82335100
 
 extern float g_maxActuatorTorque; // 0x82D9A16C, 6e8: the torque past which the body is held, and smoothedTorque's most

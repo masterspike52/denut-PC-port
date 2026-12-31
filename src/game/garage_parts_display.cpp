@@ -101,7 +101,7 @@ Profile* ScenePlayer(const UIScene* scene)
     return scene->userIndex == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(scene->userIndex);
 }
 
-ChallengesSlot& PartsSlot(const GaragePartsDisplay* scene)
+GaragePlayerSlot& PartsSlot(const GaragePartsDisplay* scene)
 {
     return scene->garage->slots[Player_SlotFromController(scene->player)];
 }
@@ -109,7 +109,7 @@ ChallengesSlot& PartsSlot(const GaragePartsDisplay* scene)
 void PlayCue(const GaragePartsDisplay* scene, int32_t cue)
 {
     if (!scene->muteCount)
-        GaragePartsDisplay_util_82633D78(PartsSlot(scene).editor, cue, nullptr);
+        VehicleEditor_PlayCue(PartsSlot(scene).editor, cue, nullptr);
 }
 
 bool Moving(int32_t state)
@@ -165,10 +165,10 @@ int32_t EntryGroupIndex(const GaragePartsDisplay_ListEntries* list, int32_t inde
     return -1;
 }
 
-// The highlight shows on groupings with locked blocks, while no tutorial runs.
-int32_t ShowsHighlight(const InlineArray& groups, int32_t index, const ChallengesSlot& slot)
+// The highlight shows on groupings with unseen blocks, while no tutorial runs.
+int32_t ShowsHighlight(const InlineArray& groups, int32_t index, const GaragePlayerSlot& slot)
 {
-    return Group(groups, index).lockedCount > 0 && !slot.tutorialAsset;
+    return Group(groups, index).unseenCount > 0 && !slot.tutorialAsset;
 }
 
 // As _wcsupr_s in the C locale, done only for the first two languages.
@@ -202,9 +202,9 @@ void ShowPreviewerBlock(GaragePartsDisplay* scene, void* list, int32_t index)
     if (!Entries(list))
         return;
     AssetId block = 0;
-    GaragePartsDisplay_util_825BD0D8(index, scene->player, &block);
+    GaragePartsDisplay_GetEntryBlockAndCount(index, scene->player, &block);
     IngameView_PreviewerSetBlockSize(scene->player, &block, 1);
-    GaragePartsDisplay_util_825562A8(scene->player, 1);
+    IngameView_PreviewerShowPartSize(scene->player, 1);
 }
 
 // Plays a part's due frames once it's at the end its out flag starts from.
@@ -237,7 +237,7 @@ int32_t GaragePartsDisplay::ProcessMessage(XuiMessage* message)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
         if (notify->kind == kNotifyFocusMoved)
-            return GaragePartsDisplay_util_825BB4D0(this, notify->source, static_cast<const ListMoveData*>(notify->payload),
+            return GaragePartsDisplay_c_OnFocusMoved(this, notify->source, static_cast<const ListMoveData*>(notify->payload),
                                                     &message->isHandled);
     }
     return UIScene::ProcessMessage(message);
@@ -265,7 +265,7 @@ int32_t GaragePartsDisplay::OnInit(const void* data)
     mainState = kHidden;
     sub1State = kHidden;
     sub2State = kHidden;
-    pageState = kHidden;
+    pageHideState = kHidden;
     mainEndFrame = kNoFrame;
     sub1StartFrame = kNoFrame;
     sub1EndFrame = kNoFrame;
@@ -277,7 +277,7 @@ int32_t GaragePartsDisplay::OnInit(const void* data)
     garage = params->garage;
     player = params->player;
     char16_t text[kTextSize] = {};
-    const char16_t* current = Common_util_82A257D0(classListTitle);
+    const char16_t* current = XuiTextElement_GetText(classListTitle);
     if (!current)
         current = u"(null)";
     std::string key = std::string(kSection) + "_";
@@ -286,7 +286,7 @@ int32_t GaragePartsDisplay::OnInit(const void* data)
     if (key.size() > kKeySize - 1)
         key.resize(kKeySize - 1);
     LocTextReader_Get(&garage->locText, key.c_str(), text, kTextSize, 1);
-    Common_util_82A25780(classListTitle, text);
+    XuiTextElement_SetText(classListTitle, text);
     className[0] = 0;
     sub1Name[0] = 0;
     GaragePartsDisplay_FillClassList(Classes(this), garage, player, className, sub1Name);
@@ -303,9 +303,9 @@ int32_t GaragePartsDisplay::OnInit(const void* data)
 }
 
 // 0x825BAE80. The lists drop presses while the page part moves; the slot's partsDisplayIsBusy says whether any does.
-void GaragePartsDisplay::vf6(float frameTime)
+void GaragePartsDisplay::Update(float frameTime)
 {
-    GaragePartsDisplay_c_vf6_helper(this, pageState == kComingIn || pageState == kGoingOut || pageState == kShown);
+    GaragePartsDisplay_c_SetListsBlockInput(this, pageHideState == kComingIn || pageHideState == kGoingOut || pageHideState == kShown);
     if (!foundFrames)
     {
         foundFrames = 1;
@@ -323,20 +323,20 @@ void GaragePartsDisplay::vf6(float frameTime)
     if (foundFrames)
     {
         XuiTimeline* timeline = nullptr;
-        if (Common_util_821CC990(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
+        if (XuiElementGetTimeline(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
             GaragePartsDisplay_c_UpdateTransitions(this, timeline->namedFrames[timeline->reachedFrame].name);
     }
-    if (pageState != kComingIn && pageState != kShown)
-        UsesStr_closeinfo(garage, player, previewerFollows);
-    PartsSlot(this).partsDisplayIsBusy = Moving(mainState) || Moving(sub1State) || Moving(sub2State) || Moving(pageState);
+    if (pageHideState != kComingIn && pageHideState != kShown)
+        Garage_SetWorkshopFaceButtons(garage, player, previewerFollows);
+    PartsSlot(this).partsDisplayIsBusy = Moving(mainState) || Moving(sub1State) || Moving(sub2State) || Moving(pageHideState);
 }
 
 // 0x825BB0A8. Back leaves the page or the display, info shows the block, left and right move between the lists and
 // an entry picks its block.
-int32_t GaragePartsDisplay::vf13(void* source, int32_t, uint8_t user)
+int32_t GaragePartsDisplay::OnPressing(void* source, int32_t, uint8_t user)
 {
     Profile* const pressed = user == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(user);
-    if (Moving(mainState) || Moving(sub1State) || Moving(sub2State) || Moving(pageState) || pageState == kShown)
+    if (Moving(mainState) || Moving(sub1State) || Moving(sub2State) || Moving(pageHideState) || pageHideState == kShown)
         return 0;
     if (IngameView_GetComponentInfoScene(g_app->layoutStack, pressed) || page == kNoPage)
         return 0;
@@ -387,7 +387,7 @@ int32_t GaragePartsDisplay::vf13(void* source, int32_t, uint8_t user)
             return 0;
         }
         const GaragePartsDisplay_ListEntries* const entries = Entries(list);
-        const int32_t current = XuiSend_XM_2007(list);
+        const int32_t current = XuiList_GetCurrentItem(list);
         if (!entries)
             return 0;
         // The Xbox leaves the block unset without a current item.
@@ -396,10 +396,10 @@ int32_t GaragePartsDisplay::vf13(void* source, int32_t, uint8_t user)
         if (current != kNoItem)
         {
             PlayCue(this, kPickCue);
-            count = GaragePartsDisplay_util_825BD0D8(current, player, &block);
+            count = GaragePartsDisplay_GetEntryBlockAndCount(current, player, &block);
         }
         if (block)
-            IngameView_ShowComponentInfoForBlock(player, GaragePartsDisplay_c_vf13_callback, this, &block, 0, count, 0,
+            IngameView_ShowComponentInfoForBlock(player, GaragePartsDisplay_c_OnComponentInfoClosed, this, &block, 0, count, 0,
                                                  nullptr, 0, nullptr, nullptr);
         return 0;
     }
@@ -429,12 +429,12 @@ int32_t GaragePartsDisplay::vf13(void* source, int32_t, uint8_t user)
         if (g_garageSub2Groups.count)
             GaragePartsDisplay_c_OpenSelectedEntry(this);
         else
-            GaragePartsDisplay_c_vf13_helper_825BCC40(this, sub1List, &pickedBlock);
+            GaragePartsDisplay_c_PickSelectedBlock(this, sub1List, &pickedBlock);
         return 1;
     }
     if (source == sub2List)
     {
-        GaragePartsDisplay_c_vf13_helper_825BCC40(this, sub2List, &pickedBlock);
+        GaragePartsDisplay_c_PickSelectedBlock(this, sub2List, &pickedBlock);
         return 1;
     }
     return 0;
@@ -449,7 +449,7 @@ void GaragePartsDisplay_UpdateListItemArrows(void* list, int32_t index, int32_t 
     void* leftArrow = nullptr;
     void* rightArrow = nullptr;
     void* visual = nullptr;
-    XuiControlGetVisual(XuiSend_XM_2009(items->object, index), &visual);
+    XuiControlGetVisual(XuiList_GetItemControl(items->object, index), &visual);
     XuiElementGetChildById(visual, u"arrow_left", &leftArrow);
     XuiElementGetChildById(visual, u"arrow_right", &rightArrow);
     XuiElementSetShow(leftArrow, left);
@@ -457,29 +457,29 @@ void GaragePartsDisplay_UpdateListItemArrows(void* list, int32_t index, int32_t 
 }
 
 // 0x825BB4D0. While the page part moves it takes the notify; a move it can't make enabled takes it too.
-int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source, const ListMoveData* move,
+int32_t GaragePartsDisplay_c_OnFocusMoved(GaragePartsDisplay* scene, void* source, const ListMoveData* move,
                                          int32_t* handled)
 {
     int32_t page = 2;
     const LevelDialogHint* hint = nullptr;
-    if (scene->pageState == kComingIn || scene->pageState == kGoingOut || scene->pageState == kShown)
+    if (scene->pageHideState == kComingIn || scene->pageHideState == kGoingOut || scene->pageHideState == kShown)
     {
         *handled = 1;
         return 0;
     }
     if (source == scene->classList)
     {
-        int32_t index = XuiSend_XM_2007(scene->classList);
+        int32_t index = XuiList_GetCurrentItem(scene->classList);
         if (index != kNoItem)
         {
             scene->previewerFollows = 0;
-            if (!GaragePartsDisplay_util_helper_825BC610(scene, &scene->classList, &index, move))
+            if (!GaragePartsDisplay_c_SkipDisabledItems(scene, &scene->classList, &index, move))
             {
                 *handled = 1;
                 return 0;
             }
             PlayCue(scene, kMoveCue);
-            if (const GarageClassGrouping* const grouping = GaragePartsDisplay_shared(index))
+            if (const GarageClassGrouping* const grouping = GarageBlocks_OpenClass(index))
                 String_CopyTruncated(scene->className, sizeof(scene->className), grouping->name);
             hint = &ClassGrouping(index).hint;
             GaragePartsDisplay_UpdateListItemArrows(scene->classList, index, 0, 1);
@@ -488,16 +488,16 @@ int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source
     }
     if (source == scene->sub1List)
     {
-        int32_t index = XuiSend_XM_2007(scene->sub1List);
+        int32_t index = XuiList_GetCurrentItem(scene->sub1List);
         if (index != kNoItem)
         {
-            if (!GaragePartsDisplay_util_helper_825BC610(scene, &scene->sub1List, &index, move))
+            if (!GaragePartsDisplay_c_SkipDisabledItems(scene, &scene->sub1List, &index, move))
             {
                 *handled = 1;
                 return 0;
             }
             PlayCue(scene, kMoveCue);
-            const GarageClassGrouping* const grouping = GaragePartsDisplay_util_helper_824FAAC8(index);
+            const GarageClassGrouping* const grouping = GarageBlocks_OpenGrouping(index);
             hint = &Grouping(g_garageSub1Groupings, Group(g_garageSub1Groups, index).grouping).hint;
             if (grouping)
                 String_CopyTruncated(scene->sub1Name, sizeof(scene->sub1Name), grouping->name);
@@ -507,7 +507,7 @@ int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source
                 scene->previewerFollows = 1;
                 ShowPreviewerBlock(scene, scene->sub1List, index);
                 if (!PartsSlot(scene).tutorialAsset)
-                    GaragePartsDisplay_util_helper_824FB1E8(scene->player, XuiSend_XM_2007(scene->classList), index, -1);
+                    GarageBlocks_MarkPickedBlockSeen(scene->player, XuiList_GetCurrentItem(scene->classList), index, -1);
             }
             else
             {
@@ -520,10 +520,10 @@ int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source
     }
     if (source == scene->sub2List)
     {
-        int32_t index = XuiSend_XM_2007(scene->sub2List);
+        int32_t index = XuiList_GetCurrentItem(scene->sub2List);
         if (index != kNoItem)
         {
-            if (!GaragePartsDisplay_util_helper_825BC610(scene, &scene->sub2List, &index, move))
+            if (!GaragePartsDisplay_c_SkipDisabledItems(scene, &scene->sub2List, &index, move))
             {
                 *handled = 1;
                 return 0;
@@ -534,16 +534,16 @@ int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source
             ShowPreviewerBlock(scene, scene->sub2List, index);
             if (!PartsSlot(scene).tutorialAsset)
             {
-                const int32_t sub1 = XuiSend_XM_2007(scene->sub1List);
-                GaragePartsDisplay_util_helper_824FB1E8(scene->player, XuiSend_XM_2007(scene->classList), sub1, index);
+                const int32_t sub1 = XuiList_GetCurrentItem(scene->sub1List);
+                GarageBlocks_MarkPickedBlockSeen(scene->player, XuiList_GetCurrentItem(scene->classList), sub1, index);
             }
             GaragePartsDisplay_UpdateListItemArrows(scene->sub2List, index, 1, 0);
             page = 2;
         }
     }
     if (hint && !PartsSlot(scene).tutorialAsset)
-        SharedVf6_util_825138C0(scene->garage->world->level, scene->player, hint);
-    GaragePartsDisplay_util_825BC120(scene, page);
+        WorldLevel_SetHint(scene->garage->world->level, scene->player, hint);
+    GaragePartsDisplay_c_UpdateEnabledItems(scene, page);
     if (!scene->hadSelectionChange)
         scene->hadSelectionChange = 1;
     return 0;
@@ -552,13 +552,13 @@ int32_t GaragePartsDisplay_util_825BB4D0(GaragePartsDisplay* scene, void* source
 // 0x825BB978
 void GaragePartsDisplay_c_OpenSelectedClass(GaragePartsDisplay* scene)
 {
-    if (!XuiSend_XM_2024(scene->classList, XuiSend_XM_2007(scene->classList)))
+    if (!XuiList_IsItemEnabled(scene->classList, XuiList_GetCurrentItem(scene->classList)))
         return;
     GaragePartsDisplay_ListEntries* const entries = Entries(scene->sub1List);
     GaragePartsDisplay_ListClasses* const classes = Classes(scene);
     GaragePartsDisplay_FillEntryList(entries, scene->garage, scene->player, 1, scene->className, scene->sub1Name);
-    Common_util_82A25780(scene->sub1ListTitle, Class82156DB0_util_823B2038(classes)->columns[0].text);
-    j_XuiElementSetUserFocus(Entries(scene->sub1List)->object, scene->userIndex);
+    XuiTextElement_SetText(scene->sub1ListTitle, XuiClassList_GetShownCurrentItem(classes)->columns[0].text);
+    XuiElement_FocusForUser(Entries(scene->sub1List)->object, scene->userIndex);
     scene->page = 1;
     if (scene->sub1State == kGoingOut || scene->sub1State == kHidden)
     {
@@ -573,13 +573,13 @@ void GaragePartsDisplay_c_OpenSelectedClass(GaragePartsDisplay* scene)
 void GaragePartsDisplay_c_SelectSavedClass(GaragePartsDisplay* scene)
 {
     GaragePartsDisplay_ListClasses* const list = Classes(scene);
-    for (int32_t i = 0; i < list->vf12(); ++i)
+    for (int32_t i = 0; i < list->GetItemCount(); ++i)
     {
         const char* const saved = PartsSlot(scene).tutorialClass;
         if (!saved[0] || std::strcmp(ClassGrouping(i).name, saved) != 0)
             continue;
-        Common_util_82570CA0(scene->classList, i);
-        if (const GarageClassGrouping* const grouping = GaragePartsDisplay_shared(i))
+        XuiList_SetCurrentItem(scene->classList, i);
+        if (const GarageClassGrouping* const grouping = GarageBlocks_OpenClass(i))
             String_CopyTruncated(scene->className, sizeof(scene->className), grouping->name);
         return;
     }
@@ -588,7 +588,7 @@ void GaragePartsDisplay_c_SelectSavedClass(GaragePartsDisplay* scene)
 // 0x825BBBB8
 void GaragePartsDisplay_c_BackToClassList(GaragePartsDisplay* scene)
 {
-    j_XuiElementSetUserFocus(Classes(scene)->object, scene->userIndex);
+    XuiElement_FocusForUser(Classes(scene)->object, scene->userIndex);
     scene->page = 0;
     if (scene->sub1State != kComingIn && scene->sub1State != kShown)
         return;
@@ -604,13 +604,13 @@ void GaragePartsDisplay_c_BackToClassList(GaragePartsDisplay* scene)
 // 0x825BBCB0
 void GaragePartsDisplay_c_OpenSelectedEntry(GaragePartsDisplay* scene)
 {
-    if (!XuiSend_XM_2024(scene->sub1List, XuiSend_XM_2007(scene->sub1List)))
+    if (!XuiList_IsItemEnabled(scene->sub1List, XuiList_GetCurrentItem(scene->sub1List)))
         return;
     GaragePartsDisplay_ListEntries* const second = Entries(scene->sub2List);
     GaragePartsDisplay_ListEntries* const first = Entries(scene->sub1List);
     GaragePartsDisplay_FillEntryList(second, scene->garage, scene->player, 2, scene->className, scene->sub1Name);
-    Common_util_82A25780(scene->sub2ListTitle, Class82156DB0_util_823B2038(first)->columns[0].text);
-    j_XuiElementSetUserFocus(Entries(scene->sub2List)->object, scene->userIndex);
+    XuiTextElement_SetText(scene->sub2ListTitle, XuiClassList_GetShownCurrentItem(first)->columns[0].text);
+    XuiElement_FocusForUser(Entries(scene->sub2List)->object, scene->userIndex);
     scene->page = 2;
     if (scene->sub2State == kGoingOut || scene->sub2State == kHidden)
     {
@@ -624,7 +624,7 @@ void GaragePartsDisplay_c_OpenSelectedEntry(GaragePartsDisplay* scene)
 // 0x825BBDB0
 void GaragePartsDisplay_c_BackToEntryList(GaragePartsDisplay* scene)
 {
-    j_XuiElementSetUserFocus(Entries(scene->sub1List)->object, scene->userIndex);
+    XuiElement_FocusForUser(Entries(scene->sub1List)->object, scene->userIndex);
     scene->page = 1;
     if (scene->sub2State != kComingIn && scene->sub2State != kShown)
         return;
@@ -637,9 +637,9 @@ void GaragePartsDisplay_c_BackToEntryList(GaragePartsDisplay* scene)
 }
 
 // 0x825BBEA0
-void GaragePartsDisplay_c_vf13_helper_825BBEA0(GaragePartsDisplay* scene, int32_t pick)
+void GaragePartsDisplay_c_HidePage(GaragePartsDisplay* scene, int32_t pick)
 {
-    if (scene->pageState != kGoingOut && scene->pageState != kHidden)
+    if (scene->pageHideState != kGoingOut && scene->pageHideState != kHidden)
         return;
     switch (scene->page)
     {
@@ -658,68 +658,68 @@ void GaragePartsDisplay_c_vf13_helper_825BBEA0(GaragePartsDisplay* scene, int32_
     default:
         break;
     }
-    scene->pageGoesOut = 0;
+    scene->pageComesBack = 0;
     if (!pick)
         return;
     PartsSlot(scene).spawnBlock = scene->pickedBlock;
-    GaragePartsDisplay_util_82633D78(PartsSlot(scene).editor, kPickedCue, nullptr);
-    EntityAvatarPitStop_SetGarageMode(scene->garage, scene->player, kModePlaceBlock, 1);
+    VehicleEditor_PlayCue(PartsSlot(scene).editor, kPickedCue, nullptr);
+    Garage_SetMode(scene->garage, scene->player, kModePlaceBlock, 1);
 }
 
 // 0x825BC120. Each list's items follow the tutorial's grouping names; an entry list also opens up when its parent's
 // current item is enabled and the tutorial names none at its level.
-void GaragePartsDisplay_util_825BC120(GaragePartsDisplay* scene, int32_t page)
+void GaragePartsDisplay_c_UpdateEnabledItems(GaragePartsDisplay* scene, int32_t page)
 {
     int32_t classEnabled = 0;
     int32_t sub1Enabled = 0;
     if ((scene->mainState == kComingIn || scene->mainState == kShown) && page >= 0)
     {
         GaragePartsDisplay_ListClasses* const list = Classes(scene);
-        for (int32_t i = 0; i < list->vf12(); ++i)
+        for (int32_t i = 0; i < list->GetItemCount(); ++i)
         {
-            const ChallengesSlot& slot = PartsSlot(scene);
+            const GaragePlayerSlot& slot = PartsSlot(scene);
             const int32_t enabled = AllowedBy(slot.tutorialClass, ClassGrouping(i).name);
-            if (i == XuiSend_XM_2007(scene->classList))
+            if (i == XuiList_GetCurrentItem(scene->classList))
                 classEnabled = enabled;
-            Class8214D590_util(list->object, i, enabled);
-            Common_util_823B2730(list->Item(i), enabled);
+            XuiList_SetItemEnabled(list->object, i, enabled);
+            ListItem_SetEnabled(list->Item(i), enabled);
             GaragePartsDisplay_SetListItemHighlight(list, i, ShowsHighlight(g_garageClassGroups, i, PartsSlot(scene)));
         }
     }
     if ((scene->sub1State == kComingIn || scene->sub1State == kShown) && page >= 1)
     {
         GaragePartsDisplay_ListEntries* const list = Entries(scene->sub1List);
-        for (int32_t i = 0; i < list->vf12(); ++i)
+        for (int32_t i = 0; i < list->GetItemCount(); ++i)
         {
-            const ChallengesSlot& slot = PartsSlot(scene);
+            const GaragePlayerSlot& slot = PartsSlot(scene);
             const char* const name = Grouping(g_garageSub1Groupings, EntryGroupIndex(list, i)).name;
             const int32_t enabled =
                 (classEnabled && !slot.tutorialGrouping[0]) || std::strcmp(name, slot.tutorialGrouping) == 0 ? 1 : 0;
-            if (i == XuiSend_XM_2007(scene->sub1List))
+            if (i == XuiList_GetCurrentItem(scene->sub1List))
                 sub1Enabled = enabled;
-            Class8214D590_util(list->object, i, enabled);
-            Common_util_823B2730(list->Item(i), enabled);
+            XuiList_SetItemEnabled(list->object, i, enabled);
+            ListItem_SetEnabled(list->Item(i), enabled);
             GaragePartsDisplay_SetListItemHighlight(list, i, ShowsHighlight(g_garageSub1Groups, i, PartsSlot(scene)));
         }
     }
     if ((scene->sub2State == kComingIn || scene->sub2State == kShown) && page >= 2)
     {
         GaragePartsDisplay_ListEntries* const list = Entries(scene->sub2List);
-        for (int32_t i = 0; i < list->vf12(); ++i)
+        for (int32_t i = 0; i < list->GetItemCount(); ++i)
         {
-            const ChallengesSlot& slot = PartsSlot(scene);
+            const GaragePlayerSlot& slot = PartsSlot(scene);
             const char* const name = Grouping(g_garageSub2Groupings, EntryGroupIndex(list, i)).name;
             const int32_t enabled =
                 (sub1Enabled && !slot.tutorialSubGrouping[0]) || std::strcmp(name, slot.tutorialSubGrouping) == 0 ? 1 : 0;
-            Class8214D590_util(list->object, i, enabled);
-            Common_util_823B2730(list->Item(i), enabled);
+            XuiList_SetItemEnabled(list->object, i, enabled);
+            ListItem_SetEnabled(list->Item(i), enabled);
             GaragePartsDisplay_SetListItemHighlight(list, i, ShowsHighlight(g_garageSub2Groups, i, PartsSlot(scene)));
         }
     }
 }
 
 // 0x825BC610. Without a move it takes nothing; failing an enabled item, the item moved from is made current again.
-int32_t GaragePartsDisplay_util_helper_825BC610(GaragePartsDisplay* scene, void* const* list, int32_t* index,
+int32_t GaragePartsDisplay_c_SkipDisabledItems(GaragePartsDisplay* scene, void* const* list, int32_t* index,
                                                 const ListMoveData* move)
 {
     if (!move)
@@ -731,26 +731,26 @@ int32_t GaragePartsDisplay_util_helper_825BC610(GaragePartsDisplay* scene, void*
         step = step > 0 ? 1 : -1;
     XuiClassList* const items = XuiClassList_c_FromHandle(*list);
     // The Xbox loops for good when the move stayed on a disabled item; this stops after the one look.
-    for (int32_t i = *index; i >= 0 && i < items->vf12(); i += step)
+    for (int32_t i = *index; i >= 0 && i < items->GetItemCount(); i += step)
     {
-        if (XuiSend_XM_2024(*list, i))
+        if (XuiList_IsItemEnabled(*list, i))
         {
             found = 1;
-            Common_util_82570DF8(*list, i);
+            XuiList_SetCurrentItemInView(*list, i);
             *index = i;
             break;
         }
         if (!step)
             break;
     }
-    if (!found && XuiSend_XM_2024(*list, move->from))
-        Common_util_82570DF8(*list, move->from);
+    if (!found && XuiList_IsItemEnabled(*list, move->from))
+        XuiList_SetCurrentItemInView(*list, move->from);
     --scene->muteCount;
     return found;
 }
 
 // 0x825BC710. Sets each list's blocksInput, which has it drop presses.
-void GaragePartsDisplay_c_vf6_helper(GaragePartsDisplay* scene, int32_t take)
+void GaragePartsDisplay_c_SetListsBlockInput(GaragePartsDisplay* scene, int32_t take)
 {
     XuiClassList* const lists[] = {Classes(scene), Entries(scene->sub1List), Entries(scene->sub2List)};
     for (XuiClassList* const list : lists)
@@ -833,46 +833,46 @@ void GaragePartsDisplay_c_UpdateTransitions(GaragePartsDisplay* scene, const cha
             scene->sub2State = kHidden;
         }
     }
-    else if (scene->pageState == kComingIn)
+    else if (scene->pageHideState == kComingIn)
     {
         if (reached(kHideDone) || reached(kHide2Done) || reached(kHide3Done))
         {
-            scene->pageState = kShown;
+            scene->pageHideState = kShown;
             scene->pageStartFrame = kNoFrame;
             scene->pageEndFrame = kNoFrame;
         }
     }
-    else if (scene->pageState == kGoingOut)
+    else if (scene->pageHideState == kGoingOut)
     {
         if (reached(kShowDone) || reached(kShow2Done) || reached(kShow3Done))
         {
             scene->pageStartFrame = kNoFrame;
             scene->pageEndFrame = kNoFrame;
-            scene->pageState = kHidden;
+            scene->pageHideState = kHidden;
             scene->buttonDelay = 0.0f;
         }
     }
     PlayDue(scene, scene->mainState, scene->mainStartFrame, scene->mainEndFrame, scene->mainGoesOut);
     PlayDue(scene, scene->sub1State, scene->sub1StartFrame, scene->sub1EndFrame, scene->sub1GoesOut);
     PlayDue(scene, scene->sub2State, scene->sub2StartFrame, scene->sub2EndFrame, scene->sub2GoesOut);
-    PlayDue(scene, scene->pageState, scene->pageStartFrame, scene->pageEndFrame, scene->pageGoesOut);
+    PlayDue(scene, scene->pageHideState, scene->pageStartFrame, scene->pageEndFrame, scene->pageComesBack);
 }
 
 // 0x825BCC40. Picks the current entry's block when the player has one, else shows the garage's hint for none.
-void GaragePartsDisplay_c_vf13_helper_825BCC40(GaragePartsDisplay* scene, void* list, AssetId* block)
+void GaragePartsDisplay_c_PickSelectedBlock(GaragePartsDisplay* scene, void* list, AssetId* block)
 {
     Entries(list);
-    const int32_t index = XuiSend_XM_2007(list);
+    const int32_t index = XuiList_GetCurrentItem(list);
     if (index == kNoItem)
         return;
-    if (GaragePartsDisplay_util_825BD0D8(index, scene->player, block))
+    if (GaragePartsDisplay_GetEntryBlockAndCount(index, scene->player, block))
     {
         PlayCue(scene, kPickCue);
-        GaragePartsDisplay_c_vf13_helper_825BBEA0(scene, 1);
+        GaragePartsDisplay_c_HidePage(scene, 1);
     }
     else
     {
-        Class8215BD30_util_824F0208(scene->garage, scene->player, kNoBlockHint);
+        Garage_ShowHint(scene->garage, scene->player, kNoBlockHint);
     }
 }
 
@@ -882,20 +882,20 @@ GaragePartsDisplay_ListClasses::~GaragePartsDisplay_ListClasses()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t GaragePartsDisplay_ListClasses::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825BCD40. The class's name; it's disabled without blocks, then enabled again when the tutorial allows it.
-int32_t GaragePartsDisplay_ListClasses::vf10(int32_t index, GameListItem* item)
+int32_t GaragePartsDisplay_ListClasses::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const int32_t group = Group(g_garageClassGroups, index).grouping;
     const GarageClassGrouping& grouping = Grouping(g_garageClassGroupings, group);
     LocTextReader_Get(&g_blockText, grouping.textKey, text, kTextSize, 1);
-    const ChallengesSlot& slot = garage->slots[Player_SlotFromController(player)];
+    const GaragePlayerSlot& slot = garage->slots[Player_SlotFromController(player)];
     GaragePartsDisplay_SetListItemHighlight(this, index, ShowsHighlight(g_garageClassGroups, index, slot));
     UppercaseIfLatin(text);
     ListItem_SetText(item, 0, text);
@@ -908,20 +908,20 @@ int32_t GaragePartsDisplay_ListClasses::vf10(int32_t index, GameListItem* item)
             count += entry->counts[playerSlot].remaining;
     }
     if (!count)
-        Common_util_823B2730(item, 0);
+        ListItem_SetEnabled(item, 0);
     item->userData = reinterpret_cast<void*>(static_cast<intptr_t>(group));
-    Common_util_823B2730(item, AllowedBy(garage->slots[Player_SlotFromController(player)].tutorialClass, grouping.name));
+    ListItem_SetEnabled(item, AllowedBy(garage->slots[Player_SlotFromController(player)].tutorialClass, grouping.name));
     return 1;
 }
 
 // Returns itemCount, as the shared slot does.
-int32_t GaragePartsDisplay_ListClasses::vf12()
+int32_t GaragePartsDisplay_ListClasses::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x825BCF60
-void GaragePartsDisplay_FillClassList(GaragePartsDisplay_ListClasses* list, Challenges* garage, Profile* player,
+void GaragePartsDisplay_FillClassList(GaragePartsDisplay_ListClasses* list, PitStopGarage* garage, Profile* player,
                                       char* className, char* sub1)
 {
     if (list->itemCount)
@@ -929,7 +929,7 @@ void GaragePartsDisplay_FillClassList(GaragePartsDisplay_ListClasses* list, Chal
         const Array* const items = list->listItems;
         const int32_t count = static_cast<int32_t>((items->end - items->begin) / items->elementSize);
         if (count > 0)
-            Common_util_823B1758(list->object, 0, count);
+            XuiList_DeleteItems(list->object, 0, count);
     }
     list->garage = garage;
     list->player = player;
@@ -937,13 +937,13 @@ void GaragePartsDisplay_FillClassList(GaragePartsDisplay_ListClasses* list, Chal
     list->className = className;
     list->sub1Name = sub1;
     if (list->itemCount > 0)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     void* parent = nullptr;
     XuiElementGetParent(list->object, &parent);
     GaragePartsDisplay* const scene = SceneFromHandle(parent);
     int32_t handled = 0;
     ++scene->muteCount;
-    GaragePartsDisplay_util_825BB4D0(scene, list->object, nullptr, &handled);
+    GaragePartsDisplay_c_OnFocusMoved(scene, list->object, nullptr, &handled);
     --scene->muteCount;
 }
 
@@ -953,14 +953,14 @@ GaragePartsDisplay_ListEntries::~GaragePartsDisplay_ListEntries()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t GaragePartsDisplay_ListEntries::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825BD160. The grouping's name; it's disabled without blocks, then enabled again when the tutorial allows it.
-int32_t GaragePartsDisplay_ListEntries::vf10(int32_t index, GameListItem* item)
+int32_t GaragePartsDisplay_ListEntries::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     int32_t group = 0;
@@ -969,7 +969,7 @@ int32_t GaragePartsDisplay_ListEntries::vf10(int32_t index, GameListItem* item)
     const char* sub1 = nullptr;
     const char* sub2 = nullptr;
     int32_t highlight = 0;
-    const ChallengesSlot& slot = garage->slots[Player_SlotFromController(player)];
+    const GaragePlayerSlot& slot = garage->slots[Player_SlotFromController(player)];
     if (level == 1)
     {
         group = Group(g_garageSub1Groups, index).grouping;
@@ -994,21 +994,21 @@ int32_t GaragePartsDisplay_ListEntries::vf10(int32_t index, GameListItem* item)
     GaragePartsDisplay_SetListItemHighlight(this, index, highlight);
     UppercaseIfLatin(text);
     ListItem_SetText(item, 0, text);
-    if (!GaragePartsDisplay_ListEntries_c_vf10_helper(player, className, sub1, sub2))
-        Common_util_823B2730(item, 0);
+    if (!GarageBlocks_CountRemaining(player, className, sub1, sub2))
+        ListItem_SetEnabled(item, 0);
     item->userData = reinterpret_cast<void*>(static_cast<intptr_t>(group));
-    Common_util_823B2730(item, !required || AllowedBy(required, name));
+    ListItem_SetEnabled(item, !required || AllowedBy(required, name));
     return 1;
 }
 
 // Returns itemCount, as the shared slot does.
-int32_t GaragePartsDisplay_ListEntries::vf12()
+int32_t GaragePartsDisplay_ListEntries::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x825BD398. Level 1 lists g_garageSub1Groups's groupings, level 2 g_garageSub2Groups's.
-void GaragePartsDisplay_FillEntryList(GaragePartsDisplay_ListEntries* list, Challenges* garage, Profile* player,
+void GaragePartsDisplay_FillEntryList(GaragePartsDisplay_ListEntries* list, PitStopGarage* garage, Profile* player,
                                       int32_t level, char* className, char* sub1)
 {
     if (list->itemCount)
@@ -1016,7 +1016,7 @@ void GaragePartsDisplay_FillEntryList(GaragePartsDisplay_ListEntries* list, Chal
         const Array* const items = list->listItems;
         const int32_t count = static_cast<int32_t>((items->end - items->begin) / items->elementSize);
         if (count > 0)
-            Common_util_823B1758(list->object, 0, count);
+            XuiList_DeleteItems(list->object, 0, count);
     }
     list->garage = garage;
     list->level = level;
@@ -1030,23 +1030,23 @@ void GaragePartsDisplay_FillEntryList(GaragePartsDisplay_ListEntries* list, Chal
     else
         list->itemCount = 0;
     if (list->itemCount > 0)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     void* parent = nullptr;
     XuiElementGetParent(list->object, &parent);
     GaragePartsDisplay* const scene = SceneFromHandle(parent);
     int32_t handled = 0;
     ++scene->muteCount;
-    GaragePartsDisplay_util_825BB4D0(scene, list->object, nullptr, &handled);
+    GaragePartsDisplay_c_OnFocusMoved(scene, list->object, nullptr, &handled);
     --scene->muteCount;
 }
 
 // 0x825BD698. Once the component info scene closes: the button menu comes back and the hint closes.
-int32_t GaragePartsDisplay_c_vf13_callback(void* data, int32_t, ComponentInfoEntry*, int32_t)
+int32_t GaragePartsDisplay_c_OnComponentInfoClosed(void* data, int32_t, ComponentInfoEntry*, int32_t)
 {
     auto* const scene = static_cast<GaragePartsDisplay*>(data);
     Profile* const player = ScenePlayer(scene);
     IngameView_ShowButtonMenu(player, kButtonMenu);
-    UsesStr_closeinfo(scene->garage, player, scene->previewerFollows);
+    Garage_SetWorkshopFaceButtons(scene->garage, player, scene->previewerFollows);
     return 1;
 }
 
@@ -1055,7 +1055,7 @@ void GaragePartsDisplay_SetListItemHighlight(XuiClassList* list, int32_t index, 
 {
     void* highlight = nullptr;
     void* visual = nullptr;
-    XuiControlGetVisual(XuiSend_XM_2009(list->object, index), &visual);
+    XuiControlGetVisual(XuiList_GetItemControl(list->object, index), &visual);
     XuiElementGetChildById(visual, u"highlight", &highlight);
     XuiElementSetShow(highlight, show);
 }

@@ -28,7 +28,7 @@ void XuiClasses_Clear(); // lets go of every class still registered, once the ob
 // Properties of an instance or a property object at their place in it.
 int32_t XuiProperty_SetAtOffset(void* instance, uint32_t index, const XuiPropDef* property, void* object,
                                 const XUIElementPropVal* value); // 0x821C01B8
-int32_t XuiObjectGetProperty_util(void* instance, uint32_t index, const XuiPropDef* property, void* object,
+int32_t XuiProperty_GetAtOffset(void* instance, uint32_t index, const XuiPropDef* property, void* object,
                                   XUIElementPropVal* value); // 0x8226FFE8
 int32_t XuiObject_FindPropDefById(void* object, uint32_t id, const XuiPropDef** property,
                                   XuiObjectRecord** owner); // 0x82A18548
@@ -135,7 +135,7 @@ int32_t XuiTimeline_Load(void* object, const std::shared_ptr<XuiXurTimelines>& f
 int32_t XuiTimeline_LoadChild(void* target, const XuiXurTimeline* file, XuiChildTimeline* child); // 0x82A27808
 void XuiTimeline_UpdateLength(XuiTimelineData* timeline);                                         // 0x82A2C648
 void XuiTimeline_ApplyFrame(XuiTimelineData* timeline, int32_t frame); // 0x82A2CDD0, sets a whole frame's values
-void XuiScene_ProcessMessage_helper_82A31940(XuiTimelineData* timeline); // 0x82A31940, jumps to its end
+void XuiTimeline_JumpToEnd(XuiTimelineData* timeline); // 0x82A31940, jumps to its end
 void XuiTimelines_Add(XuiTimelineData* timeline);
 void XuiTimelines_Remove(XuiTimelineData* timeline);
 void XuiTimers_Clear();

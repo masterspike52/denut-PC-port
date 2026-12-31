@@ -66,8 +66,8 @@ constexpr int32_t kCantSound = 5;    // frontend sound 5
 
 // The first player's counters GameStatsList reads, Profile::counters's indices.
 constexpr int32_t kCounterJiggiesBanked = 57;
-constexpr int32_t kCounterShowdownBanked = 60;
-constexpr int32_t kCounterShowdownBanked2 = 64;
+constexpr int32_t kCounterShowdownUnbanked = 60;
+constexpr int32_t kCounterTimeTrophies = 64;
 constexpr int32_t kCounterJinjoBits = 73;
 constexpr int32_t kCounterShowdownNotes = 94;
 constexpr int32_t kCounterShowdownTime = 237;
@@ -166,7 +166,7 @@ void DeleteAllItems(XuiClassList* list)
 {
     const int32_t count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 XuiClassList* ListFromHandle(void* object, void*& listClass, void*& baseClass, const char16_t* name)
@@ -183,10 +183,10 @@ XuiClassList* ListFromHandle(void* object, void*& listClass, void*& baseClass, c
 
 void SetLabels(const GameInformation* scene, const char* a, const char* b, const char* x, const char* y)
 {
-    Class8214D060_util_82555490(scene->buttonBarSceneId, a);
-    Class8214D060_util_82555500(scene->buttonBarSceneId, b);
-    Class8214D060_util_82555570(scene->buttonBarSceneId, x);
-    Class8214D060_util_825555E0(scene->buttonBarSceneId, y);
+    ButtonBar_SetALabel(scene->buttonBarSceneId, a);
+    ButtonBar_SetBLabel(scene->buttonBarSceneId, b);
+    ButtonBar_SetXLabel(scene->buttonBarSceneId, x);
+    ButtonBar_SetYLabel(scene->buttonBarSceneId, y);
 }
 
 void ShowAndEnable(void* control, int32_t on)
@@ -227,7 +227,7 @@ void SetTime(GameListItem* item, char16_t* text, uint32_t ms)
 
 int32_t ShowdownTownJiggiesWon()
 {
-    return GameStatsList_util_824A2478() + GameStatsList_util_824A24E8() + GameStatsList_util_824A2428();
+    return GameStatsList_CountTTJiggies() + GameStatsList_CountJollyDodgerJiggies() + GameStatsList_CountTamperedJiggies();
 }
 } // namespace
 
@@ -263,12 +263,12 @@ int32_t GameInformation_CreateInstance(void* object, void** instance)
 int32_t GameInformation::ProcessMessage(XuiMessage* message)
 {
     constexpr uint32_t kMessageNotify = 14;
-    constexpr int32_t kNotify4 = 4;
+    constexpr int32_t kNotifyFocusMoved = 4;
     if (message->id == kMessageNotify)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
-        if (notify->kind == kNotify4)
-            return UsesStr_detailedstatistics_82562AA8(this, notify->source, static_cast<const int32_t*>(notify->payload),
+        if (notify->kind == kNotifyFocusMoved)
+            return GameInformation_OnSelectionChanged(this, notify->source, static_cast<const int32_t*>(notify->payload),
                                                        &message->isHandled);
     }
     return UIScene::ProcessMessage(message);
@@ -303,7 +303,7 @@ int32_t GameInformation::OnInit(const void* data)
     menuControl = params->menuControl;
     boardHiddenElement = params->boardHiddenElement;
     titleText = params->titleText;
-    WString_CopyS(openingTitle, kTextSize, Common_util_82A257D0(titleText));
+    WString_CopyS(openingTitle, kTextSize, XuiTextElement_GetText(titleText));
     XuiElementGetChildById(object, u"leaderboard", &leaderboardHandle);
     XuiElementGetChildById(object, u"leaderboardsList", &leaderboardsListHandle);
     XuiElementGetChildById(object, u"gameInformationList", &menuListHandle);
@@ -350,12 +350,12 @@ int32_t GameInformation::OnInit(const void* data)
     menu->showsGraphics = showsGraphics;
     graphicsPage = wantedGraphicsPage = menu->graphicsPage = params->graphicsPage;
     menu->itemCount = showsGraphics ? GraphicsOptions_Count(graphicsPage) : g_infoMenuEntryCount;
-    Common_util_823B2130(menu, menu->itemCount);
-    Common_util_82570CA0(menu->object, 0);
+    XuiClassList_InsertItemsAtTop(menu, menu->itemCount);
+    XuiList_SetCurrentItem(menu->object, 0);
     // The mods are a page of the toolbar, which left and right still turn and which has their title.
     if (showsGraphics && graphicsPage != GraphicsPage::Mods)
     {
-        Common_util_82A25780(titleText, u"GRAPHICS");
+        XuiTextElement_SetText(titleText, GraphicsOptions_Title(graphicsPage));
         XuiSend_XM_CONTROL_SET_ENABLE(menuControl, 0);
         XuiSend_XM_CONTROL_SET_ENABLE(leftButton, 1);
         XuiSend_XM_CONTROL_SET_ENABLE(rightButton, 1);
@@ -373,11 +373,11 @@ int32_t GameInformation::OnInit(const void* data)
         ListFromHandle(townStatsListHandle, g_townStatsListClass, g_townStatsListBaseClass, u"ShowdownTownDetailedStatsList"));
     LeaderboardSelectionList_Rebuild(leaderboardsList);
     worldToolBar->itemCount = DlcInstalled() ? 9 : 8;
-    Common_util_823B2130(worldToolBar, worldToolBar->itemCount);
+    XuiClassList_InsertItemsAtTop(worldToolBar, worldToolBar->itemCount);
 
     XuiElementSetShow(menuListHandle, 1);
-    j_XuiElementSetUserFocus(menuListHandle, kAnyUser);
-    Common_util_82570CA0(worldToolBarHandle, 0);
+    XuiElement_FocusForUser(menuListHandle, kAnyUser);
+    XuiList_SetCurrentItem(worldToolBarHandle, 0);
     g_gameInformationSceneId = sceneId;
     if (DlcInstalled())
     {
@@ -390,13 +390,13 @@ int32_t GameInformation::OnInit(const void* data)
 }
 
 // 0x82561950
-void GameInformation::vf5()
+void GameInformation::OnDestroy()
 {
     g_gameInformationSceneId = kNoScene;
 }
 
 // 0x82561960. A press goes to the page; on the menu, A or the menu opens the entry.
-int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
+int32_t GameInformation::OnPressing(void* source, int32_t, uint8_t)
 {
     if (startedCredits || showsNotConnected)
         return 1;
@@ -424,10 +424,10 @@ int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
 
     if (source != menuListHandle && source != aButton)
         return 0;
-    switch (g_infoMenuEntries[XuiSend_XM_2007(menuListHandle)])
+    switch (g_infoMenuEntries[XuiList_GetCurrentItem(menuListHandle)])
     {
     case kEntryStats:
-        Common_util_82570CA0(worldToolBar->object, 0);
+        XuiList_SetCurrentItem(worldToolBar->object, 0);
         GameInformation_SetState(this, kStateGameStats);
         break;
     case kEntryLeaderboards:
@@ -435,7 +435,7 @@ int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
         const Profile* const owner = Owner(this);
         if (owner && (owner->multiplayerPrivilege == kPrivilegeGranted || owner->multiplayerPrivilege == kPrivilegeDenied))
         {
-            Common_util_82570CA0(worldToolBar->object, 0);
+            XuiList_SetCurrentItem(worldToolBar->object, 0);
             GameInformation_SetState(this, kStateLeaderboardSelect);
         }
         else
@@ -449,7 +449,7 @@ int32_t GameInformation::vf13(void* source, int32_t, uint8_t)
         {
             const Profile* const owner = Owner(this);
             if (owner && !owner->isAI && !owner->isSignedOut && !owner->isGuest)
-                XamShowAchievementsUI_thunk(userIndex);
+                XamShowAchievementsUI(userIndex);
         }
         break;
     case kEntryCredits:
@@ -474,6 +474,9 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
         GameInformation_GoBackInGraphics(scene);
         return 1;
     }
+    // On the mods' page they turn the pause menu's page, which gets the presses that nothing here takes.
+    if (scene->graphicsPage == GraphicsPage::Mods && (source == scene->leftButton || source == scene->rightButton))
+        return 0;
     int32_t direction = 0;
     if (source == scene->leftButton)
     {
@@ -489,7 +492,7 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
         scene->lastSelectFrame = g_frameCount;
     }
     const GraphicsPage page = scene->graphicsPage;
-    const int32_t index = XuiSend_XM_2007(scene->menuListHandle);
+    const int32_t index = XuiList_GetCurrentItem(scene->menuListHandle);
     if (!direction || index < 0 || index >= GraphicsOptions_Count(page) || scene->wantedGraphicsPage != page)
         return 1;
     if (GraphicsOptions_OpensRtx(page, index))
@@ -508,7 +511,7 @@ int32_t GameInformation_OnGraphicsPress(GameInformation* scene, void* source)
         GraphicsOptions_GetText(page, row, text, kTextSize);
         GameListItem* const item = menu->Item(row);
         ListItem_SetText(item, 0, text);
-        if (void* const control = XuiSend_XM_2009(scene->menuListHandle, row))
+        if (void* const control = XuiList_GetItemControl(scene->menuListHandle, row))
             XuiControlSetText(control, item->columns[0].text);
     }
     PlaySound(kMoveSound);
@@ -534,16 +537,16 @@ static void TurnGraphicsPage(GameInformation* scene)
     DeleteAllItems(menu);
     menu->graphicsPage = page;
     menu->itemCount = GraphicsOptions_Count(page);
-    Common_util_823B2130(menu, menu->itemCount);
-    Common_util_82570DF8(menu->object, isRtx ? 0 : GraphicsOptions_Count(page) - 1); // back on the row it was opened from
-    Common_util_82A25780(scene->titleText, isRtx ? u"RTX" : u"GRAPHICS");
+    XuiClassList_InsertItemsAtTop(menu, menu->itemCount);
+    XuiList_SetCurrentItemInView(menu->object, isRtx ? 0 : GraphicsOptions_Count(page) - 1); // back on the row it was opened from
+    XuiTextElement_SetText(scene->titleText, GraphicsOptions_Title(page));
     PlaySound(isRtx ? kSelectSound : kBackSound);
 }
 
 void GameInformation_LeaveGraphics(GameInformation* scene)
 {
     XuiSend_XM_CONTROL_SET_ENABLE(scene->menuControl, 1);
-    Common_util_82A25780(scene->titleText, scene->openingTitle);
+    XuiTextElement_SetText(scene->titleText, scene->openingTitle);
 }
 
 // 0x82561B98
@@ -607,9 +610,9 @@ void GameInformation_SetState(GameInformation* scene, uint32_t state)
         if (old == kStateLeaderboardSelect || old == kStateGameStats || old == kStateLeaderboardView)
         {
             XuiElementSetShow(scene->menuListHandle, 1);
-            j_XuiElementSetUserFocus(scene->menuListHandle, scene->userIndex);
+            XuiElement_FocusForUser(scene->menuListHandle, scene->userIndex);
             ShowAndEnable(scene->menuControl, 1);
-            Common_util_82A25780(scene->titleText, scene->openingTitle);
+            XuiTextElement_SetText(scene->titleText, scene->openingTitle);
         }
         XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 0);
         XuiSend_XM_CONTROL_SET_ENABLE(scene->leftButton, 0);
@@ -657,12 +660,12 @@ void GameInformation_EnterDetailedStats(GameInformation* scene)
     ShowAndEnable(scene->worldToolBarHandle, 1);
     TrophyThomas_ListChallenges_BuildRows(scene->detailedStatsList);
     XuiElementSetShow(scene->detailedStatsListHandle, 1);
-    j_XuiElementSetUserFocus(scene->detailedStatsListHandle, scene->userIndex);
+    XuiElement_FocusForUser(scene->detailedStatsListHandle, scene->userIndex);
     TrophyThomas_ListChallenges* const list = scene->detailedStatsList;
-    list->world = XuiSend_XM_2007(scene->worldToolBarHandle);
+    list->world = XuiList_GetCurrentItem(scene->worldToolBarHandle);
     DeleteAllItems(list);
     TrophyThomas_ListChallenges_BuildRows(list);
-    Common_util_82570CA0(list->object, 1);
+    XuiList_SetCurrentItem(list->object, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->leftButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->rightButton, 1);
@@ -675,12 +678,12 @@ void GameInformation_EnterShowdownTownStats(GameInformation* scene)
     constexpr int32_t kRows = 4;
     ShowAndEnable(scene->worldToolBarHandle, 1);
     XuiElementSetShow(scene->townStatsListHandle, 1);
-    j_XuiElementSetUserFocus(scene->townStatsListHandle, scene->userIndex);
+    XuiElement_FocusForUser(scene->townStatsListHandle, scene->userIndex);
     ShowdownTownDetailedStatsList* const list = scene->townStatsList;
     DeleteAllItems(list);
     list->itemCount = kRows;
-    Common_util_823B2130(list, kRows);
-    Common_util_82570CA0(list->object, 0);
+    XuiClassList_InsertItemsAtTop(list, kRows);
+    XuiList_SetCurrentItem(list->object, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->leftButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->rightButton, 1);
@@ -697,7 +700,7 @@ void GameInformation_EnterLeaderboardView(GameInformation* scene)
     board->filterText = scene->subSubtitleText;
     board->buttonBarScene = scene->buttonBarSceneId;
     XuiElementSetShow(scene->leaderboardHandle, 1);
-    j_XuiElementSetUserFocus(scene->leaderboardHandle, kAnyUser);
+    XuiElement_FocusForUser(scene->leaderboardHandle, kAnyUser);
     XuiElementSetShow(scene->boardHiddenElement, 0);
     XuiElementSetShow(scene->subtitleText, 1);
     XuiElementSetShow(scene->subtitleBackdrop, 1);
@@ -707,7 +710,7 @@ void GameInformation_EnterLeaderboardView(GameInformation* scene)
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->leftButton, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->rightButton, 0);
-    XuiSend_XM_2007(scene->leaderboardsList->object);
+    XuiList_GetCurrentItem(scene->leaderboardsList->object);
     GameInformation_SetLeaderboardHeaderText(scene, scene->leaderboardsList->world);
 }
 
@@ -755,17 +758,17 @@ int32_t GameInformation_OnLeaderboardViewPress(GameInformation* scene, void* sou
         board->state = kBoardIdle;
         if (board->friendsReadRunning)
         {
-            Class8214D060_util(Common_util_8226C0B8(), board->friendsReadId);
+            StatsReadQueue_RemoveRequest(StatsReadQueue_GetInstance(), board->friendsReadId);
             board->friendsReadRunning = 0;
         }
         if (board->aroundReadRunning)
         {
-            Class8214D060_util(Common_util_8226C0B8(), board->aroundReadId);
+            StatsReadQueue_RemoveRequest(StatsReadQueue_GetInstance(), board->aroundReadId);
             board->aroundReadRunning = 0;
         }
         if (board->topReadRunning)
         {
-            Class8214D060_util(Common_util_8226C0B8(), board->topReadId);
+            StatsReadQueue_RemoveRequest(StatsReadQueue_GetInstance(), board->topReadId);
             board->topReadRunning = 0;
         }
     }
@@ -776,7 +779,7 @@ int32_t GameInformation_OnLeaderboardViewPress(GameInformation* scene, void* sou
 void GameInformation_EnterLeaderboardSelect(GameInformation* scene)
 {
     XuiElementSetShow(scene->leaderboardsListHandle, 1);
-    j_XuiElementSetUserFocus(scene->leaderboardsListHandle, scene->userIndex);
+    XuiElement_FocusForUser(scene->leaderboardsListHandle, scene->userIndex);
     ShowAndEnable(scene->worldToolBarHandle, 1);
     XuiElementSetShow(scene->menuControl, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->menuControl, 0);
@@ -785,8 +788,8 @@ void GameInformation_EnterLeaderboardSelect(GameInformation* scene)
     XuiSend_XM_CONTROL_SET_ENABLE(scene->rightButton, 1);
     SetLabels(scene, "select", "back", "", "");
     WorldToolBar* const bar = scene->worldToolBar;
-    Class8214D060_util_825A38D0(bar, 1);
-    Common_util_82570CA0(bar->object, ToolBarIndex(bar, scene->leaderboardWorld));
+    WorldToolBar_SetWorldsOnly(bar, 1);
+    XuiList_SetCurrentItem(bar->object, ToolBarIndex(bar, scene->leaderboardWorld));
     scene->leaderboardsList->world = scene->leaderboardWorld;
     LeaderboardSelectionList_Rebuild(scene->leaderboardsList);
     GameInformation_SetLeaderboardHeaderText(scene, scene->leaderboardWorld);
@@ -798,7 +801,7 @@ int32_t GameInformation_OnLeaderboardSelectPress(GameInformation* scene, void* s
     LeaderboardSelectionList* const list = scene->leaderboardsList;
     if (source == scene->leaderboardsListHandle || source == scene->aButton)
     {
-        const LeaderboardSelectionEntry& entry = list->entries[XuiSend_XM_2007(list->object)];
+        const LeaderboardSelectionEntry& entry = list->entries[XuiList_GetCurrentItem(list->object)];
         const int32_t world = list->world;
         const int32_t first = kWorldFirstActFlags[world];
         const int32_t act = entry.act;
@@ -808,7 +811,7 @@ int32_t GameInformation_OnLeaderboardSelectPress(GameInformation* scene, void* s
             GameInformation_SetState(scene, kStateLeaderboardView);
             scene->leaderboard->readMode = kReadTop;
             Leaderboard_SelectBoard(scene->leaderboard, world, act, challenge, true);
-            Common_util_82A25780(scene->subtitleText, g_worldChallenges[world]->acts[act].challenges[challenge].name);
+            XuiTextElement_SetText(scene->subtitleText, g_worldChallenges[world]->acts[act].challenges[challenge].name);
             PlaySound(kSelectSound);
         }
         else
@@ -819,7 +822,7 @@ int32_t GameInformation_OnLeaderboardSelectPress(GameInformation* scene, void* s
     }
     if (source == scene->backButton)
     {
-        Common_util_82570CA0(scene->worldToolBarHandle, 0);
+        XuiList_SetCurrentItem(scene->worldToolBarHandle, 0);
         list->world = kFirstWorld;
         LeaderboardSelectionList_Rebuild(list);
         GameInformation_SetState(scene, kStateMenu);
@@ -836,8 +839,8 @@ int32_t GameInformation_OnLeaderboardSelectPress(GameInformation* scene, void* s
         return 1;
     PlaySound(kMoveSound);
     const int32_t world = LeaderboardSelectionList_StepWorld(list, step);
-    Common_util_82570CA0(scene->worldToolBar->object, ToolBarIndex(scene->worldToolBar, world));
-    XuiSend_XM_2007(list->object);
+    XuiList_SetCurrentItem(scene->worldToolBar->object, ToolBarIndex(scene->worldToolBar, world));
+    XuiList_GetCurrentItem(list->object);
     scene->leaderboardWorld = list->world;
     GameInformation_SetLeaderboardHeaderText(scene, scene->leaderboardWorld);
     return 1;
@@ -853,7 +856,7 @@ void GameInformation_SetStatsHeaderText(GameInformation* scene, int32_t page)
         GameText_GetFrontEnd(kStatsTitles[page], text, kTextSize, 1);
         shown = text;
     }
-    Common_util_82A25780(scene->titleText, shown);
+    XuiTextElement_SetText(scene->titleText, shown);
 }
 
 // 0x825627A8. Gated by the same flags as the stats pages.
@@ -866,7 +869,7 @@ void GameInformation_SetLeaderboardHeaderText(GameInformation* scene, int32_t wo
         GameText_GetFrontEnd(kLeaderboardTitles[world], text, kTextSize, 1);
         shown = text;
     }
-    Common_util_82A25780(scene->titleText, shown);
+    XuiTextElement_SetText(scene->titleText, shown);
 }
 
 // 0x82562848
@@ -879,8 +882,8 @@ void GameInformation_EnterGameStats(GameInformation* scene)
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->leftButton, 1);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->rightButton, 1);
-    Class8214D060_util_825A38D0(scene->worldToolBar, 0);
-    Common_util_82570CA0(scene->worldToolBarHandle, scene->statsPage);
+    WorldToolBar_SetWorldsOnly(scene->worldToolBar, 0);
+    XuiList_SetCurrentItem(scene->worldToolBarHandle, scene->statsPage);
     SetLabels(scene, scene->statsPage ? "detailedstatistics" : "", "back", "", "");
     GameInformation_SetStatsHeaderText(scene, scene->statsPage);
 }
@@ -890,7 +893,7 @@ int32_t GameInformation_OnGameStatsPress(GameInformation* scene, void* source)
 {
     if (source == scene->backButton)
     {
-        Common_util_82570CA0(scene->worldToolBarHandle, 0);
+        XuiList_SetCurrentItem(scene->worldToolBarHandle, 0);
         GameInformation_SetState(scene, kStateMenu);
         PlaySound(kBackSound);
         return 1;
@@ -910,7 +913,7 @@ int32_t GameInformation_OnGameStatsPress(GameInformation* scene, void* source)
             scene->gameStatsList->statsPage = page;
             GameStatsList_Rebuild(scene->gameStatsList);
         }
-        Common_util_82570CA0(scene->worldToolBarHandle, scene->statsPage);
+        XuiList_SetCurrentItem(scene->worldToolBarHandle, scene->statsPage);
         GameInformation_SetStatsHeaderText(scene, scene->statsPage);
         PlaySound(kMoveSound);
         return 1;
@@ -925,13 +928,13 @@ int32_t GameInformation_OnGameStatsPress(GameInformation* scene, void* source)
 }
 
 // 0x82562AA8. The Xbox checks the leaderboard selection's isMovingCurrent on the detailed page, not that page's list.
-int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source, const int32_t* data,
+int32_t GameInformation_OnSelectionChanged(GameInformation* scene, void* source, const int32_t* data,
                                             int32_t* handled)
 {
     switch (scene->currentPage)
     {
     case kStateLeaderboardSelect:
-        if (source == scene->leaderboardsListHandle && Common_util_823B2178(scene->leaderboardsList, data) && !scene->leaderboardsList->isMovingCurrent)
+        if (source == scene->leaderboardsListHandle && XuiClassList_MoveToEnabledItem(scene->leaderboardsList, data) && !scene->leaderboardsList->isMovingCurrent)
             PlaySound(kMoveSound);
         break;
     case kStateLeaderboardView:
@@ -945,12 +948,12 @@ int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source
         break;
     case kStateGameStats:
         if (source == scene->worldToolBarHandle)
-            Class8214D060_util_82555490(scene->buttonBarSceneId, XuiSend_XM_2007(scene->worldToolBarHandle) ? "detailedstatistics" : "");
+            ButtonBar_SetALabel(scene->buttonBarSceneId, XuiList_GetCurrentItem(scene->worldToolBarHandle) ? "detailedstatistics" : "");
         break;
     case kStateDetailedStats:
         if (source == scene->detailedStatsListHandle)
         {
-            if (Common_util_823B2178(scene->detailedStatsList, data) && !scene->leaderboardsList->isMovingCurrent)
+            if (XuiClassList_MoveToEnabledItem(scene->detailedStatsList, data) && !scene->leaderboardsList->isMovingCurrent)
                 PlaySound(kMoveSound);
             TrophyThomas_ListChallenges_RefreshAllIcons(scene->detailedStatsList);
         }
@@ -971,7 +974,7 @@ int32_t UsesStr_detailedstatistics_82562AA8(GameInformation* scene, void* source
 }
 
 // 0x82562C50. Goes back to the menu once a board's error box closes, and keeps a replay downloading.
-void GameInformation::vf6(float)
+void GameInformation::Update(float)
 {
     if (showsGraphics && graphicsPage != wantedGraphicsPage)
         TurnGraphicsPage(this);
@@ -986,14 +989,14 @@ void GameInformation::vf6(float)
 // 0x82562C90 is the deleting form: the base's destructor, then Mem_Free.
 GameInformationMenuList::~GameInformationMenuList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t GameInformationMenuList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82562CE8. The entry's text, and its icon in column 1.
-int32_t GameInformationMenuList::vf10(int32_t index, GameListItem* item)
+int32_t GameInformationMenuList::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     if (showsGraphics)
@@ -1007,7 +1010,7 @@ int32_t GameInformationMenuList::vf10(int32_t index, GameListItem* item)
 }
 
 // 0x82CC58A8. Shared by the lists that keep their count at 0x1C.
-int32_t GameInformationMenuList::vf12()
+int32_t GameInformationMenuList::GetItemCount()
 {
     return itemCount;
 }
@@ -1064,10 +1067,10 @@ int32_t ShowdownTownDetailedStatsList_CreateInstance(void* object, void** instan
 // 0x82563000 is the deleting form: the base's destructor, then Mem_Free.
 GameStatsList::~GameStatsList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t GameStatsList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82563058. Showdown Town's page has a row more.
@@ -1075,12 +1078,12 @@ void GameStatsList_Rebuild(GameStatsList* list)
 {
     DeleteAllItems(list);
     list->itemCount = list->statsPage == kShowdownTown ? 7 : 6;
-    Common_util_823B2130(list, list->itemCount);
-    Common_util_82570CA0(list->object, 0);
+    XuiClassList_InsertItemsAtTop(list, list->itemCount);
+    XuiList_SetCurrentItem(list->object, 0);
 }
 
 // 0x825630E8
-int32_t GameStatsList::vf10(int32_t index, GameListItem* item)
+int32_t GameStatsList::FillItem(int32_t index, GameListItem* item)
 {
     if (statsPage == 0)
         GameStatsList_FillOverallItem(index, item);
@@ -1091,8 +1094,8 @@ int32_t GameStatsList::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t GameStatsList::vf12()
+// 0x82CC58A8, shared
+int32_t GameStatsList::GetItemCount()
 {
     return itemCount;
 }
@@ -1118,19 +1121,19 @@ void GameStatsList_FillWorldItem(GameStatsList* list, int32_t index, GameListIte
     switch (index)
     {
     case 0:
-        SetCount(item, text, GameStatsList_shared(world), challenges->jiggyTotal);
+        SetCount(item, text, GameStatsList_CountWonJiggies(world), challenges->jiggyTotal);
         break;
     case 1:
-        SetCount(item, text, GameStatsList_vf10_helper_824A2538(world), challenges->jiggyTotal);
+        SetCount(item, text, GameStatsList_CountBankedJiggies(world), challenges->jiggyTotal);
         break;
     case 2:
-        SetCount(item, text, GameStatsList_shared_824A21C0(world), challenges->extraCount);
+        SetCount(item, text, GameStatsList_CountCompletedJinjoGames(world), challenges->extraCount);
         break;
     case 3:
         SetCount(item, text, Counter(static_cast<int32_t>(info.notesCounter)), info.noteCount);
         break;
     case 4:
-        SetCount(item, text, GameStatsList_util_824A2060(world), challenges->jiggyTotal);
+        SetCount(item, text, GameStatsList_CountWonTTTokens(world), challenges->jiggyTotal);
         break;
     case 5:
         SetTime(item, text, static_cast<uint32_t>(Counter(static_cast<int32_t>(info.playTimeCounter))));
@@ -1147,8 +1150,8 @@ void GameStatsList_FillShowdownTownItem(int32_t index, GameListItem* item)
     constexpr int32_t kJinjoFlagSet = 2;
     constexpr uint32_t kFirstCrateFlag = 1462;
     constexpr uint32_t kCrateFlags = 70;
-    constexpr uint32_t kFirstCrateFlag2 = 1657;
-    constexpr uint32_t kCrateFlags2 = 7;
+    constexpr uint32_t kFirstExtraCrateFlag = 1657;
+    constexpr uint32_t kExtraCrateFlags = 7;
     char16_t text[kTextSize] = {};
     SetRowHeader(item, kShowdownTownRows[index], 0, text);
     switch (index)
@@ -1157,7 +1160,7 @@ void GameStatsList_FillShowdownTownItem(int32_t index, GameListItem* item)
         SetCount(item, text, ShowdownTownJiggiesWon(), kShowdownJiggies);
         break;
     case 1:
-        SetCount(item, text, GameStatsList_vf10_helper_824A2538(kShowdownTown), kShowdownJiggies);
+        SetCount(item, text, GameStatsList_CountBankedJiggies(kShowdownTown), kShowdownJiggies);
         break;
     case 2:
         SetCount(item, text, Counter(kCounterShowdownNotes), kShowdownNotes);
@@ -1196,9 +1199,9 @@ void GameStatsList_FillShowdownTownItem(int32_t index, GameListItem* item)
             if (FlagSet(kFirstCrateFlag + i))
                 ++returned;
         }
-        for (uint32_t i = 0; i < kCrateFlags2; ++i)
+        for (uint32_t i = 0; i < kExtraCrateFlags; ++i)
         {
-            if (FlagSet(kFirstCrateFlag2 + i))
+            if (FlagSet(kFirstExtraCrateFlag + i))
                 ++returned;
         }
         SetCount(item, text, returned, kShowdownCrates);
@@ -1227,7 +1230,7 @@ void GameStatsList_FillOverallItem(int32_t index, GameListItem* item)
     {
         int32_t won = ShowdownTownJiggiesWon();
         for (int32_t world = kFirstWorld; world <= kLastWorld; ++world)
-            won += GameStatsList_shared(world);
+            won += GameStatsList_CountWonJiggies(world);
         SetCount(item, text, won, jiggies);
         break;
     }
@@ -1241,7 +1244,7 @@ void GameStatsList_FillOverallItem(int32_t index, GameListItem* item)
         for (int32_t world = kFirstWorld; world <= kLastWorld; ++world)
         {
             total += g_worldChallenges[world]->extraCount;
-            completed += GameStatsList_shared_824A21C0(world);
+            completed += GameStatsList_CountCompletedJinjoGames(world);
         }
         SetCount(item, text, completed, total);
         break;
@@ -1278,27 +1281,27 @@ void GameStatsList_FillOverallItem(int32_t index, GameListItem* item)
 // 0x82563940 is the deleting form: the base's destructor, then Mem_Free.
 ShowdownTownDetailedStatsList::~ShowdownTownDetailedStatsList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t ShowdownTownDetailedStatsList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x82563998. Showdown Town's jiggies by where they were won.
-int32_t ShowdownTownDetailedStatsList::vf10(int32_t index, GameListItem* item)
+int32_t ShowdownTownDetailedStatsList::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     SetRowHeader(item, kShowdownTownDetailedRows[index], 0, text);
     switch (index)
     {
     case 0:
-        SetCount(item, text, GameStatsList_util_824A2478(), 24);
+        SetCount(item, text, GameStatsList_CountTTJiggies(), 24);
         break;
     case 1:
-        SetCount(item, text, GameStatsList_util_824A24E8(), 5);
+        SetCount(item, text, GameStatsList_CountJollyDodgerJiggies(), 5);
         break;
     case 2:
-        SetCount(item, text, GameStatsList_util_824A2428(), 5);
+        SetCount(item, text, GameStatsList_CountTamperedJiggies(), 5);
         break;
     case 3:
         SetCount(item, text, ShowdownTownJiggiesWon(), kShowdownJiggies);
@@ -1310,8 +1313,8 @@ int32_t ShowdownTownDetailedStatsList::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t ShowdownTownDetailedStatsList::vf12()
+// 0x82CC58A8, shared
+int32_t ShowdownTownDetailedStatsList::GetItemCount()
 {
     return itemCount;
 }
@@ -1342,7 +1345,7 @@ void GameStatsList_RegisterClasses()
 }
 
 // 0x824A2060
-int32_t GameStatsList_util_824A2060(int32_t world)
+int32_t GameStatsList_CountWonTTTokens(int32_t world)
 {
     const WorldChallenges* const challenges = g_worldChallenges[world];
     int32_t total = 0;
@@ -1359,7 +1362,7 @@ int32_t GameStatsList_util_824A2060(int32_t world)
 }
 
 // 0x824A2110
-int32_t GameStatsList_shared(int32_t world)
+int32_t GameStatsList_CountWonJiggies(int32_t world)
 {
     const WorldChallenges* const challenges = g_worldChallenges[world];
     int32_t total = 0;
@@ -1376,7 +1379,7 @@ int32_t GameStatsList_shared(int32_t world)
 }
 
 // 0x824A21C0
-int32_t GameStatsList_shared_824A21C0(int32_t world)
+int32_t GameStatsList_CountCompletedJinjoGames(int32_t world)
 {
     const WorldChallenges* const challenges = g_worldChallenges[world];
     int32_t total = 0;
@@ -1393,7 +1396,7 @@ int32_t GameStatsList_shared_824A21C0(int32_t world)
 }
 
 // 0x824A2428
-int32_t GameStatsList_util_824A2428()
+int32_t GameStatsList_CountTamperedJiggies()
 {
     int32_t count = 0;
     for (uint32_t flag = 1716; flag < 1722; ++flag)
@@ -1405,19 +1408,19 @@ int32_t GameStatsList_util_824A2428()
 }
 
 // 0x824A2478. Every world's but the DLC's, from those with acts.
-int32_t GameStatsList_util_824A2478()
+int32_t GameStatsList_CountTTJiggies()
 {
     int32_t total = 0;
     for (int32_t world = 0; world < 9; ++world)
     {
         if (world != kDlcWorld && g_worldChallenges[world] && g_worldChallenges[world]->actCount)
-            total += GameStatsList_util_824A2060(world);
+            total += GameStatsList_CountWonTTTokens(world);
     }
     return total / 4;
 }
 
 // 0x824A24E8
-int32_t GameStatsList_util_824A24E8()
+int32_t GameStatsList_CountJollyDodgerJiggies()
 {
     int32_t count = 0;
     for (uint32_t flag = 1727; flag < 1732; ++flag)
@@ -1428,13 +1431,13 @@ int32_t GameStatsList_util_824A24E8()
     return count;
 }
 
-// 0x824A2538. What's won less what's been spent: for Showdown Town, two counters' worth.
-int32_t GameStatsList_vf10_helper_824A2538(int32_t world)
+// 0x824A2538. What's won less what's still to be banked: for Showdown Town, two counters' worth.
+int32_t GameStatsList_CountBankedJiggies(int32_t world)
 {
     if (world != kShowdownTown)
-        return GameStatsList_shared(world) - Counter(static_cast<int32_t>(g_worldInfo[world].jiggiesWonCounter));
-    return GameStatsList_util_824A2428() - Counter(kCounterShowdownBanked2) - Counter(kCounterShowdownBanked) +
-           GameStatsList_util_824A2478() + GameStatsList_util_824A24E8();
+        return GameStatsList_CountWonJiggies(world) - Counter(static_cast<int32_t>(g_worldInfo[world].jiggiesWonCounter));
+    return GameStatsList_CountTamperedJiggies() - Counter(kCounterTimeTrophies) - Counter(kCounterShowdownUnbanked) +
+           GameStatsList_CountTTJiggies() + GameStatsList_CountJollyDodgerJiggies();
 }
 
 // 0x825A3720
@@ -1455,14 +1458,14 @@ WorldToolBar::~WorldToolBar()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t WorldToolBar::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825A3800. The stats icon, Showdown Town's, then each world's "worldicon_" asset where there's one.
-int32_t WorldToolBar::vf10(int32_t index, GameListItem* item)
+int32_t WorldToolBar::FillItem(int32_t index, GameListItem* item)
 {
     const int32_t world = worldsOnly == 1 ? index + 2 : index;
     AssetId icon = 0;
@@ -1485,14 +1488,14 @@ int32_t WorldToolBar::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t WorldToolBar::vf12()
+// 0x82CC58A8, shared
+int32_t WorldToolBar::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x825A38D0
-void Class8214D060_util_825A38D0(WorldToolBar* bar, int32_t mode)
+void WorldToolBar_SetWorldsOnly(WorldToolBar* bar, int32_t mode)
 {
     bar->worldsOnly = mode;
     DeleteAllItems(bar);
@@ -1500,5 +1503,5 @@ void Class8214D060_util_825A38D0(WorldToolBar* bar, int32_t mode)
         bar->itemCount = DlcInstalled() ? 7 : 6;
     else
         bar->itemCount = DlcInstalled() ? 9 : 8;
-    Common_util_823B2130(bar, bar->itemCount);
+    XuiClassList_InsertItemsAtTop(bar, bar->itemCount);
 }

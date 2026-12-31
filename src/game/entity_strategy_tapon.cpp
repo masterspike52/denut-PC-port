@@ -8,7 +8,7 @@ using namespace entity_strategy;
 
 namespace
 {
-constexpr int32_t kBlockKind8 = 8;
+constexpr int32_t kJetEngineKind = 8;
 constexpr uint32_t kTargetKinds = 0x10; // the box kinds it carries off
 constexpr int32_t kTargetType = 197;    // the object type
 constexpr float kHalfPi = 1.5707964f;
@@ -103,7 +103,7 @@ void SetWeights(const TapOnStrategy* self)
 float WaterHeight(const GameWorld* world, const Vec4& position)
 {
     float height = 0.0f;
-    if (!world->water || !Common_util_8221D328(world->water, &position.x, &height, nullptr, 0))
+    if (!world->water || !LevelWater_GetHeight(world->water, &position.x, &height, nullptr, 0))
         return 0.0f;
     return height;
 }
@@ -164,7 +164,7 @@ static int32_t entityStrategyTapOn_Init(Object* object, const ObjCreateParams* o
 }
 
 // 0x82492AE0. Picks the next state by the weights, without 1015 when its target is far out or has nothing by it.
-static void entityStrategyTapOn_Slot5_helper(TapOnStrategy* self, const Entity_AC4* mind, const Entity* entity)
+static void entityStrategyTapOn_PickAttack(TapOnStrategy* self, const ActorMind* mind, const Entity* entity)
 {
     constexpr float kFarthest = 200.0f;
     constexpr float kNear = 25.0f;
@@ -175,7 +175,7 @@ static void entityStrategyTapOn_Slot5_helper(TapOnStrategy* self, const Entity_A
         s_attackWeights[1].weight = 0.0f;
     float distance = 0.0f;
     Entity* const target = mind->target->entity;
-    if (!Common_util_8239E058(&target->world->targets, target, kNear, &distance, kTargetKinds, 0, entity->targetKind, -1,
+    if (!TargetSearch_FindNearest(&target->world->targets, target, kNear, &distance, kTargetKinds, 0, entity->targetKind, -1,
                               kTargetType))
         s_attackWeights[1].weight = 0.0f;
     float sum = 0.0f;
@@ -200,7 +200,7 @@ static void entityStrategyTapOn_Slot5_helper(TapOnStrategy* self, const Entity_A
 }
 
 // 0x82492D38. Lifts while its vehicle is about to be below where it goes.
-static void entityStrategyTapOn_shared(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_UpdateLift(const ActorMind* mind, TapOnStrategy* self)
 {
     const Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
@@ -225,7 +225,7 @@ static void entityStrategyTapOn_shared(const Entity_AC4* mind, TapOnStrategy* se
 }
 
 // 0x82492E40. Turns the vehicle to the angles in wantedAngles.
-static void entityStrategyTapOn_shared_82492E40(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_TurnToWantedAngles(const ActorMind* mind, TapOnStrategy* self)
 {
     Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
@@ -236,7 +236,7 @@ static void entityStrategyTapOn_shared_82492E40(const Entity_AC4* mind, TapOnStr
 }
 
 // 0x824930B8. Has it fly to destination, flyHeight over the water.
-static void entityStrategyTapOn_shared_824930B8(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_FlyToDestination(const ActorMind* mind, TapOnStrategy* self)
 {
     const Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
@@ -254,13 +254,13 @@ static void entityStrategyTapOn_shared_824930B8(const Entity_AC4* mind, TapOnStr
 }
 
 // 0x824931C8
-static void entityStrategyTapOn_Slot5_helper_824931C8(const Entity_AC4* mind, const TapOnStrategy* self)
+static void entityStrategyTapOn_MoveVehicleToDestination(const ActorMind* mind, const TapOnStrategy* self)
 {
     MoveVehicleToward(mind->entity, mind->entity->ride, self->destination, 0.1f);
 }
 
 // 0x82493350. Circles its target, no farther out than its shape goes.
-static void entityStrategyTapOn_Slot5_helper_82493350(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_CircleTarget(const ActorMind* mind, TapOnStrategy* self)
 {
     constexpr float kCircle = 30.0f;
     const Entity* const entity = mind->entity;
@@ -270,7 +270,7 @@ static void entityStrategyTapOn_Slot5_helper_82493350(const Entity_AC4* mind, Ta
     const LevelShape* const shape = FindShape(entity, self->circleShapeId);
     const Vec4 middle = shape->center;
     Vec4 size;
-    Common_util_82398EA8(shape, &size);
+    LevelShape_GetHalfSizes(shape, &size);
     if (!mind->target)
         return;
     Vec4 aim = BoxMiddle(mind->target);
@@ -284,13 +284,13 @@ static void entityStrategyTapOn_Slot5_helper_82493350(const Entity_AC4* mind, Ta
     aim.x += sin * kCircle;
     aim.z += cos * kCircle;
     self->destination = aim;
-    entityStrategyTapOn_shared_824930B8(mind, self);
-    entityStrategyTapOn_shared(mind, self);
-    entityStrategyTapOn_shared_82492E40(mind, self);
+    entityStrategyTapOn_FlyToDestination(mind, self);
+    entityStrategyTapOn_UpdateLift(mind, self);
+    entityStrategyTapOn_TurnToWantedAngles(mind, self);
 }
 
 // 0x82493578. Rises over its target and drops on it.
-static void entityStrategyTapOn_Slot5_helper_82493578(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_RiseAndDrop(const ActorMind* mind, TapOnStrategy* self)
 {
     constexpr float kHeight = 30.0f;
     const Entity* const entity = mind->entity;
@@ -348,12 +348,12 @@ static void entityStrategyTapOn_Slot5_helper_82493578(const Entity_AC4* mind, Ta
     Vector3_ToPitchYaw(&self->wantedAngles[0], &self->wantedAngles[1], Sub(aim, entity->position));
     self->wantedAngles[0] = flat ? s_dropPitchOffset + kHalfPi : 0.0f;
     Action(vehicle)->lift = 0.0f;
-    entityStrategyTapOn_shared(mind, self);
-    entityStrategyTapOn_shared_82492E40(mind, self);
+    entityStrategyTapOn_UpdateLift(mind, self);
+    entityStrategyTapOn_TurnToWantedAngles(mind, self);
 }
 
 // 0x824938A0. Goes to the side of its shape its target is on, then faces it swaying.
-static void entityStrategyTapOn_Slot5_helper_824938A0(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_FaceTargetSwaying(const ActorMind* mind, TapOnStrategy* self)
 {
     constexpr float kArrivedSq = 400.0f;
     const Entity* const entity = mind->entity;
@@ -372,7 +372,7 @@ static void entityStrategyTapOn_Slot5_helper_824938A0(const Entity_AC4* mind, Ta
     Action(vehicle)->lift = 0.0f;
     if (self->stateStep == 0)
     {
-        entityStrategyTapOn_shared_824930B8(mind, self);
+        entityStrategyTapOn_FlyToDestination(mind, self);
         const float x = entity->position.x - self->destination.x;
         const float z = entity->position.z - self->destination.z;
         if (z * z + x * x < kArrivedSq)
@@ -383,18 +383,18 @@ static void entityStrategyTapOn_Slot5_helper_824938A0(const Entity_AC4* mind, Ta
         self->buoyancyScale = 0.2f;
         self->buoyancyMode = 3;
         self->destination.y = s_swayHeight + water;
-        entityStrategyTapOn_Slot5_helper_824931C8(mind, self);
+        entityStrategyTapOn_MoveVehicleToDestination(mind, self);
         Vector3_ToYaw(&self->wantedAngles[1], Sub(aim, entity->position));
         self->wantedAngles[0] = 0.0f;
         self->circleAngle = WrapAngle(vehicle->frameTime * 1.2f + self->circleAngle);
-        self->wantedAngles[2] = Math_Sin_8221C130(self->circleAngle) * 0.15f;
+        self->wantedAngles[2] = Math_PolynomialSin(self->circleAngle) * 0.15f;
     }
-    entityStrategyTapOn_shared(mind, self);
-    entityStrategyTapOn_shared_82492E40(mind, self);
+    entityStrategyTapOn_UpdateLift(mind, self);
+    entityStrategyTapOn_TurnToWantedAngles(mind, self);
 }
 
 // 0x82493BA8. Flies to what is nearest the middle of its shape, jumps and dives on it.
-static void entityStrategyTapOn_Slot5_helper_82493BA8(const Entity_AC4* mind, TapOnStrategy* self)
+static void entityStrategyTapOn_JumpAndDive(const ActorMind* mind, TapOnStrategy* self)
 {
     constexpr float kNearSq = 3600.0f;
     constexpr float kFast = 5000.0f; // distances squared
@@ -408,14 +408,14 @@ static void entityStrategyTapOn_Slot5_helper_82493BA8(const Entity_AC4* mind, Ta
     const float water = WaterHeight(entity->world, position);
     float distance = 0.0f;
     const TargetBox* const box =
-        entityStrategyTapOn_Slot5_helper_8239E140(entity, &middle, &distance, entity->targetKind);
+        TargetSearch_FindTapOnTargetNear(entity, &middle, &distance, entity->targetKind);
     if (!box)
     {
         actorStrategy_SetState(self, kActorStrategyAttackFromVehicle);
         return;
     }
     self->destination = BoxMiddle(box);
-    Entity_156C* const action = Action(vehicle);
+    SpecospyActionBase* const action = Action(vehicle);
     action->lift = 0.0f;
     if (self->stateStep == 0)
     {
@@ -431,12 +431,12 @@ static void entityStrategyTapOn_Slot5_helper_82493BA8(const Entity_AC4* mind, Ta
         }
         action->lift = up;
         AskFor(self, up);
-        entityStrategyTapOn_shared_824930B8(mind, self);
+        entityStrategyTapOn_FlyToDestination(mind, self);
         if (distanceSq > kNearSq && std::fabs(WrapAngle(self->previousAngles[1] - self->wantedAngles[1])) > 0.5f)
             action->lift = 0.0f;
         if (distanceSq < kNearSq)
             self->stateStep = 1;
-        entityStrategyTapOn_shared(mind, self);
+        entityStrategyTapOn_UpdateLift(mind, self);
     }
     else if (self->stateStep == 1)
     {
@@ -464,27 +464,27 @@ static void entityStrategyTapOn_Slot5_helper_82493BA8(const Entity_AC4* mind, Ta
         action->worldLift = s_diveLift;
         AskFor(self, s_diveLift);
     }
-    entityStrategyTapOn_shared_82492E40(mind, self);
+    entityStrategyTapOn_TurnToWantedAngles(mind, self);
 }
 
 // 0x824925D8
-static void entityStrategyTapOn_Slot5(Object* object, Entity_AC4* mind, EntityAC8* body, Entity* entity,
+static void entityStrategyTapOn_Step(Object* object, ActorMind* mind, ActorBody* body, Entity* entity,
                                       GameWorld* world)
 {
-    constexpr uint32_t kVehicleStateBit18 = 0x40000;
+    constexpr uint32_t kVehicleRunsBodyPhysics = 0x40000;
     TapOnStrategy* const self = Self(object);
     Entity* const vehicle = entity->ride;
     if (!vehicle)
         return;
-    vehicle->unk157C = 1;
-    banjoactorStrategy_Slot5(object, mind, body, entity, world);
+    vehicle->ignoresWaterPush = 1;
+    banjoactorStrategy_Step(object, mind, body, entity, world);
     self->jetThrust = 0.0f;
     if (vehicle->disabledCount > 0)
         return;
     if (!vehicle->specospyAction)
     {
         vehicle->wantsSpecospyAction = 1;
-        Common_util_825E9890(vehicle, self->actionParams);
+        Vehicle_SetSpecospyParams(vehicle, self->actionParams);
         return;
     }
     if (!vehicle->buoyancyListener)
@@ -492,8 +492,8 @@ static void entityStrategyTapOn_Slot5(Object* object, Entity_AC4* mind, EntityAC
         vehicle->wantsBuoyancyListener = 1;
         return;
     }
-    Common_util_825DC3A0(vehicle, 1);
-    vehicle->vehicleState = (vehicle->vehicleState & ~kVehicleStateBits17To20) | kVehicleStateBit18;
+    Vehicle_SetControllersOff(vehicle, 1);
+    vehicle->vehicleState = (vehicle->vehicleState & ~kVehicleStateBits17To20) | kVehicleRunsBodyPhysics;
     vehicle->buoyancyScale = self->buoyancyScale;
     vehicle->buoyancyMode = self->buoyancyMode;
     self->flyHeight = kWaterOffset;
@@ -501,7 +501,7 @@ static void entityStrategyTapOn_Slot5(Object* object, Entity_AC4* mind, EntityAC
     if (state == kActorStrategyAttackFromVehicle || state == kActorStrategyAttackGunner ||
         state == kActorStrategyAttackKnockBack || state == kActorStrategyAttackKnockDown)
     {
-        Entity_156C* const action = Action(vehicle);
+        SpecospyActionBase* const action = Action(vehicle);
         action->throttle = 0.0f;
         action->hasInput = 1;
         action->stepsWithoutInput = 0;
@@ -510,23 +510,23 @@ static void entityStrategyTapOn_Slot5(Object* object, Entity_AC4* mind, EntityAC
     switch (state)
     {
     case kActorStrategyAttackFromVehicle:
-        entityStrategyTapOn_Slot5_helper_82493350(mind, self);
+        entityStrategyTapOn_CircleTarget(mind, self);
         CountDown(&self->stateTime, entity->frameTime);
         if (self->stateTime == 0.0f)
-            entityStrategyTapOn_Slot5_helper(self, mind, entity);
+            entityStrategyTapOn_PickAttack(self, mind, entity);
         break;
     case kActorStrategyAttackGunner:
-        entityStrategyTapOn_Slot5_helper_82493578(mind, self);
+        entityStrategyTapOn_RiseAndDrop(mind, self);
         self->stateTime += entity->frameTime;
         done = self->stateTime > kLongest;
         break;
     case kActorStrategyAttackKnockBack:
-        entityStrategyTapOn_Slot5_helper_824938A0(mind, self);
+        entityStrategyTapOn_FaceTargetSwaying(mind, self);
         CountDown(&self->stateTime, entity->frameTime);
         done = self->stateTime == 0.0f;
         break;
     case kActorStrategyAttackKnockDown:
-        entityStrategyTapOn_Slot5_helper_82493BA8(mind, self);
+        entityStrategyTapOn_JumpAndDive(mind, self);
         self->stateTime += entity->frameTime;
         done = self->stateTime > kLongest;
         break;
@@ -536,9 +536,9 @@ static void entityStrategyTapOn_Slot5(Object* object, Entity_AC4* mind, EntityAC
     }
     if (done)
         actorStrategy_SetState(self, kActorStrategyAttackFromVehicle);
-    for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
-        if (it->block->kind == kBlockKind8)
+        if (it->block->kind == kJetEngineKind)
             static_cast<VehicleBlockJetEngine*>(it->block)->driverThrustShare = self->jetThrust;
     }
 }
@@ -558,17 +558,17 @@ static void entityStrategyTapOn_HandleMessage(Object* object, void* message)
         if (self->isTarget)
             EnsureTargetBox(self->entity);
         if (vehicle)
-            Common_util_8253BC60(vehicle, 0);
+            Vehicle_SetUpForStrategy(vehicle, 0);
         break;
     case kObjMsgBanjoSceneVehicleBreakUp:
         if (vehicle == static_cast<const WorldMessageObject*>(message)->object)
-            Common_util_8253BC60(vehicle, 0);
+            Vehicle_SetUpForStrategy(vehicle, 0);
         break;
     }
 }
 
 // 0x82492928
-static void entityStrategyTapOn_Slot7(Object* object, int32_t state, int32_t old)
+static void entityStrategyTapOn_OnEnter(Object* object, int32_t state, int32_t old)
 {
     TapOnStrategy* const self = Self(object);
     Entity* const entity = self->entity;
@@ -592,14 +592,14 @@ static void entityStrategyTapOn_Slot7(Object* object, int32_t state, int32_t old
             entity_strategy_TakeControls(vehicle, self->actionParams);
             vehicle->wantsBuoyancyListener = 1;
             const float angles[3] = {0.0f, -kHalfPi, 0.0f};
-            entityStrategyNineBall_util(entity, FindShape(entity, self->startShapeId)->center, angles);
+            Entity_RecordPastPosition(entity, FindShape(entity, self->startShapeId)->center, angles);
         }
         break;
     case kActorStrategyExitExclusionRegion:
         ++self->busyCount;
         break;
     default:
-        actorStrategy_Slot7(object, state, old);
+        actorStrategy_OnEnter(object, state, old);
         break;
     }
 }
@@ -610,9 +610,9 @@ const ObjectClass* EntityStrategyTapOn_GetClass()
     static const ActorStrategyClass objectClass = {
         {entityStrategyTapOn_GetSize, entityStrategyTapOn_Init, entityStrategySpringBreak_Destroy,
          entityStrategyTapOn_HandleMessage, nullptr},
-        entityStrategyTapOn_Slot5,
+        entityStrategyTapOn_Step,
         ObjectClass_DoNothing,
-        entityStrategyTapOn_Slot7,
-        entityStrategyFortress_Slot8};
+        entityStrategyTapOn_OnEnter,
+        entityStrategyFortress_OnLeave};
     return &objectClass;
 }

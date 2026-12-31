@@ -58,7 +58,7 @@ void Phantom::OverlapAdded(const HavokCdBody* other)
     for (std::size_t i = listeners.size(); i-- > 0;)
     {
         if (i < listeners.size() && listeners[i])
-            listeners[i]->vf0(&event);
+            listeners[i]->CollidableAddedCallback(&event);
     }
     if (!event.isRejected)
         overlaps.push_back(other);
@@ -72,7 +72,7 @@ void Phantom::OverlapRemoved(const HavokCdBody* other)
     for (std::size_t i = listeners.size(); i-- > 0;)
     {
         if (i < listeners.size() && listeners[i])
-            listeners[i]->vf1(&event);
+            listeners[i]->CollidableRemovedCallback(&event);
     }
     const auto it = std::find(overlaps.begin(), overlaps.end(), other);
     if (it == overlaps.end())
@@ -179,12 +179,12 @@ HavokAabbPhantom::HavokAabbPhantom(const Vec4* aabb, uint32_t collisionFilterInf
 {
 }
 
-void HavokAabbPhantom::vf7(const HavokCdBody* collidable_)
+void HavokAabbPhantom::AddOverlappingCollidable(const HavokCdBody* collidable_)
 {
     Phantom::OverlapAdded(collidable_);
 }
 
-void HavokAabbPhantom::vf9(const HavokCdBody* collidable_)
+void HavokAabbPhantom::RemoveOverlappingCollidable(const HavokCdBody* collidable_)
 {
     Phantom::OverlapRemoved(collidable_);
 }
@@ -226,7 +226,7 @@ HavokReferencedObject* hkpSimpleShapePhantom_ctor(void* phantom, const void* sha
 }
 
 // 0x829784F8
-void Common_util_829784F8(void* phantom, const Matrix44* transform)
+void hkpShapePhantom_setTransform(void* phantom, const Matrix44* transform)
 {
     auto* const own = static_cast<physics::ShapePhantom*>(AsPhantom(phantom));
     own->transform = *transform;

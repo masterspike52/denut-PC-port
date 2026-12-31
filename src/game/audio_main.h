@@ -138,56 +138,56 @@ extern float g_speechVolume; // the Speech volume
 extern float g_musicVolume;  // the Music volume
 
 // Thin wrappers over the engine's objects.
-void World_Update_helper_8226F7A8(uint32_t workspace);                          // 0x8226F7A8
-void* AudioManager_Vf14(uint32_t workspace);                                    // 0x82259C28, null once there's no more
-void AudioManager_Vf15(uint32_t workspace);                                     // 0x821B8AB0
-bool AudioSystem_Vf5();                                                         // 0x821B8A80
-void AudioSystem_Vf4(float frameTime);                                          // 0x821B8A98
-void Audio_Update_helper(uint32_t viewport, int32_t owner, uint32_t workspace);    // 0x821BA000
-void Audio_Update_helper_821BA250(uint32_t viewport, uint32_t workspace);       // 0x821BA250
-void Common_util_822740A0(const char* name, float value);                       // 0x822740A0
+void Audio_BeginOcclusionQueries(uint32_t workspace);                          // 0x8226F7A8
+void* Audio_GetNextOcclusionQuery(uint32_t workspace);                                    // 0x82259C28, null once there's no more
+void Audio_EndOcclusionQueries(uint32_t workspace);                                     // 0x821B8AB0
+bool Audio_IsSystemInitialised();                                                         // 0x821B8A80
+void Audio_TickSystem(float frameTime);                                          // 0x821B8A98
+void Audio_AddListener(uint32_t viewport, int32_t owner, uint32_t workspace);    // 0x821BA000
+void Audio_RemoveListener(uint32_t viewport, uint32_t workspace);       // 0x821BA250
+void Audio_SetGlobalVariable(const char* name, float value);                       // 0x822740A0
 void meTickPath(uint32_t* workspace, WorldAudioPath* node);                     // 0x8239FA98
 struct GameWorld;
 bool sceneSfxCreatePath(GameWorld* world, int32_t path, const char* name, bool loop); // 0x8239F8E8
 void sceneSfxPlayOnPath(GameWorld* world, int32_t path, const uint32_t* cue);         // 0x82238ED0
 void Audio_CreateManagers(const AudioManagerConfig* config);           // 0x82B48640
-void Music_Init_helper(void* data, const char* directory, AssetId id); // 0x82B486A0
+void Audio_LoadSystemData(void* data, const char* directory, AssetId id); // 0x82B486A0
 void Audio_StopCue(void* handle, int32_t immediate);                   // 0x82B48A78
-bool ScriptCommand_util_helper_82B48C80(uint32_t cue, uint32_t cue2); // 0x82B48C80, same soundbank and same name
-uint32_t Class82150178_util_82B488E8(void* handle);                             // 0x82B488E8, the sound's workspace
-int32_t Class82150178_vf13_helper_82B48B80(void* handle);                        // 0x82B48B80, a sound's cue or -1
+bool Audio_IsSameCue(uint32_t cue, uint32_t cue2); // 0x82B48C80, same soundbank and same name
+uint32_t Audio_GetSoundWorkspace(void* handle);                             // 0x82B488E8, the sound's workspace
+int32_t Audio_GetSoundCue(void* handle);                        // 0x82B48B80, a sound's cue or -1
 // Plays the handle's cue again from the start in the same workspace; false when it has none or didn't start.
-bool Class82150178_vf13_helper(void** handle); // 0x82299FA8
-void entityAvatarBuggy_util_82205A78(void* handle, const float* position);       // 0x82205A78, moves its source
-void Common_util_8224ADE8(void* handle, const float* direction);                 // 0x8224ADE8, turns its source
+bool Audio_RestartSound(void** handle); // 0x82299FA8
+void Audio_SetSoundPosition(void* handle, const float* position);       // 0x82205A78, moves its source
+void Audio_SetSoundDirection(void* handle, const float* direction);                 // 0x8224ADE8, turns its source
 bool Audio_CueExists(uint32_t cue);                                              // 0x82245920
 int32_t AudioEmitter_IsHandlePlaying(void* handle);                             // 0x822261A0
 float Audio_GetSoundSliderValue(void* handle, const char* name);                 // 0x82B48AF8
-bool Level_util_82B48D48();                                                     // 0x82B48D48
+bool Audio_UnloadIdleWavebanks();                                                     // 0x82B48D48
 void Audio_PauseWorkspaceSounds(uint32_t workspace, bool pause);        // 0x82B48708
 AudioWorkspace_c* SceneSfx_LoadBank(uint32_t workspace);                // 0x82B486C8
 void Audio_DestroyWorkspace(uint32_t workspace);                        // 0x82B486E8
 void Audio_StopWorkspaceSounds(int32_t workspace, uint32_t immediate);  // 0x82B48748
-void World_OnLeaving_helper_82B48788(uint32_t workspace);               // 0x82B48788, holds its cues
-void World_OnActivated_helper_82B487A8(uint32_t workspace);             // 0x82B487A8, releases them
-void Level_Destroy_helper_82B48D10();                                   // 0x82B48D10
+void Audio_SuspendWorkspace(uint32_t workspace);               // 0x82B48788, holds its cues
+void Audio_ResumeWorkspace(uint32_t workspace);             // 0x82B487A8, releases them
+void Audio_ResetGlobalVariables();                                   // 0x82B48D10
 void Audio_PauseSound(void* handle, bool pause);                        // 0x82B48988
-bool EntitySceneControlBanjoXKlungosArcade_util_82B48A08(void* handle); // 0x82B48A08, true when paused
-void Group82B48CB0(const char* category, float target, float duration);            // 0x82B48CB0, fades it
-uint32_t R1_Audio_util_82B48CD0(const char* category, float target, float duration); // 0x82B48CD0, adds a duck
-void R1_Audio_util_82B48CF0(uint32_t duck, float duration);                     // 0x82B48CF0, releases it
-void R1_Audio_AudioDSPManager_c_EnableCompressor_thunk(bool enable);            // 0x82B48D98
-void R1_Audio_AudioDSPManager_c_SetCompressor_thunk(float gain, float threshold, float ratio, float attack, float release,
+bool Audio_IsSoundPaused(void* handle); // 0x82B48A08, true when paused
+void Audio_FadeCategory(const char* category, float target, float duration);            // 0x82B48CB0, fades it
+uint32_t Audio_DuckCategory(const char* category, float target, float duration); // 0x82B48CD0, adds a duck
+void Audio_ReleaseDuck(uint32_t duck, float duration);                     // 0x82B48CF0, releases it
+void Audio_EnableCompressor(bool enable);            // 0x82B48D98
+void Audio_SetCompressor(float gain, float threshold, float ratio, float attack, float release,
                                                     float window);            // 0x82B48DA8
-void R1_Audio_AudioDSPManager_c_SetBitQuantiseEffect_thunk(float a, float b); // 0x82B48D78
-void R1_Audio_AudioDSPManager_c_EnableBitQuantiseEffect_thunk(bool enable);   // 0x82B48D88
+void Audio_SetBitQuantiser(float a, float b); // 0x82B48D78
+void Audio_EnableBitQuantiser(bool enable);   // 0x82B48D88
 bool Audio_IsWorkspacePaused(uint32_t workspace);                             // 0x82B48728
 float Audio_LinearToDecibelsThunk(float volume);                              // 0x82B48CA0
 // Gives the entity and index the sound source of the handle's sound follows.
-void EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48908(void* handle, Entity** entity,
+void Audio_GetSoundEntity(void* handle, Entity** entity,
                                                                   int32_t* index); // 0x82B48908
 // Has the sound source follow the entity.
-void EntityAvatarFxExplodeParts_GetClass_callback_helper_82B48BA0(void* handle, Entity* entity, int32_t index,
+void Audio_AttachSoundToEntity(void* handle, Entity* entity, int32_t index,
                                                                   uint32_t workspace); // 0x82B48BA0
-void avatar_Destroy_helper_82B48C48(const Entity* entity);                      // 0x82B48C48
-void avatar_Destroy_helper_82B4F950(AudioWorkspaceManager_c* manager, const Entity* entity); // 0x82B4F950
+void Audio_StopEntitySounds(const Entity* entity);                      // 0x82B48C48
+void AudioWorkspaceManager_StopEntitySounds(AudioWorkspaceManager_c* manager, const Entity* entity); // 0x82B4F950

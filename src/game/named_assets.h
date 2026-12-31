@@ -45,4 +45,4 @@ void GameAssetRefs_Load();                                                    //
 void LevelIds_Init();                                                         // 0x82547BA0
 bool Level_IsTransition(const AssetId* id);                                   // 0x821D4068
 bool Level_IsMainMenu(const AssetId* id);                                     // 0x825482B0
-bool Common_util_825481D8(const AssetId* id);                                 // 0x825481D8
+bool Level_IsShowdownTown(const AssetId* id);                                 // 0x825481D8

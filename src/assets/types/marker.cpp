@@ -1,7 +1,7 @@
 #include "assets/record_types.h"
 
-// Marker assets: LevelElement and the types derived from it in game/level_elements.h and level_elements.cpp, back to
-// back up to the asset's end.
+// Marker assets: LevelElement and the types derived from it in game/level_elements.h and level_elements.cpp, one
+// after another to the asset's end.
 namespace assets
 {
 namespace
@@ -24,21 +24,23 @@ void VisitHeader(Codec& c, uint32_t at)
     c.U32("typeBits", at + 0x30);
 }
 
-// Its memberIds is only filled in while the game runs.
-void VisitElement2(Codec& c, uint32_t at)
+// Element type 2. Its memberIds is only filled in while the game runs.
+void VisitGroupElement(Codec& c, uint32_t at)
 {
     c.I32("anyMemberApplies", at + 0x38);
     c.I32("unk3C", at + 0x3C);
 }
 
-void VisitElement4(Codec& c, uint32_t at)
+// Element type 4.
+void VisitPlayerSpawnElement(Codec& c, uint32_t at)
 {
     c.I32("spawnId", at + 0x34);
     c.Text("droneActionName", at + 0x38, kNameBytes);
     c.I32("waitsForCommand", at + 0x78);
 }
 
-void VisitElement5(Codec& c, uint32_t at)
+// Element type 5.
+void VisitAvatarElement(Codec& c, uint32_t at)
 {
     c.Aid("modelId", at + 0x34);
     c.Aid("animationId", at + 0x38);
@@ -48,7 +50,7 @@ void VisitElement5(Codec& c, uint32_t at)
     c.Text("indicatorName", at + 0x4C, kNameBytes);
 }
 
-// Entity_AE0, which the element's actor gets.
+// ActorSpawnEffects, which the element's actor gets.
 void VisitActorEffects(Codec& c, uint32_t at)
 {
     c.Aids("particles", at + 0x00, 3);
@@ -58,7 +60,8 @@ void VisitActorEffects(Codec& c, uint32_t at)
     c.F32("gridWindow", at + 0x18);
 }
 
-void VisitElement6(Codec& c, uint32_t at)
+// Element type 6.
+void VisitActorElement(Codec& c, uint32_t at)
 {
     c.I32("placesByBase", at + 0x34);
     c.Aid("actorAsset", at + 0x38);
@@ -72,7 +75,8 @@ void VisitElement6(Codec& c, uint32_t at)
     c.Text("indicatorName", at + 0xEC, kNameBytes);
 }
 
-void VisitElement7(Codec& c, uint32_t at)
+// Element type 7.
+void VisitSoundElement(Codec& c, uint32_t at)
 {
     c.U32("cue", at + 0x34);
     c.Text("sliderName", at + 0x38, kNameBytes);
@@ -80,7 +84,7 @@ void VisitElement7(Codec& c, uint32_t at)
 }
 
 // Types 8 and 13, a cylinder and a box shape.
-void VisitElement8(Codec& c, uint32_t at)
+void VisitShapeElement(Codec& c, uint32_t at)
 {
     c.U32("shapeFlags", at + 0x34);
     c.F32("radiusOrHalfWidth", at + 0x38);
@@ -96,7 +100,8 @@ void VisitElement8(Codec& c, uint32_t at)
     c.U16("amount", at + 0x8A);
 }
 
-void VisitElement11(Codec& c, uint32_t at)
+// Element type 11.
+void VisitTownsfolkSpotElement(Codec& c, uint32_t at)
 {
     c.U32("kind", at + 0x34);
     c.F32("width", at + 0x38);
@@ -105,28 +110,32 @@ void VisitElement11(Codec& c, uint32_t at)
     c.U32("maxUsers", at + 0x44);
 }
 
-void VisitElement14(Codec& c, uint32_t at)
+// Element type 14.
+void VisitObjectElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
     c.I32("placesByBase", at + 0x38);
     c.Text("indicatorName", at + 0x3C, kNameBytes);
 }
 
-void VisitElement18(Codec& c, uint32_t at)
+// Element type 18.
+void VisitCollectableElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
     c.U32("collectableId", at + 0x38);
 }
 
-void VisitElement19(Codec& c, uint32_t at)
+// Element type 19.
+void VisitPoleElement(Codec& c, uint32_t at)
 {
     c.U8("kind", at + 0x34);
-    c.U8("unk35", at + 0x35);
+    c.U8("hasNoTopState", at + 0x35);
     c.F32("radius", at + 0x38);
-    c.F32("unk3C", at + 0x3C);
+    c.F32("maxRoundAngle", at + 0x3C);
 }
 
-void VisitElement21(Codec& c, uint32_t at)
+// Element type 21.
+void VisitCompetitorSpawnElement(Codec& c, uint32_t at)
 {
     c.I32("spawnId", at + 0x34);
     c.Aid("blueprint", at + 0x38);
@@ -140,7 +149,8 @@ void VisitElement21(Codec& c, uint32_t at)
     c.I32("areaId", at + 0x58);
 }
 
-void VisitElement22(Codec& c, uint32_t at)
+// Element type 22.
+void VisitCheckpointElement(Codec& c, uint32_t at)
 {
     c.F32("halfWidth", at + 0x34);
     c.F32("halfHeight", at + 0x38);
@@ -157,14 +167,16 @@ void VisitElement22(Codec& c, uint32_t at)
     c.I32("usesAngles", at + 0x64);
 }
 
-void VisitElement23(Codec& c, uint32_t at)
+// Element type 23.
+void VisitVehicleBlockElement(Codec& c, uint32_t at)
 {
     c.Aid("blockAsset", at + 0x34);
     c.I32("onlyOnRequest", at + 0x38);
     c.Text("indicatorName", at + 0x40, kNameBytes);
 }
 
-void VisitElement24(Codec& c, uint32_t at)
+// Element type 24.
+void VisitPropElement(Codec& c, uint32_t at)
 {
     c.Aid("propAsset", at + 0x34);
     c.Aid("leftoverAsset", at + 0x38);
@@ -174,16 +186,16 @@ void VisitElement24(Codec& c, uint32_t at)
     c.Text("indicatorName", at + 0x48, kNameBytes);
 }
 
-// Nothing reads its unk34, a small number.
-void VisitElement25(Codec& c, uint32_t at)
+// Element type 25. Nothing reads its unk34, a small number.
+void VisitCollectableArcElement(Codec& c, uint32_t at)
 {
     c.I32("unk34", at + 0x34);
     c.F32("radius", at + 0x38);
     c.Aid("objectAssets", at + 0x48);
 }
 
-// Nothing reads its first two floats.
-void VisitElement28(Codec& c, uint32_t at)
+// Element type 28. Nothing reads its first two floats.
+void VisitPortalElement(Codec& c, uint32_t at)
 {
     c.F32("unk34", at + 0x34);
     c.F32("unk38", at + 0x38);
@@ -196,7 +208,8 @@ void VisitElement28(Codec& c, uint32_t at)
     c.Text("indicatorName", at + 0x90, kNameBytes);
 }
 
-void VisitElement33(Codec& c, uint32_t at)
+// Element type 33.
+void VisitBoltHeadElement(Codec& c, uint32_t at)
 {
     c.Aid("boltHeadAsset", at + 0x34);
     c.Text("indicatorName", at + 0x38, kNameBytes);
@@ -204,20 +217,23 @@ void VisitElement33(Codec& c, uint32_t at)
     c.F32("waitTime", at + 0x7C);
 }
 
-void VisitElement34(Codec& c, uint32_t at)
+// Element type 34.
+void VisitIndicatorElement(Codec& c, uint32_t at)
 {
     c.Text("indicatorName", at + 0x34, kNameBytes);
     c.Aid("hologramModel", at + 0x74);
 }
 
-void VisitElement35(Codec& c, uint32_t at)
+// Element type 35.
+void VisitWeightSwitchElement(Codec& c, uint32_t at)
 {
     c.Aid("switchAsset", at + 0x34);
     c.U8("switchId", at + 0x38);
     c.F32("requiredWeight", at + 0x3C);
 }
 
-void VisitElement36(Codec& c, uint32_t at)
+// Element type 36.
+void VisitComponentCrateElement(Codec& c, uint32_t at)
 {
     c.Aid("crateAsset", at + 0x34);
     c.Aid("unk38", at + 0x38);
@@ -232,14 +248,16 @@ void VisitElement36(Codec& c, uint32_t at)
     c.Text("riderLeftFlagName", at + 0x108, kNameBytes);
 }
 
-void VisitElement37(Codec& c, uint32_t at)
+// Element type 37.
+void VisitWarpPadElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
-    c.U32("unk38", at + 0x38);
+    c.U32("padId", at + 0x38);
     c.U32("unk3C", at + 0x3C);
 }
 
-void VisitElement38(Codec& c, uint32_t at)
+// Element type 38.
+void VisitDialogEventElement(Codec& c, uint32_t at)
 {
     c.Aid("dialogAsset", at + 0x34);
     c.F32("hearingRange", at + 0x38);
@@ -247,20 +265,23 @@ void VisitElement38(Codec& c, uint32_t at)
     c.F32("interval", at + 0x40);
 }
 
-void VisitElement39(Codec& c, uint32_t at)
+// Element type 39.
+void VisitEnclosedAreaBoxElement(Codec& c, uint32_t at)
 {
     c.U8("areaId", at + 0x34);
     c.U8("surfaceKind", at + 0x35);
     c.F32s("halfSize", at + 0x38, 3);
 }
 
-void VisitElement40(Codec& c, uint32_t at)
+// Element type 40.
+void VisitTightropeElement(Codec& c, uint32_t at)
 {
     c.U32("hasNoTube", at + 0x34);
     c.Aid("tubeTexture", at + 0x38);
 }
 
-void VisitElement41(Codec& c, uint32_t at)
+// Element type 41.
+void VisitCylinderVolumeElement(Codec& c, uint32_t at)
 {
     c.U8("unk34", at + 0x34);
     c.U32("kindBits", at + 0x38);
@@ -268,27 +289,30 @@ void VisitElement41(Codec& c, uint32_t at)
     c.F32("height", at + 0x40);
 }
 
-void VisitElement42(Codec& c, uint32_t at)
+// Element type 42.
+void VisitJinjoHouseElement(Codec& c, uint32_t at)
 {
     c.U32("houseColor", at + 0x34);
     c.Text("tagName", at + 0x38, kNameBytes);
 }
 
-void VisitElement43(Codec& c, uint32_t at)
+// Element type 43.
+void VisitJinjoLockupElement(Codec& c, uint32_t at)
 {
     c.Text("tagName", at + 0x34, kNameBytes);
     c.Aid("lockupDialog", at + 0x74);
 }
 
-void VisitElement44(Codec& c, uint32_t at)
+// Element type 44.
+void VisitTaggedObjectElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
     c.Text("tagName", at + 0x38, kNameBytes);
 }
 
-// No handler either: the prop generator of game/scene_control_common.cpp throws from where these stand, and the course
-// controller reads the fields as CourseElement46, whose lapBits at 0x50 is 0 in every asset.
-void VisitElement46(Codec& c, uint32_t at)
+// Element type 46, without a handler: the prop generator of game/scene_control_common.cpp throws from these, and
+// the course controller reads the fields as CoursePropElement, whose lapBits at 0x50 is 0 in every asset.
+void VisitCoursePropElement(Codec& c, uint32_t at)
 {
     c.F32("velocityX", at + 0x34);
     c.F32("velocityY", at + 0x38);
@@ -298,9 +322,10 @@ void VisitElement46(Codec& c, uint32_t at)
     c.I32("unk4C", at + 0x4C);
 }
 
-void VisitElement47(Codec& c, uint32_t at)
+// Element type 47.
+void VisitFillerRegionElement(Codec& c, uint32_t at)
 {
-    c.U32("unk34", at + 0x34);
+    c.U32("dialogIndex", at + 0x34);
     c.F32("width", at + 0x38);
     c.F32("depth", at + 0x3C);
     c.F32("height", at + 0x40);
@@ -310,14 +335,16 @@ void VisitElement47(Codec& c, uint32_t at)
     c.Aid("objectAssets", at + 0x50);
 }
 
-void VisitElement48(Codec& c, uint32_t at)
+// Element type 48.
+void VisitCourseAvatarElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
     c.I32("modelVariant", at + 0x38);
     c.U32("isDisabled", at + 0x3C);
 }
 
-void VisitElement49(Codec& c, uint32_t at)
+// Element type 49.
+void VisitChanceObjectElement(Codec& c, uint32_t at)
 {
     c.Aid("objectAsset", at + 0x34);
     c.F32("placeChance", at + 0x38);
@@ -332,73 +359,75 @@ void VisitElement(Codec& c, uint32_t at)
     if (type == 0 || type == 1 || type == 51)
         return;
     else if (type == 2)
-        VisitElement2(c, at);
-    else if (type == 3 || type == 12)
+        VisitGroupElement(c, at);
+    else if (type == 3)
         c.I32("unk34", at + 0x34);
+    else if (type == 12)
+        c.I32("cameraPlaceId", at + 0x34);
     else if (type == 4)
-        VisitElement4(c, at);
+        VisitPlayerSpawnElement(c, at);
     else if (type == 5)
-        VisitElement5(c, at);
+        VisitAvatarElement(c, at);
     else if (type == 6)
-        VisitElement6(c, at);
+        VisitActorElement(c, at);
     else if (type == 7)
-        VisitElement7(c, at);
+        VisitSoundElement(c, at);
     else if (type == 8 || type == 13)
-        VisitElement8(c, at);
+        VisitShapeElement(c, at);
     else if (type == 11)
-        VisitElement11(c, at);
+        VisitTownsfolkSpotElement(c, at);
     else if (type == 14)
-        VisitElement14(c, at);
+        VisitObjectElement(c, at);
     else if (type == 18)
-        VisitElement18(c, at);
+        VisitCollectableElement(c, at);
     else if (type == 19)
-        VisitElement19(c, at);
+        VisitPoleElement(c, at);
     else if (type == 21)
-        VisitElement21(c, at);
+        VisitCompetitorSpawnElement(c, at);
     else if (type == 22)
-        VisitElement22(c, at);
+        VisitCheckpointElement(c, at);
     else if (type == 23)
-        VisitElement23(c, at);
+        VisitVehicleBlockElement(c, at);
     else if (type == 24)
-        VisitElement24(c, at);
+        VisitPropElement(c, at);
     else if (type == 25)
-        VisitElement25(c, at);
+        VisitCollectableArcElement(c, at);
     else if (type == 28)
-        VisitElement28(c, at);
+        VisitPortalElement(c, at);
     else if (type == 30)
         c.Aid("effect", at + 0x34);
     else if (type == 33)
-        VisitElement33(c, at);
+        VisitBoltHeadElement(c, at);
     else if (type == 34)
-        VisitElement34(c, at);
+        VisitIndicatorElement(c, at);
     else if (type == 35)
-        VisitElement35(c, at);
+        VisitWeightSwitchElement(c, at);
     else if (type == 36)
-        VisitElement36(c, at);
+        VisitComponentCrateElement(c, at);
     else if (type == 37)
-        VisitElement37(c, at);
+        VisitWarpPadElement(c, at);
     else if (type == 38)
-        VisitElement38(c, at);
+        VisitDialogEventElement(c, at);
     else if (type == 39)
-        VisitElement39(c, at);
+        VisitEnclosedAreaBoxElement(c, at);
     else if (type == 40)
-        VisitElement40(c, at);
+        VisitTightropeElement(c, at);
     else if (type == 41)
-        VisitElement41(c, at);
+        VisitCylinderVolumeElement(c, at);
     else if (type == 42)
-        VisitElement42(c, at);
+        VisitJinjoHouseElement(c, at);
     else if (type == 43)
-        VisitElement43(c, at);
+        VisitJinjoLockupElement(c, at);
     else if (type == 44)
-        VisitElement44(c, at);
+        VisitTaggedObjectElement(c, at);
     else if (type == 46)
-        VisitElement46(c, at);
+        VisitCoursePropElement(c, at);
     else if (type == 47)
-        VisitElement47(c, at);
+        VisitFillerRegionElement(c, at);
     else if (type == 48)
-        VisitElement48(c, at);
+        VisitCourseAvatarElement(c, at);
     else if (type == 49)
-        VisitElement49(c, at);
+        VisitChanceObjectElement(c, at);
     else
         c.Fail("an element of a type no level had");
 }

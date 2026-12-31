@@ -41,13 +41,13 @@ extern int32_t g_loadingTipsShown;             // set once the LoadingTips scene
 extern void* g_transitionHoldCue;              // the hold cue's handle
 extern uint8_t g_transitionFrameTexture[0x34]; // a D3D texture header over the large post-process buffer
 extern int32_t g_transitionFrameCaptured;
-void Game_util_helper_82559AA8(); // 0x82559AA8
+void Transitions_CaptureFrame(); // 0x82559AA8
 struct DrawContext;
 struct Vec4;
-void Game_util_helper_82559790(ModelInstance* model, DrawContext* context, const Vec4& eye,
+void Transitions_DrawModel(ModelInstance* model, DrawContext* context, const Vec4& eye,
                                const Vec4& target); // 0x82559790
 extern int32_t g_transitionIsLoading;
-extern int32_t g_transitionIsColourFade; // picks Transitions_UpdateLog, and Game_util_82257990's colour fill
+extern int32_t g_transitionIsColourFade; // picks Transitions_UpdateLog, and Transitions_Draw's colour fill
 extern float g_transitionFade;
 extern int32_t g_transitionCameIn;
 extern int32_t g_transitionGoesOut;
@@ -58,7 +58,7 @@ extern int32_t g_transitionScene;       // a scene id
 extern float g_jiggyWallSpeed;          // Transitions_Begin sets it to 1
 extern int32_t g_dropsNextTransition;   // drops the next Transitions_Begin hold at once
 extern int32_t g_loadingTipsScene;      // the LoadingTips scene's id, or -1
-extern uint8_t g_transitionAllowsLog;   // with g_transitionShowsLog, Game_util_82257990 draws g_logModel too
+extern uint8_t g_transitionAllowsLog;   // with g_transitionShowsLog, Transitions_Draw draws g_logModel too
 extern void* g_loadingTipsBaseClass;    // the XuiScene class, looked up with g_loadingTipsClass
 extern void* g_loadingTipsClass;        // the LoadingTips class
 extern uint8_t g_transitionDucksActive; // set while Music_ResolveCategories's five ducks are on
@@ -91,4 +91,4 @@ void Transition_OnAnimEvent(const AnimMixEvent* event, int32_t index, float time
 bool Transition_Step(float dt, int32_t index);                             // 0x825595F0
 bool Transition_PlayAnimation(const AssetId* anim, void* events, int32_t mode, float fade,
                               int32_t index);                              // 0x825596B8
-void Game_util_82257990();                // 0x82257990
+void Transitions_Draw();                // 0x82257990

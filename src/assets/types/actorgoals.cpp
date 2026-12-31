@@ -39,14 +39,14 @@ void VisitWalkToTarget(Codec& c, uint32_t at)
 {
     VisitWalkTo(c, at);
     c.I32("findPoint", at + 0x8C);
-    c.F32("unk90", at + 0x90);
-    c.F32("unk94", at + 0x94);
+    c.F32("findPointHorizontal", at + 0x90);
+    c.F32("findPointDistance", at + 0x94);
     c.F32("ahead", at + 0x98);
-    c.I32("unk9C", at + 0x9C);
-    c.I32("unkA0", at + 0xA0);
-    c.I32("unkA4", at + 0xA4);
+    c.I32("aheadOnlyWhenApproaching", at + 0x9C);
+    c.I32("waitsUntilCanAttack", at + 0xA0);
+    c.I32("waitsWhileTargetDown", at + 0xA4);
     c.I32("faceOnArrival", at + 0xA8);
-    c.I32("unkAC", at + 0xAC);
+    c.I32("walksStraight", at + 0xAC);
     c.Text("flag", at + 0xB0, kNameBytes);
 }
 
@@ -66,30 +66,37 @@ void VisitFlyToTarget(Codec& c, uint32_t at)
 {
     VisitFly(c, at);
     c.F32("ahead", at + 0x60);
-    c.I32("unk64", at + 0x64);
-    c.I32("unk68", at + 0x68);
-    c.I32("unk6C", at + 0x6C);
-    c.F32("unk70", at + 0x70);
+    c.I32("aheadOnlyWhenApproaching", at + 0x64);
+    c.I32("waitsWhileTargetDown", at + 0x68);
+    c.I32("keepsFlying", at + 0x6C);
+    c.F32("aimHeight", at + 0x70);
 }
 
 void VisitDriveBuggyFaceTarget(Codec& c, uint32_t at)
 {
-    c.F32("unk44", at + 0x44);
+    c.F32("speedLimit", at + 0x44);
     c.F32("near", at + 0x48);
-    c.F32("unk4C", at + 0x4C);
-    c.I32("unk50", at + 0x50);
-    c.I32("unk54", at + 0x54);
-    c.I32("unk58", at + 0x58);
+    c.F32("ahead", at + 0x4C);
+    c.I32("ignoresHeight", at + 0x50);
+    c.I32("waitsWhenNear", at + 0x54);
+    c.I32("endsWhenFar", at + 0x58);
     c.F32("far", at + 0x5C);
-    c.I32("unk60", at + 0x60);
+    c.I32("endsOnTouch", at + 0x60);
 }
 
 void VisitEvade(Codec& c, uint32_t at)
 {
-    c.F32s("unk44", at + 0x44, 8);
+    c.F32("minDistance", at + 0x44);
+    c.F32("maxDistance", at + 0x48);
+    c.F32("ahead", at + 0x4C);
+    c.F32("minSpeed", at + 0x50);
+    c.F32("maxSpeed", at + 0x54);
+    c.F32("arrive", at + 0x58);
+    c.F32("slow", at + 0x5C);
+    c.F32("unk60", at + 0x60);
     c.U32("mask", at + 0x68);
     c.I32("unk6C", at + 0x6C);
-    c.F32s("unk70", at + 0x70, 5);
+    c.F32s("stepsNearAndFar", at + 0x70, 5);
     c.I32("unk84", at + 0x84);
     c.I32("unk88", at + 0x88);
     c.F32("unk8C", at + 0x8C);
@@ -97,15 +104,25 @@ void VisitEvade(Codec& c, uint32_t at)
     c.F32("unk94", at + 0x94);
 }
 
+void VisitEvadeVehicle(Codec& c, uint32_t at)
+{
+    c.F32s("unk44", at + 0x44, 2);
+    c.F32("minDistance", at + 0x4C);
+    c.F32("maxDistance", at + 0x50);
+    c.F32("ahead", at + 0x54);
+    c.F32("unk58", at + 0x58);
+    c.U32("mask", at + 0x5C);
+}
+
 void VisitGenerateRandomDestination(Codec& c, uint32_t at)
 {
     c.F32("unk44", at + 0x44);
     c.F32("radius", at + 0x48);
-    c.I32("unk4C", at + 0x4C);
-    c.I32("unk50", at + 0x50);
-    c.I32("unk54", at + 0x54);
+    c.I32("anywhereInShape", at + 0x4C);
+    c.I32("aroundSetup", at + 0x50);
+    c.I32("atSetup", at + 0x54);
     c.I32("unk58", at + 0x58);
-    c.I32("unk5C", at + 0x5C);
+    c.I32("ignoresNavigation", at + 0x5C);
     c.U32("mask", at + 0x60);
 }
 
@@ -121,7 +138,7 @@ void VisitGenerateRandomFlyDestination(Codec& c, uint32_t at)
 
 void VisitGenerateRandomFlyDestinationCloseToTarget(Codec& c, uint32_t at)
 {
-    c.I32("unk44", at + 0x44);
+    c.I32("allowsNoTarget", at + 0x44);
     c.F32("radius", at + 0x4C);
     c.I32("aroundSetup", at + 0x50);
     c.I32("atSetup", at + 0x54);
@@ -132,12 +149,33 @@ void VisitGenerateRandomFlyDestinationCloseToTarget(Codec& c, uint32_t at)
 void VisitGetClosestAvailableVehicle(Codec& c, uint32_t at)
 {
     c.F32("radius", at + 0x44);
-    c.I32("unk48", at + 0x48);
+    c.I32("aroundSetup", at + 0x48);
     c.I32("kind", at + 0x4C);
     c.I32("placeKind", at + 0x50);
     c.I32("nearest", at + 0x54);
     c.I32("needsAmmo", at + 0x5C);
     c.I32("needsFuel", at + 0x60);
+}
+
+void VisitWalkAroundCourse(Codec& c, uint32_t at)
+{
+    c.F32("speed", at + 0x44);
+    c.F32("lead", at + 0x48);
+    c.F32("swayUp", at + 0x4C);
+    c.F32("swayAcross", at + 0x50);
+    c.F32("offCourseTimeLimit", at + 0x54);
+}
+
+void VisitCircleTarget(Codec& c, uint32_t at)
+{
+    c.F32("speed", at + 0x44);
+    c.F32("wideRadius", at + 0x48);
+    c.F32("nearRadius", at + 0x4C);
+    c.F32("highest", at + 0x50);
+    c.F32("lowest", at + 0x54);
+    c.F32("closeInTime", at + 0x58);
+    c.F32("descentTime", at + 0x5C);
+    c.F32("unk60", at + 0x60);
 }
 
 bool VisitStateGoal(Codec& c, uint32_t at, std::string name)
@@ -146,35 +184,35 @@ bool VisitStateGoal(Codec& c, uint32_t at, std::string name)
     {
         c.Text("state", at + 0x44, kNameBytes);
         c.Text("animation", at + 0x84, kNameBytes);
-        c.I32("unkC4", at + 0xC4);
+        c.I32("waitsForSafeChange", at + 0xC4);
         c.U32("flags", at + 0xC8);
     }
     else if (name == "actorMindGoalId_SetStateIfFlag")
     {
         c.Text("state", at + 0x44, kNameBytes);
         c.Text("flag", at + 0x84, kNameBytes);
-        c.I32("unkC4", at + 0xC4);
-        c.I32("unkC8", at + 0xC8);
+        c.I32("flagValue", at + 0xC4);
+        c.I32("waitsForFlag", at + 0xC8);
     }
     else if (name == "actorMindGoalId_SetStateForWantedBasis")
     {
-        c.Text("unk44", at + 0x44, kNameBytes);
-        c.Text("unk84", at + 0x84, kNameBytes);
-        c.Text("unkC4", at + 0xC4, kNameBytes);
+        c.Text("state", at + 0x44, kNameBytes);
+        c.Text("waterState", at + 0x84, kNameBytes);
+        c.Text("airState", at + 0xC4, kNameBytes);
     }
     else if (name == "actorMindGoalId_SetStateForWantedBasisIfFlag")
     {
-        c.Text("unk44", at + 0x44, kNameBytes);
-        c.Text("unk84", at + 0x84, kNameBytes);
-        c.Text("unkC4", at + 0xC4, kNameBytes);
-        c.Text("unk104", at + 0x104, kNameBytes);
-        c.I32("unk144", at + 0x144);
-        c.I32("unk148", at + 0x148);
+        c.Text("state", at + 0x44, kNameBytes);
+        c.Text("waterState", at + 0x84, kNameBytes);
+        c.Text("airState", at + 0xC4, kNameBytes);
+        c.Text("flag", at + 0x104, kNameBytes);
+        c.I32("flagValue", at + 0x144);
+        c.I32("waitsForFlag", at + 0x148);
     }
     else if (name == "actorMindGoalId_ClearGoalsIfBodyFlag" || name == "actorMindGoalId_WaitForFlag")
     {
         c.Text("flag", at + 0x44, kNameBytes);
-        c.I32("unk84", at + 0x84);
+        c.I32("flagValue", at + 0x84);
     }
     else if (name == "actorMindGoalId_SetGoalFlag")
         c.Text("goalFlag", at + 0x44, 0x30);
@@ -190,14 +228,14 @@ bool VisitMoveGoal(Codec& c, uint32_t at, std::string name)
     else if (name == "actorMindGoalId_WalkToDestination")
     {
         VisitWalkTo(c, at);
-        c.I32("unk8C", at + 0x8C);
+        c.I32("failsAfterFailure", at + 0x8C);
     }
     else if (name == "actorMindGoalId_WalkToTarget")
         VisitWalkToTarget(c, at);
     else if (name == "actorMindGoalId_WalkAroundCourse")
-        c.F32s("unk44", at + 0x44, 5);
+        VisitWalkAroundCourse(c, at);
     else if (name == "actorMindGoalId_WarpToDestination")
-        c.I32("unk44", at + 0x44);
+        c.I32("hasEffect", at + 0x44);
     else if (name == "actorMindGoalId_FlyToDestination")
     {
         VisitFly(c, at);
@@ -205,27 +243,39 @@ bool VisitMoveGoal(Codec& c, uint32_t at, std::string name)
     }
     else if (name == "actorMindGoalId_FlyToTarget" || name == "actorMindGoalId_GruntbotFlyToTarget")
         VisitFlyToTarget(c, at);
-    else if (name == "actorMindGoalId_GetInFrontOfTarget" || name == "actorMindGoalId_GruntbotFlyEvadeTarget")
+    else if (name == "actorMindGoalId_GetInFrontOfTarget")
     {
         c.F32("unk44", at + 0x44);
-        c.I32("unk48", at + 0x48);
-        c.F32("unk4C", at + 0x4C);
-        c.F32("unk50", at + 0x50);
+        c.I32("toShape", at + 0x48);
+        c.F32("gap", at + 0x4C);
+        c.F32("near", at + 0x50);
+    }
+    else if (name == "actorMindGoalId_GruntbotFlyEvadeTarget")
+    {
+        c.F32("speedLimit", at + 0x44);
+        c.I32("keepsEvading", at + 0x48);
+        c.F32("far", at + 0x4C);
+        c.F32("climbPercent", at + 0x50);
     }
     else if (name == "actorMindGoalId_CircleTarget")
-        c.F32s("unk44", at + 0x44, 8);
-    else if (name == "actorMindGoalId_DiveBombAtTarget" || name == "actorMindGoalId_TurnToFaceDestination")
+        VisitCircleTarget(c, at);
+    else if (name == "actorMindGoalId_DiveBombAtTarget")
     {
-        c.F32("unk44", at + 0x44);
-        c.F32("unk48", at + 0x48);
+        c.F32("speed", at + 0x44);
+        c.F32("rollsPerSecond", at + 0x48);
+    }
+    else if (name == "actorMindGoalId_TurnToFaceDestination")
+    {
+        c.F32("thresholdDegrees", at + 0x44);
+        c.F32("maxDistance", at + 0x48);
     }
     else if (name == "actorMindGoalId_TurnToFaceInitialRot")
     {
-        c.F32("unk44", at + 0x44);
-        c.I32("unk48", at + 0x48);
+        c.F32("thresholdDegrees", at + 0x44);
+        c.I32("failsAfterFailure", at + 0x48);
     }
     else if (name == "actorMindGoalId_TurnToFaceTarget")
-        c.F32("unk44", at + 0x44);
+        c.F32("thresholdDegrees", at + 0x44);
     else
         return false;
     return true;
@@ -236,32 +286,34 @@ bool VisitVehicleGoal(Codec& c, uint32_t at, std::string name)
     if (name == "actorMindGoalId_DriveAtTarget")
         c.F32("unk44", at + 0x44);
     else if (name == "actorMindGoalId_DriveBuggyAroundCourse")
-        c.F32s("unk44", at + 0x44, 4);
+    {
+        c.F32("speedLimit", at + 0x44);
+        c.F32("unk48", at + 0x48);
+        c.F32("swayUp", at + 0x4C);
+        c.F32("swayAcross", at + 0x50);
+    }
     else if (name == "actorMindGoalId_DriveBuggyFaceTarget")
         VisitDriveBuggyFaceTarget(c, at);
     else if (name == "actorMindGoalId_DriveToDestination")
     {
         c.F32("near", at + 0x44);
-        c.I32("unk48", at + 0x48);
-        c.F32("unk4C", at + 0x4C);
+        c.I32("drivesStraight", at + 0x48);
+        c.F32("speedLimit", at + 0x4C);
     }
     else if (name == "actorMindGoalId_EnterVehicle")
     {
         c.I32("way", at + 0x48);
-        c.F32("unk4C", at + 0x4C);
+        c.F32("timeLimit", at + 0x4C);
     }
     else if (name == "actorMindGoalId_EvadeVehicle")
-    {
-        c.F32s("unk44", at + 0x44, 6);
-        c.U32("mask", at + 0x5C);
-    }
+        VisitEvadeVehicle(c, at);
     else if (name == "actorMindGoalId_GetClosestAvailableVehicle")
         VisitGetClosestAvailableVehicle(c, at);
     else if (name == "actorMindGoalId_ReverseBuggy")
     {
         c.F32("time", at + 0x44);
-        c.I32("unk48", at + 0x48);
-        c.I32("unk4C", at + 0x4C);
+        c.I32("facesTarget", at + 0x48);
+        c.I32("stopsWhenFar", at + 0x4C);
         c.F32("far", at + 0x50);
     }
     else
@@ -274,7 +326,11 @@ bool VisitDestinationGoal(Codec& c, uint32_t at, std::string name)
     if (name == "actorMindGoalId_Evade")
         VisitEvade(c, at);
     else if (name == "actorMindGoalId_GenerateEvasionDestination")
-        c.F32s("unk44", at + 0x44, 4);
+    {
+        c.F32("unk44", at + 0x44);
+        c.F32("distance", at + 0x48);
+        c.F32s("unk4C", at + 0x4C, 2);
+    }
     else if (name == "actorMindGoalId_GenerateRandomDestination")
         VisitGenerateRandomDestination(c, at);
     else if (name == "actorMindGoalId_GenerateRandomFlyDestination")
@@ -291,33 +347,37 @@ bool VisitOtherGoal(Codec& c, uint32_t at, std::string name)
     if (name == "actorMindGoalId_AimAtTarget")
     {
         c.F32("unk44", at + 0x44);
-        c.F32("unk48", at + 0x48);
-        c.F32("unk4C", at + 0x4C);
+        c.F32("least", at + 0x48);
+        c.F32("most", at + 0x4C);
     }
     else if (name == "actorMindGoalId_BeginScriptAid")
     {
         c.Aid("asset", at + 0x44);
-        c.I32("unk48", at + 0x48);
+        c.I32("prepends", at + 0x48);
     }
     else if (name == "actorMindGoalId_ClearGoalsIfExitStatus")
     {
-        c.I32("unk44", at + 0x44);
-        c.I32("unk48", at + 0x48);
+        c.I32("exitStatus", at + 0x44);
+        c.I32("clearsOnlyItsAsset", at + 0x48);
     }
     else if (name == "actorMindGoalId_FireWeapon")
     {
-        c.I32("unk44", at + 0x44);
-        c.I32("unk48", at + 0x48);
+        c.I32("ignoresOwnVehicle", at + 0x44);
+        c.I32("shotCount", at + 0x48);
         c.F32("wait", at + 0x4C);
     }
-    else if (name == "actorMindGoalId_SceneActorSyncSetStatus" || name == "actorMindGoalId_SceneActorSyncWaitNReady")
-        c.I32("unk44", at + 0x44);
-    else if (name == "actorMindGoalId_SimulateButtonPress" || name == "actorMindGoalId_WaitForSafeStateChange")
-        c.U32("unk44", at + 0x44);
+    else if (name == "actorMindGoalId_SceneActorSyncSetStatus")
+        c.I32("status", at + 0x44);
+    else if (name == "actorMindGoalId_SceneActorSyncWaitNReady")
+        c.I32("readyCount", at + 0x44);
+    else if (name == "actorMindGoalId_SimulateButtonPress")
+        c.U32("buttons", at + 0x44);
+    else if (name == "actorMindGoalId_WaitForSafeStateChange")
+        c.U32("flags", at + 0x44);
     else if (name == "actorMindGoalId_Wait")
     {
         c.F32("least", at + 0x44);
-        c.F32("unk48", at + 0x48);
+        c.F32("most", at + 0x48);
     }
     else
         return name == "actorMindGoalId_Null" || name == "actorMindGoalId_Celebrate" ||

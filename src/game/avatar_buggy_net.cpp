@@ -10,41 +10,41 @@
 BuggyNetFieldDescs::~BuggyNetFieldDescs() = default;
 
 // 0x823FDC60
-void BuggyNetFieldDescs::vf1()
+void BuggyNetFieldDescs::AddFields()
 {
-    AvatarNetFieldDescs::vf1();
+    AvatarNetFieldDescs::AddFields();
     NetDef_SetRange(&activation, 0, 0, 15);
-    Group8267B128(&activation, this, "Activation");
+    NetDef_AddToBlock(&activation, this, "Activation");
 }
 
 // 0x824BE9F8
-void BuggyActivationField::vf3()
+void BuggyActivationField::OnRemoteChanged()
 {
-    BuggyActivationField_vf3_helper(this);
+    BuggyActivationField_FireNewShots(this);
 }
 
 // 0x824BE9F8
-void BuggyActivationField::vf11()
+void BuggyActivationField::OnLocalChanged()
 {
-    BuggyActivationField_vf3_helper(this);
+    BuggyActivationField_FireNewShots(this);
 }
 
 // 0x824BFF20. A count a little lower than the last starts over from there; one far lower has wrapped.
-void BuggyActivationField_vf3_helper(BuggyActivationField* field)
+void BuggyActivationField_FireNewShots(BuggyActivationField* field)
 {
-    uint32_t count = static_cast<uint32_t>(field->vf14());
+    uint32_t count = static_cast<uint32_t>(field->GetLocalValue());
     if (count < field->lastCount)
     {
         const uint32_t most = field->desc->maxWord;
         if (field->lastCount - count >= (most + 1) >> 1)
             count += most + 1;
         else
-            field->lastCount = static_cast<uint32_t>(field->vf14());
+            field->lastCount = static_cast<uint32_t>(field->GetLocalValue());
     }
     const uint32_t shots = count - field->lastCount;
     if (field->watcher && field == &EntityAvatarBuggyNetObj_Fields(field->watcher)->activation)
-        static_cast<EntityAvatarBuggyNetObj*>(field->watcher)->vf34(shots);
-    field->lastCount = static_cast<uint32_t>(field->vf14());
+        static_cast<EntityAvatarBuggyNetObj*>(field->watcher)->OnShotsFired(shots);
+    field->lastCount = static_cast<uint32_t>(field->GetLocalValue());
 }
 
 // 0x824B8780, the deleting destructor
@@ -52,12 +52,12 @@ void BuggyActivationField_vf3_helper(BuggyActivationField* field)
 BuggyNetFields::~BuggyNetFields() = default;
 
 // 0x823F32B0, shared
-void BuggyNetFields::vf2()
+void BuggyNetFields::InstallFields()
 {
-    AvatarNetFields::vf2();
+    AvatarNetFields::InstallFields();
     NetFieldDesc* const desc = &static_cast<BuggyNetFieldDescs*>(descs)->activation;
     InstallField(this, &activation, desc);
-    Common_util_8227F428(&activation.current, &desc->defaultValue);
+    NetFieldValue_Assign(&activation.current, &desc->defaultValue);
 }
 
 EntityAvatarBuggyNetObj::EntityAvatarBuggyNetObj(MultiplayerSession* party) : AvatarNetObj(party, 14)
@@ -72,7 +72,7 @@ EntityAvatarBuggyNetObj::~EntityAvatarBuggyNetObj() = default;
 
 // 0x823FDB70
 // 0x823FDCE8, from the 0x68 sub-object
-void EntityAvatarBuggyNetObj::vf0(int32_t flags)
+void EntityAvatarBuggyNetObj::Destroy(int32_t flags)
 {
     this->~EntityAvatarBuggyNetObj();
     if (flags & 1)
@@ -80,43 +80,42 @@ void EntityAvatarBuggyNetObj::vf0(int32_t flags)
 }
 
 // 0x823FDC28
-MultiplayerObject_vf8 EntityAvatarBuggyNetObj::vf8()
+NetObjOwnershipPermission EntityAvatarBuggyNetObj::GetOwnershipPermission()
 {
     return {0, 24};
 }
 
 // 0x823FDB68
-uint16_t EntityAvatarBuggyNetObj::vf14()
+uint16_t EntityAvatarBuggyNetObj::GetClassId()
 {
     return 14;
 }
 
 // 0x823FDBD8
-bool EntityAvatarBuggyNetObj::vf17()
+bool EntityAvatarBuggyNetObj::CreateLinkedObject()
 {
-    return AvatarNetObj::vf17();
+    return AvatarNetObj::CreateLinkedObject();
 }
 
-// 0x823FDBE0. The Xbox gives back its fields' address, so always true.
-bool EntityAvatarBuggyNetObj::vf19()
+// 0x823FDBE0
+void EntityAvatarBuggyNetObj::OnObjectLinked()
 {
-    AvatarNetObj::vf19();
+    AvatarNetObj::OnObjectLinked();
     EntityAvatarBuggyNetObj_Fields(this)->activation.watcher = this;
-    return true;
 }
 
 // 0x826B9BD0
-bool EntityAvatarBuggyNetObj::vf31()
+bool EntityAvatarBuggyNetObj::ClaimsWhenTouched()
 {
     return true;
 }
 
 // 0x823FDC40
-void EntityAvatarBuggyNetObj::vf34(uint32_t)
+void EntityAvatarBuggyNetObj::OnShotsFired(uint32_t)
 {
     Entity* const buggy = GetEntity();
     if (buggy && buggy->driver)
-        EntityAvatarBuggyNetObj_util(AsBuggy(buggy));
+        entityAvatarBuggy_Fire(AsBuggy(buggy));
 }
 
 BuggyNetFields* EntityAvatarBuggyNetObj_Fields(const MultiplayerObject* net)

@@ -207,7 +207,7 @@ Entity* SpawnVehicle(GameWorld* world, uint32_t id, const Vec4& position, const 
     spawn.isCentred = 1;
     if (g_session.hasFirstPlayer)
         spawn.player = g_session.players[0];
-    return spawn.vf1();
+    return spawn.SpawnIntoWorld();
 }
 
 int Spawn(lua_State* state)
@@ -255,7 +255,7 @@ int Spawn(lua_State* state)
     }
     if (entity && !g_isMidStep) // it would otherwise only come into the world in its next step
     {
-        World_shared_82268DD0(world);
+        World_InsertArrivingObjects(world);
         if (entity->rigidBody)
             hkpEntity_Activate(entity->rigidBody);
     }
@@ -282,7 +282,7 @@ int Ray(lua_State* state)
         lua_pop(state, 1);
     }
     query.entry->collisionLayers = kLayers;
-    if (Common_util_82241C30(query.entry, &from, &to, kEverything, 0, 0) != 1)
+    if (WorldQuery_CastRay(query.entry, &from, &to, kEverything, 0, 0) != 1)
         return 0;
     const CastHit& hit = query.First(0);
     Entity* found = nullptr; // what was hit may also be the level itself
@@ -518,7 +518,7 @@ int CameraPosition(lua_State* state)
 
 Vec4 CameraForward(const Camera& camera)
 {
-    if (camera.flags & kCameraFlag1)
+    if (camera.flags & kCameraFlagUsesAngles)
     {
         const float angles[3] = {camera.pitch, camera.yaw, camera.roll};
         return Quat_Rotate(Quat_FromEuler(angles), {0.0f, 0.0f, -1.0f, 0.0f});
@@ -699,7 +699,7 @@ void Camera_Apply()
     if (!wanted.isWanted || !UsableWorld() || !camera)
         return;
     camera->position = wanted.position;
-    WorldHook7_util_822BD840(camera, &wanted.target);
+    Camera_LookAt(camera, &wanted.target);
     if (wanted.fov > 0.0f)
         camera->focalLength = Camera_FocalLengthFromFov(static_cast<int32_t>(camera->aspectMode), wanted.fov);
     g_viewIsStale = 1;

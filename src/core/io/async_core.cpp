@@ -45,7 +45,7 @@ uint32_t AsyncCore_ProcessCommands(AsyncCore* core)
         command->result->status.store(status, std::memory_order_release);
         if (status == kIoSuccess)
         {
-            AsyncCore_util_826D3770(command);
+            IoCommand_CompleteWithSuccess(command);
             continue;
         }
         if (status == kIoShutdown)

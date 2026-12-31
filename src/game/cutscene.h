@@ -55,7 +55,7 @@ struct Cutscene
     int32_t cameraIndex;   // 0x64, its asset's cameraCount less one
     int32_t isCameraCut;   // 0x68
     WorldPad* pad;         // 0x6C, its pad, made with flag 0x40
-    int32_t isSkipped;     // 0x70, while set World_util_8225F138 counts it as done
+    int32_t isSkipped;     // 0x70, while set WorldScriptRequests_Update counts it as done
     int32_t showsSkipPrompt; // 0x74, set while the skip prompt shows
     float time;              // 0x78, the time
     float previousTime;      // 0x7C, the time before the last step
@@ -65,7 +65,7 @@ struct Cutscene
     CutsceneAsset* asset;  // 0x8C, its asset
     int32_t actorCount;    // 0x90, how many actors
     CutsceneActor* actors; // 0x94, its actors
-    Entity* avatar;        // 0x98, the world's avatar when it was made
+    Entity* scenery;        // 0x98, the world's background, the level's scenery, when it was made
     uint8_t unk9C[4];
     CutsceneEventState eventState; // 0xA0
     float lookAheadDistance; // 0xB4, 6 at first
@@ -83,7 +83,7 @@ struct Cutscene
     float seekTime;         // 0xE4, otherwise where to seek; -1 for nowhere
     int32_t dialogId;       // 0xE8, the dialog playing, or -1
     void (*stopDialog)(Cutscene* cutscene); // 0xEC, stops that dialog
-    int32_t unkF0;                      // 0xF0
+    int32_t usesUnderwaterView;                      // 0xF0
 };
 
 // An anim event type: what runs as its events start, end, run and finish, and what runs on each as it loads.
@@ -123,8 +123,8 @@ void Cutscene_UpdateActors(Cutscene* cutscene, GameWorld* world, float time); //
 void Cutscene_SeekNormalized(Cutscene* cutscene, float time, bool dispatchEvents); // 0x822D5B78
 int32_t Cutscene_FindActorIndex(const Cutscene* cutscene, uint8_t id); // 0x822D5DB0
 void Cutscene_DestroyActor(Cutscene* cutscene, int32_t index); // 0x822D5DF8
-void EntityAvatarShowDownTownCraneSmall_util(Cutscene* cutscene, int32_t hold); // 0x822D5C80
-int32_t WorldHook4_util_82264F38(Cutscene* cutscene, Camera* camera, float step); // 0x82264F38, 1 once done
+void Cutscene_SetHeld(Cutscene* cutscene, int32_t hold); // 0x822D5C80
+int32_t Cutscene_Step(Cutscene* cutscene, Camera* camera, float step); // 0x82264F38, 1 once done
 
 void CutscenePlayer_StopAll(CutscenePlayer* player); // 0x822D5E90
 Cutscene* CutscenePlayer_Play(CutscenePlayer* player, const AssetId* id, int32_t blendsCameraKeys, int32_t canSkip,
@@ -152,69 +152,69 @@ float CutsceneTrack_GetKeyPair(const CutsceneCameraChannel* channel, float time,
                                float* second); // 0x822D6408
 float CutsceneTrack_SampleStep(const CutsceneCameraChannel* channel, float time); // 0x822D6518
 // Path is three channels, x, y and z.
-void WorldHook4_util_82265750(const void* path, float time, Vec4* out, int32_t blend); // 0x82265750
-void WorldHook4_util_82265440(Cutscene* cutscene, Camera* camera); // 0x82265440
-void WorldHook4_util_helper_822652B0(const CutsceneCameraChannel* x, const CutsceneCameraChannel* y, const CutsceneCameraChannel* z,
+void CutsceneTrack_SamplePosition(const void* path, float time, Vec4* out, int32_t blend); // 0x82265750
+void Cutscene_UpdateCamera(Cutscene* cutscene, Camera* camera); // 0x82265440
+void CutsceneTrack_SampleRotation(const CutsceneCameraChannel* x, const CutsceneCameraChannel* y, const CutsceneCameraChannel* z,
                                      const CutsceneCameraChannel* w, float time, Vec4* out); // 0x822652B0
-int32_t WorldHook4_util_helper_822750A8(const CutsceneCameraChannel* channels, float length, float time, int32_t frames,
+int32_t CutsceneTrack_FindCameraCut(const CutsceneCameraChannel* channels, float length, float time, int32_t frames,
                                         float* cutTime); // 0x822750A8
-void WorldHook4_util_helper_822D5268(const Cutscene* cutscene, Vec4* position, Vec4* rotation,
+void Cutscene_GetCameraPlacement(const Cutscene* cutscene, Vec4* position, Vec4* rotation,
                                      float time); // 0x822D5268
-void WorldHook4_util_helper_822D5830(const Cutscene* cutscene, float* a, float* b, float* c, float* d, float time,
+void Cutscene_GetCameraDepthOfField(const Cutscene* cutscene, float* a, float* b, float* c, float* d, float time,
                                      int32_t blend); // 0x822D5830
-void WorldHook4_helper_8226EB00(CutscenePlayer* player); // 0x8226EB00
+void CutscenePlayer_UpdateQueue(CutscenePlayer* player); // 0x8226EB00
 
-void ScriptCommand_Actors_helper(void* context, const AssetId* id); // 0x822D2268
-ParticleSpawnParams* Group822D1F70(Entity* entity, const ParticleSpawnAttach* attach); // 0x822D1F70
+void Cutscene_PreopenMovies(void* context, const AssetId* id); // 0x822D2268
+ParticleSpawnParams* ParticleSpawnParams_InitFromEntity(Entity* entity, const ParticleSpawnAttach* attach); // 0x822D1F70
 extern ParticleSpawnAttach g_particleSpawnAttach; // how cutscene events 19 to 21 and avatar callouts attach particles
 
 // The anim event handlers: cutscene, state, event, actor, phase.
-void Unreferenced_822D2410(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2410
-void Unreferenced_822D2450(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2450
-void DataRef_82D9CB98(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2470
-void DataRef_82D9CBA0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D24E0
+void CutsceneEvent_SetActiveValue(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2410
+void CutsceneEvent_ClearActiveValue(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2450
+void CutsceneEvent_TurnOnVehicleChameleon(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2470
+void CutsceneEvent_TurnOffVehicleChameleon(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D24E0
 void Unreferenced_822D2550(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2550
-void Unreferenced_822D25D0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D25D0
-void DataRef_82D9CC18(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D27F0
-void DataRef_82D9CAC0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D28E8
-void Asset_Get_wrapper(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);      // 0x822D2908
-void DataRef_82D9CB58(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2948
-void DataRef_82D9CB60(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D29A0
-void DataRef_82D9CB68(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2A08
-void Unreferenced_822D2A60(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2A60
-void DataRef_82D9CB90(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2B08
-void UsesStr_Music_822D2B78(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t); // 0x822D2B78
-void DataRef_82D9CBD8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2C40
-void DataRef_82D9CB70(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2CA8
-void DataRef_82D9CB78(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2E00
-void Unreferenced_822D2F20(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2F20
-void DataRef_82D9CAE8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2F40
-void DataRef_82D9CB20(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3000
-void DataRef_82D9CB40(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3100
-void DataRef_82D9CB28(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3268
-void Unreferenced_822D3338(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D3338
-void Unreferenced_822D3400(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D3400
-void DataRef_82D9CB38(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D34D0
-void DataRef_82D9CB48(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3568
-void DataRef_82D9CBA8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D35D8
-void DataRef_82D9CBB0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3670
-void DataRef_82D9CBB8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D37E8
+void CutsceneEvent_ActivateObjects(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D25D0
+void CutsceneEvent_HideObject(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D27F0
+void CutsceneEvent_ReportValue(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D28E8
+void CutsceneEvent_SetCameraPath(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);      // 0x822D2908
+void CutsceneEvent_LoopWhileHeld(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2948
+void CutsceneEvent_SetActorModelValue(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D29A0
+void CutsceneEvent_PlayCustomStateAnim(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2A08
+void CutsceneEvent_ShowFakePauseScreen(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2A60
+void CutsceneEvent_PlayAvatarCustomAnim(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2B08
+void CutsceneEvent_SetCategoryVolumes(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t); // 0x822D2B78
+void CutsceneEvent_ActivateAvatarChild(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2C40
+void CutsceneEvent_StartActorEffects(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2CA8
+void CutsceneEvent_StopActorEffects(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2E00
+void CutsceneEvent_SpawnParticles(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D2F20
+void CutsceneEvent_RumblePad(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D2F40
+void CutsceneEvent_ShakeCamera(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3000
+void CutsceneEvent_ShakeCameraOnCurve(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3100
+void CutsceneEvent_SpawnActorMotionBlur(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3268
+void CutsceneEvent_SetLight(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D3338
+void CutsceneEvent_SetAmbientColour(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D3400
+void CutsceneEvent_BlendOnValueChange(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D34D0
+void CutsceneEvent_OverrideDepthOfField(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3568
+void CutsceneEvent_BlendBloomTint(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D35D8
+void CutsceneEvent_PulseActorTint(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3670
+void CutsceneEvent_ZapBetweenActors(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D37E8
 void CutsceneEvent_SetActorTint(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t); // 0x822D3908
-void DataRef_82D9CBD0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D39B8
-void DataRef_82D9CBE0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3A48
-void DataRef_82D9CBE8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3AD8
-void DataRef_82D9CBF0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3B80
-void DataRef_82D9CBF8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3BF8
-void DataRef_82D9CC00(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3C30
-void DataRef_82D9CC10(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3CE0
-void DataRef_82D9CAD0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3CF0
-void DataRef_82D9CAD8(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3E60
-void DataRef_82D9CAE0(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3FD0
+void CutsceneEvent_HideActor(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D39B8
+void CutsceneEvent_BlurScreen(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3A48
+void CutsceneEvent_OverrideLighting(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3AD8
+void CutsceneEvent_BlendLightingIntensity(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3B80
+void CutsceneEvent_HideAmbientEffects(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3BF8
+void CutsceneEvent_BreakUpActor(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3C30
+void CutsceneEvent_SetUnderwaterView(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3CE0
+void CutsceneEvent_SpawnParticlesAtPoint(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3CF0
+void CutsceneEvent_SpawnParticlesAtPointKinds(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3E60
+void CutsceneEvent_SpawnParticlesAtBone(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D3FD0
 void CutsceneEvent_PlaySound(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t); // 0x822D4140
-void DataRef_82D9CC08(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4208
-void DataRef_82D9CC20(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4308
+void CutsceneEvent_PlayMovie(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4208
+void CutsceneEvent_PlayCueForLanguage(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4308
 void CutsceneEvent_PlayActorSound(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t); // 0x822D4460
 void CutsceneEvent_PlayCue(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);  // 0x822D44D8
-void DataRef_82D9CB50(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4578
-void DataRef_82D9CB80(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D45B0
-void DataRef_82D9CB88(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4610
+void CutsceneEvent_SetSoundDistanceScale(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4578
+void CutsceneEvent_ForceSceneryDetail(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D45B0
+void CutsceneEvent_RestoreSceneryDetail(Cutscene*, CutsceneEventState*, CutsceneEvent*, Entity*, int32_t);       // 0x822D4610

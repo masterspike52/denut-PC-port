@@ -81,14 +81,14 @@ static_assert(sizeof(EntityStateLedgeGrabParams) == 0x360);
 } // namespace
 
 // 0x8253FF58
-bool entityStateLedgeGrab_util(const ActorState* state, const WorldPad* pad, const StateButtons* record)
+bool actorState_TakeButtonPress(const ActorState* state, const WorldPad* pad, const StateButtons* record)
 {
     constexpr float kRecent = 0.15000001f;
     const uint32_t buttons = record->buttons;
     Entity* const entity = state->body->entity;
     if (!(Pressed(pad, entity) & buttons))
     {
-        const EntityAC8* const body = entity->body;
+        const ActorBody* const body = entity->body;
         if (body->noInputThisStep || body->noInputCount || body->noInputTime > 0.0f)
             return false;
         const uint32_t allowed = buttons & ~entity->blockedButtons;
@@ -114,7 +114,7 @@ void entityStateLedgeGrab_GetSize(ObjectSizes* sizes)
 }
 
 // 0x8246A030
-void entityStateLedgeGrab_SetPhase(ActorState* state, EntityAC8* body, int32_t phase)
+void entityStateLedgeGrab_SetPhase(ActorState* state, ActorBody* body, int32_t phase)
 {
     auto* const self = static_cast<EntityStateLedgeGrab*>(state);
     self->phase = phase;
@@ -124,15 +124,15 @@ void entityStateLedgeGrab_SetPhase(ActorState* state, EntityAC8* body, int32_t p
         Actor_SetVelocity(body, &still, false);
         SetTarget(body, still);
         if (self->grabAnimation)
-            Common_util_821C5848(body->entity, self->grabAnimation);
+            Entity_PlayAnimEntry(body->entity, self->grabAnimation);
         const Vec4 place{0.0f, self->bodyUp, -self->bodyBack, 0.0f};
         body->capsule->targetOffset = place;
         body->capsule->offset = place;
-        Common_util_82223698(body->entity, 191, nullptr);
+        Entity_RunCallouts(body->entity, 191, nullptr);
     }
     else if (phase == 2 && self->hangAnimation)
     {
-        Common_util_821C5848(body->entity, self->hangAnimation);
+        Entity_PlayAnimEntry(body->entity, self->hangAnimation);
     }
 }
 
@@ -142,7 +142,7 @@ int32_t entityStateLedgeGrab_Init(Object* object, const ObjCreateParams* params)
     constexpr float kUsualTime = 0.2f;
     auto* const self = static_cast<EntityStateLedgeGrab*>(object);
     const auto* const own = static_cast<const EntityStateLedgeGrabParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->dropState = StateByName(own->dropState);
     self->grabAnimation = FindAnimation(body, own->grabAnimation);
@@ -156,8 +156,8 @@ int32_t entityStateLedgeGrab_Init(Object* object, const ObjCreateParams* params)
     self->maxLedgeSpeedSquared = own->maxLedgeSpeed * own->maxLedgeSpeed;
     self->dropButtons = own->dropButtons;
     self->climbState = {StateByName(own->climbState), own->climbButtons};
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     SetFlag(body, kActorBodyFlagIsGrabbingLedge);
     body->isUnpushed = 1;
     body->leftStickByCamera = 1;
@@ -171,7 +171,7 @@ int32_t entityStateLedgeGrab_Init(Object* object, const ObjCreateParams* params)
         self->ledgeBody = body->ledgeBody;
     }
     self->startPosition = entity->position;
-    Common_util_82217FD0(entity, self->startAngles);
+    Entity_GetWorldAngles(entity, self->startAngles);
     self->reachTime = self->grabAnimation ? self->grabAnimation->playFadeTime : kUsualTime;
     entity->wantedPosition = entity->position;
     const Vec4 still{};
@@ -181,7 +181,7 @@ int32_t entityStateLedgeGrab_Init(Object* object, const ObjCreateParams* params)
     {
         self->ledgeOwner = HavokEntity_UserData(self->ledgeBody);
         entityStateLedgeGrab_SetPhase(self, body, 1);
-        self->reachTime = self->reachPart * GetF32_8_wrapper_wrapper(entity, 0);
+        self->reachTime = self->reachPart * Actor_GetAnimSlotDuration(entity, 0);
     }
     return 1;
 }
@@ -190,7 +190,7 @@ int32_t entityStateLedgeGrab_Init(Object* object, const ObjCreateParams* params)
 void entityStateLedgeGrab_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateLedgeGrab*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->phase = 0;
     body->ledgeFound = 0;
     if (body->capsule)
@@ -203,7 +203,7 @@ void entityStateLedgeGrab_Destroy(Object* object)
 }
 
 // 0x8246A550. Has it climb or drop as its pad asks; whether it did.
-bool entityStateLedgeGrab_Slot5_helper(ActorState* state, Entity* entity, EntityAC8* body, WorldPad* pad)
+bool entityStateLedgeGrab_ClimbOrDrop(ActorState* state, Entity* entity, ActorBody* body, WorldPad* pad)
 {
     constexpr float kNoGrab = 0.30000001f; // how long it can't grab again
     constexpr float kAwayTime = 0.25f;
@@ -219,7 +219,7 @@ bool entityStateLedgeGrab_Slot5_helper(ActorState* state, Entity* entity, Entity
     };
     if (entity->carriedBody == self->ledgeBody)
         return leave(self->dropState);
-    if (entityStateLedgeGrab_util(self, pad, &self->climbState))
+    if (actorState_TakeButtonPress(self, pad, &self->climbState))
     {
         const Vec4& normal = self->worldNormal;
         if (StickIdle(pad, entity) && (normal.x != 0.0f || normal.y != 0.0f || normal.z != 0.0f))
@@ -241,7 +241,7 @@ bool entityStateLedgeGrab_Slot5_helper(ActorState* state, Entity* entity, Entity
     if (Pressed(pad, entity) & self->dropButtons)
         return leave(self->dropState);
     float stick[2];
-    Common_util_82230888(entity, pad, stick, 0);
+    Entity_GetStick(entity, pad, stick, 0);
     if (stick[1] * stick[1] + stick[0] * stick[0] <= 0.25f ||
         Dot(Vec3_Normalize(Vec4{stick[1], 0.0f, stick[0], 0.0f}), self->worldNormal) <= 0.5f)
     {
@@ -253,29 +253,29 @@ bool entityStateLedgeGrab_Slot5_helper(ActorState* state, Entity* entity, Entity
 }
 
 // 0x82469E40
-void entityStateLedgeGrab_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateLedgeGrab_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateLedgeGrab*>(object);
     self->runTime += entity->frameTime;
-    if (Common_util_821F3368(entity, self, pad, &self->interactions) || Common_util_821F31D0(self, &self->waterState))
+    if (actorState_UpdateInteractions(entity, self, pad, &self->interactions) || actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
     switch (self->phase)
     {
     case 0:
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
         break;
     case 1:
         if ((Actor_GetPrimaryAnimTime(entity) < self->stickDelay ||
-             !entityStateLedgeGrab_Slot5_helper(self, entity, body, pad)) &&
+             !entityStateLedgeGrab_ClimbOrDrop(self, entity, body, pad)) &&
             AnimationDone(entity))
         {
             self->phase = 2;
             if (self->hangAnimation)
-                Common_util_821C5848(body->entity, self->hangAnimation);
+                Entity_PlayAnimEntry(body->entity, self->hangAnimation);
         }
         break;
     case 2:
-        entityStateLedgeGrab_Slot5_helper(self, entity, body, pad);
+        entityStateLedgeGrab_ClimbOrDrop(self, entity, body, pad);
         break;
     default:
         break;
@@ -283,7 +283,7 @@ void entityStateLedgeGrab_Slot5(Object* object, EntityAC8* body, Entity* entity,
 }
 
 // 0x8246A1A0. Moves it to the ledge and hangs its weight on it, or drops it once that goes too fast or tilts.
-void entityStateLedgeGrab_Slot6_helper(ActorState* state, EntityAC8* body, float time)
+void entityStateLedgeGrab_HoldToLedge(ActorState* state, ActorBody* body, float time)
 {
     constexpr float kNoGrab = 0.30000001f;
     constexpr float kMostTilt = 0.2f;
@@ -327,24 +327,24 @@ void entityStateLedgeGrab_Slot6_helper(ActorState* state, EntityAC8* body, float
     if (Vector3_ToYaw(&yaw, normal))
     {
         const float angles[3] = {0.0f, yaw + kPi, 0.0f};
-        Common_util_82224670(entity, angles, 0);
+        Entity_SetAngles(entity, angles, 0);
     }
     else
     {
-        Common_util_822302C8(body);
+        actorBody_StandUpright(body);
     }
     self->worldPoint = point;
     self->worldNormal = normal;
     const Vec4 weight{0.0f, entity->world->gravityScale * body->gravityScale * entity->mass, 0.0f, 0.0f};
-    Common_util_8234ADF0(ledge, &point, &weight, entity->frameTime);
+    HavokRigidBody_ApplyForceAtPoint(ledge, &point, &weight, entity->frameTime);
 }
 
 // 0x82469F68
-void entityStateLedgeGrab_Slot6(Object* object, EntityAC8* body, Entity*, GameWorld*)
+void entityStateLedgeGrab_LateStep(Object* object, ActorBody* body, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateLedgeGrab*>(object);
     if (self->phase > 0 && self->phase <= 2)
-        entityStateLedgeGrab_Slot6_helper(self, body, self->runTime);
+        entityStateLedgeGrab_HoldToLedge(self, body, self->runTime);
 }
 
 // 0x82469F88
@@ -368,9 +368,9 @@ void entityStateLedgeGrab_HandleMessage(Object* object, void* message)
     }
     if (gone)
     {
-        EntityAC8* const body = self->body;
-        if (const int32_t next = ClassState28(body))
-            Common_util_822495A8(body, next);
+        ActorBody* const body = self->body;
+        if (const int32_t next = actorState_GetStandState(body))
+            actorBody_ChangeState(body, next);
     }
     actorState_HandleMessage(self, message);
 }
@@ -381,8 +381,8 @@ const ObjectClass* EntityStateLedgeGrab_GetClass()
     static const ActorPartClass objectClass = {{entityStateLedgeGrab_GetSize, entityStateLedgeGrab_Init,
                                                 entityStateLedgeGrab_Destroy, entityStateLedgeGrab_HandleMessage,
                                                 nullptr},
-                                               entityStateLedgeGrab_Slot5,
-                                               entityStateLedgeGrab_Slot6};
+                                               entityStateLedgeGrab_Step,
+                                               entityStateLedgeGrab_LateStep};
     return &objectClass;
 }
 
@@ -463,7 +463,7 @@ struct EntityStateTightRopeParams : ActorStateParams
 };
 static_assert(sizeof(EntityStateTightRopeParams) == 0x3B4);
 
-bool HoldsCarry(const EntityAC8* body)
+bool HoldsCarry(const ActorBody* body)
 {
     return body->buddy && body->buddy->phase == 3;
 }
@@ -483,7 +483,7 @@ void entityStateTightRope_GetSize(ObjectSizes* sizes)
 }
 
 // 0x824775B0
-void entityStateTightRope_Init_helper(EntityAC8* body, const char* name, const EntityAnimEntry** animation,
+void entityStateTightRope_FindAnimations(ActorBody* body, const char* name, const EntityAnimEntry** animation,
                                       const EntityAnimEntry** buddy)
 {
     *animation = FindAnimation(body, name);
@@ -493,14 +493,14 @@ void entityStateTightRope_Init_helper(EntityAC8* body, const char* name, const E
 }
 
 // 0x82476EF8
-void entityStateTightRope_SetPhase(ActorState* state, EntityAC8* body, int32_t phase)
+void entityStateTightRope_SetPhase(ActorState* state, ActorBody* body, int32_t phase)
 {
     auto* const self = static_cast<EntityStateTightRope*>(state);
     Entity* const entity = body->entity;
     if (self->phase == 2)
         ClearFlag(body, kActorBodyFlagIsWalking);
     else if (self->phase > 2 && self->phase <= 4 && self->wobbleSound)
-        Common_util_8239F790(&entity->soundSlots[1].handle, true, 0);
+        AudioEmitter_Release(&entity->soundSlots[1].handle, true, 0);
     self->phase = phase;
     if (phase < 1 || phase > 4)
         return;
@@ -509,15 +509,15 @@ void entityStateTightRope_SetPhase(ActorState* state, EntityAC8* body, int32_t p
     else if (phase > 2)
         self->saveTimeLeft = self->saveTime;
     const EntityStateTightRope::Animations& animations = self->phaseAnimations[phase - 1];
-    Common_util_821C5848(entity, animations.animation);
+    Entity_PlayAnimEntry(entity, animations.animation);
     if (!entity->carriedEntity && self->buddyHoldsCarry)
-        Common_util_821C5848(entity, animations.buddyAnimation);
+        Entity_PlayAnimEntry(entity, animations.buddyAnimation);
     if (phase > 2 && self->wobbleSound)
         avatar_PlaySlotSound(entity, 1, &self->wobbleSound, nullptr, nullptr, 0);
 }
 
 // 0x82477540
-bool entityStateTightRope_CheckLimitReached(ActorState* state, EntityAC8* body)
+bool entityStateTightRope_CheckLimitReached(ActorState* state, ActorBody* body)
 {
     const auto* const self = static_cast<const EntityStateTightRope*>(state);
     if (self->lean <= -self->maxLean)
@@ -534,12 +534,12 @@ int32_t entityStateTightRope_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateTightRope*>(object);
     const auto* const own = static_cast<const EntityStateTightRopeParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    entityStateTightRope_Init_helper(body, own->standAnimation, &self->phaseAnimations[0].animation, &self->phaseAnimations[0].buddyAnimation);
-    entityStateTightRope_Init_helper(body, own->walkAnimation, &self->phaseAnimations[1].animation, &self->phaseAnimations[1].buddyAnimation);
-    entityStateTightRope_Init_helper(body, own->wobbleAnimation4, &self->phaseAnimations[3].animation, &self->phaseAnimations[3].buddyAnimation);
-    entityStateTightRope_Init_helper(body, own->wobbleAnimation3, &self->phaseAnimations[2].animation, &self->phaseAnimations[2].buddyAnimation);
+    entityStateTightRope_FindAnimations(body, own->standAnimation, &self->phaseAnimations[0].animation, &self->phaseAnimations[0].buddyAnimation);
+    entityStateTightRope_FindAnimations(body, own->walkAnimation, &self->phaseAnimations[1].animation, &self->phaseAnimations[1].buddyAnimation);
+    entityStateTightRope_FindAnimations(body, own->wobbleAnimation4, &self->phaseAnimations[3].animation, &self->phaseAnimations[3].buddyAnimation);
+    entityStateTightRope_FindAnimations(body, own->wobbleAnimation3, &self->phaseAnimations[2].animation, &self->phaseAnimations[2].buddyAnimation);
     self->wobbleSound = own->wobbleSound;
     self->turnStickAmount = own->turnStickAmount;
     self->maxLean = own->maxLean * kDegrees;
@@ -559,13 +559,13 @@ int32_t entityStateTightRope_Init(Object* object, const ObjCreateParams* params)
     self->pressState = {StateByName(own->pressState), own->pressButtons};
     self->endState = StateByName(own->endState);
     self->fallState = StateByName(own->fallState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     body->leftStickByCamera = 1;
     SetFlag(body, kActorBodyFlagIsOnTightRope);
     body->isUnpushed = 1;
     body->slideAmount = 0.0f;
     body->slideRestarted = 1;
-    Common_util_823CE4F8(body);
+    actorBody_ApplySlideAmount(body);
     const Vec4 still{};
     Actor_SetVelocity(body, &still, false);
     SetTarget(body, still);
@@ -584,7 +584,7 @@ int32_t entityStateTightRope_Init(Object* object, const ObjCreateParams* params)
     Vector3_ToYaw(&self->ropeYaw, Minus(self->endPoint, self->startPoint));
     if (entity->carriedEntity)
         self->holdsEntity = 1;
-    if (EntityAC8_800* const carried = body->buddy)
+    if (BuddyCarryAnimSet* const carried = body->buddy)
     {
         if (!carried->holdCount)
         {
@@ -610,7 +610,7 @@ int32_t entityStateTightRope_Init(Object* object, const ObjCreateParams* params)
 void entityStateTightRope_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateTightRope*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     entityStateTightRope_SetPhase(self, body, 0);
     body->isUnpushed = 0;
     ClearFlag(body, kActorBodyFlagIsOnTightRope);
@@ -620,39 +620,39 @@ void entityStateTightRope_Destroy(Object* object)
 }
 
 // 0x823CC588
-void entityStateTightRope_Slot5_helper(EntityAC8* body)
+void banjoactorBody_SwitchBuddyToCarry(ActorBody* body)
 {
     static constexpr int32_t kFlags[] = {kActorBodyFlagIsCarrying, kActorBodyFlagIsPickingUp,
                                          kActorBodyFlagWrenchItActive}; // kCarryingFlags
-    EntityAC8_800* const carried = body->buddy;
+    BuddyCarryAnimSet* const carried = body->buddy;
     if (!carried || carried->phase <= 1)
         return;
-    if (carried->wantedSet == 3 || Common_util_821DE6D8(body, kFlags, 3))
+    if (carried->wantedSet == 3 || actorBody_HasAnyFlag(body, kFlags, 3))
         carried->playedSet = 3;
     if (HoldsCarry(body))
-        banjoactorBody_util_823CC880(body, carried);
+        banjoactorBody_LoopBuddyAnim(body, carried);
 }
 
 // 0x824770C0
-void entityStateTightRope_Slot5_helper_824770C0(ActorState* state, EntityAC8* body, const EntityAnimEntry* animation,
+void entityStateTightRope_PlayBuddyAnim(ActorState* state, ActorBody* body, const EntityAnimEntry* animation,
                                                 int32_t seek)
 {
     const auto* const self = static_cast<const EntityStateTightRope*>(state);
     Entity* const entity = body->entity;
     if (entity->carriedEntity || !self->buddyHoldsCarry)
         return;
-    Common_util_821C5848(entity, animation);
+    Entity_PlayAnimEntry(entity, animation);
     if (seek)
-        Common_util_822084C8(entity, self->phaseAnimations[0].buddyAnimation->slot, Actor_GetPrimaryAnimTime(entity));
+        Avatar_SetAnimLayerTime(entity, self->phaseAnimations[0].buddyAnimation->slot, Actor_GetPrimaryAnimTime(entity));
 }
 
 // 0x82477450. How far the stick points along the tightrope, and to its side.
-void entityStateTightRope_Slot5_helper_82477450(ActorState* state, Entity* entity, const WorldPad* pad, float* along,
+void entityStateTightRope_GetStickAlongRope(ActorState* state, Entity* entity, const WorldPad* pad, float* along,
                                                 float* side)
 {
     const auto* const self = static_cast<const EntityStateTightRope*>(state);
     float values[2];
-    Common_util_82230888(entity, pad, values, 0);
+    Entity_GetStick(entity, pad, values, 0);
     const Vec4 stick{values[1], 0.0f, values[0], 0.0f};
     const Vec4 way = Vec3_Normalize(Minus(self->endPoint, self->startPoint));
     *along = Dot(stick, way);
@@ -660,7 +660,7 @@ void entityStateTightRope_Slot5_helper_82477450(ActorState* state, Entity* entit
 }
 
 // 0x823167D0. Bends the tube under what stands at along, its joints 0.2 ahead and 0.4 behind; gives how far it sags.
-float entityStateTightRope_Slot5_helper_823167D0(TightropeEffect* tube, float along, bool forward, bool moving)
+float TightropeEffect_BendUnder(TightropeEffect* tube, float along, bool forward, bool moving)
 {
     const WorldClock& clock = tube->world->clock;
     const float dt = clock.stopTime > 0.0f ? 0.0f : clock.timeScale * g_frameTime;
@@ -682,13 +682,13 @@ float entityStateTightRope_Slot5_helper_823167D0(TightropeEffect* tube, float al
     float secondTo;
     if (along >= 0.5f)
     {
-        const float bend = Math_Sin_8221C130(clamp(along + ahead) * kPi) * sag;
+        const float bend = Math_PolynomialSin(clamp(along + ahead) * kPi) * sag;
         firstTo = (secondY - firstY) * 0.5f + bend;
         secondTo = bend;
     }
     else
     {
-        const float bend = Math_Sin_8221C130(clamp(along - ahead) * kPi) * sag;
+        const float bend = Math_PolynomialSin(clamp(along - ahead) * kPi) * sag;
         firstTo = bend;
         secondTo = (firstY - secondY) * 0.5f + bend;
     }
@@ -702,7 +702,7 @@ float entityStateTightRope_Slot5_helper_823167D0(TightropeEffect* tube, float al
 }
 
 // 0x82477128. Moves it along the tightrope; whether it's still on it.
-bool entityStateTightRope_Slot5_helper_82477128(ActorState* state, EntityAC8* body, Entity* entity, float along,
+bool entityStateTightRope_MoveAlong(ActorState* state, ActorBody* body, Entity* entity, float along,
                                                 float dt)
 {
     auto* const self = static_cast<EntityStateTightRope*>(state);
@@ -713,19 +713,19 @@ bool entityStateTightRope_Slot5_helper_82477128(ActorState* state, EntityAC8* bo
     Vec4 position = Add(self->startPoint, Times(Minus(self->endPoint, self->startPoint), self->along));
     if (TightropeEffect* const tube = self->tightrope->tube)
     {
-        position.y += entityStateTightRope_Slot5_helper_823167D0(tube, self->along, self->facesEnd != 0,
+        position.y += TightropeEffect_BendUnder(tube, self->along, self->facesEnd != 0,
                                                                  std::fabs(along) > kStickCounts);
     }
     body->entity->wantedPosition = position;
     float rate;
-    if (Common_util_821EACB0(body, std::fabs(along) * kWalkSpeed, &rate))
-        Actor_SetAnimSlotSpeed(entity, 0, rate);
+    if (actorBody_GetAnimDurationForSpeed(body, std::fabs(along) * kWalkSpeed, &rate))
+        Actor_SetAnimSlotDuration(entity, 0, rate);
     Avatar_SetAnimLayerDirection(entity, 0, self->facesEnd != forward);
     return self->along >= 0.0f && self->along <= 1.0f;
 }
 
 // 0x824772F8. Leans it by the stick and by itself, and turns it to that.
-void entityStateTightRope_Slot5_helper_824772F8(ActorState* state, EntityAC8* body, float along, float side, float dt)
+void entityStateTightRope_UpdateLean(ActorState* state, ActorBody* body, float along, float side, float dt)
 {
     auto* const self = static_cast<EntityStateTightRope*>(state);
     Entity* const entity = body->entity;
@@ -740,13 +740,13 @@ void entityStateTightRope_Slot5_helper_824772F8(ActorState* state, EntityAC8* bo
     self->lean += (self->leansBack ? -1.0f : 1.0f) * rate * dt;
     float angles[3];
     angles[1] = self->facesEnd ? self->ropeYaw : self->ropeYaw + kPi;
-    const Vec4 up = cameraModeGame_util_8221EEB8(Vec4{}, self->lean - kHalfPi, self->ropeYaw - kHalfPi, 1.0f);
-    entityStateTightRope_util(up, Facing(entity), &angles[0], &angles[2]);
-    Common_util_822276F0(entity, angles);
+    const Vec4 up = Vector3_MoveAlongAngles(Vec4{}, self->lean - kHalfPi, self->ropeYaw - kHalfPi, 1.0f);
+    Math_GetSlopeTilt(up, Facing(entity), &angles[0], &angles[2]);
+    Entity_SetWantedAngles(entity, angles);
 }
 
 // 0x824768E8
-void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateTightRope_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateTightRope*>(object);
     const float dt = entity->frameTime;
@@ -759,7 +759,7 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
     if (!HoldsCarry(body))
         self->buddyHoldsCarry = 0;
     if (holds && !self->holdsEntity)
-        entityStateTightRope_Slot5_helper(body);
+        banjoactorBody_SwitchBuddyToCarry(body);
     else if (!holds && self->holdsEntity)
         self->buddyHoldsCarry = 0;
     self->holdsEntity = holds;
@@ -767,12 +767,12 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
     {
         self->buddyHoldsCarry = 1;
         if (self->phase >= 1 && self->phase <= 4)
-            entityStateTightRope_Slot5_helper_824770C0(self, body, self->phaseAnimations[self->phase - 1].buddyAnimation, 1);
+            entityStateTightRope_PlayBuddyAnim(self, body, self->phaseAnimations[self->phase - 1].buddyAnimation, 1);
     }
 
     const auto fall = [&]
     {
-        banjoactor_util_8253D990(body, 0);
+        actorBody_LetGoOfCarried(body, 0);
         self->nextState = self->fallState;
     };
     float along = 0.0f;
@@ -785,9 +785,9 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
         fall();
         return;
     case 1:
-        entityStateTightRope_Slot5_helper_82477450(self, entity, pad, &along, &side);
-        entityStateTightRope_Slot5_helper_82477128(self, body, entity, along, dt);
-        entityStateTightRope_Slot5_helper_824772F8(self, body, along, side, dt);
+        entityStateTightRope_GetStickAlongRope(self, entity, pad, &along, &side);
+        entityStateTightRope_MoveAlong(self, body, entity, along, dt);
+        entityStateTightRope_UpdateLean(self, body, along, side, dt);
         if (entityStateTightRope_CheckLimitReached(self, body))
             break;
         if (std::fabs(along) < kStickCounts)
@@ -797,15 +797,15 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
         break;
     case 2:
     {
-        entityStateTightRope_Slot5_helper_82477450(self, entity, pad, &along, &side);
+        entityStateTightRope_GetStickAlongRope(self, entity, pad, &along, &side);
         if (std::fabs(along) < kStickCounts)
         {
-            entityStateTightRope_Slot5_helper_824772F8(self, body, along, side, dt);
+            entityStateTightRope_UpdateLean(self, body, along, side, dt);
             entityStateTightRope_SetPhase(self, body, 1);
             break;
         }
-        const bool on = entityStateTightRope_Slot5_helper_82477128(self, body, entity, along, dt);
-        entityStateTightRope_Slot5_helper_824772F8(self, body, along, side, dt);
+        const bool on = entityStateTightRope_MoveAlong(self, body, entity, along, dt);
+        entityStateTightRope_UpdateLean(self, body, along, side, dt);
         if (entityStateTightRope_CheckLimitReached(self, body))
             break;
         if (!on)
@@ -830,12 +830,12 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
             self->saveTimeLeft = CountDown(self->saveTimeLeft, dt);
         spent = self->saveTimeLeft == 0.0f;
         falling = true;
-        entityStateTightRope_Slot5_helper_82477450(self, entity, pad, &along, &side);
-        entityStateTightRope_Slot5_helper_82477128(self, body, entity, 0.0f, dt);
-        entityStateTightRope_Slot5_helper_824772F8(self, body, 0.0f, side, dt);
+        entityStateTightRope_GetStickAlongRope(self, entity, pad, &along, &side);
+        entityStateTightRope_MoveAlong(self, body, entity, 0.0f, dt);
+        entityStateTightRope_UpdateLean(self, body, 0.0f, side, dt);
         if (std::fabs(self->lean) < self->savedLeanPart * self->maxLean)
             entityStateTightRope_SetPhase(self, body, 1);
-        if (Common_util_82206CB0(entity) && Common_util_822012A8(entity))
+        if (Entity_IsLocalHumanPlayer(entity) && Entity_IsGroupReleased(entity))
         {
             RumbleMotors& motors = g_rumbleMotors[entity->player->padIndex];
             motors.requestedLevels[0] = std::max(motors.requestedLevels[0], self->firstRumble);
@@ -847,12 +847,12 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
         break;
     }
 
-    if (Common_util_821F3368(entity, self, pad, &self->interactions))
+    if (actorState_UpdateInteractions(entity, self, pad, &self->interactions))
         return;
     bool off = false;
     if (falling)
-        off = entityStateLedgeGrab_util(self, pad, &self->pressState);
-    else if (Common_util_821F2EC0(self, pad, &self->pressState, 1, 1))
+        off = actorState_TakeButtonPress(self, pad, &self->pressState);
+    else if (actorState_ChangeOnRecentPress(self, pad, &self->pressState, 1, 1))
         return;
     if (std::fabs(self->lean) > self->maxLean)
     {
@@ -864,14 +864,14 @@ void entityStateTightRope_Slot5(Object* object, EntityAC8* body, Entity* entity,
     if (!off)
         return;
     float angle = self->ropeYaw - kHalfPi;
-    Vector3_ToYaw(&angle, cameraModeGame_util_8221EEB8(Vec4{}, self->lean - kHalfPi, angle, 3.0f));
-    const Vec4 velocity = Common_util_82208AE8(Vec4{}, angle, self->fallSpeed);
+    Vector3_ToYaw(&angle, Vector3_MoveAlongAngles(Vec4{}, self->lean - kHalfPi, angle, 3.0f));
+    const Vec4 velocity = Vector3_MoveAlongYaw(Vec4{}, angle, self->fallSpeed);
     Actor_SetVelocity(body, &velocity, false);
     fall();
 }
 
 // 0x82476ED0
-void entityStateTightRope_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateTightRope_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateTightRope*>(object);
     StepFlip(self, &self->interactions);
@@ -882,8 +882,8 @@ const ObjectClass* EntityStateTightRope_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateTightRope_GetSize, entityStateTightRope_Init,
                                                 entityStateTightRope_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateTightRope_Slot5,
-                                               entityStateTightRope_Slot6};
+                                               entityStateTightRope_Step,
+                                               entityStateTightRope_LateStep};
     return &objectClass;
 }
 
@@ -933,7 +933,7 @@ static_assert(sizeof(EntityStateSitParams) == 0x200);
 void LeaveSeat(EntityStateSit* self, int32_t next)
 {
     self->phase = 0;
-    self->nextState = next ? next : ClassState28(self->body);
+    self->nextState = next ? next : actorState_GetStandState(self->body);
 }
 } // namespace
 
@@ -949,7 +949,7 @@ int32_t entityStateSit_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateSit*>(object);
     const auto* const own = static_cast<const EntityStateSitParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->outOfReachState = StateByName(own->outOfReachState);
     self->afterState = StateByName(own->afterState);
@@ -966,7 +966,7 @@ int32_t entityStateSit_Init(Object* object, const ObjCreateParams* params)
         self->seatPosition = Vec4{body->jumpGoal[0], body->jumpGoal[1], body->jumpGoal[2], 0.0f};
     self->seatPosition.y -= self->sitDepth;
     self->startPosition = entity->position;
-    Common_util_82217FD0(entity, self->startAngles);
+    Entity_GetWorldAngles(entity, self->startAngles);
     const Vec4 way = Minus(self->seatPosition, self->startPosition);
     if (std::fabs(way.y) > self->maxSeatHeight || Dot(way, way) > own->maxSeatDistance * own->maxSeatDistance)
     {
@@ -978,10 +978,10 @@ int32_t entityStateSit_Init(Object* object, const ObjCreateParams* params)
     self->sitAnimation = FindAnimation(body, own->sitAnimation);
     self->getOffAnimation = FindAnimation(body, own->getOffAnimation);
     body->isUnpushed = 1;
-    Common_util_821C5848(entity, self->getOnAnimation);
+    Entity_PlayAnimEntry(entity, self->getOnAnimation);
     body->ignoresRootMotion = 1;
     self->phase = 1;
-    self->getOnTime = GetF32_8_wrapper_wrapper(entity, 0);
+    self->getOnTime = Actor_GetAnimSlotDuration(entity, 0);
     return 1;
 }
 
@@ -989,7 +989,7 @@ int32_t entityStateSit_Init(Object* object, const ObjCreateParams* params)
 void entityStateSit_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateSit*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     ClearFlag(body, kActorBodyFlagIsSitting);
     ClearFlag(body, kActorBodyFlagIsHoppingOnOrOffSeat);
     body->ignoresRootMotion = 0;
@@ -1000,7 +1000,7 @@ void entityStateSit_Destroy(Object* object)
 }
 
 // 0x8246F030
-void entityStateSit_Slot5_helper(ActorState* state, EntityAC8* body, float time)
+void entityStateSit_MoveToSeat(ActorState* state, ActorBody* body, float time)
 {
     auto* const self = static_cast<EntityStateSit*>(state);
     const Vec4 still{};
@@ -1029,7 +1029,7 @@ void entityStateSit_Slot5_helper(ActorState* state, EntityAC8* body, float time)
 }
 
 // 0x8246EDC8
-void entityStateSit_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateSit_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateSit*>(object);
     const float time = self->runTime;
@@ -1044,20 +1044,20 @@ void entityStateSit_Slot5(Object* object, EntityAC8* body, Entity* entity, GameW
     switch (self->phase)
     {
     case 1:
-        entityStateSit_Slot5_helper(self, body, time);
+        entityStateSit_MoveToSeat(self, body, time);
         if (!AnimationDone(entity))
             return;
         ClearFlag(body, kActorBodyFlagIsHoppingOnOrOffSeat);
-        Common_util_821C5848(body->entity, self->sitAnimation);
+        Entity_PlayAnimEntry(body->entity, self->sitAnimation);
         self->phase = 2;
         break;
     case 2:
-        entityStateSit_Slot5_helper(self, body, time);
+        entityStateSit_MoveToSeat(self, body, time);
         if (StickIdle(pad, entity) && !(Pressed(pad, entity) & kButtonLeaveSeat))
             return;
         body->ignoresRootMotion = 0;
         body->isUnpushed = 0;
-        Common_util_821C5848(body->entity, self->getOffAnimation);
+        Entity_PlayAnimEntry(body->entity, self->getOffAnimation);
         self->phase = 3;
         break;
     case 3:
@@ -1081,7 +1081,7 @@ const ObjectClass* EntityStateSit_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateSit_GetSize, entityStateSit_Init, entityStateSit_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStateSit_Slot5,
+                                               entityStateSit_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }

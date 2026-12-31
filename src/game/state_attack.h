@@ -10,7 +10,7 @@ struct AnimClip;
 struct AvatarCallout;
 struct CalloutEffects;
 struct Entity;
-struct EntityAC8;
+struct ActorBody;
 struct ObjectClass;
 struct ParticleSpawnParams;
 
@@ -19,14 +19,14 @@ const ObjectClass* EntityStateAttackVehicle_GetClass(); // 0x824540E0
 const ObjectClass* EntityStateExplode_GetClass();       // 0x8245EC58
 
 // Changes to the class's state for walking off or standing, or to Die once the body's health has run out.
-void Common_util_823A2A80(ActorState* state, EntityAC8* body, int32_t walking); // 0x823A2A80
+void actorState_ChangeToDieWalkOrStand(ActorState* state, ActorBody* body, int32_t walking); // 0x823A2A80
 
-float GetF32_8_wrapper_82275998(const AnimClip* clip);             // 0x82275998, its asset's length over its own
-float GetF32_8_wrapper_wrapper(const Entity* entity, int32_t slot); // 0x82275940, the slot's, 0 without a clip
+float AnimClip_GetDuration(const AnimClip* clip);             // 0x82275998, its asset's length over its own
+float Actor_GetAnimSlotDuration(const Entity* entity, int32_t slot); // 0x82275940, the slot's, 0 without a clip
 
-int32_t Common_util_82548628(const EntityAC8* body); // 0x82548628, sizeKind from 0 on, or -1
+int32_t actorBody_GetSizeIndex(const ActorBody* body); // 0x82548628, sizeKind from 0 on, or -1
 // The world's 0xEA0 entry of the name for the body's sizeKind, or else the entity's own.
-int32_t Common_util_823A2B30(EntityAC8* body, const char* name1, const char* name2, const char* name3,
+int32_t actorBody_FindDamageRowForSize(ActorBody* body, const char* name1, const char* name2, const char* name3,
                              const char* name4, const char* name5); // 0x823A2B30
 
 // An entity an explosion or a projectile leaves alone, 8 bytes on the Xbox.
@@ -60,17 +60,17 @@ struct Explosion // 0x825425F0
     void (*onReach)(Entity* entity, Entity* owner);       // 0x90, likewise
 };
 // Sets it up with its arrays empty; flags get 0x40000 too.
-void Common_util_825425F0(Explosion* explosion, Entity* entity, float duration, float startRadius, float endRadius, float endStrength,
+void Explosion_Init(Explosion* explosion, Entity* entity, float duration, float startRadius, float endRadius, float endStrength,
                           float startStrength, int32_t damageRow, uint32_t flags); // 0x825425F0
 
-bool Common_util_823A5E70(Entity* entity, int32_t unk); // 0x823A5E70
+bool Entity_ReturnToPhysicalList(Entity* entity, int32_t unk); // 0x823A5E70
 
 // The attached effects and emitters callouts started for an entity.
-void Common_util_821B6020(Entity* entity, CalloutEffects* effects); // 0x821B6020, ends them
-// Common_util_8229C850's callback that keeps what the callout starts in the context, a CalloutEffects.
-int32_t Group822755D0_823A8098(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
+void CalloutEffects_Stop(Entity* entity, CalloutEffects* effects); // 0x821B6020, ends them
+// AvatarCallout_RunWithId's callback that keeps what the callout starts in the context, a CalloutEffects.
+int32_t AvatarCallout_RunKeepingEffects(AvatarCallout* callout, ParticleSpawnParams* params, Entity* entity,
                                void* context); // 0x823A8098
 // Runs the callback, or the usual one for null, on the first block's callouts with the id; whether there was any.
-int32_t Common_util_8229C850(AvatarCallout* first, int32_t id,
+int32_t AvatarCallout_RunWithId(AvatarCallout* first, int32_t id,
                              int32_t (*callback)(AvatarCallout*, ParticleSpawnParams*, Entity*, void*),
                              ParticleSpawnParams* params, Entity* entity, void* context); // 0x8229C850

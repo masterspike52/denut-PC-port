@@ -32,7 +32,7 @@ constexpr float kSightRange = 90.0f; // flt_821080C0
 constexpr uint32_t kSightMask = 4;
 constexpr int32_t kBlockingKind = 8; // a hit object with this tag blocks the sight line
 
-// An entry of the skip list WorldHook7_helper_824DA400 builds, 8 bytes on the Xbox.
+// An entry of the skip list PlayerSights_CanSee builds, 8 bytes on the Xbox.
 struct SkippedEntity
 {
     Entity* entity; // 0x00
@@ -75,7 +75,7 @@ bool SightClear(WorldQuery* entry, InlineArray* skipped, const Vec4* from, Vec4*
         *static_cast<Entity**>(InlineArray_Push(&entry->ignored)) = it->entity;
 
     bool blocked = false;
-    if (Common_util_82241C30(entry, from, to, kSightMask, 0, 0))
+    if (WorldQuery_CastRay(entry, from, to, kSightMask, 0, 0))
     {
         for (int32_t i = 0; i < entry->resultCount; ++i)
         {
@@ -95,13 +95,13 @@ constexpr int32_t kNameTagScene = 23; // MPPlayerText_c
 } // namespace
 
 // 0x824DA0F8
-void banjoactor_util_824DA0F8(Entity* entity)
+void PlayerSights_Add(Entity* entity)
 {
     PlayerSight value{};
     for (uint32_t slot = 0; slot < kNameTagSlots; ++slot)
     {
         value.nameTagScenes[slot] = kNoScene;
-        const App_50_Entry* const top = App_50_Top(g_app->layoutStack);
+        const ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(g_app->layoutStack);
         if (slot >= (top ? top->viewportCount : 0))
             continue;
         Profile* const player = Session_GetLocalPlayerInSlot(top->playerSlots[slot], false);
@@ -119,7 +119,7 @@ void banjoactor_util_824DA0F8(Entity* entity)
 }
 
 // 0x824DA290
-void banjoactor_Destroy_helper(Entity* entity)
+void PlayerSights_Remove(Entity* entity)
 {
     const auto found = g_playerSights.find(entity);
     if (found == g_playerSights.end())
@@ -137,28 +137,28 @@ void banjoactor_Destroy_helper(Entity* entity)
 }
 
 // 0x821BCC00. In a game, records for each local player entity in the map which of the others it can see.
-void WorldHook7_helper()
+void PlayerSights_Update()
 {
     if (!g_session.hasFirstPlayer)
         return;
     for (const auto& viewerEntry : g_playerSights)
     {
         Entity* const viewer = viewerEntry.first;
-        if (!IsLocal(viewer) || !Common_util_82206CB0(viewer))
+        if (!IsLocal(viewer) || !Entity_IsLocalHumanPlayer(viewer))
             continue;
         for (auto& [target, value] : g_playerSights)
         {
             if (target == viewer)
                 continue;
             const uint32_t slot = Player_SlotFromController(viewer->player);
-            value.isSeen[slot] = WorldHook7_helper_824DA400(viewer, target);
+            value.isSeen[slot] = PlayerSights_CanSee(viewer, target);
         }
     }
 }
 
 // 0x824DA400. Whether the viewer's player sees the target: in a split-screen game or one with two or more
 // players, with no blocking scene up, the target within 90 of the player's camera and nothing of kind 8 between.
-bool WorldHook7_helper_824DA400(Entity* viewer, Entity* target)
+bool PlayerSights_CanSee(Entity* viewer, Entity* target)
 {
     auto* const world = reinterpret_cast<GameWorld*>(viewer->world);
     if (!world || !target->isEnabled || !viewer->isEnabled)
@@ -172,7 +172,7 @@ bool WorldHook7_helper_824DA400(Entity* viewer, Entity* target)
         IngameView_GetLoadVehicleScene(g_app->layoutStack, player))
         return false;
     UIManager_Get();
-    if (Common_util_824D0E80(nullptr, nullptr))
+    if (Garage_FindIncludedLocalPlayer(nullptr, nullptr))
         return false;
     const UIScene* const msgBox = IngameView_GetMsgBoxScene(g_app->layoutStack, player);
     if (msgBox && msgBox->isInitialised)
@@ -184,7 +184,7 @@ bool WorldHook7_helper_824DA400(Entity* viewer, Entity* target)
         return false;
 
     // The target's position raised by the viewer's height, and the camera's position.
-    const EntityAC8* const body = viewer->body;
+    const ActorBody* const body = viewer->body;
     Vec4 to = target->position;
     Vec4 from = camera->position;
     to.y += body->entity->modelScale * body->entity->scaleY * body->height;
@@ -194,7 +194,7 @@ bool WorldHook7_helper_824DA400(Entity* viewer, Entity* target)
     if (std::sqrt(dx * dx + dy * dy + dz * dz) > kSightRange)
         return false;
 
-    WorldQuery* const entry = Common_util_8223A330(world->queries);
+    WorldQuery* const entry = WorldQueries_ClaimQuery(world->queries);
     InlineArray skipped;
     InlineArray_Init(&skipped, sizeof(SkippedEntity), 0, 0);
     SkipRide(&skipped, viewer);
@@ -204,7 +204,7 @@ bool WorldHook7_helper_824DA400(Entity* viewer, Entity* target)
 
 // 0x82523E08. Whether player 1's camera sees the target from the replay: the target raised by its height within 90
 // of it, with nothing of kind 8 between past the focus and the script's ride (unless either is the avatar).
-bool WorldHook7_helper_82523E08(LevelScript* script, Entity* focus, Entity* target)
+bool LevelScript_CanCameraSeeEntity(LevelScript* script, Entity* focus, Entity* target)
 {
     const Camera* const camera = g_viewportCameras[0];
     if (!camera || target == focus || !focus)
@@ -219,7 +219,7 @@ bool WorldHook7_helper_82523E08(LevelScript* script, Entity* focus, Entity* targ
         return false;
 
     GameWorld* const world = script->world;
-    WorldQuery* const entry = Common_util_8223A330(world->queries);
+    WorldQuery* const entry = WorldQueries_ClaimQuery(world->queries);
     InlineArray skipped;
     InlineArray_Init(&skipped, sizeof(SkippedEntity), 0, 0);
     if (world->background != focus)
@@ -229,8 +229,8 @@ bool WorldHook7_helper_82523E08(LevelScript* script, Entity* focus, Entity* targ
     return SightClear(entry, &skipped, &from, &to);
 }
 
-// 0x824D0E80. Whether a local player in slot 0 or 1 is in the active world's challenge, giving it and the challenge.
-bool Common_util_824D0E80(Profile** player, Challenges** challenges)
+// 0x824D0E80. Whether a local player in slot 0 or 1 is in the active world's garage, giving the player and the garage.
+bool Garage_FindIncludedLocalPlayer(Profile** player, PitStopGarage** garage)
 {
     GameWorld* world = nullptr;
     for (WorldSlot& slot : g_worldSlots)
@@ -242,18 +242,18 @@ bool Common_util_824D0E80(Profile** player, Challenges** challenges)
         }
     }
     // The Xbox reads through a null world when every slot has sceneId set.
-    if (!world || !world->level || !world->level->challenges)
+    if (!world || !world->level || !world->level->garage)
         return false;
-    Challenges* const challenge = world->level->challenges;
+    PitStopGarage* const found = world->level->garage;
     for (uint32_t slot = 0; slot < 2; ++slot)
     {
         Profile* const local = Session_GetLocalPlayerInSlot(slot, false);
-        if (local && Challenges_Includes(challenge, local))
+        if (local && Garage_IncludesPlayer(found, local))
         {
             if (player)
                 *player = local;
-            if (challenges)
-                *challenges = challenge;
+            if (garage)
+                *garage = found;
             return true;
         }
     }

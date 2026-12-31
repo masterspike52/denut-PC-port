@@ -67,7 +67,7 @@ inline float InverseStep(float step)
 // Queues the dialog for the first player, the entity being told when it ends; its id, or -1.
 inline int32_t QueueDialog(Entity* entity, const AssetId* dialog)
 {
-    return Common_util_823F0890(entity->world->level->dialogQueue, dialog,
+    return Dialog_QueueAsset(entity->world->level->dialogQueue, dialog,
                                 reinterpret_cast<SceneListObject*>(entity), g_session.players[0], "", 1, nullptr,
                                 0, nullptr, 0, 0, 0, 0);
 }
@@ -76,12 +76,12 @@ inline int32_t QueueDialog(Entity* entity, const AssetId* dialog)
 inline void Hide(Entity* entity)
 {
     ++entity->hiddenCount;
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
 }
 
 inline void Unhide(Entity* entity)
 {
     --entity->hiddenCount;
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
 }
 } // namespace banjoland

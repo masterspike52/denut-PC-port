@@ -77,7 +77,7 @@ float BuggyLook(const Entity* buggy)
 
 int32_t FlightMode(const Entity* vehicle)
 {
-    const auto* const flight = static_cast<const VehicleFlight1064*>(vehicle->controllers[1]);
+    const auto* const flight = static_cast<const VehicleFlight*>(vehicle->controllers[1]);
     return flight ? flight->flightKind : 0;
 }
 
@@ -126,7 +126,7 @@ void StartSteer(MindSteer* steer, const Entity* driven, const Entity* entity)
 void SteerAngles(MindSteer* steer, Entity* driven)
 {
     float angles[3];
-    Common_util_82217FD0(driven, angles);
+    Entity_GetWorldAngles(driven, angles);
     steer->facingYaw = angles[1];
     Vector3_ToYaw(&steer->movingYaw, steer->stepMove);
     Vector3_ToYaw(&steer->aimYaw, steer->toAimPoint);
@@ -246,11 +246,11 @@ float LapProgress(const WorldPathFollower* block)
 } // namespace
 
 // 0x822011B0
-void entityMindHuman_shared_822011B0(Entity_AC4* mind, MindDrive* drive)
+void entityMindHuman_CheckStuckBuggy(ActorMind* mind, MindDrive* drive)
 {
     Entity* const entity = mind->entity;
-    if (actor_state::IsLocal(entity) && Common_util_822012A8(entity) &&
-        actor_state::Length3(Common_util_8227C4F0(&entity->body->velocityHistory, 20)) < 1.0f)
+    if (actor_state::IsLocal(entity) && Entity_IsGroupReleased(entity) &&
+        actor_state::Length3(VelocityHistory_GetAverage(&entity->body->velocityHistory, 20)) < 1.0f)
     {
         drive->stuckTime += entity->frameTime;
         if (drive->stuckTime < 10.0f)
@@ -261,7 +261,7 @@ void entityMindHuman_shared_822011B0(Entity_AC4* mind, MindDrive* drive)
 }
 
 // 0x82203850
-int32_t entityMindHuman_shared(Entity_AC4* mind, WorldPathFollower* block, MindDrive* drive, float limit)
+int32_t entityMindHuman_DriveBuggyOnPath(ActorMind* mind, WorldPathFollower* block, MindDrive* drive, float limit)
 {
     Entity* const entity = mind->entity;
     Entity* const buggy = entity->buggy;
@@ -269,7 +269,7 @@ int32_t entityMindHuman_shared(Entity_AC4* mind, WorldPathFollower* block, MindD
         return kActorGoalFailed;
     if (StillBraking(entity, drive, entity->pad))
         return kActorGoalRunning;
-    entityMindHuman_shared_822011B0(mind, drive);
+    entityMindHuman_CheckStuckBuggy(mind, drive);
 
     MindSteer steer;
     steer.buggy = buggy;
@@ -283,17 +283,17 @@ int32_t entityMindHuman_shared(Entity_AC4* mind, WorldPathFollower* block, MindD
     SteerAngles(&steer, buggy);
     steer.yawError = WrapPi(MovingYaw(&steer) - steer.aimYaw);
     if (steer.isOnPath)
-        steer.nextYaw = entityMindHuman_util_82259960(block, steer.movingYaw, std::max(steer.speed * 0.7f, 2.0f), 10.0f,
+        steer.nextYaw = WorldPathFollower_GetNextTurnYaw(block, steer.movingYaw, std::max(steer.speed * 0.7f, 2.0f), 10.0f,
                                                     &steer.turnDistance);
     else
         steer.nextYaw = steer.aimYaw;
     steer.wantedHeight = block->aimHeight;
-    entityMindHuman_shared_825398F8(drive, &steer, entity->pad, limit);
+    MindDrive_SteerBuggy(drive, &steer, entity->pad, limit);
     return kActorGoalRunning;
 }
 
 // 0x82539340
-int32_t entityMindHuman_shared_82539340(Entity_AC4* mind, const Vec4* point, MindDrive* drive, float limit,
+int32_t entityMindHuman_DriveBuggyToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive, float limit,
                                         int32_t unstick)
 {
     Entity* const entity = mind->entity;
@@ -304,7 +304,7 @@ int32_t entityMindHuman_shared_82539340(Entity_AC4* mind, const Vec4* point, Min
     {
         if (StillBraking(entity, drive, entity->pad))
             return kActorGoalRunning;
-        entityMindHuman_shared_822011B0(mind, drive);
+        entityMindHuman_CheckStuckBuggy(mind, drive);
     }
 
     MindSteer steer;
@@ -316,17 +316,17 @@ int32_t entityMindHuman_shared_82539340(Entity_AC4* mind, const Vec4* point, Min
     SteerAngles(&steer, buggy);
     steer.nextYaw = steer.aimYaw;
     steer.yawError = WrapPi(steer.facingYaw - steer.aimYaw);
-    entityMindHuman_shared_825398F8(drive, &steer, entity->pad, limit);
+    MindDrive_SteerBuggy(drive, &steer, entity->pad, limit);
     return kActorGoalRunning;
 }
 
 // 0x82539640
-int32_t entityMindHuman_Slot7_helper_82539640(Entity_AC4* mind, const Vec4* point, MindDrive* drive, float limit)
+int32_t entityMindHuman_SteerItselfToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive, float limit)
 {
     Entity* const entity = mind->entity;
     if (StillBraking(entity, drive, entity->pad))
         return kActorGoalRunning;
-    entityMindHuman_shared_822011B0(mind, drive);
+    entityMindHuman_CheckStuckBuggy(mind, drive);
 
     MindSteer steer;
     StartSteer(&steer, entity, entity);
@@ -336,18 +336,18 @@ int32_t entityMindHuman_Slot7_helper_82539640(Entity_AC4* mind, const Vec4* poin
     SteerAngles(&steer, entity);
     steer.nextYaw = steer.aimYaw;
     steer.yawError = WrapPi(MovingYaw(&steer) - steer.aimYaw);
-    entityMindHuman_shared_825398F8(drive, &steer, entity->pad, limit);
+    MindDrive_SteerBuggy(drive, &steer, entity->pad, limit);
     return kActorGoalRunning;
 }
 
 // 0x821DF078
-int32_t Common_util_821DF078(const Entity* vehicle)
+int32_t Vehicle_GetTravelKind(const Entity* vehicle)
 {
     int32_t kind = 0;
     float most = 0.0f;
     for (int32_t i = 0; vehicle && i < 4; ++i)
     {
-        const Entity_1060* const part = vehicle->controllers[i];
+        const VehicleController* const part = vehicle->controllers[i];
         if (part && part->activity > most)
         {
             kind = i;
@@ -358,7 +358,7 @@ int32_t Common_util_821DF078(const Entity* vehicle)
 }
 
 // 0x82539D90
-int32_t entityMindHuman_shared_82539D90(Entity_AC4* mind, const Vec4* point, MindDrive* drive, float limit)
+int32_t entityMindHuman_DriveVehicleToPoint(ActorMind* mind, const Vec4* point, MindDrive* drive, float limit)
 {
     Entity* const entity = mind->entity;
     Entity* const vehicle = entity->ride;
@@ -367,8 +367,8 @@ int32_t entityMindHuman_shared_82539D90(Entity_AC4* mind, const Vec4* point, Min
 
     MindSteer steer;
     steer.vehicle = vehicle;
-    steer.vehicleKind = Common_util_821DF078(vehicle);
-    entityMindHuman_util_82238C58(mind, nullptr, drive, &steer, limit, 0.0f);
+    steer.vehicleKind = Vehicle_GetTravelKind(vehicle);
+    entityMindHuman_CheckStuckVehicle(mind, nullptr, drive, &steer, limit, 0.0f);
     steer.gravity = actor_state::Length3(entity->world->gravity);
     StartSteer(&steer, vehicle, entity);
     const Vec4 toPoint = Sub(*point, vehicle->position);
@@ -379,7 +379,7 @@ int32_t entityMindHuman_shared_82539D90(Entity_AC4* mind, const Vec4* point, Min
     SteerAngles(&steer, vehicle);
     drive->facingYawError = WrapPi(steer.facingYaw - steer.aimYaw);
     if (!drive->isReversing && steer.vehicleKind != 2)
-        drive->isReversing = entityMindHuman_util(&steer, point);
+        drive->isReversing = MindSteer_ShouldReverse(&steer, point);
     steer.wantedHeight = point->y;
     steer.yawError = steer.speed > kFastEnough ? WrapPi(steer.movingYaw - steer.aimYaw) : drive->facingYawError;
     if (std::fabs(WrapPi(steer.facingYaw - steer.movingYaw)) > kHalfPi)
@@ -387,12 +387,12 @@ int32_t entityMindHuman_shared_82539D90(Entity_AC4* mind, const Vec4* point, Min
     steer.nextYaw = steer.aimYaw;
     steer.pathSpeedLimit = 0.0f;
     steer.speedScale = 1.0f;
-    entityMindHuman_util_8253A160(drive, &steer, entity->pad, limit);
+    MindDrive_SteerVehicle(drive, &steer, entity->pad, limit);
     return kActorGoalRunning;
 }
 
 // 0x822384D8
-int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPathFollower* block,
+int32_t entityMindHuman_DriveVehicleOnPath(ActorMind* mind, WorldPath* path, WorldPathFollower* block,
                                       MindDrive* drive, float limit, float offPath, const Vec4* dest)
 {
     Entity* const entity = mind->entity;
@@ -402,12 +402,12 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
 
     MindSteer steer;
     steer.vehicle = vehicle;
-    steer.vehicleKind = vehicle->specospyAction ? 1 : Common_util_821DF078(vehicle);
+    steer.vehicleKind = vehicle->specospyAction ? 1 : Vehicle_GetTravelKind(vehicle);
     steer.gravity = actor_state::Length3(entity->world->gravity);
     StartSteer(&steer, vehicle, entity);
     if (block->hasFinished)
         return kActorGoalDone;
-    entityMindHuman_util_82238C58(mind, block, drive, &steer, limit, offPath);
+    entityMindHuman_CheckStuckVehicle(mind, block, drive, &steer, limit, offPath);
 
     drive->jumpDelay -= vehicle->frameTime;
     if (drive->jumpDelay <= 0.0f)
@@ -415,7 +415,7 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
         drive->jumpDelay += 1.0f;
         const uint32_t type = block->segment->endPoint->type;
         if ((steer.vehicleKind == 0 && type == 2) || (steer.vehicleKind == 1 && FlightMode(vehicle) == 1 && type == 0))
-            entityStrategyNineBall_util_825D8BF0(vehicle, 9);
+            Vehicle_TapBlocks(vehicle, 9);
     }
     if (drive->vehicleKind != steer.vehicleKind)
     {
@@ -435,19 +435,19 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
     steer.isOnPath = block->isOnPath;
     block->aimDistance = std::max(VehicleLook(vehicle, steer.vehicleKind) * steer.speed, 15.0f);
     float speed = 0.0f;
-    int32_t around = entityMindHuman_util_helper_82538308(path, block, drive, &steer, limit, &speed);
+    int32_t around = MindSteer_OvertakeOnPath(path, block, drive, &steer, limit, &speed);
     if (!around && steer.vehicleKind == 0)
     {
         const float look = std::max(steer.speed * 0.7f, 75.0f);
         SplinePath_GetPointAtDistance(block->segment, 1, &steer.pathPoint, nullptr, look, block->pathBlend, steer.position);
-        around = entityMindHuman_util_helper_8224D778(mind, path, block, drive, &steer, look);
+        around = entityMindHuman_AvoidObstacles(mind, path, block, drive, &steer, look);
     }
 
     SteerAngles(&steer, vehicle);
     if (std::fabs(WrapPi(steer.facingYaw - steer.movingYaw)) > kHalfPi)
         steer.speed = -steer.speed;
     float distance = 15.0f;
-    const float yaw = steer.isOnPath ? entityMindHuman_util_82259960(block, steer.movingYaw, 50.0f, 20.0f, &distance)
+    const float yaw = steer.isOnPath ? WorldPathFollower_GetNextTurnYaw(block, steer.movingYaw, 50.0f, 20.0f, &distance)
                                   : steer.aimYaw;
     if (!around || distance / std::fabs(WrapPi(yaw - steer.movingYaw)) <
                        steer.turnDistance / std::fabs(WrapPi(steer.nextYaw - steer.movingYaw)))
@@ -458,7 +458,7 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
     if (!around)
     {
         Vec4 straight;
-        entityMindHuman_util_helper(block, &straight, steer.position);
+        WorldPathFollower_GetStraightPoint(block, &straight, steer.position);
         if (Distance(steer.position, straight) > Distance(steer.position, steer.aimPoint))
         {
             const float facing = MovingYaw(&steer);
@@ -472,7 +472,7 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
     drive->facingYawError = WrapPi(steer.facingYaw - steer.aimYaw);
     steer.yawError = steer.speed > kFastEnough ? WrapPi(steer.movingYaw - steer.aimYaw) : drive->facingYawError;
     if (!drive->isReversing && steer.vehicleKind == 0)
-        drive->isReversing = entityMindHuman_util(&steer, dest);
+        drive->isReversing = MindSteer_ShouldReverse(&steer, dest);
     steer.wantedHeight = block->aimHeight;
     steer.pathSpeedLimit = block->segment->endPoint->speedLimit;
     if (speed != 0.0f)
@@ -485,12 +485,12 @@ int32_t entityMindHuman_util_822384D8(Entity_AC4* mind, WorldPath* path, WorldPa
         else if (block->overtakenBy)
             steer.speedScale -= 10.0f / limit;
     }
-    entityMindHuman_util_8253A160(drive, &steer, entity->pad, limit);
+    MindDrive_SteerVehicle(drive, &steer, entity->pad, limit);
     return kActorGoalRunning;
 }
 
 // 0x821C2568
-int32_t entityMindHuman_util(const MindSteer* steer, const Vec4* dest)
+int32_t MindSteer_ShouldReverse(const MindSteer* steer, const Vec4* dest)
 {
     const Entity* const driven = steer->vehicle ? steer->vehicle : steer->buggy;
     const float turn = std::fabs(WrapPi(steer->facingYaw - steer->aimYaw));
@@ -502,12 +502,12 @@ int32_t entityMindHuman_util(const MindSteer* steer, const Vec4* dest)
 }
 
 // 0x82238C58
-void entityMindHuman_util_82238C58(Entity_AC4* mind, WorldPathFollower* block, MindDrive* drive, const MindSteer* steer,
+void entityMindHuman_CheckStuckVehicle(ActorMind* mind, WorldPathFollower* block, MindDrive* drive, const MindSteer* steer,
                                    float limit, float offPath)
 {
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
-    if (!actor_state::IsLocal(entity) || !Common_util_822012A8(entity))
+    ActorBody* const body = entity->body;
+    if (!actor_state::IsLocal(entity) || !Entity_IsGroupReleased(entity))
         return;
     if (drive->isReversing)
     {
@@ -521,7 +521,7 @@ void entityMindHuman_util_82238C58(Entity_AC4* mind, WorldPathFollower* block, M
     }
     if (limit == 0.0f || (limit - 10.0f) * 0.4470278f > 1.0f)
     {
-        if (actor_state::Length3(Common_util_8227C4F0(&body->velocityHistory, 20)) >= 1.0f)
+        if (actor_state::Length3(VelocityHistory_GetAverage(&body->velocityHistory, 20)) >= 1.0f)
         {
             drive->stuckTime = 0.0f;
         }
@@ -573,7 +573,7 @@ void entityMindHuman_util_82238C58(Entity_AC4* mind, WorldPathFollower* block, M
 }
 
 // 0x82259960
-float entityMindHuman_util_82259960(const WorldPathFollower* block, float yaw, float look, float least, float* out)
+float WorldPathFollower_GetNextTurnYaw(const WorldPathFollower* block, float yaw, float look, float least, float* out)
 {
     // The yaw the segment blends to its next one's at the part of its length.
     const auto blended = [](const WorldPathSegment* segment, float part) {
@@ -618,7 +618,7 @@ float entityMindHuman_util_82259960(const WorldPathFollower* block, float yaw, f
 }
 
 // 0x821E3D60
-void entityMindHuman_util_helper(const WorldPathFollower* block, Vec4* out, const Vec4& position)
+void WorldPathFollower_GetStraightPoint(const WorldPathFollower* block, Vec4* out, const Vec4& position)
 {
     WorldPathSegment* hit = nullptr;
     for (const float distance : {100.0f, 50.0f, 25.0f})
@@ -626,7 +626,7 @@ void entityMindHuman_util_helper(const WorldPathFollower* block, Vec4* out, cons
         Vec4 point;
         WorldPathSegment* segment = nullptr;
         SplinePath_GetPointAtDistance(block->segment, 1, &point, &segment, distance, block->pathBlend, position);
-        if (entityMindHuman_shared_821E0498(block->segment, segment, &hit, position, point))
+        if (WorldPathSegments_ContainLine(block->segment, segment, &hit, position, point))
         {
             *out = point;
             return;
@@ -636,7 +636,7 @@ void entityMindHuman_util_helper(const WorldPathFollower* block, Vec4* out, cons
 }
 
 // 0x821E0498
-int32_t entityMindHuman_shared_821E0498(WorldPathSegment* first, const WorldPathSegment* last, WorldPathSegment** hit,
+int32_t WorldPathSegments_ContainLine(WorldPathSegment* first, const WorldPathSegment* last, WorldPathSegment** hit,
                                         const Vec4& from, const Vec4& to)
 {
     const Vec4 delta = Sub(to, from);
@@ -658,7 +658,7 @@ int32_t entityMindHuman_shared_821E0498(WorldPathSegment* first, const WorldPath
 }
 
 // 0x82538308
-int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower* block, MindDrive* drive,
+int32_t MindSteer_OvertakeOnPath(WorldPath* path, WorldPathFollower* block, MindDrive* drive,
                                              MindSteer* steer, float limit, float* speed)
 {
     const Entity* const vehicle = steer->vehicle;
@@ -669,7 +669,7 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
     }
     else
     {
-        other = entityMindHuman_util_helper_822D04D8(path, block);
+        other = WorldPath_GetFollowerAhead(path, block);
         if (block->passSide)
         {
             drive->overtakeDelay = 5.0f;
@@ -684,12 +684,12 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
     drive->overtakeDelay = std::max(drive->overtakeDelay - vehicle->frameTime, 0.0f);
     if (!other)
         return 0;
-    const Entity* const ridden = Common_util_822179F0(other->entity);
+    const Entity* const ridden = Entity_GetParent(other->entity);
     if (!ridden)
         return 0;
 
     const float otherSpeed = actor_state::Length3(ridden->velocity) * kMilesPerHour;
-    float top = std::max(vehicle->driveSummary.topSpeed, vehicle->driveSummary.wingTopSpeed);
+    float top = std::max(vehicle->driveSummary.topSpeed, vehicle->driveSummary.thrusterTopSpeed);
     if (limit != 0.0f)
         top = std::min(limit, top);
     top = std::min(top, drive->turnSpeedLimit);
@@ -702,7 +702,7 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
     // Heads for the point beside the line, unless what it heads for now is better.
     const auto passBeside = [&](const Vec4& line, const Vec4& point) {
         const Vec4 toPoint = Sub(point, steer->position);
-        if (!entityMindHuman_shared_82539100(steer, other->segment, toPoint, at, line, point))
+        if (!MindSteer_IsBetterAim(steer, other->segment, toPoint, at, line, point))
             return 0;
         SteerAround(steer, point, toPoint, Sub(steer->aimPoint, point), at);
         return 1;
@@ -714,7 +714,7 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
         const Vec4 line = PassLine(block, other, ridden->position);
         const float share = std::min(drive->overtakingTime * 0.5f, 1.0f) * (block->passSide != 1 ? -1.0f : 1.0f);
         Vec4 point = AddScaled(line, other->segment->startPoint->sideDirection, share * room);
-        entityMindHuman_util_helper_822D0D08(block->aimSegment, &point);
+        WorldPathSegment_KeepInside(block->aimSegment, &point);
         return passBeside(line, point);
     }
 
@@ -726,10 +726,10 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
         if ((quick && block->hasStarted) || (drive->overtakeDelay == 0.0f && !other->overtaking && !other->overtakenBy && lead > 15.0f))
         {
             drive->wantsOvertakeTime += ridden->frameTime;
-            if (drive->wantsOvertakeTime > 0.15f || quick || Common_util_82206CB0(other->entity))
+            if (drive->wantsOvertakeTime > 0.15f || quick || Entity_IsLocalHumanPlayer(other->entity))
             {
                 bool negative;
-                if (Common_util_82206CB0(other->entity))
+                if (Entity_IsLocalHumanPlayer(other->entity))
                 {
                     const WorldPathSegment* const segment = other->segment;
                     negative = Dot3(segment->sideNormal, otherAt) - segment->sideDistance >=
@@ -771,7 +771,7 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
     }
     const Vec4 line = ahead < 5.0f ? PassLine(block, other, ridden->position) : otherAt;
     Vec4 point = AddScaled(line, other->segment->startPoint->sideDirection, block->passSide != 1 ? -room : room);
-    if (entityMindHuman_util_helper_822D0D08(block->aimSegment, &point) && Common_util_82206CB0(other->entity) &&
+    if (WorldPathSegment_KeepInside(block->aimSegment, &point) && Entity_IsLocalHumanPlayer(other->entity) &&
         drive->overtakingTime > 0.5f && block->rank > other->rank)
     {
         block->overtaking = nullptr;
@@ -784,7 +784,7 @@ int32_t entityMindHuman_util_helper_82538308(WorldPath* path, WorldPathFollower*
 }
 
 // 0x8224D778
-int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, WorldPathFollower* block,
+int32_t entityMindHuman_AvoidObstacles(ActorMind* mind, WorldPath* path, WorldPathFollower* block,
                                              MindDrive* drive, MindSteer* steer, float look)
 {
     Entity* const entity = mind->entity;
@@ -793,7 +793,7 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
     {
         drive->obstacleDelay = std::max(drive->obstacleDelay - vehicle->frameTime, 0.0f);
         if (drive->obstacleDelay == 0.0f)
-            entityStrategySpringBreak_util(vehicle, 26);
+            Vehicle_StopBlocks(vehicle, 26);
     }
 
     Vec4 middle = vehicle->capsuleBase;
@@ -808,7 +808,7 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
     // Those too light to matter or behind it don't count.
     InlineArray& list = entity->obstacles;
     const Vec4 toAhead = Vec3_Normalize(Sub(ahead, from));
-    for (Entity_DF8* record = InlineArray_Begin<Entity_DF8>(list); record < InlineArray_End<Entity_DF8>(list);)
+    for (DriveObstacle* record = InlineArray_Begin<DriveObstacle>(list); record < InlineArray_End<DriveObstacle>(list);)
     {
         if ((record->mass != 0.0f && record->mass / vehicle->mass < 0.02f) ||
             Dot3(toAhead, Vec3_Normalize(Sub(record->base, from))) < 0.0f)
@@ -817,14 +817,14 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
             ++record;
     }
 
-    Entity_DF8* best = nullptr;
+    DriveObstacle* best = nullptr;
     float bestDistance = 0.0f;
-    for (Entity_DF8* record = InlineArray_Begin<Entity_DF8>(list); record < InlineArray_End<Entity_DF8>(list); ++record)
+    for (DriveObstacle* record = InlineArray_Begin<DriveObstacle>(list); record < InlineArray_End<DriveObstacle>(list); ++record)
     {
         const Vec4 to = AddScaled(ahead, toAhead, record->radius * 2.0f);
         Vec4 first;
         Vec4 second;
-        if (!entityMindHuman_util_helper_8224E018(from, to, record->base, record->radius + radius, record->height, &first,
+        if (!Cylinder_IntersectSegment(from, to, record->base, record->radius + radius, record->height, &first,
                                                   &second))
             continue;
         const float distance = entity_strategy::DistanceSq(from, first);
@@ -837,34 +837,34 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
     if (!best)
         return 0;
 
-    WorldPathSegment* segment = entityMindHuman_util_helper_82235ED8(path, block->segment, best->base);
+    WorldPathSegment* segment = WorldPath_FindSegmentAt(path, block->segment, best->base);
     if (!segment)
         segment = block->segment;
-    entityMindHuman_util_helper_82538DA8(steer, &list, best, 1);
+    MindSteer_MergeObstacles(steer, &list, best, 1);
     const Vec4 across = Vec3_Normalize(Vec3_Cross(toAhead, kUp));
     const float beside = Dot3(Vec3_Normalize(Sub(best->base, from)), across) > 0.0f ? -1.0f : 1.0f;
     Vec4 point = AddScaled(best->base, across, beside * (best->radius + radius));
-    point.y = segment->vf4(0.5f);
-    WorldPathSegment* on = entityMindHuman_util_helper_82235ED8(path, segment, point);
-    if (!on || !on->vf3(point, 4.0f))
+    point.y = segment->GetHeightAt(0.5f);
+    WorldPathSegment* on = WorldPath_FindSegmentAt(path, segment, point);
+    if (!on || !on->ContainsPoint(point, 4.0f))
     {
         // There's no room on that side: the one with more, all the obstacles merged.
-        entityMindHuman_util_helper_82538DA8(steer, &list, best, 0);
+        MindSteer_MergeObstacles(steer, &list, best, 0);
         const WorldPathSegment* const under = block->segment;
         const bool first = Dot3(best->base, under->sideNormal) - under->sideDistance >=
                            Dot3(best->base, under->otherSideNormal) - under->otherSideDistance;
         const float side = Dot3(across, first ? under->otherSideNormal : under->sideNormal) > 0.0f ? 1.0f : -1.0f;
         point = AddScaled(best->base, across, side * (best->radius + radius));
-        point.y = under->vf4(0.5f);
-        on = entityMindHuman_util_helper_82235ED8(path, block->segment, point);
-        if (!on || !on->vf3(point, 4.0f))
+        point.y = under->GetHeightAt(0.5f);
+        on = WorldPath_FindSegmentAt(path, block->segment, point);
+        if (!on || !on->ContainsPoint(point, 4.0f))
         {
             if (steer->speed > 50.0f && std::fabs(drive->movingYawError) < 0.08726646f &&
                 bestDistance < best->radius * best->radius)
             {
-                for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+                for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
                     if ((entry->flags & 4) && entry->block->kind == 26)
-                        Common_util_8260FC20(entry->block, vehicle, 0);
+                        vehicleBlock_FireEntry(entry->block, vehicle, 0);
                 drive->obstacleDelay = 0.5f;
             }
             return 0;
@@ -873,12 +873,12 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
 
     Vec4 toPoint = Sub(point, from);
     WorldPathSegment* hit = nullptr;
-    if (!entityMindHuman_shared_821E0498(block->segment, on, &hit, from, point))
+    if (!WorldPathSegments_ContainLine(block->segment, on, &hit, from, point))
     {
         point = AcrossEnd(hit, block->pathBlend);
         toPoint = Sub(point, from);
     }
-    if (!entityMindHuman_shared_82539100(steer, on, toPoint, from, best->base, point))
+    if (!MindSteer_IsBetterAim(steer, on, toPoint, from, best->base, point))
         return 0;
     point = AddScaled(point, Vec3_Normalize(Flat(Sub(point, best->base))), block->aimDistance * 0.5f);
     Vec4 rest = Sub(ahead, point);
@@ -893,7 +893,7 @@ int32_t entityMindHuman_util_helper_8224D778(Entity_AC4* mind, WorldPath* path, 
 }
 
 // 0x822D04D8
-WorldPathFollower* entityMindHuman_util_helper_822D04D8(const WorldPath* path, const WorldPathFollower* block)
+WorldPathFollower* WorldPath_GetFollowerAhead(const WorldPath* path, const WorldPathFollower* block)
 {
     const float own = block->distance - static_cast<float>(block->lapCount) * path->length;
     WorldPathFollower* ahead = nullptr;
@@ -924,7 +924,7 @@ WorldPathFollower* entityMindHuman_util_helper_822D04D8(const WorldPath* path, c
 }
 
 // 0x822D0D08
-int32_t entityMindHuman_util_helper_822D0D08(const WorldPathSegment* segment, Vec4* point)
+int32_t WorldPathSegment_KeepInside(const WorldPathSegment* segment, Vec4* point)
 {
     float side;
     if (Dot3(segment->sideNormal, *point) - segment->sideDistance < 4.0f)
@@ -933,7 +933,7 @@ int32_t entityMindHuman_util_helper_822D0D08(const WorldPathSegment* segment, Ve
         side = 1.0f;
     else
         return 0;
-    const float t = segment->vf2(*point);
+    const float t = segment->GetFractionAt(*point);
     const WorldPathPoint* const a = segment->startPoint;
     const WorldPathPoint* const b = segment->endPoint;
     const Vec4 base = AddScaled(a->position, segment->direction, segment->length * t);
@@ -943,10 +943,10 @@ int32_t entityMindHuman_util_helper_822D0D08(const WorldPathSegment* segment, Ve
 }
 
 // 0x82539100
-bool entityMindHuman_shared_82539100(const MindSteer* steer, const WorldPathSegment* segment, const Vec4& toAim,
+bool MindSteer_IsBetterAim(const MindSteer* steer, const WorldPathSegment* segment, const Vec4& toAim,
                                      const Vec4& position, const Vec4& around, const Vec4& aim)
 {
-    if (Dot3(toAim, toAim) < 16.0f || (segment && segment->vf2(position) > segment->vf2(aim)))
+    if (Dot3(toAim, toAim) < 16.0f || (segment && segment->GetFractionAt(position) > segment->GetFractionAt(aim)))
         return false;
     const Vec4 side = Vec3_Normalize(Vec3_Cross(Vec3_Normalize(Sub(around, position)), kUp));
     const float now = Dot3(side, Vec3_Normalize(Flat(steer->toAimPoint)));
@@ -955,20 +955,20 @@ bool entityMindHuman_shared_82539100(const MindSteer* steer, const WorldPathSegm
 }
 
 // 0x82235ED8
-WorldPathSegment* entityMindHuman_util_helper_82235ED8(const WorldPath* path, WorldPathSegment* segment,
+WorldPathSegment* WorldPath_FindSegmentAt(const WorldPath* path, WorldPathSegment* segment,
                                                     const Vec4& position)
 {
     if (segment)
-        return World_util_822D05E8(path, segment, 7, position);
+        return WorldPath_FindSegmentNear(path, segment, 7, position);
     for (WorldPathSegment** entry = InlineArray_Begin<WorldPathSegment*>(path->segments);
          entry != InlineArray_End<WorldPathSegment*>(path->segments); ++entry)
-        if ((*entry)->vf3(position, 0.0f))
+        if ((*entry)->ContainsPoint(position, 0.0f))
             return *entry;
     return nullptr;
 }
 
 // 0x8224E018
-int32_t entityMindHuman_util_helper_8224E018(const Vec4& a, const Vec4& b, const Vec4& centre, float radius,
+int32_t Cylinder_IntersectSegment(const Vec4& a, const Vec4& b, const Vec4& centre, float radius,
                                              float height, Vec4* first, Vec4* second)
 {
     const Vec4 delta = Sub(b, a);
@@ -1011,7 +1011,7 @@ int32_t entityMindHuman_util_helper_8224E018(const Vec4& a, const Vec4& b, const
 }
 
 // 0x82538DA8
-int32_t entityMindHuman_util_helper_82538DA8(const MindSteer* steer, InlineArray* list, Entity_DF8* best,
+int32_t MindSteer_MergeObstacles(const MindSteer* steer, InlineArray* list, DriveObstacle* best,
                                              int32_t sameSide)
 {
     const Entity* const vehicle = steer->vehicle;
@@ -1026,7 +1026,7 @@ int32_t entityMindHuman_util_helper_82538DA8(const MindSteer* steer, InlineArray
     do
     {
         merged = false;
-        for (Entity_DF8* record = InlineArray_Begin<Entity_DF8>(*list); record < InlineArray_End<Entity_DF8>(*list);
+        for (DriveObstacle* record = InlineArray_Begin<DriveObstacle>(*list); record < InlineArray_End<DriveObstacle>(*list);
              ++record)
         {
             if (record == best || record->isMerged)
@@ -1068,17 +1068,17 @@ int32_t entityMindHuman_util_helper_82538DA8(const MindSteer* steer, InlineArray
 }
 
 // 0x825398F8
-void entityMindHuman_shared_825398F8(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float speed)
+void MindDrive_SteerBuggy(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float speed)
 {
     float turn[2] = {0.0f, 0.0f};
     const Entity* const buggy = steer->buggy;
     if (!buggy || buggy->buggyKind == 1)
     {
-        entityMindHuman_shared_helper_82539B50(drive, steer, turn);
+        MindDrive_SteerPlaneBuggy(drive, steer, turn);
     }
     else if (buggy->buggyKind == 3)
     {
-        entityMindHuman_shared_helper_82539CB8(drive, steer, turn);
+        MindDrive_SteerBoatBuggy(drive, steer, turn);
     }
     else if (buggy->buggyKind < 3)
     {
@@ -1089,8 +1089,8 @@ void entityMindHuman_shared_825398F8(MindDrive* drive, const MindSteer* steer, W
     if (!buggy)
         return;
     const Vec4 forward = AddScaled(Vec4{}, buggy->transform.r[2], 1.0f / (buggy->modelScale * buggy->scaleZ));
-    Vec4 direction = WorldHook7_util(forward, -steer->yawError);
-    const float pitch = -direction.y;
+    Vec4 direction = Vector3_RotateAboutY(forward, -steer->yawError);
+    const float pitch = -turn[1];
     direction = Vec3_Normalize(Flat(direction));
     float x = direction.z * speed;
     float y = direction.x * speed;
@@ -1110,7 +1110,7 @@ void entityMindHuman_shared_825398F8(MindDrive* drive, const MindSteer* steer, W
 }
 
 // 0x82539B50
-void entityMindHuman_shared_helper_82539B50(MindDrive* drive, const MindSteer* steer, float* out)
+void MindDrive_SteerPlaneBuggy(MindDrive* drive, const MindSteer* steer, float* out)
 {
     float pitch = 0.0f;
     Vector3_PitchAngle(&pitch, steer->stepMove);
@@ -1127,7 +1127,7 @@ void entityMindHuman_shared_helper_82539B50(MindDrive* drive, const MindSteer* s
 }
 
 // 0x82539CB8
-void entityMindHuman_shared_helper_82539CB8(MindDrive* drive, const MindSteer* steer, float* out)
+void MindDrive_SteerBoatBuggy(MindDrive* drive, const MindSteer* steer, float* out)
 {
     const float yaw = steer->movingYaw == 0.0f ? steer->facingYaw : steer->movingYaw;
     const float error = WrapPi(yaw - drive->previousAimYaw);
@@ -1138,7 +1138,7 @@ void entityMindHuman_shared_helper_82539CB8(MindDrive* drive, const MindSteer* s
 }
 
 // 0x8253A160
-void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float limit)
+void MindDrive_SteerVehicle(MindDrive* drive, const MindSteer* steer, WorldPad* pad, float limit)
 {
     Entity* const vehicle = steer->vehicle;
     float throttle = 1.0f;
@@ -1146,7 +1146,7 @@ void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, Wor
     float stick[2] = {0.0f, 0.0f};
     if (vehicle->specospyAction)
     {
-        auto* const action = reinterpret_cast<Entity_156C*>(vehicle->specospyAction);
+        auto* const action = reinterpret_cast<SpecospyActionBase*>(vehicle->specospyAction);
         const float error = WrapPi(steer->facingYaw - drive->previousAimYaw);
         const float turn = Math_Remap(WrapPi(error - drive->movingYawError) / steer->timeStep * 0.75f + error * 1.4f, -kQuarterPi,
                                       kQuarterPi, 1.0f, -1.0f);
@@ -1160,9 +1160,9 @@ void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, Wor
         drive->heightError = below;
         drive->heightErrorSum += steer->timeStep * below;
         action->lift = lift;
-        entityMindHuman_util_helper_8253B228(drive, steer, &throttle, limit);
+        MindDrive_ThrottleSpecospy(drive, steer, &throttle, limit);
         const float strength = std::fabs(throttle) > std::fabs(lift) ? throttle : lift;
-        for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+        for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
             if (entry->block->kind == 8)
                 static_cast<VehicleBlockJetEngine*>(entry->block)->driverThrustShare = strength;
     }
@@ -1171,24 +1171,24 @@ void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, Wor
         switch (steer->vehicleKind)
         {
         case 0:
-            entityMindHuman_util_helper_8253A478(drive, steer, stick);
-            entityMindHuman_util_helper_8253A5C0(drive, steer, &throttle, &brake, limit);
+            MindDrive_SteerWheeled(drive, steer, stick);
+            MindDrive_ThrottleWheeled(drive, steer, &throttle, &brake, limit);
             break;
         case 1:
             if (FlightMode(vehicle) == 1)
             {
-                entityMindHuman_util_helper_8253A8A8(drive, steer, stick);
-                entityMindHuman_util_helper_8253AA38(drive, steer, &throttle, &brake, limit);
+                MindDrive_SteerPlane(drive, steer, stick);
+                MindDrive_ThrottlePlane(drive, steer, &throttle, &brake, limit);
             }
             else
             {
-                entityMindHuman_util_helper_8253AC00(drive, steer, stick, limit);
-                entityMindHuman_util_helper_8253ADC8(drive, steer, &throttle, &brake);
+                MindDrive_SteerHelicopter(drive, steer, stick, limit);
+                MindDrive_ThrottleHelicopter(drive, steer, &throttle, &brake);
             }
             break;
         case 2:
-            entityMindHuman_util_helper_8253AF10(drive, steer, stick);
-            entityMindHuman_util_helper_8253B050(drive, steer, &throttle, &brake, std::max(limit, 0.0f));
+            MindDrive_SteerBoat(drive, steer, stick);
+            MindDrive_ThrottleBoat(drive, steer, &throttle, &brake, std::max(limit, 0.0f));
             break;
         }
         WriteSample(pad).rightTrigger = throttle;
@@ -1199,7 +1199,7 @@ void entityMindHuman_util_8253A160(MindDrive* drive, const MindSteer* steer, Wor
 }
 
 // 0x8253A478
-void entityMindHuman_util_helper_8253A478(MindDrive* drive, const MindSteer* steer, float* stick)
+void MindDrive_SteerWheeled(MindDrive* drive, const MindSteer* steer, float* stick)
 {
     const float error = WrapPi(steer->movingYaw - drive->previousAimYaw);
     float value;
@@ -1217,7 +1217,7 @@ void entityMindHuman_util_helper_8253A478(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253A5C0
-void entityMindHuman_util_helper_8253A5C0(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_ThrottleWheeled(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit)
 {
     Entity* const vehicle = steer->vehicle;
@@ -1249,7 +1249,7 @@ void entityMindHuman_util_helper_8253A5C0(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253A8A8
-void entityMindHuman_util_helper_8253A8A8(MindDrive* drive, const MindSteer* steer, float* stick)
+void MindDrive_SteerPlane(MindDrive* drive, const MindSteer* steer, float* stick)
 {
     float pitch = 0.0f;
     Vector3_PitchAngle(&pitch, steer->stepMove);
@@ -1268,7 +1268,7 @@ void entityMindHuman_util_helper_8253A8A8(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253AA38
-void entityMindHuman_util_helper_8253AA38(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_ThrottlePlane(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit)
 {
     const float speed = drive->isReversing ? -20.0f : TurnSpeed(steer, TurnAhead(steer), 1.0f) * 1.25f;
@@ -1289,7 +1289,7 @@ void entityMindHuman_util_helper_8253AA38(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253AC00
-void entityMindHuman_util_helper_8253AC00(MindDrive* drive, const MindSteer* steer, float* stick, float limit)
+void MindDrive_SteerHelicopter(MindDrive* drive, const MindSteer* steer, float* stick, float limit)
 {
     const float yawError = WrapPi(MovingYaw(steer) - drive->previousAimYaw);
     stick[0] = Clamp1(yawError);
@@ -1317,7 +1317,7 @@ void entityMindHuman_util_helper_8253AC00(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253ADC8
-void entityMindHuman_util_helper_8253ADC8(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake)
+void MindDrive_ThrottleHelicopter(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake)
 {
     const float below = steer->wantedHeight - steer->vehicle->position.y;
     if (drive->heightErrorSum != 0.0f && SignDiffers(below, drive->heightError))
@@ -1345,14 +1345,14 @@ void entityMindHuman_util_helper_8253ADC8(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253AF10
-void entityMindHuman_util_helper_8253AF10(MindDrive* drive, const MindSteer* steer, float* stick)
+void MindDrive_SteerBoat(MindDrive* drive, const MindSteer* steer, float* stick)
 {
     float most = kQuarterPi;
-    auto* const boat = steer->vehicle ? static_cast<VehicleBoat1068*>(steer->vehicle->controllers[2]) : nullptr;
+    auto* const boat = steer->vehicle ? static_cast<VehicleBoat*>(steer->vehicle->controllers[2]) : nullptr;
     if (boat)
     {
         if (!boat->hasTuning)
-            Class82003548_util(boat);
+            VehicleBoat_BlendTuning(boat);
         most = Math_Remap(steer->speed, boat->tuning.lowTurnSpeed, boat->tuning.highTurnSpeed, boat->tuning.lowSpeedTurn, boat->tuning.highSpeedTurn);
     }
     const float error = WrapPi(steer->movingYaw - drive->previousAimYaw);
@@ -1364,7 +1364,7 @@ void entityMindHuman_util_helper_8253AF10(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253B050
-void entityMindHuman_util_helper_8253B050(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
+void MindDrive_ThrottleBoat(MindDrive* drive, const MindSteer* steer, float* throttle, float* brake,
                                           float limit)
 {
     const float speed = steer->wantedHeight + 10.0f >= steer->vehicle->position.y
@@ -1379,7 +1379,7 @@ void entityMindHuman_util_helper_8253B050(MindDrive* drive, const MindSteer* ste
 }
 
 // 0x8253B228
-void entityMindHuman_util_helper_8253B228(MindDrive* drive, const MindSteer* steer, float* throttle, float limit)
+void MindDrive_ThrottleSpecospy(MindDrive* drive, const MindSteer* steer, float* throttle, float limit)
 {
     Entity* const vehicle = steer->vehicle;
     float speed = limit;
@@ -1405,7 +1405,7 @@ void entityMindHuman_util_helper_8253B228(MindDrive* drive, const MindSteer* ste
     const float value = SpeedControl(drive, steer, speed - steer->speed, 200.0f, 0.005f, 0.01f, 0.03f);
     drive->wantedSpeed = speed;
     *throttle = value;
-    auto* const action = reinterpret_cast<Entity_156C*>(vehicle->specospyAction);
+    auto* const action = reinterpret_cast<SpecospyActionBase*>(vehicle->specospyAction);
     action->throttle = value;
     action->hasInput = 1;
     action->stepsWithoutInput = 0;

@@ -146,11 +146,11 @@ void entityStateWalk_GetSize(ObjectSizes* sizes)
 }
 
 // 0x824797A8
-void entityStateWalk_UpdateAnimSpeed(ActorState* state, EntityAC8* body, float speed)
+void entityStateWalk_UpdateAnimSpeed(ActorState* state, ActorBody* body, float speed)
 {
     const auto* const self = static_cast<const EntityStateWalk*>(state);
     float rate;
-    if (!Common_util_821EACB0(body, speed, &rate))
+    if (!actorBody_GetAnimDurationForSpeed(body, speed, &rate))
     {
         const EntityStateWalk::Band& band = self->bands[self->bandIndex];
         const float slowest = self->bandIndex ? self->bands[self->bandIndex - 1].fastestSpeed : 0.0f;
@@ -158,11 +158,11 @@ void entityStateWalk_UpdateAnimSpeed(ActorState* state, EntityAC8* body, float s
         rate = Math_Remap(speed, slowest, fastest, band.slowAnimationSpeed, band.fastAnimationSpeed);
         rate *= self->keepsAnimationSpeeds ? 1.0f : body->baseRunSpeed / TopSpeed(body);
     }
-    Actor_SetAnimSlotSpeed(body->entity, 0, rate);
+    Actor_SetAnimSlotDuration(body->entity, 0, rate);
 }
 
 // 0x82479A10. Whether it has kept to the speed it heads for long enough to go on to its next state.
-bool entityStateWalk_shared_helper_82479A10(ActorState* state, EntityAC8* body, float speed, float wanted)
+bool entityStateWalk_HasKeptSteadySpeed(ActorState* state, ActorBody* body, float speed, float wanted)
 {
     auto* const self = static_cast<EntityStateWalk*>(state);
     const Entity* const entity = body->entity;
@@ -183,7 +183,7 @@ bool entityStateWalk_shared_helper_82479A10(ActorState* state, EntityAC8* body, 
 }
 
 // 0x824798C0. Plays the animation of the band its speed is in, at the speed it goes.
-void entityStateWalk_UpdateSpeedBandAnim(ActorState* state, EntityAC8* body, const Vec4* velocity, int32_t first)
+void entityStateWalk_UpdateSpeedBandAnim(ActorState* state, ActorBody* body, const Vec4* velocity, int32_t first)
 {
     auto* const self = static_cast<EntityStateWalk*>(state);
     const float speed = LengthXZ(*velocity);
@@ -197,13 +197,13 @@ void entityStateWalk_UpdateSpeedBandAnim(ActorState* state, EntityAC8* body, con
     {
         if (!first)
             body->entity->keepsAnimTime = 1;
-        Common_util_821C5848(body->entity, self->bands[band].animation);
+        Entity_PlayAnimEntry(body->entity, self->bands[band].animation);
         self->bandIndex = static_cast<uint16_t>(band);
         if (body->buddy)
             body->buddy->wantedWalkIndex = self->bandIndex;
     }
     entityStateWalk_UpdateAnimSpeed(self, body, speed);
-    if (entityStateWalk_shared_helper_82479A10(self, body, speed, wanted))
+    if (entityStateWalk_HasKeptSteadySpeed(self, body, speed, wanted))
         self->nextState = self->steadyState;
 }
 
@@ -212,7 +212,7 @@ int32_t entityStateWalk_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateWalk*>(object);
     const auto* const own = static_cast<const EntityStateWalkParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const bool local = IsLocal(entity);
     int16_t count = 0;
@@ -246,17 +246,17 @@ int32_t entityStateWalk_Init(Object* object, const ObjCreateParams* params)
     self->keepsAnimationSpeeds = static_cast<uint8_t>(own->keepsAnimationSpeeds);
     self->activeFlag = FlagByName(own->activeFlag);
     PushTurnRecords(body);
-    Common_util_8227C5C0(body, own->turnScale);
+    actorBody_ScaleTurnRecords(body, own->turnScale);
     self->speedScaleBefore = body->speedScale;
     body->speedScale = own->speedScale;
     self->pressState = {StateByName(own->pressState), own->pressButtons};
     self->tightropeState = StateByName(own->tightropeState);
     self->slideState = StateByName(own->slideState);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
     self->boltHeadState = {StateByName(own->boltHeadState), own->boltHeadButtons};
     self->fallState = StateByName(own->fallState);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     self->touchedState = StateByName(own->touchedState);
     SetFlag(body, kActorBodyFlagIsWalking);
     if (own->loopSound)
@@ -276,7 +276,7 @@ int32_t entityStateWalk_Init(Object* object, const ObjCreateParams* params)
         self->startRotation = Quat_Normalize(Quat_FromEuler(angles));
         HoldRotation(body, self->startRotation);
         self->stepsOffGround = 0;
-        ++entity->collisionInfo.sounds.unk50;
+        ++entity->collisionInfo.sounds.holdCount;
         ++entity->collisionInfo.effects.holdCount;
     }
     body->leftStickByCamera = 1;
@@ -292,10 +292,10 @@ int32_t entityStateWalk_Init(Object* object, const ObjCreateParams* params)
 void entityStateWalk_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateWalk*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     PopTurnRecords(body);
     if (self->loopSoundPlaying)
-        Common_util_8239F790(&body->entity->soundSlots[4].handle, true, 0);
+        AudioEmitter_Release(&body->entity->soundSlots[4].handle, true, 0);
     ClearStepAssist(body);
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
@@ -310,22 +310,22 @@ void entityStateWalk_Destroy(Object* object)
 }
 
 // 0x82479B58
-void entityStateWalk_Slot5_helper(ActorState* state, const WorldPad* pad, const Vec4* velocity)
+void entityStateWalk_UpdateNextState(ActorState* state, const WorldPad* pad, const Vec4* velocity)
 {
     auto* const self = static_cast<EntityStateWalk*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     int32_t found = 0;
-    if (Common_util_821F3030(self, &self->touchedState) || Common_util_821F3368(entity, self, pad, &self->interactions) ||
-        Common_util_821F31D0(self, &self->waterState) || Common_util_821F3118(self, &self->slideState, 0) ||
-        Common_util_821F2EC0(self, pad, &self->pressState, 0, 1) ||
-        entityStateJump_util_82249BB0(self, &self->tightropeState, 0) ||
-        Common_util_821F3260(self, pad, &self->boltHeadState, &found) ||
-        (!found && Common_util_821F2E00(self, pad, &self->flagPressState)))
+    if (actorState_ChangeOnTouchingVehicle(self, &self->touchedState) || actorState_UpdateInteractions(entity, self, pad, &self->interactions) ||
+        actorState_ChangeOnEnteringWater(self, &self->waterState) || actorState_ChangeOnSliding(self, &self->slideState, 0) ||
+        actorState_ChangeOnRecentPress(self, pad, &self->pressState, 0, 1) ||
+        actorState_ChangeOnTouchingTightrope(self, &self->tightropeState, 0) ||
+        actorState_ChangeOnBoltHeadPress(self, pad, &self->boltHeadState, &found) ||
+        (!found && actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState)))
         return;
     if (!self->fallState)
-        body->ignoresRootMotion = Common_util_821E8B38(body, 1.0f);
-    else if (entityStateAnim2Stand_util(self, &self->fallState, pad, 1, 1.0f))
+        body->ignoresRootMotion = actorBody_IsOverDrop(body, 1.0f);
+    else if (actorState_ChangeOverDrop(self, &self->fallState, pad, 1, 1.0f))
         return;
 
     const Vec4 wanted = TargetVelocity(body);
@@ -333,10 +333,10 @@ void entityStateWalk_Slot5_helper(ActorState* state, const WorldPad* pad, const 
         Length3(*velocity) >= TopSpeed(body) * 0.3f)
     {
         float angles[3];
-        Common_util_82218850(entity, angles);
-        if (Dot(Common_util_82208AE8(Vec4{}, angles[1], 1.0f), Vec3_Normalize(*velocity)) < -0.5f)
+        Entity_GetWantedAngles(entity, angles);
+        if (Dot(Vector3_MoveAlongYaw(Vec4{}, angles[1], 1.0f), Vec3_Normalize(*velocity)) < -0.5f)
         {
-            Common_util_822145F8(body);
+            actorBody_KeepFacing(body);
             self->nextState = self->turnRoundState;
             return;
         }
@@ -346,19 +346,19 @@ void entityStateWalk_Slot5_helper(ActorState* state, const WorldPad* pad, const 
     const float speedSq = velocity->x * velocity->x + velocity->z * velocity->z;
     if (wanted.x * wanted.x + wanted.z * wanted.z != 0.0f || (speedSq > 0.25f && !self->stopsAtAnySpeed))
         return;
-    const int32_t still = Flag(body, kActorBodyFlagForceWalkQueryStandState) ? ClassState28(body) : self->stopState;
+    const int32_t still = Flag(body, kActorBodyFlagForceWalkQueryStandState) ? actorState_GetStandState(body) : self->stopState;
     self->nextState = self->fastStopState && speedSq >= self->fastStopSpeedSq && self->runTime > 0.5f ? self->fastStopState : still;
 }
 
 // 0x824792D8
-void entityStateWalk_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateWalk_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateWalk*>(object);
     if (body->physicsKind == 1)
         Actor_SetVelocity(body, &self->lastTargetVelocity, false);
     self->runTime += entity->frameTime;
     const Vec4 velocity = body->entity->velocity;
-    Common_util_82230808(body, pad, self->maxStickAmount, self->tiltsWithGround, 0, 1, 1, self->forwardStickAmount, self->goesForward);
+    actorBody_MoveByStick(body, pad, self->maxStickAmount, self->tiltsWithGround, 0, 1, 1, self->forwardStickAmount, self->goesForward);
     entityStateWalk_UpdateSpeedBandAnim(self, body, &velocity, 0);
     if (self->fastSoundDelay > 0.0f && LengthXZ(velocity) / TopSpeed(body) > 0.60000002f)
     {
@@ -369,19 +369,19 @@ void entityStateWalk_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
             if (self->fastSound)
                 avatar_PlaySlotSound(entity, 1, &self->fastSound, nullptr, nullptr, 0);
             else
-                Common_util_82223698(entity, 224, nullptr);
+                Entity_RunCallouts(entity, 224, nullptr);
         }
     }
-    entityStateWalk_Slot5_helper(self, pad, &velocity);
+    entityStateWalk_UpdateNextState(self, pad, &velocity);
 }
 
 // 0x824794C0
-void entityStateWalk_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateWalk_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateWalk*>(object);
     if (StepFlip(self, &self->interactions))
         return;
-    if (self->pushState && Common_util_825407A0(self, 0))
+    if (self->pushState && actorState_IsRunningIntoWall(self, 0))
     {
         self->nextState = self->pushState;
         return;
@@ -389,17 +389,17 @@ void entityStateWalk_Slot6(Object* object, EntityAC8* body, Entity* entity, Game
     if (body->physicsKind != 1)
         return;
 
-    const Vec4 centre = Common_util_8234ABB0(entity->rigidBody);
+    const Vec4 centre = HavokRigidBody_GetCurrentPosition(entity->rigidBody);
     const Vec4 wanted = TargetVelocity(body);
     self->lastTargetVelocity = wanted;
     const Vec4 ahead = Add(centre, Times(wanted, entity->frameTime));
-    const Vec4 rotation = Common_util_821D7FF0(body, &ahead);
-    if (Common_util_822397B0(body, 0.15000001f))
+    const Vec4 rotation = actorBody_GetRotationOnGround(body, &ahead);
+    if (actorBody_IsNearFloor(body, 0.15000001f))
     {
         body->mover->goalRotation = rotation;
         body->mover->hasGoalRotation = 1;
         // It's only sent on once it faces within 80 degrees of the way it goes.
-        if (Dot(Vec3_Normalize(wanted), Vec3_Normalize(entity->transform.r[2])) >= Math_Cos_8221C298(1.3962634f))
+        if (Dot(Vec3_Normalize(wanted), Vec3_Normalize(entity->transform.r[2])) >= Math_PolynomialCos(1.3962634f))
             body->mover->goalPosition = Add(centre, Times(wanted, self->leadSteps * entity->frameTime));
         body->mover->hasGoalPosition = 1;
         self->stepsOffGround = 0;
@@ -416,8 +416,8 @@ const ObjectClass* EntityStateWalk_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateWalk_GetSize, entityStateWalk_Init, entityStateWalk_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStateWalk_Slot5,
-                                               entityStateWalk_Slot6};
+                                               entityStateWalk_Step,
+                                               entityStateWalk_LateStep};
     return &objectClass;
 }
 
@@ -491,9 +491,9 @@ int32_t entityStateSpin_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateSpin*>(object);
     const auto* const own = static_cast<const EntityStateSpinParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
-    const int32_t row = Common_util_82548628(body);
+    const int32_t row = actorBody_GetSizeIndex(body);
     if (body->physicsKind != 1)
         return 0;
     const EntityStateSpinParams::Kind& kind = own->kinds[row];
@@ -509,8 +509,8 @@ int32_t entityStateSpin_Init(Object* object, const ObjCreateParams* params)
     self->aimYaw = 0.0f;
     self->spinSound = own->spinSound;
     self->launchSound = own->launchSound;
-    self->usualDamageRow = Common_util_822A0A30(entity, nullptr, nullptr, nullptr);
-    self->launchDamageRow = Common_util_823A2B30(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
+    self->usualDamageRow = Entity_GetDamageRow(entity, nullptr, nullptr, nullptr);
+    self->launchDamageRow = actorBody_FindDamageRowForSize(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
                                        own->kinds[3].damageRow, own->kinds[4].damageRow);
     body->leftStickByCamera = 1;
     body->rightStickByCamera = 0;
@@ -527,25 +527,25 @@ void entityStateSpin_SetSwordTrailsActive(Entity* entity, int32_t active)
     auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
     for (const char* const name : {"swordTrail", "swordTrailElectric"})
     {
-        EffectInstance* effect = Common_util_82235610(&model->effects, name);
+        EffectInstance* effect = LocatorList_FindInstanceByName(&model->effects, name);
         while (effect)
         {
-            effect->vf1(active ? 7 : 13, 0);
+            effect->SetParameter(active ? 7 : 13, 0);
             const Effect* const next = LocatorList_FindNextByName(&model->effects, name, effect->ownerEffect);
             effect = next ? next->instance : nullptr;
         }
     }
     if (active)
-        Common_util_823A8DB8(world, model, "wrenchmagic1", 0.0f);
+        ModelEffects_StartByName(world, model, "wrenchmagic1", 0.0f);
     else
-        Common_util_823A8E90(world, model, "wrenchmagic1");
+        ModelEffects_StopByName(world, model, "wrenchmagic1");
 }
 
 // 0x82470E50. Launches it the way it aims.
-void UsesStr_launchSparks(ActorState* state)
+void entityStateSpin_Launch(ActorState* state)
 {
     auto* const self = static_cast<EntityStateSpin*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     LetGo(body);
     constexpr float kMostImpulse = 10000000.0f;
@@ -555,10 +555,10 @@ void UsesStr_launchSparks(ActorState* state)
     const Vec4 impulse = self->launchVector;
     hkpRigidBody_applyLinearImpulse(entity->rigidBody, &impulse);
     const Vec4 torque = Times(Vec3_Normalize(Vec3_Cross(Vec4{0.0f, 1.0f, 0.0f, 0.0f}, self->launchVector)), self->launchImpulse);
-    Common_util_82257300(entity->rigidBody, kXboxFrameTime, &torque);
+    HavokRigidBody_ApplyTorque(entity->rigidBody, kXboxFrameTime, &torque);
     if (self->spinSoundPlaying)
     {
-        Common_util_8239F790(&entity->soundSlots[4].handle, true, 0);
+        AudioEmitter_Release(&entity->soundSlots[4].handle, true, 0);
         self->spinSoundPlaying = 0;
     }
     ParticleSpawnParams& params = g_attachedFxSpawnParams;
@@ -567,12 +567,12 @@ void UsesStr_launchSparks(ActorState* state)
     params.angles[1] = Facing(entity);
     params.angles[2] = 0.0f;
     params.flags = 5;
-    Common_util_82223698(entity, 243, &params);
+    Entity_RunCallouts(entity, 243, &params);
     if (entity->world->effectManager)
     {
         auto* const model = reinterpret_cast<ModelInstance*>(entity->model);
-        if (EffectInstance* const effect = Common_util_82235610(&model->effects, "launchSparks"))
-            effect->vf1(7, std::bit_cast<uint32_t>(2.0f));
+        if (EffectInstance* const effect = LocatorList_FindInstanceByName(&model->effects, "launchSparks"))
+            effect->SetParameter(7, std::bit_cast<uint32_t>(2.0f));
     }
 }
 
@@ -583,7 +583,7 @@ void entityStateSpin_SetPhase(ActorState* state, int32_t phase)
     if (self->phase == phase)
         return;
     self->phase = phase;
-    EntityAC8* const body = self->body->entity->body;
+    ActorBody* const body = self->body->entity->body;
     Entity* const entity = body->entity;
     switch (phase)
     {
@@ -592,7 +592,7 @@ void entityStateSpin_SetPhase(ActorState* state, int32_t phase)
         const Vec4 impulse{0.0f, self->riseImpulse, 0.0f, 0.0f};
         hkpRigidBody_applyLinearImpulse(entity->rigidBody, &impulse);
         self->riseSteps = 0;
-        Common_util_82223698(entity, 67, nullptr);
+        Entity_RunCallouts(entity, 67, nullptr);
         break;
     }
     case 2:
@@ -622,13 +622,13 @@ void entityStateSpin_SetPhase(ActorState* state, int32_t phase)
         body->mover->hasGoalPosition = 1;
         break;
     case 4:
-        UsesStr_launchSparks(self);
+        entityStateSpin_Launch(self);
         ++body->attackingCount;
         entity->collisionInfo.effectRow = self->launchDamageRow;
         avatar_PlaySlotSound(entity, 1, &self->launchSound, nullptr, nullptr, 0);
         break;
     case 5:
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
         --body->attackingCount;
         entity->collisionInfo.effectRow = self->usualDamageRow;
         break;
@@ -641,7 +641,7 @@ void entityStateSpin_SetPhase(ActorState* state, int32_t phase)
 void entityStateSpin_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateSpin*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (body->physicsKind == 1)
     {
@@ -651,11 +651,11 @@ void entityStateSpin_Destroy(Object* object)
         LetGo(body);
     }
     if (self->spinSoundPlaying)
-        Common_util_8239F790(&entity->soundSlots[4].handle, true, 0);
+        AudioEmitter_Release(&entity->soundSlots[4].handle, true, 0);
     if (body->attackingCount)
         --body->attackingCount;
     entityStateSpin_SetSwordTrailsActive(entity, 0);
-    EntityAC8_704* const mover = body->mover;
+    ActorRigidMover* const mover = body->mover;
     if (mover->action)
     {
         if (mover->actionHoldCount)
@@ -666,7 +666,7 @@ void entityStateSpin_Destroy(Object* object)
 }
 
 // 0x82470840. Once launched it's over as it hits something, or passes or turns away from its target.
-void entityStateSpin_Slot5(Object* object, EntityAC8*, Entity* entity, GameWorld*, WorldPad*)
+void entityStateSpin_Step(Object* object, ActorBody*, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateSpin*>(object);
     if (self->phase != 4)
@@ -683,16 +683,16 @@ void entityStateSpin_Slot5(Object* object, EntityAC8*, Entity* entity, GameWorld
 }
 
 // 0x82471390. Steps its times, and gives the way to where its target will be, or without one the way the stick points.
-Vec4 entityStateSpin_Slot6_helper_82471390(ActorState* state)
+Vec4 entityStateSpin_StepAim(ActorState* state)
 {
     auto* const self = static_cast<EntityStateSpin*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->spinTimeLeft != 0.0f)
         self->spinTimeLeft = CountDown(self->spinTimeLeft, entity->frameTime);
     if (self->aimTimeLeft != 0.0f)
         self->aimTimeLeft = CountDown(self->aimTimeLeft, entity->frameTime);
-    Common_util_82230808(body, entity->pad, 1.0f, 1, 0, 0, 0, 0.0f, 0);
+    actorBody_MoveByStick(body, entity->pad, 1.0f, 1, 0, 0, 0, 0.0f, 0);
     if (self->aimTimeLeft == 0.0f)
         return self->launchVector;
     const TargetBox* const target = AimTarget(entity);
@@ -705,10 +705,10 @@ Vec4 entityStateSpin_Slot6_helper_82471390(ActorState* state)
 }
 
 // 0x82471120. Holds it in place, spinning ever faster and turned to its target.
-void entityStateSpin_Slot6_helper(ActorState* state)
+void entityStateSpin_HoldAndSpin(ActorState* state)
 {
     auto* const self = static_cast<EntityStateSpin*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->spinSpeed += self->spinAcceleration * entity->frameTime;
     self->spinAngle += self->spinSpeed * entity->frameTime;
@@ -721,7 +721,7 @@ void entityStateSpin_Slot6_helper(ActorState* state)
         Vector3_ToYaw(&self->aimYaw, Minus(target->shape.base, entity->position));
     Math_SinCos(self->aimYaw * 0.5f, &s, &c);
     const Vec4 yaw{0.0f, s, 0.0f, c};
-    EntityAC8_704* const mover = body->mover;
+    ActorRigidMover* const mover = body->mover;
     mover->goalPosition = self->spinPosition;
     mover->hasGoalPosition = 1;
     mover->hasGoalRotation = 0;
@@ -737,7 +737,7 @@ void entityStateSpin_Slot6_helper(ActorState* state)
 }
 
 // 0x824709D0
-void entityStateSpin_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateSpin_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateSpin*>(object);
     switch (self->phase)
@@ -755,9 +755,9 @@ void entityStateSpin_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld
             avatar_PlaySlotSound(entity, 4, &self->spinSound, nullptr, nullptr, 0);
             self->spinSoundPlaying = 1;
         }
-        self->launchVector = entityStateSpin_Slot6_helper_82471390(self);
+        self->launchVector = entityStateSpin_StepAim(self);
         if (self->spinTimeLeft > 0.0f)
-            entityStateSpin_Slot6_helper(self);
+            entityStateSpin_HoldAndSpin(self);
         else
             entityStateSpin_SetPhase(self, 3);
         break;
@@ -775,7 +775,7 @@ const ObjectClass* EntityStateSpin_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateSpin_GetSize, entityStateSpin_Init, entityStateSpin_Destroy,
                                                 actorState_HandleMessage, nullptr},
-                                               entityStateSpin_Slot5,
-                                               entityStateSpin_Slot6};
+                                               entityStateSpin_Step,
+                                               entityStateSpin_LateStep};
     return &objectClass;
 }

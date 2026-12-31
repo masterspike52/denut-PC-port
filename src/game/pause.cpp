@@ -138,12 +138,12 @@ constexpr uint32_t kFlagBuildVehicle = 1699;
 constexpr int32_t kGamercardKey = 0x5803;
 constexpr int32_t kMuteKey = 0x5840;
 
-// The voice icons; Class82152810_util_826C9220's answers.
+// The voice icons; Profile_GetMuteStateForPad's answers.
 constexpr int32_t kVoiceNone = 0;
 constexpr int32_t kVoiceQuiet = 1;
 constexpr int32_t kVoiceSpeaking = 2;
 constexpr int32_t kVoiceMuted = 3;
-constexpr int32_t kMuteUnknown = 0;
+constexpr int32_t kOnMuteList = 0;
 constexpr int32_t kInMuteSet = 1;
 constexpr int32_t kNotMuted = 2;
 
@@ -251,7 +251,7 @@ Entity* Avatar(const Profile* player)
 bool HasComponents(const Profile* player)
 {
     Entity* const avatar = Avatar(player);
-    return avatar && MultiPlayerDuringChallenge_util(avatar);
+    return avatar && Entity_CanAssignComponents(avatar);
 }
 
 GameWorld* HolderWorld()
@@ -275,7 +275,7 @@ void DeleteAllItems(XuiClassList* list)
 {
     const int32_t count = ItemCount(list);
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 XuiClassList* ListFromHandle(void* object, void*& listClass, void*& baseClass, const char16_t* name)
@@ -295,18 +295,18 @@ void PopMusic(Pause* scene)
 {
     WorldMusic* const block = g_uiWorld->music;
     if (block && scene->pauseMusic != -1 && block->musicDepth)
-        Common_util_823A0040(block, block->musicStack, &block->musicDepth);
+        WorldMusic_PopTrack(block, block->musicStack, &block->musicDepth);
 }
 
 void SetTitle(Pause* scene)
 {
     char16_t text[kTextSize] = {};
-    const int32_t page = g_pausePages[XuiSend_XM_2007(scene->toolBarList->object)];
+    const int32_t page = g_pausePages[XuiList_GetCurrentItem(scene->toolBarList->object)];
     if (page == kPageMods)
         WString_CopyS(text, kTextSize, kModsTitle);
     else
         GameText_GetFrontEnd(kToolbar[page].text, text, kTextSize, 1);
-    Common_util_82A25780(scene->titleText, text);
+    XuiTextElement_SetText(scene->titleText, text);
 }
 
 void SetPlayerListLabels(Pause* scene)
@@ -316,7 +316,7 @@ void SetPlayerListLabels(Pause* scene)
     const char* x = nullptr;
     const char* y = nullptr;
     Pause_PlayerList_GetButtonPrompts(scene->playerList, scene->userIndex, &a, &b, &x, &y);
-    Class82155C60_util_8258D2D8(scene, a, b, x, y);
+    Pause_SetButtonPrompts(scene, a, b, x, y);
 }
 
 void SetNavigation(Pause* scene, int32_t enable)
@@ -328,7 +328,7 @@ void SetNavigation(Pause* scene, int32_t enable)
 // Hides the bar and the scene, and stops its buttons, while an album scene is up.
 void HideForAlbum(Pause* scene)
 {
-    ComponentSelection_util_82555430(scene->buttonBarScene, 0);
+    ButtonBar_SetShown(scene->buttonBarScene, 0);
     SetNavigation(scene, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 0);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->backButton, 0);
@@ -369,7 +369,7 @@ void CloseSettingsScene(UIScene* page)
     const uint32_t child = page->childSceneId;
     if (child != kNoScene && (child & 0xFFFF0000) < kSceneIdLimit)
     {
-        Common_util_823B37A0(UIScene_FromObject(App_FindScene(page->app, child)), 1);
+        UIScene_Destroy(UIScene_FromObject(App_FindScene(page->app, child)), 1);
         page->childSceneId = kNoScene;
     }
     App_CloseScene(page->app, &page->sceneId, 1);
@@ -377,7 +377,7 @@ void CloseSettingsScene(UIScene* page)
 
 void ShowBox(Pause* scene, const char16_t* text, const char* label)
 {
-    MessageBox_ShowOneButton(g_session.players[0], reinterpret_cast<void*>(scene->ownerWorld), text, label, Group8258E568,
+    MessageBox_ShowOneButton(g_session.players[0], reinterpret_cast<void*>(scene->ownerWorld), text, label, Pause_OnMessageBoxDismissed,
                              scene);
     g_isPauseMessageOpen = 1;
 }
@@ -398,11 +398,11 @@ PausePlayerListEntry MakeEntry(MultiplayerObject* player)
 {
     PausePlayerListEntry entry;
     char16_t name[kNameSize] = {};
-    String_AsciiToWide(name, Common_util_82693270(player).c_str(), kNameSize);
+    String_AsciiToWide(name, NetPlayer_GetName(player).c_str(), kNameSize);
     entry.gamertag = name;
     entry.playerKey = player->key;
     entry.hasGamercard = 1;
-    entry.voiceIcon = Class82155C60_shared_82590740(player);
+    entry.voiceIcon = NetPlayer_GetVoiceIcon(player);
     return entry;
 }
 
@@ -471,17 +471,17 @@ int32_t Pause_CreateInstance(void* object, void** instance)
     return 0;
 }
 
-// 0x8258B6C0. Notify 4 goes to vf1_helper, and the lists' text asks get a placeholder.
+// 0x8258B6C0. Notify 4 goes to Pause_OnSelectionChanged, and the lists' text asks get a placeholder.
 int32_t Pause::ProcessMessage(XuiMessage* message)
 {
     constexpr uint32_t kMessageNotify = 14;
     constexpr uint32_t kMessageListText = 2015;
-    constexpr int32_t kNotify4 = 4;
+    constexpr int32_t kNotifyFocusMoved = 4;
     if (message->id == kMessageNotify)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
-        if (notify->kind == kNotify4)
-            return Class82155C60_vf1_helper(this, notify->source, static_cast<const int32_t*>(notify->payload));
+        if (notify->kind == kNotifyFocusMoved)
+            return Pause_OnSelectionChanged(this, notify->source, static_cast<const int32_t*>(notify->payload));
     }
     if (message->id == 0)
     {
@@ -558,7 +558,7 @@ Pause::Pause() : UIScene(kPauseScene)
     {
         controllerNumbersAsset = Asset_Get(&id, 0);
         for (int32_t i = 0; i < kControllerCount; ++i)
-            Common_util_8254B058(static_cast<const TextureRecord*>(controllerNumbersAsset), kControllerTextures[i], &controllerTextures[i], i);
+            XuiTextureCache_AddTextureRecord(static_cast<const TextureRecord*>(controllerNumbersAsset), kControllerTextures[i], &controllerTextures[i], i);
     }
     skipsDisabledControls = 1;
     g_pausePageCount = 0;
@@ -567,7 +567,7 @@ Pause::Pause() : UIScene(kPauseScene)
     int32_t count = 0;
     if (g_isOnline)
     {
-        hasGameSettingsPage = OnlineSplit() ? (HasComponents(owner) || Group8255B710(world)) : 1;
+        hasGameSettingsPage = OnlineSplit() ? (HasComponents(owner) || World_CanBuildVehicle(world)) : 1;
         if (hasGameSettingsPage)
         {
             g_pausePages[count++] = kPageGameSettings;
@@ -583,7 +583,7 @@ Pause::Pause() : UIScene(kPauseScene)
     {
         // The Xbox reads the owner's storage and guest flags without checking it's there.
         const bool photos = owner && !owner->isSignedOut && !owner->isGuest;
-        hasGameSettingsPage = garage ? (HasComponents(Owner(this)) || Group8255B710(world)) : 1;
+        hasGameSettingsPage = garage ? (HasComponents(Owner(this)) || World_CanBuildVehicle(world)) : 1;
         if (hasGameSettingsPage)
         {
             g_pausePages[count++] = kPageGameSettings;
@@ -606,23 +606,23 @@ Pause::Pause() : UIScene(kPauseScene)
 }
 
 // 0x8258BE08. Lets the game and the timer go, closes its child scenes and boxes, and pops its music.
-void Pause::vf5()
+void Pause::OnDestroy()
 {
     isClosing = 1;
     if (holdsGamePaused)
     {
         if (g_uiPauseHolds > 0 && --g_uiPauseHolds == 0)
-            Common_util_8228A1A0();
+            Worlds_Resume();
         if (g_isOnline && holdsMultiplayerTimer)
         {
-            Common_util_823D5590(Common_util_823D5520());
+            PausableTimer_Run(Multiplayer_GetPlayTimer());
             holdsMultiplayerTimer = 0;
         }
         holdsGamePaused = 0;
     }
     if (holdsMapScene)
     {
-        if (MapScene* const map = Common_util_822289D8(g_app->layoutStack, Owner(this)))
+        if (MapScene* const map = IngameView_GetMapScene(g_app->layoutStack, Owner(this)))
             --map->hideCount;
         holdsMapScene = 0;
     }
@@ -651,7 +651,7 @@ void Pause::vf5()
     {
         if (texture)
         {
-            Common_util_82A53258(texture, 1);
+            XuiTextureCache_Release(texture, 1);
             texture = nullptr;
         }
     }
@@ -727,18 +727,18 @@ int32_t Pause::OnInit(const void*)
 
     toolBarList = static_cast<Pause_ToolBarList*>(ListFromHandle(toolBarListControl, g_pauseToolBarListClass, g_pauseToolBarListBaseClass, u"Pause_ToolBarList"));
     toolBarList->itemCount = g_pausePageCount;
-    Common_util_823B2130(toolBarList, g_pausePageCount);
+    XuiClassList_InsertItemsAtTop(toolBarList, g_pausePageCount);
     SetTitle(this);
-    Class82155C60_vf4_helper(this);
+    Pause_ShowCollectedCounts(this);
     playerList = static_cast<Pause_PlayerList*>(ListFromHandle(playerListControl, g_pausePlayerListClass, g_pausePlayerListBaseClass, u"Pause_PlayerList"));
     controlSettings = ControlSettings_FromHandle(controlSettingsControl);
     // The Xbox indexes the textures by the slot, reading past them for the shared slot.
-    Class82155C60_util_82A256B0(controllerNumberIcon, userIndex < kControllerCount ? kControllerTextures[userIndex] : u"");
+    XuiFigure_SetTexture(controllerNumberIcon, userIndex < kControllerCount ? kControllerTextures[userIndex] : u"");
     char16_t caption[kTextSize] = {};
     GameText_GetFrontEnd("pause_pausecaption", caption, kTextSize, 1);
-    Common_util_82A25780(pausedText, caption);
-    buttonBarScene = Common_util_825553C8(first, 4, 0);
-    Class82155C60_util_8258D2D8(this, "select", "resumegame", "", "");
+    XuiTextElement_SetText(pausedText, caption);
+    buttonBarScene = ButtonBar_Open(first, 4, 0);
+    Pause_SetButtonPrompts(this, "select", "resumegame", "", "");
     XuiElementSetShow(mainCogs, 0);
     XuiElementSetShow(backdrop, 0);
     SetNavigation(this, 1);
@@ -760,13 +760,13 @@ int32_t Pause::OnInit(const void*)
     if (g_isOnline)
     {
         PartyNetObjects* const objects = g_slaveParty->netObjects;
-        if (Common_util_82266F78(objects->objectsByClass, kPlayerClass).size() ==
-            Common_util_82266F78(objects->localObjectsByClass, kPlayerClass).size())
+        if (MultiplayerObjectMaps_Get(objects->objectsByClass, kPlayerClass).size() ==
+            MultiplayerObjectMaps_Get(objects->localObjectsByClass, kPlayerClass).size())
         {
-            Common_util_823AE8A0();
-            if (Common_util_823D5520()->state == 1)
+            UI_AddPauseHold();
+            if (Multiplayer_GetPlayTimer()->state == 1)
             {
-                PausableTimer* const timer = Common_util_823D5520();
+                PausableTimer* const timer = Multiplayer_GetPlayTimer();
                 timer->holdTime = SystemClock_GetInstance()->GetMilliseconds();
                 timer->state = 2;
                 holdsMultiplayerTimer = 1;
@@ -776,14 +776,14 @@ int32_t Pause::OnInit(const void*)
     }
     else
     {
-        Common_util_823AE8A0();
+        UI_AddPauseHold();
         holdsGamePaused = 1;
     }
     return 1;
 }
 
 // 0x8258C7C0. Keeps the players' page and a replay save's box up to date.
-void Pause::vf6(float frameTime)
+void Pause::Update(float frameTime)
 {
     // The pages change here and not at the press, as that comes from inside the scene that closes.
     const bool opensGraphics = std::exchange(wantsGraphics, 0) && currentPage == kPageDisplay && !isClosing;
@@ -806,7 +806,7 @@ void Pause::vf6(float frameTime)
     }
 
     if (currentPage == kPagePlayers)
-        Class82155C60_shared_8258FF60(playerList);
+        Pause_PlayerList_Refresh(playerList);
     else if (currentPage == kPagePhotos)
         Pause_UpdateReplaySaveStatus(this, frameTime);
 }
@@ -816,8 +816,8 @@ void Pause::vf6(float frameTime)
 void Pause::OnTransitionIn()
 {
     if (pauseMusic == -1)
-        pauseMusic = Common_util_8255BF18(g_frontendSounds, g_uiWorld);
-    if (MapScene* const map = Common_util_822289D8(g_app->layoutStack, Owner(this)))
+        pauseMusic = Audio_PushMusicFromTable(g_frontendSounds, g_uiWorld);
+    if (MapScene* const map = IngameView_GetMapScene(g_app->layoutStack, Owner(this)))
         ++map->hideCount;
     if (usesSceneStacks)
         UIScene_RegisterFocus(this);
@@ -830,7 +830,7 @@ void Pause::OnTransitionOut(bool)
 {
     if (holdsMapScene)
     {
-        if (MapScene* const map = Common_util_822289D8(g_app->layoutStack, Owner(this)))
+        if (MapScene* const map = IngameView_GetMapScene(g_app->layoutStack, Owner(this)))
             --map->hideCount;
         holdsMapScene = 0;
     }
@@ -840,7 +840,7 @@ void Pause::OnTransitionOut(bool)
 
 // 0x8258C948. Back or start closes the menu outside a held replay, left and right turn the page, and the rest goes
 // to the page.
-int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
+int32_t Pause::OnPressing(void* source, int32_t key, uint8_t user)
 {
     if (g_isPauseMessageOpen)
         return 1;
@@ -861,33 +861,33 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
     }
     if (source == leftButton && XuiControlIsEnabled(toolBarListControl) && !isMovingSlider)
     {
-        const int32_t current = XuiSend_XM_2007(toolBarListControl);
+        const int32_t current = XuiList_GetCurrentItem(toolBarListControl);
         if (current > 0)
         {
-            Common_util_82570CA0(toolBarListControl, current - 1);
-            Pause_SetPage(this, g_pausePages[XuiSend_XM_2007(toolBarListControl)]);
+            XuiList_SetCurrentItem(toolBarListControl, current - 1);
+            Pause_SetPage(this, g_pausePages[XuiList_GetCurrentItem(toolBarListControl)]);
         }
         return 1;
     }
     if (source == rightButton && XuiControlIsEnabled(toolBarListControl) && !isMovingSlider)
     {
-        const int32_t current = XuiSend_XM_2007(toolBarListControl);
-        if (current < static_cast<int32_t>(Common_util_823B1660(toolBarListControl)) - 1)
+        const int32_t current = XuiList_GetCurrentItem(toolBarListControl);
+        if (current < static_cast<int32_t>(XuiList_GetItemCount(toolBarListControl)) - 1)
         {
-            Common_util_82570CA0(toolBarListControl, current + 1);
-            Pause_SetPage(this, g_pausePages[XuiSend_XM_2007(toolBarListControl)]);
+            XuiList_SetCurrentItem(toolBarListControl, current + 1);
+            Pause_SetPage(this, g_pausePages[XuiList_GetCurrentItem(toolBarListControl)]);
         }
         return 1;
     }
     switch (currentPage)
     {
     case kPageGameSettings:
-        return UsesStr_pause_confirmrestartjiggygame(this, source, user);
+        return Pause_HandleGameSettingsPagePress(this, source, user);
     case kPagePhotos:
-        return UsesStr_Input_Replay_Name(this, source);
+        return Pause_HandlePhotosPagePress(this, source);
     case kPageControls:
         if (source == controlSettingsControl)
-            Class82155C60_util(controlSettings);
+            ControlSettings_ToggleSelected(controlSettings);
         return 1;
     case kPageMap:
         return 1;
@@ -895,12 +895,12 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
     case kPageMods:
         return 0;
     case kPageDisplay:
-        return Class82155C60_vf13_helper_8258DA40(this, source);
+        return Pause_HandleDisplayPagePress(this, source);
     case kPageAudio:
-        return Class82155C60_vf13_helper(this, source);
+        return Pause_HandleAudioPagePress(this, source);
     case kPagePlayers:
     {
-        const int32_t current = XuiSend_XM_2007(playerList->object);
+        const int32_t current = XuiList_GetCurrentItem(playerList->object);
         if (current < 0)
             return 0;
         const int32_t taken = playerList->HandleItemAction(current, key, user);
@@ -914,7 +914,7 @@ int32_t Pause::vf13(void* source, int32_t key, uint8_t user)
 }
 
 // 0x8258CC08. The jiggies count Showdown Town's 34 with the worlds' own.
-void Class82155C60_vf4_helper(Pause* scene)
+void Pause_ShowCollectedCounts(Pause* scene)
 {
     const int32_t* const counters = g_session.players[0]->counters;
     uint32_t worlds = 0;
@@ -922,22 +922,22 @@ void Class82155C60_vf4_helper(Pause* scene)
         worlds += static_cast<uint32_t>(g_worldChallenges[world]->jiggyTotal);
     char16_t text[kCountSize] = {};
     WString_Printf(text, kCountSize, u"%u/%u", counters[kCounterJiggies], kShowdownJiggies + worlds);
-    Common_util_82A25780(scene->jiggyText, text);
+    XuiTextElement_SetText(scene->jiggyText, text);
     WString_Printf(text, kCountSize, u"%u", counters[kCounterNotes]);
-    Common_util_82A25780(scene->noteText, text);
+    XuiTextElement_SetText(scene->noteText, text);
     WString_Printf(text, kCountSize, u"%u/%u", counters[kCounterTTTokens], worlds);
-    Common_util_82A25780(scene->ttText, text);
+    XuiTextElement_SetText(scene->ttText, text);
     const int32_t jinjos[6] = {kCounterRedJinjos,    kCounterGreenJinjos, kCounterBlueJinjos,
                                kCounterYellowJinjos, kCounterPinkJinjos,  kCounterOrangeJinjos};
     for (int32_t i = 0; i < 6; ++i)
     {
         WString_Printf(text, kCountSize, u"%u", counters[jinjos[i]]);
-        Common_util_82A25780(scene->jinjoTexts[i], text);
+        XuiTextElement_SetText(scene->jinjoTexts[i], text);
     }
 }
 
 // 0x8258CE08
-void UsesStr_pause_confirmrestartjiggygame_helper_8258CE08(Pause* scene)
+void Pause_OpenComponentSelection(Pause* scene)
 {
     PlaySound(kSelectSound);
     SceneOpenParams params;
@@ -954,13 +954,13 @@ void UsesStr_pause_confirmrestartjiggygame_helper_8258CE08(Pause* scene)
 }
 
 // 0x8258CEC8
-int32_t Class82155C60_vf1_helper(Pause* scene, void* source, const int32_t* data)
+int32_t Pause_OnSelectionChanged(Pause* scene, void* source, const int32_t* data)
 {
     if (source == scene->toolBarListControl)
     {
         if (data[0] != data[1])
         {
-            Common_util_823B2178(scene->toolBarList, data);
+            XuiClassList_MoveToEnabledItem(scene->toolBarList, data);
             SetTitle(scene);
             PlaySound(kMoveSound);
         }
@@ -1007,15 +1007,15 @@ void Pause_SetPage(Pause* scene, int32_t page)
     case kPageGameSettings: Pause_ShowGameSettingsMenu(scene); break;
     case kPagePhotos: Pause_ShowPhotosAndVideosMenu(scene); break;
     case kPageControls: Pause_ShowToggleOptions(scene); break;
-    case kPageMap: Class82155C60_util_8258D2D8(scene, "", "resumegame", "", ""); break;
-    case kPageGameInformation: Pause_ShowGameInformation(scene); break;
+    case kPageMap: Pause_SetButtonPrompts(scene, "", "resumegame", "", ""); break;
+    case kPageGameInformation: Pause_ShowGameInformation(scene, scene->optionsPage); break;
     case kPageMods: Pause_ShowGameInformation(scene, GraphicsPage::Mods); break;
     case kPageDisplay: Pause_ShowDisplaySettings(scene); break;
     case kPageAudio: Pause_ShowAudioSettings(scene); break;
     case kPagePlayers:
-        Class82155C60_shared_8258FF60(scene->playerList);
+        Pause_PlayerList_Refresh(scene->playerList);
         XuiElementSetShow(scene->playerListControl, 1);
-        j_XuiElementSetUserFocus(scene->playerListControl, kAnyUser);
+        XuiElement_FocusForUser(scene->playerListControl, kAnyUser);
         SetPlayerListLabels(scene);
         break;
     default:
@@ -1038,10 +1038,10 @@ void Pause_HideCurrentPage(Pause* scene)
         break;
     case kPageControls:
         XuiElementSetShow(scene->controlSettingsControl, 0);
-        Class82155C60_util_8258D2D8(scene, "select", "back", "", "");
+        Pause_SetButtonPrompts(scene, "select", "back", "", "");
         break;
     case kPageMap:
-        Class82155C60_shared_helper_8258E9E0(scene);
+        Pause_HideMap(scene);
         break;
     case kPageGameInformation:
     case kPageMods:
@@ -1067,16 +1067,16 @@ void Pause_HideCurrentPage(Pause* scene)
 }
 
 // 0x8258D2D8
-void Class82155C60_util_8258D2D8(Pause* scene, const char* a, const char* b, const char* x, const char* y)
+void Pause_SetButtonPrompts(Pause* scene, const char* a, const char* b, const char* x, const char* y)
 {
     if (a)
-        Class8214D060_util_82555490(scene->buttonBarScene, a);
+        ButtonBar_SetALabel(scene->buttonBarScene, a);
     if (b)
-        Class8214D060_util_82555500(scene->buttonBarScene, b);
+        ButtonBar_SetBLabel(scene->buttonBarScene, b);
     if (x)
-        Class8214D060_util_82555570(scene->buttonBarScene, x);
+        ButtonBar_SetXLabel(scene->buttonBarScene, x);
     if (y)
-        Class8214D060_util_825555E0(scene->buttonBarScene, y);
+        ButtonBar_SetYLabel(scene->buttonBarScene, y);
 }
 
 // 0x8258D348 is the deleting form: it clears the count, then the base's destructor and Mem_Free.
@@ -1085,14 +1085,14 @@ Pause_ToolBarList::~Pause_ToolBarList()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t Pause_ToolBarList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x8258D3A8. The page's icon.
-int32_t Pause_ToolBarList::vf10(int32_t index, GameListItem* item)
+int32_t Pause_ToolBarList::FillItem(int32_t index, GameListItem* item)
 {
     if (g_pausePages[index] == kPageMods)
     {
@@ -1105,8 +1105,8 @@ int32_t Pause_ToolBarList::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t Pause_ToolBarList::vf12()
+// 0x82CC58A8, shared
+int32_t Pause_ToolBarList::GetItemCount()
 {
     return itemCount;
 }
@@ -1169,7 +1169,7 @@ void Pause_RegisterClasses()
 // 0x8258D6D8
 void Pause_ShowAudioSettings(Pause* scene)
 {
-    const SettingsParams params{scene->buttonBarScene, "resumegame", 0};
+    const SettingsParams params{scene->buttonBarScene, "resumegame"};
     UIScene_LoadChildScene(scene, u"audioSettings", kAudioSettingsScene, &scene->audioSettingsScene, scene->userIndex, scene->ownerWorld, 0,
                            0, &params, 0);
     if (!g_audioSettingsClass)
@@ -1184,7 +1184,7 @@ void Pause_ShowAudioSettings(Pause* scene)
 }
 
 // 0x8258D7A8. While a slider moves, left and right are its own and back doesn't close the menu.
-int32_t Class82155C60_vf13_helper(Pause* scene, void* source)
+int32_t Pause_HandleAudioPagePress(Pause* scene, void* source)
 {
     if (source != scene->aButton)
         return 1;
@@ -1193,7 +1193,7 @@ int32_t Class82155C60_vf13_helper(Pause* scene, void* source)
     {
         scene->isMovingSlider = 0;
         SetNavigation(scene, 1);
-        UsesStr_sfxVolumeSlider(audio, 0);
+        AudioSettings_SetMovingSlider(audio, 0);
         scene->isBackBlocked = 0;
     }
     else
@@ -1205,7 +1205,7 @@ int32_t Class82155C60_vf13_helper(Pause* scene, void* source)
         XuiSend_XM_CONTROL_SET_ENABLE(audio->movingSlider, 1);
         XuiElement_SetNavUpDown(audio->movingSlider, u"", u"");
         PlaySound(kSelectSound);
-        UsesStr_changesfxvolume(audio);
+        AudioSettings_UpdateButtonBar(audio);
         scene->isBackBlocked = 1;
     }
     PlaySound(kSelectSound);
@@ -1220,18 +1220,18 @@ void Pause_ShowToggleOptions(Pause* scene)
     list->playerSlot = scene->userIndex;
     DeleteAllItems(list);
     list->itemCount = kToggleCount;
-    Common_util_823B2130(list, kToggleCount);
-    Common_util_82570CA0(list->object, 1);
-    Common_util_82570CA0(scene->controlSettingsControl, 0);
+    XuiClassList_InsertItemsAtTop(list, kToggleCount);
+    XuiList_SetCurrentItem(list->object, 1);
+    XuiList_SetCurrentItem(scene->controlSettingsControl, 0);
     XuiElementSetShow(scene->controlSettingsControl, 1);
-    j_XuiElementSetUserFocus(scene->controlSettingsControl, kAnyUser);
-    Class82155C60_util_8258D2D8(scene, "toggleoption", "resumegame", "", "");
+    XuiElement_FocusForUser(scene->controlSettingsControl, kAnyUser);
+    Pause_SetButtonPrompts(scene, "toggleoption", "resumegame", "", "");
 }
 
-// 0x8258D968. The big font option stays hidden.
+// 0x8258D968
 void Pause_ShowDisplaySettings(Pause* scene)
 {
-    const SettingsParams params{scene->buttonBarScene, "resumegame", 1, scene->showsGraphics};
+    const SettingsParams params{scene->buttonBarScene, "resumegame", scene->showsGraphics, scene->optionsPage};
     UIScene_LoadChildScene(scene, u"displaySettings", kDisplaySettingsScene, &scene->displaySettingsScene, scene->userIndex,
                            scene->ownerWorld, 0, 0, &params, 0);
     if (!g_displaySettingsClass)
@@ -1246,10 +1246,10 @@ void Pause_ShowDisplaySettings(Pause* scene)
 }
 
 // 0x8258DA40. As the audio page's, for the display page's sliders.
-int32_t Class82155C60_vf13_helper_8258DA40(Pause* scene, void* source)
+int32_t Pause_HandleDisplayPagePress(Pause* scene, void* source)
 {
     DisplaySettingsScene* const display = scene->displaySettings;
-    if (DisplaySettings_IsGraphicsPress(display, source, scene->aButton))
+    if (DisplaySettings_IsOptionsPress(display, source, scene->aButton, &scene->optionsPage))
     {
         if (!scene->wantsGraphics)
             PlaySound(kSelectSound);
@@ -1298,7 +1298,7 @@ void Pause_ShowGameInformation(Pause* scene, GraphicsPage page)
     XuiCpp_InstanceFromHandle(App_FindScene(scene->app, scene->gameInformationScene), &instance);
     scene->gameInformation = static_cast<GameInformation*>(instance);
     XuiSend_XM_CONTROL_SET_ENABLE(scene->aButton, 1);
-    Class82155C60_util_8258D2D8(scene, "select", backLabel, "", "");
+    Pause_SetButtonPrompts(scene, "select", backLabel, "", "");
 }
 
 // 0x8258DC38. Online: components, building and leaving the match or series; offline the jiggy game's restart and
@@ -1310,8 +1310,8 @@ void Pause_ShowGameSettingsMenu(Pause* scene)
     GameWorld* const world = g_uiWorld;
     const WorldLevel* const level = world->level;
     const bool garage = Movie_SameAsset(&g_garageLevelId, world) && !g_isOnline;
-    const bool build = Group8255B710(world);
-    const bool changeVehicle = Group8255B710(world) && !Movie_SameAsset(&g_garageLevelId, world);
+    const bool build = World_CanBuildVehicle(world);
+    const bool changeVehicle = World_CanBuildVehicle(world) && !Movie_SameAsset(&g_garageLevelId, world);
     scene->hasComponents = HasComponents(Owner(scene));
     if (g_isOnline)
     {
@@ -1347,29 +1347,29 @@ void Pause_ShowGameSettingsMenu(Pause* scene)
         ListFromHandle(scene->gameSettingsList, g_pauseGameSettingsListClass, g_pauseGameSettingsListBaseClass, u"Pause_GameSettingsMenuList"));
     DeleteAllItems(list);
     list->itemCount = count;
-    Common_util_823B2130(list, count);
-    Common_util_82570CA0(list->object, 0);
+    XuiClassList_InsertItemsAtTop(list, count);
+    XuiList_SetCurrentItem(list->object, 0);
     XuiElementSetShow(scene->gameSettingsList, 1);
-    j_XuiElementSetUserFocus(scene->gameSettingsList, kAnyUser);
+    XuiElement_FocusForUser(scene->gameSettingsList, kAnyUser);
     if (g_isOnline)
-        Class82155C60_util_8258D2D8(scene, "select", "resumegame", "", "");
+        Pause_SetButtonPrompts(scene, "select", "resumegame", "", "");
 }
 
 // 0x8258E008. The vehicle pick passes the avatar's blueprint only when the press came from a user other than 0; with
 // no avatar the Xbox passes its blueprint's offset from null.
-int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_t user)
+int32_t Pause_HandleGameSettingsPagePress(Pause* scene, void* source, uint8_t user)
 {
     if (source != scene->gameSettingsList && source != scene->aButton)
         return 1;
     Profile* const player = UserProfile(user);
     const char* key = nullptr;
     MessageBoxCallback onYes = nullptr;
-    switch (g_pauseGameSettings[XuiSend_XM_2007(scene->gameSettingsList)])
+    switch (g_pauseGameSettings[XuiList_GetCurrentItem(scene->gameSettingsList)])
     {
     case kAssignComponents:
         if (scene->hasComponents)
         {
-            UsesStr_pause_confirmrestartjiggygame_helper_8258CE08(scene);
+            Pause_OpenComponentSelection(scene);
             PlaySound(kSelectSound);
         }
         else
@@ -1396,27 +1396,27 @@ int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_
     {
         Profile* const owner = Owner(scene);
         PauseMenu_Close(owner, 1);
-        entityMindPlayer_util_82547F10(g_uiWorld, Avatar(owner), owner);
+        World_SendPlayerToGarage(g_uiWorld, Avatar(owner), owner);
         return 1;
     }
     case kRestartJiggyGame:
         key = "pause_confirmrestartjiggygame";
-        onYes = UsesStr_pause_confirmrestartjiggygame_callback;
+        onYes = Pause_OnRestartJiggyGameConfirmed;
         break;
     case kQuitJiggyGame:
         key = "pause_confirmquitjiggygame";
-        onYes = UsesStr_pause_confirmrestartjiggygame_callback_8258E580;
+        onYes = Pause_OnQuitJiggyGameConfirmed;
         break;
     case kReturnToSdt:
         key = "pause_confirmquittosdt";
-        onYes = UsesStr_pause_confirmrestartjiggygame_callback_8258E610;
+        onYes = Pause_OnReturnToShowdownTownConfirmed;
         break;
     case kReturnToTitle:
         key = "pause_confirmquittotitlescreen";
-        onYes = UsesStr_pause_confirmrestartjiggygame_callback_8258E650;
+        onYes = Pause_OnReturnToTitleConfirmed;
         break;
     case kExitGame:
-        ExitGame_Ask(player, reinterpret_cast<void*>(scene->ownerWorld), Group8258E568, scene);
+        ExitGame_Ask(player, reinterpret_cast<void*>(scene->ownerWorld), Pause_OnMessageBoxDismissed, scene);
         g_isPauseMessageOpen = 1;
         PlaySound(kSelectSound);
         return 1;
@@ -1424,7 +1424,7 @@ int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_
     case kLeaveSeries:
     case kLeaveCarPark:
     {
-        const int32_t entry = g_pauseGameSettings[XuiSend_XM_2007(scene->gameSettingsList)];
+        const int32_t entry = g_pauseGameSettings[XuiList_GetCurrentItem(scene->gameSettingsList)];
         char16_t text[kTextSize] = {};
         if (entry == kLeaveSeries)
         {
@@ -1439,9 +1439,9 @@ int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_
             GameText_GetFrontEnd(entry == kLeaveMatch ? "pause_mpleavematchconfirm" : "pause_mpleavecarparkconfirm",
                                  text, kTextSize, 1);
         }
-        ComponentSelection_util_82555430(scene->buttonBarScene, 0);
-        ShowYesNo(scene, player, text, UsesStr_pause_confirmrestartjiggygame_callback_8258E680,
-                  UsesStr_pause_confirmrestartjiggygame_callback_8258E7A0);
+        ButtonBar_SetShown(scene->buttonBarScene, 0);
+        ShowYesNo(scene, player, text, Pause_OnLeaveMatchConfirmed,
+                  Pause_OnLeaveMatchCancelled);
         g_isPauseMessageOpen = 1;
         PlaySound(kSelectSound);
         return 1;
@@ -1451,14 +1451,14 @@ int32_t UsesStr_pause_confirmrestartjiggygame(Pause* scene, void* source, uint8_
     }
     char16_t text[kTextSize] = {};
     GameText_GetFrontEnd(key, text, kTextSize, 1);
-    ShowYesNo(scene, player, text, onYes, Group8258E568);
+    ShowYesNo(scene, player, text, onYes, Pause_OnMessageBoxDismissed);
     g_isPauseMessageOpen = 1;
     PlaySound(kSelectSound);
     return 1;
 }
 
 // 0x8258E498. Sends the jiggy game to its restart state with 3.5 seconds to wait.
-bool UsesStr_pause_confirmrestartjiggygame_callback(void*, Profile* owner)
+bool Pause_OnRestartJiggyGameConfirmed(void*, Profile* owner)
 {
     WorldLevel* const level = g_uiWorld->level;
     level->leaveDelay = kRestartWait;
@@ -1468,7 +1468,7 @@ bool UsesStr_pause_confirmrestartjiggygame_callback(void*, Profile* owner)
     {
         level->gameState = kRestartState;
         GameWorld* const holder = level->world ? level->world : HolderWorld();
-        WorldHook4_util_82528500(holder ? &holder->level->script : nullptr);
+        LevelScript_StopRecording(holder ? &holder->level->script : nullptr);
     }
     PauseMenu_Close(owner, 0);
     g_isPauseMessageOpen = 0;
@@ -1476,68 +1476,69 @@ bool UsesStr_pause_confirmrestartjiggygame_callback(void*, Profile* owner)
 }
 
 // 0x8258E568
-bool Group8258E568(void*, Profile*)
+bool Pause_OnMessageBoxDismissed(void*, Profile*)
 {
     g_isPauseMessageOpen = 0;
     return true;
 }
 
 // 0x8258E580. Ends the jiggy game's round.
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E580(void* data, Profile* owner)
+bool Pause_OnQuitJiggyGameConfirmed(void* data, Profile* owner)
 {
     auto* const scene = static_cast<Pause*>(data);
     WorldLevel* const level = g_uiWorld->level;
     PopMusic(scene);
     scene->pauseMusic = -1;
-    Class82159A48_util_824FE2C8(level, 0, 0);
+    LevelGame_Abandon(level, 0, 0);
     PauseMenu_Close(owner, 0);
     g_isPauseMessageOpen = 0;
     return true;
 }
 
 // 0x8258E610
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E610(void*, Profile*)
+bool Pause_OnReturnToShowdownTownConfirmed(void*, Profile*)
 {
-    Class82158240_util_82548080(g_uiWorld);
+    Level_LoadTimeOfDayScene(g_uiWorld);
     g_isPauseMessageOpen = 0;
     return true;
 }
 
 // 0x8258E650
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E650(void*, Profile*)
+bool Pause_OnReturnToTitleConfirmed(void*, Profile*)
 {
-    Common_util_82547E40();
+    Game_GoToMainMenu();
     g_isPauseMessageOpen = 0;
     return true;
 }
 
 // 0x8258E680. Leaves the series first, telling the UI manager while other machines are there, then the game.
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E680(void*, Profile* owner)
+bool Pause_OnLeaveMatchConfirmed(void*, Profile* owner)
 {
     if (InSeries())
     {
-        Common_util_824E4558(Multiplayer_GetInfo());
+        MultiplayerSeries_End(Multiplayer_GetInfo());
         if (g_slaveParty->machines.size() > 1)
-            Class8214E268_util(UIManager_Get());
+            UIManager_RejoinParty(UIManager_Get());
     }
     if (g_pauseScene != kNoScene && g_pauseMenuClosing == 0)
         PauseMenu_Close(owner, 1);
-    Common_util_82353820(kLeaveReason);
+    SlaveParty_Leave(kLeaveReason);
     g_isPauseMessageOpen = 0;
     if (OnlineSplit())
-        Common_util_824FC460(&HolderWorld()->level->menuStack);
+        MultiplayerSceneStack_ShowTop(&HolderWorld()->level->menuStack);
     return true;
 }
 
 // 0x8258E7A0. The leave box's no puts the button bar back.
-bool UsesStr_pause_confirmrestartjiggygame_callback_8258E7A0(void* data, Profile*)
+bool Pause_OnLeaveMatchCancelled(void* data, Profile*)
 {
-    ComponentSelection_util_82555430(static_cast<Pause*>(data)->buttonBarScene, 1);
+    g_isPauseMessageOpen = 0;
+    ButtonBar_SetShown(static_cast<Pause*>(data)->buttonBarScene, 1);
     return true;
 }
 
 // 0x8258E7D8. data is the slot; the Xbox reads the avatar without checking it's there.
-int32_t UsesStr_pause_confirmrestartjiggygame_callback_8258E7D8(void* data, const uint32_t* blueprint, uint32_t,
+int32_t Pause_OnVehiclePicked(void* data, const uint32_t* blueprint, uint32_t,
                                                                 int32_t)
 {
     if (!blueprint || !*blueprint)
@@ -1554,14 +1555,14 @@ int32_t UsesStr_pause_confirmrestartjiggygame_callback_8258E7D8(void* data, cons
 // 0x8258E8A0 is the deleting form: the base's destructor, then Mem_Free.
 Pause_GameSettingsMenuList::~Pause_GameSettingsMenuList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t Pause_GameSettingsMenuList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x8258E8F8. The entry's text, its icon in column 1, and every other row checked.
-int32_t Pause_GameSettingsMenuList::vf10(int32_t index, GameListItem* item)
+int32_t Pause_GameSettingsMenuList::FillItem(int32_t index, GameListItem* item)
 {
     const bool isExit = g_pauseGameSettings[index] == kExitGame;
     char16_t text[kTextSize] = {};
@@ -1578,20 +1579,20 @@ int32_t Pause_GameSettingsMenuList::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t Pause_GameSettingsMenuList::vf12()
+// 0x82CC58A8, shared
+int32_t Pause_GameSettingsMenuList::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x8258E9E0. The Xbox looks the player up by the slot directly, which finds no one for the shared slot.
-void Class82155C60_shared_helper_8258E9E0(Pause* scene)
+void Pause_HideMap(Pause* scene)
 {
     Profile* const player = scene->userIndex == kSharedSlot ? nullptr : Profile_FindLocal(scene->userIndex);
     XuiElementSetShow(scene->mapControl, 0);
     XuiElementSetShow(scene->mapPlayerArrow, 0);
     XuiElementSetShow(scene->mapNorthArrow, 0);
-    if (MapScene* const map = Common_util_822289D8(g_app->layoutStack, player))
+    if (MapScene* const map = IngameView_GetMapScene(g_app->layoutStack, player))
     {
         for (MapIcon& icon : map->pauseMapIcons)
         {
@@ -1603,7 +1604,7 @@ void Class82155C60_shared_helper_8258E9E0(Pause* scene)
             icon.object = nullptr;
         }
     }
-    Class82155C60_util_8258D2D8(scene, "select", "back", "", "");
+    Pause_SetButtonPrompts(scene, "select", "back", "", "");
 }
 
 // 0x8258EAB0. Videos are saved outside the intro, a replay and a game's level; the cinema opens outside a game's level
@@ -1617,32 +1618,32 @@ void Pause_ShowPhotosAndVideosMenu(Pause* scene)
     int32_t count = 0;
     g_pausePhotoEntries[count++] = kTakePhoto;
     g_pausePhotoEntries[count++] = kOpenPhotoAlbum;
-    if (!Movie_SameAsset(&g_startIntroLevelId, world) && world->levelNumber != 1 && !level->challenges)
+    if (!Movie_SameAsset(&g_startIntroLevelId, world) && world->levelNumber != 1 && !level->garage)
         g_pausePhotoEntries[count++] = kSaveVideo;
     if (!level->gameId && !Movie_SameAsset(&g_garageLevelId, world))
         g_pausePhotoEntries[count++] = kOpenCinema;
     g_pausePhotoEntryCount = count;
     DeleteAllItems(list);
     list->itemCount = count;
-    Common_util_823B2130(list, count);
+    XuiClassList_InsertItemsAtTop(list, count);
     XuiElementSetShow(scene->photosAndVideosList, 1);
-    j_XuiElementSetUserFocus(scene->photosAndVideosList, kAnyUser);
+    XuiElement_FocusForUser(scene->photosAndVideosList, kAnyUser);
     scene->replayToReplace = -1;
-    Class82155C60_util_8258D2D8(scene, "select", "resumegame", "ChooseStorageDevice", "");
+    Pause_SetButtonPrompts(scene, "select", "resumegame", "ChooseStorageDevice", "");
     XuiSend_XM_CONTROL_SET_ENABLE(scene->xButton, 1);
 }
 
 // 0x8258EC48. Only the first player, signed in with storage and not a guest, may use them.
-int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
+int32_t Pause_HandlePhotosPagePress(Pause* scene, void* source)
 {
     if (source == scene->xButton)
     {
-        Player_LoadSave(Owner(scene), 1, nullptr, 0, 0);
+        Profile_ChooseSaveDevice(Owner(scene), 1, nullptr, 0, 0);
         return 1;
     }
     if (source != scene->photosAndVideosList && source != scene->aButton)
         return 1;
-    const int32_t entry = g_pausePhotoEntries[XuiSend_XM_2007(scene->photosAndVideosList)];
+    const int32_t entry = g_pausePhotoEntries[XuiList_GetCurrentItem(scene->photosAndVideosList)];
     Profile* const owner = Owner(scene);
     const Profile* const first = g_session.players[0];
     const GameWorld* const world = scene->app->activeWorld;
@@ -1668,19 +1669,19 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
             fail(scene);
             return 1;
         }
-        if (!Profile_FindLocal_wrapper(owner))
+        if (!Profile_IsContentDeviceReady(owner))
         {
             Pause_ShowNoStorageMessage(scene);
             return 1;
         }
-        UsesStr_Input_Replay_Name_helper(HolderScript());
+        LevelScript_TakeReplayThumbnail(HolderScript());
         GameWorld* const photoWorld = scene->app->activeWorld ? scene->app->activeWorld : HolderWorld();
         PhotoMode* const mode = photoWorld && photoWorld->level ? &photoWorld->level->photoMode : nullptr;
-        PhotoMode_Enter(mode, owner, UsesStr_Input_Replay_Name_callback_8258F6A0, nullptr);
+        PhotoMode_Enter(mode, owner, Pause_OnPhotoModeExit, nullptr);
         g_pausePhotoModeWorld = scene->ownerWorld;
         g_pausePhotoModePlayer = Owner(scene);
         PauseMenu_Close(owner, 0);
-        Common_util_823AE8A0();
+        UI_AddPauseHold();
         return 1;
     }
     case kOpenPhotoAlbum:
@@ -1691,13 +1692,13 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
         }
         if (g_isPhotoAlbumOpen)
             return 1;
-        if (!Profile_FindLocal_wrapper(owner))
+        if (!Profile_IsContentDeviceReady(owner))
         {
             Pause_ShowNoStorageMessage(scene);
             return 1;
         }
-        UsesStr_Input_Replay_Name_helper(HolderScript());
-        scene->photoAlbumScene = OpenAlbum(scene, kPhotoAlbumScene, UsesStr_Input_Replay_Name_callback, false, owner);
+        LevelScript_TakeReplayThumbnail(HolderScript());
+        scene->photoAlbumScene = OpenAlbum(scene, kPhotoAlbumScene, Pause_OnPhotoAlbumClosed, false, owner);
         HideForAlbum(scene);
         return 1;
     case kSaveVideo:
@@ -1712,7 +1713,7 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
             Pause_ShowPhotosPrivilegeError(scene);
             return 1;
         }
-        if (!Profile_FindLocal_wrapper(owner))
+        if (!Profile_IsContentDeviceReady(owner))
         {
             Pause_ShowNoStorageMessage(scene);
             return 1;
@@ -1744,7 +1745,7 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
             if (g_isReplayAlbumOpen)
                 return 1;
             scene->replayToReplace = -1;
-            scene->replayAlbumScene = OpenAlbum(scene, kReplayAlbumScene, UsesStr_Input_Replay_Name_8258F3F0, true, owner);
+            scene->replayAlbumScene = OpenAlbum(scene, kReplayAlbumScene, Pause_OnReplayAlbumClosed, true, owner);
             HideForAlbum(scene);
             return 1;
         }
@@ -1759,12 +1760,12 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
         }
         if (g_isReplayAlbumOpen)
             return 1;
-        if (!Profile_FindLocal_wrapper(owner))
+        if (!Profile_IsContentDeviceReady(owner))
         {
             Pause_ShowNoStorageMessage(scene);
             return 1;
         }
-        scene->replayAlbumScene = OpenAlbum(scene, kReplayAlbumScene, UsesStr_Input_Replay_Name_8258F3F0, false, owner);
+        scene->replayAlbumScene = OpenAlbum(scene, kReplayAlbumScene, Pause_OnReplayAlbumClosed, false, owner);
         HideForAlbum(scene);
         return 1;
     default:
@@ -1773,19 +1774,19 @@ int32_t UsesStr_Input_Replay_Name(Pause* scene, void* source)
 }
 
 // 0x8258F368
-void UsesStr_Input_Replay_Name_callback(void* data)
+void Pause_OnPhotoAlbumClosed(void* data)
 {
     auto* const scene = static_cast<Pause*>(data);
-    ComponentSelection_util_82555430(scene->buttonBarScene, 1);
+    ButtonBar_SetShown(scene->buttonBarScene, 1);
     ShowAfterAlbum(scene);
     scene->photoAlbumScene = kNoScene;
 }
 
 // 0x8258F3F0. An entry picked to save over asks for the replay's name.
-void UsesStr_Input_Replay_Name_8258F3F0(void* data)
+void Pause_OnReplayAlbumClosed(void* data)
 {
     auto* const scene = static_cast<Pause*>(data);
-    ComponentSelection_util_82555430(scene->buttonBarScene, 1);
+    ButtonBar_SetShown(scene->buttonBarScene, 1);
     Profile* const owner = Owner(scene);
     ShowAfterAlbum(scene);
     scene->replayAlbumScene = kNoScene;
@@ -1814,7 +1815,7 @@ void Pause_UpdateReplaySaveStatus(Pause* scene, float frameTime)
     char16_t failed[kTextSize] = {};
     Replay_GetSavingTexts(nullptr, done, failed, nullptr, kTextSize);
     MessageBox_ShowOneButton(Owner(scene), reinterpret_cast<void*>(scene->ownerWorld), scene->replaySaveSucceeded ? done : failed,
-                             "replay_saving_done_button", Group8258E568, scene);
+                             "replay_saving_done_button", Pause_OnMessageBoxDismissed, scene);
     g_isPauseMessageOpen = 1;
 }
 
@@ -1827,13 +1828,13 @@ void Pause_OnReplaySaveComplete(bool succeeded, void* data)
 }
 
 // 0x8258F6A0. Holds the game again and reopens the pause menu; a recording level's script notes the pause.
-void UsesStr_Input_Replay_Name_callback_8258F6A0()
+void Pause_OnPhotoModeExit()
 {
     if (g_uiPauseHolds > 0 && --g_uiPauseHolds == 0)
-        Common_util_8228A1A0();
+        Worlds_Resume();
     void* target = reinterpret_cast<void*>(g_pausePhotoModeWorld);
     if (!target)
-        target = Common_util_821F4D38(HolderWorld());
+        target = World_GetLocalPlayerActor(HolderWorld());
     if (!target)
         return;
     LevelScript* script = HolderScript();
@@ -1860,12 +1861,12 @@ void Pause_OnReplayNameEntered(bool success, void* data)
     {
         GameText_GetIngame("saving_failed_title", text.data(), kLongTextSize, 1);
         MessageBox_ShowOneButton(Owner(scene), reinterpret_cast<void*>(scene->ownerWorld), text.c_str(),
-                                 "replay_saving_done_button", Group8258E568, scene);
+                                 "replay_saving_done_button", Pause_OnMessageBoxDismissed, scene);
     }
     else
     {
         GameText_GetIngame("saving_title", text.data(), kLongTextSize, 1);
-        scene->savingBoxScene = Common_util_8255AE48(Owner(scene), reinterpret_cast<void*>(scene->ownerWorld), text.c_str());
+        scene->savingBoxScene = MessageBox_ShowWithoutButtons(Owner(scene), reinterpret_cast<void*>(scene->ownerWorld), text.c_str());
         scene->isSavingReplay = 1;
         scene->savingBoxTime = kSavingBoxTime;
     }
@@ -1900,14 +1901,14 @@ void Pause_ShowNoStorageMessage(Pause* scene)
 // 0x8258FAD0 is the deleting form: the base's destructor, then Mem_Free.
 Pause_PhotosAndVideosMenuList::~Pause_PhotosAndVideosMenuList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t Pause_PhotosAndVideosMenuList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x8258FB28. The entry's text, and its icon in column 1.
-int32_t Pause_PhotosAndVideosMenuList::vf10(int32_t index, GameListItem* item)
+int32_t Pause_PhotosAndVideosMenuList::FillItem(int32_t index, GameListItem* item)
 {
     const MenuEntry& entry = kPhotos[g_pausePhotoEntries[index]];
     char16_t text[kTextSize] = {};
@@ -1919,8 +1920,8 @@ int32_t Pause_PhotosAndVideosMenuList::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t Pause_PhotosAndVideosMenuList::vf12()
+// 0x82CC58A8, shared
+int32_t Pause_PhotosAndVideosMenuList::GetItemCount()
 {
     return itemCount;
 }
@@ -1937,34 +1938,34 @@ Pause_PlayerList::Pause_PlayerList()
 // 0x8258FCC0 is the deleting form: the rows, the base's destructor and Mem_Free.
 Pause_PlayerList::~Pause_PlayerList() = default;
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t Pause_PlayerList::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x8258FD28. The row's name, voice icon and colour; its games played show in ranked games. The Xbox reads a remote
 // player's games from its profile without checking there is one.
-int32_t Pause_PlayerList::vf10(int32_t index, GameListItem* item)
+int32_t Pause_PlayerList::FillItem(int32_t index, GameListItem* item)
 {
-    void* control = XuiSend_XM_2009(object, index);
+    void* control = XuiList_GetItemControl(object, index);
     PausePlayerListEntry& entry = entries.at(static_cast<size_t>(index));
     ListItem_SetText(item, 0, entry.gamertag.c_str());
-    if (MultiplayerObject* const player = Class821638AC_FindNetObj(ListedParty(this)->netObjects, &entry.playerKey))
+    if (MultiplayerObject* const player = PartyNetObjects_Find(ListedParty(this)->netObjects, &entry.playerKey))
     {
-        entry.xuid = Common_util_826933A0(player);
-        entry.hasGamercard = entry.hasGamercard && PlayerFields(player)->hasGamercard()->vf14();
+        entry.xuid = NetPlayer_GetXuid(player);
+        entry.hasGamercard = entry.hasGamercard && PlayerFields(player)->hasGamercard()->GetLocalValue();
         if (entry.hasColour)
         {
             uint32_t colour = 0;
-            entry.colour = *Common_util_824B2B48(&colour, player);
+            entry.colour = *NetPlayer_GetColour(&colour, player);
         }
         Pause_PlayerList_SetVoiceIcon(this, index, item);
 
         bool games = false;
         if (OnlineSplit())
         {
-            const UIManager_B4* const menu = UIManager_Get()->menu;
+            const MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
             games = menu && !menu->matchTypeMenu->matchType;
         }
         else if (g_slaveParty->state == kConnected)
@@ -1980,18 +1981,18 @@ int32_t Pause_PlayerList::vf10(int32_t index, GameListItem* item)
         }
     }
     if (entry.hasColour)
-        UsesStr_new_bg(&control, entry.colour, 1.0f);
+        ListItem_SetBackgroundColour(&control, entry.colour, 1.0f);
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t Pause_PlayerList::vf12()
+// 0x82CC58A8, shared
+int32_t Pause_PlayerList::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x8258FF60. The UI manager's party while it's online and split, else the game's players.
-bool Class82155C60_shared_8258FF60(Pause_PlayerList* list)
+bool Pause_PlayerList_Refresh(Pause_PlayerList* list)
 {
     std::vector<PausePlayerListEntry> entries;
     if (OnlineSplit())
@@ -2000,15 +2001,15 @@ bool Class82155C60_shared_8258FF60(Pause_PlayerList* list)
         const auto& players = g_partyParty->netObjects->objectsByClass.at(kPlayerClass);
         entries.reserve(players.size());
         for (const auto& player : players)
-            Class82155C60_shared_helper_825904E0(&entries, player.second);
+            Pause_PlayerList_AddPartyPlayer(&entries, player.second);
     }
     else
     {
         list->listsParty = 0;
-        entries.reserve(Common_util_82266F78(g_slaveParty->netObjects->objectsByClass, kPlayerClass).size());
+        entries.reserve(MultiplayerObjectMaps_Get(g_slaveParty->netObjects->objectsByClass, kPlayerClass).size());
         MultiplayerObjectCursor cursor;
-        for (Common_util_823D7F58(&cursor); !Common_util_82267030(&cursor); ++cursor.current)
-            Class82155C60_shared_helper_82590608(&entries, cursor.current->second);
+        for (NetPlayers_Begin(&cursor); !NetPlayers_IsAtEnd(&cursor); ++cursor.current)
+            Pause_PlayerList_AddGamePlayer(&entries, cursor.current->second);
     }
 
     if (SameEntries(entries, list->entries))
@@ -2021,7 +2022,7 @@ bool Class82155C60_shared_8258FF60(Pause_PlayerList* list)
                 continue;
             row.voiceIcon = voice;
             GameListItem* const item = list->Item(i);
-            ListItem_ClearImage(XuiSend_XM_2009(list->object, i), item, 0);
+            ListItem_ClearImage(XuiList_GetItemControl(list->object, i), item, 0);
             if (const AssetId* const icon = VoiceIcon(list, voice))
                 ListItem_SetImageAsset(item, 0, icon);
         }
@@ -2033,7 +2034,7 @@ bool Class82155C60_shared_8258FF60(Pause_PlayerList* list)
     list->entries.swap(entries);
     list->itemCount = static_cast<int32_t>(list->entries.size());
     if (list->itemCount)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     return true;
 }
 
@@ -2043,19 +2044,19 @@ void Pause_PlayerList_SetVoiceIcon(Pause_PlayerList* list, int32_t index, GameLi
     const PausePlayerListEntry& entry = list->entries.at(static_cast<size_t>(index));
     if (!item)
         item = list->Item(index);
-    ListItem_ClearImage(XuiSend_XM_2009(list->object, index), item, 0);
+    ListItem_ClearImage(XuiList_GetItemControl(list->object, index), item, 0);
     if (const AssetId* const icon = VoiceIcon(list, entry.voiceIcon))
         ListItem_SetImageAsset(item, 0, icon);
 }
 
 // 0x825904E0
-void Class82155C60_shared_helper_825904E0(std::vector<PausePlayerListEntry>* entries, MultiplayerObject* player)
+void Pause_PlayerList_AddPartyPlayer(std::vector<PausePlayerListEntry>* entries, MultiplayerObject* player)
 {
     entries->push_back(MakeEntry(player));
 }
 
 // 0x82590608. A player with a colour shows it.
-void Class82155C60_shared_helper_82590608(std::vector<PausePlayerListEntry>* entries, MultiplayerObject* player)
+void Pause_PlayerList_AddGamePlayer(std::vector<PausePlayerListEntry>* entries, MultiplayerObject* player)
 {
     PausePlayerListEntry entry = MakeEntry(player);
     entry.hasColour = player->colour != kNoColour;
@@ -2063,15 +2064,15 @@ void Class82155C60_shared_helper_82590608(std::vector<PausePlayerListEntry>* ent
 }
 
 // 0x82590740. None in a local game or without a headset; a remote player may be muted.
-int32_t Class82155C60_shared_82590740(MultiplayerObject* player)
+int32_t NetPlayer_GetVoiceIcon(MultiplayerObject* player)
 {
     if (player->party->mode == kModeLocal)
         return kVoiceNone;
-    if (!NetObj_IsLocal(player) && Common_util_826939F0(player, nullptr))
+    if (!NetObj_IsLocal(player) && NetPlayer_IsMuted(player, nullptr))
         return kVoiceMuted;
-    if (!PlayerFields(player)->hasHeadset()->vf14())
+    if (!PlayerFields(player)->hasHeadset()->GetLocalValue())
         return kVoiceNone;
-    return Common_util_82693B60(player) ? kVoiceSpeaking : kVoiceQuiet;
+    return NetPlayer_IsHeardTalking(player) ? kVoiceSpeaking : kVoiceQuiet;
 }
 
 // 0x825907F8. The Xbox looks the gamercard's user up as given, which finds no one for 255.
@@ -2080,14 +2081,14 @@ int32_t Pause_PlayerList::HandleItemAction(int32_t index, int32_t key, uint8_t u
     if (index >= static_cast<int32_t>(entries.size()))
         return 0;
     PausePlayerListEntry& entry = entries.at(static_cast<size_t>(index));
-    MultiplayerObject* const player = Class821638AC_FindNetObj(ListedParty(this)->netObjects, &entry.playerKey);
+    MultiplayerObject* const player = PartyNetObjects_Find(ListedParty(this)->netObjects, &entry.playerKey);
     if (key == kGamercardKey)
     {
         const Profile* const profile = Profile_FindLocal(user);
         if (entry.hasGamercard && profile && !g_isSignOutPending && !profile->profileViewingPrivilege)
         {
             PlaySound(kSelectSound);
-            XamShowGamerCardUIForXUID_thunk(user, entry.xuid);
+            XamShowGamerCardUIForXUID(user, entry.xuid);
         }
         else
         {
@@ -2105,17 +2106,17 @@ int32_t Pause_PlayerList::HandleItemAction(int32_t index, int32_t key, uint8_t u
     if (NetObj_IsLocal(player))
         return 1;
     PlaySound(kSelectSound);
-    switch (Class82152810_util_826C9220(user, &entry.xuid))
+    switch (Profile_GetMuteStateForPad(user, &entry.xuid))
     {
-    case kMuteUnknown:
+    case kOnMuteList:
         UI_ShowMessageId(UIManager_Get(), kNotConnectedMessage);
         break;
     case kInMuteSet:
-        if (Class82152810_util_826C9348(Profile_FindLocal(user), &entry.xuid, false))
+        if (Profile_SetMuted(Profile_FindLocal(user), &entry.xuid, false))
             g_haveVoiceRightsChanged = 1;
         break;
     case kNotMuted:
-        if (Class82152810_util_826C9348(Profile_FindLocal(user), &entry.xuid, true))
+        if (Profile_SetMuted(Profile_FindLocal(user), &entry.xuid, true))
             g_haveVoiceRightsChanged = 1;
         break;
     default:
@@ -2132,15 +2133,15 @@ void Pause_PlayerList_GetButtonPrompts(Pause_PlayerList* list, uint8_t user, con
     *b = "";
     *x = "";
     *y = "";
-    const int32_t current = XuiSend_XM_2007(list->object);
+    const int32_t current = XuiList_GetCurrentItem(list->object);
     if (current >= 0)
     {
         const PausePlayerListEntry& entry = list->entries.at(static_cast<size_t>(current));
-        if (MultiplayerObject* const player = Class821638AC_FindNetObj(ListedParty(list)->netObjects, &entry.playerKey))
+        if (MultiplayerObject* const player = PartyNetObjects_Find(ListedParty(list)->netObjects, &entry.playerKey))
         {
             if (!NetObj_IsLocal(player))
             {
-                const int32_t status = Class82152810_util_826C9220(user, &entry.xuid);
+                const int32_t status = Profile_GetMuteStateForPad(user, &entry.xuid);
                 if (status == kInMuteSet)
                     *a = "mpfrontend_unmute";
                 else if (status == kNotMuted)
@@ -2148,7 +2149,7 @@ void Pause_PlayerList_GetButtonPrompts(Pause_PlayerList* list, uint8_t user, con
             }
             const Profile* const profile = user != kAnyUser ? Profile_FindLocal(user) : nullptr;
             if (g_session.hasFirstPlayer && profile && !g_isSignOutPending && !profile->profileViewingPrivilege &&
-                PlayerFields(player)->hasGamercard()->vf14())
+                PlayerFields(player)->hasGamercard()->GetLocalValue())
                 *y = "mpfrontend_gamercard";
         }
     }
@@ -2176,20 +2177,20 @@ void FrontendLoadVehicleDisplay_Open(Profile* player, uint8_t slot, const AssetI
         return;
     PlaySound(kOpenSound);
     IngameLoadVehicleDisplay_c_SetMenuMode(display, 0, blueprint, 0);
-    display->callback = UsesStr_pause_confirmrestartjiggygame_callback_8258E7D8;
+    display->callback = Pause_OnVehiclePicked;
     display->callbackData = reinterpret_cast<void*>(static_cast<uintptr_t>(slot));
     display->holdsWorldGroups = 1;
-    Common_util_82383B88(&g_uiWorld->holds, 0xFFFF, 0);
+    EntityGroupPauses_HoldOrRelease(&g_uiWorld->holds, 0xFFFF, 0);
 }
 
 // 0x8255B710. Not in a world whose levelNumber is 1 or a game's level; offline it needs flag 1699, online the
-// level's challenges.
-bool Group8255B710(GameWorld* world)
+// level's garage.
+bool World_CanBuildVehicle(GameWorld* world)
 {
     const WorldLevel* const level = world->level;
-    const bool challenges = level->challenges && g_isOnline;
+    const bool hasOnlineGarage = level->garage && g_isOnline;
     if ((!FlagSet(kFlagBuildVehicle) && !g_isOnline) || world->levelNumber == 1 || level->gameId ||
-        (g_isOnline && !challenges))
+        (g_isOnline && !hasOnlineGarage))
         return false;
     const BlueprintSaveState* const state = entityStateSaveBlueprint_GetState();
     for (const void* const block : state->blueprints)

@@ -478,13 +478,13 @@ void NoteContentWriteFailed()
 } // namespace xam
 
 // 0x826F0910
-uint32_t j_XamContentDelete(uint32_t userIndex, const void* content, XOverlapped* overlapped)
+uint32_t XamContentDelete(uint32_t userIndex, const void* content, XOverlapped* overlapped)
 {
     return xam::FinishCall(overlapped, DeleteContent(userIndex, *static_cast<const XContentData*>(content)));
 }
 
 // 0x826F0918. Here a save that was written takes the place of the old one.
-uint32_t j_XamContentClose(const char* rootName, XOverlapped* overlapped)
+uint32_t XamContentClose(const char* rootName, XOverlapped* overlapped)
 {
     if (!overlapped || !IsWriting(rootName))
         return xam::FinishCall(overlapped, CloseContent(rootName));
@@ -499,7 +499,7 @@ uint32_t j_XamContentClose(const char* rootName, XOverlapped* overlapped)
 }
 
 // 0x826F0928
-uint32_t j_XamContentSetThumbnail(uint32_t userIndex, const void* content, const void* thumbnail, uint32_t size,
+uint32_t XamContentSetThumbnail(uint32_t userIndex, const void* content, const void* thumbnail, uint32_t size,
                                   void* overlapped)
 {
     return xam::FinishCall(static_cast<XOverlapped*>(overlapped),
@@ -515,7 +515,7 @@ uint32_t XamContentGetThumbnail(uint32_t, const void* content, void* thumbnail, 
 }
 
 // 0x826F0938. Device 0 stands for any.
-uint32_t j_XamContentCreateEnumerator(uint32_t userIndex, uint32_t deviceId, uint32_t contentType, uint32_t,
+uint32_t XamContentCreateEnumerator(uint32_t userIndex, uint32_t deviceId, uint32_t contentType, uint32_t,
                                       uint32_t items, uint32_t* bufferSize, void** handle)
 {
     if (!items || !handle || (contentType != kTypeSave && contentType != kTypeMarketplace))
@@ -539,7 +539,7 @@ uint32_t XamContentGetDeviceState(uint32_t deviceId, void* overlapped)
 }
 
 // 0x826F0948
-uint32_t j_XamContentGetDeviceData(uint32_t deviceId, XDeviceData* data)
+uint32_t XamContentGetDeviceData(uint32_t deviceId, XDeviceData* data)
 {
     *data = {};
     if (deviceId != kDevice)
@@ -581,14 +581,14 @@ uint32_t XContentCreate(uint32_t userIndex, const char* rootName, const XContent
 }
 
 // 0x826F0C10. XContentCrossTitleCreate: the enumeration below never finds one to open.
-uint32_t ContentDatabase_vf2_helper_826F0C10(uint32_t, const char*, const XContentCrossTitleData*, uint32_t, uint32_t*,
+uint32_t XContentCrossTitleCreate(uint32_t, const char*, const XContentCrossTitleData*, uint32_t, uint32_t*,
                                            uint32_t*, uint32_t, uint32_t)
 {
     return xam::kErrorPathNotFound;
 }
 
 // 0x826F0D58. XContentCreateCrossTitleEnumerator.
-uint32_t ContentDatabase_vf2_helper_826F0D58(uint32_t userIndex, uint32_t, uint32_t contentType, uint32_t flags,
+uint32_t XContentCreateCrossTitleEnumerator(uint32_t userIndex, uint32_t, uint32_t contentType, uint32_t flags,
                                            uint32_t items, uint32_t* bufferSize, void** handle)
 {
     constexpr uint32_t kTypePublisher = 3;
@@ -604,10 +604,10 @@ uint32_t ContentDatabase_vf2_helper_826F0D58(uint32_t userIndex, uint32_t, uint3
 }
 
 // 0x826F1128. XEnumerateCrossTitle.
-uint32_t ContentDatabase_vf2_helper_826F1128(void* handle, XContentCrossTitleData* buffer, uint32_t size,
+uint32_t XEnumerateCrossTitle(void* handle, XContentCrossTitleData* buffer, uint32_t size,
                                            uint32_t* items, XOverlapped* overlapped)
 {
     if (!buffer || size != sizeof(XContentCrossTitleData))
         return xam::kErrorInvalidParameter;
-    return XamEnumerate_thunk(handle, buffer, size, items, overlapped);
+    return XamEnumerate(handle, buffer, size, items, overlapped);
 }

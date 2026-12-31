@@ -76,8 +76,8 @@ bool IsLocalHost(const MultiplayerSession* party)
 
 void Send(MultiplayerSession* party, PartyMessage* message, int32_t peer)
 {
-    Common_util_823DF0A0(message, -1);
-    Common_util_8269B890(party, message, peer);
+    NetMessage_SetResendInterval(message, -1);
+    MultiplayerSession_SendMessage(party, message, peer);
 }
 } // namespace
 
@@ -93,7 +93,7 @@ RemoteNetMachine::RemoteNetMachine(MultiplayerSession* party, int32_t peer, uint
     fieldsSentTime = 0.0f;
     isReachable = 0;
     hasMachineStatuses = 0;
-    load = 0;
+    upstreamCapacity = 0;
     lastReconnectTime = 0.0f;
     pickCount = 0;
     lastQueryReplyTime = 0.0f;
@@ -105,25 +105,25 @@ RemoteNetMachine::RemoteNetMachine(MultiplayerSession* party, int32_t peer, uint
     lastPingTime = 0;
     party->links.insert({static_cast<uint32_t>(this->key), this});
     linkStateTime = Now();
-    JoinMsg_util_82690978(this, false);
+    RemoteNetMachine_MarkForActivation(this, false);
 }
 
 // 0x826B6610
-bool JoinMsg_c_vf27_helper_826B6610(const SessionArbitration* object)
+bool SessionArbitration_IsDone(const SessionArbitration* object)
 {
     return object->state == 9;
 }
 
 // 0x82694E80. The Xbox copies the address from null when the peer is gone.
-void JoinMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, int32_t localPlayers, int32_t totalPlayers,
+void MultiplayerSession_AnswerJoin(MultiplayerSession* party, int32_t peer, int32_t localPlayers, int32_t totalPlayers,
                            int32_t slotId, uint64_t joinNumber, uint8_t constantFlags, uint8_t variableFlags,
                            const std::string* name, uint8_t isForced)
 {
     if (!IsLocalHost(party) || party->state != kStateConnected)
         return;
-    if (Common_util_8268C338(party, peer) || party->isMatchOver)
+    if (MultiplayerSession_FindMachineByPeer(party, peer) || party->isMatchOver)
         return;
-    JoinMsg_util_82695660(party);
+    MultiplayerSession_DropExpiredHeldSlots(party);
 
     // The slots held under the joiner's id go, one per player it brings.
     if (slotId)
@@ -146,26 +146,26 @@ void JoinMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, int32_t loca
     const auto held = static_cast<int32_t>(party->heldSlots.size());
     const uint32_t slots = party->slots.publicSlots + party->slots.privateSlots;
     int32_t response;
-    if (slots < static_cast<uint32_t>(Common_util_8268CDE8(party) + totalPlayers))
+    if (slots < static_cast<uint32_t>(MultiplayerSession_CountPlayers(party) + totalPlayers))
         response = kResponseFull;
     else if (constantFlags != party->session->constantFlags)
         response = kResponseFlagsMismatch;
-    else if (JoinMsg_util_826B65B0(party->arbitration) || JoinMsg_c_vf27_helper_826B6610(party->arbitration))
+    else if (SessionArbitration_IsRunning(party->arbitration) || SessionArbitration_IsDone(party->arbitration))
         response = kResponseAfterArbitration;
     else
-        response = party->vf9(Common_util_8268CDE8(party), localPlayers, totalPlayers, held, isForced, constantFlags,
+        response = party->GetJoinResponse(MultiplayerSession_CountPlayers(party), localPlayers, totalPlayers, held, isForced, constantFlags,
                               variableFlags);
 
     const auto key = static_cast<uint32_t>(party->nextMachineKey);
     if (static_cast<uint32_t>(++party->nextMachineKey) > kMaxMachineKey)
         party->nextMachineKey = 1;
-    if (Common_util_8268C3F0(party, key))
+    if (MultiplayerSession_FindMachineByKey(party, key))
     {
         party->peersToRemove.push_back(static_cast<uint32_t>(peer));
         return;
     }
-    const uint32_t slot = JoinMsg_util_826883D0(party);
-    if (Common_util_8268C498(party, slot))
+    const uint32_t slot = MultiplayerSession_TakeFreePeerSlot(party);
+    if (MultiplayerSession_FindMachineBySlot(party, slot))
     {
         party->peersToRemove.push_back(static_cast<uint32_t>(peer));
         return;
@@ -179,11 +179,11 @@ void JoinMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, int32_t loca
     if (response != kResponseSuccessful)
     {
         reply = new JoinReplyMsg_c(joinNumber, response, 0, 0xFFFFFFFF, -1, -1, 0xFFFFFFFF, -1,
-                                   JoinReplyMsg_util_8268D558(), party);
+                                   NetMachine_GetLocalName(), party);
         if (link->linkState == kLinkActive)
-            link->vf8();
+            link->Deactivate();
         else
-            Common_util_82677560(link->party, link);
+            MultiplayerSession_NotifyMachineDropped(link->party, link);
         link->linkState = kLinkLeft;
         link->linkStateTime = Now();
     }
@@ -202,10 +202,10 @@ void JoinMsg_c_vf27_helper(MultiplayerSession* party, int32_t peer, int32_t loca
         }
         const NetMachine* const local = party->localMachine;
         reply = new JoinReplyMsg_c(joinNumber, kResponseSuccessful, heldId, local->peerSlot, local->key, local->playerCount,
-                                   link->peerSlot, link->key, JoinReplyMsg_util_8268D558(), party);
+                                   link->peerSlot, link->key, NetMachine_GetLocalName(), party);
     }
-    Common_util_823DF0A0(reply, kJoinResendMilliseconds);
-    Common_util_8269B890(party, reply, peer);
+    NetMessage_SetResendInterval(reply, kJoinResendMilliseconds);
+    MultiplayerSession_SendMessage(party, reply, peer);
 }
 
 // 0x8268F2B0
@@ -219,7 +219,7 @@ JoinerObjectList::JoinerObjectList(uint16_t slot, MultiplayerSession* party) : p
 }
 
 // 0x8268F1A8
-void JoinReplyMsg_c_vf20_helper(const JoinerObjectList* objects, MultiplayerSession* party, BitStream* stream)
+void JoinerObjectList_Write(const JoinerObjectList* objects, MultiplayerSession* party, BitStream* stream)
 {
     BitStream_WriteBits(stream, objects->peerSlot, 4);
     uint32_t last = 0xFFFFFFFF;
@@ -234,7 +234,7 @@ void JoinReplyMsg_c_vf20_helper(const JoinerObjectList* objects, MultiplayerSess
             BitStream_WriteBits(stream, changed, 1);
         }
         if (changed)
-            JoinReplyMsg_util_8268EF30(entry.classId, stream);
+            NetClassId_Write(entry.classId, stream);
         last = entry.classId;
         BitStream_WriteBits(stream, entry.objectId, party->netObjects->classes.at(last).idBits);
     }
@@ -242,7 +242,7 @@ void JoinReplyMsg_c_vf20_helper(const JoinerObjectList* objects, MultiplayerSess
 }
 
 // 0x8268F010
-void JoinReplyMsg_c_vf21_helper(JoinerObjectList* objects, MultiplayerSession* party, BitStream* stream)
+void JoinerObjectList_Read(JoinerObjectList* objects, MultiplayerSession* party, BitStream* stream)
 {
     objects->peerSlot = static_cast<uint16_t>(BitStream_ReadBitsOrZero(stream, 4));
     uint16_t classId = 0xFFFF;
@@ -274,13 +274,13 @@ JoinReplyMsg_c::JoinReplyMsg_c(uint64_t joinNumber, int32_t response, int32_t sl
 JoinReplyMsg_c::~JoinReplyMsg_c() = default;
 
 // 0x826BC6E0
-int32_t JoinReplyMsg_c::vf1()
+int32_t JoinReplyMsg_c::GetType()
 {
     return kJoinReplyMsgType;
 }
 
 // 0x826BC2C8
-void JoinReplyMsg_c::vf20(BitStream* stream)
+void JoinReplyMsg_c::WriteFields(BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(response), 4);
     BitStream_WriteBytes(stream, &joinNumber, sizeof(joinNumber));
@@ -298,7 +298,7 @@ void JoinReplyMsg_c::vf20(BitStream* stream)
             BitStream_WriteBits(stream, static_cast<uint32_t>(hostPlayers - 1), 2);
         BitStream_WriteBits(stream, joinerSlot, 4);
         BitStream_WriteBits(stream, static_cast<uint32_t>(joinerKey), 16);
-        JoinReplyMsg_c_vf20_helper(&joinerObjects, party, stream);
+        JoinerObjectList_Write(&joinerObjects, party, stream);
     }
     const bool named = !hostName.empty();
     BitStream_WriteBits(stream, named, 1);
@@ -307,7 +307,7 @@ void JoinReplyMsg_c::vf20(BitStream* stream)
 }
 
 // 0x826BC008
-void JoinReplyMsg_c::vf21(BitStream* stream)
+void JoinReplyMsg_c::ReadFields(BitStream* stream)
 {
     response = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, 4));
     BitStream_ReadBytes(stream, &joinNumber, sizeof(joinNumber));
@@ -319,7 +319,7 @@ void JoinReplyMsg_c::vf21(BitStream* stream)
         hostPlayers = BitStream_ReadBool(stream) ? static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, 2)) + 1 : 1;
         joinerSlot = BitStream_ReadBitsOrZero(stream, 4);
         joinerKey = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, 16));
-        JoinReplyMsg_c_vf21_helper(&joinerObjects, party, stream);
+        JoinerObjectList_Read(&joinerObjects, party, stream);
     }
     if (BitStream_ReadBitsOrZero(stream, 1))
     {
@@ -330,7 +330,7 @@ void JoinReplyMsg_c::vf21(BitStream* stream)
 }
 
 // 0x826BC438
-std::string JoinReplyMsg_c::vf24(int32_t)
+std::string JoinReplyMsg_c::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     text << "JoinReplyMsg_c - response {" << kJoinResponses[response] << "}, join number {" << joinNumber;
@@ -345,14 +345,14 @@ std::string JoinReplyMsg_c::vf24(int32_t)
 }
 
 // 0x826BC580
-bool JoinReplyMsg_c::vf27()
+bool JoinReplyMsg_c::HandleForParty()
 {
-    JoinReplyMsg_c_vf27_helper(party, joinNumber, response, heldSlotId, hostSlot, hostKey, hostPlayers, joinerSlot, joinerKey, &hostName, &joinerObjects);
+    MultiplayerSession_HandleJoinReply(party, joinNumber, response, heldSlotId, hostSlot, hostKey, hostPlayers, joinerSlot, joinerKey, &hostName, &joinerObjects);
     return true;
 }
 
 // 0x82695410
-void JoinReplyMsg_c_vf27_helper(MultiplayerSession* party, uint64_t joinNumber, int32_t response, int32_t slotId,
+void MultiplayerSession_HandleJoinReply(MultiplayerSession* party, uint64_t joinNumber, int32_t response, int32_t slotId,
                                 uint32_t hostSlot, int32_t hostKey, int32_t hostPlayers, uint32_t joinerSlot,
                                 int32_t joinerKey, const std::string* name, const JoinerObjectList* objects)
 {
@@ -368,31 +368,31 @@ void JoinReplyMsg_c_vf27_helper(MultiplayerSession* party, uint64_t joinNumber, 
     }
 
     party->heldSlotId = slotId;
-    const int32_t peer = JoinReplyMsg_util();
-    JoinReplyMsg_util_82688498(party, joinerSlot);
-    new LocalNetMachine(party, peer, joinerSlot, joinerKey, party->localPlayers, JoinReplyMsg_util_8268D558());
+    const int32_t peer = Network_AddLoopbackPeer();
+    MultiplayerSession_TakePeerSlot(party, joinerSlot);
+    new LocalNetMachine(party, peer, joinerSlot, joinerKey, party->localPlayers, NetMachine_GetLocalName());
 
-    NetMachine* const host = Common_util_8268C6B8(party);
-    JoinReplyMsg_util_82688498(party, hostSlot);
+    NetMachine* const host = MultiplayerSession_FindHost(party);
+    MultiplayerSession_TakePeerSlot(party, hostSlot);
     host->peerSlot = hostSlot;
-    JoinReplyMsg_c_vf27_helper_8268CBD8(host->party, host, hostKey);
+    MultiplayerSession_ChangeMachineKey(host->party, host, hostKey);
     host->key = hostKey;
     host->playerCount = hostPlayers;
     host->name = *name;
-    host->vf3()->isReachable = 1;
+    host->GetLink()->isReachable = 1;
 
     party->awaitedKeys.clear();
     party->mustReportLinks = 0;
-    Common_util_8268C098(party, kStateToOthers);
-    JoinReplyMsg_util_8269ED90(&party->clock, false);
-    Send(party, new MachineKeysMsg(kRequestAll), Common_util_8268C608(host));
+    MultiplayerSession_SetState(party, kStateToOthers);
+    PartyClock_AskHost(&party->clock, false);
+    Send(party, new MachineKeysMsg(kRequestAll), NetMachine_GetPeer(host));
     for (const JoinerObjectList::Entry& entry : objects->entries)
-        JoinReplyMsg_c_vf27_helper_826806D8(party->netObjects, entry.classId, entry.objectId);
+        PartyNetObjects_RemoveFreeId(party->netObjects, entry.classId, entry.objectId);
     party->localPlayers = 0;
 }
 
 // 0x8268CBD8
-void JoinReplyMsg_c_vf27_helper_8268CBD8(MultiplayerSession* party, NetMachine* machine, int32_t key)
+void MultiplayerSession_ChangeMachineKey(MultiplayerSession* party, NetMachine* machine, int32_t key)
 {
     const auto from = static_cast<uint32_t>(machine->key);
     const auto to = static_cast<uint32_t>(key);
@@ -401,13 +401,13 @@ void JoinReplyMsg_c_vf27_helper_8268CBD8(MultiplayerSession* party, NetMachine* 
     if (party->machines.erase(from))
         party->machines.insert({to, machine});
     if (party->activeLinks.erase(from))
-        party->activeLinks.insert({to, machine->vf3()});
+        party->activeLinks.insert({to, machine->GetLink()});
     if (party->links.erase(from))
-        party->links.insert({to, machine->vf3()});
+        party->links.insert({to, machine->GetLink()});
 }
 
 // 0x826806D8
-void JoinReplyMsg_c_vf27_helper_826806D8(PartyNetObjects* objects, uint16_t classId, uint16_t id)
+void PartyNetObjects_RemoveFreeId(PartyNetObjects* objects, uint16_t classId, uint16_t id)
 {
     std::deque<uint16_t>& ids = objects->freeIds.at(classId);
     const auto it = std::find(ids.begin(), ids.end(), id);
@@ -419,13 +419,13 @@ void JoinReplyMsg_c_vf27_helper_826806D8(PartyNetObjects* objects, uint16_t clas
 MachineKeysMsg::~MachineKeysMsg() = default;
 
 // 0x826BCC98, shared
-int32_t MachineKeysMsg::vf1()
+int32_t MachineKeysMsg::GetType()
 {
     return 9;
 }
 
 // 0x826BCCA0
-void MachineKeysMsg::vf20(BitStream* stream)
+void MachineKeysMsg::WriteFields(BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(requestType), 2);
     if (requestType == kReplyAll)
@@ -444,7 +444,7 @@ void MachineKeysMsg::vf20(BitStream* stream)
 }
 
 // 0x826BCDF8
-void MachineKeysMsg::vf21(BitStream* stream)
+void MachineKeysMsg::ReadFields(BitStream* stream)
 {
     requestType = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, 2));
     if (requestType == kReplyAll)
@@ -459,7 +459,7 @@ void MachineKeysMsg::vf21(BitStream* stream)
 }
 
 // 0x826BCF58
-std::string MachineKeysMsg::vf24(int32_t)
+std::string MachineKeysMsg::FormatMessageText(int32_t)
 {
     std::ostringstream text;
     if (static_cast<uint32_t>(requestType) < std::size(kMachineQueryTypes))
@@ -480,14 +480,14 @@ std::string MachineKeysMsg::vf24(int32_t)
 }
 
 // 0x826BC6E8
-bool MachineKeysMsg::vf27()
+bool MachineKeysMsg::HandleForParty()
 {
-    FnTable82166658_27_helper(party, peer, requestType, &machineKeys);
+    MultiplayerSession_HandleMachineKeysMsg(party, peer, requestType, &machineKeys);
     return true;
 }
 
 // 0x826BC720. For type 2 the Xbox reads the asker's machine without checking there is one.
-void FnTable82166658_27_helper(MultiplayerSession* party, int32_t peer, int32_t type, const std::vector<int32_t>* keys)
+void MultiplayerSession_HandleMachineKeysMsg(MultiplayerSession* party, int32_t peer, int32_t type, const std::vector<int32_t>* keys)
 {
     if (type == kRequestAll)
     {
@@ -500,7 +500,7 @@ void FnTable82166658_27_helper(MultiplayerSession* party, int32_t peer, int32_t 
                 reply->machineKeys.push_back(link->key);
         }
         Send(party, reply, peer);
-        Common_util_826BA380(party, peer);
+        MultiplayerSession_SendQueryReply(party, peer);
     }
     else if (type == kReplyAll)
     {
@@ -519,12 +519,12 @@ void FnTable82166658_27_helper(MultiplayerSession* party, int32_t peer, int32_t 
     else if (type == kRequestSingle)
     {
         const int32_t key = keys->at(0);
-        NetMachine* const machine = Common_util_8268C3F0(party, static_cast<uint32_t>(key));
-        NetMachine* const asker = Common_util_8268C338(party, peer)->vf3();
+        NetMachine* const machine = MultiplayerSession_FindMachineByKey(party, static_cast<uint32_t>(key));
+        NetMachine* const asker = MultiplayerSession_FindMachineByPeer(party, peer)->GetLink();
         if (machine)
         {
-            Send(party, new SyncMachinesMsg_c(machine->vf3()), Common_util_8268C608(asker));
-            Send(party, new SyncMachinesMsg_c(asker), Common_util_8268C608(machine));
+            Send(party, new SyncMachinesMsg_c(machine->GetLink()), NetMachine_GetPeer(asker));
+            Send(party, new SyncMachinesMsg_c(asker), NetMachine_GetPeer(machine));
         }
         else
         {

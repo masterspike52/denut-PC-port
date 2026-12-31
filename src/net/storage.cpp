@@ -101,7 +101,7 @@ uint32_t FillList(const online::FileList& list, uint32_t size, XStorageEnumerate
 } // namespace
 
 // 0x82A04490. XStorageDownloadToMemory
-uint32_t ReplaySaving_util_82A04490(uint32_t, const char16_t* path, uint32_t bufferSize, void* buffer,
+uint32_t XStorageDownloadToMemory(uint32_t, const char16_t* path, uint32_t bufferSize, void* buffer,
                                     uint32_t resultsSize, void* results, XOverlapped* overlapped)
 {
     if (!path || !buffer || !overlapped)
@@ -126,7 +126,7 @@ uint32_t ReplaySaving_util_82A04490(uint32_t, const char16_t* path, uint32_t buf
 }
 
 // 0x82A04770. XStorageEnumerate
-uint32_t UsesStr_V_3i_OSInfo_helper_82A04770(uint32_t, const char16_t* path, uint32_t first, uint32_t most,
+uint32_t XStorageEnumerate(uint32_t, const char16_t* path, uint32_t first, uint32_t most,
                                              uint32_t resultsSize, void* results, XOverlapped* overlapped)
 {
     if (!path || !results || resultsSize < sizeof(XStorageEnumerateResults) || !overlapped)
@@ -144,7 +144,7 @@ uint32_t UsesStr_V_3i_OSInfo_helper_82A04770(uint32_t, const char16_t* path, uin
 }
 
 // 0x82A049F8. XStorageUploadFromMemory
-uint32_t UsesStr_leaderboard_upload_replay_helper_82A049F8(uint32_t, const char16_t* path, uint32_t size,
+uint32_t XStorageUploadFromMemory(uint32_t, const char16_t* path, uint32_t size,
                                                            const void* buffer, XOverlapped* overlapped)
 {
     if (!path || !buffer || !overlapped)
@@ -159,7 +159,7 @@ uint32_t UsesStr_leaderboard_upload_replay_helper_82A049F8(uint32_t, const char1
 }
 
 // 0x82A057D0. XStorageBuildServerPath
-uint32_t Group82A057D0(uint32_t user, uint32_t facility, const void* info, uint32_t infoSize, const char16_t* name,
+uint32_t XStorageBuildServerPath(uint32_t user, uint32_t facility, const void* info, uint32_t infoSize, const char16_t* name,
                        char16_t* path, uint32_t* length)
 {
     if (!online::IsOnline() || !net::IsOnLive(static_cast<int32_t>(user)))
@@ -168,7 +168,7 @@ uint32_t Group82A057D0(uint32_t user, uint32_t facility, const void* info, uint3
 }
 
 // 0x82A05868. XStorageBuildServerPathByXuid
-uint32_t ReplaySaving_util_helper_82A05868(uint64_t xuid, uint32_t facility, const void* info, uint32_t infoSize,
+uint32_t XStorageBuildServerPathByXuid(uint64_t xuid, uint32_t facility, const void* info, uint32_t infoSize,
                                            const char16_t* name, char16_t* path, uint32_t* length)
 {
     if (!online::IsOnline())
@@ -177,7 +177,7 @@ uint32_t ReplaySaving_util_helper_82A05868(uint64_t xuid, uint32_t facility, con
 }
 
 // 0x82A057C8. A storage call's progress in percent, which only its end tells of here.
-uint32_t Group826C60D8_82A057C8(XOverlapped*, uint32_t* percent, void*, void*)
+uint32_t XStorageGetProgress(XOverlapped*, uint32_t* percent, void*, void*)
 {
     if (percent)
         *percent = 0;

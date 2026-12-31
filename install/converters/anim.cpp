@@ -172,10 +172,10 @@ bool DecodePose(const Json* header, size_t bones, Pose* pose, std::string* why)
     {
         // The rotation's control byte, then the translation's if its bit 1 is set and the scale's if bit 0 is.
         const Json& record = controls->At(bone);
-        const uint32_t first = Number(&record, "unk00");
-        const uint32_t second = Number(&record, "unk01");
+        const uint32_t first = Number(&record, "control0");
+        const uint32_t second = Number(&record, "control1");
         const uint32_t runs[3] = {first, first & 2 ? second : 0,
-                                  (first & 3) == 3 ? Number(&record, "unk02") : first & 1 ? second : 0};
+                                  (first & 3) == 3 ? Number(&record, "control2") : first & 1 ? second : 0};
         for (uint32_t value = 0; value < kBoneValues; ++value)
         {
             const uint32_t control = runs[value / 3];

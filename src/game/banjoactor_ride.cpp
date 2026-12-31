@@ -30,19 +30,19 @@ namespace
 constexpr int32_t kBetterDriver = 2; // BlockMessageVehicleAvailable::preferredKinds
 constexpr int32_t kBetterHanging = 4;
 constexpr int32_t kBetterPassenger = 8;
-constexpr uint32_t kHangingSeat = 1; // VehicleBlock::flags
+constexpr uint32_t kSeatIsWeapon = 1; // VehicleBlock::flags
 
-bool Drives(const Entity_C40* seat)
+bool Drives(const VehicleSeat* seat)
 {
     return seat->firstPoint && seat->isDriverSeat;
 }
-bool Hangs(const Entity_C40* seat)
+bool Hangs(const VehicleSeat* seat)
 {
-    return seat->firstPoint && (seat->flags & kHangingSeat);
+    return seat->firstPoint && (seat->flags & kSeatIsWeapon);
 }
-bool Rides(const Entity_C40* seat)
+bool Rides(const VehicleSeat* seat)
 {
-    return seat->firstPoint && !seat->isDriverSeat && !(seat->flags & kHangingSeat);
+    return seat->firstPoint && !seat->isDriverSeat && !(seat->flags & kSeatIsWeapon);
 }
 
 bool InOnlineLobby()
@@ -84,31 +84,31 @@ float DistanceSquared(const Vec4& a, const Vec4& b)
 } // namespace
 
 // 0x823D1448
-void banjoactor_HandleMessage_helper_823D1448(Entity* entity, BlockMessageVehicleAvailable* message)
+void banjoactor_ConsiderSeat(Entity* entity, BlockMessageVehicleAvailable* message)
 {
-    auto* const seat = static_cast<Entity_C40*>(message->block);
-    if (entity->ride || !banjoactorBody_util_823D11D0(entity, seat, message->placeIndex))
+    auto* const seat = static_cast<VehicleSeat*>(message->block);
+    if (entity->ride || !banjoactor_CanSitInSeat(entity, seat, message->placeIndex))
         return;
 
     Vec4 eye;
     const Vec4* from = nullptr;
     if (!message->ignoresSight && entity->world)
     {
-        const EntityAC8* const body = entity->body;
+        const ActorBody* const body = entity->body;
         const Entity* const own = body->entity;
         eye = entity->position;
         eye.y += own->modelScale * body->height * own->scaleY * 0.75f;
         from = &eye;
     }
-    if (!banjoactor_util_82541310(message->vehicle, entity, seat, from, message->anyTurn))
+    if (!Vehicle_CanEntityTakeSeat(message->vehicle, entity, seat, from, message->anyTurn))
         return;
-    if (!entity->boardingVehicle || banjoactor_HandleMessage_helper_823D1688(entity, seat, message->preferredKinds) ||
-        banjoactor_HandleMessage_helper_823D15B0(entity, message->vehicle, &message->blockPosition, message->hasSecondPlace))
+    if (!entity->boardingVehicle || banjoactor_IsSeatOfBetterKind(entity, seat, message->preferredKinds) ||
+        banjoactor_IsSeatBetterPlaced(entity, message->vehicle, &message->blockPosition, message->hasSecondPlace))
     {
         entity->boardingVehicle = message->vehicle;
         entity->boardingSeat = seat;
         entity->boardingPlace = static_cast<uint16_t>(message->placeIndex);
-        entity->unkCAA_actor = static_cast<uint8_t>(message->hasSecondPlace);
+        entity->boardingHasSecondPlace = static_cast<uint8_t>(message->hasSecondPlace);
         entity->boardingSeatPosition = message->blockPosition;
         entity->boardingPosition = message->localPlacePosition;
         for (int i = 0; i < 3; ++i)
@@ -118,23 +118,23 @@ void banjoactor_HandleMessage_helper_823D1448(Entity* entity, BlockMessageVehicl
 }
 
 // 0x823D15B0
-bool banjoactor_HandleMessage_helper_823D15B0(const Entity* entity, const Entity* vehicle, const Vec4* point,
+bool banjoactor_IsSeatBetterPlaced(const Entity* entity, const Entity* vehicle, const Vec4* point,
                                               int32_t places)
 {
-    constexpr int32_t kPassengerScene = 8; // Entity::unkC9C_actor
+    constexpr int32_t kPassengerRider = 8; // Entity::wantedRiderKind
     constexpr int32_t kDriver = 2;
     const Entity* const current = entity->boardingVehicle;
     if (vehicle == current)
     {
-        if (places && !entity->unkCAA_actor)
+        if (places && !entity->boardingHasSecondPlace)
             return false;
-        if (!places && entity->unkCAA_actor)
+        if (!places && entity->boardingHasSecondPlace)
             return true;
     }
-    else if (entity->unkC9C_actor == kPassengerScene)
+    else if (entity->wantedRiderKind == kPassengerRider)
     {
-        const bool driven = Common_util_8223EBF0(vehicle, kDriver) != 0;
-        const bool currentDriven = Common_util_8223EBF0(current, kDriver) != 0;
+        const bool driven = Vehicle_CountRiders(vehicle, kDriver) != 0;
+        const bool currentDriven = Vehicle_CountRiders(current, kDriver) != 0;
         if (driven != currentDriven)
             return driven;
     }
@@ -142,11 +142,11 @@ bool banjoactor_HandleMessage_helper_823D15B0(const Entity* entity, const Entity
 }
 
 // 0x823D1688
-bool banjoactor_HandleMessage_helper_823D1688(const Entity* entity, const Entity_C40* seat, int32_t kinds)
+bool banjoactor_IsSeatOfBetterKind(const Entity* entity, const VehicleSeat* seat, int32_t kinds)
 {
     if (kinds == 1)
         return false;
-    const Entity_C40* const current = entity->boardingSeat;
+    const VehicleSeat* const current = entity->boardingSeat;
     if ((kinds & kBetterDriver) && Drives(seat) && (!current || !Drives(current)))
         return true;
     if ((kinds & kBetterHanging) && Hangs(seat) && (!current || !Hangs(current)))
@@ -155,22 +155,22 @@ bool banjoactor_HandleMessage_helper_823D1688(const Entity* entity, const Entity
 }
 
 // 0x82541310
-bool banjoactor_util_82541310(Entity* vehicle, Entity* entity, Entity_C40* seat, const Vec4* from, int32_t ignoresTilt)
+bool Vehicle_CanEntityTakeSeat(Entity* vehicle, Entity* entity, VehicleSeat* seat, const Vec4* from, int32_t ignoresTilt)
 {
-    constexpr uint32_t kVehicle100 = 0x100;
+    constexpr uint32_t kHologramFlag = 0x100;
     constexpr float kLeastUpright = 0.15f;
     constexpr uint32_t kLayers = 2;
     constexpr uint32_t kMask = 4;
-    if (vehicle->editorCount > 0 || (vehicle->vehicleFlags & kVehicle100))
+    if (vehicle->editorCount > 0 || (vehicle->vehicleFlags & kHologramFlag))
         return false;
     if (g_isOnline)
     {
-        if (!OwnerAllows(vehicle, entity, Common_util_82617388(seat)))
+        if (!OwnerAllows(vehicle, entity, Seat_GetRole(seat)))
             return false;
         if ((entity->isGhost != 0) != (vehicle->isGhost != 0))
             return false;
     }
-    if (Common_util_82206CB0(entity))
+    if (Entity_IsLocalHumanPlayer(entity))
         ignoresTilt = 1;
     if (!ignoresTilt && !(Vec3_Normalize(seat->transform.r[1]).y >= kLeastUpright))
         return false;
@@ -178,9 +178,9 @@ bool banjoactor_util_82541310(Entity* vehicle, Entity* entity, Entity_C40* seat,
         return true;
 
     Vec4 to = seat->transform.r[3];
-    WorldQuery* const query = Common_util_8223A330(vehicle->world->queries);
+    WorldQuery* const query = WorldQueries_ClaimQuery(vehicle->world->queries);
     query->collisionLayers = kLayers;
-    const int32_t hit = Common_util_82241C30(query, from, &to, kMask, 1, 1);
+    const int32_t hit = WorldQuery_CastRay(query, from, &to, kMask, 1, 1);
     query->ignored.count = 0;
     query->ignored.end = query->ignored.data;
     query->world->objectGrid.slotsInUse[query->slot] = 0;
@@ -188,7 +188,7 @@ bool banjoactor_util_82541310(Entity* vehicle, Entity* entity, Entity_C40* seat,
 }
 
 // 0x823A5C58
-void Common_util_helper_823A5C58(Entity* entity, int32_t apply)
+void Entity_EndCentreOfMassShift(Entity* entity, int32_t apply)
 {
     if (entity->shiftsCenterOfMass)
     {
@@ -198,13 +198,13 @@ void Common_util_helper_823A5C58(Entity* entity, int32_t apply)
     if (apply && entity->rigidBody && entity->takesCenterOfMass)
     {
         const Vec4 centre = entity->centerOfMass;
-        avatar_util_8296AEA8(entity->rigidBody, &centre);
+        hkpRigidBody_setCenterOfMassLocal(entity->rigidBody, &centre);
         entity->takesCenterOfMass = 0;
     }
 }
 
 // 0x82205AF0
-void Common_util_82205AF0(EntityAC8* body)
+void banjoactorBody_PickUpWhenAllowed(ActorBody* body)
 {
     constexpr uint16_t kHeldQuality = 5;
     Entity* const wanted = body->pickUpEntity;
@@ -215,65 +215,65 @@ void Common_util_82205AF0(EntityAC8* body)
     if ((!wanted || !wanted->isHeld) && HavokEntity_World(body->pickUpBody))
     {
         Entity* const entity = body->entity;
-        EntityAC8_6F8* const physics = body->capsule;
+        ActorCapsule* const physics = body->capsule;
         if (wanted)
-            Common_util_helper_823A5C58(wanted, 1);
+            Entity_EndCentreOfMassShift(wanted, 1);
         void* const held = body->pickUpBody;
-        Common_util_82343030(physics);
+        EntityBodyHuman_StopCarrying(physics);
         physics->carry->heldEntity = static_cast<Entity*>(HavokEntity_UserData(held));
         physics->carry->heldBody = held;
         HavokEntity_SetQuality(held, kHeldQuality);
-        UsesStr_Carry_MouseSpring(physics);
-        entityMindPlayer_util_823D0A58(entity, body->pickUpBody, body->pickUpEntity);
+        EntityBodyHuman_StartCarrying(physics);
+        Entity_SetCarried(entity, body->pickUpBody, body->pickUpEntity);
         if (body->pickUpEntity == entity->targetVehicle)
             entity->targetVehicle = nullptr;
     }
-    banjoactorBody_util_823CE2D8(body, 0);
+    banjoactorBody_SetPickUpPhase(body, 0);
 }
 
 // 0x8253DA18
-bool banjoactor_Slot6_helper_8253DA18(Entity* entity, void* held, Entity* vehicle, const Entity* carried,
+bool banjoactor_PutHeldInContainer(Entity* entity, void* held, Entity* vehicle, const Entity* carried,
                                       const VehicleBlock* container)
 {
     constexpr uint16_t kPointInside = 37;
     Vec4 point;
-    if (!Common_util_8225BCE8(vehicle, container, kPointInside, &point, nullptr, nullptr, nullptr) ||
-        !banjoactor_shared(held, &point))
+    if (!vehicleBlock_GetPointWorldPlacement(vehicle, container, kPointInside, &point, nullptr, nullptr, nullptr) ||
+        !HavokEntity_IsPointNearBox(held, &point))
         return false;
     float angles[3];
     const bool turn = !static_cast<const VehicleBlockContainer*>(container)->keepsOneObject;
     if (turn)
-        banjoactor_Slot6_helper_8253DCB8(vehicle, container, carried, angles);
-    banjoactor_shared_82343188(entity->body->capsule, turn ? angles : nullptr, false, point);
+        VehicleBlockContainer_GetFittingAngles(vehicle, container, carried, angles);
+    EntityBodyHuman_SetCarryTarget(entity->body->capsule, turn ? angles : nullptr, false, point);
     return true;
 }
 
 // 0x8253DCB8
-void banjoactor_Slot6_helper_8253DCB8(Entity* vehicle, const VehicleBlock* container, const Entity* carried,
+void VehicleBlockContainer_GetFittingAngles(Entity* vehicle, const VehicleBlock* container, const Entity* carried,
                                       float* angles)
 {
     constexpr float kMargin = 0.2f;
     constexpr float kEighthTurn = 0.78539819f; // flt_82DA32F4
     constexpr float kQuarterTurn = 1.5707964f;
-    Common_util_82217FD0(vehicle, angles);
+    Entity_GetWorldAngles(vehicle, angles);
 
-    const Vec4 least = Common_util_82366DC0(&container->boxMin);
-    const Vec4 most = Common_util_82366DC0(&container->boxMax);
+    const Vec4 least = PackedGridPos_ToVector(&container->boxMin);
+    const Vec4 most = PackedGridPos_ToVector(&container->boxMax);
     uint32_t cells;
     PackedGridPos_SetFromFloats(&cells, Vec4{most.x - least.x + 1.0f, most.y - least.y + 1.0f,
                                              most.z - least.z + 1.0f, 0.0f});
     const Vec4 turn = kBlockTurns[container->turn];
     uint32_t turned;
-    vehicleBlock_util_82367368(&turned, &turn, &cells);
-    const Vec4 size = Common_util_82366DC0(&turned);
+    PackedGridPos_Rotate(&turned, &turn, &cells);
+    const Vec4 size = PackedGridPos_ToVector(&turned);
 
     Vec4 min;
     Vec4 max;
-    Common_util_822052E8(carried, &min, &max);
+    Entity_GetScaledLocalBox(carried, &min, &max);
     if (max.z - min.z + kMargin > size.z)
         angles[0] += kEighthTurn;
     if (max.x - min.x + kMargin > size.x)
         angles[2] += kEighthTurn;
-    if (carried->unk1B6[1])
+    if (carried->turnsWhenCarried)
         angles[0] += kQuarterTurn;
 }

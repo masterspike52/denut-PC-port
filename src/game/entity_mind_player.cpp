@@ -94,7 +94,7 @@ constexpr int32_t kEditEndCue = 7;
 constexpr int32_t kJoinCue = 38;
 constexpr uint32_t kFits = 1;   // ActorReachRecord::reattachAnswer: it can go back on, and join there
 constexpr uint32_t kJoins = 2;
-constexpr int32_t kCameraEdit = 4;    // the camera modes, EntityAC8::cameraMode
+constexpr int32_t kCameraEdit = 4;    // the camera modes, ActorBody::cameraMode
 constexpr int32_t kCameraShape = 5;
 constexpr int32_t kCameraFirstPerson = 10;
 constexpr Vec4 kZero{0.0f, 0.0f, 0.0f, 0.0f};
@@ -113,7 +113,7 @@ struct VehicleBreakUpMessage : WorldMessage // objMsgId_Banjo_Scene_Vehicle_Brea
     int32_t groups;  // 0x14
 };
 
-App_50* Owner()
+ViewportLayoutStack* Owner()
 {
     return g_app->layoutStack;
 }
@@ -124,7 +124,7 @@ bool Editing(const VehicleEditor* editor)
 }
 
 // Whether something else has hold of its body.
-bool BodyBusy(const EntityAC8* body)
+bool BodyBusy(const ActorBody* body)
 {
     return body->noInputThisStep || body->noInputCount || body->noInputTime > 0.0f;
 }
@@ -141,19 +141,19 @@ bool SavingBlueprint()
     return std::any_of(std::begin(state->blueprints), std::end(state->blueprints), [](const void* block) { return block; });
 }
 
-int32_t CameraMode(const EntityAC8* body)
+int32_t CameraMode(const ActorBody* body)
 {
     return body->placesCamera || body->cameraModeOverride ? body->cameraModeOverride : body->cameraMode;
 }
 
 void QueueDialog(const GameWorld* world, const AssetId* dialog, Profile* player, int32_t ownScene = 0)
 {
-    Common_util_823F0890(world->level->dialogQueue, dialog, nullptr, player, "", 1, nullptr, ownScene, nullptr, 0, 0, 0, 0);
+    Dialog_QueueAsset(world->level->dialogQueue, dialog, nullptr, player, "", 1, nullptr, ownScene, nullptr, 0, 0, 0, 0);
 }
 
 void ShowIndicator(Entity* entity, int32_t type, Entity* on, const Vec4* position = nullptr)
 {
-    Common_util_823D06F8(entity, type, reinterpret_cast<Object*>(on), position, 0);
+    Entity_ShowIndicator(entity, type, reinterpret_cast<Object*>(on), position, 0);
 }
 
 // Lets go of the vehicle something was to be added to.
@@ -164,7 +164,7 @@ void DropAddTo(EntityMindPlayer* mind)
         return;
     const Vec4 position = vehicle->position;
     if (--vehicle->addingCount == 0 && mind->editor)
-        GaragePartsDisplay_util_82633D78(mind->editor, kEditEndCue, &position);
+        VehicleEditor_PlayCue(mind->editor, kEditEndCue, &position);
     mind->addToVehicle = nullptr;
 }
 
@@ -224,32 +224,32 @@ bool ViewHeld(const PlayerCamera* camera)
 float BoatOnWater(const Entity* vehicle)
 {
     constexpr int32_t kBoat = 2; // 0x1068
-    const Entity_1060* const boat = vehicle->controllers[kBoat];
+    const VehicleController* const boat = vehicle->controllers[kBoat];
     return boat ? boat->activity : 0.0f;
 }
 
-int32_t EnterState(EntityAC8* body, int32_t state)
+int32_t EnterState(ActorBody* body, int32_t state)
 {
     if (state)
-        Common_util_822495A8(body, state);
+        actorBody_ChangeState(body, state);
     return kActorGoalDone;
 }
 
-const ActorBodyClass* BodyClass(const EntityAC8* body)
+const ActorBodyClass* BodyClass(const ActorBody* body)
 {
     return reinterpret_cast<const ActorBodyClass*>(body->objectClass);
 }
 
 // A walking goal is over once the mind is near enough, whatever the walk says.
-int32_t EndWalk(Entity_AC4* mind, const Vec4* point, int32_t result)
+int32_t EndWalk(ActorMind* mind, const Vec4* point, int32_t result)
 {
     if (result != kActorGoalRunning)
         return result;
-    return entityMindHuman_util_8224B558(mind, point) ? kActorGoalDone : result;
+    return entityMindHuman_IsStuckByPoint(mind, point) ? kActorGoalDone : result;
 }
 
 // Whether the last goal failed, for one that then doesn't try.
-bool GivesUp(const Entity_AC4* mind, ActorGoal* goal)
+bool GivesUp(const ActorMind* mind, ActorGoal* goal)
 {
     return ActorGoal_Param<int32_t>(goal, 0x60) && mind->lastGoalResult == kActorGoalFailed;
 }
@@ -259,23 +259,23 @@ bool BlueprintLocked(const Entity* vehicle)
 {
     constexpr uint32_t kPlayerClass = 1;
     if (vehicle->netObject)
-        return static_cast<VehicleNetFields*>(vehicle->netObject->fields)->isBlueprintLocked.vf14() != 0;
+        return static_cast<VehicleNetFields*>(vehicle->netObject->fields)->isBlueprintLocked.GetLocalValue() != 0;
     if (!vehicle->ownerPlayer)
         return false;
-    for (const auto& [key, object] : Common_util_82266F78(g_partyParty->netObjects->objectsByClass, kPlayerClass))
+    for (const auto& [key, object] : MultiplayerObjectMaps_Get(g_partyParty->netObjects->objectsByClass, kPlayerClass))
     {
         if (object->profile == vehicle->ownerPlayer)
-            return static_cast<PartyPlayerFieldBlock*>(object->fields)->isBlueprintLocked.vf14() != 0;
+            return static_cast<PartyPlayerFieldBlock*>(object->fields)->isBlueprintLocked.GetLocalValue() != 0;
     }
     return false;
 }
 
 // Whether the player can take a copy of the vehicle's blueprint, a second after the last at the soonest.
-bool CanTakeBlueprint(const EntityAC8* body, const Entity* vehicle, Profile* player)
+bool CanTakeBlueprint(const ActorBody* body, const Entity* vehicle, Profile* player)
 {
     constexpr int32_t kWhile[5] = {kActorBodyFlagIntoStand, kActorBodyFlagIsStanding, kActorBodyFlagIsSwimming,
                                    kActorBodyFlagIsSwimmingSurface, kActorBodyFlagIsWaking}; // dword_8214B0DC
-    if (!Common_util_821DE6D8(body, kWhile, static_cast<int32_t>(std::size(kWhile))))
+    if (!actorBody_HasAnyFlag(body, kWhile, static_cast<int32_t>(std::size(kWhile))))
         return false;
     if (BlueprintLocked(vehicle) || !player || player->isGuest)
         return false;
@@ -297,11 +297,11 @@ const ObjectClass* EntityMindPlayer_GetClass()
 {
     static const ActorMindClass objectClass = {{entityMindPlayer_GetSize, entityMindPlayer_Init,
                                                 entityMindPlayer_Destroy, entityMindPlayer_HandleMessage, nullptr},
-                                               entityMindPlayer_Slot5,
-                                               entityMindPlayer_Slot6,
-                                               entityMindPlayer_Slot7,
-                                               entityMindPlayer_Slot8,
-                                               actorMind_Slot9};
+                                               entityMindPlayer_Step,
+                                               entityMindPlayer_LateStep,
+                                               entityMindPlayer_StepGoal,
+                                               entityMindPlayer_StartGoal,
+                                               actorMind_EndGoal};
     return &objectClass;
 }
 
@@ -311,11 +311,11 @@ int32_t entityMindPlayer_Init(Object* object, const ObjCreateParams* createParam
     auto* const mind = static_cast<EntityMindPlayer*>(object);
     const auto* const params = static_cast<const EntityMindPlayerParams*>(createParams);
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     entity->noChangeDialogId = params->changeRefusedDialog;
     mind->firstEditDialog = params->firstEditDialog;
     mind->firstRepairDialog = params->firstRepairDialog;
-    mind->editor = entityMindPlayer_util_8262D128(entity, nullptr, &params->editorParams, -1.0f);
+    mind->editor = VehicleEditor_Create(entity, nullptr, &params->editorParams, -1.0f);
     mind->stopsLevelClock = 0;
     if (params->cameraMode)
     {
@@ -326,25 +326,25 @@ int32_t entityMindPlayer_Init(Object* object, const ObjCreateParams* createParam
     Vec4 position = entity->position;
     position.y += body->entity->modelScale * body->height * body->entity->scaleY * 0.5f;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     const Vec4 eye =
-        cameraModeGame_util_8221EEB8(position, -0.78539819f, angles[1] + entity_mind::kPi, 10.0f);
+        Vector3_MoveAlongAngles(position, -0.78539819f, angles[1] + entity_mind::kPi, 10.0f);
     float pitch;
     float yaw;
     Vector3_ToPitchYaw(&pitch, &yaw, Sub(position, eye));
     const float cameraAngles[3] = {-pitch, yaw + entity_mind::kPi, 0.0f};
     entity->camera = PlayerCamera_Create("player_embedded", &params->cameraSettings, &eye, cameraAngles);
 
-    mind->enterIndicator = WorldChallenges_FindSortedName_wrapper(params->enterIndicatorName);
-    mind->editIndicator = WorldChallenges_FindSortedName_wrapper(params->editIndicatorName);
-    mind->attachIndicator = WorldChallenges_FindSortedName_wrapper(params->attachIndicatorName);
-    mind->climbPoleIndicator = WorldChallenges_FindSortedName_wrapper(params->climbPoleIndicatorName);
+    mind->enterIndicator = HudIndicators_FindTypeByName(params->enterIndicatorName);
+    mind->editIndicator = HudIndicators_FindTypeByName(params->editIndicatorName);
+    mind->attachIndicator = HudIndicators_FindTypeByName(params->attachIndicatorName);
+    mind->climbPoleIndicator = HudIndicators_FindTypeByName(params->climbPoleIndicatorName);
     mind->seatFlags = 0;
     mind->togglesGarage = 0;
     mind->spawnsPickedVehicle = 0;
     body->regenerationTime = 0.0f;
     body->regeneratesHealth = 1;
-    entityMindPlayer_util_822D96B0(entity->model ? static_cast<ModelAsset*>(*entity->model) : nullptr, 1);
+    ModelAsset_SetTopMipsWanted(entity->model ? static_cast<ModelAsset*>(*entity->model) : nullptr, 1);
     return 1;
 }
 
@@ -354,7 +354,7 @@ void entityMindPlayer_Destroy(Object* object)
     auto* const mind = static_cast<EntityMindPlayer*>(object);
     if (mind->editor)
     {
-        entityMindPlayer_util_8262D3B8(mind->editor);
+        VehicleEditor_Free(mind->editor);
         mind->editor = nullptr;
     }
     StopBeam(mind);
@@ -384,39 +384,39 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
         }
         break;
     case kObjMsgAvatarSceneInsert:
-        entityMindPlayer_HandleMessage_helper_8243E2C8(mind, entity);
+        entityMindPlayer_OnSceneInsert(mind, entity);
         break;
     case kMsgActorFallCrashLand:
-        entityMindPlayer_HandleMessage_helper(mind, 3);
+        entityMindPlayer_RunImpactCallout(mind, 3);
         break;
     case kObjMsgActorFlippedObject:
-        entityMindPlayer_HandleMessage_helper(mind, 4);
+        entityMindPlayer_RunImpactCallout(mind, 4);
         break;
     case kMsgActorHitConnectedNoReact:
-        entityMindPlayer_HandleMessage_helper(mind, 1);
+        entityMindPlayer_RunImpactCallout(mind, 1);
         break;
     case kObjMsgActorTranslateInputsToCamRelative:
     {
         const auto* const message = static_cast<const WorldMessageTranslateInputs*>(data);
-        entityMindPlayer_shared(mind, message->inputs, message->angle);
+        entityMindPlayer_TurnStickByCamera(mind, message->inputs, message->angle);
         break;
     }
     case kMsgActorBodyHavokConstraintBroken:
         if (Editing(editor))
-            UsesStr_return_to_garage(mind);
+            entityMindPlayer_StopEditing(mind);
         break;
     case kObjMsgSceneActorHit:
     {
         const auto* const message = static_cast<const WorldMessageActorHit*>(data);
-        if (message->actor == entity || (message->attacker == entity && message->unk18))
-            entityMindPlayer_HandleMessage_helper(mind, message->unk10 ? 2 : 1);
+        if (message->actor == entity || (message->attacker == entity && message->tellsAttacker))
+            entityMindPlayer_RunImpactCallout(mind, message->isKnockDown ? 2 : 1);
         break;
     }
     case kObjMsgSceneActorHitInvulnerable:
     {
         const auto* const message = static_cast<const WorldMessageActorHit*>(data);
-        if (message->attacker == entity && message->unk0C)
-            entityMindPlayer_HandleMessage_helper(mind, 1);
+        if (message->attacker == entity && message->damage)
+            entityMindPlayer_RunImpactCallout(mind, 1);
         break;
     }
     case kObjMsgSceneAvatarRemoved:
@@ -428,18 +428,18 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
         if (removed == mind->editedVehicle)
         {
             if (Editing(editor))
-                UsesStr_return_to_garage(mind);
+                entityMindPlayer_StopEditing(mind);
             mind->editedVehicle = nullptr;
         }
         if (editor)
-            Common_util_8262DF50(editor, removed);
+            VehicleEditor_ForgetEntity(editor, removed);
         if (removed == entity)
             message->world->players[entity->player->padIndex].entity = nullptr;
         break;
     }
     case kObjMsgSceneBegin:
         showHud();
-        entityMindPlayer_util_8262DFC8(editor, entity->world, entity->player, 1);
+        VehicleEditor_SetWorldAndPlayer(editor, entity->world, entity->player, 1);
         break;
     case kObjMsgSceneDisplayModeChanged:
         if (mind->showsMapAndHealth)
@@ -451,7 +451,7 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
         constexpr int32_t kHealthScene = 23; // 0x11C
         Profile* const player = entity->player;
         IngameView_HideButtonMenu(player, -1, 1);
-        SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfId, mind);
+        SceneTable_ForEach(g_app->sceneTable, UIScene_CloseIfOfWorld, mind);
         editor->vehicle = nullptr;
         editor->held = nullptr;
         if (editor->marker)
@@ -461,7 +461,7 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
         }
         for (const int32_t scene : {kMapScene, kHealthScene})
         {
-            App_50_Entry* const top = App_50_Top(Owner());
+            ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(Owner());
             if (!player || !top)
                 continue;
             if (IngameView* const view = IngameView_FromPlayer(Owner(), top, player))
@@ -486,9 +486,9 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
             CameraSystem_AddCamera(Player_SlotFromController(entity->player), &camera->camera, 0);
             camera->isAdded = 1;
         }
-        if (!g_isOnline || g_unknownWorldState.hasBuiltVehicle)
-            Common_util_825424C8(entity->world, nullptr, entity->player);
-        if (g_unknownWorldState.hasBuiltVehicle)
+        if (!g_isOnline || g_leftLevel.hasBuiltVehicle)
+            World_RemoveLocalVehicles(entity->world, nullptr, entity->player);
+        if (g_leftLevel.hasBuiltVehicle)
             mind->spawnsPickedVehicle = 1;
         break;
     case kMsgBanjoActorVehicleSeatChecking:
@@ -500,7 +500,7 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
         if (static_cast<const VehicleMessageImpact*>(data)->vehicle == vehicle && vehicle->rumbleCooldown == 0.0f)
         {
             vehicle->rumbleTime += 1.0f;
-            entityMindPlayer_HandleMessage_helper(mind, 1);
+            entityMindPlayer_RunImpactCallout(mind, 1);
         }
         break;
     }
@@ -508,19 +508,19 @@ void entityMindPlayer_HandleMessage(Object* object, void* data)
     {
         const auto* const message = static_cast<const VehicleBreakUpMessage*>(data);
         mind->editedVehicle = message->groups ? editor->vehicle
-                                       : entityMindPlayer_util_8262E0A0(editor, message->vehicle, message->split,
+                                       : VehicleEditor_KeepLargerHalf(editor, message->vehicle, message->split,
                                                                         &message->origin, &message->offset);
         break;
     }
     case kObjMsgBanjoSceneVehicleMerge:
-        entityMindPlayer_util_82633230(editor);
+        VehicleEditor_ClampCursor(editor);
         break;
     }
     actorMind_HandleMessage(mind, data);
 }
 
 // 0x8243C858
-void entityMindPlayer_HandleMessage_helper(EntityMindPlayer* mind, int32_t kind)
+void entityMindPlayer_RunImpactCallout(EntityMindPlayer* mind, int32_t kind)
 {
     constexpr int32_t kEffects[4] = {0x5B, 0x5C, 0x56, 0x57};
     Entity* const entity = mind->entity;
@@ -531,26 +531,26 @@ void entityMindPlayer_HandleMessage_helper(EntityMindPlayer* mind, int32_t kind)
     {
         if (pad == entity->pad)
         {
-            Common_util_823A5580(entity, kEffects[kind - 1], &entity->position);
+            Entity_RunCalloutsAt(entity, kEffects[kind - 1], &entity->position);
             return;
         }
     }
 }
 
 // 0x8243E2C8
-void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Entity* entity)
+void entityMindPlayer_OnSceneInsert(EntityMindPlayer* mind, Entity* entity)
 {
     constexpr uint16_t kStartElement = 12;
     constexpr float kNearSq = 2500.0f;
     constexpr int32_t kPlayerScene = 3;
     GameWorld* const world = entity->world;
-    if (!entity->unkBEC[1])
+    if (!entity->isInWorldArrays[1])
     {
         auto* const entry = static_cast<WorldPlayerActor*>(InlineArray_Push(&world->playerActorArray));
         entry->actor = entity;
         entry->type = entity->tag;
         entry->kind = entity->entityKind;
-        entity->unkBEC[1] = 1;
+        entity->isInWorldArrays[1] = 1;
     }
 
     Profile* player;
@@ -561,9 +561,9 @@ void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Enti
     else
     {
         if (g_demoFlag[0] && !g_session.hasFirstPlayer)
-            Common_util_82286B88(-1);
+            Session_SetFirstPlayerFromPad(-1);
         player = g_session.players[0];
-        Common_util_8227D818(entity, player);
+        Entity_SetPlayer(entity, player);
     }
     actor_SetSceneMode(entity, kPlayerScene);
     world->players[player->padIndex].entity = entity;
@@ -573,7 +573,7 @@ void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Enti
         int32_t level = 3;
         while (level > 0 && !scene_control::HasFlag(entity->player, kFlagStats[kind] + level - 1))
             --level;
-        entityMindPlayer_util_823CEDC8(entity->body, kind, level);
+        actorBody_SetGymLevel(entity->body, kind, level);
     }
 
     PlayerCamera* const camera = entity->camera;
@@ -584,7 +584,7 @@ void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Enti
          id = LevelElements_FindNextIdByType(lists, id, kStartElement, true, 0))
     {
         Vec4 position;
-        Common_util_823936E0(lists, id, &position);
+        LevelElements_GetPosition(lists, id, &position);
         const float distanceSq = entity_strategy::DistanceSq(entity->position, position);
         if (distanceSq < nearestSq)
         {
@@ -602,9 +602,9 @@ void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Enti
             camera->camera.position = position;
             camera->appliedView.position = position;
             camera->modeView.position = position;
-            entityMindPlayer_util_822C0A90(camera, angles);
+            PlayerCamera_SetAngles(camera, angles);
             const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
-            Common_util_821B8DF8(&camera->camera, &rotation);
+            Camera_SetRotation(&camera->camera, &rotation);
             camera->appliedView.rotation = rotation;
         }
     }
@@ -614,44 +614,44 @@ void entityMindPlayer_HandleMessage_helper_8243E2C8(EntityMindPlayer* mind, Enti
 }
 
 // 0x8243DF80
-void entityMindPlayer_shared(EntityMindPlayer* mind, float* stick, float angle)
+void entityMindPlayer_TurnStickByCamera(EntityMindPlayer* mind, float* stick, float angle)
 {
     Vec4 way;
-    entityMindPlayer_util_8221E908(&mind->entity->camera->camera, &way);
+    Camera_GetDirection(&mind->entity->camera->camera, &way);
     const float length = std::min(std::sqrt(stick[0] * stick[0] + stick[1] * stick[1]), 1.0f);
     if (length == 0.0f)
         return;
     const float stickAngle = stick[0] == 0.0f && stick[1] == 0.0f ? 0.0f : Math_Atan2(stick[1], stick[0]);
     float yaw = 0.0f;
     Vector3_ToYaw(&yaw, way);
-    way = Common_util_82208AE8(kZero, yaw - entity_mind::kHalfPi + stickAngle - angle, length);
+    way = Vector3_MoveAlongYaw(kZero, yaw - entity_mind::kHalfPi + stickAngle - angle, length);
     stick[0] = way.z;
     stick[1] = way.x;
 }
 
 // 0x821C4CC8
-void entityMindPlayer_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad)
+void entityMindPlayer_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad)
 {
     auto* const mind = static_cast<EntityMindPlayer*>(object);
     Profile* const player = entity->player;
     g_rumbleMotors[player->padIndex].position = entity->position;
     mind->ranInteractiveGoal = 0;
-    actorMind_Slot5(mind, body, entity, world, pad);
-    if (Common_util_822012A8(entity))
+    actorMind_Step(mind, body, entity, world, pad);
+    if (Entity_IsGroupReleased(entity))
     {
-        entityMindPlayer_Slot5_helper(mind, entity, body);
-        entityMindPlayer_Slot5_helper_8243DCB8(mind, entity, body, world);
+        entityMindPlayer_ShowSeatIndicator(mind, entity, body);
+        entityMindPlayer_ShowClimbPoleIndicator(mind, entity, body, world);
     }
     if (mind->togglesGarage)
     {
-        entityMindPlayer_util_82547F10(world, entity, player);
+        World_SendPlayerToGarage(world, entity, player);
         mind->togglesGarage = 0;
     }
     mind->seatFlags &= ~kSeatChecking;
 }
 
 // 0x8243D8F0. Points out the seat of the vehicle in reach while the seats are checked.
-void entityMindPlayer_Slot5_helper(EntityMindPlayer* mind, Entity* entity, EntityAC8* body)
+void entityMindPlayer_ShowSeatIndicator(EntityMindPlayer* mind, Entity* entity, ActorBody* body)
 {
     if (!mind->enterIndicator)
         return;
@@ -663,9 +663,9 @@ void entityMindPlayer_Slot5_helper(EntityMindPlayer* mind, Entity* entity, Entit
     }
     if (mind->seatFlags & kSeatChecking && !BodyBusy(body))
     {
-        const Vec4 up = Common_util_82234CA8(entity->boardingAngles, Vec4{0.0f, 1.5f, 0.0f, 0.0f});
+        const Vec4 up = Vector3_RotateByEulerXYZ(entity->boardingAngles, Vec4{0.0f, 1.5f, 0.0f, 0.0f});
         const Vec4 point = camera_modes::TransformPoint(Add(entity->boardingPosition, up), vehicle->transform);
-        const Entity_C40* const seat = entity->boardingSeat;
+        const VehicleSeat* const seat = entity->boardingSeat;
         const bool seatType = seat->firstPoint && seat->flags & 1;
         ShowIndicator(entity, seatType ? kIndicatorSeat : mind->enterIndicator, nullptr, &point);
     }
@@ -673,7 +673,7 @@ void entityMindPlayer_Slot5_helper(EntityMindPlayer* mind, Entity* entity, Entit
 }
 
 // 0x8243DCB8
-void entityMindPlayer_Slot5_helper_8243DCB8(EntityMindPlayer* mind, Entity* entity, EntityAC8* body,
+void entityMindPlayer_ShowClimbPoleIndicator(EntityMindPlayer* mind, Entity* entity, ActorBody* body,
                                             GameWorld* world)
 {
     if (!mind->climbPoleIndicator || Flag(body, kActorBodyFlagIsOnClimbPole) || Flag(body, kActorBodyFlagWrenchItActive))
@@ -681,7 +681,7 @@ void entityMindPlayer_Slot5_helper_8243DCB8(EntityMindPlayer* mind, Entity* enti
     Vec4 point = entity->position;
     point.y += 2.5f;
     float fraction;
-    const void* const pole = entityMindPlayer_util_821EE958(world->level, &point, 6.0f, &fraction);
+    const void* const pole = Level_FindClimbPole(world->level, &point, 6.0f, &fraction);
     if (!pole)
         return;
     Vec4 position;
@@ -692,7 +692,7 @@ void entityMindPlayer_Slot5_helper_8243DCB8(EntityMindPlayer* mind, Entity* enti
 }
 
 // 0x821EE958
-void* entityMindPlayer_util_821EE958(WorldLevel* level, const Vec4* point, float radius, float* height)
+void* Level_FindClimbPole(WorldLevel* level, const Vec4* point, float radius, float* height)
 {
     auto* const begin = InlineArray_Begin<LevelPole>(level->poles);
     auto* const end = InlineArray_End<LevelPole>(level->poles);
@@ -706,7 +706,7 @@ void* entityMindPlayer_util_821EE958(WorldLevel* level, const Vec4* point, float
         for (int32_t i = 1; i < pole->pointCount; ++i)
         {
             const LevelPolePoint& from = pole->points[i - 1];
-            if (!World_util_8221C380(*point, radius, pole->radius, from.directionAndLength.w, from.position, from.directionAndLength))
+            if (!Cylinder_ContainsPoint(*point, radius, pole->radius, from.directionAndLength.w, from.position, from.directionAndLength))
                 continue;
             const Vec4 way = Vec3_Normalize(from.directionAndLength);
             const float along = camera_modes::Dot3(Sub(*point, from.position), way);
@@ -714,11 +714,11 @@ void* entityMindPlayer_util_821EE958(WorldLevel* level, const Vec4* point, float
             if (pole->kind == 1)
             {
                 // One that stays on one side is only taken from the side it faces.
-                const Vec4 facing = cameraModeGame_util_8221EEB8(kZero, from.angles.x, from.angles.y, 1.0f);
+                const Vec4 facing = Vector3_MoveAlongAngles(kZero, from.angles.x, from.angles.y, 1.0f);
                 if (camera_modes::Dot3(Vec3_Normalize(Sub(closest, *point)), facing) >= 0.0f)
                     break;
             }
-            const float at = entityMindPlayer_util_helper_825103C8(pole, i, &closest);
+            const float at = LevelPole_FractionAtPoint(pole, i, &closest);
             if (!best || entity_strategy::DistanceSq(*point, closest) < entity_strategy::DistanceSq(*point, bestPoint))
             {
                 best = pole;
@@ -734,7 +734,7 @@ void* entityMindPlayer_util_821EE958(WorldLevel* level, const Vec4* point, float
 }
 
 // 0x825103C8
-float entityMindPlayer_util_helper_825103C8(const LevelPole* pole, int32_t index,
+float LevelPole_FractionAtPoint(const LevelPole* pole, int32_t index,
                                             const Vec4* point)
 {
     const LevelPolePoint* const points = pole->points;
@@ -748,25 +748,25 @@ float entityMindPlayer_util_helper_825103C8(const LevelPole* pole, int32_t index
 }
 
 // 0x821C4C60
-void entityMindPlayer_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld* world, WorldPad* pad)
+void entityMindPlayer_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld* world, WorldPad* pad)
 {
     auto* const mind = static_cast<EntityMindPlayer*>(object);
-    entityMindPlayer_Slot6_helper_82264C78(mind, world, pad);
-    entityMindPlayer_Slot6_helper(mind, body, entity, world, pad);
+    entityMindPlayer_UpdateEditor(mind, world, pad);
+    entityMindPlayer_UpdateCamera(mind, body, entity, world, pad);
     if (mind->spawnsPickedVehicle)
     {
-        entityMindPlayer_Slot6_helper_8243D758(entity);
+        entityMindPlayer_SpawnPickedVehicle(entity);
         mind->spawnsPickedVehicle = 0;
     }
 }
 
 // 0x82264C78
-void entityMindPlayer_Slot6_helper_82264C78(EntityMindPlayer* mind, GameWorld* world, WorldPad* pad)
+void entityMindPlayer_UpdateEditor(EntityMindPlayer* mind, GameWorld* world, WorldPad* pad)
 {
     constexpr uint32_t kTrigger = 0x20000;
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
-    if (mind->firstRepairDialog && Common_util_822012A8(entity) && Flag(body, kActorBodyFlagInVehicleRepairAvailable) &&
+    ActorBody* const body = entity->body;
+    if (mind->firstRepairDialog && Entity_IsGroupReleased(entity) && Flag(body, kActorBodyFlagInVehicleRepairAvailable) &&
         !scene_control::HasFlag(entity->player, kFlagRepairSeen))
     {
         QueueDialog(world, &mind->firstRepairDialog, entity->player);
@@ -775,7 +775,7 @@ void entityMindPlayer_Slot6_helper_82264C78(EntityMindPlayer* mind, GameWorld* w
 
     int32_t found = 0;
     if (!Flag(body, kActorBodyFlagIsInVehicle))
-        entity->targetVehicle = entityMindPlayer_Slot6_helper_8243C8F8(mind, pad, &found);
+        entity->targetVehicle = entityMindPlayer_OfferVehicleInReach(mind, pad, &found);
     if (!found)
         DropAddTo(mind);
     if (mind->editDelay != 0.0f)
@@ -785,39 +785,39 @@ void entityMindPlayer_Slot6_helper_82264C78(EntityMindPlayer* mind, GameWorld* w
     const bool wasEditing = Editing(editor);
     Entity* const edited = editor->vehicle;
     Entity* const held = editor->held;
-    entityMindPlayer_util(editor, pad, &entity->camera->camera, entity->frameTime);
+    VehicleEditor_Step(editor, pad, &entity->camera->camera, entity->frameTime);
     if (!wasEditing || Editing(mind->editor))
         return;
-    UsesStr_return_to_garage(mind);
+    entityMindPlayer_StopEditing(mind);
     Entity* const vehicle = held ? held : edited;
     if (vehicle && WriteSample(pad).buttons & kTrigger)
     {
         body->pickUpEntity = vehicle;
         body->pickUpBody = vehicle->rigidBody;
-        Common_util_82205AF0(body);
+        banjoactorBody_PickUpWhenAllowed(body);
     }
 }
 
 // 0x8243C8F8
-Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad* pad, int32_t* found)
+Entity* entityMindPlayer_OfferVehicleInReach(EntityMindPlayer* mind, WorldPad* pad, int32_t* found)
 {
     constexpr uint32_t kButtonB = 0x2000;
     constexpr uint32_t kButtonX = 0x4000;
-    constexpr uint32_t kCarryFits = 0x10; // EntityAC8_6F8_180::flags
+    constexpr uint32_t kCarryFits = 0x10; // ActorWrenchCarry::flags
     constexpr uint32_t kCarryJoins = 0x20;
     constexpr uint32_t kCarryFlipped = 0x40;
     constexpr uint32_t kCarryReach = 0x80;
     constexpr uint32_t kCarryHeld = 0x100;
     constexpr int32_t kStateSaveBlueprint = 104;
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     VehicleEditor* const editor = mind->editor;
     Entity* const current = entity->targetVehicle;
     if (Editing(editor))
     {
-        if (!entityMindPlayer_Slot6_helper_8243D148(mind, entity, body, current))
+        if (!entityMindPlayer_HasToStopEditing(mind, entity, body, current))
             return current;
-        UsesStr_return_to_garage(mind);
+        entityMindPlayer_StopEditing(mind);
         return nullptr;
     }
     if (Flag(body, kActorBodyFlagIsDying) || body->isRecovering || Flag(body, kActorBodyFlagWrenchItActive) ||
@@ -828,11 +828,11 @@ Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad*
     Entity* const held = entity->carriedEntity;
     const bool shared = Online();
     ActorReachRecord record;
-    entityMindPlayer_Slot6_helper_823CF050(entity, shared, &record);
+    Entity_PickReachableVehicle(entity, shared, &record);
     Entity* const other = held && held->type == kVehicleType ? held : nullptr;
     Entity* const vehicle = record.entity && record.flags & kActorReachVehicle ? record.entity : nullptr;
     const bool busy = g_isOnline || (held && held->type != kVehicleType);
-    EntityAC8_6F8_180* const carry = body->capsule->carry;
+    ActorWrenchCarry* const carry = body->capsule->carry;
 
     uint32_t bits = 0;
     int32_t flipped = 0;
@@ -876,7 +876,7 @@ Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad*
         {
             Vec4 position;
             Vec4 turn;
-            entityMindPlayer_util_825E7C00(on, added, &offset, &rotation, &position, &turn);
+            Vehicle_GetPlacementOnGrid(on, added, &offset, &rotation, &position, &turn);
             carry->vehicleRotation = turn;
             carry->ontoVehicle = added;
             carry->vehiclePosition = position;
@@ -891,7 +891,7 @@ Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad*
                 DropAddTo(mind);
                 const Vec4 position = on->position;
                 if (!on->addingCount && editor)
-                    GaragePartsDisplay_util_82633D78(editor, kEditCue, &position);
+                    VehicleEditor_PlayCue(editor, kEditCue, &position);
                 ++on->addingCount;
                 mind->addToVehicle = on;
             }
@@ -935,28 +935,28 @@ Entity* entityMindPlayer_Slot6_helper_8243C8F8(EntityMindPlayer* mind, WorldPad*
             blueprint->isConnected = 1;
             ++body->noInputCount;
             const int32_t mode = body->bodyMode;
-            Common_util_822495A8(body, kStateSaveBlueprint + (mode == 3 ? 2 : mode == 4 ? 1 : 0));
+            actorBody_ChangeState(body, kStateSaveBlueprint + (mode == 3 ? 2 : mode == 4 ? 1 : 0));
         }
         else if (!shared && !busy && !g_isOnline && vehicle && !vehicle->noEditBlockCount && !(vehicle->vehicleFlags & 0x400))
         {
             VehicleBlockGrid* const grid = &vehicle->blockGrid;
             if (grid->sizesAreStale)
                 VehicleBlockGrid_UpdateBounds(grid);
-            entityMindPlayer_Slot6_helper_8243D228(mind, vehicle, vehicle == other ? nullptr : other, grid->blockCount == 0,
+            entityMindPlayer_StartEditing(mind, vehicle, vehicle == other ? nullptr : other, grid->blockCount == 0,
                                                    fits ? &offset : nullptr, fits ? &rotation : nullptr);
         }
     }
     else if (pressed & kButtonX && on && added && joins)
     {
-        GaragePartsDisplay_util_82633D78(editor, kJoinCue, nullptr);
-        entityMindPlayer_Slot6_helper_8243D660(mind, on, added, &offset, &rotation, flipped);
+        VehicleEditor_PlayCue(editor, kJoinCue, nullptr);
+        entityMindPlayer_JoinHeldVehicle(mind, on, added, &offset, &rotation, flipped);
         entity->blockedButtons |= kButtonX;
     }
     return vehicle;
 }
 
 // 0x8243D148
-bool entityMindPlayer_Slot6_helper_8243D148(const EntityMindPlayer* mind, const Entity* entity, const EntityAC8* body,
+bool entityMindPlayer_HasToStopEditing(const EntityMindPlayer* mind, const Entity* entity, const ActorBody* body,
                                             const Entity* vehicle)
 {
     if (!vehicle || vehicle->vehicleFlags & 0x100 || body->noInputCount > 1 || Flag(body, kActorBodyFlagIsDying) || body->isRecovering)
@@ -968,7 +968,7 @@ bool entityMindPlayer_Slot6_helper_8243D148(const EntityMindPlayer* mind, const 
 }
 
 // 0x823CF050
-int32_t entityMindPlayer_Slot6_helper_823CF050(Entity* entity, bool all, ActorReachRecord* out)
+int32_t Entity_PickReachableVehicle(Entity* entity, bool all, ActorReachRecord* out)
 {
     InlineArray& vehicles = entity->reachableVehicles;
     auto* const begin = InlineArray_Begin<ActorReachRecord>(vehicles);
@@ -1003,13 +1003,13 @@ int32_t entityMindPlayer_Slot6_helper_823CF050(Entity* entity, bool all, ActorRe
 }
 
 // 0x8243D228
-void entityMindPlayer_Slot6_helper_8243D228(EntityMindPlayer* mind, Entity* vehicle, Entity* other, int32_t bench,
+void entityMindPlayer_StartEditing(EntityMindPlayer* mind, Entity* vehicle, Entity* other, int32_t bench,
                                             const uint32_t* offset, const Vec4* rotation)
 {
     if (Editing(mind->editor))
         return;
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     GameWorld* const world = entity->world;
     Profile* const player = entity->player;
     if (mind->firstEditDialog && !scene_control::HasFlag(player, kFlagEditSeen))
@@ -1017,7 +1017,7 @@ void entityMindPlayer_Slot6_helper_8243D228(EntityMindPlayer* mind, Entity* vehi
         QueueDialog(world, &mind->firstEditDialog, player);
         Player_SetFlag(player, 0, kFlagEditSeen, true);
     }
-    if (EntityAC8_800* const pose = body->buddy; pose && pose->phase)
+    if (BuddyCarryAnimSet* const pose = body->buddy; pose && pose->phase)
     {
         pose->wantedSet = 3;
         if (!pose->holdCount)
@@ -1050,46 +1050,46 @@ void entityMindPlayer_Slot6_helper_8243D228(EntityMindPlayer* mind, Entity* vehi
         handled = message.handled;
     }
     if (!g_isOnline && Movie_SameAsset(&g_garageLevelId, world))
-        Common_util_823B9450(Owner(), player, 1);
+        IngameView_HideReturnUI(Owner(), player, 1);
     if (!handled)
-        Common_util_8262D4D8(mind->editor, vehicle, nullptr, player, bench, offset, rotation, 0);
+        VehicleEditor_StartEditing(mind->editor, vehicle, nullptr, player, bench, offset, rotation, 0);
     if (world->level->gameId)
     {
         ++world->level->clockHolds;
         mind->stopsLevelClock = 1;
     }
-    Common_util_82383B88(&world->holds, kEditGroups, 0);
+    EntityGroupPauses_HoldOrRelease(&world->holds, kEditGroups, 0);
 }
 
 // 0x8243D660
-void entityMindPlayer_Slot6_helper_8243D660(EntityMindPlayer* mind, Entity* vehicle, Entity* other,
+void entityMindPlayer_JoinHeldVehicle(EntityMindPlayer* mind, Entity* vehicle, Entity* other,
                                             const uint32_t* offset, const Vec4* rotation, int32_t flipped)
 {
     Entity* const entity = mind->entity;
     if (mind->addToVehicle == vehicle || mind->addToVehicle == other)
         DropAddTo(mind);
-    entityStateDriveVehicle_util_8254BCF0(vehicle, other, offset, rotation);
+    Vehicle_JoinWithRotation(vehicle, other, offset, rotation);
     if (!flipped || !vehicle->rigidBody)
         return;
     // The join took what it held; it goes on holding the vehicle the rest is on now.
     void* const havokBody = vehicle->rigidBody;
-    EntityAC8_6F8* const physics = entity->body->capsule;
-    Common_util_82343030(physics);
+    ActorCapsule* const physics = entity->body->capsule;
+    EntityBodyHuman_StopCarrying(physics);
     physics->carry->heldEntity = static_cast<Entity*>(HavokEntity_UserData(havokBody));
     physics->carry->heldBody = havokBody;
     HavokEntity_SetQuality(havokBody, 5);
-    UsesStr_Carry_MouseSpring(physics);
-    entityMindPlayer_util_823D0A58(entity, havokBody, vehicle);
+    EntityBodyHuman_StartCarrying(physics);
+    Entity_SetCarried(entity, havokBody, vehicle);
 }
 
 // 0x8243D4F8
-void UsesStr_return_to_garage(EntityMindPlayer* mind)
+void entityMindPlayer_StopEditing(EntityMindPlayer* mind)
 {
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     GameWorld* const world = entity->world;
     WorldLevel* const level = world->level;
-    if (EntityAC8_800* const pose = body->buddy; pose && pose->phase)
+    if (BuddyCarryAnimSet* const pose = body->buddy; pose && pose->phase)
     {
         pose->wantedSet = 0;
         --pose->holdCount;
@@ -1100,26 +1100,26 @@ void UsesStr_return_to_garage(EntityMindPlayer* mind)
     --body->noInputCount;
     actor_state::ClearFlag(body, kActorBodyFlagIsEditingVehicle);
     if (!g_isOnline && Movie_SameAsset(&g_garageLevelId, world))
-        Class82150178_util_8255B868(entity->player, "return_to_garage");
-    entityMindPlayer_util_8262D5F8(mind->editor, entity->player);
+        IngameView_ShowBackPrompt(entity->player, "return_to_garage");
+    VehicleEditor_StopEditing(mind->editor, entity->player);
     mind->editedVehicle = nullptr;
     mind->editDelay = level->gameId ? 2.5f : 0.8f;
     if (mind->stopsLevelClock && level->gameId)
         --level->clockHolds;
     mind->stopsLevelClock = 0;
-    Common_util_82383B88(&world->holds, kEditGroups, 1);
+    EntityGroupPauses_HoldOrRelease(&world->holds, kEditGroups, 1);
 }
 
 // 0x8243D758
-void entityMindPlayer_Slot6_helper_8243D758(Entity* entity)
+void entityMindPlayer_SpawnPickedVehicle(Entity* entity)
 {
     constexpr int32_t kFoundInShape = 2;
-    if (!g_unknownWorldState.hasBuiltVehicle)
+    if (!g_leftLevel.hasBuiltVehicle)
         return;
     GameWorld* const world = entity->world;
     const bool game = world->level->gameId != 0;
-    const AssetId blueprint = static_cast<AssetId>(g_unknownWorldState.builtBlueprint);
-    LevelElement4_util(entity, game ? nullptr : &blueprint, game ? &blueprint : nullptr);
+    const AssetId blueprint = static_cast<AssetId>(g_leftLevel.builtBlueprint);
+    Entity_SetVehicleBlueprints(entity, game ? nullptr : &blueprint, game ? &blueprint : nullptr);
     if (!blueprint)
         return;
     Profile* const player = entity->player;
@@ -1134,10 +1134,10 @@ void entityMindPlayer_Slot6_helper_8243D758(Entity* entity)
     }
 
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     Vec4 position;
     Vec4 rotation;
-    const int32_t place = Common_util_8254ED80(world, &blueprint, nullptr, nullptr, angles[1], 1, entity, &position,
+    const int32_t place = World_FindRoomForVehicle(world, &blueprint, nullptr, nullptr, angles[1], 1, entity, &position,
                                                entity->position, &rotation);
     if (!place)
         return;
@@ -1147,18 +1147,18 @@ void entityMindPlayer_Slot6_helper_8243D758(Entity* entity)
         WorldMessage_Init(&message, kObjMsgAvatarSetEnclosedArea);
         message.area = 0;
         actor_state::Send(entity, &message);
-        Common_util_8238B2E8(&world->enclosedAreas, entity);
+        EnclosedAreas_RemoveEntity(&world->enclosedAreas, entity);
     }
     PlayerBlueprintSpawner spawn(world, &position, &rotation);
     spawn.blueprintId = blueprint;
     spawn.player = player;
     spawn.isRaised = 1;
     spawn.driver = static_cast<int32_t>(Caff_Address(entity));
-    Common_util_8254D428(&spawn);
+    PlayerBlueprintSpawner_Spawn(&spawn);
 }
 
 // 0x821CD438
-void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityMindPlayer_UpdateCamera(EntityMindPlayer* mind, ActorBody* body, Entity* entity, GameWorld* world,
                                    WorldPad* pad)
 {
     constexpr float kMoving = 0.5f;
@@ -1167,12 +1167,12 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     PlayerCamera* const camera = entity->camera;
     if (const CutscenePlayer* const cutscenes = entity->world->cutscenePlayer; cutscenes && cutscenes->current)
         pad = nullptr;
-    if (!Common_util_822012A8(entity))
+    if (!Entity_IsGroupReleased(entity))
         pad = nullptr;
 
     if (void* const havokBody = body->physicsKind ? entity->rigidBody : body->capsule->characterBody->rigidBody)
     {
-        camera->lookPoint = Common_util_8234ABB0(havokBody);
+        camera->lookPoint = HavokRigidBody_GetCurrentPosition(havokBody);
     }
     else
     {
@@ -1183,7 +1183,7 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     {
         Vec4 min;
         Vec4 max;
-        Common_util_82216F80(entity->carriedBody, &min, &max);
+        HavokEntity_GetBox(entity->carriedBody, &min, &max);
         GrowBox(camera, min, max);
     }
     Entity* const vehicle = entity->ride;
@@ -1197,7 +1197,7 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     bool still = vehicle != nullptr;
     if (!vehicle)
     {
-        still = Common_util_821DE6D8(body, kStillFlags, static_cast<int32_t>(std::size(kStillFlags)));
+        still = actorBody_HasAnyFlag(body, kStillFlags, static_cast<int32_t>(std::size(kStillFlags)));
         if (pad && !entity->ignoresStick[0])
         {
             const PadSample& sample = WriteSample(pad);
@@ -1223,14 +1223,14 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     {
         follow = mind->editedVehicle;
         Vec4 cursor;
-        Vehicle_util_8262D6B0(mind->editor, &cursor);
+        VehicleEditor_GetCursorPosition(mind->editor, &cursor);
         camera->modeView.lookAt = cursor;
         flags |= 0xC0;
         RestoreDistance(camera);
     }
     else
     {
-        flags |= entityMindPlayer_Slot6_helper_8243EA10(mind, camera, entity, vehicle, world);
+        flags |= entityMindPlayer_ChooseCameraMode(mind, camera, entity, vehicle, world);
         if (vehicle)
         {
             follow = vehicle;
@@ -1244,13 +1244,13 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
             if (vehicle->vehicleState & 1)
             {
                 flags |= vehicle->vehicleState & 4 ? 2 : 1;
-                Common_util_821F4EF8(world, &vehicle->position, &height, &current, &push, &hit);
+                World_GetWaterAt(world, &vehicle->position, &height, &current, &push, &hit);
             }
             else if (onWater >= kMoving)
             {
                 flags |= 2;
             }
-            if (const Entity_C40* const seat = entity->seat)
+            if (const VehicleSeat* const seat = entity->seat)
             {
                 QuaternionToAngles(Quat_FromMatrix(seat->transform), camera->seatAngles);
                 camera->takesSeatAngles = 1;
@@ -1270,8 +1270,8 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     const Vec4 followed = follow->position;
     const Vec4 eye = camera->camera.position;
     float eyeHeight = 0.0f;
-    const int32_t overWater = Common_util_821F4EF8(world, &followed, &height, &current, &push, &hit);
-    camera->cameraOverWater = Common_util_821F4EF8(world, &eye, &eyeHeight, &current, &push, &hit);
+    const int32_t overWater = World_GetWaterAt(world, &followed, &height, &current, &push, &hit);
+    camera->cameraOverWater = World_GetWaterAt(world, &eye, &eyeHeight, &current, &push, &hit);
     camera->cameraWaterHeight = eyeHeight;
     camera->targetWaterHeight = height;
     camera->targetOverWater = overWater;
@@ -1279,7 +1279,7 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
     camera->targetIsDeep =
         overWater && (height > followed.y + 3.0f || (camera->targetIsDeep && height > followed.y + 1.0f));
 
-    entityMindPlayer_Slot6_helper_821C0940(entity, &camera->heldPosition, &camera->heldRotation);
+    entityMindPlayer_GetFirstPersonView(entity, &camera->heldPosition, &camera->heldRotation);
     camera->usesArm = arm;
     camera->levelsArm = level;
     camera->levelsArmForFlip = levelFlip;
@@ -1292,14 +1292,14 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
         body->firstPersonCamera = 1;
         body->cameraModeOverride = kCameraFirstPerson;
     }
-    entityMindPlayer_util_822C0448(camera, pad, CameraMode(body), world, follow, nullptr,
+    PlayerCamera_Update(camera, pad, CameraMode(body), world, follow, nullptr,
                                    world->clock.timeScale * g_previousFrameTime);
 
     // While the view is held, neither is drawn in the viewport of this camera.
     if (ViewHeld(camera))
     {
         entity->onlyCamera = &camera->camera;
-        const Entity_C40* const seat = entity->seat;
+        const VehicleSeat* const seat = entity->seat;
         if (vehicle && seat && seat->firstPoint && seat->flags & 0x80)
             vehicle->onlyCamera = &camera->camera;
     }
@@ -1312,27 +1312,27 @@ void entityMindPlayer_Slot6_helper(EntityMindPlayer* mind, EntityAC8* body, Enti
 }
 
 // 0x821C0940
-void entityMindPlayer_Slot6_helper_821C0940(Entity* entity, Vec4* position, Vec4* rotation)
+void entityMindPlayer_GetFirstPersonView(Entity* entity, Vec4* position, Vec4* rotation)
 {
     if (entity->ride && entity->seat)
     {
-        Common_util_8225BCE8(entity->ride, entity->seat, 0, position, rotation, nullptr, nullptr);
+        vehicleBlock_GetPointWorldPlacement(entity->ride, entity->seat, 0, position, rotation, nullptr, nullptr);
         return;
     }
     Vec4 eye = entity->position;
     eye.y += entity->modelScale * entity->body->height * entity->scaleY * 0.85f;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
-    *position = Common_util_82208AE8(eye, angles[1], -0.1f);
+    Entity_GetWorldAngles(entity, angles);
+    *position = Vector3_MoveAlongYaw(eye, angles[1], -0.1f);
     *rotation = camera_modes::RotationFrom(-angles[0], angles[1] + entity_mind::kPi, angles[2]);
 }
 
 // 0x8243EA10
-uint32_t entityMindPlayer_Slot6_helper_8243EA10(EntityMindPlayer* mind, PlayerCamera* camera, Entity* entity,
+uint32_t entityMindPlayer_ChooseCameraMode(EntityMindPlayer* mind, PlayerCamera* camera, Entity* entity,
                                                 Entity* vehicle, GameWorld* world)
 {
     constexpr uint32_t kCameraShapes = 16;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     const WorldLevel* const level = world->level;
     const bool placed = body->placesCamera != 0;
     if (body->releasesCamera)
@@ -1369,7 +1369,7 @@ uint32_t entityMindPlayer_Slot6_helper_8243EA10(EntityMindPlayer* mind, PlayerCa
     uint32_t flags = 0;
     if (!vehicle)
     {
-        const LevelShape* shape = Common_util_82206B70(&world->levelShapes, &entity->position, kCameraShapes, 0);
+        const LevelShape* shape = LevelShapes_FindByFlagsContainingPoint(&world->levelShapes, &entity->position, kCameraShapes, 0);
         if (shape)
         {
             mind->cameraShape = shape;
@@ -1388,7 +1388,7 @@ uint32_t entityMindPlayer_Slot6_helper_8243EA10(EntityMindPlayer* mind, PlayerCa
             camera->requestedDistance = shape->cameraDistanceKind ? shape->cameraDistanceKind : 1;
             // With the last shape the Xbox hands on null here.
             if (mode == kCameraShape)
-                flags = entityMindPlayer_Slot6_helper_8243EC10(camera, world, shape);
+                flags = PlayerCamera_LookAtShapePoint(camera, world, shape);
         }
     }
     body->cameraModeOverride = mode;
@@ -1396,7 +1396,7 @@ uint32_t entityMindPlayer_Slot6_helper_8243EA10(EntityMindPlayer* mind, PlayerCa
 }
 
 // 0x8243EC10
-uint32_t entityMindPlayer_Slot6_helper_8243EC10(PlayerCamera* camera, GameWorld* world, const LevelShape* shape)
+uint32_t PlayerCamera_LookAtShapePoint(PlayerCamera* camera, GameWorld* world, const LevelShape* shape)
 {
     constexpr uint32_t kLooksAtPoint = 0x80;
     Vec4 point = kZero; // the Xbox leaves it unset for a type past 2 without an element
@@ -1406,14 +1406,14 @@ uint32_t entityMindPlayer_Slot6_helper_8243EC10(PlayerCamera* camera, GameWorld*
     {
         const LevelElement* const element = LevelElements_FindById(world->elementLists, shape->elementId);
         if (element && element->linkedElementId)
-            Common_util_823936E0(world->elementLists, element->linkedElementId, &point);
+            LevelElements_GetPosition(world->elementLists, element->linkedElementId, &point);
     }
     camera->modeView.lookAt = point;
     return kLooksAtPoint;
 }
 
 // 0x821BF970
-int32_t entityMindPlayer_Slot7(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity, WorldPad* pad,
+int32_t entityMindPlayer_StepGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity, WorldPad* pad,
                                GameWorld* world)
 {
     auto* const mind = static_cast<EntityMindPlayer*>(object);
@@ -1426,26 +1426,26 @@ int32_t entityMindPlayer_Slot7(Object* object, ActorGoal* goal, EntityAC8* body,
             return kActorGoalDone;
         return EnterState(body, BodyClass(body)->getCheerState(body));
     case kActorGoalInteractive:
-        entityMindPlayer_Slot7_helper(mind);
+        entityMindPlayer_StepInteractive(mind);
         return kActorGoalRunning;
     case kActorGoalSwimToDestination:
-        return entityMindPlayer_Slot7_helper_8243C618(mind, goal);
+        return entityMindPlayer_StepSwimToDestination(mind, goal);
     case kActorGoalWalkToDestination:
-        return entityMindPlayer_util_8224B468(mind, goal);
+        return entityMindPlayer_StepWalkToDestination(mind, goal);
     case kActorGoalWalkToPoint:
-        return entityMindPlayer_util_823A3E00(mind, goal, entity->pad);
+        return entityMindPlayer_StepWalkToPoint(mind, goal, entity->pad);
     case kActorGoalWorried:
         return EnterState(body, BodyClass(body)->getCringeState(body));
     default:
-        return actorMind_Slot7(mind, goal, body, entity, pad, world);
+        return actorMind_StepGoal(mind, goal, body, entity, pad, world);
     }
 }
 
 // 0x8243DD88
-int32_t entityMindPlayer_Slot8(Object* object, ActorGoal* goal, EntityAC8* body, Entity* entity,
+int32_t entityMindPlayer_StartGoal(Object* object, ActorGoal* goal, ActorBody* body, Entity* entity,
                                GameWorld* world)
 {
-    const int32_t result = actorMind_Slot8(object, goal, body, entity, world);
+    const int32_t result = actorMind_StartGoal(object, goal, body, entity, world);
     if (result != kActorGoalRunning)
         return result;
     // The speed it walks at, picked between two parameters.
@@ -1474,15 +1474,15 @@ int32_t entityMindPlayer_Slot8(Object* object, ActorGoal* goal, EntityAC8* body,
 }
 
 // 0x821C1020
-void entityMindPlayer_Slot7_helper(EntityMindPlayer* mind)
+void entityMindPlayer_StepInteractive(EntityMindPlayer* mind)
 {
     Entity* const entity = mind->entity;
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     GameWorld* const world = entity->world;
     WorldPad* const pad = entity->pad;
     mind->focusEntity = nullptr;
     mind->ranInteractiveGoal = 1;
-    entityMindPlayer_Slot7_helper_821B48A8(pad, mind);
+    entityMindPlayer_ApplyCameraToSticks(pad, mind);
     if (BodyBusy(body))
     {
         std::fill(std::begin(entity->buttonTimes), std::end(entity->buttonTimes), kButtonTimeMax);
@@ -1499,35 +1499,35 @@ void entityMindPlayer_Slot7_helper(EntityMindPlayer* mind)
 
     const Entity* const vehicle = entity->ride;
     const int32_t shows = vehicle && vehicle->specospyCount[0];
-    MapScene* const scene = Common_util_822289D8(Owner(), entity->player);
+    MapScene* const scene = IngameView_GetMapScene(Owner(), entity->player);
     if (scene && scene->specOSpyActive != shows)
     {
         scene->specOSpyActive = shows;
         for (MapIcon& icon : scene->icons)
         {
             if (icon.needsSpecOSpy)
-                entityMindPlayer_util_825C8A20(scene, &icon);
+                MapScene_UpdateIconOpacity(scene, &icon);
         }
     }
-    entityMindPlayer_Slot7_helper_8243C148(mind, pad, world);
-    UsesStr_dialog_testtrack_garagenonownedvehicle(mind, pad, entity, body, world);
+    entityMindPlayer_CheckMenuButtons(mind, pad, world);
+    entityMindPlayer_CheckGarageButton(mind, pad, entity, body, world);
 }
 
 // 0x821B48A8. The body says which sticks are to go by the camera.
-void entityMindPlayer_Slot7_helper_821B48A8(WorldPad* pad, EntityMindPlayer* mind)
+void entityMindPlayer_ApplyCameraToSticks(WorldPad* pad, EntityMindPlayer* mind)
 {
     if (Editing(mind->editor))
         return;
-    const EntityAC8* const body = mind->entity->body;
+    const ActorBody* const body = mind->entity->body;
     PadSample& sample = WriteSample(pad);
     if (body->leftStickByCamera == 1)
-        entityMindPlayer_shared(mind, &sample.leftX, 0.0f);
+        entityMindPlayer_TurnStickByCamera(mind, &sample.leftX, 0.0f);
     if (body->rightStickByCamera == 1)
-        entityMindPlayer_shared(mind, &sample.rightX, 0.0f);
+        entityMindPlayer_TurnStickByCamera(mind, &sample.rightX, 0.0f);
 }
 
 // 0x8243C148
-void entityMindPlayer_Slot7_helper_8243C148(EntityMindPlayer* mind, WorldPad* pad, GameWorld* world)
+void entityMindPlayer_CheckMenuButtons(EntityMindPlayer* mind, WorldPad* pad, GameWorld* world)
 {
     constexpr uint32_t kButtonStart = 0x10;
     constexpr uint32_t kButtonBack = 0x20;
@@ -1538,7 +1538,7 @@ void entityMindPlayer_Slot7_helper_8243C148(EntityMindPlayer* mind, WorldPad* pa
     if (level->menuStack.sceneCount && pressed & kButtonBack)
     {
         if ((!g_isOnline || !SavingBlueprint()) && g_pauseScene == kNoScene)
-            Common_util_824FC460(&level->menuStack);
+            MultiplayerSceneStack_ShowTop(&level->menuStack);
         return;
     }
     if (pressed & kButtonStart)
@@ -1546,21 +1546,21 @@ void entityMindPlayer_Slot7_helper_8243C148(EntityMindPlayer* mind, WorldPad* pa
 }
 
 // 0x8243C3A0
-void UsesStr_dialog_testtrack_garagenonownedvehicle(EntityMindPlayer* mind, WorldPad* pad, Entity* entity,
-                                                    EntityAC8* body, GameWorld* world)
+void entityMindPlayer_CheckGarageButton(EntityMindPlayer* mind, WorldPad* pad, Entity* entity,
+                                                    ActorBody* body, GameWorld* world)
 {
     constexpr int32_t kGarageAbility = 1;
     WorldLevel* const level = world->level;
-    Challenges* const garage = level->challenges;
-    if (BodyBusy(body) || !Character_util_8253FDE0(entity, kGarageAbility) ||
-        !UsesStr_dialog_testtrack_garagenonownedvehicle_helper(pad, garage, world))
+    PitStopGarage* const garage = level->garage;
+    if (BodyBusy(body) || !Entity_HasAbility(entity, kGarageAbility) ||
+        !entityMindPlayer_IsGarageButtonHeld(pad, garage, world))
         return;
     if (g_isOnline)
     {
-        const UIManager_B4* const menu = UIManager_Get()->menu;
+        const MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
         if (!Online() || !Transitions_IsIdle() || !menu || !menu->hasWorld || XuiElementIsShown(menu->object))
             return;
-        if (!UsesStr_dialog_testtrack_garagenonownedvehicle_helper_8253D8E0(entity))
+        if (!Entity_CanTakeRideToGarage(entity))
         {
             AssetId dialog;
             NamedAssets_Find("dialog_testtrack_garagenonownedvehicle", &dialog);
@@ -1568,17 +1568,17 @@ void UsesStr_dialog_testtrack_garagenonownedvehicle(EntityMindPlayer* mind, Worl
             return;
         }
     }
-    if (level->gameId || SavingBlueprint() || (garage && Challenges_Includes(garage, entity->player)))
+    if (level->gameId || SavingBlueprint() || (garage && Garage_IncludesPlayer(garage, entity->player)))
         return;
     mind->togglesGarage = 1;
-    Common_util_823B9450(Owner(), entity->player, 0);
-    banjoactor_util_8253D990(body, 0);
+    IngameView_HideReturnUI(Owner(), entity->player, 0);
+    actorBody_LetGoOfCarried(body, 0);
     if (pad)
         pad->reset(pad);
 }
 
 // 0x8243C280. A second of the up button, or back with a garage; the demo takes five with a shoulder button.
-bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper(const WorldPad* pad, const Challenges* garage,
+bool entityMindPlayer_IsGarageButtonHeld(const WorldPad* pad, const PitStopGarage* garage,
                                                            const GameWorld* world)
 {
     constexpr uint32_t kShoulders = 0x300;
@@ -1593,7 +1593,7 @@ bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper(const WorldPad* pad, 
 }
 
 // 0x8253D8E0
-bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper_8253D8E0(const Entity* entity)
+bool Entity_CanTakeRideToGarage(const Entity* entity)
 {
     if (!Online())
         return false;
@@ -1605,7 +1605,7 @@ bool UsesStr_dialog_testtrack_garagenonownedvehicle_helper_8253D8E0(const Entity
 }
 
 // 0x8243C618
-int32_t entityMindPlayer_Slot7_helper_8243C618(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindPlayer_StepSwimToDestination(ActorMind* mind, ActorGoal* goal)
 {
     constexpr int32_t kUnderWater = 4;
     constexpr float kQuarterTurn = 0.7853982f; // flt_82DA32F4
@@ -1632,7 +1632,7 @@ int32_t entityMindPlayer_Slot7_helper_8243C618(Entity_AC4* mind, ActorGoal* goal
 }
 
 // 0x8224B468
-int32_t entityMindPlayer_util_8224B468(Entity_AC4* mind, ActorGoal* goal)
+int32_t entityMindPlayer_StepWalkToDestination(ActorMind* mind, ActorGoal* goal)
 {
     if (GivesUp(mind, goal))
         return kActorGoalFailed;
@@ -1643,7 +1643,7 @@ int32_t entityMindPlayer_util_8224B468(Entity_AC4* mind, ActorGoal* goal)
 }
 
 // 0x823A3E00
-int32_t entityMindPlayer_util_823A3E00(Entity_AC4* mind, ActorGoal* goal, WorldPad* pad)
+int32_t entityMindPlayer_StepWalkToPoint(ActorMind* mind, ActorGoal* goal, WorldPad* pad)
 {
     const float* const to = &ActorGoal_Param<float>(goal, 0x18);
     const Vec4 point{to[0], to[1], to[2], 0.0f};

@@ -148,8 +148,8 @@ const AvatarClass* Background_GetClass()
         table.init = Background_Init;
         table.destroy = Background_Destroy;
         table.handleMessage = Background_HandleMessage;
-        table.step = Background_Slot5;
-        table.stepAfterPhysics = Background_Slot6;
+        table.step = Background_Step;
+        table.stepAfterPhysics = Background_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -167,8 +167,8 @@ int32_t Background_Init(Object* object, const ObjCreateParams* createParams)
 {
     constexpr uint32_t kFlags = 0x4000 | 0x80 | 0x10 | 8; // drawFlags
     constexpr int32_t kAssetMeshChunk = 5;                // HavokAsset::loaderKind
-    constexpr uint32_t kGraphFlag80000000 = 0x80000000;
-    constexpr uint32_t kGraphFlag8000000 = 0x8000000;
+    constexpr uint32_t kGraphWorldAmbient = 0x80000000;
+    constexpr uint32_t kGraphSlotColours = 0x8000000;
     constexpr AssetId kNone = 0; // dword_82108278
     auto* const entity = reinterpret_cast<Entity*>(object);
     const auto* const params = static_cast<const BackgroundParams*>(createParams);
@@ -176,7 +176,7 @@ int32_t Background_Init(Object* object, const ObjCreateParams* createParams)
     if (!model || !model->asset)
         return 0;
 
-    Entity_AC0Background& own = entity->background;
+    EntityAvatarBackgroundState& own = entity->background;
     auto* const world = reinterpret_cast<GameWorld*>(Caff_Pointer(params->worldAddress));
     entity->drawFlags |= kFlags;
     own.boundsBelow = params->boundsBelow;
@@ -196,8 +196,8 @@ int32_t Background_Init(Object* object, const ObjCreateParams* createParams)
                                                Vec4{0.0f, 0.0f, 0.0f, 1.0f}); // kDefaultRotation
         entity->shape = shape;
     }
-    Background_GetClass_callback_helper(entity, world);
-    if (Background_GetClass_callback_helper_822BB230(model ? &model->assetId : &kNone, &params->modelList))
+    Background_SetWorldBounds(entity, world);
+    if (Background_IsModelInList(model ? &model->assetId : &kNone, &params->modelList))
     {
         g_backgroundSkipsColourClear = 1;
         own.skipsColourClear = 1;
@@ -209,12 +209,12 @@ int32_t Background_Init(Object* object, const ObjCreateParams* createParams)
     if (g_isOnline)
         ++entity->noCarryCount;
     world->drawsShadowTiles = 1;
-    model->renderGraph->flags |= kGraphFlag80000000;
-    model->renderGraph->flags &= ~kGraphFlag8000000;
+    model->renderGraph->flags |= kGraphWorldAmbient;
+    model->renderGraph->flags &= ~kGraphSlotColours;
     for (int32_t i = 0; i < model->attachmentCount; ++i)
     {
         if (const ModelInstance* const attached = model->attachments[i].instance)
-            attached->renderGraph->flags &= ~kGraphFlag8000000;
+            attached->renderGraph->flags &= ~kGraphSlotColours;
     }
     own.fixesBodies = 0;
     return 1;
@@ -223,7 +223,7 @@ int32_t Background_Init(Object* object, const ObjCreateParams* createParams)
 // 0x822BAF58
 void Background_Destroy(Object* object)
 {
-    Entity_AC0Background& own = reinterpret_cast<Entity*>(object)->background;
+    EntityAvatarBackgroundState& own = reinterpret_cast<Entity*>(object)->background;
     if (own.skipsColourClear)
     {
         g_backgroundSkipsColourClear = 0;
@@ -236,16 +236,16 @@ void Background_HandleMessage(Object* object, void* message)
 {
     constexpr int32_t kReplayKind = 5;
     constexpr uint32_t kListensToBodies = 1; // collisionFlags
-    constexpr uint32_t kFlag4 = 4;
+    constexpr uint32_t kListenerOff = 4;
     auto* const entity = reinterpret_cast<Entity*>(object);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarEscapedBackground:
         return;
     case kObjMsgAvatarSceneInsert:
-        entity->collisionFlags |= kListensToBodies | kFlag4;
+        entity->collisionFlags |= kListensToBodies | kListenerOff;
         avatar_HandleMessage(object, message);
-        Banjobg_GetClass_callback_helper_822BB328(entity, static_cast<const WorldMessageWorld*>(message)->world);
+        Background_AddModelPartsToWorld(entity, static_cast<const WorldMessageWorld*>(message)->world);
         return;
     case kVehicleMsgSceneReplayCreateFunctional:
         static_cast<BackgroundKindMessage*>(message)->replayKind = kReplayKind;
@@ -256,7 +256,7 @@ void Background_HandleMessage(Object* object, void* message)
             GameWorld* const world = entity->world;
             world->background = nullptr;
             if (ModelInstance* const model = Model(entity))
-                Banjobg_util(model, world);
+                ModelInstance_RemoveLights(model, world);
             for (auto* entry = InlineArray_Begin<ScatterPatch>(world->scatterPatches);
                  entry < InlineArray_End<ScatterPatch>(world->scatterPatches);)
             {
@@ -265,7 +265,7 @@ void Background_HandleMessage(Object* object, void* message)
                     ++entry;
                     continue;
                 }
-                Banjobg_util_8238DA10(entry);
+                ScatterPatch_ReleaseResources(entry);
                 InlineArray_Remove(&world->scatterPatches, entry);
             }
         }
@@ -277,22 +277,22 @@ void Background_HandleMessage(Object* object, void* message)
 }
 
 // 0x8221B9E0
-void Background_Slot5(Entity* entity, GameWorld* world)
+void Background_Step(Entity* entity, GameWorld* world)
 {
-    Common_util_82218BA0(entity);
-    avatar_util_8221AB58(entity, world);
-    avatar_util_822165E0(entity);
-    Common_util_8221A8A0(entity);
-    avatar_util_82349728(&entity->movingPartList, entity->world);
-    avatar_util_82219660(entity);
-    avatar_util_82218CD8(entity);
+    Entity_StepAnimPlayer(entity);
+    Entity_PoseModel(entity, world);
+    avatar_UpdateNetFollow(entity);
+    Entity_UpdateCollisionSoundsAndEffects(entity);
+    MovingPartList_UpdateSoundsAndEffects(&entity->movingPartList, entity->world);
+    avatar_UpdateModelAndTint(entity);
+    avatar_UpdateAmbientLight(entity);
 }
 
 // 0x82260FA0
-void Background_Slot6(Entity* entity, GameWorld* world)
+void Background_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     constexpr size_t kSystems[2] = {1, 14}; // the manager's 0x30 and 0x64
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
     const float time = world->clock.time;
     const float step = scene_control::WorldStep(world);
     if (const EffectManager* const manager = world->effectManager)
@@ -300,10 +300,10 @@ void Background_Slot6(Entity* entity, GameWorld* world)
         for (const size_t index : kSystems)
         {
             if (EffectSystem* const system = manager->systems[index])
-                system->vf4(time, step, world);
+                system->StepAfterPhysics(time, step, world);
         }
     }
-    Entity_AC0Background& own = entity->background;
+    EntityAvatarBackgroundState& own = entity->background;
     if (own.fixesBodies)
     {
         avatar_MakeAllBodiesFixed(entity);
@@ -312,21 +312,21 @@ void Background_Slot6(Entity* entity, GameWorld* world)
 }
 
 // 0x822BAF80
-void Background_GetClass_callback_helper(Entity* entity, GameWorld* world)
+void Background_SetWorldBounds(Entity* entity, GameWorld* world)
 {
     constexpr uint8_t kBox = 2; // a model sphere list's kind
     constexpr float kBeyond = 100.0f;
     Vec4 low{};
     Vec4 high{};
-    avatar_util_821C1CC8(entity->rigidBody, &low, &high);
-    const auto* const end = InlineArray_End<Entity_744>(entity->bodyPartList);
-    for (const auto* entry = InlineArray_Begin<Entity_744>(entity->bodyPartList); entry < end; ++entry)
+    HavokRigidBody_GetShapeBox(entity->rigidBody, &low, &high);
+    const auto* const end = InlineArray_End<EntityBodyPart>(entity->bodyPartList);
+    for (const auto* entry = InlineArray_Begin<EntityBodyPart>(entity->bodyPartList); entry < end; ++entry)
     {
         if (!entry->body)
             continue;
         Vec4 bodyLow{};
         Vec4 bodyHigh{};
-        Common_util_82216F80(entry->body, &bodyLow, &bodyHigh);
+        HavokEntity_GetBox(entry->body, &bodyLow, &bodyHigh);
         low = Low(low, bodyLow);
         high = High(high, bodyHigh);
     }
@@ -352,11 +352,11 @@ void Background_GetClass_callback_helper(Entity* entity, GameWorld* world)
     }
     const Vec4 boxLow = found ? Low(modelLow, low) : low;
     const Vec4 boxHigh = found ? High(modelHigh, high) : high;
-    Background_util_8238BA98(&world->bounds, &boxLow, &boxHigh);
+    WorldBounds_Set(&world->bounds, &boxLow, &boxHigh);
     world->bounds.hasGridBounds = 1;
 
     // The Xbox writes both through bounds's address, leaving their w alone.
-    const Entity_AC0Background& own = entity->background;
+    const EntityAvatarBackgroundState& own = entity->background;
     world->lowCorner.x = low.x - own.boundsBelow - kBeyond;
     world->lowCorner.y = low.y - own.boundsBelow - kBeyond;
     world->lowCorner.z = low.z - own.boundsBelow - kBeyond;
@@ -366,7 +366,7 @@ void Background_GetClass_callback_helper(Entity* entity, GameWorld* world)
 }
 
 // 0x822BB230
-bool Background_GetClass_callback_helper_822BB230(const AssetId* model, const AssetId* list)
+bool Background_IsModelInList(const AssetId* model, const AssetId* list)
 {
     if (!list || !*list)
         return false;
@@ -397,8 +397,8 @@ const AvatarClass* Banjobg_GetClass()
         table.init = ObjectClass_ReturnOne;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = Banjobg_HandleMessage;
-        table.step = Background_Slot5;
-        table.stepAfterPhysics = Background_Slot6;
+        table.step = Background_Step;
+        table.stepAfterPhysics = Background_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -435,12 +435,12 @@ void Banjobg_HandleMessage(Object* object, void* message)
         return;
     }
     if (type == kObjMsgAvatarSceneInsert)
-        Banjobg_GetClass_callback_helper_82541D70(reinterpret_cast<Entity*>(object));
+        Banjobg_AddPolesToLevel(reinterpret_cast<Entity*>(object));
     Background_HandleMessage(object, message);
 }
 
 // 0x82541D70
-int32_t Banjobg_GetClass_callback_helper_82541D70(Entity* entity)
+int32_t Banjobg_AddPolesToLevel(Entity* entity)
 {
     const auto* const lines = Chunk<BackgroundLines>(Model(entity), kLinesSlot);
     if (!lines)
@@ -456,10 +456,10 @@ int32_t Banjobg_GetClass_callback_helper_82541D70(Entity* entity)
         polyline->points = static_cast<LevelPolePoint*>(
             Mem_AllocZeroed(static_cast<uint32_t>(sizeof(LevelPolePoint) * room)));
         polyline->kind = points->poleKind;
-        polyline->unk34 = std::fabs(points->unk28);
+        polyline->maxRoundAngle = std::fabs(points->maxRoundAngle);
         polyline->radius = points->radius;
         polyline->pointCapacity = room;
-        polyline->unk3C = 1;
+        polyline->hasTopState = 1;
 
         float angles[3] = {};
         Vec4 end{};
@@ -470,7 +470,7 @@ int32_t Banjobg_GetClass_callback_helper_82541D70(Entity* entity)
             const BackgroundLinePoint& point = points[j];
             const Vec4 position{point.position[0], point.position[1], point.position[2], 0.0f};
             end = actor_state::Add(position,
-                                   Common_util_82234CA8(point.angles, Vec4{0.0f, point.length, 0.0f, 0.0f})); // v72
+                                   Vector3_RotateByEulerXYZ(point.angles, Vec4{0.0f, point.length, 0.0f, 0.0f})); // v72
             angles[1] = point.yaw;
             Polyline_SetPoint(polyline, j, &position, angles);
         }
@@ -492,22 +492,22 @@ int32_t Banjobg_GetClass_callback_helper_82541D70(Entity* entity)
 }
 
 // 0x822BB328
-void Banjobg_GetClass_callback_helper_822BB328(Entity* entity, GameWorld* world)
+void Background_AddModelPartsToWorld(Entity* entity, GameWorld* world)
 {
     TreeNode_RemovePromoteChildren(&entity->node);
     ModelInstance* const model = Model(entity);
     if (const void* const patches = Patches(model))
-        Banjobg_GetClass_callback_helper_8238BC00(world, patches, entity, Vec4{});
+        World_AddScatterPatches(world, patches, entity, Vec4{});
     for (int32_t i = 0; i < model->attachmentCount; ++i)
     {
         const ModelInstanceAttachment& attachment = model->attachments[i];
         if (!attachment.instance)
             continue;
         if (const void* const patches = Patches(attachment.instance))
-            Banjobg_GetClass_callback_helper_8238BC00(world, patches, entity, attachment.firstFrame->r[3]);
+            World_AddScatterPatches(world, patches, entity, attachment.firstFrame->r[3]);
     }
     AddReverbZones(&world->reverb, model, nullptr);
-    Banjobg_GetClass_callback_helper_82399778(&world->reverb, model);
+    WorldReverb_AddAttachedModelZones(&world->reverb, model);
 
     TownsfolkSpots* const spots = &world->level->townsfolkSpots;
     SeatLocators_RegisterForNode(spots, model, nullptr);
@@ -515,18 +515,18 @@ void Banjobg_GetClass_callback_helper_822BB328(Entity* entity, GameWorld* world)
 }
 
 // 0x82399778
-void Banjobg_GetClass_callback_helper_82399778(WorldReverb* block, ModelInstance* model)
+void WorldReverb_AddAttachedModelZones(WorldReverb* block, ModelInstance* model)
 {
     for (int32_t i = 0; i < model->attachmentCount; ++i)
     {
         ModelInstanceAttachment* const attachment = &model->attachments[i];
         AddReverbZones(block, attachment->instance, attachment);
-        Banjobg_GetClass_callback_helper_82399778(block, attachment->instance);
+        WorldReverb_AddAttachedModelZones(block, attachment->instance);
     }
 }
 
 // 0x8238BC00
-void Banjobg_GetClass_callback_helper_8238BC00(GameWorld* world, const void* patches, Entity* entity,
+void World_AddScatterPatches(GameWorld* world, const void* patches, Entity* entity,
                                                const Vec4& offset)
 {
     constexpr float kMostAcross = 16.0f;
@@ -553,7 +553,7 @@ void Banjobg_GetClass_callback_helper_8238BC00(GameWorld* world, const void* pat
                 partHigh.y = high.y;
                 partHigh.x = column == columns - 1 ? high.x : size - kGap + partLow.x;
                 partHigh.z = row == rows - 1 ? high.z : size - kGap + partLow.z;
-                if (Banjobg_GetClass_callback_helper_8238C358(world, patch, entity, first, partLow, partHigh, offset))
+                if (World_AddScatterPatchPart(world, patch, entity, first, partLow, partHigh, offset))
                     first = 0;
             }
         }
@@ -561,7 +561,7 @@ void Banjobg_GetClass_callback_helper_8238BC00(GameWorld* world, const void* pat
 }
 
 // 0x8238C358
-int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const BackgroundPatch* patch,
+int32_t World_AddScatterPatchPart(GameWorld* world, const BackgroundPatch* patch,
                                                   Entity* entity, int32_t first, const Vec4& low, const Vec4& high,
                                                   const Vec4& offset)
 {
@@ -587,7 +587,7 @@ int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const Backgr
     }
     else
     {
-        Banjobg_GetClass_callback_helper_82BC6538(&entry.coverageTexture);
+        PlainTextures_GetWhite(&entry.coverageTexture);
     }
     if (patch->heightTexture)
     {
@@ -596,7 +596,7 @@ int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const Backgr
     }
     else
     {
-        Banjobg_GetClass_callback_helper_82BC6538(&entry.heightTexture);
+        PlainTextures_GetWhite(&entry.heightTexture);
     }
 
     const float cell = patch->itemSpacing;
@@ -668,13 +668,13 @@ int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const Backgr
     }
     if (entry.itemCount <= 0)
     {
-        Banjobg_util_8238DA10(&entry);
+        ScatterPatch_ReleaseResources(&entry);
         return 0;
     }
 
-    entry.unkA8 = 1.0f / patch->unk30;
-    entry.unkA0 = patch->unk28 * 0.2f;
-    entry.unkA4 = patch->animationSpeed * 0.15000001f;
+    entry.waveFrequency = 1.0f / patch->waveLength;
+    entry.waveAmplitude = patch->swayAmount * 0.2f;
+    entry.animationSpeed = patch->animationSpeed * 0.15000001f;
     entry.model = ModelInstance_Create(&patch->itemModel, 0, nullptr, nullptr);
     entry.entity = entity;
     entry.isFirstOfPatch = static_cast<uint32_t>(first);
@@ -683,7 +683,7 @@ int32_t Banjobg_GetClass_callback_helper_8238C358(GameWorld* world, const Backgr
     for (ScatterPatchView& view : entry.views)
         view.levelCounts[0] = entry.itemCount;
     entry.levelCount =
-        static_cast<int32_t>(Banjobg_util_82BC3F38(entry.model->renderGraph->graph, entry.levelDistances, kMostLevels));
+        static_cast<int32_t>(RenderGraph_GetLodDistances(entry.model->renderGraph->graph, entry.levelDistances, kMostLevels));
     for (int32_t i = 0; i < entry.itemCount; ++i)
     {
         uint32_t& flags = entry.items[i].flags;
@@ -759,9 +759,9 @@ void SeatLocators_RegisterForNode(TownsfolkSpots* spots, ModelInstance* model,
         spot->locator = locator;
         // An attachment starts with its model and its frames, as the entry's follow does.
         spot->follow = reinterpret_cast<TownsfolkSpotFollow*>(attachment);
-        avatar_util_82395EC8(&spot->gridEntry, spot);
+        ObjectGridEntry_Init(&spot->gridEntry, spot);
         spot->gridEntry.typeBits |= kSpotTypes;
-        WorldHook4_util_821EC0A0(spots, spot);
+        TownsfolkSpots_UpdateSpot(spots, spot);
         *static_cast<LevelTownsfolkSpot**>(InlineArray_Push(&spots->madeSpots)) = spot;
     }
 }
@@ -782,7 +782,7 @@ D3DTexture* g_blackTexture = nullptr;   // 0x82DC6358
 D3DTexture* g_whiteTexture = nullptr;   // 0x82DC635C
 
 // 0x82BC6548
-void XOnlineStartup_helper_82BC6548()
+void PlainTextures_Create()
 {
     constexpr uint32_t kSize = 4;
     constexpr uint32_t kFormat = 0x18280186;
@@ -797,9 +797,9 @@ void XOnlineStartup_helper_82BC6548()
         D3DLockedRect locked{};
         D3DTexture_LockRect(texture, 0, &locked, nullptr, 0);
         const D3DRect rect{0, 0, kSize, kSize};
-        TextureResource_util_827E51C8(locked.bits, static_cast<uint32_t>(locked.pitch) / kTexelSize, kSize, nullptr,
+        XGTileSurface(locked.bits, static_cast<uint32_t>(locked.pitch) / kTexelSize, kSize, nullptr,
                                       texels, kSize * kTexelSize, &rect, kTexelSize);
-        Common_util_8263E888(texture, 0);
+        D3DTexture_UnlockRect(texture, 0);
     };
     g_magentaTexture = create();
     fill(g_magentaTexture, kMagenta);
@@ -809,12 +809,12 @@ void XOnlineStartup_helper_82BC6548()
     D3DLockedRect locked{};
     D3DTexture_LockRect(g_whiteTexture, 0, &locked, nullptr, 0);
     std::memset(locked.bits, 0xFF, static_cast<size_t>(locked.pitch) * kSize);
-    Common_util_8263E888(g_whiteTexture, 0);
+    D3DTexture_UnlockRect(g_whiteTexture, 0);
 }
 
 // 0x82BC6538. The Xbox has XOnlineStartup make them, which the port doesn't have, so they're made here.
-void Banjobg_GetClass_callback_helper_82BC6538(D3DTexture** texture)
+void PlainTextures_GetWhite(D3DTexture** texture)
 {
-    XOnlineStartup_helper_82BC6548();
+    PlainTextures_Create();
     *texture = g_whiteTexture;
 }

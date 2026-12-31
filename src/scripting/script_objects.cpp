@@ -51,7 +51,7 @@ Entity* Self(lua_State* state)
     return CheckObject(state, 1);
 }
 
-EntityAC8* BodyOf(Entity* entity)
+ActorBody* BodyOf(Entity* entity)
 {
     return IsKind(entity->type, kActorType) ? entity->body : nullptr;
 }
@@ -85,30 +85,30 @@ Vec4 Velocity(Entity* entity)
 }
 
 // By what it's doing, as on uneven ground its flag for the floor comes and goes.
-bool IsOnGround(const EntityAC8* body)
+bool IsOnGround(const ActorBody* body)
 {
     constexpr int32_t kModeGround = 2;
     return body->bodyMode == kModeGround;
 }
 
 // On the ground a body goes where its walk takes it, whatever its velocity; dropping, it keeps that.
-void LeaveGround(EntityAC8* body)
+void LeaveGround(ActorBody* body)
 {
     constexpr int32_t kStateDrop = 43; // actorBodyStateId_Drop
-    if (!body->stateObject || !body->states.states || !Common_util_821C5540(&body->states, kStateDrop))
+    if (!body->stateObject || !body->states.states || !actorBody_FindState(&body->states, kStateDrop))
         return;
     actor_state::ClearFlag(body, kActorBodyFlagIsOnTheFloor);
     if (g_isMidStep)
         reinterpret_cast<ActorState*>(body->stateObject)->nextState = kStateDrop;
     else
-        Common_util_822495A8(body, kStateDrop);
+        actorBody_ChangeState(body, kStateDrop);
 }
 
 void SetVelocity(Entity* entity, const Vec4& velocity)
 {
     constexpr float kLeastLift = 1.0f;
     entity = Mover(entity);
-    if (EntityAC8* const body = BodyOf(entity))
+    if (ActorBody* const body = BodyOf(entity))
     {
         if (velocity.y > kLeastLift && IsOnGround(body))
             LeaveGround(body);
@@ -127,15 +127,15 @@ void Move(Entity* entity, const Vec4* position, const float* angles)
     float kept[3];
     if (!angles)
     {
-        Common_util_82217FD0(entity, kept);
+        Entity_GetWorldAngles(entity, kept);
         angles = kept;
     }
     const Vec4 place = position ? *position : entity->position;
     const Vec4 velocity = Velocity(entity);
     const Vec4 turn{};
-    Vehicle_util_825295C0(entity);
-    banjoactor_util_822B0B20(entity, &place, angles, &velocity, &turn, 0);
-    Vehicle_util_825295C0(entity);
+    LevelScript_RecordTransformWithChild(entity);
+    Entity_MoveToPositionWithVelocity(entity, &place, angles, &velocity, &turn, 0);
+    LevelScript_RecordTransformWithChild(entity);
 }
 
 int PushFloat(lua_State* state, float value)
@@ -195,7 +195,7 @@ int GetRotation(lua_State* state)
     if (!entity)
         return 0;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return PushVec(state, {angles[0] * kDegrees, angles[1] * kDegrees, angles[2] * kDegrees, 0.0f});
 }
 
@@ -214,7 +214,7 @@ int GetYaw(lua_State* state)
     if (!entity)
         return 0;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return PushFloat(state, angles[1] * kDegrees);
 }
 
@@ -224,7 +224,7 @@ int SetYaw(lua_State* state)
     if (Entity* const entity = Self(state))
     {
         float angles[3];
-        Common_util_82217FD0(entity, angles);
+        Entity_GetWorldAngles(entity, angles);
         angles[1] = yaw;
         Move(entity, nullptr, angles);
     }
@@ -286,7 +286,7 @@ int GetAxis(lua_State* state)
     const float along = static_cast<float>(kSign);
     const Vec4 axis{kAxis == 0 ? along : 0.0f, kAxis == 1 ? along : 0.0f, kAxis == 2 ? along : 0.0f, 0.0f};
     Vec4 way = Quat_Rotate(entity->rotation, axis);
-    if (Common_util_82217A50(entity)) // the rotation is within what it sits in or hangs on
+    if (Entity_GetParentKind(entity)) // the rotation is within what it sits in or hangs on
     {
         const Vec4* const m = entity->attachment->parentFrame.r;
         way = {way.x * m[0].x + way.y * m[1].x + way.z * m[2].x, way.x * m[0].y + way.y * m[1].y + way.z * m[2].y,
@@ -301,7 +301,7 @@ int GetAxis(lua_State* state)
 int GetOnGround(lua_State* state)
 {
     Entity* const entity = Self(state);
-    const EntityAC8* const body = entity ? BodyOf(entity) : nullptr;
+    const ActorBody* const body = entity ? BodyOf(entity) : nullptr;
     if (!body || entity->ride)
         return 0;
     lua_pushboolean(state, IsOnGround(body));
@@ -365,7 +365,7 @@ int SetMass(lua_State* state)
     luaL_argcheck(state, mass >= kLeast, 2, "a mass is above 0");
     const Entity* const entity = Self(state);
     if (entity && entity->rigidBody)
-        EntityAvatarTerroriumFungusBall_util(entity->rigidBody, mass);
+        hkpRigidBody_setMass(entity->rigidBody, mass);
     return 0;
 }
 
@@ -397,7 +397,7 @@ int GetHealth(lua_State* state)
         return 0;
     if (IsVehicle(entity))
         return PushFloat(state, entity->health);
-    const EntityAC8* const body = BodyOf(entity);
+    const ActorBody* const body = BodyOf(entity);
     return body ? PushFloat(state, body->health) : 0;
 }
 
@@ -408,7 +408,7 @@ int GetMaxHealth(lua_State* state)
         return 0;
     if (IsVehicle(entity))
         return PushFloat(state, entity->maxHealth);
-    const EntityAC8* const body = BodyOf(entity);
+    const ActorBody* const body = BodyOf(entity);
     return body ? PushFloat(state, body->maxHealth) : 0;
 }
 
@@ -425,9 +425,9 @@ void Damage(Entity* entity, float amount)
         Vehicle_ApplyDamage(entity, amount, nullptr, false);
         entity->vehicleFlags |= protection;
     }
-    else if (EntityAC8* const body = BodyOf(entity))
+    else if (ActorBody* const body = BodyOf(entity))
     {
-        entityStateDriveVehicle_util_82279988(body, amount);
+        actorBody_LoseHealth(body, amount);
     }
     g_ignoresDamage = wasIgnored;
 }
@@ -438,12 +438,12 @@ int SetHealth(lua_State* state)
     Entity* const entity = Self(state);
     if (!entity)
         return 0;
-    EntityAC8* const body = BodyOf(entity);
+    ActorBody* const body = BodyOf(entity);
     if (IsVehicle(entity))
     {
         const float health = std::min(wanted, entity->maxHealth);
         if (health > 0.0f && entity->health <= 0.0f)
-            Unreferenced_helper_825D9EB0(entity); // a wreck is mended first
+            Vehicle_RestoreFullHealth(entity); // a wreck is mended first
         Vehicle_SetHealth(entity, health);
     }
     else if (body && wanted < body->health)
@@ -452,7 +452,7 @@ int SetHealth(lua_State* state)
     }
     else if (body && wanted >= body->maxHealth)
     {
-        Common_util_82279920(body, body->maxHealth);
+        actorBody_SetFullHealth(body, body->maxHealth);
     }
     else if (body)
     {
@@ -473,7 +473,7 @@ int SetMaxHealth(lua_State* state)
         entity->maxHealth = most;
         entity->health = std::min(entity->health, most);
     }
-    else if (EntityAC8* const body = BodyOf(entity))
+    else if (ActorBody* const body = BodyOf(entity))
     {
         body->maxHealth = most;
         body->health = std::min(body->health, most);
@@ -495,7 +495,7 @@ int GetDriver(lua_State* state)
     const Entity* const entity = Self(state);
     if (!entity || !IsVehicle(entity))
         return 0;
-    PushObject(state, Common_util_82200AA0(entity));
+    PushObject(state, Vehicle_GetDriver(entity));
     return 1;
 }
 
@@ -578,7 +578,7 @@ int Remove(lua_State* state)
     Entity* const entity = Self(state);
     const bool canGo = entity && !IsPlayers(entity);
     if (canGo)
-        Common_util_82384340(entity, 0);
+        Entity_RemoveWithChildren(entity, 0);
     lua_pushboolean(state, canGo);
     return 1;
 }
@@ -597,9 +597,9 @@ int Repair(lua_State* state)
     if (!entity)
         return 0;
     if (IsVehicle(entity))
-        Unreferenced_helper_825D9EB0(entity);
-    else if (EntityAC8* const body = BodyOf(entity))
-        Common_util_82279920(body, body->maxHealth);
+        Vehicle_RestoreFullHealth(entity);
+    else if (ActorBody* const body = BodyOf(entity))
+        actorBody_SetFullHealth(body, body->maxHealth);
     return 0;
 }
 

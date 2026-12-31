@@ -78,7 +78,7 @@ struct SockAddrIn
     uint8_t unk08[8];
 };
 
-// What Network_AddOrUpdatePeer takes, 80 bytes on the Xbox; SharedVf0_util_8266ABA0 clears one.
+// What Network_AddOrUpdatePeer takes, 80 bytes on the Xbox; NetPeerAddress_Init clears one.
 struct NetPeerAddress
 {
     int32_t kind;             // 0x00, 0 a secure XNet peer, 1 this machine by loopback queue, 2 system link broadcast
@@ -113,9 +113,9 @@ public:
     std::deque<std::vector<uint8_t>> packets; // 0x04
 };
 // Takes the oldest packet into out when it fits in size, giving its length; false when it doesn't.
-bool MultiplayerPrompts_util_helper_8266A2F0(LoopbackPacketQueue* queue, uint8_t* out, uint32_t size,
+bool LoopbackPacketQueue_Pop(LoopbackPacketQueue* queue, uint8_t* out, uint32_t size,
                                              uint32_t* length); // 0x8266A2F0
-void MultiplayerPrompts_util_8266A3E8(LoopbackPacketQueue* queue, const uint8_t* data, uint32_t size); // 0x8266A3E8
+void LoopbackPacketQueue_Push(LoopbackPacketQueue* queue, const uint8_t* data, uint32_t size); // 0x8266A3E8
 
 // A sequenced message type's numbers on one peer, 16 bytes on the Xbox; a bit per number follows it, set once
 // that one arrived. Numbers wrap at 1 << its g_messageSequenceBits bits.
@@ -142,7 +142,7 @@ struct NetPeer
     uint8_t unk07 = 0;
     int32_t relayPeer = -1;     // 0x08, the peer whose packets carry this one's, or -1
     uint8_t announcesRelay = 0; // 0x0C, cleared once a relayed packet names it
-    std::map<uint32_t, uint64_t> relayAnswerTimes; // 0x10, by peer id: when each last answered a relay
+    std::map<uint32_t, uint64_t> relayedToTimes; // 0x10, by target peer: when a packet of this one last went on to it
     LoopbackPacketQueue* loopbackQueue = nullptr; // 0x30, a loopback peer's packets
     SockAddrIn socketAddress{};                   // 0x34, where its packets go
     XnAddr xnAddress{};                           // 0x44
@@ -154,7 +154,7 @@ struct NetPeer
     IntrusiveList receivedMessages;  // 0xC0, the messages received
     IntrusiveList deliveredMessages; // 0xCC, those handed on to the game
     int32_t nextPacketNumber = 0;    // 0xD8, the next packet number
-    PeerSequenceState** sequenceStates = nullptr; // 0xDC, per message type, from SharedVf0_util_helper_826753E0
+    PeerSequenceState** sequenceStates = nullptr; // 0xDC, per message type, from PeerSequenceStates_Create
     void* userData = nullptr; // 0xE0, g_peerUserDataSize bytes of user data: its party
     // 0xE4, stats: this update's counts, counts since it was added, flagged sums, then counts and flagged sums for
     // each of the last 11 seconds. Adding a peer again clears all but the first row.
@@ -193,7 +193,7 @@ extern uint32_t g_statsOnlyOnePeer;   // 0x82D895CC, set, the stats count only g
 extern int32_t g_statsPeer;           // 0x82D895D0
 extern int32_t g_statsExcludedKind;   // 0x82D895D4, 1 or 2 leaves that stat kind out of the stats
 
-// The handlers Network_InitSessions_helper_82699F20 installs; nothing sets g_onUnreadablePacket, AA64 or AA68.
+// The handlers Network_InitMessaging installs; nothing sets g_onUnreadablePacket, AA64 or AA68.
 extern bool (*g_acceptsNewPeer)(int32_t peer, BitStream* stream, const XnKid* session);
 extern void (*g_onUnreadablePacket)(int32_t peer, int32_t type); // a packet that couldn't be read, after a message type
 extern void (*g_handleReceivedMessages)();
@@ -210,24 +210,24 @@ extern void (*g_writeMessageType)(int32_t type, BitStream* stream); // writes on
 extern float g_lastLinkCheckTime; // SystemClock seconds of the last Ethernet link check
 
 int32_t Math_NearestPrime(uint32_t n); // 0x8266A098, the largest prime up to n from a table below 10000
-bool SyncMachinesMsg_util_8266A1E8(const NetPeer* peer, const XnKid* session); // 0x8266A1E8, it's in the session
+bool NetPeer_IsInSession(const NetPeer* peer, const XnKid* session); // 0x8266A1E8, it's in the session
 void Network_Startup();         // 0x8266A5A0
 void Network_CreateVdpSocket(); // 0x8266A610
 void Network_AddOrUpdatePeer(const NetPeerAddress* address, uint32_t id); // 0x8266A6E0
-void SharedVf0_util_8266ABA0(NetPeerAddress* address, int32_t kind);      // 0x8266ABA0
+void NetPeerAddress_Init(NetPeerAddress* address, int32_t kind);      // 0x8266ABA0
 int32_t Network_GetOrAddPeerByInAddr(const uint32_t* address);            // 0x8266AC38, -1 when it can't
-int32_t Common_util_helper_8266ADB8(int32_t peer); // 0x8266ADB8, how many peers it relays
-int32_t Common_util_helper_8266AEA8(int32_t peer); // 0x8266AEA8, how many peers it answered in the last 5 s
-int32_t SharedVf0_helper_8266B0E0(); // 0x8266B0E0, the system link broadcast peer, made on first use
-int32_t JoinReplyMsg_util();         // 0x8266B210, a new loopback peer
+int32_t Network_CountPeersRelayedBy(int32_t peer); // 0x8266ADB8, how many peers it relays
+int32_t Network_CountPeersRelayedTo(int32_t peer); // 0x8266AEA8, whose packets went on to it in the last 5 s
+int32_t Network_GetOrAddBroadcastPeer(); // 0x8266B0E0, the system link broadcast peer, made on first use
+int32_t Network_AddLoopbackPeer();         // 0x8266B210, a new loopback peer
 bool Network_HasPeer(uint32_t id);   // 0x8266B280
 void Network_RemovePeer(uint32_t id); // 0x8266B2E8
 int32_t Network_FindPeerIdByXnAddr(const uint32_t* address, const XnAddr* xnAddr,
                                    const XnKid* session); // 0x8266B960, -1 when not known
 uint32_t Network_AllocPeerId(); // 0x8266F118, -1 when they've run out
 NetPeer* Network_FindPeer(uint32_t id); // 0x8266F298, null when not there
-int32_t SharedVf0_util_8226BDB0();      // 0x8226BDB0, the first peer sending to the broadcast address, or -1
-void SharedVf0_shared_8266F4F8(const XnKid* session, const XnKid* added); // 0x8266F4F8
+int32_t Network_FindBroadcastPeer();      // 0x8226BDB0, the first peer sending to the broadcast address, or -1
+void Network_AddSessionToPeers(const XnKid* session, const XnKid* added); // 0x8266F4F8
 
 // The transport: messages leave in packets with acks, and come back as acks or resends.
 // A packet being filled, 36 bytes on the Xbox. Messages write into the two global streams first.
@@ -244,47 +244,47 @@ struct OutgoingPacket // 0x8266CE80
 extern BitStream g_headerStream; // a packet's header, then each message (0x800 bytes at 0x82E15648)
 extern BitStream g_restStream;   // each message's part after the header's (0x800 bytes at 0x82E14E48)
 
-void MultiplayerPrompts_util_helper_8266BB88(NetPeer* peer, uint64_t now); // 0x8266BB88, moves due resends back
+void NetPeer_RequeueDueResends(NetPeer* peer, uint64_t now); // 0x8266BB88, moves due resends back
 // Writes the message, numbering it when its type is sequenced; false when it doesn't fit. One that can't be
 // numbered yet goes back to wait, or is dropped without a record.
-bool MultiplayerPrompts_util_helper_8266BC98(NetPeer* peer, uint32_t id, uint64_t now, NetMessage* message,
+bool NetPeer_WriteMessageToPacket(NetPeer* peer, uint32_t id, uint64_t now, NetMessage* message,
                                              OutgoingPacket* packet); // 0x8266BC98
-bool MultiplayerPrompts_util_helper_8266C680(NetPeer* peer, uint32_t id, uint64_t now,
+bool NetPeer_SendPacket(NetPeer* peer, uint32_t id, uint64_t now,
                                              OutgoingPacket* packet); // 0x8266C680, false when it couldn't go
-int32_t MultiplayerPrompts_util_helper_8266D278(const SockAddrIn* from, BitStream* stream); // 0x8266D278, -1 if refused
-int32_t MultiplayerPrompts_util_helper_8266D550(NetPeer* peer, int32_t id, uint64_t now, int32_t direction,
+int32_t Network_GetOrAcceptSender(const SockAddrIn* from, BitStream* stream); // 0x8266D278, -1 if refused
+int32_t Network_HandleRelayedPacket(NetPeer* peer, int32_t id, uint64_t now, int32_t direction,
                                                 int32_t unnamed, BitStream* stream, int32_t size); // 0x8266D550
-void MultiplayerPrompts_util_helper_8266DCA8(NetPeer* peer, int32_t from, int32_t origin, NetMessage* message,
+void NetPeer_ReceiveMessage(NetPeer* peer, int32_t from, int32_t origin, NetMessage* message,
                                              uint64_t now, int32_t kind); // 0x8266DCA8
-bool MultiplayerPrompts_util_helper_8266E470(int32_t socket, int32_t id); // 0x8266E470
-void MultiplayerPrompts_util_helper_8266CE80(uint32_t peer); // 0x8266CE80, sends what's due to the peer
-void MultiplayerPrompts_util_helper_8266D1A8(); // 0x8266D1A8, sends to every peer and drops lost acks
-void MultiplayerPrompts_util_helper_8266EE08(); // 0x8266EE08, reads every socket and loopback queue
-void MultiplayerPrompts_util_helper_8266EF68(); // 0x8266EF68, hands each peer's received messages on
-void MultiplayerPrompts_util_helper_8266F338(NetPeer* peer); // 0x8266F338, drops acks older than 2 s
+bool Network_ReceivePacket(int32_t socket, int32_t id); // 0x8266E470
+void Network_SendDueToPeer(uint32_t peer); // 0x8266CE80, sends what's due to the peer
+void Network_SendToAllPeers(); // 0x8266D1A8, sends to every peer and drops lost acks
+void Network_ReceiveAllPackets(); // 0x8266EE08, reads every socket and loopback queue
+void Network_DeliverReceivedMessages(); // 0x8266EF68, hands each peer's received messages on
+void NetPeer_DropLostAckRequests(NetPeer* peer); // 0x8266F338, drops acks older than 2 s
 
 // The sequence numbers and the stats.
-bool MultiplayerPrompts_util_826752E8(const NetMessage* message, int32_t packet); // 0x826752E8, it went out in it
+bool NetMessage_WasSentInPacket(const NetMessage* message, int32_t packet); // 0x826752E8, it went out in it
 // Reads a message type and makes one of it; null for a bad type or one the broadcast peer may not send.
-NetMessage* MultiplayerPrompts_util_helper_82675350(BitStream* stream, int32_t peer); // 0x82675350
-PeerSequenceState** SharedVf0_util_helper_826753E0(); // 0x826753E0, one block: the table, then each type's state
-void MultiplayerPrompts_util_helper_82675548(int32_t peer, int32_t type, uint8_t missed); // 0x82675548, a stat per bit
+NetMessage* NetMessage_CreateFromStream(BitStream* stream, int32_t peer); // 0x82675350
+PeerSequenceState** PeerSequenceStates_Create(); // 0x826753E0, one block: the table, then each type's state
+void NetworkStats_CountMissed(int32_t peer, int32_t type, uint8_t missed); // 0x82675548, a stat per bit
 // Moves the newest received up to the number, counting the numbers it skips that never arrived.
-void MultiplayerPrompts_util_helper_826755C0(PeerSequenceState** state, int32_t type, uint32_t sequence); // 0x826755C0
-void MultiplayerPrompts_util_826757B0(PeerSequenceState** state, const IntrusiveList* list); // 0x826757B0
+void PeerSequenceStates_AdvanceNewest(PeerSequenceState** state, int32_t type, uint32_t sequence); // 0x826755C0
+void PeerSequenceStates_LowerOldestQueued(PeerSequenceState** state, const IntrusiveList* list); // 0x826757B0
 // Marks the number received; false for a repeat or one outside the window.
-bool MultiplayerPrompts_util_82675890(PeerSequenceState** state, int32_t type, uint32_t sequence); // 0x82675890
-bool MultiplayerPrompts_util_82675A00(int32_t peer, int32_t kind); // 0x82675A00, whether the stats count it
-void Network_InitSessions_helper_82675A78(); // 0x82675A78, clears all but this update's stats
-void MultiplayerPrompts_util_helper_8225FBF0(); // 0x8225FBF0, clears this update's stats
-void MultiplayerPrompts_util_helper_821D3190(); // 0x821D3190, moves the stats on to a new second when there is one
-void Network_InitSessions_helper_82675B50(int32_t count); // 0x82675B50, makes the per type stats
-void Network_InitSessions_helper_82675C20(int32_t type, const char* name); // 0x82675C20
+bool PeerSequenceStates_MarkReceived(PeerSequenceState** state, int32_t type, uint32_t sequence); // 0x82675890
+bool NetworkStats_CountsPeer(int32_t peer, int32_t kind); // 0x82675A00, whether the stats count it
+void NetworkStats_ClearTotals(); // 0x82675A78, clears all but this update's stats
+void NetworkStats_ClearThisUpdate(); // 0x8225FBF0, clears this update's stats
+void NetworkStats_AdvanceSecond(); // 0x821D3190, moves the stats on to a new second when there is one
+void NetworkStats_CreateMessageTypes(int32_t count); // 0x82675B50, makes the per type stats
+void NetworkStats_SetMessageTypeName(int32_t type, const char* name); // 0x82675C20
 // Adds value to the peer's counter for the stat, and flagged to its flagged sum; kind 2 is the peer itself.
-void MultiplayerPrompts_util_82675C90(int32_t peer, int32_t kind, int32_t stat, int32_t value,
+void NetworkStats_AddForPeer(int32_t peer, int32_t kind, int32_t stat, int32_t value,
                                       int32_t flagged); // 0x82675C90
-void MultiplayerPrompts_util_82675DB0(int32_t type, int32_t stat, int32_t value, int32_t flagged); // 0x82675DB0
-void MultiplayerPrompts_shared_82675E70(int32_t peer, int32_t kind, int32_t value); // 0x82675E70, keeps stat 43's peak
+void NetworkStats_AddForMessageType(int32_t type, int32_t stat, int32_t value, int32_t flagged); // 0x82675DB0
+void NetworkStats_KeepPeakPacketSize(int32_t peer, int32_t kind, int32_t value); // 0x82675E70, keeps stat 43's peak
 
 // A packet the capture keeps, 56 bytes on the Xbox.
 struct CapturedPacket // 0x82675FF8
@@ -311,6 +311,6 @@ struct PacketCapture // 0x82675F70
 extern uint16_t g_nextCaptureNumber; // 0x82E1AAB8, the next capture number
 extern int32_t g_lastCaptureNumber;  // 0x82D89574, the last one, or -1
 extern uint32_t g_captureDisabled; // 0x82D895D8, set, nothing is captured
-PacketCapture* MultiplayerPrompts_shared_82675F70(); // 0x82675F70
-void MultiplayerPrompts_shared_82675FF8(PacketCapture* capture, const BitStream* stream, int32_t peer, int32_t relayedPeer,
+PacketCapture* PacketCapture_Get(); // 0x82675F70
+void PacketCapture_AddPacket(PacketCapture* capture, const BitStream* stream, int32_t peer, int32_t relayedPeer,
                                         int32_t kind, bool sent, bool isSplit, uint64_t now); // 0x82675FF8

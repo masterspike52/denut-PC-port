@@ -18,7 +18,7 @@ public:
     virtual int32_t GetParam(uint8_t index, uint32_t type, XAudioEffectParam* value) = 0;
     virtual int32_t SetParam(uint8_t index, uint32_t type, const float* value) = 0; // an XAudioEffectParam
     virtual int32_t GetContext(void** context) = 0;
-    virtual int32_t Process(void* context) = 0; // in place; Common_util_8264E7B0 gives the samples
+    virtual int32_t Process(void* context) = 0; // in place; XAudioEffect_GetFrameBuffer gives the samples
 };
 
 // XAudioEffectInfo::flags's bits.
@@ -49,7 +49,7 @@ public:
     void vf2() override {}
     void vf3() override {}
     void vf4() override {}
-    void* vf5(uint32_t size) override;
+    void* Allocate(uint32_t size) override;
 
 private:
     std::vector<void*> blocks;

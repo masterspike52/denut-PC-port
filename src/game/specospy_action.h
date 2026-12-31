@@ -57,7 +57,7 @@ struct SpecospyParams
 static_assert(sizeof(SpecospyParams) == 0xB0);
 
 // The Spec-O-Spy's action (vtable 0x8211598C), 480 bytes on the Xbox.
-class SpecospyAction final : public Entity_156C
+class SpecospyAction final : public SpecospyActionBase
 {
 public:
     SpecospyAction(void* body, GameWorld* world);           // 0x82339708

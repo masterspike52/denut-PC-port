@@ -29,7 +29,7 @@ static_assert(sizeof(EntityAvatarIncidentalButterflyParams) == 0x1E8);
 // One of the models' nodes a butterfly can go to.
 struct ButterflyTarget
 {
-    const EntityAudioPoint10* node; // 0x00
+    const ModelNode* node; // 0x00
     const Entity* entity;           // 0x04, whose node it is
 };
 
@@ -37,17 +37,17 @@ const ObjectClass* EntityAvatarIncidentalButterfly_GetClass();                  
 void EntityAvatarIncidentalButterfly_GetSize(ObjectSizes* sizes);                            // 0x82403F78
 int32_t EntityAvatarIncidentalButterfly_Init(Object* object, const ObjCreateParams* params); // 0x82404020
 void EntityAvatarIncidentalButterfly_Destroy(Object* object);                                // 0x82404198
-void EntityAvatarIncidentalButterfly_Slot5(Entity* entity, GameWorld* world);                // 0x824041D8
+void EntityAvatarIncidentalButterfly_Step(Entity* entity, GameWorld* world);                // 0x824041D8
 void EntityAvatarIncidentalButterfly_HandleMessage(Object* object, void* message);           // 0x824042D8
-WorldDrawEntry* EntityAvatarIncidentalButterfly_Slot12(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* EntityAvatarIncidentalButterfly_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                                     WorldDrawList* list); // 0x82404390
 // One of the targets in the shape, at random; target stays as it is without one.
 void EntityAvatarIncidentalButterfly_PickRandomTargetPoint(Entity* entity, Vec4* target); // 0x82404A60
 // Leaves only the targets in the shape on the list, which moves.
-void EntityAvatarIncidentalButterfly_shared_helper(Array** targets, const LevelShape* shape); // 0x82404BA0
+void EntityAvatarIncidentalButterfly_KeepTargetsInShape(Array** targets, const LevelShape* shape); // 0x82404BA0
 int32_t EntityAvatarIncidentalButterfly_CollectTargetNodes(void* entry, void* context);       // 0x82404C80
 void EntityAvatarIncidentalButterfly_SteerButterfly(
-    Entity* entity, Entity_AC0IncidentalButterfly::Butterfly* butterfly); // 0x82404D70
+    Entity* entity, EntityAvatarIncidentalButterflyState::Butterfly* butterfly); // 0x82404D70
 
 // A swarm about a centre that moves in a level shape.
 struct EntityAvatarIncidentalSwarmParams : AvatarParams
@@ -69,7 +69,7 @@ const ObjectClass* EntityAvatarIncidentalSwarm_GetClass();                      
 void EntityAvatarIncidentalSwarm_GetSize(ObjectSizes* sizes);                            // 0x82404EF0
 int32_t EntityAvatarIncidentalSwarm_Init(Object* object, const ObjCreateParams* params); // 0x82404F98
 void EntityAvatarIncidentalSwarm_Destroy(Object* object);                                // 0x82405328
-void EntityAvatarIncidentalSwarm_Slot5(Entity* entity, GameWorld* world);                // 0x82405370
+void EntityAvatarIncidentalSwarm_Step(Entity* entity, GameWorld* world);                // 0x82405370
 void EntityAvatarIncidentalSwarm_HandleMessage(Object* object, void* message);           // 0x82405D48
-WorldDrawEntry* EntityAvatarIncidentalSwarm_Slot12(Entity* entity, void* const* localPlayers,
+WorldDrawEntry* EntityAvatarIncidentalSwarm_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                                 WorldDrawList* list); // 0x82405E28

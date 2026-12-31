@@ -43,7 +43,7 @@ constexpr int32_t kActionMemoryClass = 41; // HK_MEMORY_CLASS_ACTION
 constexpr int32_t kStateFly = 61;
 constexpr int32_t kStateLedgeGrab = 92;
 
-void SetTarget(EntityAC8* body, const Vec4& velocity) // its targetVelocity
+void SetTarget(ActorBody* body, const Vec4& velocity) // its targetVelocity
 {
     body->targetVelocity[0] = velocity.x;
     body->targetVelocity[1] = velocity.y;
@@ -55,7 +55,7 @@ void SlowByGravity(Entity* entity)
 {
     const float gravity = entity->world->gravityScale;
     if (gravity != 1.0f && gravity != 0.0f)
-        Actor_SetAnimSlotSpeed(entity, 0, GetF32_8_wrapper_wrapper(entity, 0) / gravity);
+        Actor_SetAnimSlotDuration(entity, 0, Actor_GetAnimSlotDuration(entity, 0) / gravity);
 }
 
 struct EntityStateFall : ActorState
@@ -104,18 +104,18 @@ int32_t entityStateFall_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFall*>(object);
     const auto* const own = static_cast<const EntityStateFallParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->landState = StateByName(own->landState);
     self->aliveLandState = StateByName(own->aliveLandState);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->bounceState = StateByName(own->bounceState);
     self->slideState = StateByName(own->slideState);
-    Common_util_8253FE40(&self->flagPressState, &own->flagPressState);
+    StateFlagButtons_ReadParams(&self->flagPressState, &own->flagPressState);
     self->climbsPoles = own->climbsPoles;
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     if (!own->ignoresLedges)
-        self->grabsLedges = body->states.states && Common_util_821C5540(&body->states, kStateLedgeGrab);
+        self->grabsLedges = body->states.states && actorBody_FindState(&body->states, kStateLedgeGrab);
     SetFlag(body, kActorBodyFlagIsFalling);
     if (body->capsule)
         body->capsule->flags |= 0x10u;
@@ -123,12 +123,12 @@ int32_t entityStateFall_Init(Object* object, const ObjCreateParams* params)
     body->rightStickByCamera = 0;
     PushAcceleration(body, own->accelerationScale);
     self->speedScaleBefore = body->speedScale;
-    body->speedScale = Common_util_823D09D0(entity, 1) / TopSpeed(body) * own->speedFactor;
+    body->speedScale = Entity_GetStat(entity, 1) / TopSpeed(body) * own->speedFactor;
     self->minVelocityYBefore = body->minVelocityY;
     if (own->minVelocityY < 0.0f)
         body->minVelocityY = own->minVelocityY;
-    if (const int32_t callout = Common_util_82223760(own->callout))
-        Common_util_82223698(entity, callout, nullptr);
+    if (const int32_t callout = AvatarCallout_FindId(own->callout))
+        Entity_RunCallouts(entity, callout, nullptr);
     SlowByGravity(entity);
     return 1;
 }
@@ -137,8 +137,8 @@ int32_t entityStateFall_Init(Object* object, const ObjCreateParams* params)
 void entityStateFall_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateFall*>(object);
-    EntityAC8* const body = self->body;
-    Common_util_8239F790(&body->entity->soundSlots[1].handle, true, 0);
+    ActorBody* const body = self->body;
+    AudioEmitter_Release(&body->entity->soundSlots[1].handle, true, 0);
     ClearFlag(body, kActorBodyFlagIsFalling);
     if (body->capsule)
         body->capsule->flags &= ~0x10u;
@@ -148,29 +148,29 @@ void entityStateFall_Destroy(Object* object)
 }
 
 // 0x8245F2D0
-void entityStateFall_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateFall_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateFall*>(object);
     self->runTime += entity->frameTime;
     float angle;
     float amount;
-    Common_util_82230748(body, pad, &angle, &amount);
+    actorBody_GetStickAngleAndAmount(body, pad, &angle, &amount);
     Vec4 velocity{};
     if (amount > 0.0f)
     {
         body->rootMotionAngles[1] = angle;
-        velocity = cameraModeGame_util_8221EEB8(Vec4{}, 0.0f, angle, body->entity->scaleZ * (TopSpeed(body) * amount));
+        velocity = Vector3_MoveAlongAngles(Vec4{}, 0.0f, angle, body->entity->scaleZ * (TopSpeed(body) * amount));
     }
     SetTarget(body, velocity);
-    Common_util_822302C8(body);
-    if (Common_util_821F31D0(self, &self->waterState))
+    actorBody_StandUpright(body);
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
     if (!Flag(body, kActorBodyFlagIsOnTheFloor))
     {
-        if (Common_util_821F3368(entity, self, pad, &self->interactions) || Common_util_82540100(self, &self->climbsPoles))
+        if (actorState_UpdateInteractions(entity, self, pad, &self->interactions) || actorState_ChangeOnReachingClimbPole(self, &self->climbsPoles))
             return;
-        if (Common_util_821F2E00(self, pad, &self->flagPressState) && body->buddy && body->buddy->phase)
-            Common_util_823CC4F0(body);
+        if (actorState_ChangeOnPressUnlessFlagged(self, pad, &self->flagPressState) && body->buddy && body->buddy->phase)
+            actorBody_StopBuddy(body);
         return;
     }
 
@@ -179,21 +179,21 @@ void entityStateFall_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
     body->fallStartPosition[0] = position.x;
     body->fallStartPosition[1] = position.y;
     body->fallStartPosition[2] = position.z;
-    if (Common_util_821F3118(self, &self->slideState, 0) || entityStateFall_util_82540520(self, &self->bounceState))
+    if (actorState_ChangeOnSliding(self, &self->slideState, 0) || actorState_BounceOffFloor(self, &self->bounceState))
         return;
     const Vec4 still{};
     Actor_SetVelocity(body, &still, false);
     SetTarget(body, still);
     if (!self->landState)
     {
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
         return;
     }
     const float damage =
-        Math_Remap(from - entity->position.y, Common_util_823D09D0(entity, 26), Common_util_823D09D0(entity, 27),
-                   Common_util_823D09D0(entity, 28), Common_util_823D09D0(entity, 29));
+        Math_Remap(from - entity->position.y, Entity_GetStat(entity, 26), Entity_GetStat(entity, 27),
+                   Entity_GetStat(entity, 28), Entity_GetStat(entity, 29));
     if (damage > 0.0f)
-        entityStateFall_util(body, damage);
+        actorBody_TakeDamage(body, damage);
     WorldMessage message{};
     WorldMessage_Init(&message, kMsgActorFallCrashLand);
     Send(entity, &message);
@@ -201,11 +201,11 @@ void entityStateFall_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
 }
 
 // 0x8245F610
-void entityStateFall_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateFall_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateFall*>(object);
     if (!StepFlip(self, &self->interactions) && self->grabsLedges)
-        Common_util_825405F8(self);
+        actorState_ChangeOnReachingLedge(self);
 }
 
 // 0x8245EF40
@@ -213,8 +213,8 @@ const ObjectClass* EntityStateFall_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFall_GetSize, entityStateFall_Init,
                                                 entityStateFall_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateFall_Slot5,
-                                               entityStateFall_Slot6};
+                                               entityStateFall_Step,
+                                               entityStateFall_LateStep};
     return &objectClass;
 }
 
@@ -231,7 +231,7 @@ struct EntityStateFlip : ActorState
     float flipRadius;               // 0x78, how far round there
     float maxStickAmount;           // 0x7C, the most the stick steers it
     StateCallout waterState;        // 0x80
-    StateOffFloor offFloorState;    // 0x8C
+    StateOnFloor onFloorState;    // 0x8C
     StateInteractions interactions; // 0x98
     GravityGunBeam* beam;           // 0xC4, the beam to what it flips
     void* flippedBody;              // 0xC8, that's body
@@ -250,9 +250,9 @@ struct EntityStateFlipParams : ActorStateParams
     float turnScale;                      // 0x13C, how much its turning is scaled
     float maxStickAmount;                 // 0x140
     StateCalloutParams waterState;        // 0x144
-    char offFloorState[0x40];             // 0x1C8
-    int32_t offFloorIgnoresMovable;       // 0x208
-    int32_t offFloorIgnoresTarget;        // 0x20C
+    char onFloorState[0x40];             // 0x1C8
+    int32_t onFloorIgnoresMovable;       // 0x208
+    int32_t onFloorIgnoresTarget;        // 0x20C
     StateInteractionsParams interactions; // 0x210
     uint8_t unk31C[4];
 };
@@ -283,7 +283,7 @@ int32_t entityStateFlip_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFlip*>(object);
     const auto* const own = static_cast<const EntityStateFlipParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->afterState = StateByName(own->afterState);
     self->activeFlag = FlagByName(own->activeFlag);
     self->flipTime = own->flipTime;
@@ -292,11 +292,11 @@ int32_t entityStateFlip_Init(Object* object, const ObjCreateParams* params)
     self->flipHeight = own->flipHeight;
     self->flipRadius = own->flipRadius;
     self->maxStickAmount = own->maxStickAmount;
-    Common_util_8253FED8(&self->waterState, &own->waterState);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     PushTurnRecords(body);
-    Common_util_8227C5C0(body, own->turnScale);
+    actorBody_ScaleTurnRecords(body, own->turnScale);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
     body->leftStickByCamera = 1;
@@ -308,7 +308,7 @@ int32_t entityStateFlip_Init(Object* object, const ObjCreateParams* params)
 void entityStateFlip_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateFlip*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     PopTurnRecords(body);
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
@@ -317,11 +317,11 @@ void entityStateFlip_Destroy(Object* object)
 }
 
 // 0x8245F938
-void entityStateFlip_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateFlip_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateFlip*>(object);
     self->runTime += entity->frameTime;
-    Common_util_82230808(body, pad, self->maxStickAmount, 0, 0, 0, 0, 0.0f, 0);
+    actorBody_MoveByStick(body, pad, self->maxStickAmount, 0, 0, 0, 0, 0.0f, 0);
     if (self->beam)
     {
         if (self->beamTimeLeft != 0.0f)
@@ -333,14 +333,14 @@ void entityStateFlip_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
     }
     if (!self->noGravity)
     {
-        if (Common_util_821F31D0(self, &self->waterState))
+        if (actorState_ChangeOnEnteringWater(self, &self->waterState))
             return;
     }
-    else if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+    else if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
     {
         return;
     }
-    if (Common_util_821F3368(entity, self, pad, &self->interactions))
+    if (actorState_UpdateInteractions(entity, self, pad, &self->interactions))
         return;
     const Animation* const animation = PrimaryAnimation(entity);
     if ((Actor_GetPrimaryAnimTime(entity) >= self->breakOutTime && !StickIdle(pad, entity)) || !animation ||
@@ -349,11 +349,11 @@ void entityStateFlip_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
 }
 
 // 0x8245FAF0
-void entityStateFlip_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateFlip_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateFlip*>(object);
     if (PrimaryCrossed(entity, self->flipTime))
-        entityStateFlip_util(entity, self->flipDistance, self->flipHeight, self->flipRadius, 0);
+        Entity_FlipInReach(entity, self->flipDistance, self->flipHeight, self->flipRadius, 0);
     const bool over = Actor_GetPrimaryAnimTime(entity) >= self->breakOutTime;
     StepFlip(self, &self->interactions);
     if (!over && self->flippedBody)
@@ -400,8 +400,8 @@ const ObjectClass* EntityStateFlip_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFlip_GetSize, entityStateFlip_Init,
                                                 entityStateFlip_Destroy, entityStateFlip_HandleMessage, nullptr},
-                                               entityStateFlip_Slot5,
-                                               entityStateFlip_Slot6};
+                                               entityStateFlip_Step,
+                                               entityStateFlip_LateStep};
     return &objectClass;
 }
 
@@ -426,7 +426,7 @@ struct EntityStateFly : ActorState
     float unk88;                           // 0x88
     float flightSettings[24];              // 0x8C, how it flies: 2 is its roll, 9 to 17 for 8253E5A8
     StateFlagButtons flagPressStates[2];   // 0xEC
-    StateOffFloor offFloorState;           // 0x104
+    StateOnFloor onFloorState;           // 0x104
     StateCallout waterState;               // 0x110
     int32_t climbsPoles;                   // 0x11C, the climb pole's
     int32_t mediumBefore;                  // 0x120, the body's medium from before
@@ -447,9 +447,9 @@ struct EntityStateFlyParams : ActorStateParams
     float unk1F8;
     float unk1FC;
     float flightSettings[24];                  // 0x200
-    char offFloorState[0x40];                  // 0x260
-    int32_t offFloorIgnoresMovable;            // 0x2A0
-    int32_t offFloorIgnoresTarget;             // 0x2A4
+    char onFloorState[0x40];                  // 0x260
+    int32_t onFloorIgnoresMovable;            // 0x2A0
+    int32_t onFloorIgnoresTarget;             // 0x2A4
     StateCalloutParams waterState;             // 0x2A8
     int32_t climbsPoles;                       // 0x32C
     StateFlagButtonsParams flagPressStates[2]; // 0x330
@@ -460,13 +460,13 @@ void PlayNext(EntityStateFly* self, const EntityAnimEntry* animation, int32_t ph
 {
     Entity* const entity = self->body->entity;
     entity->keepsAnimTime = 1;
-    Common_util_821C5848(entity, animation);
+    Entity_PlayAnimEntry(entity, animation);
     self->phase = phase;
 }
 } // namespace
 
 // 0x82279B98
-void entityStateFly_util(EntityAC8* body, int32_t on)
+void actorBody_SetAvoidsObstacles(ActorBody* body, int32_t on)
 {
     body->mover->avoidsObstacles = on;
     if (on)
@@ -475,10 +475,11 @@ void entityStateFly_util(EntityAC8* body, int32_t on)
         body->mover->avoidPush = Vec4{};
 }
 
-// 0x82460878. Has its vehicle's body face its target, or on ahead, a step at a time.
-void entityStateFly_Slot5_helper_82460878(Entity* entity)
+// 0x82460878. While it's in water, has its mover turn it to its target, or on ahead, a step at a time. Out of water
+// the mover's goal rotation is dropped.
+void entityStateFly_FaceTargetInWater(Entity* entity)
 {
-    EntityAC8* const body = entity->body;
+    ActorBody* const body = entity->body;
     if (body->physicsKind != 1)
         return;
     if (!entity->isPartlySubmerged && !entity->isProbeInWater)
@@ -489,8 +490,8 @@ void entityStateFly_Slot5_helper_82460878(Entity* entity)
     }
     const TargetBox* const target = entity->mind ? entity->mind->target : nullptr;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
-    const Vec4 ahead = Common_util_82208AE8(Vec4{}, angles[1], 1.0f);
+    Entity_GetWorldAngles(entity, angles);
+    const Vec4 ahead = Vector3_MoveAlongYaw(Vec4{}, angles[1], 1.0f);
     const Vec4 toward = target ? Vec4{target->shape.base.x - entity->position.x, target->shape.base.y - entity->position.y,
                                       target->shape.base.z - entity->position.z, 0.0f}
                                : ahead;
@@ -503,7 +504,7 @@ void entityStateFly_Slot5_helper_82460878(Entity* entity)
     turn = std::min(std::max(turn, -most), most);
     const float facing[3] = {0.0f, angles[1] + turn, 0.0f};
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(facing));
-    if (EntityAC8_704* const vehicle = body->mover)
+    if (ActorRigidMover* const vehicle = body->mover)
     {
         vehicle->goalRotation = rotation;
         vehicle->hasGoalRotation = 1;
@@ -511,11 +512,11 @@ void entityStateFly_Slot5_helper_82460878(Entity* entity)
 }
 
 // 0x82460678. Plays its level, low or steep animation as it comes to it.
-void entityStateFly_Slot5_helper(ActorState* state, EntityAC8* body)
+void entityStateFly_UpdateAnimation(ActorState* state, ActorBody* body)
 {
     auto* const self = static_cast<EntityStateFly*>(state);
     const Entity* const entity = body->entity;
-    const bool steep = Vec3_Normalize(entity->transform.r[2]).y < Math_Cos_8221C298(1.9198622f);
+    const bool steep = Vec3_Normalize(entity->transform.r[2]).y < Math_PolynomialCos(1.9198622f);
     const CastHit& ground = body->contacts[0];
     const bool high = !ground.isHit || entity->position.y - ground.position.y > self->lowHeight;
     switch (self->phase)
@@ -551,12 +552,12 @@ int32_t entityStateFly_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFly*>(object);
     const auto* const own = static_cast<const EntityStateFlyParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const char* const suffix = body->hasAnimationSuffix ? body->animationSuffix : nullptr;
-    self->levelAnimation = Common_util_8229BE40(entity, own->levelAnimation, suffix);
-    self->steepAnimation = Common_util_8229BE40(entity, own->steepAnimation, suffix);
-    self->lowAnimation = Common_util_8229BE40(entity, own->lowAnimation, suffix);
+    self->levelAnimation = Entity_PickAnim(entity, own->levelAnimation, suffix);
+    self->steepAnimation = Entity_PickAnim(entity, own->steepAnimation, suffix);
+    self->lowAnimation = Entity_PickAnim(entity, own->lowAnimation, suffix);
     self->lowHeight = own->lowHeight;
     self->unk74 = StateByName(own->unk16C);
     self->unk7C = own->unk1AC;
@@ -565,11 +566,11 @@ int32_t entityStateFly_Init(Object* object, const ObjCreateParams* params)
     self->unk84 = own->unk1F8;
     self->unk88 = own->unk1FC;
     std::memcpy(self->flightSettings, own->flightSettings, sizeof(self->flightSettings));
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->climbsPoles = own->climbsPoles;
     for (int i = 0; i < 2; ++i)
-        Common_util_8253FE40(&self->flagPressStates[i], &own->flagPressStates[i]);
+        StateFlagButtons_ReadParams(&self->flagPressStates[i], &own->flagPressStates[i]);
     self->mediumBefore = body->medium;
     body->medium = 2;
     self->gravityScaleBefore = body->gravityScale;
@@ -583,13 +584,13 @@ int32_t entityStateFly_Init(Object* object, const ObjCreateParams* params)
     PushTurnRecords(body);
     self->phase = kFlyLevel;
     if (self->levelAnimation)
-        Common_util_821C5848(entity, self->levelAnimation);
-    Actor_SetAnimSlotSpeed(entity, 0, self->animationSpeed);
+        Entity_PlayAnimEntry(entity, self->levelAnimation);
+    Actor_SetAnimSlotDuration(entity, 0, self->animationSpeed);
     if (body->physicsKind == 1)
     {
         SetFlag(body, kActorBodyFlagPushAgainstContactAvatars);
         if (entity->mind && entity->mind->target)
-            entityStateFly_util(body, 1);
+            actorBody_SetAvoidsObstacles(body, 1);
     }
     return 1;
 }
@@ -598,7 +599,7 @@ int32_t entityStateFly_Init(Object* object, const ObjCreateParams* params)
 void entityStateFly_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateFly*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
     ClearFlag(body, kActorBodyFlagIsFlying);
@@ -610,39 +611,39 @@ void entityStateFly_Destroy(Object* object)
     if (body->physicsKind == 1)
     {
         ClearFlag(body, kActorBodyFlagPushAgainstContactAvatars);
-        entityStateFly_util(body, 0);
+        actorBody_SetAvoidsObstacles(body, 0);
         body->mover->hasGoalRotation = 0;
     }
 }
 
 // 0x824604F0
-void entityStateFly_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateFly_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateFly*>(object);
     if (body->mover && (!entity->mind || !entity->mind->target))
-        entityStateFly_util(body, Flag(body, kActorBodyFlagIsFlocking) || Flag(body, kActorBodyFlagIsFlockLeader));
-    entityStateFly_Slot5_helper_82460878(entity);
+        actorBody_SetAvoidsObstacles(body, Flag(body, kActorBodyFlagIsFlocking) || Flag(body, kActorBodyFlagIsFlockLeader));
+    entityStateFly_FaceTargetInWater(entity);
     self->runTime += entity->frameTime;
-    if (Common_util_821F31D0(self, &self->waterState))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
-    if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+    if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
         return;
     for (const StateFlagButtons& record : self->flagPressStates)
     {
-        if (Common_util_821F2E00(self, pad, &record))
+        if (actorState_ChangeOnPressUnlessFlagged(self, pad, &record))
             return;
     }
-    if (Common_util_82540100(self, &self->climbsPoles))
+    if (actorState_ChangeOnReachingClimbPole(self, &self->climbsPoles))
         return;
     if (Flag(body, kActorBodyFlagIsSwimming) && !body->entity->isProbeInWater)
     {
         self->nextState = kStateFly;
         return;
     }
-    entityStateFly_Slot5_helper(self, body);
+    entityStateFly_UpdateAnimation(self, body);
     const float* const how = self->flightSettings;
-    entityStateDriveBuggy_util_8253E4A0(body, pad, how[2]);
-    entityStateDriveBuggy_util_8253E5A8(body, pad, how[15], how[9], how[10], how[13], how[14], how[11], how[12],
+    actorBody_TurnWithBothSticks(body, pad, how[2]);
+    actorBody_FlyByPitch(body, pad, how[15], how[9], how[10], how[13], how[14], how[11], how[12],
                                         how[17], how[16]);
 }
 
@@ -651,7 +652,7 @@ const ObjectClass* EntityStateFly_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFly_GetSize, entityStateFly_Init,
                                                 entityStateFly_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateFly_Slot5,
+                                               entityStateFly_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -662,7 +663,7 @@ struct EntityStateFlyStill : ActorState
 {
     int32_t moveState;           // 0x60, the state the stick changes to
     int32_t activeFlag;          // 0x64, a flag it sets
-    StateOffFloor offFloorState; // 0x68
+    StateOnFloor onFloorState; // 0x68
     StateCallout waterState;     // 0x74
     int32_t mediumBefore;        // 0x80, the body's medium from before
     float gravityScaleBefore;    // 0x84, and its gravityScale
@@ -671,9 +672,9 @@ struct EntityStateFlyStillParams : ActorStateParams
 {
     char moveState[0x40];           // 0xA8
     char activeFlag[0x40];          // 0xE8
-    char offFloorState[0x40];       // 0x128
-    int32_t offFloorIgnoresMovable; // 0x168
-    int32_t offFloorIgnoresTarget;  // 0x16C
+    char onFloorState[0x40];       // 0x128
+    int32_t onFloorIgnoresMovable; // 0x168
+    int32_t onFloorIgnoresTarget;  // 0x16C
     StateCalloutParams waterState;  // 0x170
 };
 static_assert(sizeof(EntityStateFlyStillParams) == 0x1F4);
@@ -691,11 +692,11 @@ int32_t entityStateFlyStill_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateFlyStill*>(object);
     const auto* const own = static_cast<const EntityStateFlyStillParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->moveState = StateByName(own->moveState);
     self->activeFlag = FlagByName(own->activeFlag);
-    self->offFloorState = {StateByName(own->offFloorState), own->offFloorIgnoresMovable, own->offFloorIgnoresTarget};
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+    self->onFloorState = {StateByName(own->onFloorState), own->onFloorIgnoresMovable, own->onFloorIgnoresTarget};
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->mediumBefore = body->medium;
     body->medium = 2;
     self->gravityScaleBefore = body->gravityScale;
@@ -712,7 +713,7 @@ int32_t entityStateFlyStill_Init(Object* object, const ObjCreateParams* params)
 void entityStateFlyStill_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateFlyStill*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     ClearFlag(body, kActorBodyFlagIsFlying);
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
@@ -721,18 +722,18 @@ void entityStateFlyStill_Destroy(Object* object)
 }
 
 // 0x82461908
-void entityStateFlyStill_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateFlyStill_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateFlyStill*>(object);
     self->runTime += entity->frameTime;
-    Common_util_822302C8(body);
+    actorBody_StandUpright(body);
     const Vec4 still{};
     Actor_SetVelocity(body, &still, false);
     SetTarget(body, still);
-    Common_util_82230320(self, nullptr);
-    if (self->offFloorState.state && Common_util_82540248(self, &self->offFloorState))
+    actorState_PlayAnimOnLoopEnd(self, nullptr);
+    if (self->onFloorState.state && actorState_ChangeOnDryFloor(self, &self->onFloorState))
         return;
-    if (Common_util_821F31D0(self, &self->waterState))
+    if (actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
     if (self->moveState && !StickIdle(pad, entity))
         self->nextState = self->moveState;
@@ -743,7 +744,7 @@ const ObjectClass* EntityStateFlyStill_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateFlyStill_GetSize, entityStateFlyStill_Init,
                                                 entityStateFlyStill_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateFlyStill_Slot5,
+                                               entityStateFlyStill_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }
@@ -826,7 +827,7 @@ struct EntityStateJumpParams : ActorStateParams
 static_assert(sizeof(EntityStateJumpParams) == 0x6BC);
 
 // Puts back the gravity the body had before it jumped.
-void RestoreGravity(EntityStateJump* self, EntityAC8* body)
+void RestoreGravity(EntityStateJump* self, ActorBody* body)
 {
     if (self->gravityRestored)
         return;
@@ -846,7 +847,7 @@ void entityStateJump_GetSize(ObjectSizes* sizes)
 void entityStateJump_SetPhase(ActorState* state, Entity* entity, int32_t phase)
 {
     auto* const self = static_cast<EntityStateJump*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->phase = phase;
     if (phase == 0)
     {
@@ -865,12 +866,12 @@ void entityStateJump_SetPhase(ActorState* state, Entity* entity, int32_t phase)
     }
     else if (phase == 1)
     {
-        Common_util_821C5848(entity, self->riseAnimation);
-        Actor_SetAnimSlotSpeed(entity, 0, self->riseDuration - self->runTime);
+        Entity_PlayAnimEntry(entity, self->riseAnimation);
+        Actor_SetAnimSlotDuration(entity, 0, self->riseDuration - self->runTime);
     }
     else if (phase == 2)
     {
-        Common_util_821C5848(entity, self->fallAnimation);
+        Entity_PlayAnimEntry(entity, self->fallAnimation);
     }
     SlowByGravity(entity);
 }
@@ -880,11 +881,11 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateJump*>(object);
     const auto* const own = static_cast<const EntityStateJumpParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     const char* const suffix = body->hasAnimationSuffix ? body->animationSuffix : nullptr;
-    self->riseAnimation = Common_util_8229BE40(entity, own->riseAnimation, suffix);
-    self->fallAnimation = Common_util_8229BE40(entity, own->fallAnimation, suffix);
+    self->riseAnimation = Entity_PickAnim(entity, own->riseAnimation, suffix);
+    self->fallAnimation = Entity_PickAnim(entity, own->fallAnimation, suffix);
     self->landState = StateByName(own->landState);
     self->earlyLandState = StateByName(own->earlyLandState);
     self->movingLandState = StateByName(own->movingLandState);
@@ -894,18 +895,18 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
     self->climbsPoles = own->climbsPoles;
     self->tightropeState = StateByName(own->tightropeState);
     for (int i = 0; i < 2; ++i)
-        Common_util_8253FE40(&self->flagPressStates[i], &own->flagPressStates[i]);
-    Common_util_8253FED8(&self->waterState, &own->waterState);
+        StateFlagButtons_ReadParams(&self->flagPressStates[i], &own->flagPressStates[i]);
+    StateCallout_ReadParams(&self->waterState, &own->waterState);
     self->dropState = StateByName(own->dropState);
     self->slideState = StateByName(own->slideState);
-    Common_util_821D3438(&self->interactions, &own->interactions);
+    StateInteractions_ReadParams(&self->interactions, &own->interactions);
     if (!self->waterState.state || (!body->checksDeepWater && !body->waterWatchCount))
     {
         WatchWater(body);
         self->splash.watchesWater = 1;
     }
     if (!own->ignoresLedges)
-        self->grabsLedges = body->states.states && Common_util_821C5540(&body->states, kStateLedgeGrab);
+        self->grabsLedges = body->states.states && actorBody_FindState(&body->states, kStateLedgeGrab);
 
     self->jumpDuration = own->jumpDuration;
     self->jumpHeight = own->jumpHeight;
@@ -923,10 +924,10 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
     if (self->animationValueIndex >= 0)
-        Common_util_822B0CC0(entity, static_cast<uint8_t>(self->animationValueIndex), 1, false);
+        Entity_SetModelValue(entity, static_cast<uint8_t>(self->animationValueIndex), 1, false);
     self->turnsOnFirstStep = own->turnsOnFirstStep;
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     self->yaw = angles[1];
     body->abilityDelays[2] = 0.0f;
     self->minVelocityYBefore = body->minVelocityY;
@@ -938,13 +939,13 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
         if (self->riseAnimation)
         {
             self->phase = 1;
-            Common_util_821C5848(entity, self->riseAnimation);
-            Actor_SetAnimSlotSpeed(entity, 0, self->riseDuration - self->runTime);
+            Entity_PlayAnimEntry(entity, self->riseAnimation);
+            Actor_SetAnimSlotDuration(entity, 0, self->riseDuration - self->runTime);
         }
         else
         {
             self->phase = 2;
-            Common_util_821C5848(entity, self->fallAnimation);
+            Entity_PlayAnimEntry(entity, self->fallAnimation);
         }
         SlowByGravity(entity);
         self->hasJumped = 1;
@@ -957,11 +958,11 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
     }
     if (body->capsule)
         body->capsule->flags |= 0x10u;
-    if (const int32_t callout = Common_util_82223760(own->callout))
-        Common_util_82223698(entity, callout, nullptr);
-    const int32_t held = Common_util_82223760(own->heldCallout);
+    if (const int32_t callout = AvatarCallout_FindId(own->callout))
+        Entity_RunCallouts(entity, callout, nullptr);
+    const int32_t held = AvatarCallout_FindId(own->heldCallout);
     if (held && entity->world)
-        Common_util_8229C850(entity->callouts, held, Group822755D0_823A8098, nullptr, entity, &self->calloutEffects);
+        AvatarCallout_RunWithId(entity->callouts, held, AvatarCallout_RunKeepingEffects, nullptr, entity, &self->calloutEffects);
     return 1;
 }
 
@@ -969,7 +970,7 @@ int32_t entityStateJump_Init(Object* object, const ObjCreateParams* params)
 void entityStateJump_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateJump*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->splash.watchesWater)
     {
@@ -979,7 +980,7 @@ void entityStateJump_Destroy(Object* object)
     if (self->activeFlag)
         ClearFlag(body, self->activeFlag);
     if (self->animationValueIndex >= 0)
-        Common_util_822B0CC0(entity, static_cast<uint8_t>(self->animationValueIndex), 0, false);
+        Entity_SetModelValue(entity, static_cast<uint8_t>(self->animationValueIndex), 0, false);
     if (body->capsule)
         body->capsule->flags &= ~0x10u;
     RestoreGravity(self, body);
@@ -987,38 +988,38 @@ void entityStateJump_Destroy(Object* object)
     PopAcceleration(body);
     body->speedScale = self->speedScaleBefore;
     body->ignoresRootMotion = 0;
-    Common_util_821B6020(entity, &self->calloutEffects);
+    CalloutEffects_Stop(entity, &self->calloutEffects);
     body->hasJumpGoal = 0;
 }
 
 // 0x82465938. Once the local player lets go of the button it falls again.
-void entityStateJump_Slot5_helper_82465938(ActorState* state, Entity* entity, EntityAC8* body, const WorldPad* pad)
+void entityStateJump_EndRiseOnRelease(ActorState* state, Entity* entity, ActorBody* body, const WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateJump*>(state);
     if (!IsLocal(entity) || self->startsInAir || self->buttonsReleased || !self->holdButtons || (Sample(pad).buttons & self->holdButtons))
         return;
     RestoreGravity(self, body);
     body->minVelocityY = self->minVelocityYBefore;
-    Common_util_821B6020(entity, &self->calloutEffects);
+    CalloutEffects_Stop(entity, &self->calloutEffects);
     self->buttonsReleased = 1;
 }
 
 // 0x82540440. Changes to next, letting go of what it carries, once it's stat 26 below where it last landed.
-bool entityStateJump_Slot5_helper_82540440(ActorState* state, const int32_t* next)
+bool entityStateJump_ChangeOnLongDrop(ActorState* state, const int32_t* next)
 {
-    EntityAC8* const body = state->body;
+    ActorBody* const body = state->body;
     const Entity* const entity = body->entity;
     if (!*next || entity->carriedBody || !body->tracksFallStart)
         return false;
-    if (body->fallStartPosition[1] - entity->position.y <= Common_util_823D09D0(entity, 26))
+    if (body->fallStartPosition[1] - entity->position.y <= Entity_GetStat(entity, 26))
         return false;
-    banjoactor_util_8253D990(body, 0);
+    actorBody_LetGoOfCarried(body, 0);
     state->nextState = *next;
     return true;
 }
 
 // 0x82465588
-bool entityStateJump_Slot5_helper(ActorState* state, Entity* entity, EntityAC8* body, const WorldPad* pad,
+bool entityStateJump_UpdatePhase(ActorState* state, Entity* entity, ActorBody* body, const WorldPad* pad,
                                   const Vec4* velocity)
 {
     auto* const self = static_cast<EntityStateJump*>(state);
@@ -1031,37 +1032,37 @@ bool entityStateJump_Slot5_helper(ActorState* state, Entity* entity, EntityAC8* 
     switch (self->phase)
     {
     case 0:
-        entityStateJump_Slot5_helper_82465938(self, entity, body, pad);
+        entityStateJump_EndRiseOnRelease(self, entity, body, pad);
         if (!animation || Animation_IsFinished(animation))
             entityStateJump_SetPhase(self, entity, 1);
         return false;
     case 1:
-        entityStateJump_Slot5_helper_82465938(self, entity, body, pad);
-        if (entityStateJump_Slot5_helper_82540440(self, &self->dropState))
+        entityStateJump_EndRiseOnRelease(self, entity, body, pad);
+        if (entityStateJump_ChangeOnLongDrop(self, &self->dropState))
             return true;
         if (!animation || Animation_IsFinished(animation))
             entityStateJump_SetPhase(self, entity, 2);
         return false;
     case 2:
-        entityStateJump_Slot5_helper_82465938(self, entity, body, pad);
-        return entityStateJump_Slot5_helper_82540440(self, &self->dropState);
+        entityStateJump_EndRiseOnRelease(self, entity, body, pad);
+        return entityStateJump_ChangeOnLongDrop(self, &self->dropState);
     default:
         return false;
     }
 }
 
 // 0x824659F8. What landing changes to.
-bool entityStateJump_Slot5_helper_824659F8(ActorState* state, Entity* entity, EntityAC8* body, const WorldPad* pad,
+bool entityStateJump_CheckLanding(ActorState* state, Entity* entity, ActorBody* body, const WorldPad* pad,
                                            float time)
 {
     auto* const self = static_cast<EntityStateJump*>(state);
     if (time <= 0.1f || !Flag(body, kActorBodyFlagIsOnTheFloor) || body->entity->velocity.y > 0.0f)
         return false;
-    if (Common_util_821F3118(self, &self->slideState, 0))
+    if (actorState_ChangeOnSliding(self, &self->slideState, 0))
         return true;
-    Common_util_823A2BE0(body);
-    Common_util_82223698(entity, 161, nullptr);
-    if (entityStateFall_util_82540520(self, &self->bounceState))
+    actorBody_PlayLandingCallout(body);
+    Entity_RunCallouts(entity, 161, nullptr);
+    if (actorState_BounceOffFloor(self, &self->bounceState))
         return true;
     body->timersRun = 1;
     body->abilityDelays[2] = 0.3f;
@@ -1073,16 +1074,16 @@ bool entityStateJump_Slot5_helper_824659F8(ActorState* state, Entity* entity, En
         if (self->landState && self->phase == 2)
             self->nextState = self->landState;
         else
-            self->nextState = self->earlyLandState ? self->earlyLandState : ClassState28(body);
+            self->nextState = self->earlyLandState ? self->earlyLandState : actorState_GetStandState(body);
         return true;
     }
     body->entity->usesFirstMixFlag = 1;
-    self->nextState = self->movingLandState ? self->movingLandState : ClassState2C(body);
+    self->nextState = self->movingLandState ? self->movingLandState : actorState_GetWalkState(body);
     return false;
 }
 
 // 0x82316A10. Whether the sphere touches the tube, which hangs from joint to joint; along is how far along it that is.
-bool entityStateJump_util_helper_82316A10(const TightropeEffect* tube, const Vec4* point, float radius, float* along)
+bool TightropeEffect_TouchesSphere(const TightropeEffect* tube, const Vec4* point, float radius, float* along)
 {
     const float x = tube->ropeEnd.x - tube->ropeStart.x;
     const float z = tube->ropeEnd.z - tube->ropeStart.z;
@@ -1105,7 +1106,7 @@ bool entityStateJump_util_helper_82316A10(const TightropeEffect* tube, const Vec
 }
 
 // 0x825320F0. The first of the level's tightropes the sphere touches, or null.
-LevelTube* entityStateJump_util_helper_825320F0(LevelTubes* block,
+LevelTube* LevelTubes_FindTouchingSphere(LevelTubes* block,
                                                                      const Vec4* point, float radius, float* along)
 {
     for (auto* entry = InlineArray_Begin<LevelTube>(block->tubes);
@@ -1113,7 +1114,7 @@ LevelTube* entityStateJump_util_helper_825320F0(LevelTubes* block,
     {
         if (entry->tube)
         {
-            if (entityStateJump_util_helper_82316A10(entry->tube, point, radius, along))
+            if (TightropeEffect_TouchesSphere(entry->tube, point, radius, along))
                 return entry;
             continue;
         }
@@ -1132,15 +1133,15 @@ LevelTube* entityStateJump_util_helper_825320F0(LevelTubes* block,
 }
 
 // 0x82249BB0. Changes to next with the tightrope it touches in the body's tightrope.
-bool entityStateJump_util_82249BB0(ActorState* state, const int32_t* next, int32_t jumped)
+bool actorState_ChangeOnTouchingTightrope(ActorState* state, const int32_t* next, int32_t jumped)
 {
-    EntityAC8* const body = state->body;
+    ActorBody* const body = state->body;
     Entity* const entity = body->entity;
     if (!*next || body->abilityDelays[5] > 0.0f)
         return false;
     float along;
     LevelTube* const entry =
-        entityStateJump_util_helper_825320F0(&entity->world->level->vehicleParams, &entity->position,
+        LevelTubes_FindTouchingSphere(&entity->world->level->vehicleParams, &entity->position,
                                              entity->modelScale * body->radius * entity->scaleZ, &along);
     if (!entry || along < 0.0f || along > 1.0f)
         return false;
@@ -1152,7 +1153,7 @@ bool entityStateJump_util_82249BB0(ActorState* state, const int32_t* next, int32
 }
 
 // 0x82465120
-void entityStateJump_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad* pad)
+void entityStateJump_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad* pad)
 {
     auto* const self = static_cast<EntityStateJump*>(object);
     Vec4 velocity = body->entity->velocity;
@@ -1168,7 +1169,7 @@ void entityStateJump_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
     }
     else
     {
-        Common_util_82230748(body, pad, &angle, &amount);
+        actorBody_GetStickAngleAndAmount(body, pad, &angle, &amount);
     }
     if (self->turnsOnFirstStep)
     {
@@ -1176,50 +1177,50 @@ void entityStateJump_Slot5(Object* object, EntityAC8* body, Entity* entity, Game
         {
             self->yaw = angle;
             const float up = velocity.y;
-            velocity = Common_util_82208AE8(Vec4{}, angle, TopSpeed(body) * amount);
+            velocity = Vector3_MoveAlongYaw(Vec4{}, angle, TopSpeed(body) * amount);
             velocity.y = up;
             Actor_SetVelocity(body, &velocity, false);
         }
         self->turnsOnFirstStep = 0;
     }
-    if (Common_util_821F3368(entity, self, pad, &self->interactions) ||
-        entityStateJump_Slot5_helper(self, entity, body, pad, &velocity))
+    if (actorState_UpdateInteractions(entity, self, pad, &self->interactions) ||
+        entityStateJump_UpdatePhase(self, entity, body, pad, &velocity))
         return;
-    entityStateJump_util(body, amount, angle, 1.0f, 0.0f, 0, 0, 0, 0, 0);
-    if (const Entity_AC4* const mind = entity->mind; mind && mind->facesJumpPoint)
+    actorBody_MoveTowardAngle(body, amount, angle, 1.0f, 0.0f, 0, 0, 0, 0, 0);
+    if (const ActorMind* const mind = entity->mind; mind && mind->facesJumpPoint)
     {
         body->facedPosition = mind->jumpFacePoint;
         Vector3_ToYaw(&self->yaw, Vec4{body->facedPosition.x - entity->position.x, body->facedPosition.y - entity->position.y,
                                           body->facedPosition.z - entity->position.z, 0.0f});
     }
     const float angles[3] = {0.0f, self->yaw, 0.0f};
-    Common_util_822276F0(body->entity, angles);
-    if ((self->startsInAir || entity->velocity.y <= 0.0f) && Common_util_821F31D0(self, &self->waterState))
+    Entity_SetWantedAngles(body->entity, angles);
+    if ((self->startsInAir || entity->velocity.y <= 0.0f) && actorState_ChangeOnEnteringWater(self, &self->waterState))
         return;
-    entityStateJump_util_82540958(body, &self->splash);
+    StateSplash_Step(body, &self->splash);
     if (!self->hasJumped)
         return;
     for (const StateFlagButtons& record : self->flagPressStates)
     {
-        if (!Common_util_821F2E00(self, pad, &record))
+        if (!actorState_ChangeOnPressUnlessFlagged(self, pad, &record))
             continue;
         if (body->buddy && body->buddy->phase)
-            Common_util_823CC4F0(body);
+            actorBody_StopBuddy(body);
         return;
     }
-    if (Common_util_821F2EC0(self, pad, &self->pressState, 1, 1) ||
-        entityStateJump_Slot5_helper_824659F8(self, entity, body, pad, self->timeSinceJump) ||
-        Common_util_82540100(self, &self->climbsPoles) || entityStateJump_util_82249BB0(self, &self->tightropeState, 1))
+    if (actorState_ChangeOnRecentPress(self, pad, &self->pressState, 1, 1) ||
+        entityStateJump_CheckLanding(self, entity, body, pad, self->timeSinceJump) ||
+        actorState_ChangeOnReachingClimbPole(self, &self->climbsPoles) || actorState_ChangeOnTouchingTightrope(self, &self->tightropeState, 1))
         return;
     self->timeSinceJump += entity->frameTime;
 }
 
 // 0x82465508
-void entityStateJump_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateJump_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateJump*>(object);
     if (!StepFlip(self, &self->interactions) && self->hasJumped && self->grabsLedges)
-        Common_util_825405F8(self);
+        actorState_ChangeOnReachingLedge(self);
 }
 
 // 0x82464A08
@@ -1227,8 +1228,8 @@ const ObjectClass* EntityStateJump_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateJump_GetSize, entityStateJump_Init,
                                                 entityStateJump_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateJump_Slot5,
-                                               entityStateJump_Slot6};
+                                               entityStateJump_Step,
+                                               entityStateJump_LateStep};
     return &objectClass;
 }
 
@@ -1254,28 +1255,28 @@ float LengthSq(const Vec4& v)
 float Facing(Entity* entity)
 {
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return angles[1];
 }
 // Has the vehicle's body turn to the rotation.
-void TurnTo(EntityAC8* body, const Vec4& rotation)
+void TurnTo(ActorBody* body, const Vec4& rotation)
 {
     body->mover->goalRotation = rotation;
     body->mover->hasGoalRotation = 1;
 }
-void TurnTo(EntityAC8* body, float yaw)
+void TurnTo(ActorBody* body, float yaw)
 {
     const float angles[3] = {0.0f, yaw, 0.0f};
     TurnTo(body, Quat_Normalize(Quat_FromEuler(angles)));
 }
 // Has it hold the position.
-void HoldAt(EntityAC8* body, const Vec4& position)
+void HoldAt(ActorBody* body, const Vec4& position)
 {
     body->mover->goalPosition = position;
     body->mover->hasGoalPosition = 1;
 }
 // Lets go of its mover's action, for it to be taken away.
-void DropAction(EntityAC8* body)
+void DropAction(ActorBody* body)
 {
     if (!body->mover->action)
         return;
@@ -1328,7 +1329,7 @@ float Reach(const Entity* vehicle, const Entity* entity, float distance)
            distance;
 }
 // Puts it on the vehicle, offset from its middle.
-void CatchOn(EntityStateJumpAtVehicle* self, EntityAC8* body, Entity* vehicle, const Vec4& offset)
+void CatchOn(EntityStateJumpAtVehicle* self, ActorBody* body, Entity* vehicle, const Vec4& offset)
 {
     body->mover->followedEntity = vehicle;
     body->mover->followPoint = offset;
@@ -1347,7 +1348,7 @@ struct NearestCell
 } // namespace
 
 // 0x8260E848
-int32_t entityStateJumpAtVehicle_Slot5_callback(const uint32_t* cell, void* context)
+int32_t entityStateJumpAtVehicle_KeepNearestCell(const uint32_t* cell, void* context)
 {
     auto* const search = static_cast<NearestCell*>(context);
     Entity* const vehicle = VehicleBlockGrid_GetCell(search->grid, cell)->vehicle;
@@ -1377,13 +1378,13 @@ int32_t entityStateJumpAtVehicle_Init(Object* object, const ObjCreateParams* par
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(object);
     const auto* const own = static_cast<const EntityStateJumpAtVehicleParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (body->physicsKind != 1)
         return 0;
     self->caughtState = StateByName(own->caughtState);
     self->unk64 = StateByName(own->unkE8);
-    const EntityStateJumpAtVehicleParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    const EntityStateJumpAtVehicleParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->leadTime = kind.leadTime;
     self->catchDistance = kind.catchDistance;
     self->upForce = kind.upForce;
@@ -1395,13 +1396,13 @@ int32_t entityStateJumpAtVehicle_Init(Object* object, const ObjCreateParams* par
     self->vehicle = target ? static_cast<Entity*>(target->entity) : nullptr;
     if (self->vehicle)
     {
-        if (Entity* const parent = Common_util_822179F0(self->vehicle))
+        if (Entity* const parent = Entity_GetParent(self->vehicle))
             self->vehicle = parent;
         const float reach = Reach(self->vehicle, entity, self->catchDistance);
         self->reachSquared = reach * reach;
     }
-    Common_util_8227B178(body, 63);
-    self->collisionRowBefore = Common_util_822A0A30(entity, nullptr, nullptr, nullptr);
+    actorBody_AddInvulnerability(body, 63);
+    self->collisionRowBefore = Entity_GetDamageRow(entity, nullptr, nullptr, nullptr);
     entity->collisionInfo.effectRow = -2;
     return 1;
 }
@@ -1410,14 +1411,14 @@ int32_t entityStateJumpAtVehicle_Init(Object* object, const ObjCreateParams* par
 void entityStateJumpAtVehicle_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     ClearFlag(body, kActorBodyFlagIsAttackingAttachAvatar);
-    Common_util_8227B060(body, 63);
+    actorBody_RemoveInvulnerability(body, 63);
     body->entity->collisionInfo.effectRow = self->collisionRowBefore;
 }
 
 // 0x82466258. Catches on the nearest cell of a vehicle's nearest block, or gives up once it hits something else.
-void entityStateJumpAtVehicle_Slot5_helper(ActorState* state, EntityAC8* body, Entity* entity,
+void entityStateJumpAtVehicle_CatchOnBlock(ActorState* state, ActorBody* body, Entity* entity,
                                            GameWorld* world)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(state);
@@ -1426,10 +1427,10 @@ void entityStateJumpAtVehicle_Slot5_helper(ActorState* state, EntityAC8* body, E
         return;
     if (LengthSq(Minus(entity->position, vehicle->position)) < self->reachSquared)
     {
-        if (const VehicleBlock* const block = Vehicle_shared_8260FEC8(vehicle, &entity->position))
+        if (const VehicleBlock* const block = Vehicle_FindNearestBlock(vehicle, &entity->position))
         {
             NearestCell search{entity->position, Vec4{}, &block->vehicle->blockGrid, block, FLT_MAX, 0};
-            entityStateJumpAtVehicle_util(block, entityStateJumpAtVehicle_Slot5_callback, &search);
+            vehicleBlock_VisitOwnCells(block, entityStateJumpAtVehicle_KeepNearestCell, &search);
             const float reach = entity->modelScale * entity->capsuleRadius * entity->scaleZ + self->catchDistance;
             if (search.cell && LengthSq(Minus(entity->position, search.cellPosition)) < reach * reach)
             {
@@ -1450,7 +1451,7 @@ void entityStateJumpAtVehicle_Slot5_helper(ActorState* state, EntityAC8* body, E
 }
 
 // 0x824663E8. Likewise with a vehicle of another type, caught as a whole or where it touches.
-void entityStateJumpAtVehicle_Slot5_helper_824663E8(ActorState* state, EntityAC8* body, Entity* entity,
+void entityStateJumpAtVehicle_CatchOnWhole(ActorState* state, ActorBody* body, Entity* entity,
                                                     GameWorld* world)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(state);
@@ -1479,7 +1480,7 @@ void entityStateJumpAtVehicle_Slot5_helper_824663E8(ActorState* state, EntityAC8
 }
 
 // 0x82465EA0
-void entityStateJumpAtVehicle_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld* world,
+void entityStateJumpAtVehicle_Step(Object* object, ActorBody* body, Entity* entity, GameWorld* world,
                                     WorldPad*)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(object);
@@ -1495,14 +1496,14 @@ void entityStateJumpAtVehicle_Slot5(Object* object, EntityAC8* body, Entity* ent
         if (!self->vehicle || !self->vehicle->rigidBody)
             self->nextState = kStateFlybackAir;
         else if (self->vehicle->type == kTypeVehicle)
-            entityStateJumpAtVehicle_Slot5_helper(self, body, entity, world);
+            entityStateJumpAtVehicle_CatchOnBlock(self, body, entity, world);
         else
-            entityStateJumpAtVehicle_Slot5_helper_824663E8(self, body, entity, world);
+            entityStateJumpAtVehicle_CatchOnWhole(self, body, entity, world);
     }
 }
 
 // 0x82466030. In phase 1 it jumps for where its target will be, or on ahead.
-void entityStateJumpAtVehicle_Slot6_helper(ActorState* state, int32_t phase)
+void entityStateJumpAtVehicle_SetPhase(ActorState* state, int32_t phase)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(state);
     if (self->phase == phase)
@@ -1512,7 +1513,7 @@ void entityStateJumpAtVehicle_Slot6_helper(ActorState* state, int32_t phase)
         return;
     Entity* const entity = self->body->entity;
     const Vec4 up{0.0f, self->upForce * entity->mass, 0.0f, 0.0f};
-    Common_util_82256130(entity->rigidBody, kXboxFrameTime, &up);
+    HavokRigidBody_ApplyForce(entity->rigidBody, kXboxFrameTime, &up);
     Vec4 way;
     if (const Entity* const vehicle = self->vehicle)
     {
@@ -1522,27 +1523,27 @@ void entityStateJumpAtVehicle_Slot6_helper(ActorState* state, int32_t phase)
     }
     else
     {
-        way = Common_util_82208AE8(Vec4{}, Facing(entity), 1.0f);
+        way = Vector3_MoveAlongYaw(Vec4{}, Facing(entity), 1.0f);
         way.y = 1.0f;
     }
     const Vec4 force = Times(Vec3_Normalize(way), self->launchForce * entity->mass);
-    Common_util_82256130(entity->rigidBody, kXboxFrameTime, &force);
+    HavokRigidBody_ApplyForce(entity->rigidBody, kXboxFrameTime, &force);
     self->launchFrames = 0.0f;
 }
 
 // 0x82465F28
-void entityStateJumpAtVehicle_Slot6(Object* object, EntityAC8*, Entity* entity, GameWorld*)
+void entityStateJumpAtVehicle_LateStep(Object* object, ActorBody*, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateJumpAtVehicle*>(object);
     if (self->phase == 0)
     {
-        entityStateJumpAtVehicle_Slot6_helper(self, 1);
+        entityStateJumpAtVehicle_SetPhase(self, 1);
     }
     else if (self->phase == 1 && self->vehicle)
     {
         const Vec4 way = Vec3_Normalize(Minus(self->vehicle->position, entity->position));
         const Vec4 force = Times(way, entity->mass * self->homingForce);
-        Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+        HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
     }
 }
 
@@ -1551,8 +1552,8 @@ const ObjectClass* EntityStateJumpAtVehicle_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateJumpAtVehicle_GetSize, entityStateJumpAtVehicle_Init,
                                                 entityStateJumpAtVehicle_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateJumpAtVehicle_Slot5,
-                                               entityStateJumpAtVehicle_Slot6};
+                                               entityStateJumpAtVehicle_Step,
+                                               entityStateJumpAtVehicle_LateStep};
     return &objectClass;
 }
 
@@ -1615,14 +1616,14 @@ int32_t entityStateJumpSlam_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateJumpSlam*>(object);
     const auto* const own = static_cast<const EntityStateJumpSlamParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (body->physicsKind != 1)
         return 0;
     const char* const suffix = body->hasAnimationSuffix ? body->animationSuffix : nullptr;
-    self->jumpAnimation = Common_util_8229BE40(entity, own->jumpAnimation, suffix);
-    self->dropAnimation = Common_util_8229BE40(entity, own->dropAnimation, suffix);
-    const EntityStateJumpSlamParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    self->jumpAnimation = Entity_PickAnim(entity, own->jumpAnimation, suffix);
+    self->dropAnimation = Entity_PickAnim(entity, own->dropAnimation, suffix);
+    const EntityStateJumpSlamParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->jumpHeight = kind.jumpHeight;
     self->hangTime = kind.hangTime;
     self->dropForce = kind.dropForce;
@@ -1631,9 +1632,9 @@ int32_t entityStateJumpSlam_Init(Object* object, const ObjCreateParams* params)
     self->dropGravity = kind.dropGravity;
     self->phase = 0;
     const float radius = entity->modelScale * entity->capsuleRadius * entity->scaleZ;
-    const int32_t row = Common_util_823A2B30(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
+    const int32_t row = actorBody_FindDamageRowForSize(body, own->kinds[0].damageRow, own->kinds[1].damageRow, own->kinds[2].damageRow,
                                              own->kinds[3].damageRow, own->kinds[4].damageRow);
-    Common_util_825425F0(&self->explosion, entity, kind.explosion[0], radius, kind.explosion[1] + radius, kind.explosion[2],
+    Explosion_Init(&self->explosion, entity, kind.explosion[0], radius, kind.explosion[1] + radius, kind.explosion[2],
                          kind.explosion[3], row, 0);
     return 1;
 }
@@ -1642,8 +1643,8 @@ int32_t entityStateJumpSlam_Init(Object* object, const ObjCreateParams* params)
 void entityStateJumpSlam_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateJumpSlam*>(object);
-    EntityAC8* const body = self->body;
-    if (EntityAC8_704* const mover = body->mover)
+    ActorBody* const body = self->body;
+    if (ActorRigidMover* const mover = body->mover)
     {
         mover->hasGoalPosition = 0;
         mover->hasGoalRotation = 0;
@@ -1660,7 +1661,7 @@ void entityStateJumpSlam_Destroy(Object* object)
 }
 
 // 0x824667C0
-void entityStateJumpSlam_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateJumpSlam_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateJumpSlam*>(object);
     ++self->stepsSinceJump;
@@ -1714,18 +1715,18 @@ void entityStateJumpSlam_SetEmpPulseParams(ActorState* state)
     if (!entity->world->effectManager || !entity->model)
         return;
     const auto* const model = reinterpret_cast<const ModelInstance*>(entity->model);
-    if (EffectInstance* const pulse = Common_util_82235610(&model->effects, "empPulse"))
+    if (EffectInstance* const pulse = LocatorList_FindInstanceByName(&model->effects, "empPulse"))
     {
-        pulse->vf1(10, std::bit_cast<uint32_t>(self->explosion.endRadius));
-        pulse->vf1(7, std::bit_cast<uint32_t>(self->explosion.duration));
+        pulse->SetParameter(10, std::bit_cast<uint32_t>(self->explosion.endRadius));
+        pulse->SetParameter(7, std::bit_cast<uint32_t>(self->explosion.duration));
     }
 }
 
 // 0x824669E8. Changes its phase: 1 jumps, 2 hangs, 3 drops, 4 explodes and 5 goes back to standing.
-void entityStateJumpSlam_Slot6_helper(ActorState* state, int32_t phase)
+void entityStateJumpSlam_SetPhase(ActorState* state, int32_t phase)
 {
     auto* const self = static_cast<EntityStateJumpSlam*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     if (self->phase == 4)
     {
@@ -1749,12 +1750,12 @@ void entityStateJumpSlam_Slot6_helper(ActorState* state, int32_t phase)
         self->flatWayToGoal = {self->wayToGoal.x, 0.0f, self->wayToGoal.z, 0.0f};
         self->stepsSinceJump = 0;
         const float speed =
-            std::sqrt(self->jumpHeight * Length3(entity->world->gravity) * 2.0f) / Math_Sin_8221C130(kQuarterPi);
-        Vec4 velocity = Times(Vec3_Normalize(self->flatWayToGoal), Math_Cos_8221C298(kSlamAngle) * speed);
-        velocity.y = Math_Sin_8221C130(kSlamAngle) * speed;
+            std::sqrt(self->jumpHeight * Length3(entity->world->gravity) * 2.0f) / Math_PolynomialSin(kQuarterPi);
+        Vec4 velocity = Times(Vec3_Normalize(self->flatWayToGoal), Math_PolynomialCos(kSlamAngle) * speed);
+        velocity.y = Math_PolynomialSin(kSlamAngle) * speed;
         const Vec4 force =
             Times(Minus(velocity, HavokRigidBody_LinearVelocity(entity->rigidBody)), entity->mass / entity->frameTime);
-        Common_util_82256130(entity->rigidBody, entity->frameTime, &force);
+        HavokRigidBody_ApplyForce(entity->rigidBody, entity->frameTime, &force);
         TurnTo(body, Facing(entity));
         animation = self->jumpAnimation;
         break;
@@ -1766,7 +1767,7 @@ void entityStateJumpSlam_Slot6_helper(ActorState* state, int32_t phase)
         break;
     case 3:
     {
-        if (EntityAC8_704* const mover = body->mover)
+        if (ActorRigidMover* const mover = body->mover)
         {
             mover->hasGoalPosition = 0;
             if (mover->positionSpring)
@@ -1782,7 +1783,7 @@ void entityStateJumpSlam_Slot6_helper(ActorState* state, int32_t phase)
         body->mover->action = action;
         body->mover->actionHoldCount = 1;
         const Vec4 force{0.0f, entity->mass * self->dropForce, 0.0f, 0.0f};
-        Common_util_82256130(entity->rigidBody, kXboxFrameTime, &force);
+        HavokRigidBody_ApplyForce(entity->rigidBody, kXboxFrameTime, &force);
         animation = self->dropAnimation;
         break;
     }
@@ -1792,28 +1793,28 @@ void entityStateJumpSlam_Slot6_helper(ActorState* state, int32_t phase)
         self->explosion.position = entity->position;
         self->explosion.reachedBlocks.end = self->explosion.reachedBlocks.data;
         self->explosion.reachedBlocks.count = 0;
-        Common_util_82542750(&self->explosion);
+        Explosion_Step(&self->explosion);
         entityStateJumpSlam_SetEmpPulseParams(self);
         HoldAt(body, entity->position);
         TurnTo(body, Facing(entity));
         break;
     case 5:
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
         break;
     default:
         break;
     }
     if (animation)
-        Common_util_821C5848(entity, animation);
+        Entity_PlayAnimEntry(entity, animation);
 }
 
 // 0x82466970
-void entityStateJumpSlam_Slot6(Object* object, EntityAC8*, Entity*, GameWorld*)
+void entityStateJumpSlam_LateStep(Object* object, ActorBody*, Entity*, GameWorld*)
 {
     auto* const self = static_cast<EntityStateJumpSlam*>(object);
     if (self->nextPhase != self->phase)
-        entityStateJumpSlam_Slot6_helper(self, self->nextPhase);
-    if (self->phase == 4 && (!self->explosion.isRunning || Common_util_82542750(&self->explosion)))
+        entityStateJumpSlam_SetPhase(self, self->nextPhase);
+    if (self->phase == 4 && (!self->explosion.isRunning || Explosion_Step(&self->explosion)))
         self->nextPhase = 5;
 }
 
@@ -1822,8 +1823,8 @@ const ObjectClass* EntityStateJumpSlam_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateJumpSlam_GetSize, entityStateJumpSlam_Init,
                                                 entityStateJumpSlam_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateJumpSlam_Slot5,
-                                               entityStateJumpSlam_Slot6};
+                                               entityStateJumpSlam_Step,
+                                               entityStateJumpSlam_LateStep};
     return &objectClass;
 }
 
@@ -1865,7 +1866,7 @@ void entityStateTakeOff_GetSize(ObjectSizes* sizes)
 }
 
 // 0x82475EA8. The rotation that faces its target, or the one it has.
-void entityStateTakeOff_Init_helper(ActorState* state, Vec4* rotation)
+void entityStateTakeOff_GetFacingRotation(ActorState* state, Vec4* rotation)
 {
     Entity* const entity = state->body->entity;
     float yaw;
@@ -1882,7 +1883,7 @@ int32_t entityStateTakeOff_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateTakeOff*>(object);
     const auto* const own = static_cast<const EntityStateTakeOffParams*>(params);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     self->afterState = StateByName(own->afterState);
     self->activeFlag = FlagByName(own->activeFlag);
     self->impulse = own->impulsePerMass * body->entity->mass;
@@ -1890,7 +1891,7 @@ int32_t entityStateTakeOff_Init(Object* object, const ObjCreateParams* params)
     self->hangTime = own->hangTime;
     self->hangTimeLeft = own->hangTime;
     self->phase = 0;
-    entityStateTakeOff_Init_helper(self, &self->heldRotation);
+    entityStateTakeOff_GetFacingRotation(self, &self->heldRotation);
     if (self->activeFlag)
         SetFlag(body, self->activeFlag);
     SetFlag(body, kActorBodyFlagIsTakingOff);
@@ -1900,7 +1901,7 @@ int32_t entityStateTakeOff_Init(Object* object, const ObjCreateParams* params)
 // 0x82475BC0. The Xbox leaves the params' flag set.
 void entityStateTakeOff_Destroy(Object* object)
 {
-    EntityAC8* const body = static_cast<EntityStateTakeOff*>(object)->body;
+    ActorBody* const body = static_cast<EntityStateTakeOff*>(object)->body;
     if (body->physicsKind == 1 && body->mover)
     {
         body->mover->hasGoalPosition = 0;
@@ -1910,7 +1911,7 @@ void entityStateTakeOff_Destroy(Object* object)
 }
 
 // 0x82475C08
-void entityStateTakeOff_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateTakeOff_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateTakeOff*>(object);
     self->runTime += entity->frameTime;
@@ -1946,7 +1947,7 @@ void entityStateTakeOff_Slot5(Object* object, EntityAC8* body, Entity* entity, G
 void entityStateTakeOff_SetPhase(ActorState* state, int32_t phase)
 {
     auto* const self = static_cast<EntityStateTakeOff*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->phase = phase;
     if (phase == 1)
@@ -1961,7 +1962,7 @@ void entityStateTakeOff_SetPhase(ActorState* state, int32_t phase)
 }
 
 // 0x82475D30
-void entityStateTakeOff_Slot6(Object* object, EntityAC8* body, Entity* entity, GameWorld*)
+void entityStateTakeOff_LateStep(Object* object, ActorBody* body, Entity* entity, GameWorld*)
 {
     auto* const self = static_cast<EntityStateTakeOff*>(object);
     if (self->phase == 0)
@@ -1981,8 +1982,8 @@ const ObjectClass* EntityStateTakeOff_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateTakeOff_GetSize, entityStateTakeOff_Init,
                                                 entityStateTakeOff_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateTakeOff_Slot5,
-                                               entityStateTakeOff_Slot6};
+                                               entityStateTakeOff_Step,
+                                               entityStateTakeOff_LateStep};
     return &objectClass;
 }
 
@@ -2031,8 +2032,8 @@ int32_t entityStateWhirlwind_Init(Object* object, const ObjCreateParams* params)
 {
     auto* const self = static_cast<EntityStateWhirlwind*>(object);
     const auto* const own = static_cast<const EntityStateWhirlwindParams*>(params);
-    EntityAC8* const body = self->body;
-    const EntityStateWhirlwindParams::Kind& kind = own->kinds[Common_util_82548628(body)];
+    ActorBody* const body = self->body;
+    const EntityStateWhirlwindParams::Kind& kind = own->kinds[actorBody_GetSizeIndex(body)];
     self->vortexStrength = kind.vortexStrength;
     self->vortexRadius = kind.vortexRadius;
     self->vortexPower = kind.vortexPower;
@@ -2049,11 +2050,11 @@ int32_t entityStateWhirlwind_Init(Object* object, const ObjCreateParams* params)
 void entityStateWhirlwind_Destroy(Object* object)
 {
     auto* const self = static_cast<EntityStateWhirlwind*>(object);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     body->mover->hasGoalRotation = 0;
     DropAction(body);
-    Common_util_8239F790(&self->spinEmitter, true, 0);
+    AudioEmitter_Release(&self->spinEmitter, true, 0);
     World_PlayCue(entity->world, &self->endCue, &entity->position, nullptr, 1.0f);
 }
 
@@ -2061,7 +2062,7 @@ void entityStateWhirlwind_Destroy(Object* object)
 void entityStateWhirlwind_SetPhase(ActorState* state, int32_t phase)
 {
     auto* const self = static_cast<EntityStateWhirlwind*>(state);
-    EntityAC8* const body = self->body;
+    ActorBody* const body = self->body;
     Entity* const entity = body->entity;
     self->phase = phase;
     if (phase == 1)
@@ -2077,7 +2078,7 @@ void entityStateWhirlwind_SetPhase(ActorState* state, int32_t phase)
         body->mover->actionHoldCount = 1;
         self->spinTimeLeft = self->spinTime;
         self->spinEmitter = {nullptr, 0xFFFFFFFF, -1};
-        Common_util_82261608(&entity->world->audioWorkspace, &self->spinEmitter, &self->spinCue, entity, 4, &entity->position, nullptr,
+        AudioEmitter_PlayCue(&entity->world->audioWorkspace, &self->spinEmitter, &self->spinCue, entity, 4, &entity->position, nullptr,
                              1.0f);
     }
     else if (phase == 2)
@@ -2085,12 +2086,12 @@ void entityStateWhirlwind_SetPhase(ActorState* state, int32_t phase)
         --body->mover->actionHoldCount;
         if (body->mover->action)
             body->mover->deletesAction = 1;
-        self->nextState = ClassState28(body);
+        self->nextState = actorState_GetStandState(body);
     }
 }
 
 // 0x8247A5B8
-void entityStateWhirlwind_Slot5(Object* object, EntityAC8* body, Entity* entity, GameWorld*, WorldPad*)
+void entityStateWhirlwind_Step(Object* object, ActorBody* body, Entity* entity, GameWorld*, WorldPad*)
 {
     auto* const self = static_cast<EntityStateWhirlwind*>(object);
     if (self->phase == 0)
@@ -2121,7 +2122,7 @@ const ObjectClass* EntityStateWhirlwind_GetClass()
 {
     static const ActorPartClass objectClass = {{entityStateWhirlwind_GetSize, entityStateWhirlwind_Init,
                                                 entityStateWhirlwind_Destroy, actorState_HandleMessage, nullptr},
-                                               entityStateWhirlwind_Slot5,
+                                               entityStateWhirlwind_Step,
                                                ObjectClass_DoNothing};
     return &objectClass;
 }

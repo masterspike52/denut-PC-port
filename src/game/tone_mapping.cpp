@@ -15,9 +15,9 @@ float g_luminanceAdaptRate; // 0x82DF0868
 float g_luminancePower;     // 0x82DF086C
 float g_neutralExposure;    // 0x82DF0870
 float g_exposureStrength;   // 0x82DF0874
-int32_t g_secondToneSwitch; // 0x82DF0878
-float flt_82DF087C;
-float flt_82DF0880;
+int32_t g_marksGlow; // 0x82DF0878
+float g_glowThreshold;         // 0x82DF087C
+float g_glowAmount;         // 0x82DF0880
 int32_t g_usesToneShares;      // 0x82DF0884
 float g_toneShares[10];        // 0x82DF0888
 float g_adaptedLuminance;      // 0x82DF08B0
@@ -36,7 +36,7 @@ constexpr int32_t kReducedShift = 4;
 constexpr uint64_t kSampler0 = 1ull << 31;
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0, dirtying the sampler after each.
-void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
+void SetSamplerAddressModes(D3DDevice* device, uint32_t sampler, uint32_t first, uint32_t second)
 {
     const uint64_t dirty = (1ull << 63) >> (sampler + 32);
     uint32_t& fetch = device->fetchConstants[sampler][0];
@@ -47,7 +47,7 @@ void SetFetchBits10And13(D3DDevice* device, uint32_t sampler, uint32_t first, ui
 }
 
 // depthStencil's bit 1 follows depthEnabled only while depthStencilSurface is set.
-void Set2E6C(D3DDevice* device, uint32_t value)
+void SetDepthTest(D3DDevice* device, uint32_t value)
 {
     device->depthEnabled = value;
     device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? value : 0) & 1) << 1);
@@ -117,15 +117,15 @@ void ToneMapping_CreateTargets()
 void ToneMapping_Init()
 {
     g_adaptsExposure = 0;
-    g_secondToneSwitch = 0;
+    g_marksGlow = 0;
     g_targetLuminance = 0.386f;
     g_neutralExposure = 1.0f;
     g_exposureStrength = 1.0f;
     g_usesToneShares = 0;
     g_luminanceAdaptRate = 0.1f;
     g_luminancePower = 1.0f;
-    flt_82DF0880 = 1.0f;
-    flt_82DF087C = 1.0f;
+    g_glowAmount = 1.0f;
+    g_glowThreshold = 1.0f;
     for (float& value : g_toneShares)
         value = 0.5f;
     g_adaptedLuminance = 1.0f;
@@ -190,7 +190,7 @@ float ToneMapping_MeasureAverageLuminance()
     void* data = nullptr;
     uint32_t pitch = 0;
     uint32_t unused[2] = {};
-    World_util_8263E420(texture, 0, 0, kLockReadOnly, &data, &pitch, &unused[0], &unused[1]);
+    D3DTexture_LockLevel(texture, 0, 0, kLockReadOnly, &data, &pitch, &unused[0], &unused[1]);
     int32_t width = 0;
     int32_t height = 0;
     ToneMapping_ReducedScreenSize(kReducedShift, &width, &height);
@@ -232,15 +232,15 @@ void ToneMapping_ApplyExposure(float exposure)
         g_toneRunningShares[9] = 1.0f;
     }
     D3DDevice_SetBoolConstants(g_device, 0, &g_adaptsExposure, 1);
-    D3DDevice_SetBoolConstants(g_device, 1, &g_secondToneSwitch, 1);
+    D3DDevice_SetBoolConstants(g_device, 1, &g_marksGlow, 1);
     D3DDevice_SetBoolConstants(g_device, 2, &g_usesToneShares, 1);
 
     // Pixel constant 0, then 1 to 10 four shares at a time from each in turn, and 11 the same as 10. Past the shares
     // the Xbox reads on into the frame index and the targets.
     D3DDevice* device = g_device;
     device->pixelConstant0[0] = exposure;
-    device->pixelConstant0[1] = flt_82DF087C;
-    device->pixelConstant0[2] = flt_82DF0880;
+    device->pixelConstant0[1] = g_glowThreshold;
+    device->pixelConstant0[2] = g_glowAmount;
     device->pixelConstant0[3] = 0.0f;
     device->dirtyPixelConstants |= 1ull << 63;
     float* const constants[11] = {device->pixelConstant1, device->pixelConstant2, device->pixelConstant3, device->pixelConstant4,
@@ -269,17 +269,17 @@ void ToneMapping_ApplyExposure(float exposure)
 // luminance is read from the other frame's target, the one written a frame ago.
 void ToneMapping_Render()
 {
-    if (!g_adaptsExposure && !g_secondToneSwitch)
+    if (!g_adaptsExposure && !g_marksGlow)
         return;
     float exposure = 1.0f;
     D3DDevice_SetVertexShader(g_device, g_textureVertexShader);
-    SetFetchBits10And13(g_device, 0, 2, 2);
-    SetFetchBits10And13(g_device, 1, 2, 2);
-    D3DDevice_SetStateBit31(g_device, 0);
+    SetSamplerAddressModes(g_device, 0, 2, 2);
+    SetSamplerAddressModes(g_device, 1, 2, 2);
+    D3DDevice_SetAlphaBlendEnable(g_device, 0);
     D3DDevice* device = g_device;
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
-    Set2E6C(g_device, 0);
+    SetDepthTest(g_device, 0);
     device = g_device;
     device->halfPixelOffset |= 1;
     device->dirtyMiscStates |= 1ull << 35;

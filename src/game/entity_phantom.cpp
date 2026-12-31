@@ -44,8 +44,8 @@ float WorldRadius(const Entity* entity)
 } // namespace
 
 // 0x823A73C0
-void Common_util_823A73C0(EntityPhantom* phantom, Entity* entity, float length, float radius,
-                          const EntityAudioPoint10* point, const Vec4* offset, int32_t skipsRopeHeld, uint32_t filterInfo)
+void EntityPhantom_SetUpCylinder(EntityPhantom* phantom, Entity* entity, float length, float radius,
+                          const ModelNode* point, const Vec4* offset, int32_t skipsRopeHeld, uint32_t filterInfo)
 {
     if (phantom->isSetUp)
         return;
@@ -63,12 +63,12 @@ void Common_util_823A73C0(EntityPhantom* phantom, Entity* entity, float length, 
     phantom->takesChildren = 0;
     if (offset)
         phantom->offset = *offset;
-    Common_shared_823A7698(phantom);
+    EntityPhantom_InitLists(phantom);
     phantom->isSetUp = 1;
 }
 
 // 0x823A7450
-void Common_util_823A7450(EntityPhantom* phantom, Entity* entity, float x, float y, float z, const Vec4* offset,
+void EntityPhantom_SetUpBox(EntityPhantom* phantom, Entity* entity, float x, float y, float z, const Vec4* offset,
                           const float* angles, int32_t skipsRopeHeld, uint32_t filterInfo)
 {
     if (phantom->isSetUp)
@@ -89,28 +89,28 @@ void Common_util_823A7450(EntityPhantom* phantom, Entity* entity, float x, float
         phantom->offset = *offset;
     if (angles)
         Vector3_Set(phantom->angles, angles[0], angles[1], angles[2]);
-    Common_shared_823A7698(phantom);
+    EntityPhantom_InitLists(phantom);
     phantom->isSetUp = 1;
 }
 
 // 0x823A7500
-void Common_util_823A7500(EntityPhantom* phantom)
+void EntityPhantom_AddToWorld(EntityPhantom* phantom)
 {
     constexpr int32_t kPhantomSize = sizeof(HavokAabbPhantom); // 0xD0 on the Xbox
     constexpr int32_t kPhantomMemoryClass = 49;
     if (!phantom->phantom)
     {
-        Common_shared_823A7898(phantom, &phantom->box[0], &phantom->box[1]);
+        EntityPhantom_GetWorldBox(phantom, &phantom->box[0], &phantom->box[1]);
         void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kPhantomSize, kPhantomMemoryClass);
         static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kPhantomSize;
         phantom->phantom = hkpAabbPhantom_ctor(memory, phantom->box, phantom->filterInfo);
         hkpWorld_AddPhantom(t_threadContext.world, phantom->phantom);
     }
-    Common_util_821F4F80(phantom, nullptr, nullptr);
+    EntityPhantom_Update(phantom, nullptr, nullptr);
 }
 
 // 0x823A75A0
-void Common_util_823A75A0(EntityPhantom* phantom)
+void EntityPhantom_TearDown(EntityPhantom* phantom)
 {
     if (!phantom->isSetUp)
         return;
@@ -127,7 +127,7 @@ void Common_util_823A75A0(EntityPhantom* phantom)
 }
 
 // 0x823A7620
-bool Common_util_823A7620(EntityPhantom* phantom, const void* entity)
+bool EntityPhantom_DropEntity(EntityPhantom* phantom, const void* entity)
 {
     if (!phantom->isSetUp)
         return false;
@@ -136,7 +136,7 @@ bool Common_util_823A7620(EntityPhantom* phantom, const void* entity)
     {
         if (*entry == entity)
         {
-            InlineArray_Remove_822ED9F0(&phantom->entities, entry);
+            InlineArray_RemoveUnordered(&phantom->entities, entry);
             return true;
         }
     }
@@ -144,7 +144,7 @@ bool Common_util_823A7620(EntityPhantom* phantom, const void* entity)
 }
 
 // 0x823A7698
-void Common_shared_823A7698(EntityPhantom* phantom)
+void EntityPhantom_InitLists(EntityPhantom* phantom)
 {
     if (!phantom->entities.data)
         InlineArray_Init(&phantom->entities, sizeof(Entity*), 0, 0); // 4 bytes on the Xbox
@@ -153,7 +153,7 @@ void Common_shared_823A7698(EntityPhantom* phantom)
 }
 
 // 0x821F4F80
-void Common_util_821F4F80(EntityPhantom* phantom, const Vec4* position, const float* angles)
+void EntityPhantom_Update(EntityPhantom* phantom, const Vec4* position, const float* angles)
 {
     if (!phantom->isSetUp || !phantom->phantom || !HavokPhantom_World(phantom->phantom))
         return;
@@ -172,29 +172,29 @@ void Common_util_821F4F80(EntityPhantom* phantom, const Vec4* position, const fl
         phantom->hasOwnAngles = 1;
         Vector3_Set(phantom->ownAngles, angles[0], angles[1], angles[2]);
     }
-    Common_shared_823A7898(phantom, &phantom->box[0], &phantom->box[1]);
+    EntityPhantom_GetWorldBox(phantom, &phantom->box[0], &phantom->box[1]);
     hkpAabbPhantom_SetAabb(static_cast<HavokAabbPhantom*>(phantom->phantom), phantom->box);
-    Common_util_helper_8221D6D8(phantom);
+    EntityPhantom_CollectOverlaps(phantom);
 }
 
 // 0x8221D6D8. Fills its list from what the hkpAabbPhantom overlaps.
-void Common_util_helper_8221D6D8(EntityPhantom* phantom)
+void EntityPhantom_CollectOverlaps(EntityPhantom* phantom)
 {
     phantom->entities.count = 0;
     phantom->entities.end = phantom->entities.data;
     for (int32_t i = 0; i < HavokPhantom_OverlapCount(phantom->phantom); ++i)
     {
         auto* const entity = static_cast<Entity*>(HavokPhantom_OverlapUserData(phantom->phantom, i));
-        Common_util_helper_823A7700(phantom, entity);
+        EntityPhantom_AddIfTaken(phantom, entity);
         if (!entity || !phantom->takesChildren)
             continue;
         for (EntityNode* node = entity->node.firstChild; node; node = node->nextSibling)
-            Common_util_helper_823A7700(phantom, Entity_FromNode(node));
+            EntityPhantom_AddIfTaken(phantom, Entity_FromNode(node));
     }
 }
 
 // 0x823A7700
-void Common_util_helper_823A7700(EntityPhantom* phantom, Entity* entity)
+void EntityPhantom_AddIfTaken(EntityPhantom* phantom, Entity* entity)
 {
     if (!entity || !entity->world)
         return;
@@ -206,7 +206,7 @@ void Common_util_helper_823A7700(EntityPhantom* phantom, Entity* entity)
     }
     if (phantom->skipsRopeHeld && entity->ropeCount > 0)
         return;
-    if (!Common_util_helper_823A77B0(phantom, entity))
+    if (!EntityPhantom_Takes(phantom, entity))
         return;
     if (phantom->accepts && !phantom->accepts(entity))
         return;
@@ -214,7 +214,7 @@ void Common_util_helper_823A7700(EntityPhantom* phantom, Entity* entity)
 }
 
 // 0x823A77B0. Never its own entity, the world's avatar, one on hold or with a keyframed body.
-bool Common_util_helper_823A77B0(const EntityPhantom* phantom, Entity* entity)
+bool EntityPhantom_Takes(const EntityPhantom* phantom, Entity* entity)
 {
     constexpr uint8_t kMotionKeyframed = 6;
     if (!entity || entity == phantom->entity)
@@ -234,22 +234,22 @@ bool Common_util_helper_823A77B0(const EntityPhantom* phantom, Entity* entity)
         if (!found)
             return false;
     }
-    return Common_util_helper_823A7BA0(phantom, entity);
+    return EntityPhantom_Contains(phantom, entity);
 }
 
 // 0x823A7BA0. Goes by the entity's bounding sphere, or for a sphere by the larger of its capsuleHeight and
 // capsuleRadius.
-bool Common_util_helper_823A7BA0(const EntityPhantom* phantom, Entity* entity)
+bool EntityPhantom_Contains(const EntityPhantom* phantom, Entity* entity)
 {
-    const Vec4 place = EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(phantom);
+    const Vec4 place = EntityPhantom_GetPosition(phantom);
     float angles[3];
-    EntityAvatarNuttyAcresCoconutCocoon_util(angles, phantom);
+    EntityPhantom_GetAngles(angles, phantom);
     switch (phantom->shape)
     {
     case kEntityPhantomCylinder:
     {
         const Vec4 axis = Scale(Vector3_RotateByEuler(angles, kUnitY), phantom->sizeY);
-        return World_util_8221C380(entity->position, WorldRadius(entity), phantom->radius, std::fabs(phantom->sizeY),
+        return Cylinder_ContainsPoint(entity->position, WorldRadius(entity), phantom->radius, std::fabs(phantom->sizeY),
                                    place, axis);
     }
     case kEntityPhantomBox:
@@ -257,7 +257,7 @@ bool Common_util_helper_823A7BA0(const EntityPhantom* phantom, Entity* entity)
         const Vec4 max{phantom->sizeX * 0.5f, phantom->sizeY * 0.5f, phantom->sizeZ * 0.5f, 0.0f};
         const Vec4 min{-max.x, -max.y, -max.z, -max.w};
         Vec4 centre;
-        EntityAvatarWorldOfSportDartboardPlatform_util(phantom, entity, &centre);
+        EntityPhantom_ToLocalPosition(phantom, entity, &centre);
         return Aabb_OverlapsSphere(&centre, WorldRadius(entity), &min, &max);
     }
     case kEntityPhantomSphere:
@@ -276,11 +276,11 @@ bool Common_util_helper_823A7BA0(const EntityPhantom* phantom, Entity* entity)
 }
 
 // 0x823A7898. The Xbox's result for any other shape comes from points it never sets.
-void Common_shared_823A7898(const EntityPhantom* phantom, Vec4* min, Vec4* max)
+void EntityPhantom_GetWorldBox(const EntityPhantom* phantom, Vec4* min, Vec4* max)
 {
-    const Vec4 place = EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(phantom);
+    const Vec4 place = EntityPhantom_GetPosition(phantom);
     float angles[3];
-    EntityAvatarNuttyAcresCoconutCocoon_util(angles, phantom);
+    EntityPhantom_GetAngles(angles, phantom);
     const Vec4 xAxis = Vector3_RotateByEuler(angles, kUnitX);
     const Vec4 yAxis = Vector3_RotateByEuler(angles, kUnitY);
     const Vec4 zAxis = Vector3_RotateByEuler(angles, kUnitZ);
@@ -328,7 +328,7 @@ void Common_shared_823A7898(const EntityPhantom* phantom, Vec4* min, Vec4* max)
 }
 
 // 0x8221D7D0
-Vec4 EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(const EntityPhantom* phantom)
+Vec4 EntityPhantom_GetPosition(const EntityPhantom* phantom)
 {
     if (phantom->hasOwnPosition)
         return phantom->ownPosition;
@@ -336,16 +336,16 @@ Vec4 EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(const EntityPhantom
     if (phantom->modelPoint)
     {
         Vec4 place;
-        Common_util_821EE470(phantom->modelPoint, &entity->transform, BoneSlot(entity), &place);
+        ModelNode_GetPosition(phantom->modelPoint, &entity->transform, BoneSlot(entity), &place);
         return place;
     }
     float angles[3];
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return Add(entity->position, Vector3_RotateByEuler(angles, phantom->offset));
 }
 
 // 0x8221FA08
-float* EntityAvatarNuttyAcresCoconutCocoon_util(float* out, const EntityPhantom* phantom)
+float* EntityPhantom_GetAngles(float* out, const EntityPhantom* phantom)
 {
     if (phantom->hasOwnAngles)
         return Vector3_Set(out, phantom->ownAngles[0], phantom->ownAngles[1], phantom->ownAngles[2]);
@@ -353,20 +353,20 @@ float* EntityAvatarNuttyAcresCoconutCocoon_util(float* out, const EntityPhantom*
     float angles[3];
     if (phantom->modelPoint)
     {
-        actorBody_util(phantom->modelPoint, &entity->transform, BoneSlot(entity), angles);
+        ModelNode_GetAngles(phantom->modelPoint, &entity->transform, BoneSlot(entity), angles);
         return Vector3_Set(out, angles[0], angles[1], angles[2]);
     }
-    Common_util_82217FD0(entity, angles);
+    Entity_GetWorldAngles(entity, angles);
     return Vector3_Set(out, phantom->angles[0] + angles[0], phantom->angles[1] + angles[1],
                        phantom->angles[2] + angles[2]);
 }
 
 // 0x8221D420
-void EntityAvatarWorldOfSportDartboardPlatform_util(const EntityPhantom* phantom, const Entity* entity, Vec4* out)
+void EntityPhantom_ToLocalPosition(const EntityPhantom* phantom, const Entity* entity, Vec4* out)
 {
-    const Vec4 place = EntityAvatarWorldOfSportDartboardPlatform_util_8221D7D0(phantom);
+    const Vec4 place = EntityPhantom_GetPosition(phantom);
     float angles[3];
-    EntityAvatarNuttyAcresCoconutCocoon_util(angles, phantom);
+    EntityPhantom_GetAngles(angles, phantom);
     float sp;
     float cp;
     float sy;

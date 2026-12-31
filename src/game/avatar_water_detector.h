@@ -22,5 +22,5 @@ static_assert(sizeof(EntityAvatarWaterDetectorParams) == 0x1CC);
 const ObjectClass* EntityAvatarWaterDetector_GetClass();                               // 0x8242F948
 void EntityAvatarWaterDetector_GetSize(ObjectSizes* sizes);                            // 0x8242F930
 int32_t EntityAvatarWaterDetector_Init(Object* object, const ObjCreateParams* params); // 0x8242F9D8
-void EntityAvatarWaterDetector_Slot5(Entity* entity, GameWorld* world);                // 0x8242FA18
+void EntityAvatarWaterDetector_Step(Entity* entity, GameWorld* world);                // 0x8242FA18
 void EntityAvatarWaterDetector_HandleMessage(Object* object, void* message);           // 0x8242FB30

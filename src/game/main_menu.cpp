@@ -42,7 +42,7 @@ constexpr int32_t kMultiplayerScene = 83;
 constexpr const char* kKeySection = "mainmenu";                       // off_82D8C018[0]
 constexpr const char* kMultiplayerKeySection = "mainmenumultiplayer"; // off_82D8C01C[0]
 constexpr int32_t kPrivilegeGranted = 2;
-constexpr int32_t kBarSelectBack = 64; // the bar Common_util_825553C8 opens with select and back
+constexpr int32_t kBarSelectBack = 64; // the bar ButtonBar_Open opens with select and back
 constexpr int32_t kKeySize = 64;
 constexpr int32_t kTextSize = 2048;
 constexpr int32_t kSelectSound = 0; // frontend sound 0
@@ -102,10 +102,10 @@ MainMenu::~MainMenu()
     hasStartedInvite = 0;
 }
 
-// The vtable holds SharedVf1_825660F8 itself here.
+// The vtable holds UIScene_ProcessMessageWithMoveSound itself here.
 int32_t MainMenu::ProcessMessage(XuiMessage* message)
 {
-    return SharedVf1_825660F8(this, message);
+    return UIScene_ProcessMessageWithMoveSound(this, message);
 }
 
 // 0x825662D8. Captions the menu, then forgets the players a previous session released.
@@ -122,7 +122,7 @@ int32_t MainMenu::OnInit(const void*)
     XuiElementGetChildById(object, u"mainMenuTitleText", &titleText);
     XuiElementGetChildById(object, u"unlockAllCheckbox", &unlockAllCheckbox);
     XuiElementGetChildById(object, u"autoProgressionCheckbox", &autoProgressionCheckbox);
-    UsesStr_mainmenu(this);
+    MainMenu_LocaliseTexts(this);
     for (Profile*& player : g_session.releasedPlayers)
         player = nullptr;
     g_session.retiredPlayerIndices.clear();
@@ -130,7 +130,7 @@ int32_t MainMenu::OnInit(const void*)
 }
 
 // 0x82566298
-void MainMenu::vf5()
+void MainMenu::OnDestroy()
 {
     if (frontendText.data)
     {
@@ -141,45 +141,45 @@ void MainMenu::vf5()
 
 // 0x82566410. Enables the resume button once, for a first player with a save, and starts the multiplayer
 // frontend for an invite once the party has someone to play it.
-void MainMenu::vf6(float)
+void MainMenu::Update(float)
 {
     if (!hasCheckedForSave)
     {
         const bool hasSave = g_session.hasFirstPlayer && Player_HasSaveOnStorage(g_session.players[0]);
         XuiSend_XM_CONTROL_SET_ENABLE(resumeGameButton, hasSave);
         if (hasSave)
-            j_XuiElementSetUserFocus(resumeGameButton, userIndex);
+            XuiElement_FocusForUser(resumeGameButton, userIndex);
         hasCheckedForSave = 1;
     }
 
     MultiplayerSession* const party = g_partyParty;
-    if (!party->isJoinPending || transitionState || hasStartedInvite || Live_HasPendingInvite())
+    if (!party->isJoinPending || transitionState || hasStartedInvite || Storage_IsMessageBoxOpen())
         return;
     Profile* const player =
         party->joinUser == kSharedSlot ? g_session.players[0] : Profile_FindLocal(party->joinUser);
     if (player)
-        Session_util(player);
+        Session_SetFirstPlayer(player);
     if (player && g_session.hasFirstPlayer)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
         AssetId id;
         NamedAssets_Find("multiplayer_frontend", &id);
-        Common_util_82548110(&id, g_uiWorld, 0, nullptr);
+        Level_LeaveForScene(&id, g_uiWorld, 0, nullptr);
         hasStartedInvite = 1;
     }
     else
     {
-        Class8214D970_util_826ABB00(party);
+        MultiplayerSession_ResetJoinRequest(party);
     }
 }
 
 // 0x82566538
-int32_t MainMenu::vf12(void* source, int32_t, uint8_t user)
+int32_t MainMenu::OnPress(void* source, int32_t, uint8_t user)
 {
     if (isMultiplayerStarting)
         return 1;
     if (!XuiControl_HasUnfocusedInput(source))
-        Common_util_82286B88(user);
+        Session_SetFirstPlayerFromPad(user);
     if (!g_session.hasFirstPlayer)
         return 0;
 
@@ -188,21 +188,21 @@ int32_t MainMenu::vf12(void* source, int32_t, uint8_t user)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
         NamedAssets_Find("garage", &id);
-        Common_util_82548110(&id, g_uiWorld, 0, nullptr);
+        Level_LeaveForScene(&id, g_uiWorld, 0, nullptr);
     }
     else if (source == newGameButton)
     {
         Profile* const player = g_session.players[0];
-        Class8214D970_util_824E8B88(player);
+        Player_ResetForNewGame(player);
         player->canSave = 1;
         Player_SaveGame(player);
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
         g_returnsToFrontend = 1;
         const Profile* const first = g_session.players[0];
         if (!TestFlag(first, kFlagIntroSkip) && !TestFlag(first, kFlagIntroSeen))
-            Common_util_82548110(&g_startIntroLevelId, g_uiWorld, 0, nullptr);
+            Level_LeaveForScene(&g_startIntroLevelId, g_uiWorld, 0, nullptr);
         else
-            Class82158240_util_82548080(g_uiWorld);
+            Level_LoadTimeOfDayScene(g_uiWorld);
     }
     else if (source == resumeGameButton)
     {
@@ -215,7 +215,7 @@ int32_t MainMenu::vf12(void* source, int32_t, uint8_t user)
         }
         player->canSave = 1;
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
-        Class82158240_util_82548080(g_uiWorld);
+        Level_LoadTimeOfDayScene(g_uiWorld);
     }
     else if (source == multiplayerButton)
     {
@@ -230,28 +230,28 @@ int32_t MainMenu::vf12(void* source, int32_t, uint8_t user)
     {
         Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
         NamedAssets_Find(source == demoLevelButton ? "demo_level" : "nuttyacresdemo_level", &id);
-        Common_util_82548110(&id, g_uiWorld, 1, nullptr);
+        Level_LeaveForScene(&id, g_uiWorld, 1, nullptr);
     }
     else if (source != yButton && source == rightShoulderButton)
     {
-        Common_util_82547E40();
+        Game_GoToMainMenu();
     }
     return 1;
 }
 
-// The vtable holds UIScene_UnregisterFocus_thunk itself here.
-void MainMenu::vf19(uintptr_t world)
+// The vtable holds UIScene_UnregisterFocusOnWorldLeft itself here.
+void MainMenu::OnWorldLeft(uintptr_t world)
 {
-    UIScene_UnregisterFocus_thunk(this, world);
+    UIScene_UnregisterFocusOnWorldLeft(this, world);
 }
 
 // 0x825667F0
-void UsesStr_mainmenu(MainMenu* menu)
+void MainMenu_LocaliseTexts(MainMenu* menu)
 {
     auto text = std::make_unique<char16_t[]>(kTextSize);
-    LocTextReader_Get(&menu->frontendText, Key(kKeySection, Common_util_82A257D0(menu->titleText)).c_str(), text.get(),
+    LocTextReader_Get(&menu->frontendText, Key(kKeySection, XuiTextElement_GetText(menu->titleText)).c_str(), text.get(),
                       kTextSize, 1);
-    Common_util_82A25780(menu->titleText, text.get());
+    XuiTextElement_SetText(menu->titleText, text.get());
     CaptionControl(menu, menu->garageButton, text.get());
     CaptionControl(menu, menu->newGameButton, text.get());
     CaptionControl(menu, menu->multiplayerButton, text.get());
@@ -285,10 +285,10 @@ MainMenuMultiPlayer_c::MainMenuMultiPlayer_c() : UIScene(kMultiplayerScene)
 // 0x82566B80 is the deleting form: UIScene's destructor and Mem_Free.
 MainMenuMultiPlayer_c::~MainMenuMultiPlayer_c() = default;
 
-// The vtable holds SharedVf1_825660F8 itself here.
+// The vtable holds UIScene_ProcessMessageWithMoveSound itself here.
 int32_t MainMenuMultiPlayer_c::ProcessMessage(XuiMessage* message)
 {
-    return SharedVf1_825660F8(this, message);
+    return UIScene_ProcessMessageWithMoveSound(this, message);
 }
 
 // 0x82566C48. Opens a select and back bar and captions the two choices.
@@ -302,9 +302,9 @@ int32_t MainMenuMultiPlayer_c::OnInit(const void* data)
     multiplayerStarting = static_cast<uint8_t*>(const_cast<void*>(data));
     Profile* const player = g_session.players[0];
     hasMultiplayerPrivilege = player->multiplayerPrivilege == kPrivilegeGranted;
-    buttonBarScene = Common_util_825553C8(player, kBarSelectBack, 0);
-    Class8214D060_util_82555490(buttonBarScene, "select");
-    Class8214D060_util_82555500(buttonBarScene, "back");
+    buttonBarScene = ButtonBar_Open(player, kBarSelectBack, 0);
+    ButtonBar_SetALabel(buttonBarScene, "select");
+    ButtonBar_SetBLabel(buttonBarScene, "back");
 
     auto text = std::make_unique<char16_t[]>(kTextSize);
     for (void* const control : {contestButton, coopButton})
@@ -318,7 +318,7 @@ int32_t MainMenuMultiPlayer_c::OnInit(const void* data)
 }
 
 // 0x82566BD8
-void MainMenuMultiPlayer_c::vf5()
+void MainMenuMultiPlayer_c::OnDestroy()
 {
     if (frontendText.data)
     {
@@ -334,19 +334,19 @@ void MainMenuMultiPlayer_c::vf5()
 }
 
 // 0x82566DE8. Closes once the first player is gone or signed out.
-void MainMenuMultiPlayer_c::vf6(float)
+void MainMenuMultiPlayer_c::Update(float)
 {
     const Profile* const player = g_session.players[0];
     if (!g_session.hasFirstPlayer || !(player && player->isLocal && !player->isAI))
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
 }
 
 // 0x82566E50. Contest and co-op head for the multiplayer frontend; B closes.
-int32_t MainMenuMultiPlayer_c::vf12(void* source, int32_t, uint8_t)
+int32_t MainMenuMultiPlayer_c::OnPress(void* source, int32_t, uint8_t)
 {
     if (!g_session.hasFirstPlayer)
     {
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
         return 0;
     }
     if (source == coopButton || source == contestButton)
@@ -356,19 +356,19 @@ int32_t MainMenuMultiPlayer_c::vf12(void* source, int32_t, uint8_t)
     }
     else if (source != xButton && source == bButton)
     {
-        Common_util_823B36D0(this);
+        UIScene_Close(this);
     }
     return 1;
 }
 
-// The vtable holds UIScene_UnregisterFocus_thunk itself here.
-void MainMenuMultiPlayer_c::vf19(uintptr_t world)
+// The vtable holds UIScene_UnregisterFocusOnWorldLeft itself here.
+void MainMenuMultiPlayer_c::OnWorldLeft(uintptr_t world)
 {
-    UIScene_UnregisterFocus_thunk(this, world);
+    UIScene_UnregisterFocusOnWorldLeft(this, world);
 }
 
 // 0x82566EF8
-void UIScene_UnregisterFocus_thunk(UIScene* scene, uintptr_t world)
+void UIScene_UnregisterFocusOnWorldLeft(UIScene* scene, uintptr_t world)
 {
     if (world == scene->ownerWorld)
         scene->isReady = 0;
@@ -387,7 +387,7 @@ void MainMenuMultiPlayer_StartMultiplayerFrontend(MainMenuMultiPlayer_c* scene)
     Audio_PlayCueFromTable(g_frontendSounds, kSelectSound);
     AssetId id;
     NamedAssets_Find("multiplayer_frontend", &id);
-    Common_util_82548110(&id, g_uiWorld, 0, nullptr);
+    Level_LeaveForScene(&id, g_uiWorld, 0, nullptr);
     *scene->multiplayerStarting = 1;
     scene->childSceneId = 0xFFFFFFFFu;
     App_CloseScene(scene->app, &scene->sceneId, 1);

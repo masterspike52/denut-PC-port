@@ -57,7 +57,7 @@ Matrix44 Transform(const Vec4& rotation, const Vec4& position)
     return transform;
 }
 
-// Vehicle_util_825EB4A8's context for Vehicle_util_callback_825EC2A0.
+// VehicleBlockGrid_AreCellsFreeFor's context for VehicleBlockGrid_VisitIsPlaceFree.
 struct PlacementContext
 {
     const VehicleBlock* block = nullptr; // 0x00, the block whose cells are visited
@@ -71,12 +71,12 @@ struct PlacementContext
 
 // The collector the vehicle shape casts gather their hits with; vtable off_82160BE8. On the Xbox it's an
 // hkpAllCdPointCollector keeping the points; only their count is used.
-class CdPointCollector82160BE8 final : public HavokCdPointCollector
+class VehicleCastHitCollector final : public HavokCdPointCollector
 {
 public:
     // 0x825EC828, the deleting destructor
-    ~CdPointCollector82160BE8() override = default;
-    void vf1(const HavokCdPoint* point) override;
+    ~VehicleCastHitCollector() override = default;
+    void AddCdPoint(const HavokCdPoint* point) override;
 
     uint32_t hitCount = 0;      // 0x14, the hits kept
     Entity* skippedVehicle = nullptr;      // 0x1A0, a vehicle whose hits are skipped
@@ -85,10 +85,10 @@ public:
 };
 
 // The overlap collector World_TestShapeNoPenetration stops at the first pass with; vtable off_8214B994.
-class CdBodyPairCollector8214B994 final : public HavokCdBodyPairCollector
+class PlacementOverlapCollector final : public HavokCdBodyPairCollector
 {
 public:
-    void vf1(const HavokCdBody* body, const HavokCdBody* other) override;
+    void AddCdBodyPair(const HavokCdBody* body, const HavokCdBody* other) override;
 
     const HavokCdBody* bodyRoot = nullptr;  // 0x08, the root of the body tested
     uint32_t bodyShapeKey = 0;              // 0x0C, its shape key
@@ -107,7 +107,7 @@ const HavokCdBody* Root(const HavokCdBody* body)
 } // namespace
 
 // 0x825EC7A0
-void CdPointCollector82160BE8::vf1(const HavokCdPoint* point)
+void VehicleCastHitCollector::AddCdPoint(const HavokCdPoint* point)
 {
     void* const body = HavokCollidable_Entity(Root(point->hitBody));
     if (!body)
@@ -120,7 +120,7 @@ void CdPointCollector82160BE8::vf1(const HavokCdPoint* point)
 }
 
 // 0x8254EBF0. Bodies with property 8203 are skipped, and with 8201 those of the player's vehicles.
-void CdBodyPairCollector8214B994::vf1(const HavokCdBody* body, const HavokCdBody* other)
+void PlacementOverlapCollector::AddCdBodyPair(const HavokCdBody* body, const HavokCdBody* other)
 {
     constexpr uint32_t kIgnored = 8203;
     constexpr uint32_t kVehicle = 8201;
@@ -166,7 +166,7 @@ void VehicleBlockGrid_GetCentroidGridPos(VehicleBlockGrid* grid, uint32_t* out)
 }
 
 // 0x82367CC0. Compared exactly, x, y and z with x again.
-int32_t entityMindPlayer_shared_82367CC0(const Vec4& v)
+int32_t Vec3_GetAxisIndex(const Vec4& v)
 {
     const auto on = [&v](float x, float y, float z) { return v.x == x && v.y == y && v.z == z; };
     if (on(1.0f, 0.0f, 0.0f) || on(-1.0f, 0.0f, 0.0f))
@@ -179,13 +179,13 @@ int32_t entityMindPlayer_shared_82367CC0(const Vec4& v)
 }
 
 // 0x8260E6A0
-int32_t entityStateJumpAtVehicle_util(const VehicleBlock* block, BlockCellVisitor visitor, void* context)
+int32_t vehicleBlock_VisitOwnCells(const VehicleBlock* block, BlockCellVisitor visitor, void* context)
 {
-    return vehicleBlock_util_8260E780(block, block->cell, visitor, context, kBlockTurns[block->turn]);
+    return vehicleBlock_VisitCells(block, block->cell, visitor, context, kBlockTurns[block->turn]);
 }
 
 // 0x825E7C00
-void entityMindPlayer_util_825E7C00(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
+void Vehicle_GetPlacementOnGrid(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
                                     Vec4* outPosition, Vec4* outRotation)
 {
     const Vec4 turn = vehicle->rotation;
@@ -200,14 +200,14 @@ void entityMindPlayer_util_825E7C00(Entity* vehicle, Entity* other, const uint32
 }
 
 // 0x825E7E00
-void entityMindPlayer_util_825E7E00(Entity* vehicle)
+void Vehicle_ClearEditorMarks(Entity* vehicle)
 {
     for (uint32_t i = 0; i < 2; ++i)
     {
         if (Profile* const player = Session_GetLocalPlayerInSlot(i, false))
             vehicle->editorSlots[Player_SlotFromController(player)].cannotPlace = 0;
     }
-    for (const Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (const VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
         for (uint8_t& flags : it->block->editorFlags)
             flags &= 0x1F;
@@ -215,7 +215,7 @@ void entityMindPlayer_util_825E7E00(Entity* vehicle)
 }
 
 // 0x825E7E90. Only for a local vehicle; noSplitCount follows editorCount leaving and reaching 0.
-void Vehicle_util_825E7E90(Entity* vehicle, int32_t add)
+void Vehicle_AddOrRemoveEditor(Entity* vehicle, int32_t add)
 {
     const bool local = vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0;
     if (!local)
@@ -235,7 +235,7 @@ void Vehicle_util_825E7E90(Entity* vehicle, int32_t add)
 }
 
 // 0x825EC2A0
-int32_t Vehicle_util_callback_825EC2A0(const uint32_t* cell, void* context)
+int32_t VehicleBlockGrid_VisitIsPlaceFree(const uint32_t* cell, void* context)
 {
     auto* const placement = static_cast<PlacementContext*>(context);
     const VehicleBlock* const block = VehicleBlockGrid_GetCell(placement->grid, cell);
@@ -246,7 +246,7 @@ int32_t Vehicle_util_callback_825EC2A0(const uint32_t* cell, void* context)
 }
 
 // 0x825EB4A8. The flags come in as 3 without them.
-bool Vehicle_util_825EB4A8(VehicleBlockGrid* grid, VehicleBlockGrid* other, const uint32_t* position,
+bool VehicleBlockGrid_AreCellsFreeFor(VehicleBlockGrid* grid, VehicleBlockGrid* other, const uint32_t* position,
                            const Vec4* rotation, GameWorld* world, Profile* player, uint32_t* flags)
 {
     PlacementContext context;
@@ -258,15 +258,15 @@ bool Vehicle_util_825EB4A8(VehicleBlockGrid* grid, VehicleBlockGrid* other, cons
     context.wantsFlags = flags != nullptr;
     const Entity* const vehicle = other->vehicle;
     bool result = true;
-    for (const Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (const VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
         const VehicleBlock* const block = it->block;
         uint32_t cell;
-        vehicleBlock_util_82367368(&cell, rotation, &block->cell);
+        PackedGridPos_Rotate(&cell, rotation, &block->cell);
         cell = PackedGridPos_Add(cell, *position);
         context.block = block;
         const Vec4 turn = Quat_Multiply(*rotation, kBlockTurns[block->turn]);
-        if (!vehicleBlock_util_8260E780(block, cell, Vehicle_util_callback_825EC2A0, &context, turn))
+        if (!vehicleBlock_VisitCells(block, cell, VehicleBlockGrid_VisitIsPlaceFree, &context, turn))
         {
             result = false;
             break;
@@ -278,14 +278,14 @@ bool Vehicle_util_825EB4A8(VehicleBlockGrid* grid, VehicleBlockGrid* other, cons
 }
 
 // 0x825EC8C8. Without a physics world it gives false.
-bool entityMindPlayer_util_825EC8C8(Entity* vehicle, Entity* other, const Vec4* to, const Vec4* from,
+bool Vehicle_IsPlacingMoveBlocked(Entity* vehicle, Entity* other, const Vec4* to, const Vec4* from,
                                     const Vec4* rotation, int32_t only)
 {
     WorldPhysics* const block = &vehicle->world->physics;
     void* const physics = block->havokWorld;
     if (!physics)
         return false;
-    CdPointCollector82160BE8 collector;
+    VehicleCastHitCollector collector;
     collector.earlyOutDistance = kFarDistance;
     collector.skippedVehicle = vehicle;
     collector.otherSkippedVehicle = other;
@@ -299,12 +299,12 @@ bool entityMindPlayer_util_825EC8C8(Entity* vehicle, Entity* other, const Vec4* 
     input.startTolerance = kMovedStartTolerance;
     hkpGroupFilter_SetLayer16Collisions(block, only ? 0x80 : 0x10A6);
     HavokCollidable_SetFilterInfo(&collidable, kQueryLayer);
-    hkpWorldLinearCaster_dtor(physics, &collidable, &input, &collector, only ? &collector : nullptr);
+    hkpWorld_LinearCast(physics, &collidable, &input, &collector, only ? &collector : nullptr);
     return collector.hitCount != 0;
 }
 
 // 0x825ECA40. A cast of no length, so only the start collector's hits count; false without a body or world.
-bool Vehicle_util_helper_825ECA40(Entity* vehicle, Entity* other, const Vec4* position, const Vec4* rotation,
+bool Vehicle_IsPlacementBlocked(Entity* vehicle, Entity* other, const Vec4* position, const Vec4* rotation,
                                   uint32_t* flags)
 {
     constexpr float kTolerance = 0x1p-23f; // 1.1920929e-7
@@ -312,11 +312,11 @@ bool Vehicle_util_helper_825ECA40(Entity* vehicle, Entity* other, const Vec4* po
     void* const physics = block->havokWorld;
     if (!physics)
         return false;
-    CdPointCollector82160BE8 start;
+    VehicleCastHitCollector start;
     start.earlyOutDistance = kFarDistance;
     start.skippedVehicle = vehicle;
     start.otherSkippedVehicle = other;
-    CdPointCollector82160BE8 collector;
+    VehicleCastHitCollector collector;
     collector.earlyOutDistance = kFarDistance;
     collector.skippedVehicle = vehicle;
     collector.otherSkippedVehicle = other;
@@ -331,14 +331,14 @@ bool Vehicle_util_helper_825ECA40(Entity* vehicle, Entity* other, const Vec4* po
     input.startTolerance = kPlacedStartTolerance;
     hkpGroupFilter_SetLayer16Collisions(block, 0x10A6);
     HavokCollidable_SetFilterInfo(&collidable, kQueryLayer);
-    hkpWorldLinearCaster_dtor(physics, &collidable, &input, &collector, &start);
+    hkpWorld_LinearCast(physics, &collidable, &input, &collector, &start);
     if (start.hitCount && flags)
         *flags &= 0xFFFD;
     return start.hitCount != 0;
 }
 
 // 0x825ECBF8
-bool Vehicle_util_825ECBF8(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
+bool Vehicle_CanFitVehicle(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
                            Profile* player, int32_t touch, int32_t cells, uint32_t* flags, int32_t extra)
 {
     constexpr uint32_t kMaxBlocks = 250;
@@ -353,24 +353,24 @@ bool Vehicle_util_825ECBF8(Entity* vehicle, Entity* other, const uint32_t* posit
     GameWorld* const world = vehicle->world;
     Vec4 placedPosition;
     Vec4 placedRotation;
-    entityMindPlayer_util_825E7C00(vehicle, other, position, rotation, &placedPosition, &placedRotation);
-    if (cells && !Vehicle_util_825EB4A8(grid, &other->blockGrid, position, rotation, world, player, flags))
+    Vehicle_GetPlacementOnGrid(vehicle, other, position, rotation, &placedPosition, &placedRotation);
+    if (cells && !VehicleBlockGrid_AreCellsFreeFor(grid, &other->blockGrid, position, rotation, world, player, flags))
         return false;
-    bool result = !Vehicle_util_helper_825ECA40(vehicle, other, &placedPosition, &placedRotation, flags);
+    bool result = !Vehicle_IsPlacementBlocked(vehicle, other, &placedPosition, &placedRotation, flags);
     if (touch && result)
-        result = Vehicle_util_825EEA98(vehicle, other, position, rotation, nullptr) != 0;
+        result = Vehicle_MarkMeetingPoints(vehicle, other, position, rotation, nullptr) != 0;
     return result;
 }
 
 // 0x825EEA98. Points within 0.4 of each other meet when their facings point against each other.
-int32_t Vehicle_util_825EEA98(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
+int32_t Vehicle_MarkMeetingPoints(Entity* vehicle, Entity* other, const uint32_t* position, const Vec4* rotation,
                               Array** touched)
 {
     constexpr float kReachSquared = 0.16f;
     const auto clear = [](Entity* entity) {
         if (!entity)
             return;
-        for (const Entity_1498* it = entity->blocks; it < entity->blocksEnd; ++it)
+        for (const VehicleBlockEntry* it = entity->blocks; it < entity->blocksEnd; ++it)
         {
             for (VehicleBlockPoint* point = it->block->points; point < it->block->pointsEnd; ++point)
                 point->meetsOther = 0;
@@ -384,14 +384,14 @@ int32_t Vehicle_util_825EEA98(Entity* vehicle, Entity* other, const uint32_t* po
     const Vec4 turn = vehicle->rotation;
     Vec4 placedPosition;
     Vec4 placedRotation;
-    entityMindPlayer_util_825E7C00(vehicle, other, position, rotation, &placedPosition, &placedRotation);
+    Vehicle_GetPlacementOnGrid(vehicle, other, position, rotation, &placedPosition, &placedRotation);
     int32_t result = 0;
-    for (const Entity_1498* it = other->blocks; it < other->blocksEnd; ++it)
+    for (const VehicleBlockEntry* it = other->blocks; it < other->blocksEnd; ++it)
     {
         for (VehicleBlockPoint* point = it->block->points; point < it->block->pointsEnd; ++point)
         {
             const Vec4 placed = Add(Quat_Rotate(placedRotation, point->position), placedPosition);
-            for (const Entity_1498* own = vehicle->blocks; own < vehicle->blocksEnd; ++own)
+            for (const VehicleBlockEntry* own = vehicle->blocks; own < vehicle->blocksEnd; ++own)
             {
                 VehicleBlock* const block = own->block;
                 for (VehicleBlockPoint* at = block->points; at < block->pointsEnd; ++at)
@@ -435,18 +435,18 @@ void Vehicle_BuildSaveRecord(Entity* vehicle, VehicleBlueprint** out)
         blueprint = static_cast<VehicleBlueprint*>(Mem_AllocZeroed(size));
         g_keptSaveRecord = blueprint;
     }
-    UsesStr_player(vehicle, blueprint);
+    Vehicle_FillBlueprint(vehicle, blueprint);
 }
 
 // 0x825F8BD8. Without a display name it's "-- name --" from the first signed in gamertag, or "player".
-void UsesStr_player(Entity* vehicle, VehicleBlueprint* out)
+void Vehicle_FillBlueprint(Entity* vehicle, VehicleBlueprint* out)
 {
     VehicleBlockGrid* const grid = &vehicle->blockGrid;
     if (grid->sizesAreStale)
         VehicleBlockGrid_UpdateBounds(grid);
     out->blockCount = static_cast<uint16_t>(grid->blockCount);
     const VehicleDriveSummary& summary = vehicle->driveSummary;
-    out->topSpeed = summary.topSpeed - summary.wingTopSpeed >= 0.0f ? summary.topSpeed : summary.wingTopSpeed;
+    out->topSpeed = summary.topSpeed - summary.thrusterTopSpeed >= 0.0f ? summary.topSpeed : summary.thrusterTopSpeed;
     out->fuelCapacity = vehicle->fuelCapacity;
     out->ammoCapacity = vehicle->ammoCapacity;
     if (grid->centreIsStale)
@@ -475,7 +475,7 @@ void UsesStr_player(Entity* vehicle, VehicleBlueprint* out)
     else
     {
         char name[64];
-        if (j_XamUserGetName(0, name, sizeof(name)))
+        if (XamUserGetName(0, name, sizeof(name)))
             String_CopyTruncated(name, sizeof(name), "player");
         String_Printf(out->name, sizeof(out->name), "-- %s --", name);
         out->nameIsText = 0;
@@ -483,13 +483,13 @@ void UsesStr_player(Entity* vehicle, VehicleBlueprint* out)
     out->hasDriverSeat = 0;
     out->blockBits = 0;
     VehicleBlueprintBlock* entry = out->blocks;
-    for (const Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it, ++entry)
+    for (const VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it, ++entry)
     {
         const VehicleBlock* const block = it->block;
         out->blockBits |= block->blockBits;
         if (block->isDriverSeat)
             out->hasDriverSeat = 1;
-        const Vec4 cell = Common_util_82366DC0(&block->cell);
+        const Vec4 cell = PackedGridPos_ToVector(&block->cell);
         float angles[3];
         QuaternionToAngles(kBlockTurns[block->turn], angles);
         entry->cell[0] = static_cast<uint8_t>(static_cast<int32_t>(cell.x));
@@ -510,7 +510,7 @@ void UsesStr_player(Entity* vehicle, VehicleBlueprint* out)
 }
 
 // 0x8254BED8. Needs blocks and a part of kind 2 whose block is turned.
-Entity* entityMindPlayer_util_8254BED8(GameWorld* world, Entity* vehicle)
+Entity* Vehicle_RespawnIfSeatTurned(GameWorld* world, Entity* vehicle)
 {
     constexpr int32_t kSeat = 2;
     if (!vehicle)
@@ -518,8 +518,8 @@ Entity* entityMindPlayer_util_8254BED8(GameWorld* world, Entity* vehicle)
     VehicleBlockGrid* const grid = &vehicle->blockGrid;
     if (grid->sizesAreStale)
         VehicleBlockGrid_UpdateBounds(grid);
-    Entity_C40* part = nullptr;
-    for (const Entity_1220* it = vehicle->parts; it < vehicle->partsEnd; ++it)
+    VehicleSeat* part = nullptr;
+    for (const VehiclePart* it = vehicle->parts; it < vehicle->partsEnd; ++it)
     {
         if (it->kind == kSeat)
         {
@@ -528,18 +528,18 @@ Entity* entityMindPlayer_util_8254BED8(GameWorld* world, Entity* vehicle)
         }
     }
     if (grid->blockCount && part && part->turn)
-        return entityMindPlayer_util_helper_8254C278(world, vehicle, part);
+        return Vehicle_RespawnTurnedBySeat(world, vehicle, part);
     return nullptr;
 }
 
 // 0x8254C278. Takes the vehicle out and spawns its blueprint in its place, with all its blocks.
-Entity* entityMindPlayer_util_helper_8254C278(GameWorld* world, Entity* vehicle, Entity_C40* part)
+Entity* Vehicle_RespawnTurnedBySeat(GameWorld* world, Entity* vehicle, VehicleSeat* part)
 {
     const Vec4 position = vehicle->position;
     const Vec4 rotation = Quat_Multiply(vehicle->rotation, kBlockTurns[part->turn]);
     VehicleBlueprint* blueprint = nullptr;
     Vehicle_BuildSaveRecord(vehicle, &blueprint);
-    Common_util_82384340(vehicle, 0);
+    Entity_RemoveWithChildren(vehicle, 0);
     BlueprintSpawner spawn(world, &position, &rotation);
     spawn.makesLooseBlocks = 1;
     spawn.modelBlocks = nullptr;
@@ -547,7 +547,7 @@ Entity* entityMindPlayer_util_helper_8254C278(GameWorld* world, Entity* vehicle,
     spawn.gameRef = static_cast<int32_t>(vehicle->gameRef);
     spawn.staysAfterGame = !vehicle->leavingGameRef && vehicle->gameRef;
     spawn.player = vehicle->ownerPlayer;
-    Entity* const result = Common_util_8254CEF0(&spawn);
+    Entity* const result = BlueprintSpawner_Spawn(&spawn);
     Mem_Free(blueprint);
     return result;
 }
@@ -557,7 +557,7 @@ bool World_TestShapeNoPenetration(void* physics, const void* shape, void* skip, 
                                   const Vec4& rotation)
 {
     constexpr uint32_t kFilterInfo = 7;
-    CdBodyPairCollector8214B994 collector;
+    PlacementOverlapCollector collector;
     collector.skippedBody = skip;
     collector.player = player;
     const Matrix44 transform = Transform(rotation, position);
@@ -569,7 +569,7 @@ bool World_TestShapeNoPenetration(void* physics, const void* shape, void* skip, 
 }
 
 // 0x8254ED80
-int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity* ignore, Entity* vehicle,
+int32_t World_FindRoomForVehicle(GameWorld* world, const AssetId* blueprint, Entity* ignore, Entity* vehicle,
                              float yaw, int32_t search, Entity* avatar, Vec4* outPosition, Vec4 position,
                              Vec4* outRotation)
 {
@@ -591,7 +591,7 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
                                : Asset_Get(blueprint, 1);
         if (data)
         {
-            Group8254B3C0(static_cast<const VehicleBlueprint*>(data), &size);
+            VehicleBlueprint_GetExtent(static_cast<const VehicleBlueprint*>(data), &size);
             Asset_Release(data);
         }
     }
@@ -599,7 +599,7 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
     {
         uint32_t packed;
         VehicleBlockGrid_GetSizePacked(&vehicle->blockGrid, &packed);
-        size = Common_util_82366DC0(&packed);
+        size = PackedGridPos_ToVector(&packed);
     }
     const float angles[3] = {0.0f, yaw, 0.0f};
     *outRotation = Quat_Normalize(Quat_FromEuler(angles));
@@ -614,7 +614,7 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
         const Vec4 half{size.x * 0.5f, size.y * 0.5f, size.z * 0.5f, size.w * 0.5f};
         void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, kBoxShapeSize, kBoxShapeMemoryClass);
         static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = kBoxShapeSize;
-        HavokReferencedObject* const shape = hkpBoxShape_ctor_2(memory, &half, kShapeRadius);
+        HavokReferencedObject* const shape = hkpBoxShape_ctor(memory, &half, kShapeRadius);
         void* const physics = world->physics.havokWorld;
         Vec4 start = position;
         start.y = position.y + half.y + 1.0f;
@@ -624,10 +624,10 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
         Vec4 eye = position;
         if (avatar)
         {
-            EntityAC8* const mind = avatar->body;
-            skip = mind->physicsKind ? avatar->rigidBody : mind->capsule->characterBody->rigidBody;
+            ActorBody* const actorBody = avatar->body;
+            skip = actorBody->physicsKind ? avatar->rigidBody : actorBody->capsule->characterBody->rigidBody;
             player = avatar->player;
-            const EntityAC8_6F8* const body = mind->capsule;
+            const ActorCapsule* const body = actorBody->capsule;
             if (body->flags & 1)
             {
                 eye = HavokEntity_Position(body->characterBody->rigidBody);
@@ -635,7 +635,7 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
             else
             {
                 Matrix44 m;
-                Rope_util_8234AB60(&m, body->characterBody->rigidBody);
+                HavokRigidBody_GetCurrentTransform(&m, body->characterBody->rigidBody);
                 const Vec4 p = HavokShape_LowPoint(body->shape);
                 eye = Vec4{m.r[0].x * p.x + m.r[1].x * p.y + m.r[2].x * p.z + m.r[3].x,
                            m.r[0].y * p.x + m.r[1].y * p.y + m.r[2].y * p.z + m.r[3].y,
@@ -657,8 +657,8 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
             const auto tries = [](float reach, float step) { return std::max(static_cast<int32_t>(reach / step), 1); };
             // The Xbox's first argument to the direction is an unset register, taken as zero.
             const auto along = [&](float angle, float step) {
-                const Vec4 direction = Common_util_82208AE8(Vec4{}, angle, step);
-                Common_util_helper_8254F840(world, physics, shape, skip, player, tries(kSideReach, step), &found,
+                const Vec4 direction = Vector3_MoveAlongYaw(Vec4{}, angle, step);
+                World_FindFreePlaceAlong(world, physics, shape, skip, player, tries(kSideReach, step), &found,
                                             outPosition, ignore, vehicle, eye, start, *outRotation, direction);
             };
             along(yaw, depth);
@@ -671,12 +671,12 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
                 const float rise = std::min(half.y, kMaxStep);
                 const Vec4 up{};
                 const Vec4 step{up.x * rise, up.y * rise, up.z * rise, up.w * rise};
-                Common_util_helper_8254F840(world, physics, shape, skip, player, tries(kUpReach, rise), &found,
+                World_FindFreePlaceAlong(world, physics, shape, skip, player, tries(kUpReach, rise), &found,
                                             outPosition, ignore, vehicle, eye, start, *outRotation, step);
                 if (!found)
                 {
                     const Vec4 down{up.x * -rise, up.y * -rise, up.z * -rise, up.w * -rise};
-                    Common_util_helper_8254F840(world, physics, shape, skip, player, tries(kUpReach, rise), &found,
+                    World_FindFreePlaceAlong(world, physics, shape, skip, player, tries(kUpReach, rise), &found,
                                                 outPosition, ignore, vehicle, eye, start, *outRotation, down);
                 }
             }
@@ -689,13 +689,13 @@ int32_t Common_util_8254ED80(GameWorld* world, const AssetId* blueprint, Entity*
     }
 
     int32_t flag = 0;
-    if (EntityAvatarContactDetector_util(&world->levelShapes, &position, &size, outPosition, outRotation, &flag))
+    if (LevelShapes_FindPlaceThatFits(&world->levelShapes, &position, &size, outPosition, outRotation, &flag))
         return flag ? 3 : 2;
     return 0;
 }
 
 // 0x8254F840
-int32_t Common_util_helper_8254F840(GameWorld* world, void* physics, const void* shape, void* skip,
+int32_t World_FindFreePlaceAlong(GameWorld* world, void* physics, const void* shape, void* skip,
                                     Profile* player, int32_t count, int32_t* found, Vec4* outPosition, Entity* ignore,
                                     Entity* vehicle, const Vec4& eye, const Vec4& start, const Vec4& rotation,
                                     const Vec4& step)
@@ -714,11 +714,11 @@ int32_t Common_util_helper_8254F840(GameWorld* world, void* physics, const void*
     Vec4 to = position;
     void* const ignoreBody = ignore ? ignore->rigidBody : nullptr;
     void* const vehicleBody = vehicle ? vehicle->rigidBody : nullptr;
-    WorldQuery* const entry = Common_util_8223A330(world->queries);
+    WorldQuery* const entry = WorldQueries_ClaimQuery(world->queries);
     *static_cast<void**>(InlineArray_Push(&entry->ignored)) = skip;
     *static_cast<void**>(InlineArray_Push(&entry->ignored)) = ignoreBody;
     *static_cast<void**>(InlineArray_Push(&entry->ignored)) = vehicleBody;
-    const int32_t hit = Common_util_82241C30(entry, &from, &to, 4, 0, 0);
+    const int32_t hit = WorldQuery_CastRay(entry, &from, &to, 4, 0, 0);
     entry->ignored.count = 0;
     entry->ignored.end = entry->ignored.data;
     entry->world->objectGrid.slotsInUse[entry->slot] = 0;

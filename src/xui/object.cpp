@@ -453,7 +453,7 @@ void XuiDestroyObject(void* object)
     if (!record || (record->flags & 1) != 0)
         return;
     XuiMessage message;
-    XuiObject_XuiMessage_82A661E0(&message, kXmDestroy);
+    XuiMessage_Init(&message, kXmDestroy);
     if (XuiSendMessage(record->handle, &message) < 0)
         return;
     {
@@ -476,7 +476,7 @@ void XuiObject_DestroyAll()
 }
 
 // 0x82A661E0
-void XuiObject_XuiMessage_82A661E0(XuiMessage* message, uint32_t id)
+void XuiMessage_Init(XuiMessage* message, uint32_t id)
 {
     *message = {};
     message->size = 0x14; // the Xbox's size of the part XUI knows

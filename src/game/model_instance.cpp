@@ -315,18 +315,18 @@ void ColorRGB_ScaleHSVValue(float* rgb, float scale)
 }
 
 // 0x822E8338
-void World_util_822E8338(ModelInstance_13C* block, int32_t slot)
+void ModelObjectState_UpdateShownObjects(ModelObjectState* block, int32_t slot)
 {
-    ModelInstance_13C_08* const slots = block->objectValues;
+    ModelObjectValueSlots* const slots = block->objectValues;
     if (!slots || !slots->slotChanged[slot])
         return;
-    World_util_helper_823770C8(block->renderGraph, slots->slotValues[slot], slot);
-    RenderGraphInstance_util_82BC3C08(block->renderGraph->graph, block->renderGraph->graphData, slot);
+    RenderGraphInstance_FilterObjects(block->renderGraph, slots->slotValues[slot], slot);
+    RenderGraphInstanceData_ResetLods(block->renderGraph->graph, block->renderGraph->graphData, slot);
     block->objectValues->slotChanged[slot] = 0;
 }
 
 // 0x823770C8. Sets each graph object's slot bit when every value its filter picks matches values' nibble.
-void World_util_helper_823770C8(RenderGraphInstance* instance, const uint8_t* values, int32_t slot)
+void RenderGraphInstance_FilterObjects(RenderGraphInstance* instance, const uint8_t* values, int32_t slot)
 {
     if (!instance->objectFilters)
         return;
@@ -343,35 +343,35 @@ void World_util_helper_823770C8(RenderGraphInstance* instance, const uint8_t* va
             if (filter.testedValues & (1u << value))
                 match = ((values[value / 2] >> ((value & 1) * 4)) & 0xF) == filter.wantedValues[value];
         }
-        RenderGraphInstance_util(&objects[i], match, instance->graphData, slot);
+        RenderGraphInstanceData_SetObjectShown(&objects[i], match, instance->graphData, slot);
     }
 }
 
 // 0x82BC3BE8
-void RenderGraphInstance_util(const RenderGraphObject* object, bool set, RenderGraphInstanceData* data, int32_t slot)
+void RenderGraphInstanceData_SetObjectShown(const RenderGraphObject* object, bool set, RenderGraphInstanceData* data, int32_t slot)
 {
     if (set)
-        Presence_Set(Caff_Pointer(data->objectBits[slot]), object->bitIndex);
+        BitArray_Set(Caff_Pointer(data->objectBits[slot]), object->bitIndex);
     else
-        Presence_Clear(Caff_Pointer(data->objectBits[slot]), object->bitIndex);
+        BitArray_Clear(Caff_Pointer(data->objectBits[slot]), object->bitIndex);
 }
 
 // 0x82BC3C08. Clears the slot's bits for every listed graph object, its lodLevels to -1 and its objectBytes block.
-void RenderGraphInstance_util_82BC3C08(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, int32_t slot)
+void RenderGraphInstanceData_ResetLods(const RenderGraph* graph, RenderGraphInstanceData* data, int32_t slot)
 {
     if (!graph->lodListCount)
         return;
-    const auto* entries = reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists));
+    const auto* entries = reinterpret_cast<const ModelLodList*>(Caff_Pointer(graph->lodLists));
     for (uint32_t i = 0; i < graph->lodListCount; ++i)
     {
-        const auto* lists = reinterpret_cast<const ModelAsset_10_54_144_04*>(Caff_Pointer(entries[i].levels));
+        const auto* lists = reinterpret_cast<const ModelLodLevel*>(Caff_Pointer(entries[i].levels));
         for (uint32_t j = 0; j < entries[i].levelCount; ++j)
         {
             const auto* objects = reinterpret_cast<const uint32_t*>(Caff_Pointer(lists[j].objects));
             for (uint32_t k = 0; k < lists[j].objectCount; ++k)
             {
                 const auto* object = reinterpret_cast<const uint32_t*>(Caff_Pointer(objects[k]));
-                Presence_Clear(Caff_Pointer(data->objectBits[slot]), object[2]);
+                BitArray_Clear(Caff_Pointer(data->objectBits[slot]), object[2]);
             }
         }
     }
@@ -384,38 +384,38 @@ void RenderGraphInstance_util_82BC3C08(const ModelAsset_10_54* graph, RenderGrap
 }
 
 // 0x822E82C0
-void Class82159308_util(ModelInstance_13C* block, int32_t slot, const Matrix44* matrix, const Matrix44* matrix2,
+void ModelObjectState_SelectLods(ModelObjectState* block, int32_t slot, const Matrix44* matrix, const Matrix44* matrix2,
                         float scale, uint32_t lowest, uint32_t highest)
 {
     constexpr float kScale = 1.0f; // flt_82000C1C
     constexpr float kBias = 0.0f;  // flt_82000C20
     RenderGraphInstance* const instance = block->renderGraph;
-    Class82159308_util_82BC3F98(instance->graph, instance->graphData, matrix, matrix2, lowest, highest, slot, kScale,
+    RenderGraphInstanceData_SelectLods(instance->graph, instance->graphData, matrix, matrix2, lowest, highest, slot, kScale,
                                 kBias);
-    if (Class82004138_vf18(instance->graph) & 8)
-        Class82159308_util_82377DC0(instance, matrix, matrix2, scale);
+    if (RenderGraph_GetFlags(instance->graph) & 8)
+        RenderGraphInstance_PickFurLayerCount(instance, matrix, matrix2, scale);
 }
 
-// 0x82377D48. Class82159308_util for a graph instance with no block.
-void DataRef_helper_82377D48(RenderGraphInstance* instance, int32_t slot, const Matrix44* matrix,
+// 0x82377D48. ModelObjectState_SelectLods for a graph instance with no block.
+void RenderGraphInstance_SelectLods(RenderGraphInstance* instance, int32_t slot, const Matrix44* matrix,
                              const Matrix44* matrix2, float scale, uint32_t lowest, uint32_t highest)
 {
     constexpr float kScale = 1.0f; // flt_82000C1C
     constexpr float kBias = 0.0f;  // flt_82000C20
-    Class82159308_util_82BC3F98(instance->graph, instance->graphData, matrix, matrix2, lowest, highest, slot, kScale,
+    RenderGraphInstanceData_SelectLods(instance->graph, instance->graphData, matrix, matrix2, lowest, highest, slot, kScale,
                                 kBias);
-    if (Class82004138_vf18(instance->graph) & 8)
-        Class82159308_util_82377DC0(instance, matrix, matrix2, scale);
+    if (RenderGraph_GetFlags(instance->graph) & 8)
+        RenderGraphInstance_PickFurLayerCount(instance, matrix, matrix2, scale);
 }
 
 // 0x82263410
-uint32_t Class82004138_vf18(const ModelAsset_10_54* graph)
+uint32_t RenderGraph_GetFlags(const RenderGraph* graph)
 {
     return graph->flags;
 }
 
 // 0x829FB598. The point through the matrix, as a row vector.
-void Class82159308_util_helper_829FB598(const Matrix44* matrix, const float* point, float* out)
+void Matrix_TransformPoint(const Matrix44* matrix, const float* point, float* out)
 {
     const Matrix44& m = *matrix;
     out[1] = m.r[2].y * point[2] + (m.r[0].y * point[0] + m.r[1].y * point[1]) + m.r[3].y;
@@ -424,14 +424,14 @@ void Class82159308_util_helper_829FB598(const Matrix44* matrix, const float* poi
 }
 
 // 0x829FBB18
-float Math_Sqrt_wrapper_829FBB18(const float* v)
+float Vector3_Length(const float* v)
 {
     return Math_Sqrt(v[2] * v[2] + (v[0] * v[0] + v[1] * v[1]));
 }
 
 // 0x82BC3F98. For each of the graph's points, the depth through the matrices (scaled, plus bias) picks the last level
 // from lowest to highest whose distance it reaches; the blend runs on to the next level's distance.
-bool Class82159308_util_82BC3F98(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, const Matrix44* matrix,
+bool RenderGraphInstanceData_SelectLods(const RenderGraph* graph, RenderGraphInstanceData* data, const Matrix44* matrix,
                                  const Matrix44* matrix2, uint32_t lowest, uint32_t highest, int32_t slot, float scale,
                                  float bias)
 {
@@ -443,18 +443,18 @@ bool Class82159308_util_82BC3F98(const ModelAsset_10_54* graph, RenderGraphInsta
     scale = stretch > 0.0f ? scale / stretch : 0.0f;
     Matrix44 m;
     Matrix_MultiplyReversed(matrix, matrix2, &m);
-    const auto* entries = reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists));
+    const auto* entries = reinterpret_cast<const ModelLodList*>(Caff_Pointer(graph->lodLists));
     for (uint32_t i = 0; i < graph->lodListCount; ++i)
     {
-        const ModelAsset_10_54_144& entry = entries[i];
+        const ModelLodList& entry = entries[i];
         float point[3];
-        Class82159308_util_helper_829FB598(&m, entry.centre, point);
+        Matrix_TransformPoint(&m, entry.centre, point);
         float axis[3];
         Vector3_Set(axis, m.r[0].z, m.r[1].z, m.r[2].z);
         const float depth = std::fabs(point[2]);
-        const float distance = depth * scale / Math_Sqrt_wrapper_829FBB18(axis) + bias;
+        const float distance = depth * scale / Vector3_Length(axis) + bias;
 
-        const auto* levels = reinterpret_cast<const ModelAsset_10_54_144_04*>(Caff_Pointer(entry.levels));
+        const auto* levels = reinterpret_cast<const ModelLodLevel*>(Caff_Pointer(entry.levels));
         const uint32_t last = std::min(entry.levelCount - 1, highest);
         uint32_t level = std::min(last, lowest);
         for (uint32_t j = level; j <= last && !(levels[j].startDistance > distance); ++j)
@@ -464,53 +464,53 @@ bool Class82159308_util_82BC3F98(const ModelAsset_10_54* graph, RenderGraphInsta
         if (level != current[i])
         {
             changed = true;
-            Class82159308_util_helper_82BC3D40(graph, data, i, level, slot);
+            RenderGraphInstanceData_SetLodLevel(graph, data, i, level, slot);
         }
         float blend = kNoBlend;
         if (level + 1 < entry.levelCount)
             blend = (distance - levels[level].startDistance) / (levels[level + 1].startDistance - levels[level].startDistance);
-        Class82159308_util_helper_82BC3E50(graph, data, i, level, blend, slot);
+        RenderGraphInstanceData_SetLodBlend(graph, data, i, level, blend, slot);
     }
     return changed;
 }
 
 // 0x82BC3D40. Clears the slot's bits and bytes for the entry's old level's objects, then sets the new level's bits.
-void Class82159308_util_helper_82BC3D40(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, uint32_t index,
+void RenderGraphInstanceData_SetLodLevel(const RenderGraph* graph, RenderGraphInstanceData* data, uint32_t index,
                                         uint32_t level, int32_t slot)
 {
-    const ModelAsset_10_54_144& entry =
-        reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists))[index];
-    const auto* levels = reinterpret_cast<const ModelAsset_10_54_144_04*>(Caff_Pointer(entry.levels));
+    const ModelLodList& entry =
+        reinterpret_cast<const ModelLodList*>(Caff_Pointer(graph->lodLists))[index];
+    const auto* levels = reinterpret_cast<const ModelLodLevel*>(Caff_Pointer(entry.levels));
     auto* const current = reinterpret_cast<uint32_t*>(Caff_Pointer(data->lodLevels[slot]));
     if (current[index] < entry.levelCount)
     {
-        const ModelAsset_10_54_144_04& old = levels[current[index]];
+        const ModelLodLevel& old = levels[current[index]];
         const auto* objects = reinterpret_cast<const uint32_t*>(Caff_Pointer(old.objects));
         for (uint32_t i = 0; i < old.objectCount; ++i)
         {
             const uint32_t bit = reinterpret_cast<const RenderGraphObject*>(Caff_Pointer(objects[i]))->bitIndex;
-            Presence_Clear(Caff_Pointer(data->objectBits[slot]), bit);
+            BitArray_Clear(Caff_Pointer(data->objectBits[slot]), bit);
             Caff_Pointer(data->objectBytes[slot])[bit] = 0;
         }
     }
     current[index] = level;
-    const ModelAsset_10_54_144_04& next = levels[level];
+    const ModelLodLevel& next = levels[level];
     const auto* objects = reinterpret_cast<const uint32_t*>(Caff_Pointer(next.objects));
     for (uint32_t i = 0; i < next.objectCount; ++i)
-        Presence_Set(Caff_Pointer(data->objectBits[slot]),
+        BitArray_Set(Caff_Pointer(data->objectBits[slot]),
                      reinterpret_cast<const RenderGraphObject*>(Caff_Pointer(objects[i]))->bitIndex);
 }
 
 // 0x82BC3E50. The level's value, blended towards the next level's when both have one, into its objects' bytes.
-void Class82159308_util_helper_82BC3E50(const ModelAsset_10_54* graph, RenderGraphInstanceData* data, uint32_t index,
+void RenderGraphInstanceData_SetLodBlend(const RenderGraph* graph, RenderGraphInstanceData* data, uint32_t index,
                                         uint32_t level, float blend, int32_t slot)
 {
     constexpr float kOne = 1.0f;        // flt_82000C1C
     constexpr float kStep = 18.142857f; // flt_820CA628
-    const ModelAsset_10_54_144& entry =
-        reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists))[index];
-    const auto* levels = reinterpret_cast<const ModelAsset_10_54_144_04*>(Caff_Pointer(entry.levels));
-    const ModelAsset_10_54_144_04& current = levels[level];
+    const ModelLodList& entry =
+        reinterpret_cast<const ModelLodList*>(Caff_Pointer(graph->lodLists))[index];
+    const auto* levels = reinterpret_cast<const ModelLodLevel*>(Caff_Pointer(entry.levels));
+    const ModelLodLevel& current = levels[level];
     if (!current.objectBlend)
         return;
     float value = static_cast<float>(current.objectBlend);
@@ -527,7 +527,7 @@ void Class82159308_util_helper_82BC3E50(const ModelAsset_10_54* graph, RenderGra
 
 // 0x82377DC0. The draw settings' pass count from the origin's depth through the matrices: 16 at none, down to 0 at
 // scale, held to 12.
-void Class82159308_util_82377DC0(RenderGraphInstance* instance, const Matrix44* matrix, const Matrix44* matrix2,
+void RenderGraphInstance_PickFurLayerCount(RenderGraphInstance* instance, const Matrix44* matrix, const Matrix44* matrix2,
                                  float scale)
 {
     constexpr float kZero = 0.0f;   // flt_82000C20
@@ -700,7 +700,7 @@ void ModelInstance_InitDynamicBuffers(void** buffers, uint32_t boneCount, ModelI
         auto* const header = reinterpret_cast<D3DVertexBuffer*>(&bones->matrices[bones->boneCount]);
         std::memset(header, 0, kHeaderSize);
         bones->vertexBuffer = Caff_Address(header);
-        Common_util_827E2BD8(bones->boneCount * static_cast<uint32_t>(sizeof(Matrix44)), 4, 0, 0, header);
+        XGSetVertexBufferHeader(bones->boneCount * static_cast<uint32_t>(sizeof(Matrix44)), 4, 0, 0, header);
         XGOffsetResourceAddress(header, bones->matrices);
         DynamicBuffer_Reset(bones);
         buffers[i] = bones;
@@ -708,7 +708,7 @@ void ModelInstance_InitDynamicBuffers(void** buffers, uint32_t boneCount, ModelI
 }
 
 // 0x822E83A8. The header and, per grid, 64 bytes per cell with an id, rounded up to 16.
-uint32_t ModelBones_Size(const ModelChunk0* chunk)
+uint32_t ModelBones_Size(const ModelBoxGrids* chunk)
 {
     uint32_t size = kBoxesHeaderSize;
     const auto* const grids = reinterpret_cast<const ModelBoxGrid*>(Caff_Pointer(chunk->grids));
@@ -728,7 +728,7 @@ uint32_t ModelBones_Size(const ModelChunk0* chunk)
 }
 
 // 0x822E8468. Builds a box from each cell with an id, down then deep within each column across.
-void ModelBones_Init(ModelInstance_13C* block, ModelBoxes* boxes)
+void ModelBones_Init(ModelObjectState* block, ModelBoxes* boxes)
 {
     block->boxes = boxes;
     boxes->boxes = reinterpret_cast<ModelBox*>(reinterpret_cast<uint8_t*>(boxes) + kBoxesHeaderSize);
@@ -766,7 +766,7 @@ void ModelBones_Init(ModelInstance_13C* block, ModelBoxes* boxes)
 // 0x822E6950. The heap the model's chunk 12 takes, then each attached model's own memory.
 void ModelAttachments_Measure(ModelAsset* asset, ModelInstanceMemory* memory, uint8_t freeWhenUnused)
 {
-    const auto* const chunk = static_cast<const ModelChunk12*>(Model_FindChunk(asset, 12));
+    const auto* const chunk = static_cast<const ModelAttachmentsChunk*>(Model_FindChunk(asset, 12));
     if (!chunk)
         return;
     const auto heap = [&](int32_t count, uint32_t size) {
@@ -836,16 +836,16 @@ void ModelAttachments_InitAttachment(ModelInstance* instance, ModelInstanceAttac
                 slot->eventCallback = IgnoreEvent;
             }
         }
-        Common_util_826CB8B8(attachment->animPlayer, attachment->animSlots, 0.0f, 0x12);
+        AnimPlayer_PlayBorrowed(attachment->animPlayer, attachment->animSlots, 0.0f, 0x12);
         AnimRef ref;
         AnimRef_Init(&ref, animation);
-        avatar_util_82249C80(slots, 0, Animation_Create(&ref, 0.0f, 1.0f, 0), &params);
+        EntityAnimSlots_PlayAnimation(slots, 0, Animation_Create(&ref, 0.0f, 1.0f, 0), &params);
         if (desc->animationStart > 0.0f && desc->animationStart < 1.0f)
         {
             if (Animation* const played = slots->slots[0]->eventAnimation)
             {
                 AnimClipNode_SetTime(played, desc->animationStart, false);
-                ModelAttachments_util(&played->clip, AnimPlayhead_GetTime_thisadj(&played->clip));
+                AnimClip_SetPreviousTime(&played->clip, AnimPlayhead_GetTime_thisadj(&played->clip));
             }
         }
         if (desc->holdsAnimation)
@@ -875,7 +875,7 @@ void ModelAttachments_Init(ModelInstance* instance, ModelInstanceMemory* memory,
     instance->attachmentCount = 0;
     instance->attachmentHeapBlock = nullptr;
     instance->attachmentCachedBlock = nullptr;
-    const auto* const chunk = static_cast<const ModelChunk12*>(Model_FindChunk(instance->asset, 12));
+    const auto* const chunk = static_cast<const ModelAttachmentsChunk*>(Model_FindChunk(instance->asset, 12));
     if (!chunk)
         return;
     ModelInstanceMemory own = {};
@@ -980,12 +980,12 @@ void CopyEffectName(char* out, const char* name)
 
 // 0x82317CD0. Spawns the model's chunk 32 effects, up to 150, each by its type's name or else its asset; the count
 // is only written once some were wanted. The Xbox's r7 is unused.
-Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelChunk32* chunk, uint32_t* count, void** bones,
+Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelEffectsChunk* chunk, uint32_t* count, void** bones,
                                      ModelInstance* instance, float time)
 {
     if (!chunk->entryCount)
         return nullptr;
-    const auto wanted = [](const ModelChunk32Entry& entry) { return InFileManager(&entry.effectId) || entry.effectType[0]; };
+    const auto wanted = [](const ModelEffectDesc& entry) { return InFileManager(&entry.effectId) || entry.effectType[0]; };
     uint32_t total = 0;
     for (uint32_t i = 0; i < chunk->entryCount; ++i)
     {
@@ -1001,7 +1001,7 @@ Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelChunk32*
     std::memset(&block, 0, sizeof(block));
     block.marker = kEffectSpawnMarker;
     uint32_t created = 0;
-    for (const ModelChunk32Entry* entry = chunk->entries; created < total; ++entry)
+    for (const ModelEffectDesc* entry = chunk->entries; created < total; ++entry)
     {
         if (!wanted(*entry))
             continue;
@@ -1017,7 +1017,7 @@ Effect** ModelInstance_CreateEffects(EffectManager* manager, const ModelChunk32*
         block.axis = Quat_Rotate(rotation, AsVec4(kVecUnitZ));
         block.xAxis = Quat_Rotate(rotation, AsVec4(kVecUnitX));
         block.yAxis = Quat_Rotate(rotation, AsVec4(kVecUnitY));
-        block.extents = Vec4{entry->unk120[0], entry->unk120[1], entry->unk120[2], 0.0f};
+        block.extents = Vec4{entry->extents[0], entry->extents[1], entry->extents[2], 0.0f};
         block.placedPosition = block.position;
         block.placedAxis = block.axis;
         block.placedXAxis = block.xAxis;
@@ -1139,12 +1139,12 @@ constexpr uint32_t kLockFlags = 0x3000000;
 constexpr float kMembraneIdentityRows[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 
 // A model's chunk 35: per membrane, its first vertex, columns and rows, its points, then a byte per point.
-struct ModelChunk35
+struct ModelMembranesChunk
 {
     uint32_t membraneCount; // 0x00, the membrane count
     uint32_t vertexCount;   // 0x04, the vertex count
 };
-struct ModelChunk35Membrane
+struct ModelMembraneDesc
 {
     uint32_t firstVertex; // 0x00, the first vertex
     uint32_t columns;     // 0x04, the columns
@@ -1190,16 +1190,16 @@ void ModelMembranes_CreateBuffers(ModelMembranes* membranes, const ModelInstance
     if (!instance->asset->parts)
         return;
     const auto* const chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(instance->asset->parts));
-    const auto* const chunk = static_cast<const ModelChunk35*>(chunks->chunks[kModelMembraneSlot]);
+    const auto* const chunk = static_cast<const ModelMembranesChunk*>(chunks->chunks[kModelMembraneSlot]);
     if (!chunk)
         return;
     constexpr float kOne = 1.0f;         // flt_82000C1C
     constexpr float kStretch = 1.2f;     // flt_8210389C
-    constexpr float kUnk4C = 240.0f;     // flt_8210A1D0
+    constexpr float kSpringStrength = 240.0f;     // flt_8210A1D0
     constexpr float kDamping = 0.999f;   // flt_82109ACC
     constexpr float kDampingStep = 0.0005f; // flt_8210A1D4
     constexpr float kMinDamping = 0.15f; // flt_821003D8
-    constexpr float kUnk54 = 1000.0f;    // flt_8210038C
+    constexpr float kMaxPullPerColumn = 1000.0f;    // flt_8210038C
     membranes->vertexCount = chunk->vertexCount;
     membranes->membraneCount = chunk->membraneCount;
 
@@ -1225,7 +1225,7 @@ void ModelMembranes_CreateBuffers(ModelMembranes* membranes, const ModelInstance
     membranes->simulationPoints[1] = LockBuffer(membranes->simulationBuffers[1]);
     UnlockBuffer(membranes->simulationBuffers[1]);
 
-    const auto* desc = reinterpret_cast<const ModelChunk35Membrane*>(chunk + 1);
+    const auto* desc = reinterpret_cast<const ModelMembraneDesc*>(chunk + 1);
     for (uint32_t m = 0; m < chunk->membraneCount; ++m)
     {
         ModelMembrane& membrane = membranes->membranes[m];
@@ -1252,11 +1252,11 @@ void ModelMembranes_CreateBuffers(ModelMembranes* membranes, const ModelInstance
             membrane.restDown = Length3(down);
             membrane.stretchedAcross = membrane.restAcross * kStretch;
             membrane.stretchedDown = membrane.restDown * kStretch;
-            membrane.unk4C = kUnk4C;
+            membrane.springStrength = kSpringStrength;
             membrane.damping = kDamping - static_cast<float>(desc->columns - 1) * kDampingStep;
             if (membrane.damping < kMinDamping)
                 membrane.damping = kMinDamping;
-            membrane.unk54 = static_cast<float>(desc->columns) * kUnk54;
+            membrane.maxPull = static_cast<float>(desc->columns) * kMaxPullPerColumn;
             membrane.shortestRest = membrane.restAcross >= membrane.restDown ? membrane.restDown : membrane.restAcross;
             const Vec4 normal = Cross(down, across);
             membrane.axes[0] = Normalize4(across);
@@ -1269,15 +1269,15 @@ void ModelMembranes_CreateBuffers(ModelMembranes* membranes, const ModelInstance
             membrane.restDown = 0.0f;
             membrane.stretchedAcross = 0.0f;
             membrane.stretchedDown = 0.0f;
-            membrane.unk4C = kUnk4C;
+            membrane.springStrength = kSpringStrength;
             membrane.damping = kDamping;
-            membrane.unk54 = kUnk54;
+            membrane.maxPull = kMaxPullPerColumn;
             membrane.shortestRest = 0.0f;
             membrane.axes[0] = Vec4{1.0f, 0.0f, 0.0f, 0.0f};
             membrane.axes[1] = Vec4{0.0f, 1.0f, 0.0f, 0.0f};
             membrane.axes[2] = Vec4{0.0f, 0.0f, 1.0f, 0.0f};
         }
-        desc = reinterpret_cast<const ModelChunk35Membrane*>(pinned + count);
+        desc = reinterpret_cast<const ModelMembraneDesc*>(pinned + count);
     }
     UnlockBuffer(membranes->simulationBuffers[0]);
     UnlockBuffer(membranes->restBuffer);
@@ -1293,7 +1293,7 @@ void ModelInstance_Measure(const AssetId* id, uint8_t freeWhenUnused, ModelInsta
     memory->heapSize += AlignUp16(static_cast<uint32_t>(sizeof(RenderGraphInstance)));
     const auto* const chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(asset->parts));
     const auto* const slot = static_cast<const uint32_t*>(chunks->chunks[kModelRenderGraphSlot]);
-    const auto* const graph = reinterpret_cast<const ModelAsset_10_54*>(Caff_Pointer(slot[0]));
+    const auto* const graph = reinterpret_cast<const RenderGraph*>(Caff_Pointer(slot[0]));
     if (graph->effects)
     {
         const auto* const effects = reinterpret_cast<const RenderGraphEffectsAsset*>(Caff_Pointer(graph->effects));
@@ -1303,24 +1303,24 @@ void ModelInstance_Measure(const AssetId* id, uint8_t freeWhenUnused, ModelInsta
     ModelAttachments_Measure(asset, memory, freeWhenUnused);
 
     const uint32_t bones =
-        ModelInstance_SkeletonBoneCount(graph) ? static_cast<uint32_t>(ModelInstance_SkeletonBoneCount_8222B7B8(graph)) : 0;
+        RenderGraph_HasSkeleton(graph) ? static_cast<uint32_t>(RenderGraph_GetBoneCount(graph)) : 0;
     if (bones)
     {
         const uint32_t stride = AlignUp16(bones * static_cast<uint32_t>(sizeof(Matrix44)) + 48);
         memory->cachedSize += AlignUp16(4 * stride);
     }
-    if (const auto* const boxes = static_cast<const ModelChunk0*>(Model_FindChunk(asset, 0)))
+    if (const auto* const boxes = static_cast<const ModelBoxGrids*>(Model_FindChunk(asset, 0)))
         memory->heapSize += ModelBones_Size(boxes);
     Asset_Release(asset);
 }
 
 // 0x82BC3F38
-uint32_t Banjobg_util_82BC3F38(const ModelAsset_10_54* graph, float* out, uint32_t max)
+uint32_t RenderGraph_GetLodDistances(const RenderGraph* graph, float* out, uint32_t max)
 {
     if (!graph->lodListCount)
         return 0;
-    const auto* const list = reinterpret_cast<const ModelAsset_10_54_144*>(Caff_Pointer(graph->lodLists));
-    const auto* const levels = reinterpret_cast<const ModelAsset_10_54_144_04*>(Caff_Pointer(list->levels));
+    const auto* const list = reinterpret_cast<const ModelLodList*>(Caff_Pointer(graph->lodLists));
+    const auto* const levels = reinterpret_cast<const ModelLodLevel*>(Caff_Pointer(list->levels));
     uint32_t count = 0;
     for (; count < list->levelCount && count < max; ++count)
         out[count] = levels[count].startDistance;
@@ -1352,19 +1352,19 @@ ModelInstance* ModelInstance_Construct(void* modelAsset, const AssetId* id, Mode
         ModelInstance_ReacquireStreamedTextures(instance);
 
     const auto* const slot = static_cast<const uint32_t*>(chunks->chunks[kModelRenderGraphSlot]);
-    const auto* const graph = reinterpret_cast<const ModelAsset_10_54*>(Caff_Pointer(slot[0]));
+    const auto* const graph = reinterpret_cast<const RenderGraph*>(Caff_Pointer(slot[0]));
     const uint32_t bones =
-        ModelInstance_SkeletonBoneCount(graph) ? static_cast<uint32_t>(ModelInstance_SkeletonBoneCount_8222B7B8(graph)) : 0;
+        RenderGraph_HasSkeleton(graph) ? static_cast<uint32_t>(RenderGraph_GetBoneCount(graph)) : 0;
     ModelInstance_InitDynamicBuffers(instance->boneSlots, bones, memory);
     ModelAttachments_Init(instance, memory, freeWhenUnused, world);
     ModelAttachments_Reset(instance, &g_identityMatrix, false, 0);
-    Common_util_822E7848(instance, &g_identityMatrix);
-    Common_util_822E7910(instance);
+    ModelAttachments_TransformCentres(instance, &g_identityMatrix);
+    ModelAttachments_ComputeBounds(instance);
 
-    const auto* const boxChunk = static_cast<const ModelChunk0*>(Model_FindChunk(asset, 0));
+    const auto* const boxChunk = static_cast<const ModelBoxGrids*>(Model_FindChunk(asset, 0));
     instance->objectState.boxGrids = boxChunk;
     instance->objectState.renderGraph = instance->renderGraph;
-    instance->objectState.objectValues = reinterpret_cast<ModelInstance_13C_08*>(&instance->objectValues);
+    instance->objectState.objectValues = reinterpret_cast<ModelObjectValueSlots*>(&instance->objectValues);
     instance->objectState.boxes = nullptr;
     if (boxChunk)
     {
@@ -1382,7 +1382,7 @@ ModelInstance* ModelInstance_Construct(void* modelAsset, const AssetId* id, Mode
     effects.unk14 = kUnsetEffects;
     effects.unk00 = kUnsetEffects;
     effects.unk0C = kUnsetEffects;
-    if (const auto* const effectChunk = static_cast<const ModelChunk32*>(chunks->chunks[kModelEffectSlot]))
+    if (const auto* const effectChunk = static_cast<const ModelEffectsChunk*>(chunks->chunks[kModelEffectSlot]))
     {
         if (!world)
             world = g_currentWorldSlot ? g_currentWorldSlot->world : nullptr;
@@ -1450,7 +1450,7 @@ AnimPlayer* AnimPlayer_Create(ModelInstance* instance)
 
 // 0x822DADE0. Drops the top's levels and queues the top for release four flushes on, unless it's queued or
 // loading; the loading screen is kept alive either way.
-void StreamedTexture_LoadTop(StreamedTexture* texture)
+void StreamedTexture_QueueTopRelease(StreamedTexture* texture)
 {
     if (texture->topAsset && !(texture->flags & kStreamedTextureTopQueued) &&
         !(texture->flags & kStreamedTextureTopLoading))
@@ -1464,21 +1464,21 @@ void StreamedTexture_LoadTop(StreamedTexture* texture)
     LoadingScreen_KeepAlive();
 }
 
-// 0x822D9798. Requests the top levels of each of the model's textures once.
-void StreamedTextures_LoadTopLevels(ModelAsset* model)
+// 0x822D9798. Releases the top levels of each of the model's textures and keeps them from loading again.
+void ModelAsset_DisableTopMips(ModelAsset* model)
 {
     ScopedRecursiveLock lock(&g_streamedTextureLock);
     auto* chunks = reinterpret_cast<ModelChunks*>(Caff_Pointer(model->parts));
     const auto* graph = static_cast<const uint32_t*>(chunks->chunks[kModelRenderGraphSlot]);
-    const auto* header = reinterpret_cast<const ModelAsset_10_54*>(Caff_Pointer(*graph));
-    auto* textures = static_cast<ModelAsset_10_60*>(chunks->renderGraph);
+    const auto* header = reinterpret_cast<const RenderGraph*>(Caff_Pointer(*graph));
+    auto* textures = static_cast<ModelTextureBinding*>(chunks->renderGraph);
     for (int32_t i = 0; i < header->textureCount; ++i)
     {
         StreamedTexture* texture = textures[i].streamedTexture;
         if (!texture)
             continue;
         if (!(texture->flags & kStreamedTextureNoTop))
-            StreamedTexture_LoadTop(texture);
+            StreamedTexture_QueueTopRelease(texture);
         texture->flags |= kStreamedTextureNoTop;
     }
 }
@@ -1515,8 +1515,8 @@ void ModelInstance_ReleaseStreamedTextures(const ModelInstance* instance)
             continue;
         auto* const chunks = reinterpret_cast<ModelChunks*>(Caff_Pointer(model->parts));
         const auto* const graph = static_cast<const uint32_t*>(chunks->chunks[kModelRenderGraphSlot]);
-        const auto* const header = reinterpret_cast<const ModelAsset_10_54*>(Caff_Pointer(*graph));
-        auto* const textures = static_cast<ModelAsset_10_60*>(chunks->renderGraph);
+        const auto* const header = reinterpret_cast<const RenderGraph*>(Caff_Pointer(*graph));
+        auto* const textures = static_cast<ModelTextureBinding*>(chunks->renderGraph);
         for (uint32_t i = 0; i < static_cast<uint32_t>(header->textureCount); ++i)
         {
             StreamedTexture* const texture = textures[i].streamedTexture;
@@ -1543,7 +1543,7 @@ void ModelInstance_ReacquireStreamedTextures(const ModelInstance* instance)
     {
         if (g_modelsWithoutMips.find(model) == g_modelsWithoutMips.end())
             continue;
-        World_util_822D7BA0(model);
+        ModelAsset_RestoreMips(model);
         g_modelsWithoutMips.erase(model);
     }
 }
@@ -1561,7 +1561,7 @@ uint16_t Skeleton_GetBoneCount(const Skeleton* skeleton)
 }
 
 // 0x82211F70. The graph's skeleton's bones; null without a skeleton or bones.
-void ModelInstance_GetBoneArray(const ModelAsset_10_54* graph, SkeletonBone** out)
+void ModelInstance_GetBoneArray(const RenderGraph* graph, SkeletonBone** out)
 {
     auto* const skeleton = reinterpret_cast<Skeleton*>(Caff_Pointer(graph->skeleton));
     if (skeleton && Skeleton_GetBoneCount(skeleton) > 0)
@@ -1571,7 +1571,7 @@ void ModelInstance_GetBoneArray(const ModelAsset_10_54* graph, SkeletonBone** ou
 }
 
 // 0x82211FE0
-bool ModelInstance_SkeletonBoneCount(const ModelAsset_10_54* graph)
+bool RenderGraph_HasSkeleton(const RenderGraph* graph)
 {
     const auto* const skeleton = reinterpret_cast<const Skeleton*>(Caff_Pointer(graph->skeleton));
     return skeleton && Skeleton_GetBoneCount(skeleton) > 0;
@@ -1590,7 +1590,7 @@ Effect* LocatorList_FindByName(const ModelInstanceEffects* effects, const char* 
 }
 
 // 0x82235610. The instance of the first effect named so, case ignored, or null.
-EffectInstance* Common_util_82235610(const ModelInstanceEffects* effects, const char* name)
+EffectInstance* LocatorList_FindInstanceByName(const ModelInstanceEffects* effects, const char* name)
 {
     for (uint32_t i = 0; i < effects->effectCount; ++i)
     {
@@ -1643,7 +1643,7 @@ void ModelInstance_SetTintColor(ModelInstance* instance, const float* color)
     }
     else
     {
-        const float pulse = (1.0f - Math_Cos_8221C298(instance->pulsePosition * 6.2831855f)) * 0.475f + 0.05f;
+        const float pulse = (1.0f - Math_PolynomialCos(instance->pulsePosition * 6.2831855f)) * 0.475f + 0.05f;
         block->tint[0] = (color[0] - 1.0f) * pulse + 1.0f;
         block->tint[1] = (color[1] - 1.0f) * pulse + 1.0f;
         block->tint[2] = (color[2] - 1.0f) * pulse + 1.0f;
@@ -1677,7 +1677,7 @@ void FreeEnvironmentHandles(ModelInstance* instance, GameWorld* world)
 
 // 0x822E2780. Frees the instance's world environment entries, then those of its attachments' instances, skipping
 // attachments with firstChild set; one level deep.
-void Banjobg_util(ModelInstance* instance, GameWorld* world)
+void ModelInstance_RemoveLights(ModelInstance* instance, GameWorld* world)
 {
     FreeEnvironmentHandles(instance, world);
     const int32_t count = instance->attachmentCount;
@@ -1742,17 +1742,17 @@ Vec4 TransformByRows(const Matrix44& m, const Vec4& v, bool point)
 
 // 0x822E2B80. The next chunk 32 entry after after named name: its position, and its z axis turned by its rotation,
 // carried through its bone in the world's bone slot and then transform.
-const ModelChunk32Entry* ModelInstance_FindNamedPoint(const ModelInstance* instance, const GameWorld* world,
+const ModelEffectDesc* ModelInstance_FindNamedPoint(const ModelInstance* instance, const GameWorld* world,
                                                       const char* name, const Matrix44* transform, Vec4* position,
-                                                      Vec4* direction, const ModelChunk32Entry* after)
+                                                      Vec4* direction, const ModelEffectDesc* after)
 {
     constexpr int32_t kNoBone = -1;
     const auto* const chunks = reinterpret_cast<const ModelChunks*>(Caff_Pointer(instance->asset->parts));
-    const auto* const chunk = static_cast<const ModelChunk32*>(chunks->chunks[kModelEffectSlot]);
+    const auto* const chunk = static_cast<const ModelEffectsChunk*>(chunks->chunks[kModelEffectSlot]);
     if (!chunk)
         return nullptr;
-    const ModelChunk32Entry* const end = chunk->entries + chunk->entryCount;
-    const ModelChunk32Entry* entry = after ? after + 1 : chunk->entries;
+    const ModelEffectDesc* const end = chunk->entries + chunk->entryCount;
+    const ModelEffectDesc* entry = after ? after + 1 : chunk->entries;
     while (entry < end && std::strncmp(name, entry->name, sizeof(entry->name)))
         ++entry;
     if (entry >= end)
@@ -1773,7 +1773,7 @@ const ModelChunk32Entry* ModelInstance_FindNamedPoint(const ModelInstance* insta
     {
         const uint32_t slot = world ? world->frameIndex : 0;
         Matrix44 bone;
-        Class82004438_util_82211A40(&bone, static_cast<const EntityBones*>(instance->boneSlots[slot]),
+        EntityBones_GetMatrix(&bone, static_cast<const EntityBones*>(instance->boneSlots[slot]),
                                     static_cast<int32_t>(entry->bone));
         *position = TransformByRows(bone, *position, true);
         if (direction)
@@ -1877,8 +1877,8 @@ void ModelMembranes_Simulate(ModelMembranes* membranes, const Vec4* winds, uint3
         c[3] = 1.0f / (membrane.stretchedDown - membrane.restDown);
         c[4] = membrane.damping;
         c[5] = membrane.shortestRest;
-        c[6] = membrane.unk4C;
-        c[7] = membrane.unk54;
+        c[6] = membrane.springStrength;
+        c[7] = membrane.maxPull;
     }
     const uint32_t vectors = 2 * (count + 1);
     D3DDevice_SetVertexShaderConstantF(device, 205, constants, vectors, ConstantMask(205, vectors));
@@ -1927,7 +1927,7 @@ void ModelMembranes_ReconstructMatrices(ModelMembranes* membranes, uint32_t inde
 
 // 0x82243370. Steps the membranes eight times under gravity, the jittered wind and the players' wind sources, then
 // rebuilds their matrices; once stepped, it's skipped while over 50 from the camera.
-void ModelChunk35_Update(ModelMembranes* membranes, const Matrix44* transform)
+void ModelMembranes_Update(ModelMembranes* membranes, const Matrix44* transform)
 {
     constexpr float kMaxDistance = 50.0f; // flt_8210387C
     constexpr float kAbsent = 1.0e8f;     // flt_8210A00C
@@ -2026,7 +2026,7 @@ void ModelChunk35_Update(ModelMembranes* membranes, const Matrix44* transform)
 }
 
 // 0x822E32A0. Adds the model's lights to the world environment, keeping the handles; ones that don't fit are dropped.
-void Group8221A350_822E32A0(ModelInstance* instance, GameWorld* world)
+void ModelInstance_AddLights(ModelInstance* instance, GameWorld* world)
 {
     constexpr float kDefaultPeriod = 1.0f; // flt_82000C1C
     const ModelLights* lights = nullptr;
@@ -2066,7 +2066,7 @@ void Group8221A350_822E32A0(ModelInstance* instance, GameWorld* world)
         if (record.coneAngle > 0.0f)
         {
             const Vec4 direction{record.direction[0], record.direction[1], record.direction[2], 0.0f};
-            const float cosine = Math_Cos_8221C298(record.coneAngle);
+            const float cosine = Math_PolynomialCos(record.coneAngle);
             light = &environment->lights[environment->lightOfHandle[handle]];
             light->coneCosine = cosine;
             light->direction = direction;
@@ -2089,11 +2089,11 @@ void Group8221A350_822E32A0(ModelInstance* instance, GameWorld* world)
 
 // 0x822E2888. Places the instance's lights by the transform; with attachments set, those of its attachments' instances
 // too, by their first frame. The Xbox places them once per frame the attachment has, always by the first.
-void Group8221A350_822E2888(ModelInstance* instance, WorldEnvironment* environment, const Matrix44& transform,
+void ModelInstance_PlaceLights(ModelInstance* instance, WorldEnvironment* environment, const Matrix44& transform,
                             int32_t attachments)
 {
     for (int32_t i = 0; i < instance->lightCount; ++i)
-        Vehicle_util(environment, instance->lightHandles[i], transform, instance);
+        WorldEnvironment_UpdateLight(environment, instance->lightHandles[i], transform, instance);
     if (!attachments)
         return;
     for (int32_t i = 0; i < instance->attachmentCount; ++i)
@@ -2106,7 +2106,7 @@ void Group8221A350_822E2888(ModelInstance* instance, WorldEnvironment* environme
         for (int32_t frame = 0; frame < frames; ++frame)
         {
             for (int32_t k = 0; k < child->lightCount; ++k)
-                Vehicle_util(environment, child->lightHandles[k], Matrix44_Multiply(*attachment.firstFrame, transform), child);
+                WorldEnvironment_UpdateLight(environment, child->lightHandles[k], Matrix44_Multiply(*attachment.firstFrame, transform), child);
         }
     }
 }
@@ -2130,7 +2130,7 @@ ModelInstanceAttachment* ModelAttachments_FindByName(ModelInstance* instance, co
 }
 
 // 0x822E70A8. Sets or clears flag 0x4000000 of each attachment, then of the attachments of those with 0x40000000.
-void WorldHook4_util_822E70A8(ModelInstance* instance, int32_t on)
+void ModelAttachments_SetFullDetail(ModelInstance* instance, int32_t on)
 {
     for (int32_t i = 0; i < instance->attachmentCount; ++i)
     {
@@ -2140,7 +2140,7 @@ void WorldHook4_util_822E70A8(ModelInstance* instance, int32_t on)
     for (int32_t i = 0; i < instance->attachmentCount; ++i)
     {
         if (instance->attachments[i].flags & 0x40000000)
-            WorldHook4_util_822E70A8(instance->attachments[i].instance, on);
+            ModelAttachments_SetFullDetail(instance->attachments[i].instance, on);
     }
 }
 
@@ -2163,7 +2163,7 @@ Vec4 Midpoint(const Vec4& a, const Vec4& b)
 } // namespace
 
 // 0x82244020. The box min to max carried through the matrix, as the box around its corners.
-void Game_util_82244020(const Matrix44& m, const Vec4& min, const Vec4& max, Vec4* outMin, Vec4* outMax)
+void Matrix44_TransformAabb(const Matrix44& m, const Vec4& min, const Vec4& max, Vec4* outMin, Vec4* outMax)
 {
     Vec4 low = m.r[3];
     Vec4 high = m.r[3];
@@ -2185,7 +2185,7 @@ void Game_util_82244020(const Matrix44& m, const Vec4& min, const Vec4& max, Vec
 }
 
 // 0x82217040. Grows the attachment's boxes for the frame buffer by min to max, then sets their centres and radius.
-void Common_util_82217040(ModelInstanceAttachment* attachment, int32_t buffer, const Vec4& min, const Vec4& max)
+void ModelAttachment_GrowBounds(ModelInstanceAttachment* attachment, int32_t buffer, const Vec4& min, const Vec4& max)
 {
     attachment->addedLows[buffer] = MinVec(attachment->addedLows[buffer], min);
     attachment->addedHighs[buffer] = MaxVec(attachment->addedHighs[buffer], max);
@@ -2213,7 +2213,7 @@ float HalfLength(const Vec4& low, const Vec4& high)
 
 // 0x822E7848. Carries the attachments' vectors through the matrix as points, then each stepped attachment's own
 // through its first frame.
-void Common_util_822E7848(ModelInstance* instance, const Matrix44* matrix)
+void ModelAttachments_TransformCentres(ModelInstance* instance, const Matrix44* matrix)
 {
     for (int32_t i = 0; i < instance->centreCount; ++i)
     {
@@ -2228,13 +2228,13 @@ void Common_util_822E7848(ModelInstance* instance, const Matrix44* matrix)
     {
         const ModelInstanceAttachment* const attachment = instance->steppedAttachments[i];
         if (attachment->instance)
-            Common_util_822E7848(attachment->instance, attachment->firstFrame);
+            ModelAttachments_TransformCentres(attachment->instance, attachment->firstFrame);
     }
 }
 
 // 0x822E7910. Sets each attachment's boxes from its model's bounds carried through each of its frames, and carries
 // its model's boxes through them too; then the same for each attachment's own.
-void Common_util_822E7910(ModelInstance* instance)
+void ModelAttachments_ComputeBounds(ModelInstance* instance)
 {
     constexpr float kMax = 3.4028235e38f;
     const Vec4 empty{kMax, kMax, kMax, 0.0f};
@@ -2259,12 +2259,12 @@ void Common_util_822E7910(ModelInstance* instance)
         {
             Vec4 min;
             Vec4 max;
-            Game_util_82244020(*frame, low, high, &min, &max);
+            Matrix44_TransformAabb(*frame, low, high, &min, &max);
             attachment.bufferLows[0] = MinVec(min, attachment.bufferLows[0]);
             attachment.bufferLows[1] = MinVec(min, attachment.bufferLows[1]);
             attachment.bufferHighs[1] = MaxVec(max, attachment.bufferHighs[1]);
             attachment.bufferHighs[0] = MaxVec(max, attachment.bufferHighs[0]);
-            Game_util_82244020(*frame, innerLow, innerHigh, &min, &max);
+            Matrix44_TransformAabb(*frame, innerLow, innerHigh, &min, &max);
             attachment.baseLow = MinVec(min, attachment.baseLow);
             attachment.baseHigh = MaxVec(max, attachment.baseHigh);
 
@@ -2273,7 +2273,7 @@ void Common_util_822E7910(ModelInstance* instance)
             for (uint32_t j = 0; boxes && j < boxes->boxCount; ++j)
             {
                 ModelBox& modelBox = boxes->boxes[j];
-                Game_util_82244020(*frame, modelBox.low, modelBox.high, &modelBox.low, &modelBox.high);
+                Matrix44_TransformAabb(*frame, modelBox.low, modelBox.high, &modelBox.low, &modelBox.high);
                 modelBox.centre = Midpoint(modelBox.low, modelBox.high);
                 modelBox.radius = HalfLength(modelBox.low, modelBox.high);
             }
@@ -2295,7 +2295,7 @@ void Common_util_822E7910(ModelInstance* instance)
     for (int32_t i = 0; i < instance->attachmentCount; ++i)
     {
         if (ModelInstance* const child = instance->attachments[i].instance)
-            Common_util_822E7910(child);
+            ModelAttachments_ComputeBounds(child);
     }
 }
 
@@ -2317,8 +2317,8 @@ void ModelAttachments_Reset(ModelInstance* instance, const Matrix44* parent, boo
             const Vec4 high{box[13], box[14], box[15], 0.0f};
             Vec4 min;
             Vec4 max;
-            Game_util_82244020(instance->frames[i], low, high, &min, &max);
-            Common_util_82217040(attachment, buffer, min, max);
+            Matrix44_TransformAabb(instance->frames[i], low, high, &min, &max);
+            ModelAttachment_GrowBounds(attachment, buffer, min, max);
         }
     }
     // The Xbox checks the address of the child's 0x54, which is never null.
@@ -2331,7 +2331,7 @@ void ModelAttachments_Reset(ModelInstance* instance, const Matrix44* parent, boo
 
 // 0x822E7640. Sets frame index to its own frame through the matrix, then through extra when given, and places the
 // attachment's instance by it. The Xbox takes the instance's 0x54.
-void WorldHook4_helper_822E7640(ModelInstance* instance, const Matrix44* matrix, int32_t index, const Matrix44* extra,
+void ModelAttachments_PlaceFrame(ModelInstance* instance, const Matrix44* matrix, int32_t index, const Matrix44* extra,
                                 int32_t buffer)
 {
     Matrix44& frame = instance->frames[index];
@@ -2363,7 +2363,7 @@ void RenderGraphEffects_BuildMatrixScaled(float u, float v, float w, float scale
     Matrix44 scale;
     Matrix_Translation(&to, 1.0f, 0.0f, 0.0f);
     Matrix_Translation(&from, -1.0f, -0.0f, 0.0f);
-    RenderGraphEffects_BuildMatrixScaled_helper(&scale, halfU == 1 ? scaleU * 2.0f : scaleU,
+    Matrix_Scaling(&scale, halfU == 1 ? scaleU * 2.0f : scaleU,
                                                 halfV == 1 ? scaleV * 2.0f : scaleV, 1.0f);
     Matrix_MultiplyReversed(&scale, &from, &scale);
     Matrix_MultiplyReversed(&to, &scale, &scale);
@@ -2504,7 +2504,7 @@ void RenderGraphEmitter_Update(const RenderGraphEmitterDesc* desc, RenderGraphEf
     }
     else
     {
-        RenderGraphEmitter_Update_helper(&axis, &turn);
+        Matrix_Copy(&axis, &turn);
     }
     Matrix44 move;
     Matrix_Translation(&move, emitter->offsetU, emitter->offsetV, position);
@@ -2563,7 +2563,7 @@ void RenderGraphEffects_Update(RenderGraphEffects* effects, float dt)
 }
 
 // 0x82BC49D8
-int32_t Group82BC49D8(RenderGraphEffects* effects, const char* name, int32_t max, RenderGraphEmitter** out)
+int32_t RenderGraphEffects_FindEmitters(RenderGraphEffects* effects, const char* name, int32_t max, RenderGraphEmitter** out)
 {
     int32_t found = 0;
     for (int32_t i = 0; i < effects->asset->emitterCount; ++i)
@@ -2580,14 +2580,14 @@ int32_t Group82BC49D8(RenderGraphEffects* effects, const char* name, int32_t max
 }
 
 // 0x82BC4A80
-void EntityAvatarBanjolandCactus_util(RenderGraphEmitter* emitter, RenderGraphEmitterUpdate update, void* context)
+void RenderGraphEmitter_SetUpdate(RenderGraphEmitter* emitter, RenderGraphEmitterUpdate update, void* context)
 {
     emitter->update = update;
     emitter->updateContext = context;
 }
 
 // 0x82BC4A90. Only an emitter with more than one frame.
-void UsesStr_ramp1_helper(RenderGraphEmitter* emitter, float frame)
+void RenderGraphEmitter_SetFrame(RenderGraphEmitter* emitter, float frame)
 {
     const int32_t frames = emitter->desc->frameCount;
     if (frames > 1)
@@ -2595,37 +2595,37 @@ void UsesStr_ramp1_helper(RenderGraphEmitter* emitter, float frame)
 }
 
 // 0x82BC4B58
-void SetF32_8C(RenderGraphEmitter* emitter, float speed)
+void RenderGraphEmitter_SetUSpeed(RenderGraphEmitter* emitter, float speed)
 {
     emitter->speeds[0] = speed;
 }
 
 // 0x82BC4B60
-void SetF32_90(RenderGraphEmitter* emitter, float speed)
+void RenderGraphEmitter_SetVSpeed(RenderGraphEmitter* emitter, float speed)
 {
     emitter->speeds[1] = speed;
 }
 
 // 0x82BC4B68
-void SetF32_94(RenderGraphEmitter* emitter, float speed)
+void RenderGraphEmitter_SetTurnSpeed(RenderGraphEmitter* emitter, float speed)
 {
     emitter->speeds[2] = speed;
 }
 
 // 0x82BC4B70
-float GetF32_8C(const RenderGraphEmitter* emitter)
+float RenderGraphEmitter_GetUSpeed(const RenderGraphEmitter* emitter)
 {
     return emitter->speeds[0];
 }
 
 // 0x82BC4B78
-float GetF32_90(const RenderGraphEmitter* emitter)
+float RenderGraphEmitter_GetVSpeed(const RenderGraphEmitter* emitter)
 {
     return emitter->speeds[1];
 }
 
 // 0x82BC4B80
-float GetF32_94(const RenderGraphEmitter* emitter)
+float RenderGraphEmitter_GetTurnSpeed(const RenderGraphEmitter* emitter)
 {
     return emitter->speeds[2];
 }
@@ -2645,7 +2645,7 @@ void ModelInstance_Update(ModelInstance* instance, const Matrix44* transform, in
         RenderGraphEffects_Update(graph->effects, dt);
     ModelLights_SetTransform(&instance->effects, transform);
     if (instance->membranes.membraneCount)
-        ModelChunk35_Update(&instance->membranes, transform);
+        ModelMembranes_Update(&instance->membranes, transform);
     ModelAttachments_Update(instance, transform, buffer, dt);
 
     if (remaining == 0)
@@ -2662,7 +2662,7 @@ void ModelInstance_Update(ModelInstance* instance, const Matrix44* transform, in
         if (next >= 1.0f)
             next = 0.0f;
         instance->pulsePosition = next;
-        const float pulse = (1.0f - Math_Cos_8221C298(next * 6.2831855f)) * 0.475f + 0.05f;
+        const float pulse = (1.0f - Math_PolynomialCos(next * 6.2831855f)) * 0.475f + 0.05f;
         reinterpret_cast<RenderGraphInstance*>(instance->renderGraph)->tintPulse = pulse * strength;
     }
     else

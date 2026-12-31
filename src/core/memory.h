@@ -46,8 +46,8 @@ void* Mem_AllocZeroed(uint32_t size);                  // 0x8220F520
 void Mem_Free(void* block);                            // 0x82332C30
 void Mem_FreeIfNotNull(void* block);                   // 0x82333850
 uint32_t Mem_BlockSize(void* block, int32_t attributes); // 0x823337D0, attributes below 0 are for physical blocks
-void* Mem_Alloc_thunk(uint32_t size);                  // 0x82333848
-void j_Mem_Free(void* block);                          // 0x823D4E08
+void* Mem_DefaultAlloc(uint32_t size);                  // 0x82333848
+void Mem_DefaultFree(void* block);                          // 0x823D4E08
 void* Mem_Realloc(void* block, uint32_t size);         // 0x82332D38
 int32_t Mem_FindHeapOfBlock(const void* block);        // 0x8220F0B0
 void* XMem_AllocPhysical(uint32_t size, uint32_t alignment, uint32_t protect); // 0x82333708

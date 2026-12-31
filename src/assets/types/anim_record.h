@@ -47,8 +47,8 @@ inline void VisitAnimBone(Codec& c, uint32_t at)
     c.F32s("position", at + 0x0C, 3);
     c.F32s("rotation", at + 0x18, 4);
     c.U16("parent", at + 0x28);
-    c.U16("unk2A", at + 0x2A);
-    c.U16("unk2C", at + 0x2C);
+    c.U16("firstChild", at + 0x2A);
+    c.U16("nextSibling", at + 0x2C);
     c.U16("unk2E", at + 0x2E);
     c.U16("mirrorBone", at + 0x30);
     c.U8("depth", at + 0x32);
@@ -58,8 +58,8 @@ inline void VisitAnimBone(Codec& c, uint32_t at)
 // Skeleton.
 inline void VisitAnimSkeleton(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, 0x0A);
-    c.Text("unk0A", at + 0x0A, 0x10);
+    c.Text("typeName", at, 0x0A);
+    c.Text("version", at + 0x0A, 0x10);
     const uint32_t bones = c.U16("boneCount", at + 0x1A);
     c.U16("floatChannelCount", at + 0x1C);
     c.U16("extraChannelCount", at + 0x1E);
@@ -81,16 +81,16 @@ inline void VisitAnimControls(Codec& c, uint32_t slot, uint32_t groups)
     for (uint32_t i = 0; i < groups && c.Ok(); ++i)
     {
         c.BeginItem();
-        const uint32_t kind = c.U8("unk00", at) & 3;
+        const uint32_t kind = c.U8("control0", at) & 3;
         at += 1;
         if (kind != 0)
         {
-            c.U8("unk01", at);
+            c.U8("control1", at);
             at += 1;
         }
         if (kind == 3)
         {
-            c.U8("unk02", at);
+            c.U8("control2", at);
             at += 1;
         }
         c.EndItem();
@@ -134,7 +134,7 @@ inline void VisitAnimBitstream(Codec& c, uint32_t at)
 // AnimBlock. Animation_Init writes its codec; the name's bytes past its zero are the exporter's fill.
 inline void VisitAnimBlock(Codec& c, uint32_t at)
 {
-    const std::string codec = c.Text("unk00", at, 0x16);
+    const std::string codec = c.Text("codecName", at, 0x16);
     if (codec == "BITSTREAM" || codec == "BITSTREAM32" || codec == "QUAT_BITSTREAM" || codec == "QUAT_BITSTREAM32")
         c.PointerRecord("header", at + 0x18, kAnimBitstreamBytes, VisitAnimBitstream);
     else if (c.BeginPointer("header", at + 0x18, 0) != 0)
@@ -194,7 +194,7 @@ inline void VisitAnimDepths(Codec& c, uint32_t slot, uint32_t bones)
         if (count > bones)
             c.Fail("an anim's depth remap doesn't end");
         c.BeginItem();
-        more = c.U16("unk00", depths + count * 2) != bones;
+        more = c.U16("depthEnd", depths + count * 2) != bones;
         c.EndItem();
         count += 1;
     }
@@ -204,7 +204,7 @@ inline void VisitAnimDepths(Codec& c, uint32_t slot, uint32_t bones)
 // AnimAsset, kAnimBytes.
 inline void VisitAnimRecord(Codec& c, uint32_t at)
 {
-    c.Text("unk00", at, 0x0A);
+    c.Text("typeName", at, 0x0A);
     c.Text("version", at + 0x0A, 0x12);
     c.F32("length", at + 0x1C);
     const uint32_t bones = c.U16("boneCount", at + 0x20);

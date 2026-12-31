@@ -27,7 +27,7 @@ bool IsEffect(void* object)
 void InitSize(XuiMessage* message, uint32_t id, XuiSizeData* data, float oldWidth, float oldHeight, float width,
               float height)
 {
-    XuiObject_XuiMessage_82A661E0(message, id);
+    XuiMessage_Init(message, id);
     XuiObject_XuiMessageSetData(message, data, sizeof(*data));
     *data = {oldWidth, oldHeight, width, height};
 }
@@ -62,10 +62,10 @@ int32_t SetBounds(XuiElementData* element, float width, float height, uint32_t m
         element->flags &= ~kElementLayingOut;
     if (element->firstChild)
     {
-        InitSize(&message, kXm8, &size, element->width, element->height, width, height);
+        InitSize(&message, kXmParentSize, &size, element->width, element->height, width, height);
         XuiSendMessage(OuterOf(element->firstChild), &message);
     }
-    XuiObject_XuiMessage_82A661E0(&message, kXm2061);
+    XuiMessage_Init(&message, kXmLaidOut);
     return XuiSendMessage(OuterOf(element), &message);
 }
 
@@ -133,11 +133,11 @@ int32_t FinishInsert(XuiElementData* element, XuiElementData* child)
     XuiElement_CacheLayout(child, child->width, child->height);
     XuiMessage message;
     void* added;
-    XuiObject_XuiMessage_82A661E0(&message, kXmChildAdded);
+    XuiMessage_Init(&message, kXmChildAdded);
     XuiObject_XuiMessageSetData(&message, &added, sizeof(added));
     added = OuterOf(child);
     int32_t result = XuiSendMessage(OuterOf(element), &message);
-    if (result >= 0 && !KeTlsGetValue_wrapper())
+    if (result >= 0 && !XuiIsLoading())
         result = XuiElementNotifyAttached(OuterOf(child), 1, nullptr, OuterOf(element));
     if (result < 0)
         XuiElementData_Unlink(child, 0);
@@ -204,7 +204,7 @@ int32_t InitTree(void* object, void* parent, void* initData)
 {
     XuiMessage message;
     XuiParentChangedData changed;
-    XuiObject_XuiMessage_82A661E0(&message, kXmParentChanged);
+    XuiMessage_Init(&message, kXmParentChanged);
     XuiObject_XuiMessageSetData(&message, &changed, sizeof(changed));
     changed = {1, nullptr, parent};
     int32_t result = XuiSendMessage(object, &message);
@@ -221,7 +221,7 @@ int32_t InitTree(void* object, void* parent, void* initData)
             return result;
     }
     void* data;
-    XuiObject_XuiMessage_82A661E0(&message, kXmInit);
+    XuiMessage_Init(&message, kXmInit);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data = initData;
     return XuiSendMessage(object, &message);
@@ -277,7 +277,7 @@ namespace
 void SetClipping(XuiElementData* element, void* dc, XuiRenderSavedState* saved)
 {
     D3DViewport viewport;
-    XuiElement_util_helper_82A53540(dc, &viewport);
+    XuiRender_GetViewport(dc, &viewport);
     Matrix44 screen = Matrix44_Scaling(2.0f / static_cast<float>(viewport.width),
                                        -2.0f / static_cast<float>(viewport.height),
                                        1.0f / (viewport.maxZ - viewport.minZ));
@@ -313,8 +313,8 @@ void SetClipping(XuiElementData* element, void* dc, XuiRenderSavedState* saved)
         plane[2] = 0.0f;
         plane[3] = -(plane[0] * point[0] + plane[1] * point[1]);
     }
-    XuiElement_util_helper_82A53610(dc, clip->planes, &clip->mask);
-    XuiElement_shared_82A535E8(dc, planes);
+    XuiRender_GetClipPlanes(dc, clip->planes, &clip->mask);
+    XuiRender_SetClipPlanes(dc, planes);
     saved->clipPlanes = clip;
 }
 
@@ -356,7 +356,7 @@ void EndDrawing(XuiRenderData* data, XuiRenderSavedState* saved)
     ComObject_CallVf31(dc, saved->colour);
     if (saved->clipPlanes)
     {
-        XuiElement_shared_82A535E8(dc, saved->clipPlanes->mask ? saved->clipPlanes->planes : nullptr);
+        XuiRender_SetClipPlanes(dc, saved->clipPlanes->mask ? saved->clipPlanes->planes : nullptr);
         XuiFree(saved->clipPlanes);
         saved->clipPlanes = nullptr;
     }
@@ -368,7 +368,7 @@ void RenderChildren(XuiElementData* element, XuiRenderData* data, uint32_t id)
     if ((element->flags & kElementMoved) != 0)
         XuiElement_PrepareRender(element);
     XuiMessage message;
-    XuiObject_XuiMessage_82A661E0(&message, id);
+    XuiMessage_Init(&message, id);
     message.dataSize = sizeof(*data);
     message.payload = data;
     for (XuiElementData* child = element->firstChild; child;)
@@ -396,8 +396,8 @@ std::vector<DeferredElement> g_deferred;
 
 void ReadState(void* dc, DeferredElement* state)
 {
-    XuiElement_util_82A53550(dc, &state->blend, &state->colour, &state->channels);
-    XuiElement_util_82A52CC0(dc, &state->transform);
+    XuiRender_GetBlendAndColour(dc, &state->blend, &state->colour, &state->channels);
+    XuiRender_GetWorldTransform(dc, &state->transform);
     ComObject_CallVf24(dc, &state->view);
 }
 
@@ -418,7 +418,7 @@ void DrawDeferred(const XuiElementData* root, void* dc)
     for (size_t i = 0; i < g_deferred.size(); ++i)
     {
         const DeferredElement entry = g_deferred[i];
-        if (!entry.pending || !XuiElementIsDescendant_thunk(root->object, entry.element))
+        if (!entry.pending || !XuiElement_HasDescendant(root->object, entry.element))
             continue;
         if (!drawn)
             ReadState(dc, &before);
@@ -426,7 +426,7 @@ void DrawDeferred(const XuiElementData* root, void* dc)
         WriteState(dc, entry);
         XuiMessage message;
         XuiRenderData data;
-        XuiMsgInit_XM_0(&message, &data, dc, static_cast<uint32_t>(entry.data.colour), entry.data.blendMode);
+        XuiMessage_InitRender(&message, &data, dc, static_cast<uint32_t>(entry.data.colour), entry.data.blendMode);
         data.renderFlags |= 1;
         XuiSendMessage(entry.element, &message);
         if (i < g_deferred.size() && g_deferred[i].element == entry.element)
@@ -442,9 +442,9 @@ void DrawToTexture(XuiElementData* element, XuiRenderData* data)
     void* const dc = data->deviceContext;
     const auto width = static_cast<int32_t>(std::ceil(element->width));
     const auto height = static_cast<int32_t>(std::ceil(element->height));
-    const int32_t result = element->renderTarget ? XuiElement_shared_82A58088(dc, element->renderTarget, width, height)
-                                          : XuiElement_OnMessage1_helper_82A5A5C8(dc, &element->renderTarget, width, height);
-    if (result < 0 || XuiElement_OnMessage1_helper_82A58248(dc, element->renderTarget) < 0)
+    const int32_t result = element->renderTarget ? XuiEffectRenderData_EnsureSize(dc, element->renderTarget, width, height)
+                                          : XuiEffectRenderData_Create(dc, &element->renderTarget, width, height);
+    if (result < 0 || XuiEffectRenderData_BeginTarget(dc, element->renderTarget) < 0)
         return;
     XuiElement_PrepareRender(element);
     const Matrix44 whole = element->worldMatrix;
@@ -457,10 +457,10 @@ void DrawToTexture(XuiElementData* element, XuiRenderData* data)
     BeginDrawing(element, data, &saved);
     RenderChildren(element, data, kXmRender);
     EndDrawing(data, &saved);
-    XuiElement_OnMessage1_helper_82A583A8(dc, element->renderTarget);
+    XuiEffectRenderData_EndTarget(dc, element->renderTarget);
     ComObject_CallVf23(dc, &view);
     ComObject_CallVf21(dc, &whole);
-    XuiElement_util_82A52FA0(dc);
+    XuiRender_RestoreStates(dc);
 }
 
 // 0x82A3BD58
@@ -493,7 +493,7 @@ int32_t Render(XuiElementData* element, XuiMessage* message)
         if (data->deviceContext && element->renderTarget)
         {
             ComObject_CallVf21(data->deviceContext, &element->worldMatrix);
-            XuiElement_Render_helper_82A584A8(data->deviceContext, element->renderTarget);
+            XuiEffectRenderData_Draw(data->deviceContext, element->renderTarget);
         }
     }
     else
@@ -514,9 +514,9 @@ void MoveFocusOut(XuiElementData* element)
         const uint8_t user = XuiElementGetFocusUser(inside);
         XuiMessage message;
         XuiNavigateData data;
-        XuiMsgInit_XM_2048(&message, &data, 0, OuterOf(element));
+        XuiMessage_InitGetTabStopControl(&message, &data, 0, OuterOf(element));
         XuiSendMessage(OuterOf(element), &message);
-        j_XuiElementSetUserFocus(message.isHandled && !data.isStopped ? data.target : nullptr, user);
+        XuiElement_FocusForUser(message.isHandled && !data.isStopped ? data.target : nullptr, user);
     }
 }
 
@@ -536,7 +536,7 @@ void SetFocusRecursion(XuiElementData* element, bool disable)
 void OnDestroy(XuiElementData* element)
 {
     if (XuiElementHasFocus(element->object))
-        j_XuiElementSetUserFocus(nullptr, XuiElementGetFocusUser(element->object));
+        XuiElement_FocusForUser(nullptr, XuiElementGetFocusUser(element->object));
     XuiFocus_Forget(element->object);
     XuiElementData_SetTimeline(element, nullptr);
     XuiElementData_Unlink(element, 1);
@@ -596,7 +596,7 @@ int32_t XuiElement_SetPosition(uint32_t, void* object, const XUIElementPropVal* 
 }
 
 // 0x82A14458
-int32_t XuiElement_SetScale_82A14458(uint32_t, void* object, const XUIElementPropVal* value)
+int32_t XuiElement_SetScale(uint32_t, void* object, const XUIElementPropVal* value)
 {
     return SetValue(object, value, kXuiValueVector,
                     [value](XuiElementData* element) { SetScale(element, XuiValue_Floats(value)); });
@@ -699,7 +699,7 @@ int32_t GetBounds(void* element, float* width, float* height)
 {
     XuiMessage message;
     float bounds[2];
-    XuiObject_XuiMessage_82A661E0(&message, kXmGetBounds);
+    XuiMessage_Init(&message, kXmGetBounds);
     XuiObject_XuiMessageSetData(&message, bounds, sizeof(bounds));
     const int32_t result = XuiSendMessage(element, &message);
     if (result < 0)
@@ -715,7 +715,7 @@ int32_t GetShow(void* element)
 {
     XuiMessage message;
     int32_t shown;
-    XuiObject_XuiMessage_82A661E0(&message, kXmGetShowState);
+    XuiMessage_Init(&message, kXmGetShowState);
     XuiObject_XuiMessageSetData(&message, &shown, sizeof(shown));
     XuiSendMessage(element, &message);
     return shown;
@@ -743,7 +743,7 @@ int32_t XuiElement_Register()
         XuiMakeProp(u"Position", kXuiValueVector, offsetof(XuiElementData, position), XuiDefault_Vector(0.0f, 0.0f, 0.0f),
                     0, XuiElement_SetPosition),
         XuiMakeProp(u"Scale", kXuiValueVector, offsetof(XuiElementData, scale), XuiDefault_Vector(1.0f, 1.0f, 1.0f), 0,
-                    XuiElement_SetScale_82A14458),
+                    XuiElement_SetScale),
         XuiMakeProp(u"Rotation", kXuiValueQuaternion, offsetof(XuiElementData, rotation),
                     XuiDefault_Quaternion(0.0f, 0.0f, 0.0f, 1.0f), 0, XuiElement_SetRotation),
         XuiMakeProp(u"Opacity", kXuiValueFloat, offsetof(XuiElementData, opacity), XuiDefault_Float(1.0f)),
@@ -823,10 +823,10 @@ int32_t XuiElement_ObjectProc(void*, XuiMessage* message, void* instance)
         if ((*static_cast<const uint32_t*>(message->payload) & 1) != 0)
             XuiElement_ReleaseRenderCache(element);
         return kXuiOk;
-    case kXm2048:
+    case kXmGetTabStopControl:
     {
         auto* const data = static_cast<XuiNavigateData*>(message->payload);
-        data->target = XuiElement_OnSetFocusRecursion_helper(element->object, data->direction, 0, 1);
+        data->target = XuiElement_FindFocusTarget(element->object, data->direction, 0, 1);
         if (data->target)
         {
             message->isHandled = 1;
@@ -835,11 +835,11 @@ int32_t XuiElement_ObjectProc(void*, XuiMessage* message, void* instance)
         }
         return kXuiOk;
     }
-    case kXm2054:
+    case kXmGetFocusRecursionDisabled:
         message->isHandled = 1;
         *static_cast<int32_t*>(message->payload) = (element->flags & kElementNoFocusRecursion) != 0;
         return kXuiOk;
-    case kXm2055:
+    case kXmSetFocusRecursionDisabled:
         message->isHandled = 1;
         SetFocusRecursion(element, *static_cast<const int32_t*>(message->payload) != 0);
         return kXuiOk;
@@ -855,7 +855,7 @@ void XuiSetLoading(int32_t loading)
 }
 
 // 0x82259DD8
-bool KeTlsGetValue_wrapper()
+bool XuiIsLoading()
 {
     return g_loading > 0;
 }
@@ -873,7 +873,7 @@ int32_t XuiElementNotifyAttached(void* object, int32_t attached, void* oldParent
 {
     XuiMessage message;
     XuiParentChangedData data;
-    XuiObject_XuiMessage_82A661E0(&message, kXmParentChanged);
+    XuiMessage_Init(&message, kXmParentChanged);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data = {attached, oldParent, newParent};
     int32_t result = XuiSendMessage(object, &message);
@@ -941,11 +941,11 @@ void XuiElementData_Unlink(XuiElementData* element, int32_t destroying)
     void* const parentObject = OuterOf(parent);
     XuiMessage message;
     void* removed;
-    XuiObject_XuiMessage_82A661E0(&message, kXmChildRemoved);
+    XuiMessage_Init(&message, kXmChildRemoved);
     XuiObject_XuiMessageSetData(&message, &removed, sizeof(removed));
     removed = OuterOf(element);
     XuiSendMessage(parentObject, &message);
-    if (!destroying && !KeTlsGetValue_wrapper())
+    if (!destroying && !XuiIsLoading())
         XuiElementNotifyAttached(OuterOf(element), 0, parentObject, nullptr);
     XuiElement_ReleaseRenderCache(element);
 }
@@ -999,7 +999,7 @@ int32_t XuiElementGetNext(void* object, void** next)
 }
 
 // 0x82A25000
-int32_t XuiElement_util_82A25000(void* object, void** previous)
+int32_t XuiElementGetPrevious(void* object, void** previous)
 {
     return GetNeighbour(object, &XuiElementData::previous, previous);
 }
@@ -1046,13 +1046,13 @@ int32_t XuiElementIsDescendant(void* object, void* descendant, void** child)
 }
 
 // 0x82270258
-int32_t XuiElementIsDescendant_thunk(void* object, void* descendant)
+int32_t XuiElement_HasDescendant(void* object, void* descendant)
 {
     return XuiElementIsDescendant(object, descendant, nullptr);
 }
 
 // 0x82242A68
-int32_t XuiObject_XuiGetInstance_wrapper_82242A68(void* object, const char16_t** id)
+int32_t XuiElementGetId(void* object, const char16_t** id)
 {
     *id = nullptr;
     const XuiElementData* const element = XuiElement_FromHandle(object);
@@ -1126,7 +1126,7 @@ int32_t XuiElementSetScale(void* object, const float* scale)
 }
 
 // 0x82A25118
-int32_t MultiPlayerCollectPoints_util(void* object, float* scale)
+int32_t XuiElementGetScale(void* object, float* scale)
 {
     const XuiElementData* const element = XuiElement_FromHandle(object);
     if (!element)
@@ -1157,14 +1157,14 @@ int32_t XuiElementGetAnchor(void* object, uint32_t* anchor)
 }
 
 // 0x821E81A0
-void Common_util_821E81A0(void* object, float opacity)
+void XuiElementSetOpacity(void* object, float opacity)
 {
     if (XuiElementData* const element = XuiElement_FromHandle(object))
         element->opacity = opacity;
 }
 
 // 0x821ED5B8
-int32_t BanjoHealthIndicator_util(void* object, float* opacity)
+int32_t XuiElementGetOpacity(void* object, float* opacity)
 {
     const XuiElementData* const element = XuiElement_FromHandle(object);
     if (!element)
@@ -1304,7 +1304,7 @@ void XuiElement_PrepareRender(XuiElementData* element)
 }
 
 // 0x82A250C8
-int32_t XuiComboBox_util_82A250C8(void* object, Matrix44* matrix)
+int32_t XuiElementGetWorldMatrix(void* object, Matrix44* matrix)
 {
     XuiElementData* const element = XuiElement_FromHandle(object);
     if (!element)
@@ -1325,7 +1325,7 @@ void XuiElement_ReleaseRenderCache(XuiElementData* element)
 }
 
 // 0x8223F9D8
-int32_t Common_util_8223F9D8(void* object, XuiRenderData* data, XuiRenderSavedState* saved)
+int32_t XuiElementBeginRender(void* object, XuiRenderData* data, XuiRenderSavedState* saved)
 {
     XuiElementData* const element = XuiElement_FromHandle(object);
     if (!element)
@@ -1336,14 +1336,14 @@ int32_t Common_util_8223F9D8(void* object, XuiRenderData* data, XuiRenderSavedSt
 }
 
 // 0x821DA650
-int32_t XuiImagePresenter_Forward8222AFF8(void*, XuiRenderData* data, XuiRenderSavedState* saved)
+int32_t XuiElementEndRender(void*, XuiRenderData* data, XuiRenderSavedState* saved)
 {
     EndDrawing(data, saved);
     return kXuiOk;
 }
 
 // 0x82A3C390
-void XuiComboBox_util_82A3C390(void* element, int32_t add, const XuiRenderData* data)
+void XuiElement_SetDrawnOnTop(void* element, int32_t add, const XuiRenderData* data)
 {
     const auto found = std::find_if(g_deferred.begin(), g_deferred.end(),
                                     [element](const DeferredElement& entry) { return entry.element == element; });
@@ -1365,9 +1365,9 @@ void XuiComboBox_util_82A3C390(void* element, int32_t add, const XuiRenderData* 
 }
 
 // 0x82A2EE00
-void XuiMsgInit_XM_0(XuiMessage* message, XuiRenderData* data, void* dc, uint32_t colour, int32_t blend)
+void XuiMessage_InitRender(XuiMessage* message, XuiRenderData* data, void* dc, uint32_t colour, int32_t blend)
 {
-    XuiObject_XuiMessage_82A661E0(message, kXmRender);
+    XuiMessage_Init(message, kXmRender);
     XuiObject_XuiMessageSetData(message, data, sizeof(*data));
     data->deviceContext = dc;
     data->colour = static_cast<int32_t>(colour);
@@ -1379,7 +1379,7 @@ void XuiElementSetShow(void* element, int32_t show)
 {
     XuiMessage message;
     int32_t data;
-    XuiObject_XuiMessage_82A661E0(&message, kXmSetShowState);
+    XuiMessage_Init(&message, kXmSetShowState);
     XuiObject_XuiMessageSetData(&message, &data, sizeof(data));
     data = show;
     XuiSendMessage(element, &message);
@@ -1392,7 +1392,7 @@ bool XuiElementIsShown(void* object)
 }
 
 // 0x82A25F30
-int32_t XuiElementIsShown_82A25F30(void* element)
+int32_t XuiElementGetShowState(void* element)
 {
     return GetShow(element);
 }

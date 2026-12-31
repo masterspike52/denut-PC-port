@@ -36,7 +36,7 @@ constexpr int32_t kFurPass = 4;
 constexpr uint32_t kBoneStream = 10;
 constexpr uint32_t kMaterialRegisters = 128; // what's above in a material are its literals
 constexpr uint32_t kFirstSharedRegister = 28; // of the pixel shaders': the ones before are the items' own
-constexpr uint32_t kFirstInstanceSampler = 9; // from here on Group821DFFF0_82375C38 and the passes set them
+constexpr uint32_t kFirstInstanceSampler = 9; // from here on DrawContext_BindInstanceTextures and the passes set them
 constexpr uint32_t kPaintRegister = 69;
 constexpr uint32_t kWorldRegister = 120;
 constexpr uint32_t kBatchRegister = 132;
@@ -520,7 +520,7 @@ void Look(KeptItem& kept, const RenderGraphDrawItem& item, const RenderGraphInst
     kept.isKept = ItemReader(kept, graph).Read();
 }
 
-// As Group821DFFF0_82376878 binds it. firstLevel is the most detailed one to use.
+// As DrawContext_BindTextureSet binds it. firstLevel is the most detailed one to use.
 D3DTexture* TextureOf(const GraphTextureBinding& binding, const RenderGraphInstance& graph, uint32_t set,
                       uint32_t* firstLevel)
 {
@@ -662,7 +662,7 @@ float (*NewRows(Arena& arena, uint32_t count))[4]
     return static_cast<float (*)[4]>(arena.Allocate(size_t{count} * 4 * sizeof(float)));
 }
 
-// The rows of copies matrices from first on, or without copies of that one: as Group821DFFF0_82375768 sets them, but
+// The rows of copies matrices from first on, or without copies of that one: as DrawContext_SetObjectMatrix sets them, but
 // with a batch's copies behind.
 KeptPlace FindPlace(const DrawContext& context, Arena& arena, uint32_t first, uint32_t copies)
 {
@@ -903,7 +903,7 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
     if (!model || (isOnlyForRays && m_device->rayNotes == RayNotes::None))
         return false;
 
-    // These have to be the same as in Group821DFFF0_82376B98.
+    // These have to be the same as in DrawContext_DrawIndexBuffer.
     const uint32_t indexCount = CaffAt<const uint32_t>(item.indexBuffer)[1];
     if (!isOnlyForRays)
     {

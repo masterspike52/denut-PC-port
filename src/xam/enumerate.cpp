@@ -16,7 +16,7 @@ uint32_t Enumerator::Enumerate(void* buffer, uint32_t size, uint32_t* items, XOv
 } // namespace xam
 
 // 0x826F0720. XEnumerate.
-uint32_t XamEnumerate_thunk(void* handle, void* buffer, uint32_t size, uint32_t* itemsReturned,
+uint32_t XamEnumerate(void* handle, void* buffer, uint32_t size, uint32_t* itemsReturned,
                             XOverlapped* overlapped)
 {
     if (itemsReturned)

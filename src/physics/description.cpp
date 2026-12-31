@@ -764,13 +764,13 @@ void physics::PrepareShape(const void* shape)
 }
 
 // 0x8291DD28
-const char* Get32_0(const HavokClass* cls)
+const char* hkClass_getName(const HavokClass* cls)
 {
     return cls->name;
 }
 
 // 0x829F5020
-void* UsesStr_PART_s_helper_829F5020(void* container, const char* className, const void* previous)
+void* hkRootLevelContainer_FindObjectByType(void* container, const char* className, const void* previous)
 {
     const auto& variants =
         static_cast<const RootContainer*>(static_cast<HavokReferencedObject*>(container))->variants;

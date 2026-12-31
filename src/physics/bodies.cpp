@@ -996,13 +996,13 @@ void hkpEntity_ActivateOrQueue(void* entity)
 }
 
 // 0x8295DB70
-void Common_util_8295DB70(void* entity)
+void hkpEntity_Deactivate(void* entity)
 {
     AsBody(entity)->Deactivate();
 }
 
 // 0x8296A518
-void Common_util_8296A518(void* entity, int32_t deactivatorType)
+void hkpRigidBody_SetDeactivatorType(void* entity, int32_t deactivatorType)
 {
     constexpr int32_t kNever = 1;
     constexpr int32_t kNormal = 2;
@@ -1011,7 +1011,7 @@ void Common_util_8296A518(void* entity, int32_t deactivatorType)
 }
 
 // 0x8296AC48. The game always asks for the filter's update.
-void hkpRigidBody_SetMotionType(Entity_758_D4* body, int32_t motionType, int32_t activation, int32_t)
+void hkpRigidBody_SetMotionType(HavokRigidBody* body, int32_t motionType, int32_t activation, int32_t)
 {
     physics::RigidBody* const own = AsBody(static_cast<void*>(body));
     const auto change = [own, motionType, activation] {
@@ -1071,56 +1071,56 @@ float hkpRigidBody_getMass(void* motion)
 }
 
 // 0x8296A5A8
-void EntityAvatarTerroriumFungusBall_util(void* body, float mass)
+void hkpRigidBody_setMass(void* body, float mass)
 {
     AsBody(body)->SetMass(mass);
 }
 
 // 0x8296A5E8
-void SpecospyAction_util(void* body, const Matrix44* inertia)
+void hkpRigidBody_setInertiaLocal(void* body, const Matrix44* inertia)
 {
     AsBody(body)->SetInertia(*inertia);
 }
 
 // 0x8296A600
-void actorBody_HandleMessage_helper_8296A600(void* body, const Matrix44* inverse)
+void hkpRigidBody_setInertiaInvLocal(void* body, const Matrix44* inverse)
 {
     AsBody(body)->SetInverseInertia(*inverse);
 }
 
 // 0x8296AEA8
-void avatar_util_8296AEA8(void* body, const Vec4* centre)
+void hkpRigidBody_setCenterOfMassLocal(void* body, const Vec4* centre)
 {
     AsBody(body)->SetCenterOfMass(*centre);
 }
 
 // 0x8296AEF8
-void* Class82115894_util_8296AEF8(void* body)
+void* hkpRigidBody_getStoredDynamicMotion(void* body)
 {
     physics::RigidBody* const own = AsBody(body);
     return !own->IsDynamic() && own->hasSavedMotion ? &own->savedMotion : nullptr;
 }
 
 // 0x8296B078
-void Common_util_8296B078(void* body, const Vec4* position)
+void hkpRigidBody_setPosition(void* body, const Vec4* position)
 {
     AsBody(body)->SetPose(position, nullptr);
 }
 
 // 0x8296B0C0
-void Common_util_8296B0C0(void* body, const Vec4* rotation)
+void hkpRigidBody_setRotation(void* body, const Vec4* rotation)
 {
     AsBody(body)->SetPose(nullptr, rotation);
 }
 
 // 0x8296B108
-void Common_util_8296B108(void* body, const Vec4* position, const Vec4* rotation)
+void hkpRigidBody_setPositionAndRotation(void* body, const Vec4* position, const Vec4* rotation)
 {
     AsBody(body)->SetPose(position, rotation);
 }
 
 // 0x8296B150
-void Class82115548_util(void* body, const Matrix44* transform)
+void hkpRigidBody_setTransform(void* body, const Matrix44* transform)
 {
     Vec4 rotation;
     hkQuaternion_setFromRotation(&rotation, transform);
@@ -1128,13 +1128,13 @@ void Class82115548_util(void* body, const Matrix44* transform)
 }
 
 // 0x82967110
-void Common_util_82967110(void* motion, float time, Matrix44* out)
+void hkpMotion_approxTransformAt(void* motion, float time, Matrix44* out)
 {
     *out = AsMotion(motion)->body->TransformAt(time);
 }
 
 // 0x829DBDC0
-void Common_util_829DBDC0(const Vec4* position, const Vec4* rotation, float inverseTime, void* body)
+void hkpKeyFrameUtility_applyHardKeyFrame(const Vec4* position, const Vec4* rotation, float inverseTime, void* body)
 {
     physics::RigidBody* const own = AsBody(body);
     const JPH::Quat target = ToJoltQuat(*rotation);
@@ -1161,7 +1161,7 @@ void HavokEntity_ApplyPointImpulse(void* entity, const Vec4* impulse, const Vec4
 
 void HavokEntity_ApplyForceAt(void* entity, float time, const Vec4* force, const Vec4* point)
 {
-    HavokMotion_Vf21(HavokEntity_Motion(entity), time, force, point);
+    HavokMotion_ApplyPointForce(HavokEntity_Motion(entity), time, force, point);
 }
 
 Vec4 HavokMotion_InverseInertiaAndMass(const void* motion)
@@ -1171,13 +1171,13 @@ Vec4 HavokMotion_InverseInertiaAndMass(const void* motion)
 }
 
 // Its inertia in its own space.
-void HavokMotion_Vf5(void* motion, Matrix44* out)
+void HavokMotion_GetInertiaLocal(void* motion, Matrix44* out)
 {
     *out = AsMotion(motion)->Inertia();
 }
 
 // And in the world.
-void HavokMotion_Vf6(void* motion, Matrix44* out)
+void HavokMotion_GetInertiaWorld(void* motion, Matrix44* out)
 {
     const physics::Motion* const own = AsMotion(motion);
     const Matrix44 inertia = own->Inertia();
@@ -1185,56 +1185,56 @@ void HavokMotion_Vf6(void* motion, Matrix44* out)
 }
 
 // Its inverse inertia in its own space.
-void HavokMotion_Vf9(void* motion, Matrix44* out)
+void HavokMotion_GetInverseInertiaLocal(void* motion, Matrix44* out)
 {
     const Vec4& inverse = AsMotion(motion)->inverseInertia;
     *out = Diagonal(inverse.x, inverse.y, inverse.z);
 }
 
 // And in the world.
-void HavokMotion_Vf10(void* motion, Matrix44* out)
+void HavokMotion_GetInverseInertiaWorld(void* motion, Matrix44* out)
 {
     const physics::Motion* const own = AsMotion(motion);
     *out = FromJolt(InWorld(own->body->transform, ToJolt(own->inverseInertia)));
 }
 
-void HavokMotion_Vf16(void* motion, const Vec4* velocity)
+void HavokMotion_SetLinearVelocity(void* motion, const Vec4* velocity)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->SetLinearVelocity(*velocity);
 }
 
-void HavokMotion_Vf17(void* motion, const Vec4* velocity)
+void HavokMotion_SetAngularVelocity(void* motion, const Vec4* velocity)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->SetAngularVelocity(*velocity);
 }
 
-void HavokMotion_Vf19(void* motion, const Vec4* impulse, const Vec4* point)
+void HavokMotion_ApplyPointImpulse(void* motion, const Vec4* impulse, const Vec4* point)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->ApplyPointImpulse(*impulse, *point);
 }
 
-void HavokMotion_Vf20(void* motion, const Vec4* impulse)
+void HavokMotion_ApplyAngularImpulse(void* motion, const Vec4* impulse)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->ApplyAngularImpulse(*impulse);
 }
 
-void HavokMotion_Vf21(void* motion, float deltaTime, const Vec4* force, const Vec4* point)
+void HavokMotion_ApplyPointForce(void* motion, float deltaTime, const Vec4* force, const Vec4* point)
 {
     const Vec4 impulse = FromJolt(ToJolt(*force) * deltaTime);
-    HavokMotion_Vf19(motion, &impulse, point);
+    HavokMotion_ApplyPointImpulse(motion, &impulse, point);
 }
 
-void HavokMotion_Vf22(void* motion, float deltaTime, const Vec4* v)
+void HavokMotion_ApplyForce(void* motion, float deltaTime, const Vec4* v)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->ApplyLinearImpulse(FromJolt(ToJolt(*v) * deltaTime));
 }
 
-void HavokMotion_Vf23(void* motion, float deltaTime, const Vec4* v)
+void HavokMotion_ApplyTorque(void* motion, float deltaTime, const Vec4* v)
 {
     if (physics::RigidBody* const body = MovedBy(motion))
         body->ApplyAngularImpulse(FromJolt(ToJolt(*v) * deltaTime));

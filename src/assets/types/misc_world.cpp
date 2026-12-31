@@ -94,7 +94,7 @@ void VisitIndicator(Codec& c, uint32_t at)
     c.I32("showsHealth", at + 0x64);
 }
 
-// The Entry of Class82158240_util_helper in game/garage_block_sets.cpp; nothing reads unk08 and unk0C.
+// The Entry of TimeOfDaySettings_PickScene in game/garage_block_sets.cpp; nothing reads unk08 and unk0C.
 void VisitTimeOfDay(Codec& c, uint32_t at)
 {
     c.Aid("asset", at);
@@ -138,7 +138,7 @@ void VisitCameraDistance(Codec& c, uint32_t at)
     c.F32("viewPitch", at + 0xC);
 }
 
-// A row of "stat_sheet": its name, then Common_util_823D09D0's stats from 1 on.
+// A row of "stat_sheet": its name, then Entity_GetStat's stats from 1 on.
 void VisitStatRow(Codec& c, uint32_t at)
 {
     c.Text("name", at, kWorldName);
@@ -241,15 +241,15 @@ void VisitHavokParams(Codec& c, uint32_t at)
     c.F32("collisionTolerance", at + 8);
     c.F32("maxLinearVelocity", at + 0xC);
     c.F32("minStepTime", at + 0x10);
-    c.F32("unk14", at + 0x14);
+    c.F32("toiCollisionResponseRotateNormal", at + 0x14);
     c.F32("castTolerance", at + 0x18);
     c.I32("castMaxIterations", at + 0x1C);
     c.I32("enableSimulationIslands", at + 0x20);
     c.I32("enableDeactivation", at + 0x24);
-    c.I32("unk28", at + 0x28);
-    c.I32("unk2C", at + 0x2C);
+    c.I32("processActionsInSingleThread", at + 0x28);
+    c.I32("shouldActivateOnTransformChange", at + 0x2C);
     c.I32("unk30", at + 0x30);
-    c.I32("unk34", at + 0x34);
+    c.I32("minDesiredIslandSize", at + 0x34);
 }
 
 // ImpactEffectSettings of game/worlds.h
@@ -312,14 +312,14 @@ void VisitFlock(Codec& c, uint32_t at)
 {
     c.I32("groupKind", at);
     c.F32("lookAngle", at + 4);
-    c.F32("unk08", at + 8);
+    c.F32("viewAngle", at + 8);
     c.F32("avoidDistance", at + 0xC);
     c.F32("avoidStrength", at + 0x10);
-    c.F32("unk14", at + 0x14);
+    c.F32("cohesionWeight", at + 0x14);
     c.F32("leaderCentreStrength", at + 0x18);
-    c.F32("unk1C", at + 0x1C);
+    c.F32("alignmentWeight", at + 0x1C);
     c.F32("followStrength", at + 0x20);
-    c.F32("unk24", at + 0x24);
+    c.F32("containmentWeight", at + 0x24);
     c.F32("speedWhenFaster", at + 0x28);
     c.F32("speedWhenSlower", at + 0x2C);
 }

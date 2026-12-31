@@ -15,9 +15,9 @@ struct IntroMovieDisplay : UIScene
     explicit IntroMovieDisplay(int32_t sceneIndex); // 0x825BEB40
     ~IntroMovieDisplay() override;                  // 0x825BECC8, its deleting form 0x825BEC78
     int32_t OnInit(const void* data) override;      // 0x825BED20
-    void vf6(float frameTime) override;             // 0x825BF010
-    void* vf21() override;                          // 0x825BF0C8, an IntroMovieDisplayState
-    void vf22(const void* state) override;          // 0x825BF118
+    void Update(float frameTime) override;             // 0x825BF010
+    void* SaveState() override;                          // 0x825BF0C8, an IntroMovieDisplayState
+    void RestoreState(const void* state) override;          // 0x825BF118
 
     uint8_t unkB1[0xF];
     void* texts[kIntroMovieTextCount] = {};   // 0xC0, the groups' "text1" to "text5"; "welcomeGroup" has two
@@ -28,7 +28,7 @@ struct IntroMovieDisplay : UIScene
     uint8_t unk188[8];
 };
 
-// What IntroMovieDisplay's vf21 saves, 12 bytes on the Xbox.
+// What IntroMovieDisplay's SaveState saves, 12 bytes on the Xbox.
 struct IntroMovieDisplayState
 {
     int32_t sceneIndex; // 0x00, the scene index

@@ -125,13 +125,13 @@ struct AnimVariableDecoder
 };
 
 void AnimClip_VariableDecodeInit(AnimVariableDecoder* decoder);                     // 0x82B6DBB8
-void AnimClip_shared_82B6DC28(AnimVariableDecoder* decoder, uint32_t count);        // 0x82B6DC28
-void AnimClip_shared_82B6DC40(AnimVariableDecoder* decoder, const AnimVariableHeader* header, float* out,
+void AnimVariableDecoder_SetItemCount(AnimVariableDecoder* decoder, uint32_t count);        // 0x82B6DC28
+void AnimClip_VariableDecode(AnimVariableDecoder* decoder, const AnimVariableHeader* header, float* out,
                               const uint32_t* keys); // 0x82B6DC40
 void AnimClip_VariablePresence(const AnimVariableDecoder* decoder, const AnimVariableHeader* header,
                                uint8_t* presence, int32_t quat); // 0x82B6DA28
-void AnimClip_shared_helper(float* q, const float* next, float t); // 0x82B6E508, blends a bone's rotation to next
-void AnimClip_shared_helper_829FBD28(const Vec4* a, const Vec4* b, Vec4* out, float t); // 0x829FBD28
+void AnimClip_BlendRotationKeys(float* q, const float* next, float t); // 0x82B6E508, blends a bone's rotation to next
+void Quaternion_BlendShortWay(const Vec4* a, const Vec4* b, Vec4* out, float t); // 0x829FBD28
 
 // A clip being sampled: its asset, its pose and where it is. 0xF4 bytes on the Xbox.
 struct AnimClip
@@ -192,7 +192,7 @@ class AnimClipSource
 {
 public:
     virtual uint32_t vf0() { return 0; } // 0x826B9BC8
-    virtual void vf1(AnimEventCursor*, const AnimEventRecord*, const AnimEvent*) {} // 0x824E3AD0, an event crossed
+    virtual void OnEventCrossed(AnimEventCursor*, const AnimEventRecord*, const AnimEvent*) {} // 0x824E3AD0, an event crossed
 
     const AnimAsset* clipAsset = nullptr;     // 0x04
     const AnimEventAsset* eventAsset = nullptr; // 0x08
@@ -204,7 +204,7 @@ struct AnimRef;
 class AnimClipNode : public AnimNode
 {
 public:
-    ~AnimClipNode() override;        // 0x82274570, AnimClipNode_shared; deleting 0x826CA788
+    ~AnimClipNode() override;        // 0x82274570; deleting 0x826CA788
     void Advance(float dt) override; // 0x82215318
     void Evaluate() override;        // 0x82209D30
 
@@ -259,34 +259,34 @@ uint8_t AnimClip_ResetRoots(const AnimClip* clip);                    // 0x82246
 void AnimPlayhead_Reset(AnimPlayhead* playhead);                      // 0x822404C0
 void AnimClip_ComputeEndRootMotion(AnimClip* clip);                   // 0x821DB138
 uint32_t AnimClip_RootValuesPerKey(const AnimClip* clip);             // 0x829FA2B0
-void Set32_B8(AnimClip* clip, int32_t blend);                         // 0x829FA1A0, sets blendsKeys
-void WorldHook4_util_helper_829FA280(const AnimClip* clip, float* x, float* y, float* z); // 0x829FA280
+void AnimClip_SetBlendsKeys(AnimClip* clip, int32_t blend);                         // 0x829FA1A0, sets blendsKeys
+void AnimClip_GetRootStartPosition(const AnimClip* clip, float* x, float* y, float* z); // 0x829FA280
 uint32_t AnimClip_DefaultAlloc(const AnimClip* clip);                 // 0x829FA1B8, the third block's bytes
-void Set32_9C(AnimClip* clip, float* floats);                         // 0x829FA1B0
-int32_t Get32_BC(const AnimClip* clip);                               // 0x829FA1A8
-int32_t XuiDC_vf37(const AnimClip* clip);                             // 0x82A515F8, its blendsKeys
-uint16_t Object_GetU16E0(const AnimClip* clip);                       // 0x82204A80
-void AnimClip_GetField94(const AnimClip* clip, Pose** out);           // 0x82214920
-int16_t GetS16_16_wrapper(const AnimClip* clip);                      // 0x821E3D58, the playhead's laps
-uint16_t AnimPlayhead_GetU16_14(const AnimPlayhead* playhead);        // 0x8220FCF8
-uint16_t AnimClip_FindKeys_helper_8223CDC0(const AnimClip* clip);     // 0x8223CDC0, the root's key count
-uint16_t AnimClip_GetRootKeyCount(const AnimClip* clip);              // 0x822218B8, the asset's key count
+void AnimClip_SetSwitchValues(AnimClip* clip, float* floats);                         // 0x829FA1B0
+int32_t AnimClip_IsMirrored(const AnimClip* clip);                               // 0x829FA1A8
+int32_t AnimClip_GetBlendsKeys(const AnimClip* clip);                             // 0x82A515F8, its blendsKeys
+uint16_t AnimClip_GetSwitchCount(const AnimClip* clip);                       // 0x82204A80
+void AnimClip_GetTargetPose(const AnimClip* clip, Pose** out);           // 0x82214920
+int16_t AnimClip_GetLaps(const AnimClip* clip);                      // 0x821E3D58, the playhead's laps
+uint16_t AnimPlayhead_GetAddedKeyCount(const AnimPlayhead* playhead);        // 0x8220FCF8
+uint16_t AnimClip_GetRootMotionKeyCount(const AnimClip* clip);     // 0x8223CDC0, the root's key count
+uint16_t AnimClip_GetKeyCount(const AnimClip* clip);              // 0x822218B8, the asset's key count
 void AnimClip_FindKeys(const AnimClip* clip, float* t, uint32_t* keys, int32_t root); // 0x8220FD00
 float Math_Ceil(float x);                                             // 0x8220FC90
 float Math_Reciprocal(float x);                                       // 0x8220FF90
 float AnimClip_LerpKey(float t, float a, float b);                    // 0x821ED5A8
-float AnimClip_LerpKey_829FA528(float t, float a);                    // 0x829FA528
+float AnimClip_HoldKey(float t, float a);                    // 0x829FA528
 
 uint32_t AnimClip_ScratchSize(const AnimClip* clip);                  // 0x82249728
 uint32_t AnimClip_CodecScratchSize(const AnimBlock* block);           // 0x822496F8
 void AnimClip_BlockInitScratch(void* scratch, const AnimBlock* block); // 0x82249788
 void AnimClip_SetScratch(AnimClip* clip, void* scratch);              // 0x82249610
 
-void AnimClipNode_shared_helper(const AnimClip* clip, float** out);   // 0x82274AB8
+void AnimClip_GetSwitchValues(const AnimClip* clip, float** out);   // 0x82274AB8
 void AnimClip_Evaluate(AnimClip* clip);                               // 0x82210828
-void AnimClip_Evaluate_helper(Pose* pose, uint16_t* limit, const uint8_t** inRange); // 0x82209D50
-uint16_t AnimNode_GetField28(const Pose* pose);                       // 0x82209D48
-void AnimClip_Evaluate_helper_82209DB8(const Pose* pose, float** out); // 0x82209DB8, the channels' floats
+void Pose_GetBonesInRange(Pose* pose, uint16_t* limit, const uint8_t** inRange); // 0x82209D50
+uint16_t Pose_GetDepthBoneCount(const Pose* pose);                       // 0x82209D48
+void Pose_GetChannelValues(const Pose* pose, float** out); // 0x82209DB8, the channels' floats
 void Pose_UpdateBonesInRange(Pose* pose);                             // 0x82A02B70
 void AnimClip_DecodeBlock(const AnimClip* clip, float t, const AnimBlock* block, float* out, uint8_t* presence,
                           const uint32_t* keys, const uint8_t* inRange, uint16_t count, uint16_t valuesPer,
@@ -300,10 +300,10 @@ void AnimClip_DecodeUncompressed(const AnimClip* clip, float t, const void* head
 void AnimClip_DecodeQuatUncompressed(const AnimClip* clip, float t, const void* header, float* out,
                                      uint8_t* presence, const uint32_t* keys, const uint8_t* inRange, uint16_t count,
                                      uint16_t valuesPer, void* scratch); // 0x829FAD88
-void AnimClip_DecodeQuatUncompressed_helper_829FAAA0(const AnimUncompressedHeader* header, float* out,
+void AnimClip_DecodeQuatUncompressedHeld(const AnimUncompressedHeader* header, float* out,
                                                      const uint32_t* keys, uint16_t count,
                                                      uint16_t valuesPer); // 0x829FAAA0
-void AnimClip_DecodeQuatUncompressed_helper_829FABB0(const AnimUncompressedHeader* header, float* out,
+void AnimClip_DecodeQuatUncompressedBlended(const AnimUncompressedHeader* header, float* out,
                                                      const uint32_t* keys, float t, uint16_t count,
                                                      uint16_t valuesPer); // 0x829FABB0
 void AnimClip_DecodeBitstream(const AnimClip* clip, float t, const void* header, float* out, uint8_t* presence,
@@ -377,13 +377,13 @@ struct AnimBitstreamDecoder
 };
 
 void BitstreamDecode_Init(AnimBitstreamDecoder* decoder);                              // 0x82209F40
-void AnimBitstream_SetU16_38(AnimBitstreamDecoder* decoder, uint16_t count);           // 0x82209FC0
-void AnimBitstream_SetU16_3A(AnimBitstreamDecoder* decoder, uint16_t count);           // 0x82209FC8
-void AnimBitstream_SetField50(AnimBitstreamDecoder* decoder, uint32_t value);          // 0x82209D38
-void AnimBitstream_SetField54(AnimBitstreamDecoder* decoder, AnimBitstreamCache* cache); // 0x82209FB0
-void AnimBitstream_SetField24(AnimBitstreamDecoder* decoder, AnimBitstreamValue blend); // 0x8222F080
-void SetF32_30(AnimBitstreamDecoder* decoder, float t);                                // 0x829FC5E8
-void AnimBitstream_SetByte37(AnimBitstreamDecoder* decoder, uint8_t mode);             // 0x82209FB8
+void AnimBitstream_SetItemCount(AnimBitstreamDecoder* decoder, uint16_t count);           // 0x82209FC0
+void AnimBitstream_SetCallbackItemCount(AnimBitstreamDecoder* decoder, uint16_t count);           // 0x82209FC8
+void AnimBitstream_SetFloatsPerItem(AnimBitstreamDecoder* decoder, uint32_t value);          // 0x82209D38
+void AnimBitstream_SetCache(AnimBitstreamDecoder* decoder, AnimBitstreamCache* cache); // 0x82209FB0
+void AnimBitstream_SetDefaultBlend(AnimBitstreamDecoder* decoder, AnimBitstreamValue blend); // 0x8222F080
+void AnimBitstream_SetBlend(AnimBitstreamDecoder* decoder, float t);                                // 0x829FC5E8
+void AnimBitstream_SetKeyMask(AnimBitstreamDecoder* decoder, uint8_t mode);             // 0x82209FB8
 uint32_t AnimBitstream_StoredKeys(const AnimBitstreamHeader* header);                  // 0x821DCFB8, animated values
 uint32_t AnimBitstream_ScratchSize(const AnimBitstreamHeader* header);                 // 0x821DD190
 void AnimBitstream_InitScratch(AnimBitstreamCache* cache, const AnimBitstreamHeader* header, uint32_t quat); // 0x822354F8
@@ -412,19 +412,19 @@ void AnimClip_BitstreamInterpolateOtherBones(AnimBitstreamDecoder* decoder, cons
 void AnimClip_BitstreamFindKeysDirect(AnimBitstreamDecoder* decoder, const AnimBitstreamHeader* header,
                                       const uint32_t* keys, uint8_t mode); // 0x829FC6B0
 // Reads one value of every key in use, or only steps over it.
-void AnimClip_BitstreamDecodeDirect_helper_829FC5F0(AnimBitstreamDecoder* decoder, uint8_t width,
+void AnimClip_BitstreamReadValue(AnimBitstreamDecoder* decoder, uint8_t width,
                                                     bool skip); // 0x829FC5F0
-void AnimClip_BitstreamDecodeDirect_helper(const AnimBitstreamHeader* header, AnimBitstreamDecoder* decoder,
+void AnimClip_BitstreamDecodeGroup(const AnimBitstreamHeader* header, AnimBitstreamDecoder* decoder,
                                            float* out, float* next, uint16_t* outIndex, uint16_t* value, bool after,
                                            bool skip); // 0x829FC778
 void AnimClip_BitstreamDecodeDirect(const AnimBitstreamHeader* header, float* out,
                                     AnimBitstreamDecoder* decoder); // 0x829FCA30
 void AnimClip_BitstreamDecodeDirectBones(const AnimBitstreamHeader* header, const uint32_t* keys, float* out,
                                          AnimBitstreamDecoder* decoder); // 0x829FD918
-void AnimClip_BitstreamDecodeDirectBones_helper_829FD878(float t, float* weights); // 0x829FD878
-void FnTable82D7BDD0_0(const uint32_t* values, float t, float scale, float base, float* out, float* next); // 0x829FB080
-void FnTable82D7BDD0_3(const uint32_t* values, float t, float scale, float base, float* out, float* next); // 0x829FB0C8
-void AnimClip_DecodeQuatUncompressed_helper_829FA5D0(float* out, const float* next, float t, uint8_t control,
+void AnimClip_GetCatmullRomWeights(float t, float* weights); // 0x829FD878
+void AnimBitstream_GetBothKeyValues(const uint32_t* values, float t, float scale, float base, float* out, float* next); // 0x829FB080
+void AnimBitstream_LerpValue(const uint32_t* values, float t, float scale, float base, float* out, float* next); // 0x829FB0C8
+void AnimBitstream_FinishBlendedRotation(float* out, const float* next, float t, uint8_t control,
                                                      uint16_t* outIndex); // 0x829FA5D0
 void Quaternion_NlerpShortest(const Vec4* a, const Vec4* b, float t, Vec4* out);            // 0x82221880
 void Bitstream_Presence(const AnimBitstreamDecoder* decoder, const AnimBitstreamHeader* header, uint8_t* presence,
@@ -443,9 +443,9 @@ void Quaternion_Rotate(const Vec4* q, const float* v, float* out);             /
 
 // Events.
 void AnimEventCursor_Init(AnimEventCursor* cursor, const AnimEventAsset* events); // 0x82C68398
-void memcpy_wrapper_82C68748(AnimEventCursor* cursor, const AnimPlayhead* playhead); // 0x82C68748
+void AnimEventCursor_SetPlayhead(AnimEventCursor* cursor, const AnimPlayhead* playhead); // 0x82C68748
 bool AnimEventCursor_Collect(AnimEventCursor* cursor, AnimEventRecord* records, uint32_t* count); // 0x82C68558
 bool AnimEvents_Scan(AnimEventRecord* records, uint32_t capacity, uint32_t* count, const AnimEvent* events,
                      uint32_t eventCount, float from, float to, bool backwards); // 0x82C683D8
-float GetF32_4(const AnimPlayhead* playhead);   // 0x82B6D878
-int16_t GetS16_16(const AnimPlayhead* playhead); // 0x82B6D848
+float AnimPlayhead_GetPreviousTime(const AnimPlayhead* playhead);   // 0x82B6D878
+int16_t AnimPlayhead_GetLaps(const AnimPlayhead* playhead); // 0x82B6D848

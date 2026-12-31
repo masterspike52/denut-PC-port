@@ -24,9 +24,9 @@ public:
     // A blueprint id from 1 to 1000 is the player's own slot.
     BlueprintPreview(GameWorld* world, const AssetId* blueprint, Profile* player);
     ~BlueprintPreview() override; // 0x824972C8, the deleting form of 0x82497438
-    int32_t vf1(float frameTime, int32_t index) override; // 0x82497570
-    void vf3(const RenderFrameMessage*) override {}
-    void vf4(const RenderFrameMessage*, int32_t) override {}
+    int32_t Update(float frameTime, int32_t index) override; // 0x82497570
+    void BeginDraw(const RenderFrameMessage*) override {}
+    void Draw(const RenderFrameMessage*, int32_t) override {}
 
     static constexpr int kMaxBlocks = 250;
 
@@ -62,16 +62,16 @@ public:
 };
 
 // Builds the blocks from the blueprint; 0 when it has none or can't be loaded.
-int32_t UsesStr_blueprintPaperTexture_helper(BlueprintPreview* preview); // 0x824984D0
+int32_t BlueprintPreview_BuildBlocks(BlueprintPreview* preview); // 0x824984D0
 // The blocks' cell bounds: their centre into centre, and the radius plus 1.5 returned.
-float entityMindPlayer_util_82498210(const BlueprintPreview* preview, Vec4* centre); // 0x82498210
-void entityMindPlayer_util_82498010(D3DDevice* device, D3DTexture* source, D3DTexture* dest); // 0x82498010
-void entityMindPlayer_util_824993A8(BlueprintPreview* preview, int32_t mode, const Vec4* centre,
+float BlueprintPreview_GetBoundingSphere(const BlueprintPreview* preview, Vec4* centre); // 0x82498210
+void BlueprintPreview_DetectEdges(D3DDevice* device, D3DTexture* source, D3DTexture* dest); // 0x82498010
+void BlueprintPreview_DrawBlocks(BlueprintPreview* preview, int32_t mode, const Vec4* centre,
                                    DrawContext* context); // 0x824993A8, draws the blocks
-void entityMindPlayer_callback_helper(BlueprintPreview* preview); // 0x82497588
-void entityMindPlayer_callback(void* texture, void* data); // 0x82499940, the dynamic texture's; data is the preview
-void vehicleBlock_util_82367448(int32_t face, Vec4* out); // 0x82367448, the face's direction
-int32_t UsesStr_blueprintPaperTexture_helper_82367510(int32_t face); // 0x82367510, the opposite face
+void BlueprintPreview_Render(BlueprintPreview* preview); // 0x82497588
+void BlueprintPreview_DrawTexture(void* texture, void* data); // 0x82499940, the dynamic texture's; data is the preview
+void VehicleBlockFace_GetDirection(int32_t face, Vec4* out); // 0x82367448, the face's direction
+int32_t VehicleBlockFace_GetOpposite(int32_t face); // 0x82367510, the opposite face
 // The block's model, with the blocks asset's flagged parts shown; its bounds' centre and radius go to the outputs.
-ModelInstance* ComponentSelection_util(const ObjCreateParams* params, int32_t unk, Vec4* centre, float* radius,
+ModelInstance* vehicleBlock_CreateDisplayModel(const ObjCreateParams* params, int32_t unk, Vec4* centre, float* radius,
                                        uint8_t freeWhenUnused); // 0x8254FBA0

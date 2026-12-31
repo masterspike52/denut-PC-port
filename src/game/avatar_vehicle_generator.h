@@ -29,5 +29,5 @@ const ObjectClass* EntityAvatarVehicleGenerator_GetClass();                     
 void EntityAvatarVehicleGenerator_GetSize(ObjectSizes* sizes);                            // 0x8242EFC8
 int32_t EntityAvatarVehicleGenerator_Init(Object* object, const ObjCreateParams* params); // 0x8242F070
 void EntityAvatarVehicleGenerator_Destroy(Object* object);                                // 0x8242F108
-void EntityAvatarVehicleGenerator_Slot5(Entity* entity, GameWorld* world);                // 0x8242F110
+void EntityAvatarVehicleGenerator_Step(Entity* entity, GameWorld* world);                // 0x8242F110
 void EntityAvatarVehicleGenerator_HandleMessage(Object* object, void* message);           // 0x8242F778

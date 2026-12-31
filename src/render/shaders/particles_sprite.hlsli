@@ -3,7 +3,7 @@
 
 #include "particles_motion.hlsli"
 
-// Particles that are drawn as points, with the constants that Common_util_821F9DC8 in gpu_particles.cpp sets.
+// Particles that are drawn as points, with the constants that GpuParticleBuffer_Draw in gpu_particles.cpp sets.
 
 Texture2D<float4> shadowDepths : register(t16);
 SamplerState shadowSampler_t16 : register(s0);

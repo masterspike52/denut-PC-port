@@ -34,7 +34,7 @@ struct EntityMessage : WorldMessage
 // The entity a net object key names, or null.
 Entity* FindLinked(const NetObjKey* key)
 {
-    MultiplayerObject* const object = Class821638AC_FindNetObj(g_slaveParty->netObjects, key);
+    MultiplayerObject* const object = PartyNetObjects_Find(g_slaveParty->netObjects, key);
     return object ? reinterpret_cast<Entity*>(object->linkedObject) : nullptr;
 }
 
@@ -73,25 +73,25 @@ ActorNetObjVDTStateDefault::ActorNetObjVDTStateDefault()
 }
 
 // 0x8227F958
-void ActorNetObjVDTStateDefault::vf0(void*, BitStream* stream)
+void ActorNetObjVDTStateDefault::Write(void*, BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(stateId), kActorStateIdBits);
 }
 
 // 0x8227F970
-void ActorNetObjVDTStateDefault::vf1(void*, BitStream* stream)
+void ActorNetObjVDTStateDefault::Read(void*, BitStream* stream)
 {
     stateId = static_cast<int32_t>(BitStream_ReadBitsOrZero(stream, kActorStateIdBits));
 }
 
 // 0x826B9BD0
-int32_t ActorNetObjVDTStateDefault::vf2()
+int32_t ActorNetObjVDTStateDefault::GetType()
 {
     return 1;
 }
 
 // 0x8227F9D8. The Xbox reads the names from off_82D9D5A8, a copy of kActorBodyStateNames.
-std::string ActorNetObjVDTStateDefault::vf3(int32_t)
+std::string ActorNetObjVDTStateDefault::FormatText(int32_t)
 {
     std::ostringstream text;
     text << "actorNetObjVDTStateDefault_c - stateId {" << kActorBodyStateNames[stateId] << "}";
@@ -99,7 +99,7 @@ std::string ActorNetObjVDTStateDefault::vf3(int32_t)
 }
 
 // 0x8227F910
-void ActorNetObjVDTStateDefault::vf4(int32_t flags)
+void ActorNetObjVDTStateDefault::Destroy(int32_t flags)
 {
     if (flags & 1)
         delete this;
@@ -108,18 +108,18 @@ void ActorNetObjVDTStateDefault::vf4(int32_t flags)
 }
 
 // 0x8227FA70
-bool ActorNetObjVDTStateDefault::vf5(Entity* entity)
+bool ActorNetObjVDTStateDefault::TakeStateFrom(Entity* entity)
 {
     stateId = entity->body->state;
     return true;
 }
 
 // 0x8227FA88. A standing state waits until the actor is still.
-bool ActorNetObjVDTStateDefault::vf6(Entity* entity)
+bool ActorNetObjVDTStateDefault::ApplyStateTo(Entity* entity)
 {
     if (!entity)
         return false;
-    EntityAC8* const ac8 = entity->body;
+    ActorBody* const ac8 = entity->body;
     if (stateId == kStateStand || stateId == kStateStandIdle)
     {
         const Vec4& velocity = entity->velocity;
@@ -128,32 +128,32 @@ bool ActorNetObjVDTStateDefault::vf6(Entity* entity)
             return false;
     }
     if (ac8->state != stateId && stateId)
-        Common_util_822495A8(ac8, stateId);
+        actorBody_ChangeState(ac8, stateId);
     return true;
 }
 
 // 0x823D3230
-void BanjoactorNetObjVDTStateDriveBuggy::vf0(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateDriveBuggy::Write(void* party, BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(stateId), kActorStateIdBits);
     NetObjID_WriteBits(&buggyKey, static_cast<MultiplayerSession*>(party), stream);
 }
 
 // 0x823D3278
-void BanjoactorNetObjVDTStateDriveBuggy::vf1(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateDriveBuggy::Read(void* party, BitStream* stream)
 {
-    ActorNetObjVDTStateDefault::vf1(party, stream);
+    ActorNetObjVDTStateDefault::Read(party, stream);
     NetObjID_ReadBits(&buggyKey, static_cast<MultiplayerSession*>(party), stream);
 }
 
 // 0x826B6860
-int32_t BanjoactorNetObjVDTStateDriveBuggy::vf2()
+int32_t BanjoactorNetObjVDTStateDriveBuggy::GetType()
 {
     return 4;
 }
 
 // 0x823D32B0
-std::string BanjoactorNetObjVDTStateDriveBuggy::vf3(int32_t html)
+std::string BanjoactorNetObjVDTStateDriveBuggy::FormatText(int32_t html)
 {
     std::ostringstream text;
     text << "banjoactorNetObjVDTStateDriveBuggy_c - buggy {" << NetObjID_ToString(&buggyKey, (html & 0xFF) != 0) << "}";
@@ -161,9 +161,9 @@ std::string BanjoactorNetObjVDTStateDriveBuggy::vf3(int32_t html)
 }
 
 // 0x823D3B90
-void BanjoactorNetObjVDTStateDriveBuggy::vf4(int32_t flags)
+void BanjoactorNetObjVDTStateDriveBuggy::Destroy(int32_t flags)
 {
-    buggyKey.unk06 = 0x21;
+    buggyKey.lifeMarker = 0x21;
     if (flags & 1)
         delete this;
     else
@@ -171,7 +171,7 @@ void BanjoactorNetObjVDTStateDriveBuggy::vf4(int32_t flags)
 }
 
 // 0x823D3340
-bool BanjoactorNetObjVDTStateDriveBuggy::vf5(Entity* entity)
+bool BanjoactorNetObjVDTStateDriveBuggy::TakeStateFrom(Entity* entity)
 {
     stateId = entity->body->state;
     const Entity* const buggy = entity->buggy;
@@ -182,7 +182,7 @@ bool BanjoactorNetObjVDTStateDriveBuggy::vf5(Entity* entity)
 }
 
 // 0x823D33B8
-bool BanjoactorNetObjVDTStateDriveBuggy::vf6(Entity* entity)
+bool BanjoactorNetObjVDTStateDriveBuggy::ApplyStateTo(Entity* entity)
 {
     Entity* const buggy = FindLinked(&buggyKey);
     if (!entity || !buggy || buggy->driver)
@@ -190,36 +190,36 @@ bool BanjoactorNetObjVDTStateDriveBuggy::vf6(Entity* entity)
     EntityMessage message;
     WorldMessage_Init(&message, kObjMsgBoardBuggy);
     message.entity = buggy;
-    reinterpret_cast<WorldEntityObject*>(entity)->vf3(&message);
+    reinterpret_cast<WorldEntityObject*>(entity)->HandleMessage(&message);
     return true;
 }
 
 // 0x823D3488
-void BanjoactorNetObjVDTStateDriveVehicle::vf0(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateDriveVehicle::Write(void* party, BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(stateId), kActorStateIdBits);
     NetObjID_WriteBits(&vehicleKey, static_cast<MultiplayerSession*>(party), stream);
     BitStream_WriteBits(stream, seatIndex, 8);
-    BitStream_WriteBits(stream, unk18 != 0, 1);
+    BitStream_WriteBits(stream, boardedAtOnce != 0, 1);
 }
 
 // 0x823D34F8
-void BanjoactorNetObjVDTStateDriveVehicle::vf1(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateDriveVehicle::Read(void* party, BitStream* stream)
 {
-    ActorNetObjVDTStateDefault::vf1(party, stream);
+    ActorNetObjVDTStateDefault::Read(party, stream);
     NetObjID_ReadBits(&vehicleKey, static_cast<MultiplayerSession*>(party), stream);
     seatIndex = BitStream_ReadBitsOrZero(stream, 8);
-    unk18 = BitStream_ReadBool(stream);
+    boardedAtOnce = BitStream_ReadBool(stream);
 }
 
 // 0x826B6478
-int32_t BanjoactorNetObjVDTStateDriveVehicle::vf2()
+int32_t BanjoactorNetObjVDTStateDriveVehicle::GetType()
 {
     return 3;
 }
 
 // 0x823D3578
-std::string BanjoactorNetObjVDTStateDriveVehicle::vf3(int32_t html)
+std::string BanjoactorNetObjVDTStateDriveVehicle::FormatText(int32_t html)
 {
     std::ostringstream text;
     text << "banjoactorNetObjVDTStateDriveVehicle_c - vehicle {" << NetObjID_ToString(&vehicleKey, (html & 0xFF) != 0)
@@ -228,9 +228,9 @@ std::string BanjoactorNetObjVDTStateDriveVehicle::vf3(int32_t html)
 }
 
 // 0x823D3B90
-void BanjoactorNetObjVDTStateDriveVehicle::vf4(int32_t flags)
+void BanjoactorNetObjVDTStateDriveVehicle::Destroy(int32_t flags)
 {
-    vehicleKey.unk06 = 0x21;
+    vehicleKey.lifeMarker = 0x21;
     if (flags & 1)
         delete this;
     else
@@ -238,11 +238,11 @@ void BanjoactorNetObjVDTStateDriveVehicle::vf4(int32_t flags)
 }
 
 // 0x823D3620. The key is taken before the vehicle's blocks are checked.
-bool BanjoactorNetObjVDTStateDriveVehicle::vf5(Entity* entity)
+bool BanjoactorNetObjVDTStateDriveVehicle::TakeStateFrom(Entity* entity)
 {
     stateId = entity->body->state;
     const Entity* const ride = entity->ride;
-    const Entity_C40* const seat = entity->seat;
+    const VehicleSeat* const seat = entity->seat;
     if (!ride || !seat || !ride->netObject)
         return false;
     vehicleKey = ride->netObject->key;
@@ -252,15 +252,15 @@ bool BanjoactorNetObjVDTStateDriveVehicle::vf5(Entity* entity)
     if (index == -1)
         return false;
     seatIndex = static_cast<uint32_t>(index);
-    unk18 = entity->boardedAtOnce != 0;
+    boardedAtOnce = entity->boardedAtOnce != 0;
     return true;
 }
 
 // 0x823D3700. As on the Xbox, a vehicle without a net object isn't checked for.
-bool BanjoactorNetObjVDTStateDriveVehicle::vf6(Entity* entity)
+bool BanjoactorNetObjVDTStateDriveVehicle::ApplyStateTo(Entity* entity)
 {
     Entity* const vehicle = FindLinked(&vehicleKey);
-    Entity_C40* seat = nullptr;
+    VehicleSeat* seat = nullptr;
     if (vehicle)
     {
         const MultiplayerObject* const net = vehicle->netObject;
@@ -273,15 +273,15 @@ bool BanjoactorNetObjVDTStateDriveVehicle::vf6(Entity* entity)
     if (seat->isDriverSeat)
         local = IsLocal(vehicle);
     else
-        local = seat->netObject ? static_cast<VehicleBlockNetObject*>(seat->netObject)->vf28() : true;
+        local = seat->netObject ? static_cast<VehicleBlockNetObject*>(seat->netObject)->IsAimLocal() : true;
     if (local)
         return false;
-    banjoactorNetObjVDTStateDriveVehicle_util_825F6540(vehicle, entity, Common_util_82617388(seat), seat, unk18);
+    Vehicle_SetRider(vehicle, entity, Seat_GetRole(seat), seat, boardedAtOnce);
     return true;
 }
 
 // 0x823D3BE0
-void BanjoactorNetObjVDTStateLastHitBy::vf0(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateLastHitBy::Write(void* party, BitStream* stream)
 {
     BitStream_WriteBits(stream, static_cast<uint32_t>(stateId), kActorStateIdBits);
     const bool hit = lastHitByKey.isValid != 0;
@@ -291,21 +291,21 @@ void BanjoactorNetObjVDTStateLastHitBy::vf0(void* party, BitStream* stream)
 }
 
 // 0x823D3C48
-void BanjoactorNetObjVDTStateLastHitBy::vf1(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateLastHitBy::Read(void* party, BitStream* stream)
 {
-    ActorNetObjVDTStateDefault::vf1(party, stream);
+    ActorNetObjVDTStateDefault::Read(party, stream);
     if (BitStream_ReadBool(stream))
         NetObjID_ReadBits(&lastHitByKey, static_cast<MultiplayerSession*>(party), stream);
 }
 
 // 0x826BBF00
-int32_t BanjoactorNetObjVDTStateLastHitBy::vf2()
+int32_t BanjoactorNetObjVDTStateLastHitBy::GetType()
 {
     return 6;
 }
 
 // 0x823D3C90
-std::string BanjoactorNetObjVDTStateLastHitBy::vf3(int32_t html)
+std::string BanjoactorNetObjVDTStateLastHitBy::FormatText(int32_t html)
 {
     std::ostringstream text;
     text << "banjoactorNetObjVDTStateLastHitBy_c - LastHitAvatarID {"
@@ -314,9 +314,9 @@ std::string BanjoactorNetObjVDTStateLastHitBy::vf3(int32_t html)
 }
 
 // 0x823D3B90
-void BanjoactorNetObjVDTStateLastHitBy::vf4(int32_t flags)
+void BanjoactorNetObjVDTStateLastHitBy::Destroy(int32_t flags)
 {
-    lastHitByKey.unk06 = 0x21;
+    lastHitByKey.lifeMarker = 0x21;
     if (flags & 1)
         delete this;
     else
@@ -324,7 +324,7 @@ void BanjoactorNetObjVDTStateLastHitBy::vf4(int32_t flags)
 }
 
 // 0x823D3D20
-bool BanjoactorNetObjVDTStateLastHitBy::vf5(Entity* entity)
+bool BanjoactorNetObjVDTStateLastHitBy::TakeStateFrom(Entity* entity)
 {
     stateId = entity->body->state;
     const Entity* const hitter = entity->body->attacker;
@@ -335,51 +335,51 @@ bool BanjoactorNetObjVDTStateLastHitBy::vf5(Entity* entity)
 }
 
 // 0x823D3D98
-bool BanjoactorNetObjVDTStateLastHitBy::vf6(Entity* entity)
+bool BanjoactorNetObjVDTStateLastHitBy::ApplyStateTo(Entity* entity)
 {
     if (!entity || !TakeLastHitBy(&lastHitByKey, entity))
         return false;
     if (stateId)
-        Common_util_822495A8(entity->body, stateId);
+        actorBody_ChangeState(entity->body, stateId);
     return true;
 }
 
 // 0x823D38A0. The velocity goes only when its 22 bits fit.
-void BanjoactorNetObjVDTStateKnockDown::vf0(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateKnockDown::Write(void* party, BitStream* stream)
 {
-    BanjoactorNetObjVDTStateLastHitBy::vf0(party, stream);
+    BanjoactorNetObjVDTStateLastHitBy::Write(party, stream);
     const uint32_t packed = NetVec3Mag7_Pack(&hitVelocity.x);
     if (((stream->bitOffset + 29) >> 3) + stream->byteOffset <= stream->size)
         BitStream_WriteBits(stream, packed, 22);
 }
 
 // 0x823D3910
-void BanjoactorNetObjVDTStateKnockDown::vf1(void* party, BitStream* stream)
+void BanjoactorNetObjVDTStateKnockDown::Read(void* party, BitStream* stream)
 {
-    BanjoactorNetObjVDTStateLastHitBy::vf1(party, stream);
+    BanjoactorNetObjVDTStateLastHitBy::Read(party, stream);
     NetVec3Mag7_Unpack(static_cast<uint32_t>(BitStream_ReadBitsChecked(stream, 22)), &hitVelocity.x);
 }
 
 // 0x826BC6E0
-int32_t BanjoactorNetObjVDTStateKnockDown::vf2()
+int32_t BanjoactorNetObjVDTStateKnockDown::GetType()
 {
     return 5;
 }
 
 // 0x823D3968
-std::string BanjoactorNetObjVDTStateKnockDown::vf3(int32_t html)
+std::string BanjoactorNetObjVDTStateKnockDown::FormatText(int32_t html)
 {
     std::ostringstream text;
-    text << "banjoactorNetObjVDTStateKnockDown_c - {" << BanjoactorNetObjVDTStateLastHitBy::vf3(html) << "}, Hit Velocity {"
+    text << "banjoactorNetObjVDTStateKnockDown_c - {" << BanjoactorNetObjVDTStateLastHitBy::FormatText(html) << "}, Hit Velocity {"
          << static_cast<double>(hitVelocity.x) << ", " << static_cast<double>(hitVelocity.y) << ", "
          << static_cast<double>(hitVelocity.z) << "}";
     return text.str();
 }
 
 // 0x823D3B90
-void BanjoactorNetObjVDTStateKnockDown::vf4(int32_t flags)
+void BanjoactorNetObjVDTStateKnockDown::Destroy(int32_t flags)
 {
-    lastHitByKey.unk06 = 0x21;
+    lastHitByKey.lifeMarker = 0x21;
     if (flags & 1)
         delete this;
     else
@@ -387,25 +387,25 @@ void BanjoactorNetObjVDTStateKnockDown::vf4(int32_t flags)
 }
 
 // 0x823D3A58
-bool BanjoactorNetObjVDTStateKnockDown::vf5(Entity* entity)
+bool BanjoactorNetObjVDTStateKnockDown::TakeStateFrom(Entity* entity)
 {
-    if (!BanjoactorNetObjVDTStateLastHitBy::vf5(entity))
+    if (!BanjoactorNetObjVDTStateLastHitBy::TakeStateFrom(entity))
         return false;
     hitVelocity = entity->body->knockDownVelocity;
     return true;
 }
 
 // 0x823D3AB0. Always knocks the actor down, whatever state came with it.
-bool BanjoactorNetObjVDTStateKnockDown::vf6(Entity* entity)
+bool BanjoactorNetObjVDTStateKnockDown::ApplyStateTo(Entity* entity)
 {
     if (!entity || !TakeLastHitBy(&lastHitByKey, entity))
         return false;
-    EntityAC8* const ac8 = entity->body;
+    ActorBody* const ac8 = entity->body;
     ++ac8->knockDownCount;
     ++ac8->knockDownsInARow;
     ac8->lieTime = 1.0f;
     ac8->knockDownVelocity = hitVelocity;
-    Common_util_822495A8(ac8, kStateKnockDown);
+    actorBody_ChangeState(ac8, kStateKnockDown);
     return true;
 }
 
@@ -440,9 +440,9 @@ BanjoactorNetObjVDTStateLastHitBy* BanjoactorNetObjVDTStateLastHitBy_Create()
 }
 
 // 0x825F2600
-int32_t VehicleNetObj_FindBlockIndex(const MultiplayerObject* vehicle, const Entity_C40* block)
+int32_t VehicleNetObj_FindBlockIndex(const MultiplayerObject* vehicle, const VehicleSeat* block)
 {
-    const std::vector<Entity_C40*>& blocks = vehicle->blocks;
+    const std::vector<VehicleSeat*>& blocks = vehicle->blocks;
     const auto found = std::find(blocks.begin(), blocks.end(), block);
     return found == blocks.end() ? -1 : static_cast<int32_t>(found - blocks.begin());
 }

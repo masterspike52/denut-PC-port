@@ -52,7 +52,7 @@ void R1_Audio_Info(AudioSystem_c* system, const char* format, ...)
 }
 
 // 0x82B49660
-void R1_Audio_Warning_82B49660(AudioSystem_c* system, const char* format, ...)
+void R1_Audio_PrintWarning(AudioSystem_c* system, const char* format, ...)
 {
     if (!g_printsWarnings)
         return;
@@ -76,5 +76,5 @@ void R1_Audio_Error(AudioSystem_c* system, const char* format, ...)
 // 0x82B49760
 void R1_Audio_ReportErrorCode(AudioSystem_c* system, const char* message)
 {
-    R1_Audio_Error(system, "Error code: %d - %s", static_cast<int>(j_GetLastError()), message);
+    R1_Audio_Error(system, "Error code: %d - %s", static_cast<int>(XGetLastError()), message);
 }

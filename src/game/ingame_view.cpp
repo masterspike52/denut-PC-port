@@ -57,12 +57,12 @@ namespace
 {
 
 constexpr int kCountdown = 1;       // IngameView::sceneIds index, 0xC4
-constexpr int kCountdownHolder = 3; // 0xCC, the scene whose hideCount the open countdowns hold up
+constexpr int kCountdownHeld = 3; // 0xCC, the scene whose hideCount the open countdowns hold up
 constexpr int32_t kCountdownSceneIndex = 54;
 constexpr int kMsgBox = 8;          // 0xE0
 constexpr int32_t kMsgBoxSceneIndex = 6;
 constexpr int kVehicleDials = 2;    // 0xC8; kFullViewportHeld's
-constexpr int kCrossHair = 3;       // 0xCC; kCountdownHolder's
+constexpr int kCrossHair = 3;       // 0xCC; kCountdownHeld's
 constexpr int kFaceButtonMenu = 10; // 0xE8
 constexpr int kReturnScene = 11;    // 0xEC
 constexpr int kFullButtonMenu = 12; // 0xF0
@@ -74,10 +74,10 @@ constexpr int kHudIndicators = 19;  // 0x10C
 constexpr int kDialogFirst = 14;    // 0xF8
 constexpr int kDialogSecond = 15;   // 0xFC
 constexpr int32_t kDialogSceneIndex = 13;
-constexpr int kPauseHolder = 16;    // 0x100, the scene whose hideCount the pause menu holds up
+constexpr int kChallengeScoreTime = 16;    // 0x100, hidden while a dialog or the countdown is open
 constexpr int32_t kReturnUISceneIndex = 22;
 constexpr int kIntroMovie = 26;     // 0x128
-constexpr int kDialogHolder = 27;   // 0x12C, the scene whose hideCount the open dialogs hold up
+constexpr int kDialogHeld = 27;   // 0x12C, the scene whose hideCount the open dialogs hold up
 constexpr int kNotesDisplay = 28;   // 0x130
 constexpr int32_t kNotesDisplaySceneIndex = 21;
 constexpr float kBoxCueVolume = 0.8f; // flt_82108A34
@@ -102,9 +102,9 @@ UIScene* SceneOf(const IngameView* view, int index)
     return object ? UIScene_FromObject(object) : nullptr;
 }
 
-App_50_Entry* TopEntry(App_50* owner)
+ViewportLayoutEntry* TopEntry(ViewportLayoutStack* owner)
 {
-    return App_50_Top(owner);
+    return ViewportLayoutStack_GetTop(owner);
 }
 
 void FindLayoutClass(void*& layoutClass, void*& sceneClass, const char16_t* name)
@@ -116,10 +116,10 @@ void FindLayoutClass(void*& layoutClass, void*& sceneClass, const char16_t* name
     }
 }
 
-UIScene* ButtonMenuScene(App_50* owner, Profile* player, int index)
+UIScene* ButtonMenuScene(ViewportLayoutStack* owner, Profile* player, int index)
 {
-    App_50_Entry* const top = TopEntry(owner);
-    if (!top || !player || !AudioListener_util(owner, player))
+    ViewportLayoutEntry* const top = TopEntry(owner);
+    if (!top || !player || !ViewportLayoutStack_HasPlayer(owner, player))
         return nullptr;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view || view->sceneIds[index] == kNoScene)
@@ -128,11 +128,11 @@ UIScene* ButtonMenuScene(App_50* owner, Profile* player, int index)
     return object ? UIScene_FromObject(object) : nullptr;
 }
 
-void CloseButtonMenu(Profile* player, int32_t destroy, int index, UIScene* (*find)(App_50*, Profile*))
+void CloseButtonMenu(Profile* player, int32_t destroy, int index, UIScene* (*find)(ViewportLayoutStack*, Profile*))
 {
     const int32_t close = destroy || Game_IsLoading();
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -144,10 +144,10 @@ void CloseButtonMenu(Profile* player, int32_t destroy, int index, UIScene* (*fin
 }
 
 // 0x822288B0. Whether the player's slot is one of the top entry's viewports.
-bool AudioListener_util(App_50* owner, Profile* player)
+bool ViewportLayoutStack_HasPlayer(ViewportLayoutStack* owner, Profile* player)
 {
     const uint32_t slot = Player_SlotFromController(player);
-    const App_50_Entry* const top = TopEntry(owner);
+    const ViewportLayoutEntry* const top = TopEntry(owner);
     if (!top)
         return false;
     for (uint32_t i = 0; i < top->viewportCount; ++i)
@@ -159,12 +159,12 @@ bool AudioListener_util(App_50* owner, Profile* player)
 }
 
 // 0x82228A88. Single player always takes the first container; split screen takes the player's slot.
-IngameView* IngameView_FromPlayer(App_50* owner, App_50_Entry* entry, Profile* player)
+IngameView* IngameView_FromPlayer(ViewportLayoutStack* owner, ViewportLayoutEntry* entry, Profile* player)
 {
     if (entry->sceneId == kNoScene)
         return nullptr;
     void* const object = App_FindScene(owner->app, entry->sceneId);
-    if (!object || !AudioListener_util(owner, player))
+    if (!object || !ViewportLayoutStack_HasPlayer(owner, player))
         return nullptr;
     const uint32_t slot = Player_SlotFromController(player);
     IngameViewLayout* layout = nullptr;
@@ -194,39 +194,39 @@ IngameView* IngameView_FromPlayer(App_50* owner, App_50_Entry* entry, Profile* p
 }
 
 // 0x823B98F0
-UIScene* IngameView_GetFaceButtonMenuScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetFaceButtonMenuScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kFaceButtonMenu);
 }
 
 // 0x823B9A50
-UIScene* IngameView_GetFullButtonMenuScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetFullButtonMenuScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kFullButtonMenu);
 }
 
 // 0x823B99A0
-UIScene* IngameView_GetReturnUIScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetReturnUIScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kReturnScene);
 }
 
 // 0x822289D8
-MapScene* Common_util_822289D8(App_50* owner, Profile* player)
+MapScene* IngameView_GetMapScene(ViewportLayoutStack* owner, Profile* player)
 {
     return static_cast<MapScene*>(ButtonMenuScene(owner, player, kHudIndicators));
 }
 
 // 0x823BA290
-UIScene* IngameView_GetIntroMovieScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetIntroMovieScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kIntroMovie);
 }
 
 // 0x823B8D80. The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-void IngameView_ShowReturnUI(App_50* owner, Profile* player, const ReturnUIParams* params)
+void IngameView_ShowReturnUI(ViewportLayoutStack* owner, Profile* player, const ReturnUIParams* params)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -243,8 +243,8 @@ void IngameView_ShowIntroMovie(Profile* player, int32_t kind)
     if (kind < 1 || kind > 8)
         return;
     static constexpr int32_t kSceneIndex[8] = {67, 68, 69, 71, 70, 72, 73, 74};
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -257,8 +257,8 @@ void IngameView_ShowBanjoHealthIndicator(Profile* player)
 {
     constexpr int32_t kSceneIndex = 20;
     constexpr int kHealthIndicator = 23; // 0x11C
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -273,7 +273,7 @@ void IngameView_ShowMap(Profile* player)
     const App* const app = g_app;
     if (!app->activeWorld->level->indicators.mapTexture)
         return;
-    App_50_Entry* const top = TopEntry(app->layoutStack);
+    ViewportLayoutEntry* const top = TopEntry(app->layoutStack);
     if (!player)
         return;
     if (IngameView* const view = IngameView_FromPlayer(app->layoutStack, top, player))
@@ -285,8 +285,8 @@ void IngameView_ShowMap(Profile* player)
 void IngameView_ShowVehicleDials(Profile* player)
 {
     constexpr int32_t kSceneIndex = 11;
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -297,13 +297,13 @@ void IngameView_ShowVehicleDials(Profile* player)
 // 0x8255BC10
 void IngameView_HideVehicleDials(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
     {
-        Vehicle_util_82256990(owner, player);
+        IngameView_GetVehicleDialsScene(owner, player);
         UIScene_CloseSceneHandle(view, &view->sceneIds[kVehicleDials], 0);
     }
 }
@@ -312,14 +312,14 @@ void IngameView_HideVehicleDials(Profile* player)
 void IngameView_SetCrossHairVisible(Profile* player, int32_t show, int32_t ammo)
 {
     constexpr int32_t kSceneIndex = 58;
-    App_50* const owner = g_app->layoutStack;
-    if (UIScene* const scene = Vehicle_util_82256990(owner, player))
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    if (UIScene* const scene = IngameView_GetVehicleDialsScene(owner, player))
     {
         auto* const dials = static_cast<VehicleDials*>(scene);
-        Vehicle_util_825D76F0(dials, ammo);
-        Vehicle_util_825D7688(dials, show == 0);
+        VehicleDials_SetAmmoVisible(dials, ammo);
+        VehicleDials_SetFuelVisible(dials, show == 0);
     }
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || (!show && !top))
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -337,7 +337,7 @@ void IngameView_SetCrossHairVisible(Profile* player, int32_t show, int32_t ammo)
 
 // 0x825B2858. Shows the challenge score and time scene in the style the params ask for; style 7 in the pointless
 // collecting game.
-UIScene* UsesStr_Container_ChallengeScoreTime(IngameView* view, Profile* player, const ChalScoreTimeParams* params)
+UIScene* IngameView_ShowChallengeScoreTime(IngameView* view, Profile* player, const ChalScoreTimeParams* params)
 {
     constexpr int32_t kSceneIndex = 52;
     uint32_t style = 0;
@@ -366,20 +366,20 @@ UIScene* UsesStr_Container_ChallengeScoreTime(IngameView* view, Profile* player,
 // keeps them in the script's scoreTimeAward, recording them while the script records.
 void IngameView_ShowScoreTimeAward(Profile* player, uint32_t showsTime, uint32_t showsScore, uint32_t showsRanking, uint32_t scoreIsPosition,
                                    uint32_t showsHealth, const int32_t* scoreIcon, uint32_t rankMode, uint32_t score, float time,
-                                   uint32_t unk20, const uint32_t* barValues, uint32_t unk28, uint32_t online)
+                                   uint32_t timeUpKind, const uint32_t* barValues, uint32_t lowerIsBetter, uint32_t online)
 {
     constexpr int32_t kAwardSceneIndex = 53;
     constexpr uint32_t kNoColour = 232133;
-    const ChalScoreTimeParams params{showsTime, showsScore, showsRanking, scoreIsPosition, showsHealth, *scoreIcon, score, time, unk20, rankMode, unk28, barValues,
+    const ChalScoreTimeParams params{showsTime, showsScore, showsRanking, scoreIsPosition, showsHealth, *scoreIcon, score, time, timeUpKind, rankMode, lowerIsBetter, barValues,
                                 online};
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* top = TopEntry(owner);
     if (player)
     {
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
         {
             top->heldMenus[Player_SlotFromController(player)] = 0;
-            UsesStr_Container_ChallengeScoreTime(view, player, &params);
+            IngameView_ShowChallengeScoreTime(view, player, &params);
         }
     }
     top = TopEntry(owner);
@@ -401,24 +401,24 @@ void IngameView_ShowScoreTimeAward(Profile* player, uint32_t showsTime, uint32_t
     block.showsHealth = showsHealth;
     block.rankMode = rankMode;
     block.score = score;
-    block.unk10 = unk20;
-    block.unk3C = unk28;
+    block.timeUpKind = timeUpKind;
+    block.lowerIsBetter = lowerIsBetter;
     for (int i = 0; i < 4; ++i)
         block.barValues[i] = barValues[i];
     block.isShown = 1;
     block.scoreColour = kNoColour;
     if (script->isRecording)
-        WorldHook4_util_8252D7D0(script);
+        LevelScript_RecordScoreTimeAward(script);
 }
 
 // 0x8255B940. Shows the player the "skip" return UI unless one with more than one entry is up.
-int32_t UsesStr_skip(Profile* player)
+int32_t IngameView_ShowSkipPrompt(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     const auto* const scene = static_cast<const ReturnUIScene*>(IngameView_GetReturnUIScene(owner, player));
     if (scene && scene->priority > 1)
         return 0;
-    Common_util_823B9450(owner, player, 1);
+    IngameView_HideReturnUI(owner, player, 1);
     ReturnUIParams params;
     String_CopyTruncated(params.label, sizeof(params.label), "skip");
     params.showsBackIcon = 0;
@@ -430,13 +430,13 @@ int32_t UsesStr_skip(Profile* player)
 }
 
 // 0x8255B868. Shows the player the label's return UI unless one with more than two entries is up.
-int32_t Class82150178_util_8255B868(Profile* player, const char* label)
+int32_t IngameView_ShowBackPrompt(Profile* player, const char* label)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     const auto* const scene = static_cast<const ReturnUIScene*>(IngameView_GetReturnUIScene(owner, player));
     if (scene && scene->priority > 2)
         return 0;
-    Common_util_823B9450(owner, player, 1);
+    IngameView_HideReturnUI(owner, player, 1);
     ReturnUIParams params;
     String_CopyTruncated(params.label, sizeof(params.label), label);
     params.showsBackIcon = 1;
@@ -448,15 +448,15 @@ int32_t Class82150178_util_8255B868(Profile* player, const char* label)
 }
 
 // 0x8225E4E8
-UIScene* WorldHook4_util_8225E4E8(App_50* owner, Profile* player)
+UIScene* IngameView_GetChallengeScoreTimeScene(ViewportLayoutStack* owner, Profile* player)
 {
-    return ButtonMenuScene(owner, player, kPauseHolder);
+    return ButtonMenuScene(owner, player, kChallengeScoreTime);
 }
 
 // 0x823B9450
-void Common_util_823B9450(App_50* owner, Profile* player, int32_t destroy)
+void IngameView_HideReturnUI(ViewportLayoutStack* owner, Profile* player, int32_t destroy)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -467,9 +467,9 @@ void Common_util_823B9450(App_50* owner, Profile* player, int32_t destroy)
 }
 
 // 0x82260128. The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-UIScene* WorldHook4_util_82260128(App_50* owner, Profile* player, bool first)
+UIScene* IngameView_GetDialogScene(ViewportLayoutStack* owner, Profile* player, bool first)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return nullptr;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -478,9 +478,9 @@ UIScene* WorldHook4_util_82260128(App_50* owner, Profile* player, bool first)
 
 // 0x823B8830. Opens the player's top right (first) or bottom left dialog scene unless it is open; the first open
 // dialog raises the holder scene's hideCount.
-void IngameView_ShowDialog(App_50* owner, Profile* player, bool first, uint32_t joinsSceneStack, uint32_t showsContinue, uint32_t growsToText)
+void IngameView_ShowDialog(ViewportLayoutStack* owner, Profile* player, bool first, uint32_t joinsSceneStack, uint32_t showsContinue, uint32_t growsToText)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -492,33 +492,33 @@ void IngameView_ShowDialog(App_50* owner, Profile* player, bool first, uint32_t 
     const DialogSceneParams params{first ? 1 : 0, joinsSceneStack, showsContinue, growsToText};
     UIScene_LoadChildSceneIfNeeded(view, first ? u"Container_DialogTopRight" : u"Container_DialogBottomLeft",
                                    kDialogSceneIndex, &view->sceneIds[index], player, view->dialogHideCount, &params, 0, 0);
-    if (++view->mpTimerHideCount == 1 && view->sceneIds[kDialogHolder] != kNoScene)
+    if (++view->mpTimerHideCount == 1 && view->sceneIds[kDialogHeld] != kNoScene)
     {
-        if (void* const object = App_FindScene(view->app, view->sceneIds[kDialogHolder]))
+        if (void* const object = App_FindScene(view->app, view->sceneIds[kDialogHeld]))
             ++UIScene_FromObject(object)->hideCount;
     }
 }
 
 // 0x823B8E28. Closing the last open dialog also lowers the holder scene's hideCount.
-void IngameView_HideDialog(App_50* owner, Profile* player, bool first)
+void IngameView_HideDialog(ViewportLayoutStack* owner, Profile* player, bool first)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view)
         return;
     const int index = first ? kDialogFirst : kDialogSecond;
-    if (SceneOf(view, index) && --view->mpTimerHideCount == 0 && view->sceneIds[kDialogHolder] != kNoScene)
+    if (SceneOf(view, index) && --view->mpTimerHideCount == 0 && view->sceneIds[kDialogHeld] != kNoScene)
     {
-        if (void* const object = App_FindScene(view->app, view->sceneIds[kDialogHolder]))
+        if (void* const object = App_FindScene(view->app, view->sceneIds[kDialogHeld]))
             --UIScene_FromObject(object)->hideCount;
     }
     UIScene_CloseSceneHandle(view, &view->sceneIds[index], 0);
 }
 
 // 0x82554AA0. Closes the box's own scene, or both of the player's dialog scenes.
-void WorldHook2_util_82554AA0(DialogSpeechBox* box, Profile* player)
+void DialogSpeechBox_Hide(DialogSpeechBox* box, Profile* player)
 {
     if (box->hasOwnScene)
     {
@@ -535,15 +535,15 @@ void WorldHook2_util_82554AA0(DialogSpeechBox* box, Profile* player)
 }
 
 // 0x82554EB0. Hands the value to the shown box's scenes: its own one twice, or the player's two dialog scenes.
-void WorldHook4_util_82554EB0(DialogSpeechBox* box, Profile* player, int32_t growsToText)
+void DialogSpeechBox_SetGrowsToText(DialogSpeechBox* box, Profile* player, int32_t growsToText)
 {
     if (!box->isShown)
         return;
     App* const app = g_app;
     UIScene* const first = box->hasOwnScene ? App_FindSceneInstance(app->sceneTable, box->sceneId)
-                                      : WorldHook4_util_82260128(app->layoutStack, player, true);
+                                      : IngameView_GetDialogScene(app->layoutStack, player, true);
     UIScene* const second = box->hasOwnScene ? App_FindSceneInstance(app->sceneTable, box->sceneId)
-                                       : WorldHook4_util_82260128(app->layoutStack, player, false);
+                                       : IngameView_GetDialogScene(app->layoutStack, player, false);
     SetDialogSceneValue(first, growsToText);
     SetDialogSceneValue(second, growsToText);
 }
@@ -552,7 +552,7 @@ DialogScene* DialogSpeechBox_Scene(const DialogSpeechBox* box, Profile* player, 
 {
     App* const app = g_app;
     UIScene* const scene = box->hasOwnScene ? App_FindSceneInstance(app->sceneTable, box->sceneId)
-                                      : WorldHook4_util_82260128(app->layoutStack, player, first);
+                                      : IngameView_GetDialogScene(app->layoutStack, player, first);
     return static_cast<DialogScene*>(scene);
 }
 
@@ -603,7 +603,7 @@ bool DialogDisplay_ShowSpeechText(DialogScene* scene, const char16_t* text)
 }
 
 // 0x825B3880. Once done, restarts the bubble's typing if it isn't running; then sends its control the value.
-void WorldHook4_util_helper_825B3880(DialogScene* scene, int32_t shown, bool done)
+void DialogDisplay_SetRevealedLength(DialogScene* scene, int32_t shown, bool done)
 {
     SpeechBubble* const bubble = scene->speechBubble;
     if (done && !bubble->isTyping)
@@ -618,7 +618,7 @@ void WorldHook4_util_helper_825B3880(DialogScene* scene, int32_t shown, bool don
         bubble->isErased = count > 0;
         bubble->isTyped = 0;
     }
-    WorldHook4_util_823B4020(bubble->object, shown);
+    HtmlControl_SetRevealedLength(bubble->object, shown);
 }
 
 void* g_menuTipsDialogBaseClass; // 0x82E1063C
@@ -652,7 +652,7 @@ const char16_t* const kDialogFrames[kDialogFrameCount] = {
 };
 
 // 0x825B3998. Reaching a transition's Done frame ends it: the box's first, else the text's.
-void SharedVf6_helper(DialogScene* scene, const char16_t* frame)
+void DialogDisplay_FinishTransition(DialogScene* scene, const char16_t* frame)
 {
     const bool right = scene->isTopRight != 0;
     if (scene->boxState == 1)
@@ -744,21 +744,21 @@ int32_t DialogScene::OnInit(const void* data)
     UIScene_UnregisterFocus(this);
     mayShowContinue = hasFocus || (showsContinue && !isTopRight);
     growsToText = static_cast<int32_t>(params.growsToText);
-    DialogSceneView_A0* const texture = XuiClass_DynamicTexture_c_FromHandle(isTopRight ? modelRight : modelLeft);
+    XuiClassDynamicTexture* const texture = XuiClass_DynamicTexture_c_FromHandle(isTopRight ? modelRight : modelLeft);
     AssetId mask{};
     NamedAssets_Find("dialogueMaskTexture", &mask);
     maskTexture = Asset_Get(&mask, 0);
     texture->maskTexture = maskTexture;
-    modelView = Common_util_823B5160(texture, nullptr, nullptr, 0.0f, nullptr, nullptr);
+    modelView = DialogSceneView_Create(texture, nullptr, nullptr, 0.0f, nullptr, nullptr);
     return 1;
 }
 
 // 0x825B33E8. Follows the timelines, types the text, fades the model and eases the box toward its measured size.
-void DialogScene::vf6(float frameTime)
+void DialogScene::Update(float frameTime)
 {
     XuiTimeline* timeline = nullptr;
-    if (Common_util_821CC990(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
-        SharedVf6_helper(this, timeline->namedFrames[timeline->reachedFrame].name);
+    if (XuiElementGetTimeline(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
+        DialogDisplay_FinishTransition(this, timeline->namedFrames[timeline->reachedFrame].name);
     if (!framesFound)
     {
         framesFound = 1;
@@ -792,7 +792,7 @@ void DialogScene::vf6(float frameTime)
         {
             opacity = 1.0f - left * kModelFadeRate;
         }
-        Common_util_821E81A0(isTopRight ? modelRight : modelLeft, opacity);
+        XuiElementSetOpacity(isTopRight ? modelRight : modelLeft, opacity);
     }
     const SpeechBubble* const bubble = speechBubble;
     const bool waiting = bubble->isErased && bubble->isTyping;
@@ -875,15 +875,15 @@ int32_t VehicleDials::OnInit(const void*)
     XuiElementGetChildById(object, u"ammoDial", &ammoDial);
     XuiElementGetChildById(object, u"fuelDial", &fuelDial);
     showsFuel = 1;
-    Vehicle_util_825D7688(this, 0);
+    VehicleDials_SetFuelVisible(this, 0);
     showsAmmo = 1;
-    Vehicle_util_825D76F0(this, 0);
+    VehicleDials_SetAmmoVisible(this, 0);
     usesSceneStacks = 0;
     return 1;
 }
 
 // 0x825D75F0
-void* VehicleDials::vf21()
+void* VehicleDials::SaveState()
 {
     auto* const state = static_cast<VehicleDialsState*>(Mem_Alloc(sizeof(VehicleDialsState)));
     state->sceneIndex = sceneIndex;
@@ -893,15 +893,15 @@ void* VehicleDials::vf21()
 }
 
 // 0x825D7640
-void VehicleDials::vf22(const void* state)
+void VehicleDials::RestoreState(const void* state)
 {
     const auto* const saved = static_cast<const VehicleDialsState*>(state);
-    Vehicle_util_825D7688(this, saved->showsFuel);
-    Vehicle_util_825D76F0(this, saved->showsAmmo);
+    VehicleDials_SetFuelVisible(this, saved->showsFuel);
+    VehicleDials_SetAmmoVisible(this, saved->showsAmmo);
 }
 
 // 0x825D7688
-void Vehicle_util_825D7688(VehicleDials* dials, int32_t show)
+void VehicleDials_SetFuelVisible(VehicleDials* dials, int32_t show)
 {
     if ((dials->showsFuel != 0) == (show != 0))
         return;
@@ -910,7 +910,7 @@ void Vehicle_util_825D7688(VehicleDials* dials, int32_t show)
 }
 
 // 0x825D76F0
-void Vehicle_util_825D76F0(VehicleDials* dials, int32_t show)
+void VehicleDials_SetAmmoVisible(VehicleDials* dials, int32_t show)
 {
     if ((dials->showsAmmo != 0) == (show != 0))
         return;
@@ -963,7 +963,7 @@ void VehicleDials_c_RegisterClasses()
 }
 
 // 0x82554B28. Plays sound effect 2 and opens the box unless it's opening or open.
-void WorldHook4_helper_82554B28(DialogSpeechBox* box, Profile* player, bool first)
+void DialogSpeechBox_OpenBox(DialogSpeechBox* box, Profile* player, bool first)
 {
     DialogScene* const scene = DialogSpeechBox_Scene(box, player, first);
     if (!scene)
@@ -981,7 +981,7 @@ void WorldHook4_helper_82554B28(DialogSpeechBox* box, Profile* player, bool firs
 }
 
 // 0x82554C00. Empties the text, shows it unless it's showing or shown, and plays sound effect 0.
-void WorldHook4_helper_82554C00(DialogSpeechBox* box, Profile* player, bool first)
+void DialogSpeechBox_ShowText(DialogSpeechBox* box, Profile* player, bool first)
 {
     DialogScene* const scene = DialogSpeechBox_Scene(box, player, first);
     if (!scene)
@@ -1000,7 +1000,7 @@ void WorldHook4_helper_82554C00(DialogSpeechBox* box, Profile* player, bool firs
 }
 
 // 0x82554DC0. Plays sound effect 1 and clears the text while it's showing or shown.
-void WorldHook4_shared_82554DC0(DialogSpeechBox* box, Profile* player, bool first)
+void DialogSpeechBox_HideText(DialogSpeechBox* box, Profile* player, bool first)
 {
     DialogScene* const scene = DialogSpeechBox_Scene(box, player, first);
     if (!scene)
@@ -1020,7 +1020,7 @@ void WorldHook4_shared_82554DC0(DialogSpeechBox* box, Profile* player, bool firs
 }
 
 // 0x82554FA8. Gives the box's scene the focus or takes it away.
-void WorldHook4_shared_82554FA8(DialogSpeechBox* box, Profile* player, bool first, int32_t focus)
+void DialogSpeechBox_SetFocus(DialogSpeechBox* box, Profile* player, bool first, int32_t focus)
 {
     DialogScene* const scene = DialogSpeechBox_Scene(box, player, first);
     if (!scene || focus == scene->hasFocus)
@@ -1034,7 +1034,7 @@ void WorldHook4_shared_82554FA8(DialogSpeechBox* box, Profile* player, bool firs
 }
 
 // 0x82554CF0. Closes the box while it's opening or open, then plays sound effect 3.
-void WorldHook4_shared_82554CF0(DialogSpeechBox* box, Profile* player, bool first)
+void DialogSpeechBox_CloseBox(DialogSpeechBox* box, Profile* player, bool first)
 {
     DialogScene* const scene = DialogSpeechBox_Scene(box, player, first);
     if (!scene)
@@ -1052,33 +1052,33 @@ void WorldHook4_shared_82554CF0(DialogSpeechBox* box, Profile* player, bool firs
 }
 
 // 0x823B9580
-UIScene* IngameView_GetCountdownScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetCountdownScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kCountdown);
 }
 
 // 0x823B90A0. Closing the last open countdown also lowers the holder scene's hideCount.
-void IngameView_HideCountdown(App_50* owner, Profile* player, int32_t destroy)
+void IngameView_HideCountdown(ViewportLayoutStack* owner, Profile* player, int32_t destroy)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view)
         return;
     if (IngameView_GetCountdownScene(owner, player) && --view->crossHairHideCount == 0 &&
-        view->sceneIds[kCountdownHolder] != kNoScene)
+        view->sceneIds[kCountdownHeld] != kNoScene)
     {
-        if (void* const object = App_FindScene(view->app, view->sceneIds[kCountdownHolder]))
+        if (void* const object = App_FindScene(view->app, view->sceneIds[kCountdownHeld]))
             --UIScene_FromObject(object)->hideCount;
     }
     UIScene_CloseSceneHandle(view, &view->sceneIds[kCountdown], destroy);
 }
 
 // 0x823B8AC8. The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-void IngameView_ShowCountdown(App_50* owner, Profile* player, const ChallengeCountdownParams* params)
+void IngameView_ShowCountdown(ViewportLayoutStack* owner, Profile* player, const ChallengeCountdownParams* params)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1094,28 +1094,28 @@ void IngameView_ShowCountdown(App_50* owner, Profile* player, const ChallengeCou
         style = 3;
     UIScene_LoadChildSceneIfNeeded(view, u"Container_Countdown", kCountdownSceneIndex, &view->sceneIds[kCountdown],
                                    player, view->countdownHideCount, params, style, style);
-    Group825B2A58(view, true);
+    IngameView_HoldCrossHairHidden(view, true);
 }
 
 // 0x825B2A58. The first countdown raises the holder scene's hideCount and the last lowers it.
-void Group825B2A58(IngameView* view, bool raise)
+void IngameView_HoldCrossHairHidden(IngameView* view, bool raise)
 {
     view->crossHairHideCount += raise ? 1 : -1;
-    if (view->crossHairHideCount != (raise ? 1 : 0) || view->sceneIds[kCountdownHolder] == kNoScene)
+    if (view->crossHairHideCount != (raise ? 1 : 0) || view->sceneIds[kCountdownHeld] == kNoScene)
         return;
-    if (void* const object = App_FindScene(view->app, view->sceneIds[kCountdownHolder]))
+    if (void* const object = App_FindScene(view->app, view->sceneIds[kCountdownHeld]))
         UIScene_FromObject(object)->hideCount += raise ? 1 : -1;
 }
 
 namespace
 {
 constexpr int kLoadVehicle = 5;       // IngameView::sceneIds index, 0xD4
-constexpr int kLoadVehicleHolder = 6; // 0xD8
-constexpr int kComponentInfoHolder = 18; // 0x108
+constexpr int kLoadVehicleHeld = 6; // 0xD8
+constexpr int kComponentInfoHeld = 18; // 0x108
 constexpr int kComponentInfo = 21;      // 0x114
 constexpr int kScoreTimeAward = 17;     // 0x104
-constexpr int kAudioListenerHolder = 0; // 0xC0
-constexpr int kGroup825B2AE8Holder = 24; // 0x120
+constexpr int kGarageScene = 0; // 0xC0
+constexpr int kFullViewport = 24; // 0x120
 constexpr int32_t kLoadVehicleSceneIndex = 14;
 constexpr int32_t kComponentInfoSceneIndex = 18;
 constexpr int32_t kLoadVehicleOpenSound = 6;
@@ -1132,21 +1132,21 @@ void HoldScene(IngameView* view, int32_t& count, uint32_t sceneId, bool raise)
 } // namespace
 
 // 0x825B29C8
-void AudioListener_util_825B29C8(IngameView* view, bool raise)
+void IngameView_HoldGarageHidden(IngameView* view, bool raise)
 {
-    HoldScene(view, view->garageHideCount, view->sceneIds[kAudioListenerHolder], raise);
+    HoldScene(view, view->garageHideCount, view->sceneIds[kGarageScene], raise);
 }
 
 // 0x825B2AE8
-void Group825B2AE8(IngameView* view, bool raise)
+void IngameView_HoldFullViewportHidden(IngameView* view, bool raise)
 {
-    HoldScene(view, view->fullViewportHideCount, view->sceneIds[kGroup825B2AE8Holder], raise);
+    HoldScene(view, view->fullViewportHideCount, view->sceneIds[kFullViewport], raise);
 }
 
 // 0x823B8C38. The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-void IngameView_ShowComponentInfo(App_50* owner, Profile* player, const ComponentInfoParams* params)
+void IngameView_ShowComponentInfo(ViewportLayoutStack* owner, Profile* player, const ComponentInfoParams* params)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1159,16 +1159,16 @@ void IngameView_ShowComponentInfo(App_50* owner, Profile* player, const Componen
         style = 3;
     UIScene_LoadChildSceneIfNeeded(view, u"Container_ComponentInfo", kComponentInfoSceneIndex,
                                    &view->sceneIds[kComponentInfo], player, view->componentInfoHideCount, params, style, style);
-    AudioListener_util_825B29C8(view, true);
-    HoldScene(view, view->editorDisplayHideCount, view->sceneIds[kComponentInfoHolder], true);
-    Group825B2AE8(view, true);
+    IngameView_HoldGarageHidden(view, true);
+    HoldScene(view, view->editorDisplayHideCount, view->sceneIds[kComponentInfoHeld], true);
+    IngameView_HoldFullViewportHidden(view, true);
     HoldScene(view, view->previewerHideCount, view->previewerSceneId, true);
 }
 
 // 0x823B9308. Lowers what IngameView_ShowComponentInfo raised while the scene is up, then closes it.
-void IngameView_HideComponentInfo(App_50* owner, Profile* player)
+void IngameView_HideComponentInfo(ViewportLayoutStack* owner, Profile* player)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1176,34 +1176,34 @@ void IngameView_HideComponentInfo(App_50* owner, Profile* player)
         return;
     if (IngameView_GetComponentInfoScene(owner, player))
     {
-        AudioListener_util_825B29C8(view, false);
-        HoldScene(view, view->editorDisplayHideCount, view->sceneIds[kComponentInfoHolder], false);
-        Group825B2AE8(view, false);
+        IngameView_HoldGarageHidden(view, false);
+        HoldScene(view, view->editorDisplayHideCount, view->sceneIds[kComponentInfoHeld], false);
+        IngameView_HoldFullViewportHidden(view, false);
         HoldScene(view, view->previewerHideCount, view->previewerSceneId, false);
     }
     UIScene_CloseSceneHandle(view, &view->sceneIds[kComponentInfo], 0);
 }
 
 // 0x823B96E0
-UIScene* IngameView_GetLoadVehicleScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetLoadVehicleScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kLoadVehicle);
 }
 
 // 0x823B9F20
-UIScene* IngameView_GetComponentInfoScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetComponentInfoScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kComponentInfo);
 }
 
 // 0x823B9D10
-UIScene* IngameView_GetScoreTimeAwardScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetScoreTimeAwardScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kScoreTimeAward);
 }
 
 // 0x825CBD30. Adds the bonus to the award's, shows it signed and plays the timeline.
-void Group8221A350_825CBD30(ScoreTimeAwardScene* scene, float bonus)
+void ScoreTimeAwardScene_AddTimeBonus(ScoreTimeAwardScene* scene, float bonus)
 {
     constexpr int32_t kBonusSound = 0;
     constexpr int32_t kPenaltySound = 5;
@@ -1212,13 +1212,13 @@ void Group8221A350_825CBD30(ScoreTimeAwardScene* scene, float bonus)
     scene->timeTotal += bonus;
     scene->timePlaying = 1;
     WString_Printf(text, 2048, scene->timeTotal < 0.0f ? u"%.0f" : u"+%.0f", static_cast<double>(scene->timeTotal));
-    Common_util_82A25780(scene->timeBonusText, text);
+    XuiTextElement_SetText(scene->timeBonusText, text);
     if (scene->framesFound)
         XuiElementPlayTimeline(scene->object, scene->frames[3], scene->frames[3], scene->frames[4], 0, 0);
 }
 
 // 0x825CBC28. Adds the score to the award's, shows it signed and plays the timeline.
-void Unreferenced_helper_825CBC28(ScoreTimeAwardScene* scene, int32_t score)
+void ScoreTimeAwardScene_AddScoreBonus(ScoreTimeAwardScene* scene, int32_t score)
 {
     constexpr int32_t kBonusSound = 0;
     constexpr int32_t kPenaltySound = 5;
@@ -1227,7 +1227,7 @@ void Unreferenced_helper_825CBC28(ScoreTimeAwardScene* scene, int32_t score)
     scene->scoreTotal += score;
     scene->scorePlaying = 1;
     WString_Printf(text, 2048, scene->scoreTotal < 0 ? u"%d" : u"+%d", scene->scoreTotal);
-    Common_util_82A25780(scene->scoreBonusText, text);
+    XuiTextElement_SetText(scene->scoreBonusText, text);
     if (scene->framesFound)
         XuiElementPlayTimeline(scene->object, scene->frames[0], scene->frames[0], scene->frames[1], 0, 0);
 }
@@ -1272,7 +1272,7 @@ int32_t ScoreTimeAwardScene::OnInit(const void*)
 }
 
 // 0x825CBB20. Finds the named frames once; a timeline reaching its done frame clears what it showed.
-void ScoreTimeAwardScene::vf6(float)
+void ScoreTimeAwardScene::Update(float)
 {
     if (!framesFound)
     {
@@ -1289,7 +1289,7 @@ void ScoreTimeAwardScene::vf6(float)
     if (!framesFound)
         return;
     XuiTimeline* timeline = nullptr;
-    if (Common_util_821CC990(object, &timeline) < 0 || timeline->reachedFrame < 0)
+    if (XuiElementGetTimeline(object, &timeline) < 0 || timeline->reachedFrame < 0)
         return;
     const char16_t* const frame = timeline->namedFrames[timeline->reachedFrame].name;
     if (scorePlaying)
@@ -1311,15 +1311,15 @@ void ScoreTimeAwardScene::vf6(float)
 }
 
 // 0x823BA130
-UIScene* IngameView_GetFullViewportScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetFullViewportScene(ViewportLayoutStack* owner, Profile* player)
 {
-    return ButtonMenuScene(owner, player, kGroup825B2AE8Holder);
+    return ButtonMenuScene(owner, player, kFullViewport);
 }
 
 namespace
 {
 constexpr int kFullViewportHeld = 2;   // IngameView::sceneIds index, 0xC8
-constexpr int kFullViewportHeld2 = 23; // 0x11C
+constexpr int kFullViewportHeldHealth = 23; // 0x11C
 constexpr int32_t kFullViewportSceneIndices[19] = {0x21, 0x23, 0x22, 0x24, 0x25, 0x32, 0x4B, 0x26, 0x27, 0x28,
                                                    0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31};
 constexpr int32_t kFullViewportDefaultSceneIndex = 0x6B;
@@ -1327,47 +1327,47 @@ constexpr int32_t kFullViewportDefaultSceneIndex = 0x6B;
 
 // 0x823B8970. Opens the full viewport scene for the player, holding up the scenes under it.
 // The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-void IngameView_ShowFullViewport(App_50* owner, const void* sceneData, int32_t sceneIndex, Profile* player)
+void IngameView_ShowFullViewport(ViewportLayoutStack* owner, const void* sceneData, int32_t sceneIndex, Profile* player)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view)
         return;
-    UIScene_LoadChildSceneIfNeeded(view, u"Container_FullViewport", sceneIndex, &view->sceneIds[kGroup825B2AE8Holder],
+    UIScene_LoadChildSceneIfNeeded(view, u"Container_FullViewport", sceneIndex, &view->sceneIds[kFullViewport],
                                    player, view->fullViewportHideCount, sceneData, 0, 0);
     HoldScene(view, view->vehicleDialsHideCount, view->sceneIds[kFullViewportHeld], true);
-    Group825B2A58(view, true);
+    IngameView_HoldCrossHairHidden(view, true);
     HoldScene(view, view->hudIndicatorsHideCount, view->sceneIds[kHudIndicators], true);
-    HoldScene(view, view->healthIndicatorHideCount, view->sceneIds[kFullViewportHeld2], true);
+    HoldScene(view, view->healthIndicatorHideCount, view->sceneIds[kFullViewportHeldHealth], true);
 }
 
 // 0x823B8F38. Lets the held scenes go and closes the player's full viewport scene.
-void IngameView_HideFullViewport(App_50* owner, Profile* player)
+void IngameView_HideFullViewport(ViewportLayoutStack* owner, Profile* player)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view)
         return;
     HoldScene(view, view->vehicleDialsHideCount, view->sceneIds[kFullViewportHeld], false);
-    Group825B2A58(view, false);
+    IngameView_HoldCrossHairHidden(view, false);
     HoldScene(view, view->hudIndicatorsHideCount, view->sceneIds[kHudIndicators], false);
-    HoldScene(view, view->healthIndicatorHideCount, view->sceneIds[kFullViewportHeld2], false);
-    UIScene_CloseSceneHandle(view, &view->sceneIds[kGroup825B2AE8Holder], 0);
+    HoldScene(view, view->healthIndicatorHideCount, view->sceneIds[kFullViewportHeldHealth], false);
+    UIScene_CloseSceneHandle(view, &view->sceneIds[kFullViewport], 0);
 }
 
 // 0x825559A0. The full viewport scene index for 0 to 18; the Xbox has no bound check.
-int32_t ScriptCommand_FrontendB_helper_825559A0(uint32_t index)
+int32_t IngameView_GetFullViewportSceneIndex(uint32_t index)
 {
     return index < std::size(kFullViewportSceneIndices) ? kFullViewportSceneIndices[index]
                                                          : kFullViewportDefaultSceneIndex;
 }
 
 // 0x82555850. Shows the full viewport scene for the index, 0x6B past 18, for the player.
-void ScriptCommand_FrontendB_helper(Profile* player, uint32_t index, const void* sceneData)
+void IngameView_ShowFullViewportByIndex(Profile* player, uint32_t index, const void* sceneData)
 {
     const int32_t sceneIndex = index > 18 ? kFullViewportDefaultSceneIndex : kFullViewportSceneIndices[index];
     IngameView_ShowFullViewport(g_app->layoutStack, sceneData, sceneIndex, player);
@@ -1381,7 +1381,7 @@ constexpr int32_t kChallengeStartOpenSound = 6;
 } // namespace
 
 // 0x823B9790
-UIScene* IngameView_GetChallengeStartScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetChallengeStartScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kChallengeStart);
 }
@@ -1390,8 +1390,8 @@ UIScene* IngameView_GetChallengeStartScene(App_50* owner, Profile* player)
 // The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
 void IngameView_ShowChallengeStart(Profile* player, const AssetId* challenge, const AssetId* vehicle, bool queuesDialog)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (player)
     {
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -1418,15 +1418,15 @@ void IngameView_ShowChallengeStart(Profile* player, const AssetId* challenge, co
 void IngameView_HideChallengeStart(Profile* player, int32_t queuesDialog, int32_t respawn, int32_t endRound)
 {
     if (g_uiWorld && endRound)
-        Class82159A48_util_824FE2C8(g_uiWorld->level, queuesDialog, respawn);
+        LevelGame_Abandon(g_uiWorld->level, queuesDialog, respawn);
     if (player)
     {
         if (auto* const display =
                 static_cast<ChallengeStartDisplay*>(IngameView_GetChallengeStartScene(g_app->layoutStack, player)))
             display->isHidden = 1;
     }
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1437,7 +1437,7 @@ void IngameView_HideChallengeStart(Profile* player, int32_t queuesDialog, int32_
 }
 
 // 0x82555940. The first player's full viewport scene while it shows the scene index, else null.
-UIScene* entityStrategyJogger_util(int32_t sceneIndex)
+UIScene* IngameView_FindFullViewportScene(int32_t sceneIndex)
 {
     UIScene* const scene = IngameView_GetFullViewportScene(g_app->layoutStack, g_session.players[0]);
     return scene && scene->sceneIndex == sceneIndex ? scene : nullptr;
@@ -1449,17 +1449,17 @@ void IngameView_ShowLoadVehicle(Profile* player, LoadVehicleCallback callback, v
                                 const uint32_t* firstVehicle, int32_t saveSize)
 {
     IngameView_ShowButtonMenu(player, CameraSystem_IsSplitScreen() ? 2 : 4);
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (player)
     {
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
         {
             UIScene_LoadChildSceneIfNeeded(view, u"Container_LoadVehicle", kLoadVehicleSceneIndex,
                                            &view->sceneIds[kLoadVehicle], player, view->loadVehicleHideCount, nullptr, 0, 0);
-            AudioListener_util_825B29C8(view, true);
-            HoldScene(view, view->challengeStartHideCount, view->sceneIds[kLoadVehicleHolder], true);
-            Group825B2AE8(view, true);
+            IngameView_HoldGarageHidden(view, true);
+            HoldScene(view, view->challengeStartHideCount, view->sceneIds[kLoadVehicleHeld], true);
+            IngameView_HoldFullViewportHidden(view, true);
         }
     }
     UIScene* const scene = IngameView_GetLoadVehicleScene(g_app->layoutStack, player);
@@ -1474,9 +1474,9 @@ void IngameView_ShowLoadVehicle(Profile* player, LoadVehicleCallback callback, v
 }
 
 // 0x823B9200. Lets go of what showing the load-vehicle display held, then closes it.
-void IngameView_HideLoadVehicle(App_50* owner, Profile* player)
+void IngameView_HideLoadVehicle(ViewportLayoutStack* owner, Profile* player)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1484,9 +1484,9 @@ void IngameView_HideLoadVehicle(App_50* owner, Profile* player)
         return;
     if (IngameView_GetLoadVehicleScene(owner, player))
     {
-        AudioListener_util_825B29C8(view, false);
-        HoldScene(view, view->challengeStartHideCount, view->sceneIds[kLoadVehicleHolder], false);
-        Group825B2AE8(view, false);
+        IngameView_HoldGarageHidden(view, false);
+        HoldScene(view, view->challengeStartHideCount, view->sceneIds[kLoadVehicleHeld], false);
+        IngameView_HoldFullViewportHidden(view, false);
     }
     UIScene_CloseSceneHandle(view, &view->sceneIds[kLoadVehicle], 0);
 }
@@ -1499,7 +1499,7 @@ void IngameView_CloseLoadVehicle(Profile* player)
 }
 
 // 0x823BA3F0
-UIScene* IngameView_GetNotesDisplayScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetNotesDisplayScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kNotesDisplay);
 }
@@ -1512,7 +1512,7 @@ constexpr uint32_t kFinishPositionsScoreStyle = 8;
 } // namespace
 
 // 0x823BA4A0
-UIScene* IngameView_GetFinishPositionsScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetFinishPositionsScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kFinishPositions);
 }
@@ -1520,8 +1520,8 @@ UIScene* IngameView_GetFinishPositionsScene(App_50* owner, Profile* player)
 // 0x82555070. The rows and whether they show scores go to the scene, and pick its style too.
 void IngameView_ShowFinishPositions(Profile* player, int32_t rows, bool scores)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1536,8 +1536,8 @@ void IngameView_ShowFinishPositions(Profile* player, int32_t rows, bool scores)
 // 0x82555128. The Xbox looks the scene up first and drops what it finds.
 void IngameView_HideFinishPositions(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1547,21 +1547,21 @@ void IngameView_HideFinishPositions(Profile* player)
     UIScene_CloseSceneHandle(view, &view->sceneIds[kFinishPositions], 0);
 }
 
-// 0x82553E88. Closes the player's pause holder and score time award; for the first local player of a recording level
+// 0x82553E88. Closes the player's score and time and their award; for the first local player of a recording level
 // it also stops the keyframes' extra records.
 void IngameView_HideScoreTimeAward(Profile* player)
 {
-    for (int scene : {kPauseHolder, kScoreTimeAward})
+    for (int scene : {kChallengeScoreTime, kScoreTimeAward})
     {
-        App_50* const owner = g_app->layoutStack;
-        App_50_Entry* const top = TopEntry(owner);
+        ViewportLayoutStack* const owner = g_app->layoutStack;
+        ViewportLayoutEntry* const top = TopEntry(owner);
         if (!player || !top)
             continue;
         IngameView* const view = IngameView_FromPlayer(owner, top, player);
         if (!view)
             continue;
-        if (scene == kPauseHolder)
-            WorldHook4_util_8225E4E8(owner, player);
+        if (scene == kChallengeScoreTime)
+            IngameView_GetChallengeScoreTimeScene(owner, player);
         else
             IngameView_GetScoreTimeAwardScene(owner, player);
         UIScene_CloseSceneHandle(view, &view->sceneIds[scene], 0);
@@ -1577,7 +1577,7 @@ void IngameView_ShowNotesDisplay(Profile* player, int32_t itemIcon, int32_t worl
                                  int32_t cycleLength, int32_t total, int32_t before, int32_t after, float startDelay,
                                  float stayTime, float stepInterval, int32_t closesItself)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (UIScene* const open = IngameView_GetNotesDisplayScene(owner, player))
     {
         auto* const scene = static_cast<NotesDisplay*>(open);
@@ -1594,7 +1594,7 @@ void IngameView_ShowNotesDisplay(Profile* player, int32_t itemIcon, int32_t worl
         return;
     }
     NotesDisplayParams params{itemIcon, worldIcon, tokenIcon, cycleStep, cycleLength, total, startDelay, stayTime, stepInterval, closesItself, before, after};
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1605,16 +1605,16 @@ void IngameView_ShowNotesDisplay(Profile* player, int32_t itemIcon, int32_t worl
 }
 
 // 0x825549E8. The Xbox doesn't check for an empty stack's entry either.
-void NotesDisplay_util(Profile* player, int32_t close)
+void IngameView_HideNotesDisplay(Profile* player, int32_t close)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (!close)
     {
         if (UIScene* const open = IngameView_GetNotesDisplayScene(owner, player))
             --static_cast<NotesDisplay*>(open)->holdCount;
         return;
     }
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -1625,15 +1625,15 @@ void NotesDisplay_util(Profile* player, int32_t close)
 }
 
 // 0x823B9BB0
-UIScene* IngameView_GetMsgBoxScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetMsgBoxScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kMsgBox);
 }
 
 // 0x823B8B98. The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
-void IngameView_ShowMsgBox(App_50* owner, Profile* player)
+void IngameView_ShowMsgBox(ViewportLayoutStack* owner, Profile* player)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1641,11 +1641,11 @@ void IngameView_ShowMsgBox(App_50* owner, Profile* player)
         return;
     UIScene_LoadChildSceneIfNeeded(view, u"Container_MsgBox", kMsgBoxSceneIndex, &view->sceneIds[kMsgBox], player,
                                    view->msgBoxHideCount, nullptr, 0, 0);
-    AudioListener_util_825B29C8(view, true);
+    IngameView_HoldGarageHidden(view, true);
 }
 
 // 0x823B9B00
-UIScene* IngameView_GetFullButtonMenu2Scene(App_50* owner, Profile* player)
+UIScene* IngameView_GetFullButtonMenu2Scene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kFullButtonMenu2);
 }
@@ -1654,8 +1654,8 @@ UIScene* IngameView_GetFullButtonMenu2Scene(App_50* owner, Profile* player)
 // The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
 void IngameView_ShowFullButtonMenu2(Profile* player, int32_t menus)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1676,8 +1676,8 @@ void IngameView_ShowFullButtonMenu2(Profile* player, int32_t menus)
 // 0x82552FE8. Undoes what showing it raised, then closes it.
 void IngameView_HideFullButtonMenu2(Profile* player, int32_t destroy)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -1697,7 +1697,7 @@ void IngameView_HideFullButtonMenu2(Profile* player, int32_t destroy)
 
 namespace
 {
-FullButtonMenu* FullButtonMenu2(Profile* player)
+FullButtonMenu* FullButtonMenu2_ForPlayer(Profile* player)
 {
     return static_cast<FullButtonMenu*>(IngameView_GetFullButtonMenu2Scene(g_app->layoutStack, player));
 }
@@ -1708,10 +1708,10 @@ void SetMenuLabel(FullButtonMenu* menu, const char* label, int element, int text
 }
 } // namespace
 
-// 0x825530B8. Empties every label of the second full button menu, as Common_util_82555650 lays them out.
+// 0x825530B8. Empties every label of the second full button menu, as ButtonBar_SetAllLabels lays them out.
 void FullButtonMenu2_ClearAllTexts(Profile* player)
 {
-    FullButtonMenu* const menu = FullButtonMenu2(player);
+    FullButtonMenu* const menu = FullButtonMenu2_ForPlayer(player);
     if (!menu)
         return;
     SetMenuLabel(menu, "", 0, 8, 0);
@@ -1732,9 +1732,9 @@ void FullButtonMenu2_ClearAllTexts(Profile* player)
 }
 
 // 0x82553288. Labels the second full button menu's A button.
-void Class8215BD30_util_82553288(Profile* player, const char* label)
+void FullButtonMenu2_SetALabel(Profile* player, const char* label)
 {
-    if (FullButtonMenu* const menu = FullButtonMenu2(player))
+    if (FullButtonMenu* const menu = FullButtonMenu2_ForPlayer(player))
     {
         SetMenuLabel(menu, label, 0, 8, 0);
         SetMenuLabel(menu, label, 0, 12, 0);
@@ -1742,9 +1742,9 @@ void Class8215BD30_util_82553288(Profile* player, const char* label)
 }
 
 // 0x825532F8. Labels the second full button menu's B button.
-void Class8215BD30_util_825532F8(Profile* player, const char* label)
+void FullButtonMenu2_SetBLabel(Profile* player, const char* label)
 {
-    if (FullButtonMenu* const menu = FullButtonMenu2(player))
+    if (FullButtonMenu* const menu = FullButtonMenu2_ForPlayer(player))
     {
         SetMenuLabel(menu, label, 1, 7, 1);
         SetMenuLabel(menu, label, 1, 11, 1);
@@ -1773,14 +1773,14 @@ void IngameView_ShowMsgBoxText(Profile* player, const char16_t* text, MessageBox
     PrepareMsgBox(player);
     if (MessageBoxScene* const box = MsgBox(player))
     {
-        Common_util_82A25780(box->titleText, text);
+        XuiTextElement_SetText(box->titleText, text);
         box->textSource = source;
         box->textSourceData = nullptr;
     }
 }
 
 // 0x8255A9D8. Shows the text with one button labelled from the label, on B when onB is set and on A otherwise.
-void Common_util_8255A9D8(Profile* player, const char16_t* text, const char* label, MessageBoxCallback onFirst,
+void IngameView_ShowMsgBoxOneButton(Profile* player, const char16_t* text, const char* label, MessageBoxCallback onFirst,
                           void* firstData, int32_t onB, MessageBoxNotify notify, void* notifyData)
 {
     PrepareMsgBox(player);
@@ -1788,18 +1788,18 @@ void Common_util_8255A9D8(Profile* player, const char16_t* text, const char* lab
     {
         IngameView_ShowFullButtonMenu2(player, 256);
         FullButtonMenu2_ClearAllTexts(player);
-        Class8215BD30_util_825532F8(player, label);
+        FullButtonMenu2_SetBLabel(player, label);
     }
     else
     {
         IngameView_ShowFullButtonMenu2(player, 128);
         FullButtonMenu2_ClearAllTexts(player);
-        Class8215BD30_util_82553288(player, label);
+        FullButtonMenu2_SetALabel(player, label);
     }
     if (MessageBoxScene* const box = MsgBox(player))
     {
-        Common_util_82A25780(box->titleText, text);
-        Common_shared_825C9F70(box, onFirst, firstData, onB, notify, notifyData);
+        XuiTextElement_SetText(box->titleText, text);
+        MessageBox_SetOneButtonCallback(box, onFirst, firstData, onB, notify, notifyData);
         box->textSourceData = 0;
         box->textSource = 0;
     }
@@ -1813,28 +1813,28 @@ void IngameView_ShowMsgBoxTwoButtons(Profile* player, const char16_t* text, cons
     PrepareMsgBox(player);
     IngameView_ShowFullButtonMenu2(player, 64);
     FullButtonMenu2_ClearAllTexts(player);
-    Class8215BD30_util_82553288(player, first);
-    Class8215BD30_util_825532F8(player, second);
+    FullButtonMenu2_SetALabel(player, first);
+    FullButtonMenu2_SetBLabel(player, second);
     if (MessageBoxScene* const box = MsgBox(player))
     {
-        Common_util_82A25780(box->titleText, text);
-        MessageBox_util_825CA040(box, onFirst, firstData, onSecond, secondData, nullptr, nullptr, nullptr, nullptr);
+        XuiTextElement_SetText(box->titleText, text);
+        MessageBox_SetButtonCallbacks(box, onFirst, firstData, onSecond, secondData, nullptr, nullptr, nullptr, nullptr);
         box->textSourceData = 0;
         box->textSource = 0;
     }
 }
 
 // 0x8255AD38. Hides the message box's button menu; with destroy also closes the box, else marks the player's slot.
-void Class8215E940_util(Profile* player, int32_t destroy)
+void IngameView_HideMsgBox(Profile* player, int32_t destroy)
 {
     IngameView_HideFullButtonMenu2(player, destroy);
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     if (!destroy)
     {
-        if (AudioListener_util(owner, player))
+        if (ViewportLayoutStack_HasPlayer(owner, player))
             top->closesMessageBox[Player_SlotFromController(player)] = 1;
         return;
     }
@@ -1842,7 +1842,7 @@ void Class8215E940_util(Profile* player, int32_t destroy)
     if (!view)
         return;
     if (IngameView_GetMsgBoxScene(owner, player))
-        AudioListener_util_825B29C8(view, false);
+        IngameView_HoldGarageHidden(view, false);
     UIScene_CloseSceneHandle(view, &view->sceneIds[kMsgBox], 0);
 }
 
@@ -1894,10 +1894,10 @@ void IngameView_ShowButtonMenu(Profile* player, int32_t menus)
         return;
     }
     IngameView_HideButtonMenu(player, -1, 1);
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (menus == 1)
     {
-        App_50_Entry* const top = TopEntry(owner);
+        ViewportLayoutEntry* const top = TopEntry(owner);
         if (player)
         {
             if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -1908,7 +1908,7 @@ void IngameView_ShowButtonMenu(Profile* player, int32_t menus)
     else if (menus & 0xFFE)
     {
         const int32_t params = menus;
-        App_50_Entry* const top = TopEntry(owner);
+        ViewportLayoutEntry* const top = TopEntry(owner);
         if (player)
         {
             if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -1932,7 +1932,7 @@ namespace
 // Whether the vehicle has a block entry flagged 4, one that can take an asset button.
 bool HasAssetBlocks(const Entity* vehicle)
 {
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         if (entry->flags & 4)
             return true;
@@ -1943,14 +1943,14 @@ bool HasAssetBlocks(const Entity* vehicle)
 void ClearAssetButtons(Profile* player)
 {
     constexpr AssetId kNone = 0; // dword_82108278
-    ComponentSelection_util_825529E0(player, 0x1000, &kNone, 0);
-    ComponentSelection_util_825529E0(player, 0x2000, &kNone, 0);
-    ComponentSelection_util_825529E0(player, 0x4000, &kNone, 0);
+    IngameView_SetFaceButtonAsset(player, 0x1000, &kNone, 0);
+    IngameView_SetFaceButtonAsset(player, 0x2000, &kNone, 0);
+    IngameView_SetFaceButtonAsset(player, 0x4000, &kNone, 0);
 }
 } // namespace
 
 // 0x823B1450. The old texture's brush is only deleted along with an old asset.
-void UsesStr_XuiClass_FaceButtonMenu_c_helper(void** asset, const AssetId* id, int32_t frame, void** brush)
+void FaceButtonMenu_ReplaceTexture(void** asset, const AssetId* id, int32_t frame, void** brush)
 {
     void* const oldBrush = *brush;
     void* const oldAsset = *asset;
@@ -2003,25 +2003,25 @@ int32_t AssetButtonIndex(uint32_t button)
 } // namespace
 
 // 0x825B4418
-void UsesStr_XuiClass_FaceButtonMenu_c_825B4418(FaceButtonMenu* menu, uint32_t button, const AssetId* id, int32_t frame)
+void FaceButtonMenu_SetButtonAsset(FaceButtonMenu* menu, uint32_t button, const AssetId* id, int32_t frame)
 {
     FaceButtonMenuControl* const control = FaceButtonControl(menu);
     const int32_t index = AssetButtonIndex(button);
     if (!control || index < 0)
         return;
-    UsesStr_XuiClass_FaceButtonMenu_c_helper(&control->textures[index], id, frame, &control->brushes[index]);
+    FaceButtonMenu_ReplaceTexture(&control->textures[index], id, frame, &control->brushes[index]);
     control->overlays[index] = 3;
 }
 
 // 0x825529E0
-void ComponentSelection_util_825529E0(Profile* player, uint32_t button, const AssetId* id, int32_t frame)
+void IngameView_SetFaceButtonAsset(Profile* player, uint32_t button, const AssetId* id, int32_t frame)
 {
     if (UIScene* const scene = IngameView_GetFaceButtonMenuScene(g_app->layoutStack, player))
-        UsesStr_XuiClass_FaceButtonMenu_c_825B4418(static_cast<FaceButtonMenu*>(scene), button, id, frame);
+        FaceButtonMenu_SetButtonAsset(static_cast<FaceButtonMenu*>(scene), button, id, frame);
 }
 
 // 0x82552A30
-void UsesStr_XuiClass_FaceButtonMenu_c(Profile* player, uint32_t button, int32_t state)
+void IngameView_SetFaceButtonOverlay(Profile* player, uint32_t button, int32_t state)
 {
     UIScene* const scene = IngameView_GetFaceButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2033,33 +2033,33 @@ void UsesStr_XuiClass_FaceButtonMenu_c(Profile* player, uint32_t button, int32_t
 }
 
 // 0x82552AE8. The asset's icon id sits at 0x3B8 in its data; the entry picks the texture's frame.
-void entityStateDriveVehicle_util_helper_82552AE8(Entity* vehicle, Profile* player, uint32_t button)
+void IngameView_SetFaceButtonFromVehicle(Entity* vehicle, Profile* player, uint32_t button)
 {
     constexpr AssetId kNone = 0; // dword_82108278
     AssetId asset;
     uint32_t entry;
-    if (!entityStateDriveVehicle_util_8223F950(vehicle, button, &asset, &entry))
+    if (!Vehicle_GetButtonAsset(vehicle, button, &asset, &entry))
     {
-        ComponentSelection_util_825529E0(player, button, &kNone, 0);
+        IngameView_SetFaceButtonAsset(player, button, &kNone, 0);
         return;
     }
     void* const data = Asset_Get(&asset, 1);
-    ComponentSelection_util_825529E0(player, button,
+    IngameView_SetFaceButtonAsset(player, button,
                                      reinterpret_cast<const AssetId*>(static_cast<uint8_t*>(data) + 0x3B8),
                                      static_cast<int32_t>(entry));
     Asset_Release(data);
 }
 
 // 0x82552B68. Nothing changes while the driver's seat has firstPoint and flags bit 0 set.
-void entityStateDriveVehicle_util_helper_82552B68(Entity* vehicle, Entity* driver)
+void IngameView_SetAllFaceButtonsFromVehicle(Entity* vehicle, Entity* driver)
 {
     Profile* const player = driver->player;
     if (vehicle)
     {
-        const Entity_C40* seat = nullptr;
-        for (const Entity_1220* part = vehicle->parts; part < vehicle->partsEnd; ++part)
+        const VehicleSeat* seat = nullptr;
+        for (const VehiclePart* part = vehicle->parts; part < vehicle->partsEnd; ++part)
         {
-            const Entity_C40* const candidate = part->block;
+            const VehicleSeat* const candidate = part->block;
             if (candidate->firstRider == driver || candidate->secondRider == driver || candidate->thirdRider == driver)
             {
                 seat = candidate;
@@ -2070,9 +2070,9 @@ void entityStateDriveVehicle_util_helper_82552B68(Entity* vehicle, Entity* drive
             return;
         if (HasAssetBlocks(vehicle))
         {
-            entityStateDriveVehicle_util_helper_82552AE8(vehicle, player, 0x1000);
-            entityStateDriveVehicle_util_helper_82552AE8(vehicle, player, 0x2000);
-            entityStateDriveVehicle_util_helper_82552AE8(vehicle, player, 0x4000);
+            IngameView_SetFaceButtonFromVehicle(vehicle, player, 0x1000);
+            IngameView_SetFaceButtonFromVehicle(vehicle, player, 0x2000);
+            IngameView_SetFaceButtonFromVehicle(vehicle, player, 0x4000);
             return;
         }
     }
@@ -2080,13 +2080,13 @@ void entityStateDriveVehicle_util_helper_82552B68(Entity* vehicle, Entity* drive
 }
 
 // 0x82552D70
-void entityStateDriveVehicle_util_82552D70(Entity* driver)
+void IngameView_UpdateFaceButtonMenu(Entity* driver)
 {
     Profile* const player = driver->player;
     if (!player)
         return;
     UIScene* const scene = IngameView_GetFaceButtonMenuScene(g_app->layoutStack, player);
-    Entity_C40* const seat = driver->seat;
+    VehicleSeat* const seat = driver->seat;
     Entity* const vehicle = seat ? seat->vehicle : nullptr;
     if (!vehicle)
     {
@@ -2098,7 +2098,7 @@ void entityStateDriveVehicle_util_82552D70(Entity* driver)
     {
         if (!scene)
             IngameView_ShowButtonMenu(player, 1);
-        entityStateDriveVehicle_util_helper_82552B68(vehicle, driver);
+        IngameView_SetAllFaceButtonsFromVehicle(vehicle, driver);
         return;
     }
     if (!(seat->firstPoint && (seat->flags & 1)))
@@ -2112,7 +2112,7 @@ void entityStateDriveVehicle_util_82552D70(Entity* driver)
 }
 
 // 0x82552510. Labels the full button menu's A button.
-void Common_util_82552510(Profile* player, const char* label)
+void FullButtonMenu_SetALabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2123,7 +2123,7 @@ void Common_util_82552510(Profile* player, const char* label)
 }
 
 // 0x82552580. Labels the full button menu's B button.
-void Common_util_82552580(Profile* player, const char* label)
+void FullButtonMenu_SetBLabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2134,7 +2134,7 @@ void Common_util_82552580(Profile* player, const char* label)
 }
 
 // 0x825526D0. Labels the full button menu's eighth button "info".
-void SharedVf1_util_825526D0(Profile* player)
+void FullButtonMenu_SetRightBumperToInfo(Profile* player)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2144,7 +2144,7 @@ void SharedVf1_util_825526D0(Profile* player)
 }
 
 // 0x825525F0. Labels the full button menu's third button, both texts.
-void Common_util_825525F0(Profile* player, const char* label)
+void FullButtonMenu_SetXLabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2155,7 +2155,7 @@ void Common_util_825525F0(Profile* player, const char* label)
 }
 
 // 0x82552660. Labels the full button menu's fourth button, both texts.
-void Class8215D560_util(Profile* player, const char* label)
+void FullButtonMenu_SetYLabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2166,7 +2166,7 @@ void Class8215D560_util(Profile* player, const char* label)
 }
 
 // 0x82552728. Labels the full button menu's seventh button.
-void entityMindPlayer_util_82552728(Profile* player, const char* label)
+void FullButtonMenu_SetLeftBumperLabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2176,7 +2176,7 @@ void entityMindPlayer_util_82552728(Profile* player, const char* label)
 }
 
 // 0x82552788. Labels the full button menu's tenth button, both texts, with the ninth hidden flag.
-void GaragePartsDisplay_util_82552788(Profile* player, const char* label)
+void FullButtonMenu_SetBackLabel(Profile* player, const char* label)
 {
     UIScene* const scene = IngameView_GetFullButtonMenuScene(g_app->layoutStack, player);
     if (!scene)
@@ -2187,7 +2187,7 @@ void GaragePartsDisplay_util_82552788(Profile* player, const char* label)
 }
 
 // 0x825527F8. Labels every button of the full button menu; A to Y and the last show their label twice.
-void Class82159A48_util_825527F8(Profile* player, const char* a, const char* b, const char* x, const char* y,
+void FullButtonMenu_SetAllLabels(Profile* player, const char* a, const char* b, const char* x, const char* y,
                                  const char* rightTrigger, const char* leftTrigger, const char* rightBumper, const char* leftBumper,
                                  const char* dPad, const char* back)
 {
@@ -2218,7 +2218,7 @@ void Class82159A48_util_825527F8(Profile* player, const char* a, const char* b, 
 // 0x82552EB0
 void FullButtonMenu_ClearAllTexts(Profile* player)
 {
-    Class82159A48_util_825527F8(player, "", "", "", "", "", "", "", "", "", "");
+    FullButtonMenu_SetAllLabels(player, "", "", "", "", "", "", "", "", "", "");
 }
 
 // 0x8255A2B8
@@ -2232,26 +2232,26 @@ void FrontendLoadVehicleDisplay_Close(Profile* player, int32_t destroy)
 }
 
 // 0x824F26B8. Closes every session player's load-vehicle display.
-void GameCallback13(intptr_t)
+void FrontendLoadVehicleDisplay_CloseAll(intptr_t)
 {
     for (uint32_t i = 0; i < static_cast<uint32_t>(g_session.playerCount); ++i)
         FrontendLoadVehicleDisplay_Close(g_session.players[i], 1);
 }
 
 // 0x823B1100. Zeroes the target's texture.
-void Common_util_823B1100(DialogSceneView_A0* target)
+void XuiClassDynamicTexture_Clear(XuiClassDynamicTexture* target)
 {
     D3DTexture* const texture = target->texture;
     void* data = nullptr;
     uint32_t pitch = 0;
     uint32_t layout[2] = {};
-    World_util_8263E420(texture, 0, 0, 0, &data, &pitch, &layout[0], &layout[1]);
+    D3DTexture_LockLevel(texture, 0, 0, 0, &data, &pitch, &layout[0], &layout[1]);
     std::memset(data, 0, static_cast<size_t>(target->surfaceHeight) * pitch);
     D3DResource_Unlock(texture, texture->baseAddressWord & ~0xFFFu, texture->mipAddressWord & ~0xFFFu);
 }
 
 // 0x823B5200. Points the view at the model from in front of its bounds, seven radii back.
-void WorldHook4_util_823B5200(DialogSceneView* view, ModelInstance* model, const float* offset, const Vec4*,
+void DialogSceneView_SetModel(DialogSceneView* view, ModelInstance* model, const float* offset, const Vec4*,
                               const Vec4* center, float radius)
 {
     constexpr float kNear = 0.5f;          // flt_82000B88
@@ -2261,7 +2261,7 @@ void WorldHook4_util_823B5200(DialogSceneView* view, ModelInstance* model, const
     view->model = model;
     view->view = g_identityMatrix;
     view->view.r[2].z = -1.0f;
-    WorldHook4_util_823B5530(view, kNear, kFar, kFov, kFov);
+    DialogSceneView_SetProjection(view, kNear, kFar, kFov, kFov);
     const Vec4 at = *center;
     view->view.r[3].x = -at.x;
     view->view.r[3].y = -at.y;
@@ -2274,11 +2274,11 @@ void WorldHook4_util_823B5200(DialogSceneView* view, ModelInstance* model, const
 }
 
 // 0x823B5340. Looks from the position away from the origin, mirrored in z, with lightDirection the raised direction.
-void UsesStr_DIALOGSIDEONCAMLOCATOR_helper(DialogSceneView* view, Vec4 position, Vec4 origin, Vec4 up)
+void DialogSceneView_LookFrom(DialogSceneView* view, Vec4 position, Vec4 origin, Vec4 up)
 {
     constexpr float kRaise = 0.7f; // flt_8210050C
     const Vec4 direction{position.x - origin.x, position.y - origin.y, position.z - origin.z, position.w - origin.w};
-    view->view = Common_util_821DF0D0(position, direction, up);
+    view->view = Matrix44_LookTo(position, direction, up);
     view->lightDirection = Vec3_Normalize(direction);
     view->lightDirection.y += kRaise;
     view->lightDirection = Vec3_Normalize(view->lightDirection);
@@ -2288,10 +2288,10 @@ void UsesStr_DIALOGSIDEONCAMLOCATOR_helper(DialogSceneView* view, Vec4 position,
 }
 
 // 0x823B5530. Sets the view's projection: a scale per axis from the fields of view, z mapped from near to far.
-void WorldHook4_util_823B5530(DialogSceneView* view, float nearZ, float farZ, float fovX, float fovY)
+void DialogSceneView_SetProjection(DialogSceneView* view, float nearZ, float farZ, float fovX, float fovY)
 {
-    const float scaleX = 1.0f / Common_util_821D66C8(fovX * 0.5f);
-    const float scaleY = 1.0f / Common_util_821D66C8(fovY * 0.5f);
+    const float scaleX = 1.0f / Math_Tan(fovX * 0.5f);
+    const float scaleY = 1.0f / Math_Tan(fovY * 0.5f);
     const float depth = farZ / (farZ - nearZ);
     view->projection = Matrix44{{{scaleX, 0.0f, 0.0f, 0.0f},
                             {0.0f, scaleY, 0.0f, 0.0f},
@@ -2301,93 +2301,93 @@ void WorldHook4_util_823B5530(DialogSceneView* view, float nearZ, float farZ, fl
 
 namespace
 {
-constexpr int kGarage = 0;             // IngameView::sceneIds index, 0xC0; kAudioListenerHolder's
-constexpr int kCommon821C7E68 = 4;     // 0xD0
+constexpr int kGarage = 0;             // IngameView::sceneIds index, 0xC0; kGarageScene's
+constexpr int kRewindDialScene = 4;     // 0xD0
 constexpr int kTimedScene = 7;         // 0xDC, closed once the entry's sceneCloseTimers run out
 constexpr int kListMsgBox = 9;         // 0xE4
 constexpr int kGarageModeDisplay = 20; // 0x110
-constexpr int kAudioListener823B9FD0 = 22; // 0x118
-constexpr int kBanjoHealthIndicator = 23;  // 0x11C; kFullViewportHeld2's
+constexpr int kScene22 = 22; // 0x118
+constexpr int kBanjoHealthIndicator = 23;  // 0x11C; kFullViewportHeldHealth's
 constexpr int kInfoPointDisplay = 25; // 0x124
-constexpr int kMPTimer = 27;          // 0x12C; kDialogHolder's
+constexpr int kMPTimer = 27;          // 0x12C; kDialogHeld's
 constexpr int kPreviewer = 30;        // 0x138
 constexpr int kDialogBoxOpen = 2;     // DialogScene::boxState
 } // namespace
 
 // 0x823B94D0
-UIScene* IngameView_GetGarageScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetGarageScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kGarage);
 }
 
 // 0x823B9630
-UIScene* IngameView_GetCrossHairScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetCrossHairScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kCrossHair);
 }
 
 // 0x82256990
-UIScene* Vehicle_util_82256990(App_50* owner, Profile* player)
+UIScene* IngameView_GetVehicleDialsScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kVehicleDials);
 }
 
 // 0x821C7E68
-UIScene* Common_util_821C7E68(App_50* owner, Profile* player)
+UIScene* IngameView_GetRewindDialScene(ViewportLayoutStack* owner, Profile* player)
 {
-    return ButtonMenuScene(owner, player, kCommon821C7E68);
+    return ButtonMenuScene(owner, player, kRewindDialScene);
 }
 
 // 0x823B9840
-UIScene* AudioListener_Update_helper(App_50* owner, Profile* player)
+UIScene* IngameView_GetTimedScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kTimedScene);
 }
 
 // 0x823B9C60
-UIScene* IngameView_GetListMsgBoxScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetListMsgBoxScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kListMsgBox);
 }
 
 // 0x823B9E70
-UIScene* IngameView_GetGarageModeDisplayScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetGarageModeDisplayScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kGarageModeDisplay);
 }
 
 // 0x823B9FD0
-UIScene* AudioListener_Update_helper_823B9FD0(App_50* owner, Profile* player)
+UIScene* IngameView_GetScene22(ViewportLayoutStack* owner, Profile* player)
 {
-    return ButtonMenuScene(owner, player, kAudioListener823B9FD0);
+    return ButtonMenuScene(owner, player, kScene22);
 }
 
 // 0x823BA080
-UIScene* IngameView_GetBanjoHealthIndicatorScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetBanjoHealthIndicatorScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kBanjoHealthIndicator);
 }
 
 // 0x823BA1E0
-UIScene* IngameView_GetInfoPointScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetInfoPointScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kInfoPointDisplay);
 }
 
 // 0x823BA340
-UIScene* IngameView_GetMPTimerScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetMPTimerScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kMPTimer);
 }
 
-// 0x82553AC0. Opens the player's multiplayer timer with UsesStr_Container_MPTimer_callback and the data.
+// 0x82553AC0. Opens the player's multiplayer timer with ChallengeStartDisplay_c_OnTimeUp and the data.
 // The Xbox doesn't check for an empty stack before IngameView_FromPlayer reads the entry.
 void IngameView_ShowMPTimer(Profile* player, float time, const char* label, void* data)
 {
     constexpr int32_t kMPTimerSceneIndex = 89;
-    const MPTimerParams params{time, label, UsesStr_Container_MPTimer_callback, data};
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    const MPTimerParams params{time, label, ChallengeStartDisplay_c_OnTimeUp, data};
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -2397,11 +2397,11 @@ void IngameView_ShowMPTimer(Profile* player, float time, const char* label, void
                                    view->mpTimerHideCount, &params, 0, 0);
 }
 
-// Inlined on the Xbox into ChallengeStartDisplay_c_OnNotify7, which looks the scene up without using it.
+// Inlined on the Xbox into ChallengeStartDisplay_c_OnPressing, which looks the scene up without using it.
 void IngameView_CloseMPTimer(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
@@ -2412,7 +2412,7 @@ void IngameView_CloseMPTimer(Profile* player)
 }
 
 // 0x823BA550
-UIScene* IngameView_GetPreviewerScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetPreviewerScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kPreviewer);
 }
@@ -2425,8 +2425,8 @@ constexpr int32_t kPreviewerSceneIndex = 65;
 // The scene behind the player's IngameView slot, without checking the stack; the Xbox looks it up and drops it.
 IngameView* GarageView(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return nullptr;
     return IngameView_FromPlayer(owner, top, player);
@@ -2442,7 +2442,7 @@ UIScene* SceneAt(IngameView* view, uint32_t sceneId)
 
 void RaiseGarageScenes(Profile* player, int32_t by)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (UIScene* const garage = IngameView_GetGarageScene(owner, player))
         garage->hideCount += by;
     if (UIScene* const menu = IngameView_GetFullButtonMenuScene(owner, player))
@@ -2451,15 +2451,15 @@ void RaiseGarageScenes(Profile* player, int32_t by)
 } // namespace
 
 // 0x823B9DC0
-UIScene* IngameView_GetEditorDisplayScene(App_50* owner, Profile* player)
+UIScene* IngameView_GetEditorDisplayScene(ViewportLayoutStack* owner, Profile* player)
 {
     return ButtonMenuScene(owner, player, kEditorDisplay);
 }
 
-// Inlined in UsesStr_Container_EditorDisplay on the Xbox, which doesn't check for an empty stack here.
+// Inlined in VehicleEditor_SetMode on the Xbox, which doesn't check for an empty stack here.
 void IngameView_OpenEditorDisplay(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, TopEntry(owner), player);
@@ -2480,15 +2480,15 @@ void IngameView_CloseEditorDisplay(Profile* player)
 }
 
 // 0x82555B48. The garage scene gets the garage and the player; the Xbox doesn't check for an empty stack.
-void IngameView_ShowGarage(Challenges* garage, int32_t sceneIndex, Profile* player)
+void IngameView_ShowGarage(PitStopGarage* garage, int32_t sceneIndex, Profile* player)
 {
     struct Params
     {
-        Challenges* unk00;
+        PitStopGarage* unk00;
         Profile* unk04;
     };
     const Params params{garage, player};
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, TopEntry(owner), player);
@@ -2519,7 +2519,7 @@ void IngameView_HideGarageModeDisplay(Profile* player)
 }
 
 // 0x82555AF0
-void GaragePartsDisplay_util_82555AF0(Challenges* garage, Profile* player, int32_t mode, int32_t lit, int32_t icons)
+void IngameView_SetGarageDisplayMode(PitStopGarage* garage, Profile* player, int32_t mode, int32_t lit, int32_t icons)
 {
     if (UIScene* const scene = IngameView_GetGarageModeDisplayScene(g_app->layoutStack, player))
         GarageModeDisplay_c_SetMode(static_cast<GarageModeDisplay*>(scene), garage, mode, lit, icons);
@@ -2527,10 +2527,10 @@ void GaragePartsDisplay_util_82555AF0(Challenges* garage, Profile* player, int32
 
 // 0x82555C80. Gives the garage scene the focus; lower takes it and the full button menu down a hold, then the parts
 // display moves on to its next timeline, or the paints display shows again.
-void GaragePartsDisplay_util_82555C80(Profile* player, int32_t refresh, int32_t timeline, int32_t lower)
+void IngameView_FocusGarage(Profile* player, int32_t refresh, int32_t timeline, int32_t lower)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (player)
     {
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -2544,7 +2544,7 @@ void GaragePartsDisplay_util_82555C80(Profile* player, int32_t refresh, int32_t 
     if (refresh)
     {
         if (UIScene* const scene = IngameView_GetGarageScene(g_app->layoutStack, player))
-            GaragePartsDisplay_util_helper_825BBF80(static_cast<GaragePartsDisplay*>(scene));
+            GaragePartsDisplay_c_ShowPage(static_cast<GaragePartsDisplay*>(scene));
     }
     else if (timeline)
     {
@@ -2561,10 +2561,10 @@ void GaragePartsDisplay_util_82555C80(Profile* player, int32_t refresh, int32_t 
 
 // 0x82555DE8. Takes the garage scene's focus; raise holds it and the full button menu up, and with page set a
 // scene on its first or last frame gets its page's timeline due.
-void Class8215BD30_util_82555DE8(Profile* player, int32_t page, int32_t raise)
+void IngameView_UnfocusGarage(Profile* player, int32_t page, int32_t raise)
 {
-    App_50* const owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutStack* const owner = g_app->layoutStack;
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (player)
     {
         if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
@@ -2581,7 +2581,7 @@ void Class8215BD30_util_82555DE8(Profile* player, int32_t page, int32_t raise)
     if (!scene)
         return;
     auto* const display = static_cast<GaragePartsDisplay*>(scene);
-    if (display->pageState != 3 && display->pageState != 0)
+    if (display->pageHideState != 3 && display->pageHideState != 0)
         return;
     switch (display->page)
     {
@@ -2600,13 +2600,13 @@ void Class8215BD30_util_82555DE8(Profile* player, int32_t page, int32_t raise)
     default:
         break;
     }
-    display->pageGoesOut = 0;
+    display->pageComesBack = 0;
 }
 
 // 0x82555FC8. The Xbox doesn't check for an empty stack.
 void IngameView_ShowPreviewer(Profile* player)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (!player)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, TopEntry(owner), player);
@@ -2634,7 +2634,7 @@ void IngameView_PreviewerSetBlockSize(Profile* player, const AssetId* block, int
 }
 
 // 0x82556148. Fills the swatch with the RGBA colour and shows it with the text.
-void GaragePartsDisplay_util_82556148(Profile* player, int32_t show, uint32_t colour, const char16_t* text)
+void IngameView_PreviewerSetPaintColour(Profile* player, int32_t show, uint32_t colour, const char16_t* text)
 {
     UIScene* const scene = IngameView_GetPreviewerScene(g_app->layoutStack, player);
     if (!scene)
@@ -2643,14 +2643,14 @@ void GaragePartsDisplay_util_82556148(Profile* player, int32_t show, uint32_t co
     constexpr int32_t kSolid = 1;
     const float scale[2] = {1.0f, 1.0f};
     const float offset[2] = {0.0f, 0.0f};
-    ReplaySaving_util_82A27270(previewer->paintColourBack, kSolid, std::rotr(colour, 8), nullptr, 0, 0.0f, scale, offset);
-    Common_util_82A25780(previewer->paintColourName, text);
+    XuiFigure_SetFill(previewer->paintColourBack, kSolid, std::rotr(colour, 8), nullptr, 0, 0.0f, scale, offset);
+    XuiTextElement_SetText(previewer->paintColourName, text);
     XuiElementSetShow(previewer->paintColourBack, show);
     XuiElementSetShow(previewer->paintColourName, show);
 }
 
 // 0x825562A8. Shows the block size text and hides partSettingText, or hides the block size text alone.
-void GaragePartsDisplay_util_825562A8(Profile* player, int32_t show)
+void IngameView_PreviewerShowPartSize(Profile* player, int32_t show)
 {
     UIScene* const scene = IngameView_GetPreviewerScene(g_app->layoutStack, player);
     if (!scene)
@@ -2666,16 +2666,16 @@ void GaragePartsDisplay_util_825562A8(Profile* player, int32_t show)
 }
 
 // 0x823B9168. Closes the list message box, letting go of the audio listener holder while it's open.
-void Class82157E70_util(App_50* owner, Profile* player, int32_t destroy)
+void IngameView_HideListMsgBox(ViewportLayoutStack* owner, Profile* player, int32_t destroy)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player || !top)
         return;
     IngameView* const view = IngameView_FromPlayer(owner, top, player);
     if (!view)
         return;
     if (IngameView_GetListMsgBoxScene(owner, player))
-        AudioListener_util_825B29C8(view, false);
+        IngameView_HoldGarageHidden(view, false);
     UIScene_CloseSceneHandle(view, &view->sceneIds[kListMsgBox], destroy);
 }
 
@@ -2705,9 +2705,9 @@ void IngameView_ShowListMsgBox(Profile* player, const char16_t* text, const char
                                const char* y, ListMsgBoxCallback callback, void* context, int32_t count,
                                ListMsgBoxItemText itemText)
 {
-    App_50* owner = g_app->layoutStack;
+    ViewportLayoutStack* owner = g_app->layoutStack;
     if (IngameView_GetListMsgBoxScene(owner, player))
-        Class82157E70_util(owner, player, 1);
+        IngameView_HideListMsgBox(owner, player, 1);
     int32_t menus;
     if (x)
         menus = y ? kButtonsABXY : kButtonsABX;
@@ -2726,45 +2726,45 @@ void IngameView_ShowListMsgBox(Profile* player, const char16_t* text, const char
     FillListMsgBoxParams(params, text, a, b, x, y);
 
     owner = g_app->layoutStack;
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!player)
         return;
     if (IngameView* const view = IngameView_FromPlayer(owner, top, player))
     {
         UIScene_LoadChildSceneIfNeeded(view, u"Container_ListMsgBox", kListMsgBoxSceneIndex,
                                        &view->sceneIds[kListMsgBox], player, view->listMsgBoxHideCount, &params, 0, 0);
-        AudioListener_util_825B29C8(view, true);
+        IngameView_HoldGarageHidden(view, true);
     }
 }
 
 // 0x825587D8
-void Class8215D560_util_helper(Profile* player, int32_t destroy)
+void IngameView_CloseListMsgBox(Profile* player, int32_t destroy)
 {
     IngameView_HideButtonMenu(player, 0xFFE, destroy);
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (destroy)
     {
-        Class82157E70_util(owner, player, 0);
+        IngameView_HideListMsgBox(owner, player, 0);
         return;
     }
-    App_50_Entry* const top = TopEntry(owner);
-    if (player && top && AudioListener_util(owner, player))
+    ViewportLayoutEntry* const top = TopEntry(owner);
+    if (player && top && ViewportLayoutStack_HasPlayer(owner, player))
         top->closesMessageBox[2 + Player_SlotFromController(player)] = 1;
 }
 
 // 0x82558898. Two items, "yescancelgame" and "nodontcancelgame", under the "confirm" and "cancel" buttons.
-uint32_t Storage_ShowNoSaveDeviceMsgBox(Profile* player, const char16_t* text, void* menu)
+uint32_t StartMenu_AskOverwriteGame(Profile* player, const char16_t* text, void* menu)
 {
-    App_50* const owner = g_app->layoutStack;
+    ViewportLayoutStack* const owner = g_app->layoutStack;
     if (IngameView_GetListMsgBoxScene(owner, player))
-        Class82157E70_util(owner, player, 1);
+        IngameView_HideListMsgBox(owner, player, 1);
     IngameView_ShowButtonMenu(player, kButtonsAB);
 
     ListMsgBoxParams params{};
-    params.callback = UsesStr_storage_nosavedevice_callback;
+    params.callback = StartMenu_OnOverwriteChoicePicked;
     params.context = menu;
     params.itemCount = 2;
-    params.itemText = UsesStr_yescancelgame;
+    params.itemText = StartMenu_GetOverwriteChoiceText;
     params.firstItem = 1;
     FillListMsgBoxParams(params, text, "confirm", "cancel", "", "");
     const uint32_t slot = player ? static_cast<uint8_t>(player->padIndex) : kSharedSceneSlot;
@@ -2772,10 +2772,10 @@ uint32_t Storage_ShowNoSaveDeviceMsgBox(Profile* player, const char16_t* text, v
 }
 
 // 0x8225DBB8. Once the top entry's wanted hold changes, every viewport's scenes are raised or lowered by it. Then per
-// viewport it counts scene 7 down, closes the flagged message boxes, and holds the pause and face button scenes up.
-void AudioListener_Update(App_50* owner, float frameTime)
+// viewport it counts scene 7 down, closes the flagged message boxes, and hides the score and face button scenes.
+void ViewportLayoutStack_Update(ViewportLayoutStack* owner, float frameTime)
 {
-    App_50_Entry* const top = TopEntry(owner);
+    ViewportLayoutEntry* const top = TopEntry(owner);
     if (!top)
         return;
     if (top->viewportCount && top->wantedHold != top->appliedHold)
@@ -2787,26 +2787,26 @@ void AudioListener_Update(App_50* owner, float frameTime)
             UIScene* const scenes[] = {
                 IngameView_GetGarageScene(owner, player),
                 IngameView_GetCrossHairScene(owner, player),
-                Vehicle_util_82256990(owner, player),
-                Common_util_821C7E68(owner, player),
+                IngameView_GetVehicleDialsScene(owner, player),
+                IngameView_GetRewindDialScene(owner, player),
                 IngameView_GetLoadVehicleScene(owner, player),
                 IngameView_GetChallengeStartScene(owner, player),
-                AudioListener_Update_helper(owner, player),
+                IngameView_GetTimedScene(owner, player),
                 IngameView_GetFaceButtonMenuScene(owner, player),
                 IngameView_GetReturnUIScene(owner, player),
                 IngameView_GetFullButtonMenuScene(owner, player),
                 IngameView_GetFullButtonMenu2Scene(owner, player),
-                WorldHook4_util_82260128(owner, player, true),
-                WorldHook4_util_82260128(owner, player, false),
+                IngameView_GetDialogScene(owner, player, true),
+                IngameView_GetDialogScene(owner, player, false),
                 IngameView_GetMsgBoxScene(owner, player),
                 IngameView_GetListMsgBoxScene(owner, player),
-                Common_util_822289D8(owner, player),
+                IngameView_GetMapScene(owner, player),
                 IngameView_GetGarageModeDisplayScene(owner, player),
                 IngameView_GetComponentInfoScene(owner, player),
-                AudioListener_Update_helper_823B9FD0(owner, player),
+                IngameView_GetScene22(owner, player),
                 IngameView_GetBanjoHealthIndicatorScene(owner, player),
                 IngameView_GetFullViewportScene(owner, player),
-                WorldHook4_util_8225E4E8(owner, player),
+                IngameView_GetChallengeScoreTimeScene(owner, player),
                 IngameView_GetScoreTimeAwardScene(owner, player),
                 IngameView_GetMPTimerScene(owner, player),
                 IngameView_GetNotesDisplayScene(owner, player),
@@ -2831,12 +2831,12 @@ void AudioListener_Update(App_50* owner, float frameTime)
             if (top->sceneCloseTimers[slot] <= 0.0f)
             {
                 top->sceneCloseTimers[slot] = -1.0f;
-                App_50_Entry* const entry = TopEntry(owner);
+                ViewportLayoutEntry* const entry = TopEntry(owner);
                 if (player && entry)
                 {
                     if (IngameView* const view = IngameView_FromPlayer(owner, entry, player))
                     {
-                        AudioListener_Update_helper(owner, player);
+                        IngameView_GetTimedScene(owner, player);
                         UIScene_CloseSceneHandle(view, &view->sceneIds[kTimedScene], 0);
                     }
                 }
@@ -2844,13 +2844,13 @@ void AudioListener_Update(App_50* owner, float frameTime)
         }
         if (top->closesMessageBox[slot])
         {
-            App_50_Entry* const entry = TopEntry(owner);
+            ViewportLayoutEntry* const entry = TopEntry(owner);
             if (player && entry)
             {
                 if (IngameView* const view = IngameView_FromPlayer(owner, entry, player))
                 {
                     if (IngameView_GetMsgBoxScene(owner, player))
-                        AudioListener_util_825B29C8(view, false);
+                        IngameView_HoldGarageHidden(view, false);
                     UIScene_CloseSceneHandle(view, &view->sceneIds[kMsgBox], 0);
                 }
             }
@@ -2858,20 +2858,20 @@ void AudioListener_Update(App_50* owner, float frameTime)
         }
         if (top->closesMessageBox[2 + slot])
         {
-            Class82157E70_util(owner, player, 0);
+            IngameView_HideListMsgBox(owner, player, 0);
             top->closesMessageBox[2 + slot] = 0;
         }
 
-        UIScene* const dialog = WorldHook4_util_82260128(owner, player, true);
+        UIScene* const dialog = IngameView_GetDialogScene(owner, player, true);
         UIScene* const countdown = IngameView_GetCountdownScene(owner, player);
         const bool dialogOpen = dialog && static_cast<DialogScene*>(dialog)->boxState == kDialogBoxOpen;
-        const uint32_t pauseHeld = WorldHook4_util_8225E4E8(owner, player) && (dialogOpen || countdown);
+        const uint32_t scoreHeld = IngameView_GetChallengeScoreTimeScene(owner, player) && (dialogOpen || countdown);
         const uint32_t faceHeld = IngameView_GetFaceButtonMenuScene(owner, player) && dialogOpen;
-        if (pauseHeld != top->heldMenus[slot])
+        if (scoreHeld != top->heldMenus[slot])
         {
-            if (UIScene* const scene = WorldHook4_util_8225E4E8(owner, player))
-                scene->hideCount += pauseHeld ? 1 : -1;
-            top->heldMenus[slot] = pauseHeld;
+            if (UIScene* const scene = IngameView_GetChallengeScoreTimeScene(owner, player))
+                scene->hideCount += scoreHeld ? 1 : -1;
+            top->heldMenus[slot] = scoreHeld;
         }
         if (faceHeld != top->heldMenus[2 + slot])
         {

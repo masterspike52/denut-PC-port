@@ -32,27 +32,27 @@ static_assert(sizeof(EntityAvatarPortalParams) == 0x288);
 const ObjectClass* EntityAvatarPortal_GetClass();                               // 0x8240D0F8
 void EntityAvatarPortal_GetSize(ObjectSizes* sizes);                            // 0x8240D0E0
 int32_t EntityAvatarPortal_Init(Object* object, const ObjCreateParams* params); // 0x8240D198
-void EntityAvatarPortal_Slot5(Entity* entity, GameWorld* world);                // 0x8240D758
-WorldDrawEntry* EntityAvatarPortal_Slot12(Entity* entity, void* const* localPlayers,
+void EntityAvatarPortal_Step(Entity* entity, GameWorld* world);                // 0x8240D758
+WorldDrawEntry* EntityAvatarPortal_AddToDrawList(Entity* entity, void* const* localPlayers,
                                                        WorldDrawList* list); // 0x8240DD10
 void EntityAvatarPortal_HandleMessage(Object* object, void* message);        // 0x8240DED8
-void EntityAvatarPortal_Slot6(Entity* entity, GameWorld* world);             // 0x8240E2B0
+void EntityAvatarPortal_StepAfterPhysics(Entity* entity, GameWorld* world);             // 0x8240E2B0
 
 // Finds the level's world and act, and with them the picture and the indicator; always gives 1.
-int32_t UsesStr_activating_helper(Entity* entity, const EntityAvatarPortalParams* params); // 0x8240D558
+int32_t EntityAvatarPortal_SetUpDestination(Entity* entity, const EntityAvatarPortalParams* params); // 0x8240D558
 // Pulls the player and its ride into the portal, then loads the level.
-void UsesStr_dlc_enterdlc1doordialogue_helper(Entity* entity, Entity* player); // 0x8240E478
-void UsesStr_dlc_enterdlc1doordialogue_callback(void* entity);                 // 0x8221B718, with the player in
+void EntityAvatarPortal_PullPlayerIn(Entity* entity, Entity* player); // 0x8240E478
+void EntityAvatarPortal_LoadLevel(void* entity);                 // 0x8221B718, with the player in
 void EntityAvatarPortal_ShowEnterPrompt(Entity* entity, Entity* player);       // 0x8240E580
 void EntityAvatarPortal_HideEnterPrompt(Entity* entity, Entity* player);       // 0x8240E6E0
 int32_t EntityAvatarPortal_TryActivate(Entity* entity);                        // 0x8240E750, 1 if it went on a state
 void EntityAvatarPortal_SetState(Entity* entity, uint32_t state);              // 0x8240E860
 void EntityAvatarPortal_CreateTriggerPhantom(Entity* entity);                  // 0x8240E950
-void UsesStr_dlc_enterdlc1doordialogue_helper_8240EAF8(Entity* entity);        // 0x8240EAF8, places the digits
+void EntityAvatarPortal_PlaceDigits(Entity* entity);        // 0x8240EAF8, places the digits
 // The step of the picture's emitters: their U offset is the float at the context.
-void Matrix_Translation_flt_82000C20_8240F8C0(const RenderGraphEmitterDesc* desc, RenderGraphEffects* effects,
+void EntityAvatarPortal_ShiftPicture(const RenderGraphEmitterDesc* desc, RenderGraphEffects* effects,
                                               RenderGraphEmitter* emitter, float dt, void* context); // 0x8240F8C0
-void UsesStr_file81(Entity* entity);                           // 0x8240F8E0, gives the emitters that step
-int32_t EntityAvatarPortal_util_8240F9F8(Entity* entity);      // 0x8240F9F8, adds the indicator; 1 if it did
-void EntityAvatarPortal_util_8240FA80(Entity* entity);         // 0x8240FA80, and the one for the first portal
-void EntityAvatarPortal_GetClass_callback_helper_8240FB50(Entity* entity); // 0x8240FB50, asks for the cutscene
+void EntityAvatarPortal_HookPictureEmitters(Entity* entity);                           // 0x8240F8E0, gives the emitters that step
+int32_t EntityAvatarPortal_AddIndicators(Entity* entity);      // 0x8240F9F8, adds the indicator; 1 if it did
+void EntityAvatarPortal_AddFirstPortalIndicator(Entity* entity);         // 0x8240FA80, and the one for the first portal
+void EntityAvatarPortal_RequestOpeningCutscene(Entity* entity); // 0x8240FB50, asks for the cutscene

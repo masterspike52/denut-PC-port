@@ -1,6 +1,6 @@
 #include "assets/record_types.h"
 
-// State tables: EntityAC8_State rows, in game/entity.h, to the asset's end.
+// State tables: ActorBodyStateEntry rows, in game/entity.h, to the asset's end.
 namespace assets
 {
 namespace

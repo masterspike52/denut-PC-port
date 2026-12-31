@@ -37,14 +37,14 @@ struct AnimMixParams
 };
 
 // Event 4 as the Xbox records it: 0x40 bytes, with the mix params in their 32-bit layout.
-struct LevelScriptEvent4
+struct LevelScriptEventAnimPlayed
 {
     uint32_t id;   // the entity's handle id
     int32_t slot;  // 0x04
     AssetId anim;  // 0x08
     uint32_t params[13]; // 0x0C
 };
-static_assert(sizeof(LevelScriptEvent4) == 0x40);
+static_assert(sizeof(LevelScriptEventAnimPlayed) == 0x40);
 
 // The params in their 32-bit layout; the Xbox records the asset pointer, which doesn't fit, so it's 0 here.
 inline void AnimMixParams_Pack(const AnimMixParams* params, uint32_t* out)
@@ -56,31 +56,31 @@ inline void AnimMixParams_Pack(const AnimMixParams* params, uint32_t* out)
 }
 
 // Folded getters on an animation's playhead; the Xbox shares them with unrelated classes.
-float GetF32_8(const AnimPlayhead* playhead);                   // 0x822759D0
+float AnimPlayhead_GetSpeed(const AnimPlayhead* playhead);                   // 0x822759D0
 float AnimPlayhead_GetTime(const AnimPlayhead* playhead);       // 0x8220FCF0
-float GetF32_8_wrapper(const AnimClip* clip);                   // 0x822084C0
+float AnimClip_GetSpeed(const AnimClip* clip);                   // 0x822084C0
 float AnimPlayhead_GetTime_thisadj(const AnimClip* clip);       // 0x822086C0
-bool Animation_shared(const AnimClip* clip);                    // 0x8223DB08, it runs backwards
-int32_t XuiAssetProtocol_GetTotalSize_thunk(const AnimClip* clip); // 0x822302C0, its play state
-float entityStateDizzy_util(const AnimClip* clip);              // 0x8224D330, its asset's length
+bool AnimClip_IsReversed(const AnimClip* clip);                    // 0x8223DB08, it runs backwards
+int32_t AnimClip_GetWrapMode(const AnimClip* clip); // 0x822302C0, its wrapMode
+float AnimClip_GetLength(const AnimClip* clip);              // 0x8224D330, its asset's length
 
 // Playhead moves; each wraps, stops or turns back at the ends by the playhead's wrapMode.
-void AnimPlayhead_SetLength(AnimPlayhead* playhead, float rate, float length); // 0x821E69C8
-void AnimPlayhead_SetLength_thunk(AnimClip* clip, float rate);                 // 0x821DDA18
-void AnimPlayhead_SetLength_thunk_82C68758(AnimEventCursor* cursor, float rate, float length); // 0x82C68758
-void entityStateDriveVehicle_util_helper_8223B790(AnimPlayhead* playhead, float speed, float length); // 0x8223B790
-void entityStateDriveVehicle_util_helper(AnimClip* clip, float speed);      // 0x8223C6E0
+void AnimPlayhead_SetSpeed(AnimPlayhead* playhead, float rate, float length); // 0x821E69C8
+void AnimClip_SetSpeed(AnimClip* clip, float rate);                 // 0x821DDA18
+void AnimEventCursor_SetSpeed(AnimEventCursor* cursor, float rate, float length); // 0x82C68758
+void AnimPlayhead_SetDuration(AnimPlayhead* playhead, float duration, float length); // 0x8223B790
+void AnimClip_SetDuration(AnimClip* clip, float duration);      // 0x8223C6E0
 void AnimPlayhead_SetReverse(AnimPlayhead* playhead, int32_t reverse);      // 0x82234C50
 void AnimClip_SetReverse(AnimClip* clip, int32_t reverse);                  // 0x8223C788
-void AnimPlayhead_SetPosition(AnimClip* clip, float time);                  // 0x82207950
-void AnimPlayhead_Advance(AnimClip* clip, float dt);                        // 0x82214918
-void AnimClip_SetPosition(AnimEventCursor* cursor, float time);             // 0x82C68740
+void AnimClip_MoveToTime(AnimClip* clip, float time);                  // 0x82207950
+void AnimClip_Advance(AnimClip* clip, float dt);                        // 0x82214918
+void AnimEventCursor_SetPosition(AnimEventCursor* cursor, float time);             // 0x82C68740
 void AnimClipNode_SetTime(AnimClipNode* node, float time, bool rootMotion); // 0x82207958
 void AnimClipNode_SetSpeed(AnimClipNode* node, float speed);                // 0x8223C790
-void AnimClipNode_SetSignedSpeed(AnimClipNode* node, float speed);          // 0x8223C6F0
-void NetMessage_vf18_thisadj(AnimClip* clip, int32_t value);                // 0x821D37A8, sets its wrapMode
-void ModelAttachments_util(AnimClip* clip, float time);                     // 0x82205A08, sets its previousTime
-void Common_util_822084C8(Entity* entity, int32_t slot, float time);        // 0x822084C8, seeks the slot
+void AnimClipNode_SetDuration(AnimClipNode* node, float duration);          // 0x8223C6F0
+void AnimClip_SetWrapMode(AnimClip* clip, int32_t value);                // 0x821D37A8, sets its wrapMode
+void AnimClip_SetPreviousTime(AnimClip* clip, float time);                     // 0x82205A08, sets its previousTime
+void Avatar_SetAnimLayerTime(Entity* entity, int32_t slot, float time);        // 0x822084C8, seeks the slot
 
 bool Animation_IsFinished(const Animation* animation); // 0x82230210
 AnimRef* AnimRef_Init(AnimRef* ref, const AssetId* id); // 0x82257360
@@ -99,13 +99,13 @@ inline void AnimMixParams_Unpack(const uint32_t* in, AnimMixParams* params)
 // An entity's animation layers; each records its event while the current level script records.
 void Avatar_ClearAnimLayer(Entity* entity, int32_t layer);                           // 0x8229B078, event 5
 void Avatar_SetAnimLayerSpeed(Entity* entity, int32_t layer, float speed);           // 0x8229B380, event 6
-void Common_util_8229B1C8(Entity* entity, int32_t layer, int32_t value);             // 0x8229B1C8, event 7
+void Avatar_SetAnimLayerWrapMode(Entity* entity, int32_t layer, int32_t value);             // 0x8229B1C8, event 7
 void Avatar_SetAnimLayerDirection(Entity* entity, int32_t layer, int32_t backwards); // 0x8229B288, event 8
-void Actor_SetAnimSlotSpeed(Entity* entity, int32_t layer, float speed);             // 0x8223AB78, event 10
-void entityStateKnockDown_util_8229B440(Entity* entity, int32_t layer, float value, int32_t unk); // 0x8229B440, 11
+void Actor_SetAnimSlotDuration(Entity* entity, int32_t layer, float duration);             // 0x8223AB78, event 10
+void Avatar_SetAnimLayerPlayFade(Entity* entity, int32_t layer, float value, int32_t unk); // 0x8229B440, 11
 void Avatar_FadeOutAnimLayer(Entity* entity, int32_t layer, float fade, int32_t clearsSlot); // 0x8229B4F0, event 12
-void Common_util_8229B5A8(Entity* entity, int32_t layer);                            // 0x8229B5A8, event 13
-void Common_util_8229B650(Entity* entity, int32_t layer);                            // 0x8229B650, event 14
+void Avatar_HoldAnimLayer(Entity* entity, int32_t layer);                            // 0x8229B5A8, event 13
+void Avatar_ReleaseAnimLayer(Entity* entity, int32_t layer);                            // 0x8229B650, event 14
 
 struct GameWorld;
-void avatar_util_8221AB58(Entity* entity, GameWorld* world); // 0x8221AB58, poses its model
+void Entity_PoseModel(Entity* entity, GameWorld* world); // 0x8221AB58, poses its model

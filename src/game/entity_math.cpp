@@ -107,7 +107,7 @@ const SkeletonBone* RequireBone(const SkeletonBone* bone)
 
 constexpr int kModelBoneSlotsSlot = 6;    // per bone, its skeleton slot or 0xFF for none
 constexpr int kModelNodesSlot = 9;        // a count, then nodes of kModelNodeStride bytes starting with a 16-bit id
-constexpr int kModelKindEntriesSlot = 10; // a count, a word, then entries that give their own size in byte 1
+constexpr int kModelSpheresSlot = 10; // a count, a word, then entries that give their own size in byte 1
 constexpr size_t kModelNodeStride = 0x44;
 
 const ModelChunks* ChunksOf(const ModelAsset* model)
@@ -125,10 +125,10 @@ const uint8_t* EntityModelChunk(const Entity* entity, int slot)
 }
 
 // The render graph the model's graph chunk starts with the address of.
-const ModelAsset_10_54* GraphOfModel(const void* model)
+const RenderGraph* GraphOfModel(const void* model)
 {
     const void* const chunk = ChunksOf(static_cast<const ModelAsset*>(model))->chunks[kModelRenderGraphSlot];
-    return reinterpret_cast<const ModelAsset_10_54*>(Caff_Pointer(*static_cast<const uint32_t*>(chunk)));
+    return reinterpret_cast<const RenderGraph*>(Caff_Pointer(*static_cast<const uint32_t*>(chunk)));
 }
 
 uint16_t ReadU16(const uint8_t* p)
@@ -146,14 +146,14 @@ int32_t ReadS32(const uint8_t* p)
 }
 
 // The next of the model's kind entries: byte 1 is an entry's size, and a size of 0 ends the walk.
-const uint8_t* NextKindEntry(const uint8_t* entry)
+const uint8_t* NextModelSphere(const uint8_t* entry)
 {
     const uint8_t size = entry[1];
     return size ? entry + size : nullptr;
 }
 
 // Whether an entry is of one of the kinds, has a bone and isn't switched off.
-bool KindEntryMatches(const uint8_t* entry, uint32_t kinds)
+bool ModelSphereMatches(const uint8_t* entry, uint32_t kinds)
 {
     const uint32_t shift = ReadU16(entry + 2) & 63; // slw: shifts of 32 and over give 0
     const uint32_t bit = shift < 32 ? 1u << shift : 0;
@@ -193,7 +193,7 @@ float Math_Sqrt(float x)
 }
 
 // 0x821D37B0
-float Math_Sqrt_flt_82000C1C(float x)
+float Math_InverseSqrt(float x)
 {
     return 1.0f / Math_Sqrt(x);
 }
@@ -247,7 +247,7 @@ float Quaternion_ToAxisAngle(const Vec4* q, float* axis)
         axis[0] = 1.0f;
         return 0.0f;
     }
-    const float scale = Math_Sqrt_flt_82000C1C(q->x * q->x + q->y * q->y + q->z * q->z);
+    const float scale = Math_InverseSqrt(q->x * q->x + q->y * q->y + q->z * q->z);
     axis[0] = q->x * scale;
     axis[1] = scale * q->y;
     axis[2] = scale * q->z;
@@ -318,7 +318,7 @@ bool EulerAngles_IsZero(const float* angles)
 }
 
 // 0x823665E0. Turns the angle toward the target by speed times time, at most pi; the result is wrapped to 0..2pi.
-float Common_util_823665E0(float angle, float target, float speed, float time)
+float Angle_StepToward(float angle, float target, float speed, float time)
 {
     constexpr float kInvTwoPi = 0.15915494f;             // flt_82109928
     constexpr float kPi = 3.14159274f;                   // flt_82109804
@@ -353,7 +353,7 @@ float* EulerAngles_Difference(float* out, const float* a, const float* b)
 
 // 0x82368C30. Whether the two sets of angles make the same rotation: their normalised quaternions match, or one
 // matches the other negated, to within 0.000001.
-bool WorldHook3_helper_82368C30(const float* a, const float* b)
+bool EulerAngles_AreSameRotation(const float* a, const float* b)
 {
     constexpr float kTolerance = 0.000001f;
     const Vec4 first = Quat_Normalize(Quat_FromEuler(a));
@@ -614,17 +614,17 @@ void Euler_FromMatrixNormalized(float* out, const Matrix44& matrix)
 
 // 0x823695B8. Euler_FromMatrixNormalized with the matrix by value; the Xbox scales the rows by a reciprocal square
 // root estimate rather than a full one.
-float* Euler_FromMatrix_823695B8(float* out, Matrix44 matrix)
+float* Euler_FromMatrixByValue(float* out, Matrix44 matrix)
 {
     Euler_FromMatrixNormalized(out, matrix);
     return out;
 }
 
 // 0x82217FD0. The entity's angles from its rotation, plus its parent frame's when it has a parent.
-void Common_util_82217FD0(Entity* entity, float* out)
+void Entity_GetWorldAngles(Entity* entity, float* out)
 {
     float base[3] = {0.0f, 0.0f, 0.0f};
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
         Euler_FromMatrixNormalized(base, entity->attachment->parentFrame);
 
     const Vec4 q = entity->rotation;
@@ -657,7 +657,7 @@ void Common_util_82217FD0(Entity* entity, float* out)
 }
 
 // 0x82211A40. A bone's matrix, or the identity when the slot has no bones.
-void Class82004438_util_82211A40(Matrix44* out, const EntityBones* bones, int32_t index)
+void EntityBones_GetMatrix(Matrix44* out, const EntityBones* bones, int32_t index)
 {
     if (bones->hasNoBones)
     {
@@ -672,7 +672,7 @@ void Class82004438_util_82211A40(Matrix44* out, const EntityBones* bones, int32_
 }
 
 // 0x82217308. Sets the bone's matrix, stored transposed, unless the slot has no bones.
-void Common_util_82217308(EntityBones* bones, int32_t index, const Matrix44& m)
+void EntityBones_SetMatrix(EntityBones* bones, int32_t index, const Matrix44& m)
 {
     if (bones->hasNoBones)
         return;
@@ -683,7 +683,7 @@ void Common_util_82217308(EntityBones* bones, int32_t index, const Matrix44& m)
 }
 
 // 0x8222B7B8
-int32_t ModelInstance_SkeletonBoneCount_8222B7B8(const ModelAsset_10_54* graph)
+int32_t RenderGraph_GetBoneCount(const RenderGraph* graph)
 {
     const auto* const skeleton = reinterpret_cast<const Skeleton*>(Caff_Pointer(graph->skeleton));
     return skeleton ? Skeleton_GetBoneCount(skeleton) : 0;
@@ -691,7 +691,7 @@ int32_t ModelInstance_SkeletonBoneCount_8222B7B8(const ModelAsset_10_54* graph)
 
 // 0x82210520. Turns angle the short way to target by gain times the gap, held between minStep and maxStep, per
 // second and never past it; the result is wrapped to 0 to 2 pi.
-float Common_util_82210520(float angle, float target, float minStep, float maxStep, float gain, float frameTime)
+float Angle_EaseToward(float angle, float target, float minStep, float maxStep, float gain, float frameTime)
 {
     constexpr double kTwoPi = 6.2831854820251465; // dbl_82109930
     constexpr double kAlmostHalf = 0.49999999;    // dbl_82109918
@@ -713,19 +713,19 @@ float Common_util_82210520(float angle, float target, float minStep, float maxSt
 }
 
 // 0x82210708. The bone count of the render graph instance[0] leads to, or 0 without a skeleton.
-int32_t Common_util_82210708(void** instance)
+int32_t ModelInstance_GetBoneCount(void** instance)
 {
-    const ModelAsset_10_54* const graph = GraphOfModel(instance[0]);
-    if (!ModelInstance_SkeletonBoneCount(graph))
+    const RenderGraph* const graph = GraphOfModel(instance[0]);
+    if (!RenderGraph_HasSkeleton(graph))
         return 0;
-    return ModelInstance_SkeletonBoneCount_8222B7B8(graph);
+    return RenderGraph_GetBoneCount(graph);
 }
 
 // 0x82212020. A skeleton bone of the render graph instance[0] leads to; null without a skeleton.
-SkeletonBone* Common_util_82212020(void** instance, uint32_t index)
+SkeletonBone* ModelInstance_GetSkeletonBone(void** instance, uint32_t index)
 {
-    const ModelAsset_10_54* const graph = GraphOfModel(instance[0]);
-    if (!ModelInstance_SkeletonBoneCount(graph))
+    const RenderGraph* const graph = GraphOfModel(instance[0]);
+    if (!RenderGraph_HasSkeleton(graph))
         return nullptr;
     SkeletonBone* bones;
     ModelInstance_GetBoneArray(graph, &bones);
@@ -733,7 +733,7 @@ SkeletonBone* Common_util_82212020(void** instance, uint32_t index)
 }
 
 // 0x82219C48. The bone's skeleton slot in the entity's model, or -1.
-int32_t Common_util_82219C48(const Entity* entity, int16_t bone)
+int32_t Entity_GetSkeletonBoneIndex(const Entity* entity, int16_t bone)
 {
     const uint8_t* const slots = EntityModelChunk(entity, kModelBoneSlotsSlot);
     const uint8_t slot = slots ? slots[bone] : 0xFF;
@@ -741,14 +741,14 @@ int32_t Common_util_82219C48(const Entity* entity, int16_t bone)
 }
 
 // 0x821EE470. A point in a bone's space, through the bone and then the matrix when there is one.
-void Common_util_821EE470(const EntityAudioPoint10* point, const Matrix44* matrix, const EntityBones* bones,
+void ModelNode_GetPosition(const ModelNode* point, const Matrix44* matrix, const EntityBones* bones,
                           Vec4* out)
 {
     *out = Vec4{point->x, point->y, point->z, 0.0f};
     if (point->bone >= 0)
     {
         Matrix44 bone;
-        Class82004438_util_82211A40(&bone, bones, point->bone);
+        EntityBones_GetMatrix(&bone, bones, point->bone);
         *out = TransformPoint(out->x, out->y, out->z, bone);
     }
     if (matrix)
@@ -756,22 +756,22 @@ void Common_util_821EE470(const EntityAudioPoint10* point, const Matrix44* matri
 }
 
 // 0x82220750. A skeleton bone's position through its matrix and the entity's transform.
-void Common_util_82220750(Entity* entity, uint16_t index, Vec4* out)
+void Entity_GetBonePosition(Entity* entity, uint16_t index, Vec4* out)
 {
     Matrix44 bone;
-    Class82004438_util_82211A40(&bone, EntityBoneSlot(entity), index);
+    EntityBones_GetMatrix(&bone, EntityBoneSlot(entity), index);
     const Matrix44 m = Multiply(bone, entity->transform);
-    const SkeletonBone* node = RequireBone(Common_util_82212020(entity->model, index));
+    const SkeletonBone* node = RequireBone(ModelInstance_GetSkeletonBone(entity->model, index));
     *out = TransformPoint(node->position[0], node->position[1], node->position[2], m);
 }
 
 // 0x822366E8. The angles of a skeleton bone's frame in the world.
-void Common_util_822366E8(Entity* entity, uint16_t index, float* out)
+void Entity_GetBoneAngles(Entity* entity, uint16_t index, float* out)
 {
     const EntityBones* bones = EntityBoneSlot(entity);
-    const SkeletonBone* node = RequireBone(Common_util_82212020(entity->model, index));
+    const SkeletonBone* node = RequireBone(ModelInstance_GetSkeletonBone(entity->model, index));
     Matrix44 bone;
-    Class82004438_util_82211A40(&bone, bones, index);
+    EntityBones_GetMatrix(&bone, bones, index);
     Matrix44 m = Multiply(entity->transform, bone);
     m.r[3] = TransformPoint(node->position[0], node->position[1], node->position[2], m);
     Euler_FromMatrixNormalized(out, m);
@@ -817,26 +817,26 @@ Vec4 Sub(const Vec4& a, const Vec4& b)
 } // namespace
 
 // 0x82282ED8. A bone's frame in the world: its position, then its matrix, then transform.
-void Vehicle_util_82282ED8(Matrix44* out, const EntityBones* bones, const Matrix44& transform,
+void SkeletonBone_GetWorldFrame(Matrix44* out, const EntityBones* bones, const Matrix44& transform,
                            const SkeletonBone* bone, uint16_t index)
 {
     Matrix44 matrix;
-    Class82004438_util_82211A40(&matrix, bones, index);
+    EntityBones_GetMatrix(&matrix, bones, index);
     const Matrix44 position = Translation(bone->position[0], bone->position[1], bone->position[2]);
     *out = Multiply(Multiply(position, matrix), transform);
 }
 
 // 0x8229B8B0. The Xbox reads the bone slot without checking world or model.
-void PhysicsPoseNode_util(Matrix44* out, Entity* entity, uint16_t index)
+void Entity_GetBoneFrame(Matrix44* out, Entity* entity, uint16_t index)
 {
     const auto* bones = static_cast<const EntityBones*>(
         reinterpret_cast<const ModelInstance*>(entity->model)->boneSlots[entity->world->frameIndex]);
-    const SkeletonBone* bone = RequireBone(Common_util_82212020(entity->model, index));
-    Vehicle_util_82282ED8(out, bones, entity->transform, bone, index);
+    const SkeletonBone* bone = RequireBone(ModelInstance_GetSkeletonBone(entity->model, index));
+    SkeletonBone_GetWorldFrame(out, bones, entity->transform, bone, index);
 }
 
 // 0x82253E18. A point's bone through the matrix; with local set, the point's own frame goes first.
-void avatar_util_82253E18(const EntityAudioPoint10* point, const Matrix44* matrix, const EntityBones* bones,
+void ModelNode_GetFrame(const ModelNode* point, const Matrix44* matrix, const EntityBones* bones,
                           Matrix44* out, int32_t local)
 {
     if (point->bone == -1)
@@ -847,7 +847,7 @@ void avatar_util_82253E18(const EntityAudioPoint10* point, const Matrix44* matri
     {
         const Matrix44 m = *matrix;
         Matrix44 bone;
-        Class82004438_util_82211A40(&bone, bones, point->bone);
+        EntityBones_GetMatrix(&bone, bones, point->bone);
         *out = Multiply(bone, m);
     }
     if (local)
@@ -861,10 +861,10 @@ void avatar_util_82253E18(const EntityAudioPoint10* point, const Matrix44* matri
 }
 
 // 0x821E13C8. The angles of the point's frame through its bone and the matrix.
-void actorBody_util(const EntityAudioPoint10* point, const Matrix44* matrix, const EntityBones* bones, float* out)
+void ModelNode_GetAngles(const ModelNode* point, const Matrix44* matrix, const EntityBones* bones, float* out)
 {
     Matrix44 frame;
-    avatar_util_82253E18(point, matrix, bones, &frame, 1);
+    ModelNode_GetFrame(point, matrix, bones, &frame, 1);
     float angles[3];
     Euler_FromMatrixNormalized(angles, frame);
     out[0] = angles[0];
@@ -873,7 +873,7 @@ void actorBody_util(const EntityAudioPoint10* point, const Matrix44* matrix, con
 }
 
 // 0x822B0E08. The entity's model node with the id, or null.
-const EntityAudioPoint10* avatar_FindModelNodeById(const Entity* entity, uint16_t id)
+const ModelNode* avatar_FindModelNodeById(const Entity* entity, uint16_t id)
 {
     const uint8_t* const list = EntityModelChunk(entity, kModelNodesSlot);
     if (!list)
@@ -882,13 +882,13 @@ const EntityAudioPoint10* avatar_FindModelNodeById(const Entity* entity, uint16_
     for (const uint8_t* node = list + 4; node < end; node += kModelNodeStride)
     {
         if (ReadU16(node) == id)
-            return reinterpret_cast<const EntityAudioPoint10*>(node);
+            return reinterpret_cast<const ModelNode*>(node);
     }
     return nullptr;
 }
 
 // 0x822B0E88. The next model node with the id after *cursor, or the first while it's null; false when none is left.
-bool avatar_FindNextModelNodeById(const Entity* entity, const EntityAudioPoint10** cursor, uint16_t id)
+bool avatar_FindNextModelNodeById(const Entity* entity, const ModelNode** cursor, uint16_t id)
 {
     const uint8_t* const list = EntityModelChunk(entity, kModelNodesSlot);
     if (!list)
@@ -900,7 +900,7 @@ bool avatar_FindNextModelNodeById(const Entity* entity, const EntityAudioPoint10
     {
         if (ReadU16(node) == id)
         {
-            *cursor = reinterpret_cast<const EntityAudioPoint10*>(node);
+            *cursor = reinterpret_cast<const ModelNode*>(node);
             return true;
         }
     }
@@ -908,7 +908,7 @@ bool avatar_FindNextModelNodeById(const Entity* entity, const EntityAudioPoint10
 }
 
 // 0x822DD730. The point through the entry's bone (its 16 bits at 8, -1 for none), then through the matrix.
-void actor_util_helper_822DD730(const uint8_t* entry, const Matrix44* matrix, const EntityBones* bones,
+void ModelSphere_TransformPoint(const uint8_t* entry, const Matrix44* matrix, const EntityBones* bones,
                                 const Vec4* point, Vec4* out)
 {
     Vec4 v = *point;
@@ -916,7 +916,7 @@ void actor_util_helper_822DD730(const uint8_t* entry, const Matrix44* matrix, co
     if (bone != -1)
     {
         Matrix44 m;
-        Class82004438_util_82211A40(&m, bones, bone);
+        EntityBones_GetMatrix(&m, bones, bone);
         v = TransformPoint(point->x, point->y, point->z, m);
     }
     *out = v;
@@ -926,16 +926,16 @@ void actor_util_helper_822DD730(const uint8_t* entry, const Matrix44* matrix, co
 
 // 0x822DD3A8. The entry's point (floats at 0x10) through its bone and the matrix into out; returns how far its
 // length (the float at 0x0C) along x reaches once moved the same way.
-float actor_util_822DD3A8(const uint8_t* entry, const Matrix44* matrix, const EntityBones* bones, Vec4* out)
+float ModelSphere_GetCentreAndRadius(const uint8_t* entry, const Matrix44* matrix, const EntityBones* bones, Vec4* out)
 {
     float raw[4];
     std::memcpy(raw, entry + 0x10, sizeof(raw));
     Vec4 point{raw[0], raw[1], raw[2], 0.0f};
-    actor_util_helper_822DD730(entry, matrix, bones, &point, out);
+    ModelSphere_TransformPoint(entry, matrix, bones, &point, out);
     float length;
     std::memcpy(&length, entry + 0x0C, sizeof(length));
     point.x = length + point.x;
-    actor_util_helper_822DD730(entry, matrix, bones, &point, &point);
+    ModelSphere_TransformPoint(entry, matrix, bones, &point, &point);
     // The Xbox takes the square root from a reciprocal estimate refined once.
     const Vec4 d = Sub(*out, point);
     return std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
@@ -943,11 +943,11 @@ float actor_util_822DD3A8(const uint8_t* entry, const Matrix44* matrix, const En
 
 // 0x82323E28. The next entry of one of the kinds after the one given, wrapping round to the start; null when
 // none matches. The Xbox walks past a null entry when after isn't in the list.
-const uint8_t* WispTrailEffect_util_helper(const Entity* entity, uint32_t kinds, const uint8_t* after)
+const uint8_t* Entity_FindNextModelSphere(const Entity* entity, uint32_t kinds, const uint8_t* after)
 {
     if (!kinds)
         return nullptr;
-    const uint8_t* const list = EntityModelChunk(entity, kModelKindEntriesSlot);
+    const uint8_t* const list = EntityModelChunk(entity, kModelSpheresSlot);
     if (!list)
         return nullptr;
     const int32_t count = ReadS32(list);
@@ -958,32 +958,32 @@ const uint8_t* WispTrailEffect_util_helper(const Entity* entity, uint32_t kinds,
     {
         while (index < count && entry != after)
         {
-            entry = NextKindEntry(entry);
+            entry = NextModelSphere(entry);
             ++index;
         }
-        entry = NextKindEntry(entry);
+        entry = NextModelSphere(entry);
         ++index;
     }
     const int32_t before = index < count ? index : count;
     for (; index < count; ++index)
     {
-        if (KindEntryMatches(entry, kinds))
+        if (ModelSphereMatches(entry, kinds))
             return entry;
-        entry = NextKindEntry(entry);
+        entry = NextModelSphere(entry);
     }
     entry = first;
     for (int32_t i = 0; i < before; ++i)
     {
-        if (KindEntryMatches(entry, kinds))
+        if (ModelSphereMatches(entry, kinds))
             return entry;
-        entry = NextKindEntry(entry);
+        entry = NextModelSphere(entry);
     }
     return nullptr;
 }
 
 // 0x82323F90. The next node of the kinds after *node: its point and its reach into scale. Without one, the
 // entity's position and scale; without an entity, zero and 1.
-void WispTrailEffect_util(Entity* entity, float* scale, Vec4* out, uint32_t kinds, const void** node)
+void Entity_GetNextModelSphere(Entity* entity, float* scale, Vec4* out, uint32_t kinds, const void** node)
 {
     if (!entity)
     {
@@ -992,7 +992,7 @@ void WispTrailEffect_util(Entity* entity, float* scale, Vec4* out, uint32_t kind
         return;
     }
     const uint8_t* const found =
-        WispTrailEffect_util_helper(entity, kinds, static_cast<const uint8_t*>(*node));
+        Entity_FindNextModelSphere(entity, kinds, static_cast<const uint8_t*>(*node));
     if (!found)
     {
         *out = entity->position;
@@ -1001,21 +1001,21 @@ void WispTrailEffect_util(Entity* entity, float* scale, Vec4* out, uint32_t kind
     }
     *node = found;
     Vec4 point;
-    *scale = actor_util_822DD3A8(found, &entity->transform, EntityBoneSlot(entity), &point);
+    *scale = ModelSphere_GetCentreAndRadius(found, &entity->transform, EntityBoneSlot(entity), &point);
     *out = point;
 }
 
 // 0x82324058. The next model node with the id after *node, else the first: its position and angles in the world.
 // Without one, the entity's position; without an entity, zero.
-void World_util_helper_82324058(Entity* entity, Vec4* out, float* angles, uint16_t id, const void** node)
+void Entity_GetNextModelNode(Entity* entity, Vec4* out, float* angles, uint16_t id, const void** node)
 {
     if (!entity)
     {
         *out = Vec4{kVecZero.x, kVecZero.y, kVecZero.z, kVecZero.w};
         return;
     }
-    const EntityAudioPoint10* found = nullptr;
-    auto* cursor = reinterpret_cast<const EntityAudioPoint10**>(node);
+    const ModelNode* found = nullptr;
+    auto* cursor = reinterpret_cast<const ModelNode**>(node);
     if (*cursor && avatar_FindNextModelNodeById(entity, cursor, id))
         found = *cursor;
     else
@@ -1025,23 +1025,23 @@ void World_util_helper_82324058(Entity* entity, Vec4* out, float* angles, uint16
         *out = entity->position;
         return;
     }
-    Common_util_821EE470(found, &entity->transform, EntityBoneSlot(entity), out);
-    actorBody_util(found, &entity->transform, EntityBoneSlot(entity), angles);
+    ModelNode_GetPosition(found, &entity->transform, EntityBoneSlot(entity), out);
+    ModelNode_GetAngles(found, &entity->transform, EntityBoneSlot(entity), angles);
     *node = found;
 }
 
 // 0x8229C308. The parent's anchor frame, moved so point lands on it unless one of them is already within 0.1.
 // With the anchor near point, out is left as it was.
-void avatar_util_helper_8229C308(Entity* entity, Matrix44* out, const EntityAudioPoint10* point,
-                                 const EntityAudioPoint10* anchor)
+void Entity_GetFrameFromAttachPoints(Entity* entity, Matrix44* out, const ModelNode* point,
+                                 const ModelNode* anchor)
 {
-    Entity* const parent = Common_util_822179F0(entity);
+    Entity* const parent = Entity_GetParent(entity);
     Matrix44 frame;
-    avatar_util_82253E18(anchor, &parent->transform, EntityBoneSlot(parent), &frame, 1);
+    ModelNode_GetFrame(anchor, &parent->transform, EntityBoneSlot(parent), &frame, 1);
     const Vec4 origin = TransformPoint(0.0f, 0.0f, 0.0f, frame);
     const Vec4 position = entity->position;
     Vec4 at;
-    Common_util_821EE470(point, &entity->transform, EntityBoneSlot(entity), &at);
+    ModelNode_GetPosition(point, &entity->transform, EntityBoneSlot(entity), &at);
     if (!WithinTenth(Sub(origin, position)) && !WithinTenth(Sub(origin, at)))
     {
         *out = frame;
@@ -1059,11 +1059,11 @@ bool avatar_Hide(Entity* entity, int32_t freeEnvironment)
     bool released = false;
     for (int32_t slot = 0; slot < 2; ++slot)
     {
-        if (EntityAvatarPitStop_util(entity, slot, freeEnvironment))
+        if (avatar_HideInSlot(entity, slot, freeEnvironment))
             released = true;
     }
     if (released)
-        Common_util_82529A80(entity);
+        LevelScript_RecordVisibility(entity);
     return released;
 }
 
@@ -1073,17 +1073,17 @@ bool avatar_Show(Entity* entity, GameWorld* world)
     bool shown = false;
     for (int32_t slot = 0; slot < 2; ++slot)
     {
-        if (Group8221A350_8229D500(entity, world, slot))
+        if (avatar_ShowInSlot(entity, world, slot))
             shown = true;
     }
     if (shown)
-        Common_util_82529A80(entity);
+        LevelScript_RecordVisibility(entity);
     return shown;
 }
 
 // 0x8229D500. Puts the entity in the slot's three world lists unless it's there; in slot 0 its model's lights, and
 // those of the attachments, go into the world environment. False while removalLink is set.
-bool Group8221A350_8229D500(Entity* entity, GameWorld* world, int32_t slot)
+bool avatar_ShowInSlot(Entity* entity, GameWorld* world, int32_t slot)
 {
     constexpr float kNotYet = -1.0f; // flt_820FF2E8
     if (entity->removalLink.prev)
@@ -1102,22 +1102,22 @@ bool Group8221A350_8229D500(Entity* entity, GameWorld* world, int32_t slot)
     {
         if (auto* const instance = reinterpret_cast<ModelInstance*>(entity->model))
         {
-            Group8221A350_822E32A0(instance, world);
+            ModelInstance_AddLights(instance, world);
             for (int32_t i = 0; i < instance->attachmentCount; ++i)
             {
                 if (!instance->attachments[i].firstChild)
-                    Group8221A350_822E32A0(instance->attachments[i].instance, world);
+                    ModelInstance_AddLights(instance->attachments[i].instance, world);
             }
-            Group8221A350_822E2888(instance, world->environment, entity->transform, 1);
+            ModelInstance_PlaceLights(instance, world->environment, entity->transform, 1);
         }
     }
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
     return true;
 }
 
 // 0x8229D6B0. Takes the entity out of the slot's three world lists and clears its isShownInSlot entry. For slot 0
 // with freeEnvironment set, its model instance's world environment entries go too.
-bool EntityAvatarPitStop_util(Entity* entity, int32_t slot, int32_t freeEnvironment)
+bool avatar_HideInSlot(Entity* entity, int32_t slot, int32_t freeEnvironment)
 {
     if (!entity->isShownInSlot[slot])
         return false;
@@ -1139,17 +1139,17 @@ bool EntityAvatarPitStop_util(Entity* entity, int32_t slot, int32_t freeEnvironm
     if (freeEnvironment && slot == 0)
     {
         if (auto* const instance = reinterpret_cast<ModelInstance*>(entity->model))
-            Banjobg_util(instance, world);
+            ModelInstance_RemoveLights(instance, world);
     }
-    Common_util_82529A80(entity);
+    LevelScript_RecordVisibility(entity);
     return true;
 }
 
 // 0x822EF708. Params for a type 17 object on the entity, with tag 7 and the value.
-void EntityAvatarMiscAnimDelete_util(void* out, Entity* entity, float value)
+void EntityAvatarFxMotionBlurParams_Init(void* out, Entity* entity, float value)
 {
     auto* const params = static_cast<EntityAvatarFxMotionBlurParams*>(out);
-    Common_util_822B9B40(params);
+    AvatarParams_InitDefaults(params);
     params->size = sizeof(EntityAvatarFxMotionBlurParams);
     ObjCreateParams_SetTag(params, 7);
     String_Printf(params->definitionName, sizeof(params->definitionName), "objDefId_%s", ObjectType_Name(17));
@@ -1164,7 +1164,7 @@ void EntityAvatarMiscAnimDelete_util(void* out, Entity* entity, float value)
 
 // 0x823A5B18. Adds the entity's frame step to the time, then takes 1/30 s steps (1/25 s in 50 Hz mode) off it; at
 // each step, until one is made, a type 17 object is made with the rate when that is positive. True once made.
-bool avatar_util_823A5B18(Entity* entity, float rate, float* time)
+bool Entity_SpawnMotionBlur(Entity* entity, float rate, float* time)
 {
     const bool fiftyHz = g_fiftyHzVideo && !g_forceSixtyHz;
     *time += entity->frameTime;
@@ -1178,28 +1178,28 @@ bool avatar_util_823A5B18(Entity* entity, float rate, float* time)
         if (rate > 0.0f)
         {
             EntityAvatarFxMotionBlurParams params;
-            EntityAvatarMiscAnimDelete_util(&params, entity, rate);
+            EntityAvatarFxMotionBlurParams_Init(&params, entity, rate);
             made = Object_Create(ObjectTypes_Find(ObjCreateParams_ClassName(&params)), &params, nullptr) != nullptr;
         }
     }
     return made;
 }
 
-// 0x823A5D18. avatar_Hide, freeing environment entries; with a grid box, raises its count and the entity's unk8A8.
-bool Common_util_823A5D18(Entity* entity)
+// 0x823A5D18. avatar_Hide, freeing environment entries; with a grid box, raises its count and visibleBoxRemovedCount.
+bool Entity_RemoveFromVisibleList(Entity* entity)
 {
     avatar_Hide(entity, 1);
     if (entity->targetBox)
     {
-        Common_util_823A0B18(entity->targetBox);
-        ++entity->unk8A8;
+        TargetBox_RaiseRemovedCount(entity->targetBox);
+        ++entity->visibleBoxRemovedCount;
     }
     return true;
 }
 
 // 0x823A5D68. Keeps queryMask in savedQueryMask and clears it, lowers collidesCount and, with a grid box, raises its
-// count and unk8A0.
-bool Common_util_823A5D68(Entity* entity, bool unk)
+// count and physicalBoxRemovedCount.
+bool Entity_RemoveFromPhysicalList(Entity* entity, bool unk)
 {
     entity->savedQueryMask = entity->queryMask;
     entity->queryMask = 0;
@@ -1211,22 +1211,22 @@ bool Common_util_823A5D68(Entity* entity, bool unk)
     --entity->collidesCount;
     if (entity->targetBox)
     {
-        Common_util_823A0B18(entity->targetBox);
-        ++entity->unk8A0;
+        TargetBox_RaiseRemovedCount(entity->targetBox);
+        ++entity->physicalBoxRemovedCount;
     }
     return true;
 }
 
-// 0x823A5E00. avatar_Show; with a grid box and unk8A8 raised, lowers unk8A8, and the box's count once it reaches 0.
-// While unk8A8 stays above 0 the box's count is raised instead.
-bool Common_util_823A5E00(Entity* entity)
+// 0x823A5E00. avatar_Show; with a grid box and visibleBoxRemovedCount raised, lowers it, and the box's count once
+// it reaches 0. While it stays above 0 the box's count is raised instead.
+bool Entity_ReturnToVisibleList(Entity* entity)
 {
     avatar_Show(entity, entity->world);
     TargetBox* const box = entity->targetBox;
-    if (box && entity->unk8A8)
+    if (box && entity->visibleBoxRemovedCount)
     {
-        if (--entity->unk8A8)
-            Common_util_823A0B18(box);
+        if (--entity->visibleBoxRemovedCount)
+            TargetBox_RaiseRemovedCount(box);
         else
             --box->removedCount;
     }
@@ -1234,31 +1234,31 @@ bool Common_util_823A5E00(Entity* entity)
 }
 
 // 0x82208878. Rebuilds attachment's parent frame by its mode, then the inverse.
-void avatar_util_82208878(Entity* entity)
+void Entity_UpdateParentFrame(Entity* entity)
 {
-    Entity_1A0* const block = entity->attachment;
+    EntityAttachment* const block = entity->attachment;
     switch (block->parent ? block->parentedAttachMode : block->attachMode)
     {
     case 1:
-        block->parentFrame = Common_util_822179F0(entity)->transform;
+        block->parentFrame = Entity_GetParent(entity)->transform;
         break;
     case 2:
     {
         const uint16_t index = static_cast<uint16_t>(block->parentPoint.index);
         Matrix44 m;
-        PhysicsPoseNode_util(&m, Common_util_822179F0(entity), index);
+        Entity_GetBoneFrame(&m, Entity_GetParent(entity), index);
         block->parentFrame = m;
         break;
     }
     case 3:
     {
-        const EntityAudioPoint10* point = block->parentPoint.point;
-        Entity* const parent = Common_util_822179F0(entity);
-        avatar_util_82253E18(point, &parent->transform, EntityBoneSlot(parent), &block->parentFrame, 1);
+        const ModelNode* point = block->parentPoint.point;
+        Entity* const parent = Entity_GetParent(entity);
+        ModelNode_GetFrame(point, &parent->transform, EntityBoneSlot(parent), &block->parentFrame, 1);
         break;
     }
     case 4:
-        avatar_util_helper_8229C308(entity, &block->parentFrame, block->ownPoint, block->parentPoint.point);
+        Entity_GetFrameFromAttachPoints(entity, &block->parentFrame, block->ownPoint, block->parentPoint.point);
         break;
     default:
         break;
@@ -1267,12 +1267,12 @@ void avatar_util_82208878(Entity* entity)
 }
 
 // 0x82217AC8. Rebuilds transform and inverseTransform, through the parent frame when there is one.
-int32_t Common_util_82217AC8(Entity* entity)
+int32_t Entity_UpdateTransform(Entity* entity)
 {
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
     {
         const Matrix44 local = EntityLocalTransform(entity);
-        avatar_util_82208878(entity);
+        Entity_UpdateParentFrame(entity);
         entity->transform = Multiply(local, entity->attachment->parentFrame);
         entity->inverseTransform = Matrix_Inverse(entity->transform);
     }
@@ -1283,13 +1283,13 @@ int32_t Common_util_82217AC8(Entity* entity)
         entity->hasTransform = 1;
         entity->transform = m;
     }
-    const int32_t result = Common_util_82217A50(entity);
+    const int32_t result = Entity_GetParentKind(entity);
     entity->position = result ? TransformPoint(0.0f, 0.0f, 0.0f, entity->transform) : entity->translation;
     return result;
 }
 
 // 0x82549510. Moves the object back by capsuleBase scaled by modelScale * scaleZ, then rebuilds its transform.
-void Common_util_82549510(Object* object)
+void Entity_PlaceByBase(Object* object)
 {
     auto* const entity = reinterpret_cast<Entity*>(object);
     const float s = entity->modelScale * entity->scaleZ;
@@ -1297,23 +1297,23 @@ void Common_util_82549510(Object* object)
     if (offset.x == 0.0f && offset.y == 0.0f && offset.z == 0.0f)
         return;
     const Vec4 position = Sub(entity->position, offset);
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
         entity->translation = TransformPoint(position.x, position.y, position.z, entity->attachment->inverseParentFrame);
     else
         entity->translation = position;
     entity->wantedPosition = entity->translation;
     entity->hasTransform = 0;
-    Common_util_82217AC8(entity);
+    Entity_UpdateTransform(entity);
 }
 
 // 0x821ECDE8
-Entity* Common_util_821ECDE8(GameWorld* world, Entity* entity, float* distance)
+Entity* World_GetNearestPlayerActor(GameWorld* world, Entity* entity, float* distance)
 {
     Entity* nearest = nullptr;
     float nearestSq = FLT_MAX;
     for (const WorldPlayerActor* it = world->playerActors; it < world->playerActorsEnd; ++it)
     {
-        if (!World_util_8239DBB8(entity, it->actor, 0))
+        if (!Entity_PassesQueryFlags(entity, it->actor, 0))
             continue;
         const Vec4 offset = Sub(entity->position, it->actor->position);
         const float distanceSq = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
@@ -1328,7 +1328,7 @@ Entity* Common_util_821ECDE8(GameWorld* world, Entity* entity, float* distance)
 }
 
 // 0x823D0C48
-void Common_util_823D0C48(Entity* entity, const Vec4* point, const float* angles, const Vec4* velocity, int32_t retry,
+void Entity_StartWarp(Entity* entity, const Vec4* point, const float* angles, const Vec4* velocity, int32_t retry,
                           int32_t effect)
 {
     entity->warpPosition = *point;
@@ -1343,7 +1343,7 @@ void Common_util_823D0C48(Entity* entity, const Vec4* point, const float* angles
 }
 
 // 0x822052E8
-void Common_util_822052E8(const Entity* entity, Vec4* min, Vec4* max)
+void Entity_GetScaledLocalBox(const Entity* entity, Vec4* min, Vec4* max)
 {
     const float s = entity->modelScale * entity->scaleZ;
     if (min)
@@ -1354,7 +1354,7 @@ void Common_util_822052E8(const Entity* entity, Vec4* min, Vec4* max)
 
 // 0x8227D818. Gives the entity the player; a signed-in player present also binds a user or kind 5 pad and sets
 // padIndex. The Xbox reads the pad's kind without checking it.
-void Common_util_8227D818(Entity* entity, Profile* player)
+void Entity_SetPlayer(Entity* entity, Profile* player)
 {
     constexpr int32_t kPadUser = 3;
     constexpr int32_t kPadKind5 = 5;
@@ -1370,7 +1370,7 @@ void Common_util_8227D818(Entity* entity, Profile* player)
 
 // 0x82217510. Places the entity at the point, through its parent frame when it has one, turned by the normalized
 // rotation (zero stays zero); the Xbox normalizes with vrsqrtefp and a Newton step.
-int32_t Common_util_82217510(Entity* entity, const Vec4& position, const Vec4& rotation)
+int32_t Entity_SetPositionAndRotation(Entity* entity, const Vec4& position, const Vec4& rotation)
 {
     const float dot = rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z +
                       rotation.w * rotation.w;
@@ -1380,23 +1380,23 @@ int32_t Common_util_82217510(Entity* entity, const Vec4& position, const Vec4& r
         q = Scale(rotation, 1.0f / std::sqrt(dot));
     entity->rotation = q;
     entity->wantedRotation = q;
-    if (Common_util_82217A50(entity))
+    if (Entity_GetParentKind(entity))
         entity->translation = TransformPoint(position.x, position.y, position.z, entity->attachment->inverseParentFrame);
     else
         entity->translation = position;
     entity->hasTransform = 0;
     entity->wantedPosition = entity->translation;
-    return Common_util_82217AC8(entity);
+    return Entity_UpdateTransform(entity);
 }
 
 // 0x82218508. The angles of the entity's own rotation, without its parent frame's.
-void Common_util_helper_82218508(const Entity* entity, float* out)
+void Entity_GetLocalAngles(const Entity* entity, float* out)
 {
     QuaternionToAngles(entity->rotation, out);
 }
 
 // 0x82214528. The first slot's root translation, scaled by scaleZ, when its animation moves the root.
-bool entityStateAnim2Stand_util_82214528(const Entity* entity, Vec4* out)
+bool Entity_GetRootTranslation(const Entity* entity, Vec4* out)
 {
     const EntityAnimSlots* const slots = entity->animSlots;
     if (!slots)
@@ -1411,7 +1411,7 @@ bool entityStateAnim2Stand_util_82214528(const Entity* entity, Vec4* out)
 }
 
 // 0x82214750. The slots' root rotation as angles, when their animation turns the root.
-bool Common_util_82214750(const Entity* entity, float* out)
+bool Entity_GetRootTurn(const Entity* entity, float* out)
 {
     const EntityAnimSlots* const slots = entity->animSlots;
     if (!slots)
@@ -1435,34 +1435,34 @@ bool Common_util_82214750(const Entity* entity, float* out)
 }
 
 // 0x82224670. Sets the entity's rotation and wantedRotation from the angles; rebuilds its transform unless told not to.
-void Common_util_82224670(Entity* entity, const float* angles, int32_t keepTransform)
+void Entity_SetAngles(Entity* entity, const float* angles, int32_t keepTransform)
 {
     entity->hasTransform = 0;
     const Vec4 rotation = Quat_Normalize(Quat_FromEuler(angles));
     entity->rotation = rotation;
     entity->wantedRotation = rotation;
     if (!keepTransform)
-        Common_util_82217AC8(entity);
+        Entity_UpdateTransform(entity);
 }
 
-// 0x82218BA0. Steps the entity's anim player and, while unk198 is set, moves and turns it by its root motion.
-void Common_util_82218BA0(Entity* entity)
+// 0x82218BA0. Steps the entity's anim player and, if the entity uses root motion, moves and turns it by that.
+void Entity_StepAnimPlayer(Entity* entity)
 {
     if (!entity->animPlayer)
         return;
     AnimPlayer_Step(entity->animPlayer, entity->frameTime);
-    if (!entity->unk198)
+    if (!entity->usesRootMotion)
         return;
 
     const Vec4 position = entity->translation;
     float angles[3];
-    Common_util_helper_82218508(entity, angles);
+    Entity_GetLocalAngles(entity, angles);
     bool moved = false;
     Vec4 translation{0.0f, 0.0f, 0.0f, 0.0f};
-    if (entityStateAnim2Stand_util_82214528(entity, &translation))
+    if (Entity_GetRootTranslation(entity, &translation))
         moved = true;
     float turn[3] = {0.0f, 0.0f, 0.0f};
-    if (Common_util_82214750(entity, turn))
+    if (Entity_GetRootTurn(entity, turn))
         moved = true;
     if (!moved)
         return;
@@ -1472,20 +1472,20 @@ void Common_util_82218BA0(Entity* entity)
     entity->hasTransform = 0;
     entity->translation = Vec4{position.x + offset.x, position.y + offset.y, position.z + offset.z, position.w + offset.w};
     entity->wantedPosition = entity->translation;
-    Common_util_82217AC8(entity);
-    Common_util_82224670(entity, turned, 0);
+    Entity_UpdateTransform(entity);
+    Entity_SetAngles(entity, turned, 0);
 }
 
 // 0x82219CA0. The entity's colour: colour blended toward white by colourWeight, then with pulseTimeLeft set, a pulse
 // added to rgb.
-Vec4 Common_util_82219CA0(const Entity* entity)
+Vec4 Entity_GetColour(const Entity* entity)
 {
     const float weight = entity->colourWeight;
     Vec4 colour{(entity->colour.x - 1.0f) * weight + 1.0f, (entity->colour.y - 1.0f) * weight + 1.0f,
                 (entity->colour.z - 1.0f) * weight + 1.0f, (entity->colour.w - 1.0f) * weight + 1.0f};
     if (entity->pulseTimeLeft != 0.0f)
     {
-        const float pulse = (Math_Sin_8221C130(entity->pulseTimeLeft * 20.0f) * 0.5f + 0.5f) * entity->pulseStrength;
+        const float pulse = (Math_PolynomialSin(entity->pulseTimeLeft * 20.0f) * 0.5f + 0.5f) * entity->pulseStrength;
         colour.x += pulse;
         colour.y += pulse;
         colour.z += pulse;
@@ -1527,7 +1527,7 @@ void avatar_GetWorldAabb(const Entity* entity, Vec4* min, Vec4* max)
 }
 
 // 0x82234CA8. A vector turned by three angles: about x, then y, then z.
-Vec4 Common_util_82234CA8(const float* angles, const Vec4& v)
+Vec4 Vector3_RotateByEulerXYZ(const float* angles, const Vec4& v)
 {
     float s;
     float c;
@@ -1545,7 +1545,7 @@ Vec4 Common_util_82234CA8(const float* angles, const Vec4& v)
 
 // 0x82235310. The vehicle body's box: local is the shape's own, else it's the world box less the body's position. False
 // without a body or shape.
-bool Vehicle_util_82235310(Entity* vehicle, Vec4* min, Vec4* max, bool local)
+bool Vehicle_GetBodyBox(Entity* vehicle, Vec4* min, Vec4* max, bool local)
 {
     void* const body = vehicle->rigidBody;
     if (!body)
@@ -1556,16 +1556,16 @@ bool Vehicle_util_82235310(Entity* vehicle, Vec4* min, Vec4* max, bool local)
     // The local transform's last row is all zero.
     Matrix44 transform{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {}}};
     if (!local)
-        Common_util_82967110(HavokEntity_Motion(body), Common_util_8295F158(HavokEntity_World(body)), &transform);
+        hkpMotion_approxTransformAt(HavokEntity_Motion(body), hkpWorld_GetCurrentTime(HavokEntity_World(body)), &transform);
     Vec4 aabb[2];
     HavokShape_GetAabb(shape, &transform, 0.0f, aabb);
     *min = aabb[0];
     *max = aabb[1];
     if (!local)
     {
-        Vec4 at = Common_util_8234ABB0(body);
+        Vec4 at = HavokRigidBody_GetCurrentPosition(body);
         *min = Vec4{min->x - at.x, min->y - at.y, min->z - at.z, min->w - at.w};
-        at = Common_util_8234ABB0(body);
+        at = HavokRigidBody_GetCurrentPosition(body);
         *max = Vec4{max->x - at.x, max->y - at.y, max->z - at.z, max->w - at.w};
     }
     return true;
@@ -1573,21 +1573,21 @@ bool Vehicle_util_82235310(Entity* vehicle, Vec4* min, Vec4* max, bool local)
 
 // 0x82231190. An entity sound point's forward axis: its bone's when it has one, else the entity's unscaled.
 // The Xbox takes a reciprocal estimate of the scale.
-void Music_Init_callback_helper(Entity* entity, int32_t index, Vec4* out)
+void Entity_GetSoundPointForward(Entity* entity, int32_t index, Vec4* out)
 {
     const uint16_t bone = Entity_AudioPoints(entity)[index].bone;
     if (bone != 0xFFFF)
     {
         float angles[3];
-        Common_util_822366E8(entity, bone, angles);
-        *out = Common_util_82234CA8(angles, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, kVecUnitZ.w});
+        Entity_GetBoneAngles(entity, bone, angles);
+        *out = Vector3_RotateByEulerXYZ(angles, Vec4{kVecUnitZ.x, kVecUnitZ.y, kVecUnitZ.z, kVecUnitZ.w});
         return;
     }
     *out = Scale(entity->transform.r[2], 1.0f / (entity->modelScale * entity->scaleZ));
 }
 
 // 0x8221EEB8. A point distance along the direction of angles a and b from base.
-Vec4 cameraModeGame_util_8221EEB8(const Vec4& base, float a, float b, float distance)
+Vec4 Vector3_MoveAlongAngles(const Vec4& base, float a, float b, float distance)
 {
     float sa;
     float ca;
@@ -1600,11 +1600,11 @@ Vec4 cameraModeGame_util_8221EEB8(const Vec4& base, float a, float b, float dist
 }
 
 // 0x8221E908. The camera's facing: from its angles with flag 1, else its orientation turned onto -z.
-void entityMindPlayer_util_8221E908(const Camera* camera, Vec4* out)
+void Camera_GetDirection(const Camera* camera, Vec4* out)
 {
-    if (camera->flags & kCameraFlag1)
+    if (camera->flags & kCameraFlagUsesAngles)
     {
-        *out = cameraModeGame_util_8221EEB8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, camera->pitch, camera->yaw, -1.0f);
+        *out = Vector3_MoveAlongAngles(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, camera->pitch, camera->yaw, -1.0f);
         return;
     }
     const Vec4 forward{kVecNegUnitZ.x, kVecNegUnitZ.y, kVecNegUnitZ.z, kVecNegUnitZ.w};
@@ -1613,9 +1613,9 @@ void entityMindPlayer_util_8221E908(const Camera* camera, Vec4* out)
 
 // 0x82261F10. The camera's orientation: from its pitch, yaw and roll with flag 1, else rotation.
 // The Xbox inlines XMQuaternionRotationRollPitchYaw's polynomial sin and cos, then normalises.
-void Common_util_82261F10(const Camera* camera, Vec4* orientation)
+void Camera_GetRotation(const Camera* camera, Vec4* orientation)
 {
-    if (!(camera->flags & kCameraFlag1))
+    if (!(camera->flags & kCameraFlagUsesAngles))
     {
         *orientation = camera->rotation;
         return;
@@ -1633,14 +1633,14 @@ void Common_util_82261F10(const Camera* camera, Vec4* orientation)
 }
 
 // 0x82249F50. XMQuaternionRotationRollPitchYaw, whose polynomial sin and cos the Xbox inlines.
-void Map_util_82249F50(Vec4* out, float pitch, float yaw, float roll)
+void Quat_FromPitchYawRoll(Vec4* out, float pitch, float yaw, float roll)
 {
     const float angles[3] = {pitch, yaw, roll};
     *out = Quat_FromEuler(angles);
 }
 
 // 0x8221D328. The highest water body over a point; height starts at -FLT_MAX.
-bool Common_util_8221D328(LevelWater* water, const float* point, float* height, LevelWaterHit* hit, int32_t ignoresWaves)
+bool LevelWater_GetHeight(LevelWater* water, const float* point, float* height, LevelWaterHit* hit, int32_t ignoresWaves)
 {
     bool found = false;
     if (hit)
@@ -1657,7 +1657,7 @@ bool Common_util_8221D328(LevelWater* water, const float* point, float* height, 
         LevelWaterBody* const body = water->bodies[i];
         if (!body)
             continue;
-        const float h = Common_util_helper_8221D050(body, point[0], point[1], point[2], ignoresWaves);
+        const float h = LevelWaterBody_GetHeight(body, point[0], point[1], point[2], ignoresWaves);
         if (h <= *height)
             continue;
         *height = h;
@@ -1707,7 +1707,7 @@ bool WaterPieceContains(const LevelWaterGridPiece& piece, float x, float z)
 }
 
 // Whether the height is within the waves' reach of the surface.
-bool InWaveReach(const LevelWaterBody54* sheet, float above)
+bool InWaveReach(const LevelWaterSheet* sheet, float above)
 {
     const float range = sheet->swellHeight > sheet->rippleHeight ? sheet->swellHeight : sheet->rippleHeight;
     return !(above > range + kWaveReach) && !(above <= -kWaveReach);
@@ -1716,10 +1716,10 @@ bool InWaveReach(const LevelWaterBody54* sheet, float above)
 
 // 0x8221D050. The body's surface over (x, z), or -FLT_MAX off its sheet: a grid piece's when one holds the point,
 // else the sheet's with the current's and, near y, the waves' lift; ignoresWaves leaves the waves out.
-float Common_util_helper_8221D050(LevelWaterBody* body, float x, float y, float z, int32_t ignoresWaves)
+float LevelWaterBody_GetHeight(LevelWaterBody* body, float x, float y, float z, int32_t ignoresWaves)
 {
     constexpr float kParallel = 1e-5f; // flt_82109B08
-    const LevelWaterBody54* const sheet = body->sheet;
+    const LevelWaterSheet* const sheet = body->sheet;
     const Vec4 alongU = Sub(sheet->cornerU, sheet->corner);
     const Vec4 alongV = Sub(sheet->cornerV, sheet->corner);
     const float det = alongV.z * alongU.x - alongU.z * alongV.x;
@@ -1745,27 +1745,27 @@ float Common_util_helper_8221D050(LevelWaterBody* body, float x, float y, float 
             const int32_t cell = grid->rowCount * row + column;
             float height = y;
             const LevelWaterGridCell& entry = CaffAt<const LevelWaterGridCell>(grid->cells)[cell];
-            if (entry.pieceCount && Common_util_helper_82220538(body, cell, &height, x, z, u, v, ignoresWaves))
+            if (entry.pieceCount && LevelWaterBody_GetGridHeight(body, cell, &height, x, z, u, v, ignoresWaves))
                 return height;
         }
     }
 
-    if (!sheet->sheetEnabled || !body->layerEnabled[0] || Common_util_helper_82389068(body, u, v))
+    if (!sheet->sheetEnabled || !body->layerEnabled[0] || LevelWaterBody_IsHole(body, u, v))
         return -FLT_MAX;
     float height = sheet->corner.y;
     if (body->hasCurrent)
-        height += Common_util_helper_82388EE8(body, x, z);
+        height += LevelWaterBody_GetCurrentLift(body, x, z);
     if (sheet->isBuilt && InWaveReach(sheet, y - height))
-        height += ignoresWaves ? 0.0f : Common_shared_82225CE0(body, x, z, u, v);
+        height += ignoresWaves ? 0.0f : LevelWaterBody_GetWaveLift(body, x, z, u, v);
     return body->layers[0].height + height;
 }
 
 // 0x82220538. The last grid piece in the cell over (x, z) and its lift, the waves' once the height is near one;
 // a kind 1 piece above the height ends the search. height goes in as the point's and comes out as -FLT_MAX or that.
-bool Common_util_helper_82220538(LevelWaterBody* body, int32_t cell, float* height, float x, float z, float u,
+bool LevelWaterBody_GetGridHeight(LevelWaterBody* body, int32_t cell, float* height, float x, float z, float u,
                                  float v, int32_t ignoresWaves)
 {
-    const LevelWaterBody54* const sheet = body->sheet;
+    const LevelWaterSheet* const sheet = body->sheet;
     const LevelWaterGridCell& entry = CaffAt<const LevelWaterGridCell>(sheet->grid->cells)[cell];
     const auto* const pieces = CaffAt<const LevelWaterGridPiece>(entry.pieces);
     float best = -FLT_MAX;
@@ -1790,7 +1790,7 @@ bool Common_util_helper_82220538(LevelWaterBody* body, int32_t cell, float* heig
             {
                 waved = true;
                 if (sheet->isBuilt)
-                    lift = ignoresWaves ? 0.0f : Common_shared_82225CE0(body, x, z, u, v);
+                    lift = ignoresWaves ? 0.0f : LevelWaterBody_GetWaveLift(body, x, z, u, v);
             }
             lift = body->layers[1].height + lift;
         }
@@ -1802,9 +1802,9 @@ bool Common_util_helper_82220538(LevelWaterBody* body, int32_t cell, float* heig
 }
 
 // 0x82389068. Whether the sheet's hole mask is set at (u, v).
-bool Common_util_helper_82389068(const LevelWaterBody* body, float u, float v)
+bool LevelWaterBody_IsHole(const LevelWaterBody* body, float u, float v)
 {
-    const LevelWaterBody54* const sheet = body->sheet;
+    const LevelWaterSheet* const sheet = body->sheet;
     const int32_t column = static_cast<int32_t>(static_cast<float>(sheet->holeMask->width - 1) * u);
     const int32_t row = static_cast<int32_t>(static_cast<float>(sheet->holeMask->height - 1) * v);
     const int32_t index = column + sheet->holeMaskStride * row;
@@ -1812,13 +1812,13 @@ bool Common_util_helper_82389068(const LevelWaterBody* body, float u, float v)
 }
 
 // 0x82388EE8. The current's lift at (x, z): its strength by the falloff's red across its reach.
-float Common_util_helper_82388EE8(const LevelWaterBody* body, float x, float z)
+float LevelWaterBody_GetCurrentLift(const LevelWaterBody* body, float x, float z)
 {
     const TextureAsset* const falloff = body->sheet->currentFalloff;
     if (!falloff)
         return 0.0f;
     const int32_t width = falloff->width;
-    if (!static_cast<uint8_t>(Common_util_821C3A78(falloff)))
+    if (!static_cast<uint8_t>(TextureAsset_GetFrameCount(falloff)))
         return 0.0f;
     const float dx = x - body->currentX;
     const float dz = z - body->currentZ;
@@ -1828,19 +1828,19 @@ float Common_util_helper_82388EE8(const LevelWaterBody* body, float x, float z)
     const float t = std::sqrt(dz * dz + dx * dx) / reach;
     const float capped = t < 1.0f ? t : 1.0f;
     const float at = capped >= 0.0f ? capped : 0.0f;
-    const uint32_t texel = Common_util_helper_822DBF98(*body->sheet->currentFalloffBlocks, width,
+    const uint32_t texel = Texture_SampleDxt5FirstRow(*body->sheet->currentFalloffBlocks, width,
                                                        static_cast<int32_t>(static_cast<float>(width - 1) * at));
-    return Game_util_82388E40(body) * (static_cast<float>((texel >> 16) & 0xFF) * kByteScale);
+    return LevelWaterBody_GetCurrentStrength(body) * (static_cast<float>((texel >> 16) & 0xFF) * kByteScale);
 }
 
 // 0x82225CE0. The waves' lift at (x, z), (u, v) on the sheet: a swell from a 12-layer volume, blended toward
 // animated ripples by the wave texture's blue and alpha, then lowered by the hole mask.
-float Common_shared_82225CE0(const LevelWaterBody* body, float x, float z, float u, float v)
+float LevelWaterBody_GetWaveLift(const LevelWaterBody* body, float x, float z, float u, float v)
 {
     constexpr int32_t kLayers = 12; // flt_820FF0E4
     constexpr float kPhaseRate = 4.77f; // flt_82109D70
     constexpr float kTimeRate = 0.1f;   // flt_820FF3BC
-    const LevelWaterBody54* const sheet = body->sheet;
+    const LevelWaterSheet* const sheet = body->sheet;
     const float swell = sheet->swellHeight;
     if (swell == 0.0f && sheet->rippleHeight == 0.0f)
         return 0.0f;
@@ -1880,7 +1880,7 @@ float Common_shared_82225CE0(const LevelWaterBody* body, float x, float z, float
     {
         const TextureAsset* const frames = sheet->rippleFrames;
         const int32_t width = frames->width;
-        const int32_t count = static_cast<uint8_t>(Common_util_821C3A78(frames));
+        const int32_t count = static_cast<uint8_t>(TextureAsset_GetFrameCount(frames));
         const float time = body->world->clock.time;
         float wave;
         if (count > 1)
@@ -1914,7 +1914,7 @@ float Common_shared_82225CE0(const LevelWaterBody* body, float x, float z, float
 }
 
 // 0x82388E40. Eases in over currentEaseTime as a quarter wave, then falls off with the square of the time left.
-float Game_util_82388E40(const LevelWaterBody* body)
+float LevelWaterBody_GetCurrentStrength(const LevelWaterBody* body)
 {
     constexpr float kThreeHalfPi = 4.712389f;
     if (!body->hasCurrent)
@@ -1930,7 +1930,7 @@ float Game_util_82388E40(const LevelWaterBody* body)
 }
 
 // 0x822593E0
-Vec4 Common_util_helper_822593E0(const LevelWaterBody* body, const float* point, float height)
+Vec4 LevelWaterBody_GetCurrentPush(const LevelWaterBody* body, const float* point, float height)
 {
     constexpr float kInner = 0.09765625f;  // flt_82109D74
     constexpr float kOuter = 0.18554688f;  // flt_82109D78
@@ -1945,7 +1945,7 @@ Vec4 Common_util_helper_822593E0(const LevelWaterBody* body, const float* point,
     const float closeness = 1.0f - distance / (body->currentRadius * left);
     if (closeness < kInner)
         return Vec4{0.0f, 0.0f, 0.0f, 0.0f};
-    const float scale = (body->currentRadius / body->currentDuration) * (Game_util_82388E40(body) / body->currentStrength);
+    const float scale = (body->currentRadius / body->currentDuration) * (LevelWaterBody_GetCurrentStrength(body) / body->currentStrength);
     float push;
     if (closeness >= kOuter)
     {
@@ -1964,40 +1964,40 @@ Vec4 Common_util_helper_822593E0(const LevelWaterBody* body, const float* point,
 }
 
 // 0x821F4EF8
-int32_t Common_util_821F4EF8(GameWorld* world, const Vec4* point, float* height, Vec4* down, Vec4* current,
+int32_t World_GetWaterAt(GameWorld* world, const Vec4* point, float* height, Vec4* down, Vec4* current,
                              LevelWaterHit* hit)
 {
     LevelWater* const water = world->water;
-    if (!Common_util_8221D328(water, &point->x, height, hit, 0))
+    if (!LevelWater_GetHeight(water, &point->x, height, hit, 0))
     {
         *current = Vec4{0.0f, 0.0f, 0.0f, 0.0f};
         return 0;
     }
     *down = Vec4{0.0f, -1.0f, 0.0f, 0.0f}; // v69
-    *current = water->bodyCount > 0 ? Common_util_helper_822593E0(water->bodies[0], &point->x, *height)
+    *current = water->bodyCount > 0 ? LevelWaterBody_GetCurrentPush(water->bodies[0], &point->x, *height)
                              : Vec4{0.0f, 0.0f, 0.0f, 0.0f};
     return 1;
 }
 
 // 0x82208340. A polynomial after reducing by pi; the CRT's sin and cos stand in.
-void Euler_util(float angle, float* sinOut, float* cosOut)
+void Math_SinCosReducedByPi(float angle, float* sinOut, float* cosOut)
 {
     *sinOut = std::sin(angle);
     *cosOut = std::cos(angle);
 }
 
 // 0x829FBB38
-void FnTable821007C8_util_829FBB38(const float* axis, float angle, Vec4* out)
+void Quaternion_FromAxisAngle(const float* axis, float angle, Vec4* out)
 {
     float s;
-    Euler_util(angle * 0.5f, &s, &out->w);
+    Math_SinCosReducedByPi(angle * 0.5f, &s, &out->w);
     out->x = axis[0] * s;
     out->y = axis[1] * s;
     out->z = axis[2] * s;
 }
 
 // 0x825260C0
-void Quaternion_Decompress32_825260C0(uint32_t packed, Vec4* out)
+void Quaternion_DecompressAxisAngle(uint32_t packed, Vec4* out)
 {
     uint8_t bytes[4];
     BitStream stream{0, 0, bytes, 4, bytes, 4};
@@ -2007,13 +2007,13 @@ void Quaternion_Decompress32_825260C0(uint32_t packed, Vec4* out)
     const auto quantised = static_cast<uint32_t>(BitStream_ReadBitsChecked(&stream, 11));
     const double angle = (static_cast<double>(quantised) + 0.5) * 0.00048828125 * 3.141592741012573;
     float axis[3];
-    BitStream_ReadCompressedUnitVector_82526188(&stream, axis);
-    FnTable821007C8_util_829FBB38(axis, static_cast<float>(angle), out);
+    BitStream_ReadCompressedAxis(&stream, axis);
+    Quaternion_FromAxisAngle(axis, static_cast<float>(angle), out);
 }
 
 // 0x82385458. With mode bit 2 the layer's height takes the value too and bit 31 is cleared; then without bit 30 the
 // body's layerEnabled entry is taken back from sheet, else cleared.
-void Common_util_82385458(LevelWater* water, int32_t body, int32_t layer, float value, float value2, int32_t mode)
+void LevelWater_SetLayerLevel(LevelWater* water, int32_t body, int32_t layer, float value, float value2, int32_t mode)
 {
     if (water->bodyCount <= 0)
         return;
@@ -2022,15 +2022,15 @@ void Common_util_82385458(LevelWater* water, int32_t body, int32_t layer, float 
         return;
     auto& layerState = entry->layers[layer];
     const uint32_t kept = layerState.flags & 0x3FFFFFFFu;
-    const uint32_t bit30 = (static_cast<uint32_t>(mode) << 29) & 0x40000000u;
+    const uint32_t disablesLayerFlag = (static_cast<uint32_t>(mode) << 29) & 0x40000000u;
     layerState.targetHeight = value;
     layerState.speed = value2;
-    layerState.flags = bit30 | (~static_cast<uint32_t>(mode) << 31) | kept;
+    layerState.flags = disablesLayerFlag | (~static_cast<uint32_t>(mode) << 31) | kept;
     if (mode & 4)
     {
         layerState.height = value;
-        layerState.flags = bit30 | kept;
-        if (bit30)
+        layerState.flags = disablesLayerFlag | kept;
+        if (disablesLayerFlag)
             entry->layerEnabled[layer] = 0;
         else
             entry->layerEnabled[layer] = layer ? entry->sheet->gridEnabled : entry->sheet->sheetEnabled;
@@ -2039,11 +2039,11 @@ void Common_util_82385458(LevelWater* water, int32_t body, int32_t layer, float 
     GameWorld* const world =
         water->world ? water->world : (g_currentWorldSlot ? g_currentWorldSlot->world : nullptr);
     LevelScript* const script = world && world->level ? &world->level->script : nullptr;
-    Common_util_helper_8252EF98(script, index, layer, value, value2, mode);
+    LevelScript_RecordWaterLayer(script, index, layer, value, value2, mode);
 }
 
 // 0x823853C0. The body whose sheet names the sheets entry, or -1.
-int32_t FnTable821007C8_util_823853C0(const LevelWater* water, int32_t entry)
+int32_t LevelWater_FindBodyForSheet(const LevelWater* water, int32_t entry)
 {
     if (entry >= static_cast<int32_t>(Array_Count(water->sheets)) || entry < 0)
         return -1;
@@ -2057,8 +2057,8 @@ int32_t FnTable821007C8_util_823853C0(const LevelWater* water, int32_t entry)
 }
 
 // 0x82385200. Before there are bodies the record waits in pendingLevels; record word 0 picks body 0's layer 0, else
-// word 1 is the body and the layer is 1. Words 2, 3 and 6 give the mode bits Common_util_82385458 takes.
-void World_util_82385200(LevelWater* water, const uint32_t* record)
+// word 1 is the body and the layer is 1. Words 2, 3 and 6 give the mode bits LevelWater_SetLayerLevel takes.
+void LevelWater_ApplyLevelRecord(LevelWater* water, const uint32_t* record)
 {
     if (water->bodyCount == 0)
     {

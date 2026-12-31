@@ -13,7 +13,7 @@ namespace
 {
 constexpr int32_t kPlayerSlots = 2;
 
-Challenges*& Garage(Entity* entity)
+PitStopGarage*& Garage(Entity* entity)
 {
     return entity->pitStop.garage;
 }
@@ -29,8 +29,8 @@ const ObjectClass* EntityAvatarPitStop_GetClass()
         table.init = EntityAvatarPitStop_Init;
         table.destroy = EntityAvatarPitStop_Destroy;
         table.handleMessage = EntityAvatarPitStop_HandleMessage;
-        table.step = EntityAvatarPitStop_Slot5;
-        table.stepAfterPhysics = EntityAvatarPitStop_Slot6;
+        table.step = EntityAvatarPitStop_Step;
+        table.stepAfterPhysics = EntityAvatarPitStop_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -47,18 +47,18 @@ void EntityAvatarPitStop_GetSize(ObjectSizes* sizes)
 int32_t EntityAvatarPitStop_Init(Object* object, const ObjCreateParams* params)
 {
     constexpr uint32_t kGraphWorldAmbient = 0x80000000;
-    constexpr uint32_t kGraphFlag8000000 = 0x08000000;
+    constexpr uint32_t kGraphSlotColours = 0x08000000;
     Entity* const entity = AsEntity(object);
-    const auto& own1C0 = *static_cast<const EntityAvatarPitStopParams*>(params);
+    const auto& ownParams = *static_cast<const EntityAvatarPitStopParams*>(params);
     entity->gridEntry.skipsAutoUpdate = 1;
-    Garage(entity) = EntityAvatarPitStop_CreateGarage(&own1C0.garageParams, &own1C0.editorParams, entity);
+    Garage(entity) = Garage_Create(&ownParams.garageParams, &ownParams.editorParams, entity);
     if (ModelInstance* const model = Model(entity))
     {
         model->renderGraph->flags |= kGraphWorldAmbient;
-        model->renderGraph->flags &= ~kGraphFlag8000000;
+        model->renderGraph->flags &= ~kGraphSlotColours;
         ModelAttachments_Reset(model, &entity->transform, false, 0);
-        Common_util_822E7848(model, &entity->transform);
-        Common_util_822E7910(model);
+        ModelAttachments_TransformCentres(model, &entity->transform);
+        ModelAttachments_ComputeBounds(model);
     }
     return 1;
 }
@@ -66,54 +66,54 @@ int32_t EntityAvatarPitStop_Init(Object* object, const ObjCreateParams* params)
 // 0x8240CF18
 void EntityAvatarPitStop_Destroy(Object* object)
 {
-    Challenges*& garage = Garage(AsEntity(object));
+    PitStopGarage*& garage = Garage(AsEntity(object));
     if (garage)
-        EntityAvatarPitStop_DestroyGarage(garage);
+        Garage_Destroy(garage);
     garage = nullptr;
 }
 
 // 0x8240CF58
-void EntityAvatarPitStop_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarPitStop_Step(Entity* entity, GameWorld* world)
 {
     if (Garage(entity))
-        UsesStr_blueprintsdisplay_newconfirm(Garage(entity), world);
-    avatar_Slot5(entity, world);
+        Garage_Step(Garage(entity), world);
+    avatar_Step(entity, world);
 }
 
 // 0x8240CFA8
-void EntityAvatarPitStop_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarPitStop_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     if (Garage(entity))
-        EntityAvatarPitStop_GetClass_callback_helper(Garage(entity), world);
-    avatar_Slot6(entity, world);
+        Garage_StepAfterPhysics(Garage(entity), world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8240CFF8. While the level runs, the garage is the level's too, and the pit stop is out of both players' view.
 void EntityAvatarPitStop_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Challenges* const garage = Garage(entity);
+    PitStopGarage* const garage = Garage(entity);
     const int32_t type = static_cast<const WorldMessage*>(message)->type;
     if (type == kObjMsgSceneBegin)
     {
         GameWorld* const world = entity->world;
-        if (!world->level->challenges)
-            world->level->challenges = garage;
+        if (!world->level->garage)
+            world->level->garage = garage;
         garage->world = world;
         for (int32_t slot = 0; slot < kPlayerSlots; ++slot)
-            EntityAvatarPitStop_util(garage->pitStop, slot, 1);
+            avatar_HideInSlot(garage->pitStop, slot, 1);
     }
     else if (type == kObjMsgSceneEnd)
     {
-        if (entity->world->level->challenges == garage)
-            entity->world->level->challenges = nullptr;
+        if (entity->world->level->garage == garage)
+            entity->world->level->garage = nullptr;
     }
     if (garage)
     {
         for (int32_t slot = 0; slot < kPlayerSlots; ++slot)
         {
             if (Profile* const player = Session_GetLocalPlayerInSlot(slot, false))
-                EntityAvatarPitStop_HandleGarageMessage(garage, message, player);
+                Garage_HandleMessage(garage, message, player);
         }
     }
     avatar_HandleMessage(object, message);

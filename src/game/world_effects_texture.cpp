@@ -33,11 +33,11 @@ NodeTextureEffect::NodeTextureEffect(GameWorld* world, const AssetId* texture, c
 NodeTextureEffect::~NodeTextureEffect()
 {
     if (nodeTexture)
-        Common_util_8238B0E8(world->objectHolder, nodeTexture);
+        WorldObjectHolder_HoldAsset(world->objectHolder, nodeTexture);
 }
 
 // 0x82314BB8. Runs by the world's clock, not the frame time; done once its time runs out.
-int32_t NodeTextureEffect::vf1(float, int32_t index)
+int32_t NodeTextureEffect::Update(float, int32_t index)
 {
     if (WorldClock_CountDown(&world->clock, &timeLeft))
         return 1;
@@ -46,21 +46,21 @@ int32_t NodeTextureEffect::vf1(float, int32_t index)
 }
 
 // 0x82314C10. Alpha tested over 20/255 and added through "modulatetextureconstantdiffuse".
-void NodeTextureEffect::vf3(const RenderFrameMessage* message)
+void NodeTextureEffect::BeginDraw(const RenderFrameMessage* message)
 {
     constexpr uint64_t kSampler0 = 1ull << 31;
     D3DDevice* const device = message->drawContext->device;
     device->depthStencil &= ~4u;
     device->dirtyStates |= 0x800;
-    D3DDevice_SetStateBit31(device, 1);
-    D3DDevice_SetStateBit30(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 1);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 0);
     device->alphaTest |= 8;
     device->dirtyStates |= 0x40200;
     device->alphaReference = 20.0f / 255.0f; // flt_8210A250
     device->dirtyStates |= 0x8000000;
-    D3DDevice_SetStateBits5(device, 0);
-    D3DDevice_SetStateBits0(device, 6);
-    D3DDevice_SetStateBits8(device, 1);
+    D3DDevice_SetBlendOp(device, 0);
+    D3DDevice_SetSrcBlend(device, 6);
+    D3DDevice_SetDestBlend(device, 1);
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
     uint32_t& fetch = device->fetchConstants[0][0];
@@ -76,7 +76,7 @@ void NodeTextureEffect::vf3(const RenderFrameMessage* message)
 }
 
 // 0x82314D40. The quad about center, twice as bright as its texture, fading over the last 0.7 of its time.
-void NodeTextureEffect::vf4(const RenderFrameMessage* message, int32_t slot)
+void NodeTextureEffect::Draw(const RenderFrameMessage* message, int32_t slot)
 {
     constexpr uint32_t kQuadList = 13;
     constexpr uint64_t kPixelConstants0To3 = 1ull << 63;
@@ -86,7 +86,7 @@ void NodeTextureEffect::vf4(const RenderFrameMessage* message, int32_t slot)
     constexpr Vec4 kUp{kVecUnitY.x, kVecUnitY.y, kVecUnitY.z, kVecUnitY.w}; // v72
     DrawContext* const context = message->drawContext;
     D3DDevice* const device = context->device;
-    Common_util_82374570(context, nullptr);
+    DrawContext_SetWorldViewProjection(context, nullptr);
 
     const Vec4 r = Vec3_Cross(context->viewDirection, kUp);
     const Vec4 u = Vec3_Cross(context->viewDirection, r);

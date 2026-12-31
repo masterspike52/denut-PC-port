@@ -181,7 +181,7 @@ void Mem_Free(void* block)
 }
 
 // 0x82333848. Mem_Alloc with its second argument 0, for code that keeps an allocator pointer.
-void* Mem_Alloc_thunk(uint32_t size)
+void* Mem_DefaultAlloc(uint32_t size)
 {
     return Mem_Alloc(size);
 }
@@ -203,7 +203,7 @@ uint32_t Mem_BlockSize(void* block, int32_t attributes)
 }
 
 // 0x823D4E08
-void j_Mem_Free(void* block)
+void Mem_DefaultFree(void* block)
 {
     Mem_Free(block);
 }

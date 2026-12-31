@@ -14,8 +14,8 @@ struct MultiPlayerCoopResults : UIScene
     MultiPlayerCoopResults(); // 0x82566FB8's construction
     ~MultiPlayerCoopResults() override; // 0x825670C8, its deleting form
     int32_t OnInit(const void* data) override; // 0x82567178
-    void vf5() override;                       // 0x82567120
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825673A0
+    void OnDestroy() override;                       // 0x82567120
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825673A0
 
     uint8_t unkB1[0xF];
     uint8_t unkC0[4];
@@ -33,8 +33,8 @@ struct MultiPlayerCoopResults_List : XuiClassList
 {
     ~MultiPlayerCoopResults_List() override; // 0x82567458, its deleting form
     int32_t HandleMessage(XuiMessage* message) override;           // 0x825CD220
-    int32_t vf10(int32_t index, GameListItem* item) override; // 0x825674B0
-    int32_t vf12() override;                                         // 0x82CC58A8
+    int32_t FillItem(int32_t index, GameListItem* item) override; // 0x825674B0
+    int32_t GetItemCount() override;                                         // 0x82CC58A8
 
     int32_t itemCount = 0; // 0x1C, the item count
     uint8_t unk20[0x10];

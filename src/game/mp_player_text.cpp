@@ -52,7 +52,7 @@ int32_t MPPlayerText_c_CreateInstance(void* object, void** instance)
 // 0x825C8B58 is MPPlayerText's deleting dtor: UIScene's, then Mem_Free.
 
 // 0x825C8BB0
-void MPPlayerText_shared(MPPlayerText* scene)
+void MPPlayerText_FitToViewport(MPPlayerText* scene)
 {
     if (Camera* const camera = g_viewportCameras[scene->params.slot])
     {
@@ -93,20 +93,20 @@ int32_t MPPlayerText::OnInit(const void* data)
     XuiElementSetShow(icon, 0);
     std::memcpy(&params, data, sizeof(params));
     usesSceneStacks = 0;
-    Common_util_82A25780(playerName, u"");
-    MPPlayerText_shared(this);
+    XuiTextElement_SetText(playerName, u"");
+    MPPlayerText_FitToViewport(this);
     return 1;
 }
 
 // 0x825C8E80. Its entities are gone.
-void MPPlayerText::vf5()
+void MPPlayerText::OnDestroy()
 {
     params.entity = nullptr;
     params.replayEntity = nullptr;
 }
 
 // 0x825C8E90
-bool MPPlayerText_c_vf6_helper(const Vec4* point, float* screen, int32_t* onScreen)
+bool MPPlayerText_ProjectPoint(const Vec4* point, float* screen, int32_t* onScreen)
 {
     constexpr float kBehind = -0.0000099999997f;
     constexpr float kMargin = 1.4f;
@@ -141,12 +141,12 @@ bool MPPlayerText_c_vf6_helper(const Vec4* point, float* screen, int32_t* onScre
 
 // 0x825C9100. Floats the tag over the entity's head, or its ride's, through its viewport's camera; it fades out
 // near the viewport's edges, close up and far off, and hides without a camera.
-void MPPlayerText::vf6(float)
+void MPPlayerText::Update(float)
 {
     if (!params.entity && !params.replayEntity)
         return;
     Entity* target = params.replayEntity;
-    EntityAC8* ride = nullptr;
+    ActorBody* ride = nullptr;
     if (!target)
     {
         target = params.entity;
@@ -174,13 +174,13 @@ void MPPlayerText::vf6(float)
     Restart_Finish();
     float screen[2];
     int32_t onScreen = 0;
-    const bool projected = MPPlayerText_c_vf6_helper(&head, screen, &onScreen);
+    const bool projected = MPPlayerText_ProjectPoint(&head, screen, &onScreen);
     const Vec4 eye = g_currentCamera->position;
     if (saved)
         SelectCamera(saved);
     else
         g_currentCamera = &g_mainCamera;
-    MPPlayerText_shared(this);
+    MPPlayerText_FitToViewport(this);
     const int32_t hidden = slot == 0 ? target->isFadedFirst : target->isFadedSecond; // the Xbox indexes by slot
     if (!projected || !onScreen || hidden)
     {
@@ -215,24 +215,24 @@ void MPPlayerText::vf6(float)
         opacity = 1.0f;
     else if (distance < 90.0f)
         opacity = 1.0f - (distance - 75.0f) * 0.06666667f;
-    Common_util_821E81A0(object, opacity * fade);
+    XuiElementSetOpacity(object, opacity * fade);
 }
 
-// The vtable holds Mem_Alloc_wrapper_825C9488 itself.
-void* MPPlayerText::vf21()
+// The vtable holds UIScene_SaveSceneIndex itself.
+void* MPPlayerText::SaveState()
 {
-    return Mem_Alloc_wrapper_825C9488(this);
+    return UIScene_SaveSceneIndex(this);
 }
 
 // 0x825C94C8. Shows the name, sizes the box to it, and fills the parts with an RGBA colour when it changes.
-void ReplaySaving_util_825C94C8(MPPlayerText* scene, const char* name, uint32_t colour)
+void MPPlayerText_SetNameAndColour(MPPlayerText* scene, const char* name, uint32_t colour)
 {
     char16_t text[17];
     std::memset(text, 0, sizeof(text));
     String_AsciiToWide(text, name, 16);
-    Common_util_82A25780(scene->playerName, text);
+    XuiTextElement_SetText(scene->playerName, text);
     float rect[4];
-    Class82004560_util(scene->playerName, text, rect);
+    XuiTextElement_MeasureText(scene->playerName, text, rect);
     const float width = rect[2] - rect[0] + 20.0f;
     float oldWidth = 0.0f;
     float height = 0.0f;
@@ -250,10 +250,10 @@ void ReplaySaving_util_825C94C8(MPPlayerText* scene, const char* name, uint32_t 
     const float offset[2] = {0.0f, 0.0f};
     const uint32_t argb = std::rotr(colour, 8);
     const XuiGradientStop stops[2] = {{0xFF000000, 0.0f}, {argb, 1.0f}};
-    ReplaySaving_util_82A27270(scene->iconFill, kRadial, 0, stops, 2, 0.0f, scale, offset);
-    ReplaySaving_util_82A27270(scene->fillCentre, kRadial, 0, stops, 2, 0.0f, scale, offset);
-    ReplaySaving_util_82A27270(scene->fillLeft, kSolid, argb, nullptr, 0, 0.0f, scale, offset);
-    ReplaySaving_util_82A27270(scene->fillRight, kSolid, argb, nullptr, 0, 0.0f, scale, offset);
+    XuiFigure_SetFill(scene->iconFill, kRadial, 0, stops, 2, 0.0f, scale, offset);
+    XuiFigure_SetFill(scene->fillCentre, kRadial, 0, stops, 2, 0.0f, scale, offset);
+    XuiFigure_SetFill(scene->fillLeft, kSolid, argb, nullptr, 0, 0.0f, scale, offset);
+    XuiFigure_SetFill(scene->fillRight, kSolid, argb, nullptr, 0, 0.0f, scale, offset);
     const uint32_t dim = ((colour >> 1) & 0x7F7F7F00) | (colour & 0xFF);
-    ReplaySaving_util_82A27270(scene->arrowFill, kSolid, std::rotr(dim, 8), nullptr, 0, 0.0f, scale, offset);
+    XuiFigure_SetFill(scene->arrowFill, kSolid, std::rotr(dim, 8), nullptr, 0, 0.0f, scale, offset);
 }

@@ -43,7 +43,7 @@ constexpr Vec4 kIdentity{0.0f, 0.0f, 0.0f, 1.0f}; // kDefaultRotation
 constexpr float kHalfPi = 1.5707964f;              // flt_82109808
 constexpr int32_t kMaxSpan = 19;
 
-App_50* Owner()
+ViewportLayoutStack* Owner()
 {
     return g_app->layoutStack;
 }
@@ -53,7 +53,7 @@ uint32_t Slot(const VehicleEditor* editor)
     return Player_SlotFromController(editor->player);
 }
 
-ChallengesSlot& GarageSlot(VehicleEditor* editor)
+GaragePlayerSlot& GarageSlot(VehicleEditor* editor)
 {
     return editor->garage->slots[Slot(editor)];
 }
@@ -76,7 +76,7 @@ uint32_t GridExtent(Entity* vehicle)
 uint32_t Rotate(uint32_t packed, int32_t turn)
 {
     uint32_t out;
-    vehicleBlock_util_82367368(&out, &kBlockTurns[turn], &packed);
+    PackedGridPos_Rotate(&out, &kBlockTurns[turn], &packed);
     return out;
 }
 
@@ -165,9 +165,9 @@ struct EditorCursorRay
 } // namespace
 
 // 0x8262D3B8
-void entityMindPlayer_util_8262D3B8(VehicleEditor* editor)
+void VehicleEditor_Free(VehicleEditor* editor)
 {
-    UsesStr_Container_EditorDisplay(editor, 0);
+    VehicleEditor_SetMode(editor, 0);
     editor->unk20C = 0;
     editor->unk1CC = 0;
     InlineArray_Free(&editor->nearbyVehicles);
@@ -204,7 +204,7 @@ void entityMindPlayer_util_8262D3B8(VehicleEditor* editor)
 }
 
 // 0x8262D4D8
-void Common_util_8262D4D8(VehicleEditor* editor, Entity* vehicle, Entity* held, Profile* player, int32_t bench,
+void VehicleEditor_StartEditing(VehicleEditor* editor, Entity* vehicle, Entity* held, Profile* player, int32_t bench,
                           const uint32_t* offset, const Vec4* rotation, int32_t paint)
 {
     editor->vehicle = vehicle;
@@ -225,26 +225,26 @@ void Common_util_8262D4D8(VehicleEditor* editor, Entity* vehicle, Entity* held, 
     const bool local = vehicle->netObject ? NetObj_IsLocal(vehicle->netObject) : vehicle->isLocal != 0;
     if (local)
     {
-        Vehicle_util_825E7E90(vehicle, 1);
-        Common_util_helper_8262DB28(editor, vehicle, paint);
+        Vehicle_AddOrRemoveEditor(vehicle, 1);
+        VehicleEditor_SetUpForVehicle(editor, vehicle, paint);
     }
     editor->startTime = platform::TickCount();
 }
 
 // 0x8262D5F8
-void entityMindPlayer_util_8262D5F8(VehicleEditor* editor, Profile* player)
+void VehicleEditor_StopEditing(VehicleEditor* editor, Profile* player)
 {
     if (editor->mode == 5 || editor->mode == 0)
         return;
     IngameView_HideButtonMenu(player, 4094, 0);
     IngameView_HideComponentInfo(Owner(), player);
-    UsesStr_Container_EditorDisplay(editor, 5);
+    VehicleEditor_SetMode(editor, 5);
     if (Entity* const vehicle = editor->vehicle)
     {
         vehicle->editorSlots[Player_SlotFromController(player)].editor = nullptr;
-        entityMindPlayer_util_helper_8262DDA8(editor);
+        VehicleEditor_LetGoOfVehicle(editor);
         if (vehicle->editorCount <= 0)
-            entityMindPlayer_util_8254BED8(editor->world, vehicle);
+            Vehicle_RespawnIfSeatTurned(editor->world, vehicle);
     }
     editor->canUndo = 0;
     editor->vehicle = nullptr;
@@ -252,7 +252,7 @@ void entityMindPlayer_util_8262D5F8(VehicleEditor* editor, Profile* player)
 }
 
 // 0x8262D6B0
-void Vehicle_util_8262D6B0(VehicleEditor* editor, Vec4* out)
+void VehicleEditor_GetCursorPosition(VehicleEditor* editor, Vec4* out)
 {
     Entity* const vehicle = editor->vehicle;
     if (!vehicle)
@@ -284,14 +284,14 @@ void Vehicle_util_8262D6B0(VehicleEditor* editor, Vec4* out)
 }
 
 // 0x8262D778
-void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
+void VehicleEditor_SetMode(VehicleEditor* editor, int32_t mode)
 {
     Profile* const player = editor->player;
     editor->previousMode = editor->mode;
     switch (editor->mode)
     {
     case 1:
-        UsesStr_Container_EditorDisplay_helper_82630558(editor, mode);
+        VehicleEditor_EndPlacing(editor, mode);
         break;
     case 3:
         if (Entity* const vehicle = editor->vehicle)
@@ -300,7 +300,7 @@ void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
                 editor->cursorBlock->editorFlags[Player_SlotFromController(player)] &= ~0x40;
             editor->cursorBlock = nullptr;
             editor->resetsTurn = 1;
-            for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+            for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
                 it->block->editorFlags[Player_SlotFromController(player)] &= ~0x80;
         }
         break;
@@ -322,7 +322,7 @@ void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
     switch (mode)
     {
     case 1:
-        UsesStr_Container_EditorDisplay_helper_82630340(editor);
+        VehicleEditor_StartPlacing(editor);
         open = true;
         break;
     case 3:
@@ -332,25 +332,25 @@ void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
         editor->canUndo = 0;
         editor->selectHoldTime = 0.0f;
         editor->deselectHoldTime = 0.0f;
-        UsesStr_buildmode(editor, Group8221A350_8262F488(editor));
+        VehicleEditor_UpdateSelectLabels(editor, VehicleEditor_CanExit(editor));
         if (editor->startEffect)
         {
             Vec4 position;
-            Vehicle_util_8262D6B0(editor, &position);
+            VehicleEditor_GetCursorPosition(editor, &position);
             World_SpawnEffect(editor->world, &editor->startEffect, &position, 0.1f, nullptr, nullptr, nullptr, nullptr);
         }
         open = true;
         break;
     case 4:
-        UsesStr_Container_EditorDisplay_helper_8262FBB8(editor);
+        VehicleEditor_StartPicking(editor);
         break;
     case 5:
-        UsesStr_Container_EditorDisplay_helper_8262E230(editor);
+        VehicleEditor_ClearMarksAndDropHeld(editor);
         break;
     case 6:
         editor->paintsAll = 0;
-        Class8215BD30_util_824F0208(editor->garage, player, 53);
-        UsesStr_paintall(editor);
+        Garage_ShowHint(editor->garage, player, 53);
+        VehicleEditor_UpdatePaintLabels(editor);
         break;
     case 7:
     {
@@ -361,11 +361,11 @@ void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
     }
     }
 
-    entityMindPlayer_util_82633230(editor);
+    VehicleEditor_ClampCursor(editor);
     if (open)
     {
         IngameView_OpenEditorDisplay(player);
-        Group823B9DC0_8262DE58(editor);
+        VehicleEditor_UpdateStatusDials(editor);
         if (editor->vehicle)
         {
             if (UIScene* const scene = IngameView_GetEditorDisplayScene(Owner(), player))
@@ -379,7 +379,7 @@ void UsesStr_Container_EditorDisplay(VehicleEditor* editor, int32_t mode)
 }
 
 // 0x82630340
-void UsesStr_Container_EditorDisplay_helper_82630340(VehicleEditor* editor)
+void VehicleEditor_StartPlacing(VehicleEditor* editor)
 {
     Profile* const player = editor->player;
     editor->needsJoinCheck = 1;
@@ -399,7 +399,7 @@ void UsesStr_Container_EditorDisplay_helper_82630340(VehicleEditor* editor)
     held->isPickedUp = 1;
     if (editor->keepsDropped)
     {
-        ChallengesSlot& slot = GarageSlot(editor);
+        GaragePlayerSlot& slot = GarageSlot(editor);
         if (!slot.spawnedVehicle)
             slot.spawnedVehicle = held;
         VehicleBlockGrid* const grid = &held->blockGrid;
@@ -408,9 +408,9 @@ void UsesStr_Container_EditorDisplay_helper_82630340(VehicleEditor* editor)
         if (grid->blockCount == 1)
         {
             IngameView_PreviewerSetBlockSize(player, &Vehicle_GetSingleBlock(held)->asset, 1);
-            GaragePartsDisplay_util_825562A8(player, 1);
+            IngameView_PreviewerShowPartSize(player, 1);
             if (UIScene* const scene = IngameView_GetPreviewerScene(Owner(), player))
-                entityMindPlayer_util_825BDD78(static_cast<GaragePreviewer*>(scene), 1);
+                GaragePreviewer_c_ShowCount(static_cast<GaragePreviewer*>(scene), 1);
         }
         else
         {
@@ -426,28 +426,28 @@ void UsesStr_Container_EditorDisplay_helper_82630340(VehicleEditor* editor)
             }
         }
     }
-    entityMindPlayer_util_826321C0(editor);
+    VehicleEditor_UpdateHeldOrigin(editor);
     const Vec4 turn = kBlockTurns[editor->turn];
-    editor->cellsAreFree = Vehicle_util_825EB4A8(&editor->vehicle->blockGrid, &held->blockGrid, &editor->heldOrigin, &turn,
+    editor->cellsAreFree = VehicleBlockGrid_AreCellsFreeFor(&editor->vehicle->blockGrid, &held->blockGrid, &editor->heldOrigin, &turn,
                                            editor->world, player, nullptr);
-    Group8221A350_82632EF8(editor);
+    VehicleEditor_UpdateHeldPlacement(editor);
 }
 
 // 0x82630558
-void UsesStr_Container_EditorDisplay_helper_82630558(VehicleEditor* editor, int32_t mode)
+void VehicleEditor_EndPlacing(VehicleEditor* editor, int32_t mode)
 {
     if (Entity* const held = editor->held)
     {
-        entityMindPlayer_util_825E7E00(held);
+        Vehicle_ClearEditorMarks(held);
         held->isPickedUp = 0;
     }
     editor->blockingBlocks->end = editor->blockingBlocks->begin;
     editor->touchedBlocks->end = editor->touchedBlocks->begin;
     if (mode != 1 && mode != 5 && editor->placesBlocks)
     {
-        ChallengesSlot& slot = GarageSlot(editor);
+        GaragePlayerSlot& slot = GarageSlot(editor);
         slot.spawnedVehicle = nullptr;
-        slot.unk22C = 1;
+        slot.isPlacingDone = 1;
     }
     editor->canUndo = 0;
     editor->heldCentre = 0;
@@ -455,7 +455,7 @@ void UsesStr_Container_EditorDisplay_helper_82630558(VehicleEditor* editor, int3
 }
 
 // 0x8262FBB8
-void UsesStr_Container_EditorDisplay_helper_8262FBB8(VehicleEditor* editor)
+void VehicleEditor_StartPicking(VehicleEditor* editor)
 {
     auto* const begin = InlineArray_Begin<VehicleEditorNearbyVehicle>(editor->nearbyVehicles);
     auto* const end = InlineArray_End<VehicleEditorNearbyVehicle>(editor->nearbyVehicles);
@@ -474,15 +474,15 @@ void UsesStr_Container_EditorDisplay_helper_8262FBB8(VehicleEditor* editor)
     }
     editor->pickedVehicle->editorSlots[Slot(editor)].isPicked = 1;
     if (editor->isInGarage)
-        Class8215BD30_util_824F0208(editor->garage, editor->player, 42);
-    entityMindPlayer_util_8262FF20(editor);
+        Garage_ShowHint(editor->garage, editor->player, 42);
+    VehicleEditor_UpdatePickLabels(editor);
 }
 
 // 0x8262E230
-void UsesStr_Container_EditorDisplay_helper_8262E230(VehicleEditor* editor)
+void VehicleEditor_ClearMarksAndDropHeld(VehicleEditor* editor)
 {
     const auto clearMarks = [editor](Entity* vehicle) {
-        for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+        for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
         {
             VehicleBlock* const block = it->block;
             const uint32_t slot = Slot(editor);
@@ -506,19 +506,19 @@ void UsesStr_Container_EditorDisplay_helper_8262E230(VehicleEditor* editor)
         Vec4 position;
         Vehicle_GridPosToWorld(vehicle, &editor->cursor, &position);
         const Vec4 turn = Quat_Multiply(vehicle->rotation, kBlockTurns[editor->turn]);
-        if (entityMindPlayer_util_825EC8C8(vehicle, held, &position, &position, &turn, 1))
+        if (Vehicle_IsPlacingMoveBlocked(vehicle, held, &position, &position, &turn, 1))
         {
             float angles[3];
-            Common_util_82217FD0(held, angles);
+            Entity_GetWorldAngles(held, angles);
             Vec4 outPosition;
             Vec4 outRotation;
-            if (Common_util_8254ED80(editor->world, nullptr, vehicle, held, angles[1], 1, nullptr, &outPosition, position,
+            if (World_FindRoomForVehicle(editor->world, nullptr, vehicle, held, angles[1], 1, nullptr, &outPosition, position,
                                      &outRotation))
             {
                 if (held->rigidBody)
-                    Common_util_8296B108(held->rigidBody, &outPosition, &outRotation);
+                    hkpRigidBody_setPositionAndRotation(held->rigidBody, &outPosition, &outRotation);
                 else
-                    Common_util_82217510(held, outPosition, outRotation);
+                    Entity_SetPositionAndRotation(held, outPosition, outRotation);
             }
         }
     }
@@ -528,7 +528,7 @@ void UsesStr_Container_EditorDisplay_helper_8262E230(VehicleEditor* editor)
 }
 
 // 0x8262F488
-bool Group8221A350_8262F488(VehicleEditor* editor)
+bool VehicleEditor_CanExit(VehicleEditor* editor)
 {
     if (editor->isInGarage)
         return false;
@@ -536,7 +536,7 @@ bool Group8221A350_8262F488(VehicleEditor* editor)
 }
 
 // 0x82633D78
-void GaragePartsDisplay_util_82633D78(VehicleEditor* editor, int32_t cue, const Vec4* position)
+void VehicleEditor_PlayCue(VehicleEditor* editor, int32_t cue, const Vec4* position)
 {
     GameWorld* const world = editor->world;
     const VehicleEditorCue& entry = editor->cues[cue];
@@ -552,43 +552,43 @@ void GaragePartsDisplay_util_82633D78(VehicleEditor* editor, int32_t cue, const 
     {
         Audio_PlayCueHash(&entry.cue, 0, 1.0f);
     }
-    Common_util_822617F0(nullptr, &entry.cue, at, nullptr, 0xFFFFFFFF, false, nullptr, 1.0f);
+    LevelScript_RecordCue(nullptr, &entry.cue, at, nullptr, 0xFFFFFFFF, false, nullptr, 1.0f);
 }
 
 // 0x8262EC50
-void UsesStr_buildmode(VehicleEditor* editor, bool exit)
+void VehicleEditor_UpdateSelectLabels(VehicleEditor* editor, bool exit)
 {
     Profile* const player = editor->player;
     FullButtonMenu_ClearAllTexts(player);
     if (editor->keepsDropped)
-        Common_util_82552580(player, "buildmode");
+        FullButtonMenu_SetBLabel(player, "buildmode");
     VehicleBlock* const cursor = editor->cursorBlock;
     if (cursor && !(cursor->flags & 0x40))
     {
-        SharedVf1_util_825526D0(player);
+        FullButtonMenu_SetRightBumperToInfo(player);
         if (player && cursor->editorFlags[Player_SlotFromController(player)] & 0x80)
         {
             if (editor->isInGarage)
             {
-                Common_util_82552510(player, "detach");
+                FullButtonMenu_SetALabel(player, "detach");
             }
             else
             {
                 Entity* const vehicle = editor->vehicle;
-                for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+                for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
                 {
                     if (!player || !(it->block->editorFlags[Player_SlotFromController(player)] & 0x80))
                     {
-                        Common_util_82552510(player, "detach");
+                        FullButtonMenu_SetALabel(player, "detach");
                         break;
                     }
                 }
             }
-            Common_util_82552580(player, "deselect");
+            FullButtonMenu_SetBLabel(player, "deselect");
         }
         else
         {
-            Common_util_82552510(player, "select");
+            FullButtonMenu_SetALabel(player, "select");
         }
     }
     if (!editor->locksLayer)
@@ -597,42 +597,42 @@ void UsesStr_buildmode(VehicleEditor* editor, bool exit)
         LabelLayerDown(editor);
     }
     if (exit)
-        Common_util_82552580(player, "exiteditor");
+        FullButtonMenu_SetBLabel(player, "exiteditor");
     if (editor->isInGarage)
     {
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
         if (editor->cursorBlock)
-            Class8215D560_util(player, "deleteblock");
+            FullButtonMenu_SetYLabel(player, "deleteblock");
     }
-    entityMindPlayer_util_82552728(player, editor->nearbyVehicles.end == editor->nearbyVehicles.data ? "" : "pickup");
+    FullButtonMenu_SetLeftBumperLabel(player, editor->nearbyVehicles.end == editor->nearbyVehicles.data ? "" : "pickup");
 }
 
 // 0x8262FA50
-void UsesStr_paintall(VehicleEditor* editor)
+void VehicleEditor_UpdatePaintLabels(VehicleEditor* editor)
 {
     Profile* const player = editor->player;
     FullButtonMenu_ClearAllTexts(player);
     const char* toggle;
     if (editor->paintsAll)
     {
-        Common_util_82552510(player, "paintall");
-        Common_util_825525F0(player, "clearpaintall");
+        FullButtonMenu_SetALabel(player, "paintall");
+        FullButtonMenu_SetXLabel(player, "clearpaintall");
         toggle = "togglepaintblock";
     }
     else
     {
         if (editor->cursorBlock)
         {
-            Common_util_82552510(player, "paintsingle");
+            FullButtonMenu_SetALabel(player, "paintsingle");
             if (editor->cursorBlock->drawFlags & 0x80)
-                Common_util_825525F0(player, "clearpaintsingle");
+                FullButtonMenu_SetXLabel(player, "clearpaintsingle");
         }
         toggle = "togglepaintall";
     }
-    Class8215D560_util(player, toggle);
+    FullButtonMenu_SetYLabel(player, toggle);
     if (editor->isInGarage)
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
-    Common_util_82552580(player, "backpaint");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
+    FullButtonMenu_SetBLabel(player, "backpaint");
     if (!editor->locksLayer && !editor->paintsAll)
     {
         LabelLayerDown(editor);
@@ -641,24 +641,24 @@ void UsesStr_paintall(VehicleEditor* editor)
 }
 
 // 0x8262FF20
-void entityMindPlayer_util_8262FF20(VehicleEditor* editor)
+void VehicleEditor_UpdatePickLabels(VehicleEditor* editor)
 {
     Profile* const player = editor->player;
     FullButtonMenu_ClearAllTexts(player);
     if (editor->pickedVehicle)
     {
-        Common_util_82552510(player, "select");
+        FullButtonMenu_SetALabel(player, "select");
         if (Vehicle_GetSingleBlock(editor->pickedVehicle))
-            SharedVf1_util_825526D0(player);
+            FullButtonMenu_SetRightBumperToInfo(player);
     }
-    entityMindPlayer_util_82552728(player, "");
-    Common_util_82552580(player, "back");
+    FullButtonMenu_SetLeftBumperLabel(player, "");
+    FullButtonMenu_SetBLabel(player, "back");
     if (editor->isInGarage)
-        GaragePartsDisplay_util_82552788(player, "exit_garage");
+        FullButtonMenu_SetBackLabel(player, "exit_garage");
 }
 
 // 0x8262DE58
-void Group823B9DC0_8262DE58(VehicleEditor* editor)
+void VehicleEditor_UpdateStatusDials(VehicleEditor* editor)
 {
     Entity* const vehicle = editor->vehicle;
     if (!vehicle || editor->mode == 5 || editor->mode == 0)
@@ -671,13 +671,13 @@ void Group823B9DC0_8262DE58(VehicleEditor* editor)
         VehicleBlockGrid_UpdateBounds(grid);
     const uint32_t blocks = grid->blockCount;
     if (UIScene* const scene = IngameView_GetEditorDisplayScene(Owner(), editor->player))
-        EditorDisplay_c_SetStatusDials(static_cast<EditorDisplay*>(scene), std::max(vehicle->driveSummary.topSpeed, vehicle->driveSummary.wingTopSpeed),
+        EditorDisplay_c_SetStatusDials(static_cast<EditorDisplay*>(scene), std::max(vehicle->driveSummary.topSpeed, vehicle->driveSummary.thrusterTopSpeed),
                                        vehicle->fuelCapacity, vehicle->ammoCapacity, weight, static_cast<int32_t>(blocks),
                                        vehicle->averageBlockHealth);
 }
 
 // 0x8262DDA8
-void entityMindPlayer_util_helper_8262DDA8(VehicleEditor* editor)
+void VehicleEditor_LetGoOfVehicle(VehicleEditor* editor)
 {
     if (editor->marker)
     {
@@ -687,17 +687,17 @@ void entityMindPlayer_util_helper_8262DDA8(VehicleEditor* editor)
     Entity* const vehicle = editor->vehicle;
     const Vec4 position = vehicle->editorCuePosition;
     if (!vehicle->isOnBench)
-        GaragePartsDisplay_util_82633D78(editor, 3, &position);
+        VehicleEditor_PlayCue(editor, 3, &position);
     if (vehicle->editorCount <= 0)
     {
-        GaragePartsDisplay_util_82633D78(editor, 7, &position);
+        VehicleEditor_PlayCue(editor, 7, &position);
         vehicle->isOnBench = 0;
     }
-    Vehicle_util_825E7E90(vehicle, 0);
+    Vehicle_AddOrRemoveEditor(vehicle, 0);
 }
 
 // 0x8262DB28
-void Common_util_helper_8262DB28(VehicleEditor* editor, Entity* vehicle, int32_t paint)
+void VehicleEditor_SetUpForVehicle(VehicleEditor* editor, Entity* vehicle, int32_t paint)
 {
     const Vec4 position = vehicle->position;
     if (RegionWalls* const marker = editor->marker)
@@ -707,24 +707,24 @@ void Common_util_helper_8262DB28(VehicleEditor* editor, Entity* vehicle, int32_t
         marker->center = position;
         (Slot(editor) ? marker->drawsInSecondSlot : marker->drawsInFirstSlot) = 1;
     }
-    editor->turn = entityStateDriveVehicle_util_82367D30(editor->heldRotation);
-    entityMindPlayer_util_821B6F40(editor);
+    editor->turn = BlockTurn_FindNearest(editor->heldRotation);
+    VehicleEditor_ReadGarageState(editor);
     if (editor->held)
-        entityMindPlayer_util_825E7E00(editor->held);
+        Vehicle_ClearEditorMarks(editor->held);
 
     int32_t mode;
     if (vehicle->isOnBench)
     {
         editor->turn = 0;
         editor->placedTurn = 0;
-        if (entityMindPlayer_util_82631D68(editor, 1))
+        if (VehicleEditor_FindPlaceForHeld(editor, 1))
             editor->resetsTurn = 0;
         else
             VehicleBlockGrid_GetCentroidGridPos(&editor->vehicle->blockGrid, &editor->cursor);
-        entityMindPlayer_util_82633230(editor);
+        VehicleEditor_ClampCursor(editor);
         if (editor->isInTutorial)
         {
-            const ChallengesSlot& slot = GarageSlot(editor);
+            const GaragePlayerSlot& slot = GarageSlot(editor);
             if (slot.hasTutorialCursor)
                 editor->cursor = slot.tutorialCursor;
             else if (editor->tutorialPlacesBlock && editor->locksLayer)
@@ -737,27 +737,27 @@ void Common_util_helper_8262DB28(VehicleEditor* editor, Entity* vehicle, int32_t
         if (editor->heldOffset != 0)
         {
             uint32_t centre = CentroidCell(editor->startHeld);
-            vehicleBlock_util_82367368(&centre, &editor->heldRotation, &centre);
+            PackedGridPos_Rotate(&centre, &editor->heldRotation, &centre);
             editor->cursor = PackedGridPos_Add(editor->heldOffset, centre);
         }
         else
         {
-            if (entityMindPlayer_util_82631D68(editor, 1))
+            if (VehicleEditor_FindPlaceForHeld(editor, 1))
                 editor->resetsTurn = 0;
             else
                 VehicleBlockGrid_GetCentroidGridPos(&editor->vehicle->blockGrid, &editor->cursor);
-            entityMindPlayer_util_82633230(editor);
+            VehicleEditor_ClampCursor(editor);
         }
         mode = editor->startHeld ? 1 : 3;
-        GaragePartsDisplay_util_82633D78(editor, 2, &position);
+        VehicleEditor_PlayCue(editor, 2, &position);
     }
-    entityMindPlayer_util_8262CDA0(editor, mode, 0);
-    UsesStr_Container_EditorDisplay(editor, mode);
+    VehicleEditor_UpdateBlockFading(editor, mode, 0);
+    VehicleEditor_SetMode(editor, mode);
     editor->skipsStep = 1;
 }
 
 // 0x82633230
-bool entityMindPlayer_util_82633230(VehicleEditor* editor)
+bool VehicleEditor_ClampCursor(VehicleEditor* editor)
 {
     Entity* const vehicle = editor->vehicle;
     if (!vehicle)
@@ -769,7 +769,7 @@ bool entityMindPlayer_util_82633230(VehicleEditor* editor)
     bool clamped = false;
     if (Entity* const held = editor->held)
     {
-        entityMindPlayer_util_826321C0(editor);
+        VehicleEditor_UpdateHeldOrigin(editor);
         const uint32_t far = PackedGridPos_Add(editor->heldOrigin, Rotate(GridExtent(held), editor->turn));
         uint32_t heldMin;
         uint32_t heldMax;
@@ -790,7 +790,7 @@ bool entityMindPlayer_util_82633230(VehicleEditor* editor)
             PackedGridPos_Min(&result, &editor->cursor, &newHi);
             PackedGridPos_Max(&result, &result, &newLo);
             if (editor->isInGarage)
-                Class8215BD30_util_824F0208(editor->garage, editor->player, 29);
+                Garage_ShowHint(editor->garage, editor->player, 29);
             clamped = true;
         }
     }
@@ -805,7 +805,7 @@ bool entityMindPlayer_util_82633230(VehicleEditor* editor)
 }
 
 // 0x826321C0
-void entityMindPlayer_util_826321C0(VehicleEditor* editor)
+void VehicleEditor_UpdateHeldOrigin(VehicleEditor* editor)
 {
     VehicleBlockGrid_GetCentroidGridPos(&editor->held->blockGrid, &editor->heldCentre);
     editor->heldOrigin = PackedGridPos_Sub(editor->cursor, Rotate(editor->heldCentre, editor->turn));
@@ -813,11 +813,11 @@ void entityMindPlayer_util_826321C0(VehicleEditor* editor)
     if (!script || !script->isRecording || script->isReplay)
         return;
     if (ScriptHandle* const entry = ScriptHandles_Find(&script->handles, editor->held, 0))
-        DataRef_82004B5C(entry->kindId, script, entry, false);
+        ScriptHandleKind_SendCurrentTransform(entry->kindId, script, entry, false);
 }
 
 // 0x826322F8
-void entityMindPlayer_util_helper_826322F8(VehicleEditor* editor, Entity* held, const uint32_t* position, int32_t turn)
+void VehicleEditor_SetCursorForHeld(VehicleEditor* editor, Entity* held, const uint32_t* position, int32_t turn)
 {
     if (!held)
     {
@@ -831,7 +831,7 @@ void entityMindPlayer_util_helper_826322F8(VehicleEditor* editor, Entity* held, 
 }
 
 // 0x82631D68
-int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevious)
+int32_t VehicleEditor_FindPlaceForHeld(VehicleEditor* editor, int32_t fromPrevious)
 {
     int32_t found = 0;
     uint32_t start = editor->held ? CentroidCell(editor->vehicle) : editor->previousCursor;
@@ -846,17 +846,17 @@ int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevio
         places.end = places.data;
         places.count = 0;
         editor->cursor = editor->mirrorCell;
-        entityMindPlayer_util_helper_82632870(editor);
-        InlineArray_Sort(&places, entityMindPlayer_callback_826340D8);
+        VehicleEditor_CollectMirrorPlaces(editor);
+        InlineArray_Sort(&places, VehicleEditorMirrorPlace_CompareScores);
         Vec4 rotation = kBlockTurns[turn];
-        const int32_t extra = editor->isInGarage ? entityMindPlayer_util_824EB010(editor->garage, editor->player) : 0;
+        const int32_t extra = editor->isInGarage ? Garage_CountOtherVehicleBlocks(editor->garage, editor->player) : 0;
         for (;;)
         {
-            if (Vehicle_util_825ECBF8(editor->vehicle, held, &start, &rotation, editor->player, 1, 1, nullptr, extra))
+            if (Vehicle_CanFitVehicle(editor->vehicle, held, &start, &rotation, editor->player, 1, 1, nullptr, extra))
             {
                 found = 1;
                 held->editorSlots[Slot(editor)].cannotPlace = 0;
-                entityMindPlayer_util_helper_826322F8(editor, held, &start, turn);
+                VehicleEditor_SetCursorForHeld(editor, held, &start, turn);
                 return found;
             }
             if (!places.count)
@@ -871,7 +871,7 @@ int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevio
             base = PackedGridPos_Make(PackedGridPos_X(base),
                                       std::max(PackedGridPos_Y(base), PackedGridPos_Y(editor->mirrorCell)),
                                       PackedGridPos_Z(base));
-        entityMindPlayer_util_helper_826322F8(editor, held, &base, firstTurn);
+        VehicleEditor_SetCursorForHeld(editor, held, &base, firstTurn);
         return 0;
     }
 
@@ -889,12 +889,12 @@ int32_t entityMindPlayer_util_82631D68(VehicleEditor* editor, int32_t fromPrevio
             start = cell;
         }
     }
-    entityMindPlayer_util_helper_826322F8(editor, editor->held, &start, turn);
+    VehicleEditor_SetCursorForHeld(editor, editor->held, &start, turn);
     return found;
 }
 
 // 0x826340D8
-int entityMindPlayer_callback_826340D8(const void* a, const void* b)
+int VehicleEditorMirrorPlace_CompareScores(const void* a, const void* b)
 {
     const float left = static_cast<const VehicleEditorMirrorPlace*>(a)->score;
     const float right = static_cast<const VehicleEditorMirrorPlace*>(b)->score;
@@ -904,7 +904,7 @@ int entityMindPlayer_callback_826340D8(const void* a, const void* b)
 }
 
 // 0x82632870
-void entityMindPlayer_util_helper_82632870(VehicleEditor* editor)
+void VehicleEditor_CollectMirrorPlaces(VehicleEditor* editor)
 {
     Entity* const held = editor->held;
     VehicleBlockGrid* const grid = &held->blockGrid;
@@ -921,7 +921,7 @@ void entityMindPlayer_util_helper_82632870(VehicleEditor* editor)
     // The Xbox's mirrored cell starts unset; a turn on no axis keeps the last one.
     uint32_t mirrored = 0;
     Entity* const vehicle = editor->vehicle;
-    for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
         const VehicleBlock* const block = it->block;
         if (!Movie_SameAsset(&single->asset, &block->asset))
@@ -930,12 +930,12 @@ void entityMindPlayer_util_helper_82632870(VehicleEditor* editor)
         {
             if (!kinds[i])
                 continue;
-            const int32_t axis = entityMindPlayer_shared_82367CC0(axes[i][block->turn]);
+            const int32_t axis = Vec3_GetAxisIndex(axes[i][block->turn]);
             int32_t turn;
-            entityMindPlayer_util_helper_82632C30(single, block, kinds[i], &turn);
+            vehicleBlock_GetMirroredTurn(single, block, kinds[i], &turn);
             uint32_t min;
             uint32_t max;
-            VehicleNetObj_util_8260E4A0(block, &min, &max, false);
+            vehicleBlock_GetBox(block, &min, &max, false);
             if (axis >= 0 && axis < 3)
                 mirrored = SetPackedAxis(min, axis, 2 * PackedAxis(editor->mirrorCell, axis) - PackedAxis(min, axis));
             for (int32_t k = -2; k <= 2; ++k)
@@ -962,7 +962,7 @@ void entityMindPlayer_util_helper_82632870(VehicleEditor* editor)
 }
 
 // 0x82632C30
-void entityMindPlayer_util_helper_82632C30(const VehicleBlock* single, const VehicleBlock* block,
+void vehicleBlock_GetMirroredTurn(const VehicleBlock* single, const VehicleBlock* block,
                                            int32_t kind, int32_t* out)
 {
     const Vec4& own = kBlockTurns[block->turn];
@@ -988,20 +988,20 @@ void entityMindPlayer_util_helper_82632C30(const VehicleBlock* single, const Veh
     constexpr float kEpsilon = 0.001f; // unk_820FEFDC + 16
     if (!NearEqual(turn, kIdentity, kEpsilon) && !NearEqual(turn, Vec4{0.0f, 0.0f, 0.0f, -1.0f}, kEpsilon))
         result = Conjugate(result);
-    *out = entityStateDriveVehicle_util_82367D30(result);
+    *out = BlockTurn_FindNearest(result);
 }
 
 // 0x82632EF8
-void Group8221A350_82632EF8(VehicleEditor* editor)
+void VehicleEditor_UpdateHeldPlacement(VehicleEditor* editor)
 {
     Entity* const held = editor->held;
     const Vec4 turn = kBlockTurns[editor->turn];
     Vec4 position;
     Vec4 rotation;
-    entityMindPlayer_util_825E7C00(editor->vehicle, held, &editor->heldOrigin, &turn, &position, &rotation);
+    Vehicle_GetPlacementOnGrid(editor->vehicle, held, &editor->heldOrigin, &turn, &position, &rotation);
     if (editor->garage)
     {
-        const ChallengesSlot& slot = GarageSlot(editor);
+        const GaragePlayerSlot& slot = GarageSlot(editor);
         if (slot.spawnBlend > 0.0f)
         {
             const float t = slot.spawnBlend;
@@ -1015,11 +1015,11 @@ void Group8221A350_82632EF8(VehicleEditor* editor)
 }
 
 // 0x82632FE8
-bool entityMindPlayer_util_callback_helper(VehicleEditor* editor, const uint32_t* cell)
+bool VehicleEditor_IsCellOnCursorLayer(VehicleEditor* editor, const uint32_t* cell)
 {
-    const int32_t own = entityStateDriveVehicle_util_82367D30(editor->vehicle->rotation);
-    const int32_t first = entityMindPlayer_shared_82367CC0(kInverseTurnZAxes[own]);
-    const int32_t second = entityMindPlayer_shared_82367CC0(kInverseTurnNegativeXAxes[own]);
+    const int32_t own = BlockTurn_FindNearest(editor->vehicle->rotation);
+    const int32_t first = Vec3_GetAxisIndex(kInverseTurnZAxes[own]);
+    const int32_t second = Vec3_GetAxisIndex(kInverseTurnNegativeXAxes[own]);
     const int32_t axis = 3 - first - second;
     if (axis < 0 || axis >= 3)
         return false;
@@ -1039,13 +1039,13 @@ bool entityMindPlayer_util_callback_helper(VehicleEditor* editor, const uint32_t
 }
 
 // 0x8262D008
-int32_t entityMindPlayer_util_callback_8262D008(const uint32_t* cell, void* context)
+int32_t VehicleEditor_VisitCellOffLayer(const uint32_t* cell, void* context)
 {
-    return !entityMindPlayer_util_callback_helper(*static_cast<VehicleEditor**>(context), cell);
+    return !VehicleEditor_IsCellOnCursorLayer(*static_cast<VehicleEditor**>(context), cell);
 }
 
 // 0x8262D040
-int32_t entityMindPlayer_util_callback_8262D040(const uint32_t* cell, void* context)
+int32_t VehicleEditor_VisitCellOffCursorRay(const uint32_t* cell, void* context)
 {
     const auto* const ray = static_cast<const EditorCursorRay*>(context);
     VehicleEditor* const editor = ray->editor;
@@ -1056,11 +1056,11 @@ int32_t entityMindPlayer_util_callback_8262D040(const uint32_t* cell, void* cont
     const Vec4& direction = ray->toCursor;
     const float lengthSq = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
     const float length = lengthSq == 0.0f ? 0.0f : std::sqrt(lengthSq);
-    return !World_util_8221C380(point, 0.5f, ray->radius, length, ray->origin, direction);
+    return !Cylinder_ContainsPoint(point, 0.5f, ray->radius, length, ray->origin, direction);
 }
 
 // 0x8262CF40
-bool entityMindPlayer_util_helper_8262CF40(VehicleEditor* editor, const VehicleBlock* block)
+bool VehicleEditor_IsBlockInFrontOfCursor(VehicleEditor* editor, const VehicleBlock* block)
 {
     EditorCursorRay ray{};
     ray.editor = editor;
@@ -1073,15 +1073,15 @@ bool entityMindPlayer_util_helper_8262CF40(VehicleEditor* editor, const VehicleB
     Vehicle_GridPosToWorld(editor->vehicle, &editor->cursor, &cursor);
     ray.toCursor = Vec4{cursor.x - ray.origin.x, cursor.y - ray.origin.y, cursor.z - ray.origin.z, cursor.w - ray.origin.w};
     ray.radius = 0.4f;
-    return entityStateJumpAtVehicle_util(block, entityMindPlayer_util_callback_8262D040, &ray) == 0;
+    return vehicleBlock_VisitOwnCells(block, VehicleEditor_VisitCellOffCursorRay, &ray) == 0;
 }
 
 // 0x8262CDA0
-void entityMindPlayer_util_8262CDA0(VehicleEditor* editor, int32_t mode, int32_t hint)
+void VehicleEditor_UpdateBlockFading(VehicleEditor* editor, int32_t mode, int32_t hint)
 {
     Profile* const player = editor->player;
     Entity* const vehicle = editor->vehicle;
-    for (Entity_1498* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
+    for (VehicleBlockEntry* it = vehicle->blocks; it < vehicle->blocksEnd; ++it)
     {
         VehicleBlock* const block = it->block;
         bool show = false;
@@ -1090,17 +1090,17 @@ void entityMindPlayer_util_8262CDA0(VehicleEditor* editor, int32_t mode, int32_t
             if (!player || !(block->editorFlags[Player_SlotFromController(player)] & 0xC0))
             {
                 VehicleEditor* context = editor;
-                show = entityStateJumpAtVehicle_util(block, entityMindPlayer_util_callback_8262D008, &context) != 0;
+                show = vehicleBlock_VisitOwnCells(block, VehicleEditor_VisitCellOffLayer, &context) != 0;
             }
         }
         SetFlag(block->drawFlags, 0x20, show);
         uint8_t& flags = block->editorFlags[Player_SlotFromController(player)];
         if (editor->cursor != block->cell)
         {
-            const bool hidden = entityMindPlayer_util_helper_8262CF40(editor, block);
+            const bool hidden = VehicleEditor_IsBlockInFrontOfCursor(editor, block);
             SetFlag(flags, 0x20, hidden);
             if (hidden && editor->isInGarage && hint)
-                Class8215BD30_util_824F0208(editor->garage, player, 31);
+                Garage_ShowHint(editor->garage, player, 31);
         }
         else
         {
@@ -1110,9 +1110,9 @@ void entityMindPlayer_util_8262CDA0(VehicleEditor* editor, int32_t mode, int32_t
 }
 
 // 0x821B6F40
-void entityMindPlayer_util_821B6F40(VehicleEditor* editor)
+void VehicleEditor_ReadGarageState(VehicleEditor* editor)
 {
-    Challenges* const garage = editor->garage;
+    PitStopGarage* const garage = editor->garage;
     editor->isInGarage = garage != nullptr;
     if (!garage)
     {
@@ -1120,7 +1120,7 @@ void entityMindPlayer_util_821B6F40(VehicleEditor* editor)
         editor->locksLeftRightTurn = editor->locksUpDownTurn = editor->locksLayer = 0;
         return;
     }
-    const ChallengesSlot& slot = GarageSlot(editor);
+    const GaragePlayerSlot& slot = GarageSlot(editor);
     editor->tutorialPlacesBlock = slot.tutorialStep && *slot.tutorialStep == 4;
     editor->keepsDropped = slot.mode == 9;
     editor->placesBlocks = slot.mode == 6;

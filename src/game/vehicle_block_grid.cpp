@@ -79,7 +79,7 @@ const Vec4 kInverseTurnNegativeXAxes[24] = { // 0x82DA2030
 };
 
 // 0x82366DC0
-Vec4 Common_util_82366DC0(const uint32_t* packed)
+Vec4 PackedGridPos_ToVector(const uint32_t* packed)
 {
     return Vec4{static_cast<float>(PackedGridPos_X(*packed)), static_cast<float>(PackedGridPos_Y(*packed)),
                 static_cast<float>(PackedGridPos_Z(*packed)), 0.0f};
@@ -121,13 +121,13 @@ void PackedGridPos_AddVector(uint32_t* packed, const Vec4* offset, int32_t subtr
 }
 
 // 0x82367368. The position turned by the quaternion.
-void vehicleBlock_util_82367368(uint32_t* out, const Vec4* rotation, const uint32_t* packed)
+void PackedGridPos_Rotate(uint32_t* out, const Vec4* rotation, const uint32_t* packed)
 {
-    PackedGridPos_SetFromFloats(out, Quat_Rotate(*rotation, Common_util_82366DC0(packed)));
+    PackedGridPos_SetFromFloats(out, Quat_Rotate(*rotation, PackedGridPos_ToVector(packed)));
 }
 
 // 0x82367D30. The entry whose turned z and y axes are closest to the rotation's; -1 when none comes out above 0.
-int32_t entityStateDriveVehicle_util_82367D30(const Vec4& rotation)
+int32_t BlockTurn_FindNearest(const Vec4& rotation)
 {
     constexpr float kFloor = 1.1754944e-38f; // FLT_MIN
     const Vec4 z = Quat_Rotate(rotation, Vec4{0.0f, 0.0f, 1.0f, 0.0f});
@@ -149,14 +149,14 @@ int32_t entityStateDriveVehicle_util_82367D30(const Vec4& rotation)
 }
 
 // 0x8260E780
-int32_t vehicleBlock_util_8260E780(const VehicleBlock* block, uint32_t position, BlockCellVisitor visitor,
+int32_t vehicleBlock_VisitCells(const VehicleBlock* block, uint32_t position, BlockCellVisitor visitor,
                                    void* context, const Vec4& rotation)
 {
     int32_t result = 1;
     for (const uint32_t* it = block->cells; it < block->cellsEnd && result; ++it)
     {
         uint32_t cell;
-        vehicleBlock_util_82367368(&cell, &rotation, it);
+        PackedGridPos_Rotate(&cell, &rotation, it);
         cell = PackedGridPos_Add(cell, position);
         result &= visitor(&cell, context);
     }
@@ -198,10 +198,10 @@ void VehicleBlockGrid_Resize(VehicleBlockGrid* grid, uint32_t size)
     grid->size = size;
     grid->layerSize = z * x;
     Entity* const vehicle = grid->vehicle;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         SetCellContext context{grid, entry->block};
-        vehicleBlock_util_8260E780(entry->block, entry->block->cell, VehicleBlockGrid_VisitSetCell, &context,
+        vehicleBlock_VisitCells(entry->block, entry->block->cell, VehicleBlockGrid_VisitSetCell, &context,
                                    kBlockTurns[entry->block->turn]);
     }
 }
@@ -213,12 +213,12 @@ void VehicleBlockGrid_ShiftBlocksAndRebuild(VehicleBlockGrid* grid, const uint32
         std::memset(grid->cells, 0, sizeof(VehicleBlock*) * PackedGridPos_Y(grid->size) * grid->layerSize);
     grid->sizesAreStale = 1;
     Entity* const vehicle = grid->vehicle;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         VehicleBlock* const block = entry->block;
         block->cell = PackedGridPos_Add(block->cell, *delta);
         SetCellContext context{grid, block};
-        vehicleBlock_util_8260E780(block, block->cell, VehicleBlockGrid_VisitSetCell, &context,
+        vehicleBlock_VisitCells(block, block->cell, VehicleBlockGrid_VisitSetCell, &context,
                                    kBlockTurns[block->turn]);
     }
 }
@@ -229,11 +229,11 @@ bool VehicleBlockGrid_NormalizeOrigin(VehicleBlockGrid* grid, uint32_t* out)
     uint32_t lowest = 0;
     bool first = true;
     Entity* const vehicle = grid->vehicle;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         uint32_t min;
         uint32_t max;
-        VehicleNetObj_util_8260E4A0(entry->block, &min, &max, false);
+        vehicleBlock_GetBox(entry->block, &min, &max, false);
         if (first)
         {
             first = false;
@@ -259,7 +259,7 @@ bool VehicleBlockGrid_NormalizeOrigin(VehicleBlockGrid* grid, uint32_t* out)
 }
 
 // 0x8254DCE0. The packed size of the blocks' boxes together, counting the origin; 1 by 1 by 1 without blocks.
-uint32_t VehicleNetObj_util_helper(const Array* blocks)
+uint32_t VehicleBlocks_GetPackedSize(const Array* blocks)
 {
     if (blocks->begin == blocks->end)
         return PackedGridPos_Make(1, 1, 1);
@@ -269,7 +269,7 @@ uint32_t VehicleNetObj_util_helper(const Array* blocks)
     {
         uint32_t min;
         uint32_t max;
-        VehicleNetObj_util_8260E4A0(*reinterpret_cast<VehicleBlock* const*>(it), &min, &max, false);
+        vehicleBlock_GetBox(*reinterpret_cast<VehicleBlock* const*>(it), &min, &max, false);
         PackedGridPos_Min(&lowest, &lowest, &min);
         PackedGridPos_Min(&lowest, &lowest, &max);
         PackedGridPos_Max(&highest, &highest, &min);
@@ -279,7 +279,7 @@ uint32_t VehicleNetObj_util_helper(const Array* blocks)
 }
 
 // 0x8260E4A0. The block's box: as it's stored when local, else turned by its turn and moved to its cell.
-void VehicleNetObj_util_8260E4A0(const VehicleBlock* block, uint32_t* min, uint32_t* max, bool local)
+void vehicleBlock_GetBox(const VehicleBlock* block, uint32_t* min, uint32_t* max, bool local)
 {
     if (local)
     {
@@ -289,8 +289,8 @@ void VehicleNetObj_util_8260E4A0(const VehicleBlock* block, uint32_t* min, uint3
     }
     const uint32_t position = block->cell;
     const Vec4 rotation = kBlockTurns[block->turn];
-    vehicleBlock_util_82367368(min, &rotation, &block->boxMin);
-    vehicleBlock_util_82367368(max, &rotation, &block->boxMax);
+    PackedGridPos_Rotate(min, &rotation, &block->boxMin);
+    PackedGridPos_Rotate(max, &rotation, &block->boxMax);
     *max = PackedGridPos_Add(*max, position);
     *min = PackedGridPos_Add(*min, position);
 }
@@ -302,11 +302,11 @@ void VehicleBlockGrid_UpdateBounds(VehicleBlockGrid* grid)
     uint32_t blocks = 0;
     int32_t total = 0;
     Entity* const vehicle = grid->vehicle;
-    for (Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         uint32_t min;
         uint32_t max;
-        VehicleNetObj_util_8260E4A0(entry->block, &min, &max, false);
+        vehicleBlock_GetBox(entry->block, &min, &max, false);
         PackedGridPos_Max(&extent, &extent, &min);
         PackedGridPos_Max(&extent, &extent, &max);
         total += entry->block->cellList.count;
@@ -384,14 +384,14 @@ void VehicleBlockGrid_UpdateWeightedCentroid(VehicleBlockGrid* grid)
     grid->centre = Vec4{};
     grid->mass = 0.0f;
     grid->weightedSum = Vec4{};
-    for (const Entity_1498* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
+    for (const VehicleBlockEntry* entry = vehicle->blocks; entry < vehicle->blocksEnd; ++entry)
     {
         const VehicleBlock* const block = entry->block;
         const float weight = block->massProperties.mass;
         grid->mass += weight;
         const Vec4& mass = block->massProperties.centerOfMass;
         const Vec4 centre = Quat_Rotate(kBlockTurns[block->turn], Vec4{mass.x, mass.y, mass.z, 0.0f});
-        const Vec4 cell = Common_util_82366DC0(&block->cell);
+        const Vec4 cell = PackedGridPos_ToVector(&block->cell);
         Vec4& sum = grid->weightedSum;
         sum = Vec4{(cell.x + centre.x) * weight + sum.x, (cell.y + centre.y) * weight + sum.y,
                    (cell.z + centre.z) * weight + sum.z, (cell.w + centre.w) * weight + sum.w};
@@ -408,7 +408,7 @@ void VehicleBlockGrid_UpdateWeightedCentroid(VehicleBlockGrid* grid)
 // 0x825EB108. The cell as floats, less the blocks' weighted centre.
 void VehicleBlockGrid_GridPosToCentroidSpace(VehicleBlockGrid* grid, const uint32_t* packed, Vec4* out)
 {
-    const Vec4 cell = Common_util_82366DC0(packed);
+    const Vec4 cell = PackedGridPos_ToVector(packed);
     if (grid->centreIsStale)
         VehicleBlockGrid_UpdateWeightedCentroid(grid);
     const Vec4& centre = grid->centre;
@@ -439,7 +439,7 @@ void VehicleBlockGrid_GetLocalBounds(VehicleBlockGrid* grid, Vec4* min, Vec4* ma
 }
 
 // 0x82367020
-Vec4 entityMindPlayer_util_82367020(const uint32_t* a, const uint32_t* b)
+Vec4 PackedGridPos_GetDifferenceVector(const uint32_t* a, const uint32_t* b)
 {
     return Vec4{static_cast<float>(PackedGridPos_X(*a) - PackedGridPos_X(*b)),
                 static_cast<float>(PackedGridPos_Y(*a) - PackedGridPos_Y(*b)),
@@ -447,7 +447,7 @@ Vec4 entityMindPlayer_util_82367020(const uint32_t* a, const uint32_t* b)
 }
 
 // 0x82367190
-Vec4 vehicleBlock_util_82367190(const uint32_t* a, const uint32_t* b)
+Vec4 PackedGridPos_GetSumVector(const uint32_t* a, const uint32_t* b)
 {
     return Vec4{static_cast<float>(PackedGridPos_X(*a) + PackedGridPos_X(*b)),
                 static_cast<float>(PackedGridPos_Y(*a) + PackedGridPos_Y(*b)),
@@ -455,7 +455,7 @@ Vec4 vehicleBlock_util_82367190(const uint32_t* a, const uint32_t* b)
 }
 
 // 0x8254B478. Minus the lowest y of the grid's box corners, turned; 0 without blocks or with noEditBlockCount set.
-float Vehicle_util_8254B478(Entity* vehicle, const Vec4* rotation)
+float Vehicle_GetReachBelowOrigin(Entity* vehicle, const Vec4* rotation)
 {
     Vec4 turn = rotation ? *rotation : vehicle->rotation;
     if (vehicle->noEditBlockCount)
@@ -465,7 +465,7 @@ float Vehicle_util_8254B478(Entity* vehicle, const Vec4* rotation)
         VehicleBlockGrid_UpdateBounds(grid);
     if (!grid->blockCount)
         return 0.0f;
-    turn = kBlockTurns[entityStateDriveVehicle_util_82367D30(turn)];
+    turn = kBlockTurns[BlockTurn_FindNearest(turn)];
     Vec4 min;
     Vec4 max;
     VehicleBlockGrid_GetLocalBounds(grid, &min, &max);
@@ -490,33 +490,33 @@ float Vehicle_util_8254B478(Entity* vehicle, const Vec4* rotation)
 }
 
 // 0x8254E9B0. Centring moves it by its grid's weighted centre less the middle cell, at y 0, turned by its yaw.
-void Common_util_8254E9B0(Entity* vehicle, Vec4 position, uint8_t raise, uint8_t centre)
+void Vehicle_AdjustSpawnPosition(Entity* vehicle, Vec4 position, uint8_t raise, uint8_t centre)
 {
     constexpr uint32_t kOneCell = 0x00200801; // unk_82105F0C: 1 along x, y and z
     constexpr float kHalfScale = 0.5f;       // flt_82000B88
     if (!raise && !centre)
         return;
     if (raise)
-        position.y += Vehicle_util_8254B478(vehicle, nullptr);
+        position.y += Vehicle_GetReachBelowOrigin(vehicle, nullptr);
     if (centre)
     {
         VehicleBlockGrid* const grid = &vehicle->blockGrid;
         uint32_t size;
         VehicleBlockGrid_GetSizePacked(grid, &size);
-        const Vec4 cells = entityMindPlayer_util_82367020(&size, &kOneCell);
+        const Vec4 cells = PackedGridPos_GetDifferenceVector(&size, &kOneCell);
         const Vec4 middle{cells.x * kHalfScale, cells.y * kHalfScale, cells.z * kHalfScale, cells.w * kHalfScale};
         if (grid->centreIsStale)
             VehicleBlockGrid_UpdateWeightedCentroid(grid);
         const Vec4 offset{grid->centre.x - middle.x, 0.0f, grid->centre.z - middle.z, grid->centre.w - middle.w};
         float angles[3];
-        Common_util_82217FD0(vehicle, angles);
+        Entity_GetWorldAngles(vehicle, angles);
         float sine;
         float cosine;
         Math_SinCos(angles[1] * kHalfScale, &sine, &cosine);
         const Vec4 turned = Quat_Rotate(Vec4{0.0f, sine, 0.0f, cosine}, offset);
         position = Vec4{position.x + turned.x, position.y + turned.y, position.z + turned.z, position.w + turned.w};
     }
-    Common_util_821D23E0(vehicle, &position, nullptr, 0, 0);
+    Entity_MoveToPosition(vehicle, &position, nullptr, 0, 0);
 }
 
 namespace
@@ -540,7 +540,7 @@ Vec4 GridSizes(VehicleBlockGrid* grid)
 
 // 0x8254C798. Whether each cell of the grid holds a block with the same asset as the other's cell it lands on,
 // its axes rotated by the axis and mirrored by the orientation, and an empty cell lands on an empty one.
-bool EntityAvatarCPUGamePlayCreatorLocator_util_helper(VehicleBlockGrid* grid, VehicleBlockGrid* other,
+bool VehicleBlockGrid_MatchesInOrientation(VehicleBlockGrid* grid, VehicleBlockGrid* other,
                                                        int32_t orientation, int32_t axis, const Vec4& size,
                                                        const Vec4& otherSize)
 {
@@ -572,7 +572,7 @@ bool EntityAvatarCPUGamePlayCreatorLocator_util_helper(VehicleBlockGrid* grid, V
 }
 
 // 0x8254C590
-bool EntityAvatarCPUGamePlayCreatorLocator_util(Entity* vehicle, Entity* shape)
+bool Vehicle_HasSameBlocks(Entity* vehicle, Entity* shape)
 {
     VehicleBlockGrid* const grid = &shape->blockGrid;
     VehicleBlockGrid* const other = &vehicle->blockGrid;
@@ -588,7 +588,7 @@ bool EntityAvatarCPUGamePlayCreatorLocator_util(Entity* vehicle, Entity* shape)
     {
         for (int32_t axis = 0; axis < 3; ++axis)
         {
-            if (EntityAvatarCPUGamePlayCreatorLocator_util_helper(grid, other, orientation, axis, size, otherSize))
+            if (VehicleBlockGrid_MatchesInOrientation(grid, other, orientation, axis, size, otherSize))
                 return true;
         }
     }

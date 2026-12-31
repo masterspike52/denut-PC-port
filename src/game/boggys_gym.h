@@ -39,15 +39,15 @@ struct BoggysGymUpgrade
 };
 
 // The BoggysGym_c scene (scene 33), 608 bytes on the Xbox: Boggy sells speed, stamina and strength.
-// WorldHook7 frames Boggy through it; offsets in comments are the Xbox's.
+// WorldLevel_OnUpdateEnd frames Boggy through it; offsets in comments are the Xbox's.
 struct BoggysGym : UIScene
 {
     BoggysGym();                                                   // 0x825CBEE0
     ~BoggysGym() override;                                         // 0x825CC018
     int32_t ProcessMessage(XuiMessage* message) override;          // 0x825CBEB8
     int32_t OnInit(const void* data) override;                     // 0x825CC0F8
-    void vf6(float frameTime) override;                            // 0x825CC780
-    int32_t vf13(void* source, int32_t unk, uint8_t user) override; // 0x825CC5A0
+    void Update(float frameTime) override;                            // 0x825CC780
+    int32_t OnPressing(void* source, int32_t unk, uint8_t user) override; // 0x825CC5A0
 
     uint8_t unkB1[0xF];
     void* titleText = nullptr;     // 0xC0, "titleText"
@@ -60,7 +60,7 @@ struct BoggysGym : UIScene
     int32_t state;                 // 0x150, 0 idle, 1 waiting on a dialog, 2 leaving
     uint8_t unk154[0xC];
     Camera camera;         // 0x160, "BoggysGymCamera"
-    int32_t needsFraming;  // 0x230, set while WorldHook7_helper_825CC878 has yet to frame him
+    int32_t needsFraming;  // 0x230, set while BoggysGym_FrameBoggy has yet to frame him
     LocTextReader texts{}; // 0x234, "showdowntown_loctext"'s "showdowntown" section
     int32_t buttonMenus;   // 0x258, the button menus it shows
     int32_t isLeaving = 0; // 0x25C, set once it's leaving: no more dialogs
@@ -69,9 +69,9 @@ struct BoggysGym : UIScene
 extern int32_t g_minigameButtonMenus; // the button menus Boggy's gym and Trophy Thomas show, 64
 
 int32_t BoggysGym_c_CreateInstance(void* object, void** instance);               // 0x825CBE38
-int32_t Class8215F7D0_vf1_helper(BoggysGym* scene, void* source);                // 0x825CC618
+int32_t BoggysGym_c_OnFocusMoved(BoggysGym* scene, void* source);                // 0x825CC618
 void BoggysGym_c_PurchaseUpgrade(BoggysGym* scene, uint32_t kind);               // 0x825CC9D0
-int32_t Class8215F7D0_shared(BoggysGym* scene, const AssetId* dialog);           // 0x825CCC40
-void Class8215F7D0_vf13_helper_825CCD28(BoggysGym* scene, int32_t mode);         // 0x825CCD28
+int32_t BoggysGym_c_QueueDialog(BoggysGym* scene, const AssetId* dialog);           // 0x825CCC40
+void BoggysGym_c_SetState(BoggysGym* scene, int32_t mode);         // 0x825CCD28
 void BoggysGym_c_UpdateUpgradeDisplay(BoggysGym* scene, uint32_t kind, int32_t level); // 0x825CCE18
 void BoggysGym_c_SetLocalizedText(BoggysGym* scene);                             // 0x825CCF88

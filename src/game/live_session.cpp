@@ -22,7 +22,7 @@ uint32_t FlagsOf(const uint8_t* flags)
 void RecordFailure(LiveSession* session, uint32_t result)
 {
     session->lastResult = result;
-    session->lastExtendedError = j_GetLastError();
+    session->lastExtendedError = XGetLastError();
 }
 
 // Inlined on the Xbox: the flags as made are the wanted ones, but for flag 0x20 which the caller set.
@@ -76,7 +76,7 @@ LiveSession::LiveSession(const std::string& name) : name(name)
 LiveSession::~LiveSession() = default;
 
 // 0x821B8E88. While there's no session, makes the create or join asked for: local, Live or system link.
-void LiveSession_util(LiveSession* session)
+void LiveSession_StartCreateOrJoin(LiveSession* session)
 {
     if (session->state != 0)
         return;
@@ -107,7 +107,7 @@ void LiveSession_util(LiveSession* session)
             session->lastResult = 0;
             session->lastExtendedError = 0;
             const uint32_t result =
-                LiveSession_util_82C51750(flags, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
+                XSessionCreate(flags, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
                                             &session->sessionInfo, &session->overlapped, &session->handle);
             if (result == kIoPending)
             {
@@ -134,7 +134,7 @@ void LiveSession_util(LiveSession* session)
             session->lastResult = 0;
             session->lastExtendedError = 0;
             const uint32_t result =
-                LiveSession_util_82C51750(0x21, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
+                XSessionCreate(0x21, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
                                             &session->sessionInfo, &session->overlapped, &session->handle);
             if (result != kIoPending)
             {
@@ -161,7 +161,7 @@ void LiveSession_util(LiveSession* session)
         session->lastExtendedError = 0;
         session->overlapped = XOverlapped{};
         const uint32_t result =
-            LiveSession_util_82C51750(flags, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
+            XSessionCreate(flags, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
                                         &session->sessionInfo, &session->overlapped, &session->handle);
         if (result == kIoPending)
         {
@@ -181,7 +181,7 @@ void LiveSession_util(LiveSession* session)
         session->lastResult = 0;
         session->lastExtendedError = 0;
         const uint32_t result =
-            LiveSession_util_82C51750(0x20, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
+            XSessionCreate(0x20, session->userIndex, session->wantedPublicSlots, session->wantedPrivateSlots, &session->nonce,
                                         &session->sessionInfo, &session->overlapped, &session->handle);
         if (result == kIoPending)
         {
@@ -238,7 +238,7 @@ void LiveSession_AbortPendingIo(LiveSession* session)
     if (session->mode)
     {
         session->overlapped = XOverlapped{};
-        if (LiveSession_shared_helper_82C519C0(session->handle, &session->overlapped) == kIoPending)
+        if (XSessionDelete(session->handle, &session->overlapped) == kIoPending)
         {
             session->state = 5;
             session->wantsDelete = 0;
@@ -258,10 +258,10 @@ void LiveSession_AbortPendingIo(LiveSession* session)
 
 // 0x82277600. Makes the delete, create or join asked for, then collects whichever calls finished and starts the
 // modify, arbitration registration, start or end the session needs next.
-void LiveSession::vf1()
+void LiveSession::Update()
 {
     LiveSession_AbortPendingIo(this);
-    LiveSession_util(this);
+    LiveSession_StartCreateOrJoin(this);
     if (isMigrating && migrateOverlapped.state != kIoPending)
     {
         if (!XGetOverlappedResult(&migrateOverlapped, nullptr, false))
@@ -285,8 +285,8 @@ void LiveSession::vf1()
             privateSlots = modifyPrivateSlots;
         }
         isModifying = 0;
-        vf11();
-        LiveSession_shared_826C6838(this);
+        OnAfterModify();
+        LiveSession_ModifyIfNeeded(this);
     }
     if (state == 1 || state == 3)
     {
@@ -299,7 +299,7 @@ void LiveSession::vf1()
             }
             else
             {
-                const uint32_t extended = XGetOverlappedResult_826F0620(&overlapped);
+                const uint32_t extended = XGetOverlappedExtendedError(&overlapped);
                 lastResult = result;
                 lastExtendedError = extended;
                 state = 0;
@@ -312,7 +312,7 @@ void LiveSession::vf1()
     {
         uint32_t ignored;
         if (XGetOverlappedResult(&overlapped, &ignored, false))
-            XGetOverlappedResult_826F0620(&overlapped);
+            XGetOverlappedExtendedError(&overlapped);
         lastResult = 0;
         lastExtendedError = 0;
         CloseHandle(handle);
@@ -325,13 +325,13 @@ void LiveSession::vf1()
         mode = 3;
     }
     if (state == 2 || state == 4)
-        LiveSession_shared_826C6838(this);
+        LiveSession_ModifyIfNeeded(this);
 
     if (registrationState == 1)
     {
         if (registrationOverlapped.state != kIoPending)
         {
-            registrationError = static_cast<int32_t>(XGetOverlappedResult_826F0620(&registrationOverlapped));
+            registrationError = static_cast<int32_t>(XGetOverlappedExtendedError(&registrationOverlapped));
             if (registrationError >= 0)
             {
                 registrationState = 2;
@@ -347,14 +347,14 @@ void LiveSession::vf1()
     }
     else if (registrationState == 0)
     {
-        if (wantsRegistration && !LiveSession_util_826C6A98(this))
+        if (wantsRegistration && !LiveSession_IsBusy(this))
         {
             uint32_t size = 0;
-            LiveSession_vf1_helper(handle, 0, registrationNonce, &size, nullptr, nullptr);
+            XSessionArbitrationRegister(handle, 0, registrationNonce, &size, nullptr, nullptr);
             registrationSize = size;
             registrationResults = Mem_Alloc(size);
             registrationOverlapped = XOverlapped{};
-            registrationState = LiveSession_vf1_helper(handle, 0, registrationNonce, &size, registrationResults, &registrationOverlapped) == kIoPending ? 1 : 3;
+            registrationState = XSessionArbitrationRegister(handle, 0, registrationNonce, &size, registrationResults, &registrationOverlapped) == kIoPending ? 1 : 3;
         }
         wantsRegistration = 0;
     }
@@ -362,10 +362,10 @@ void LiveSession::vf1()
     switch (startState)
     {
     case 0:
-        if (shouldBeStarted && !LiveSession_util_826C6A98(this))
+        if (shouldBeStarted && !LiveSession_IsBusy(this))
         {
             startOverlapped = XOverlapped{};
-            if (LiveSession_vf1_helper_82C51E00(handle, 0, &startOverlapped) == kIoPending)
+            if (XSessionStart(handle, 0, &startOverlapped) == kIoPending)
                 startState = 1;
         }
         break;
@@ -379,15 +379,15 @@ void LiveSession::vf1()
             else
             {
                 startState = 0;
-                XGetOverlappedResult_826F0620(&startOverlapped);
+                XGetOverlappedExtendedError(&startOverlapped);
             }
         }
         break;
     case 2:
-        if (!shouldBeStarted && !LiveSession_util_826C6A98(this))
+        if (!shouldBeStarted && !LiveSession_IsBusy(this))
         {
             startOverlapped = XOverlapped{};
-            if (LiveSession_vf1_helper_82C51EA0(handle, &startOverlapped) == kIoPending)
+            if (XSessionEnd(handle, &startOverlapped) == kIoPending)
                 startState = 3;
         }
         break;
@@ -397,7 +397,7 @@ void LiveSession::vf1()
             const bool failed = XGetOverlappedResult(&startOverlapped, nullptr, false) != 0;
             startState = 0;
             if (failed)
-                XGetOverlappedResult_826F0620(&startOverlapped);
+                XGetOverlappedExtendedError(&startOverlapped);
         }
         break;
     default:
@@ -406,47 +406,47 @@ void LiveSession::vf1()
 }
 
 // 0x826C6430
-void LiveSession::vf2(int32_t user, uint8_t flag2, uint8_t flag4, uint8_t flag8, uint8_t flag10, uint8_t flag20,
-                        uint8_t flag100, uint8_t flag200, uint8_t flag400, uint32_t publicSlots, uint32_t privateSlots,
+void LiveSession::RequestHost(int32_t user, uint8_t usesPresence, uint8_t usesStats, uint8_t usesMatchmaking, uint8_t usesArbitration, uint8_t usesPeerNetwork,
+                        uint8_t disablesInvites, uint8_t disablesPresenceJoin, uint8_t disablesJoinInProgress, uint32_t publicSlots, uint32_t privateSlots,
                         uint8_t newConstantFlags, uint8_t newVariableFlags)
 {
     userIndex = user;
-    wantedFlags[0] = flag2;
+    wantedFlags[0] = usesPresence;
     wantsCreate = 1;
     wantsJoin = 0;
     wantedMode = 1;
-    wantedFlags[1] = flag4;
-    wantedFlags[2] = flag8;
-    wantedFlags[4] = flag10;
-    wantedFlags[3] = flag20;
-    wantedFlags[5] = flag100;
-    wantedFlags[6] = flag200;
-    wantedFlags[7] = flag400;
+    wantedFlags[1] = usesStats;
+    wantedFlags[2] = usesMatchmaking;
+    wantedFlags[4] = usesArbitration;
+    wantedFlags[3] = usesPeerNetwork;
+    wantedFlags[5] = disablesInvites;
+    wantedFlags[6] = disablesPresenceJoin;
+    wantedFlags[7] = disablesJoinInProgress;
     wantedPublicSlots = publicSlots;
     wantedPrivateSlots = privateSlots;
     constantFlags = newConstantFlags;
     variableFlags = newVariableFlags;
-    LiveSession_util(this);
+    LiveSession_StartCreateOrJoin(this);
 }
 
 // 0x826C6500
-void LiveSession::vf3(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2,
-                        uint8_t flag4, uint8_t flag8, uint8_t flag10, uint8_t flag20, uint8_t flag100,
-                        uint8_t flag200, uint8_t flag400, uint32_t publicSlots, uint32_t privateSlots,
+void LiveSession::RequestJoin(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t usesPresence,
+                        uint8_t usesStats, uint8_t usesMatchmaking, uint8_t usesArbitration, uint8_t usesPeerNetwork, uint8_t disablesInvites,
+                        uint8_t disablesPresenceJoin, uint8_t disablesJoinInProgress, uint32_t publicSlots, uint32_t privateSlots,
                         uint8_t newConstantFlags, uint8_t newVariableFlags)
 {
     userIndex = user;
-    wantedFlags[0] = flag2;
-    wantedFlags[1] = flag4;
+    wantedFlags[0] = usesPresence;
+    wantedFlags[1] = usesStats;
     wantsCreate = 0;
     wantsJoin = 1;
     wantedMode = 1;
-    wantedFlags[2] = flag8;
-    wantedFlags[4] = flag10;
-    wantedFlags[3] = flag20;
-    wantedFlags[5] = flag100;
-    wantedFlags[6] = flag200;
-    wantedFlags[7] = flag400;
+    wantedFlags[2] = usesMatchmaking;
+    wantedFlags[4] = usesArbitration;
+    wantedFlags[3] = usesPeerNetwork;
+    wantedFlags[5] = disablesInvites;
+    wantedFlags[6] = disablesPresenceJoin;
+    wantedFlags[7] = disablesJoinInProgress;
     wantedPublicSlots = publicSlots;
     wantedPrivateSlots = privateSlots;
     joinSessionId = *id;
@@ -454,13 +454,13 @@ void LiveSession::vf3(int32_t user, const XnKid* id, const XnKey* key, const XnA
     joinHostAddress = *host;
     constantFlags = newConstantFlags;
     variableFlags = newVariableFlags;
-    LiveSession_util(this);
+    LiveSession_StartCreateOrJoin(this);
 }
 
 // 0x826C65D0. XSessionCreate without an overlapped, so the session is joined or not on return.
-void LiveSession::vf4(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t flag2,
-                        uint8_t flag4, uint8_t flag8, uint8_t flag10, uint8_t flag20, uint8_t flag100,
-                        uint8_t flag200, uint8_t flag400, uint32_t publicSlots, uint32_t privateSlots,
+void LiveSession::JoinNow(int32_t user, const XnKid* id, const XnKey* key, const XnAddr* host, uint8_t usesPresence,
+                        uint8_t usesStats, uint8_t usesMatchmaking, uint8_t usesArbitration, uint8_t usesPeerNetwork, uint8_t disablesInvites,
+                        uint8_t disablesPresenceJoin, uint8_t disablesJoinInProgress, uint32_t publicSlots, uint32_t privateSlots,
                         uint8_t newConstantFlags, uint8_t newVariableFlags)
 {
     if (state != 0)
@@ -474,8 +474,8 @@ void LiveSession::vf4(int32_t user, const XnKid* id, const XnKey* key, const XnA
     lastResult = 0;
     lastExtendedError = 0;
     overlapped = XOverlapped{};
-    const uint8_t flags[8] = {flag2, flag4, flag8, flag20, flag10, flag100, flag200, flag400};
-    const uint32_t result = LiveSession_util_82C51750(FlagsOf(flags), user, publicSlots, privateSlots, &nonce,
+    const uint8_t flags[8] = {usesPresence, usesStats, usesMatchmaking, usesPeerNetwork, usesArbitration, disablesInvites, disablesPresenceJoin, disablesJoinInProgress};
+    const uint32_t result = XSessionCreate(FlagsOf(flags), user, publicSlots, privateSlots, &nonce,
                                                         &sessionInfo, nullptr, &handle);
     if (result != 0)
     {
@@ -494,20 +494,20 @@ void LiveSession::vf4(int32_t user, const XnKid* id, const XnKey* key, const XnA
 }
 
 // 0x826C6800
-void LiveSession::vf5(uint8_t flag10, uint8_t flag100, uint8_t flag200, uint8_t flag400, uint32_t publicSlots,
+void LiveSession::Modify(uint8_t usesArbitration, uint8_t disablesInvites, uint8_t disablesPresenceJoin, uint8_t disablesJoinInProgress, uint32_t publicSlots,
                         uint32_t privateSlots)
 {
-    wantedFlags[4] = flag10;
-    wantedFlags[5] = flag100;
-    wantedFlags[6] = flag200;
-    wantedFlags[7] = flag400;
+    wantedFlags[4] = usesArbitration;
+    wantedFlags[5] = disablesInvites;
+    wantedFlags[6] = disablesPresenceJoin;
+    wantedFlags[7] = disablesJoinInProgress;
     wantedPublicSlots = publicSlots;
     wantedPrivateSlots = privateSlots;
-    LiveSession_shared_826C6838(this);
+    LiveSession_ModifyIfNeeded(this);
 }
 
 // 0x826C64A8. Mode 0: 16 public slots and no flags.
-void LiveSession::vf6(uint8_t newConstantFlags, uint8_t newVariableFlags)
+void LiveSession::RequestLocal(uint8_t newConstantFlags, uint8_t newVariableFlags)
 {
     constantFlags = newConstantFlags;
     variableFlags = newVariableFlags;
@@ -518,18 +518,18 @@ void LiveSession::vf6(uint8_t newConstantFlags, uint8_t newVariableFlags)
     std::memset(wantedFlags, 0, sizeof(wantedFlags));
     wantedPublicSlots = 16;
     wantedPrivateSlots = 0;
-    LiveSession_util(this);
+    LiveSession_StartCreateOrJoin(this);
 }
 
 // 0x826C6820
-void LiveSession::vf7(bool open)
+void LiveSession::SetOpen(bool open)
 {
     wantedFlags[6] = !open;
-    LiveSession_shared_826C6838(this);
+    LiveSession_ModifyIfNeeded(this);
 }
 
 // 0x826C6A78
-void LiveSession::vf8()
+void LiveSession::RequestDelete()
 {
     wantsCreate = 0;
     wantsDelete = 1;
@@ -540,7 +540,7 @@ void LiveSession::vf8()
 }
 
 // 0x826C6BF0
-void LiveSession::vf9()
+void LiveSession::RequestEnd()
 {
     if (mode == 1)
         shouldBeStarted = 0;
@@ -548,26 +548,26 @@ void LiveSession::vf9()
 
 // 0x826C6838. On a Live session that's up and idle, starts XSessionModify when the wanted flags 0x10 to 0x400 or
 // the slots differ from the session's; the host keeps flag 1.
-void LiveSession_shared_826C6838(LiveSession* session)
+void LiveSession_ModifyIfNeeded(LiveSession* session)
 {
     if (session->state != 2 && session->state != 4)
         return;
-    if (LiveSession_util_826C6A98(session) || session->mode != 1 || session->isModifying || session->wantsDelete)
+    if (LiveSession_IsBusy(session) || session->mode != 1 || session->isModifying || session->wantsDelete)
         return;
     if (std::memcmp(&session->wantedFlags[4], &session->flags[4], 4) == 0 && session->wantedPublicSlots == session->publicSlots &&
         session->wantedPrivateSlots == session->privateSlots)
         return;
     session->modifyOverlapped = XOverlapped{};
-    session->vf10(session->publicSlots, session->wantedPublicSlots, session->privateSlots, session->wantedPrivateSlots);
+    session->OnBeforeModify(session->publicSlots, session->wantedPublicSlots, session->privateSlots, session->wantedPrivateSlots);
     const uint32_t flags = (session->flags[3] ? 0x20u : 0) | (session->flags[2] ? 0x8u : 0) |
                            (session->flags[1] ? 0x4u : 0) | (session->flags[0] ? 0x2u : 0) |
                            (session->wantedFlags[6] ? 0x200u : 0) | (session->wantedFlags[5] ? 0x100u : 0) |
                            (session->wantedFlags[4] ? 0x10u : 0) | (session->wantedFlags[7] ? 0x400u : 0) |
                            (session->state == 2 ? 1u : 0);
-    if (LiveSession_shared_helper(session->handle, flags, session->wantedPublicSlots, session->wantedPrivateSlots, &session->modifyOverlapped) !=
+    if (XSessionModify(session->handle, flags, session->wantedPublicSlots, session->wantedPrivateSlots, &session->modifyOverlapped) !=
         kIoPending)
     {
-        session->vf11();
+        session->OnAfterModify();
         return;
     }
     session->isModifying = 1;
@@ -577,7 +577,7 @@ void LiveSession_shared_826C6838(LiveSession* session)
 }
 
 // 0x826C6A98
-bool LiveSession_util_826C6A98(const LiveSession* session)
+bool LiveSession_IsBusy(const LiveSession* session)
 {
     switch (session->state)
     {

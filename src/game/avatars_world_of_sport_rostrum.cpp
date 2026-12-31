@@ -19,14 +19,14 @@ namespace
 {
 constexpr int32_t kPlaceCount = 3;
 
-Entity_AC0WorldOfSportRostrum& Rostrum(Entity* entity)
+EntityAvatarWorldOfSportRostrumState& Rostrum(Entity* entity)
 {
     return entity->worldOfSportRostrum;
 }
 
 void DropIndicators(Entity* entity)
 {
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(entity);
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(entity);
     if (!own.indicators)
         return;
     HudIndicators_DestroySet(&entity->world->level->indicators, own.indicators);
@@ -36,7 +36,7 @@ void DropIndicators(Entity* entity)
 // Picks the first three of the type in the world for the places.
 void PickStanders(Entity* entity)
 {
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(entity);
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(entity);
     for (Entity*& stander : own.standers)
         stander = nullptr;
     const InlineArray& objects = entity->world->objects;
@@ -67,7 +67,7 @@ const ObjectClass* EntityAvatarWorldOfSportRostrum_GetClass()
         table.init = EntityAvatarWorldOfSportRostrum_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarWorldOfSportRostrum_HandleMessage;
-        table.stepAfterPhysics = EntityAvatarWorldOfSportRostrum_Slot6;
+        table.stepAfterPhysics = EntityAvatarWorldOfSportRostrum_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -76,7 +76,7 @@ const ObjectClass* EntityAvatarWorldOfSportRostrum_GetClass()
 // 0x82435C10
 int32_t EntityAvatarWorldOfSportRostrum_Init(Object* object, const ObjCreateParams* createParams)
 {
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(AsEntity(object));
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(AsEntity(object));
     const auto* const params = static_cast<const EntityAvatarWorldOfSportRostrumParams*>(createParams);
     own.boxSize = Vec4_FromFloats(params->boxSize);
     own.placeHeight = params->placeHeight;
@@ -89,25 +89,25 @@ int32_t EntityAvatarWorldOfSportRostrum_Init(Object* object, const ObjCreatePara
 }
 
 // 0x82435CA0
-void EntityAvatarWorldOfSportRostrum_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportRostrum_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
     constexpr int32_t kIndicatorPlace = 37;
     constexpr int32_t kIndicatorStander = 198;
     constexpr float kIndicatorHeight = 4.0f;
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(entity);
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(entity);
     bool found[kPlaceCount] = {};
     if (own.standersPhantom.isSetUp)
     {
         own.placedCount = 0;
         for (int32_t& taken : own.arePlacesTaken)
             taken = 0;
-        Common_util_821F4F80(&own.standersPhantom, nullptr, nullptr);
+        EntityPhantom_Update(&own.standersPhantom, nullptr, nullptr);
         for (Entity** it = InlineArray_Begin<Entity*>(own.standersPhantom.entities);
              it < InlineArray_End<Entity*>(own.standersPhantom.entities); ++it)
         {
             Entity* const other = *it;
             if (other->tag != own.standerType ||
-                !EntityAvatarWorldOfSportRostrum_GetClass_callback_helper(entity, other))
+                !EntityAvatarWorldOfSportRostrum_TryTakePlace(entity, other))
                 continue;
             ++own.placedCount;
             for (int32_t i = 0; i < kPlaceCount; ++i)
@@ -141,7 +141,7 @@ void EntityAvatarWorldOfSportRostrum_Slot6(Entity* entity, GameWorld* world)
             own.haveStanderIndicators[i] = missing;
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x82435EF8
@@ -150,17 +150,17 @@ void EntityAvatarWorldOfSportRostrum_HandleMessage(Object* object, void* message
     constexpr uint8_t kChallengeKind = 3;
     constexpr uint32_t kPlaceNodes[kPlaceCount] = {0x25, 0x26, 0x27};
     Entity* const entity = AsEntity(object);
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(entity);
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(entity);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarSceneInsert:
-        Common_util_823A7450(&own.standersPhantom, entity, own.boxSize.x, own.boxSize.y, own.boxSize.z, nullptr, nullptr, 0, 2);
-        Common_util_823A7500(&own.standersPhantom);
+        EntityPhantom_SetUpBox(&own.standersPhantom, entity, own.boxSize.x, own.boxSize.y, own.boxSize.z, nullptr, nullptr, 0, 2);
+        EntityPhantom_AddToWorld(&own.standersPhantom);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
         const void* const removed = static_cast<const WorldMessageAvatarInserted*>(message)->object;
-        Common_util_823A7620(&own.standersPhantom, removed);
+        EntityPhantom_DropEntity(&own.standersPhantom, removed);
         for (Entity*& stander : own.standers)
         {
             if (stander == removed)
@@ -169,14 +169,14 @@ void EntityAvatarWorldOfSportRostrum_HandleMessage(Object* object, void* message
         if (removed != entity)
             break;
         if (own.standersPhantom.isSetUp)
-            Common_util_823A75A0(&own.standersPhantom);
+            EntityPhantom_TearDown(&own.standersPhantom);
         DropIndicators(entity);
         break;
     }
     case kObjMsgSceneBegin:
         for (int32_t i = 0; i < kPlaceCount; ++i)
         {
-            EntityAvatarWorldOfSportRostrum_util_823A8CD8(EntityAvatarWorldOfSportRostrum_util(entity, kPlaceNodes[i]),
+            ModelNode_GetLocalPosition(Entity_FindModelNode(entity, kPlaceNodes[i]),
                                                           entity, &own.placeOffsets[i]);
         }
         break;
@@ -194,7 +194,7 @@ void EntityAvatarWorldOfSportRostrum_HandleMessage(Object* object, void* message
     {
         int32_t index = 0;
         uint8_t kind = 0;
-        Common_util_824A2270(&entity->world->assetId, &index, &kind);
+        WorldChallenges_FindActOfLevel(&entity->world->assetId, &index, &kind);
         if (kind != kChallengeKind)
             break;
         own.placedCount = 0;
@@ -214,9 +214,9 @@ void EntityAvatarWorldOfSportRostrum_HandleMessage(Object* object, void* message
 }
 
 // 0x82436180
-int32_t EntityAvatarWorldOfSportRostrum_GetClass_callback_helper(Entity* entity, const Entity* other)
+int32_t EntityAvatarWorldOfSportRostrum_TryTakePlace(Entity* entity, const Entity* other)
 {
-    Entity_AC0WorldOfSportRostrum& own = Rostrum(entity);
+    EntityAvatarWorldOfSportRostrumState& own = Rostrum(entity);
     if (Vec4_Length3(other->velocity) >= own.maxStandSpeed)
         return 0;
     const float reach = own.placeRange;
@@ -236,15 +236,15 @@ int32_t EntityAvatarWorldOfSportRostrum_GetClass_callback_helper(Entity* entity,
 }
 
 // 0x823A8C58
-const EntityAudioPoint10* EntityAvatarWorldOfSportRostrum_util(const Entity* entity, uint32_t id)
+const ModelNode* Entity_FindModelNode(const Entity* entity, uint32_t id)
 {
     return avatar_FindModelNodeById(entity, static_cast<uint16_t>(id));
 }
 
 // 0x823A8CD8
-int32_t EntityAvatarWorldOfSportRostrum_util_823A8CD8(const EntityAudioPoint10* node, const Entity* entity, Vec4* out)
+int32_t ModelNode_GetLocalPosition(const ModelNode* node, const Entity* entity, Vec4* out)
 {
-    Common_util_821EE470(node, &g_identityMatrix, vehicle_core::BoneSlot(entity), out);
+    ModelNode_GetPosition(node, &g_identityMatrix, vehicle_core::BoneSlot(entity), out);
     return 1;
 }
 

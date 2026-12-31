@@ -24,6 +24,6 @@ const ObjectClass* EntityAvatarPitStop_GetClass();                              
 void EntityAvatarPitStop_GetSize(ObjectSizes* sizes);                            // 0x8240CDB8
 int32_t EntityAvatarPitStop_Init(Object* object, const ObjCreateParams* params); // 0x8240CE60
 void EntityAvatarPitStop_Destroy(Object* object);                                // 0x8240CF18
-void EntityAvatarPitStop_Slot5(Entity* entity, GameWorld* world);                // 0x8240CF58
-void EntityAvatarPitStop_Slot6(Entity* entity, GameWorld* world);                // 0x8240CFA8
+void EntityAvatarPitStop_Step(Entity* entity, GameWorld* world);                // 0x8240CF58
+void EntityAvatarPitStop_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x8240CFA8
 void EntityAvatarPitStop_HandleMessage(Object* object, void* message);           // 0x8240CFF8

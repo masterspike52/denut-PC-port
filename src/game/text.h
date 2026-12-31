@@ -45,7 +45,7 @@ struct CharPairTable
 struct TextStyle
 {
     int32_t font;   // 0x00, the font
-    int32_t unk04;  // set by Text_ResetStyle, cleared by Game_RenderFrame_helper_822EC428
+    int32_t isDrawing;  // set by Text_ResetStyle, cleared by Text_EndAndResetStyle
     int32_t colour; // 0x08, the RGBA colour
     float scaleX;   // 0x0C, the scale across
     float scaleY;   // 0x10, the scale down
@@ -82,9 +82,9 @@ void Text_MeasureGlyphs();                                               // 0x82
 // Begins the 2D drawing and resets the style, with the screen-space projection in vertex constants 0 to 3.
 void Text_ResetStyle(); // 0x822E12C8
 // Ends the 2D drawing and resets the style.
-void Game_RenderFrame_helper_822EC428(); // 0x822EC428
+void Text_EndAndResetStyle(); // 0x822EC428
 // A space: the width of 'r', by scale or the style's.
-float Game_shared_822E1558(int32_t font, float scale); // 0x822E1558
+float Text_GetSpaceWidth(int32_t font, float scale); // 0x822E1558
 // The widest line; spaces before a line's first character don't count.
 float Text_MeasureWidth(const char16_t* text, int32_t font, float scale); // 0x822E13F0
 // Up to a space or line break; at the text's end the style's spacing comes off once.

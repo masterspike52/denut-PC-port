@@ -222,7 +222,7 @@ void D3DResource_Release(void* resource)
 }
 
 // 0x82BC33F0. Nothing in a model is counted: its headers go with it, and declarations and programs are shared for good.
-void D3DResource_Release_wrapper_wrapper(const ModelAsset_10_54*)
+void ModelAsset_ReleaseResources(const RenderGraph*)
 {
 }
 
@@ -399,7 +399,7 @@ void D3DResource_Unlock(void* resource, uint32_t, uint32_t)
 }
 
 // 0x8263E420
-void* World_util_8263E420(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t flags, void** bits,
+void* D3DTexture_LockLevel(D3DTexture* texture, uint32_t slice, uint32_t level, uint32_t flags, void** bits,
                           uint32_t* rowPitch, uint32_t* slicePitch, uint32_t* offset)
 {
     TextureLevel layout = {};
@@ -423,14 +423,14 @@ void D3DTexture_LockRect(D3DTexture* texture, uint32_t level, D3DLockedRect* loc
 }
 
 // 0x8263E958
-void TextureResource_util(D3DTexture* texture, uint32_t face, uint32_t level, D3DLockedRect* locked,
+void D3DArrayTexture_LockRect(D3DTexture* texture, uint32_t face, uint32_t level, D3DLockedRect* locked,
                           const D3DRect* rect, uint32_t flags)
 {
     LockRect(texture, face, level, locked, rect, flags);
 }
 
 // 0x8263E888
-void Common_util_8263E888(D3DTexture* texture, uint32_t)
+void D3DTexture_UnlockRect(D3DTexture* texture, uint32_t)
 {
     Unlock(texture);
 }

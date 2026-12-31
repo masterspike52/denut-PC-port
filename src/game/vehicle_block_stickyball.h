@@ -20,16 +20,16 @@ constexpr int32_t kBlockMsgStickyBallRopeGrown = 216;      // objMsgId_Banjo_Ava
 struct VehicleBlockStickyBallParams : VehicleBlockParams
 {
     float ropeLength;               // 0x3C0, the rope's length
-    float unk3C4;                   // 0x3C4, the slide's maxFrictionForce
+    float maxFrictionForce;                   // 0x3C4, the slide's maxFrictionForce
     float motorForce;               // 0x3C8, and its motor's force
     float unk3CC;                   // 0x3CC
     AssetId ropeAsset;              // 0x3D0, the rope
-    Entity_1390_Record windInSound; // 0x3D4, the sound as it winds in
-    Entity_1390_Record allInSound;  // 0x414, once it's in
-    Entity_1390_Record runOutSound; // 0x454, as it runs out
-    Entity_1390_Record allOutSound; // 0x494, once it's all out
-    Entity_1390_Record unk4D4;      // 0x4D4
-    Entity_1390_Record fireSound;   // 0x514, as it's fired
+    BlockSoundRecord windInSound; // 0x3D4, the sound as it winds in
+    BlockSoundRecord allInSound;  // 0x414, once it's in
+    BlockSoundRecord runOutSound; // 0x454, as it runs out
+    BlockSoundRecord allOutSound; // 0x494, once it's all out
+    BlockSoundRecord unk4D4;      // 0x4D4
+    BlockSoundRecord fireSound;   // 0x514, as it's fired
     float onlineHoldTime;           // 0x554, online, how long it may hold just one thing
     float pulseStartTime;           // 0x558, the time left when the rope starts to pulse
     float pulseSpeed;               // 0x55C, how fast that is
@@ -49,9 +49,9 @@ enum class StickyBallWinch : int32_t
 };
 
 // The block's winch, sliding a rope's first body out of the vehicle or in, a segment at a time.
-struct VehicleBlockStickyBall_480
+struct VehicleBlockStickyBallWinch
 {
-    float unk00;           // the slide's maxFrictionForce
+    float maxFrictionForce;           // the slide's maxFrictionForce
     float motorForce;      // 0x04, its motor's force
     float unk08;           // 0x08
     Entity* vehicle;       // 0x0C, the vehicle
@@ -78,7 +78,7 @@ struct VehicleBlockStickyBall_480
 // 1872 bytes on the Xbox.
 struct VehicleBlockStickyBall : VehicleBlock
 {
-    VehicleBlockStickyBall_480 winch;      // 0x480
+    VehicleBlockStickyBallWinch winch;      // 0x480
     int32_t unk510;                        // 0x510, 19
     int32_t unk514;                        // 0x514, 20
     Rope* rope;                            // 0x540, made as it's first put into a world
@@ -86,18 +86,18 @@ struct VehicleBlockStickyBall : VehicleBlock
     int32_t needsWindIn;                   // 0x548, set until it has first been wound in after that
     AssetId ropeAsset;                     // 0x54C
     float ropeLength;                      // 0x550, the rope's length
-    Entity_1390_Handle* windInSoundHandle; // 0x554, the sound as it winds in
-    Entity_1390_Record windInSound;        // 0x558
-    Entity_1390_Handle* allInSoundHandle;  // 0x598, once it's in
-    Entity_1390_Record allInSound;         // 0x59C
-    Entity_1390_Handle* runOutSoundHandle; // 0x5DC, as it runs out
-    Entity_1390_Record runOutSound;        // 0x5E0
-    Entity_1390_Handle* allOutSoundHandle; // 0x620, once it's all out
-    Entity_1390_Record allOutSound;        // 0x624
-    Entity_1390_Handle* unk664;            // 0x664
-    Entity_1390_Record unk668;             // 0x668
-    Entity_1390_Handle* fireSoundHandle;   // 0x6A8, as it's fired
-    Entity_1390_Record fireSound;          // 0x6AC
+    BlockSoundHandle* windInSoundHandle; // 0x554, the sound as it winds in
+    BlockSoundRecord windInSound;        // 0x558
+    BlockSoundHandle* allInSoundHandle;  // 0x598, once it's in
+    BlockSoundRecord allInSound;         // 0x59C
+    BlockSoundHandle* runOutSoundHandle; // 0x5DC, as it runs out
+    BlockSoundRecord runOutSound;        // 0x5E0
+    BlockSoundHandle* allOutSoundHandle; // 0x620, once it's all out
+    BlockSoundRecord allOutSound;        // 0x624
+    BlockSoundHandle* unk664;            // 0x664
+    BlockSoundRecord unk668;             // 0x668
+    BlockSoundHandle* fireSoundHandle;   // 0x6A8, as it's fired
+    BlockSoundRecord fireSound;          // 0x6AC
     AssetId fireRumble;                    // 0x6EC
     int32_t soundMotion;                   // 0x6F0, the winch's motion the sound playing is for
     int32_t lastMotion;                    // 0x6F4, and what it was last
@@ -124,50 +124,50 @@ void vehicleBlockStickyBall_GetSize(ObjectSizes* sizes);                        
 int32_t vehicleBlockStickyBall_Init(Object* object, const ObjCreateParams* params);  // 0x82620300
 void vehicleBlockStickyBall_Destroy(Object* object);                                 // 0x82620520
 void vehicleBlockStickyBall_HandleMessage(Object* object, void* message);            // 0x82620580
-int32_t vehicleBlockStickyBall_Slot5(VehicleBlock* block, Entity* vehicle, uint32_t position,
+int32_t vehicleBlockStickyBall_AttachToVehicle(VehicleBlock* block, Entity* vehicle, uint32_t position,
                                      int32_t rotation, uint32_t* shift, uint32_t flags); // 0x82620878
-void vehicleBlockStickyBall_Slot6(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826209B8
-void vehicleBlockStickyBall_Slot7(VehicleBlock* block, Entity* vehicle, float dt); // 0x82620A98
-void vehicleBlockStickyBall_Slot8(VehicleBlock* block, Entity* vehicle, float dt); // 0x826210D8
-void vehicleBlockStickyBall_Slot9(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82621490
-void vehicleBlockStickyBall_Slot10(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826215E0
-void vehicleBlockStickyBall_Slot18(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x826216C8
-void vehicleBlockStickyBall_Slot19(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x826216E0
-int32_t vehicleBlockStickyBall_Slot24(VehicleBlock* block, Entity* vehicle);             // 0x826216F8
-void vehicleBlockStickyBall_Slot20(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82621740
-void vehicleBlockStickyBall_Slot21(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82621778
-void vehicleBlockStickyBall_InitClass_callback_helper_826217C0(VehicleBlockStickyBall* block); // 0x826217C0, it's fired
-void vehicleBlockStickyBall_shared_826218B0(VehicleBlockStickyBall* block);                    // 0x826218B0, it's back in
+void vehicleBlockStickyBall_DetachFromVehicle(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826209B8
+void vehicleBlockStickyBall_Update(VehicleBlock* block, Entity* vehicle, float dt); // 0x82620A98
+void vehicleBlockStickyBall_SecondUpdate(VehicleBlock* block, Entity* vehicle, float dt); // 0x826210D8
+void vehicleBlockStickyBall_EnterWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world);  // 0x82621490
+void vehicleBlockStickyBall_LeaveWorld(VehicleBlock* block, Entity* vehicle, GameWorld* world); // 0x826215E0
+void vehicleBlockStickyBall_Fire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x826216C8
+void vehicleBlockStickyBall_StopFire(VehicleBlock* block, Entity* vehicle, int32_t index); // 0x826216E0
+int32_t vehicleBlockStickyBall_CanFire(VehicleBlock* block, Entity* vehicle);             // 0x826216F8
+void vehicleBlockStickyBall_TakeNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82621740
+void vehicleBlockStickyBall_FillNetPair(VehicleBlock* block, Entity* vehicle, int32_t* pair); // 0x82621778
+void vehicleBlockStickyBall_OnFired(VehicleBlockStickyBall* block); // 0x826217C0, it's fired
+void vehicleBlockStickyBall_OnWoundIn(VehicleBlockStickyBall* block);                    // 0x826218B0, it's back in
 // The point so far in front of the block on its vehicle, and its turn there.
-void vehicleBlockStickyBall_InitClass_callback_helper_826219B8(const VehicleBlockStickyBall* block, Vec4* position,
+void vehicleBlockStickyBall_GetFrontPlacement(const VehicleBlockStickyBall* block, Vec4* position,
                                                                Vec4* rotation, float distance); // 0x826219B8
-void vehicleBlockStickyBall_InitClass_callback_helper_82621B30(Entity* vehicle,
+void vehicleBlockStickyBall_StopSounds(Entity* vehicle,
                                                                VehicleBlockStickyBall* block); // 0x82621B30, silences it
 
 // A rope of the asset and length ending in a sticky ball, or null.
-Rope* vehicleBlockStickyBall_InitClass_callback_helper_8253D4C0(GameWorld* world, const AssetId* asset,
+Rope* World_CreateStickyBallRope(GameWorld* world, const AssetId* asset,
                                                                 const Vec4* position, float length); // 0x8253D4C0
 
 // The winch.
-void vehicleBlockStickyBall_InitClass_callback_helper_82550668(VehicleBlockStickyBall_480* winch,
+void vehicleBlockStickyBall_UpdateWinch(VehicleBlockStickyBallWinch* winch,
                                                                float dt); // 0x82550668, its step
-void vehicleBlockStickyBall_InitClass_callback_helper_82550CC0(VehicleBlockStickyBall_480* winch); // 0x82550CC0, fires
+void vehicleBlockStickyBall_FireWinch(VehicleBlockStickyBallWinch* winch); // 0x82550CC0, fires
 // Puts the first body in its place; 0 while the rope has none.
-int32_t vehicleBlockStickyBall_shared_82550D90(VehicleBlockStickyBall_480* winch);              // 0x82550D90
-void vehicleBlockStickyBall_shared_helper_82550E88(VehicleBlockStickyBall_480* winch);          // 0x82550E88, all in
-void vehicleBlockStickyBall_shared_82550F40(VehicleBlockStickyBall_480* winch);                 // 0x82550F40, a slide
-void vehicleBlockStickyBall_CreateBallSocketConstraint(VehicleBlockStickyBall_480* winch);      // 0x825514A8
-void vehicleBlockStickyBall_DestroyConstraint(VehicleBlockStickyBall_480* winch);               // 0x82551670
+int32_t vehicleBlockStickyBall_AttachFirstSegment(VehicleBlockStickyBallWinch* winch);              // 0x82550D90
+void vehicleBlockStickyBall_ResetWinch(VehicleBlockStickyBallWinch* winch);          // 0x82550E88, all in
+void vehicleBlockStickyBall_CreateSlideConstraint(VehicleBlockStickyBallWinch* winch);                 // 0x82550F40, a slide
+void vehicleBlockStickyBall_CreateBallSocketConstraint(VehicleBlockStickyBallWinch* winch);      // 0x825514A8
+void vehicleBlockStickyBall_DestroyConstraint(VehicleBlockStickyBallWinch* winch);               // 0x82551670
 // Puts the body before the first where it's about to come out.
-void vehicleBlockStickyBall_InitClass_callback_helper_82551728(const VehicleBlockStickyBall_480* winch); // 0x82551728
+void vehicleBlockStickyBall_PlaceNextSegment(const VehicleBlockStickyBallWinch* winch); // 0x82551728
 // The point so far along the winch, in the world, and its rotation, with turn that of a segment.
-void vehicleBlockStickyBall_shared_825518D8(const VehicleBlockStickyBall_480* winch, Vec4* position, Vec4* rotation,
+void vehicleBlockStickyBall_GetWinchPlacement(const VehicleBlockStickyBallWinch* winch, Vec4* position, Vec4* rotation,
                                             int32_t turn, float distance); // 0x825518D8
-void vehicleBlockStickyBall_InitClass_callback_helper_82551BD0(const VehicleBlockStickyBall_480* winch, Vec4* position,
+void vehicleBlockStickyBall_GetFireLine(const VehicleBlockStickyBallWinch* winch, Vec4* position,
                                                                Vec4* end); // 0x82551BD0, and a rope's length on
-bool vehicleBlockStickyBall_InitClass_callback_helper_82551CF8(
-    const VehicleBlockStickyBall_480* winch); // 0x82551CF8, whether the first body has turned back
-bool vehicleBlockStickyBall_InitClass_callback_helper_82551F00(
-    const VehicleBlockStickyBall_480* winch); // 0x82551F00, whether the rope is coming apart
-void vehicleBlockStickyBall_InitClass_callback_helper_82551FF0(
-    const VehicleBlockStickyBall_480* winch); // 0x82551FF0, sets how stiff its chain is
+bool vehicleBlockStickyBall_HasFirstSegmentTurnedBack(
+    const VehicleBlockStickyBallWinch* winch); // 0x82551CF8, whether the first body has turned back
+bool vehicleBlockStickyBall_IsRopeBreakingUp(
+    const VehicleBlockStickyBallWinch* winch); // 0x82551F00, whether the rope is coming apart
+void vehicleBlockStickyBall_UpdateChainStiffness(
+    const VehicleBlockStickyBallWinch* winch); // 0x82551FF0, sets how stiff its chain is

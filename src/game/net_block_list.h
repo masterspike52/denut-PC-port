@@ -35,11 +35,11 @@ public:
 
     VehicleBlockList();
     ~VehicleBlockList(); // 0x825F51A0
-    void vf0(void* party, BitStream* stream) override; // 0x825F4780
-    void vf1(void* party, BitStream* stream) override; // 0x825F4C60
-    int32_t vf2() override;                            // 0x826BAC58, 7
-    std::string vf3(int32_t html) override;            // 0x825F43B8, an html table
-    void vf4(int32_t flags) override;                  // 0x825F4318
+    void Write(void* party, BitStream* stream) override; // 0x825F4780
+    void Read(void* party, BitStream* stream) override; // 0x825F4C60
+    int32_t GetType() override;                            // 0x826BAC58, 7
+    std::string FormatText(int32_t html) override;            // 0x825F43B8, an html table
+    void Destroy(int32_t flags) override;                  // 0x825F4318
 
     std::vector<VehicleBlockListEntry> blocks; // 0x08
     uint32_t bitCount = 0; // 0x20, the bits the last write or read took

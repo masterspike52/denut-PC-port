@@ -59,22 +59,22 @@ const TextureAsset* GetTexture(const AssetId* id)
 
 int32_t Width(const TextureAsset* asset)
 {
-    return GetU16_24(reinterpret_cast<const TextureRecord*>(asset));
+    return TextureRecord_GetWidth(reinterpret_cast<const TextureRecord*>(asset));
 }
 
 int32_t Height(const TextureAsset* asset)
 {
-    return GetU16_26(reinterpret_cast<const TextureRecord*>(asset));
+    return TextureRecord_GetHeight(reinterpret_cast<const TextureRecord*>(asset));
 }
 
 int32_t Frames(const TextureAsset* asset)
 {
-    return static_cast<uint8_t>(Common_util_821C3A78(asset));
+    return static_cast<uint8_t>(TextureAsset_GetFrameCount(asset));
 }
 
-LevelWaterBody54* WaterEntry(LevelWater* water, int32_t index)
+LevelWaterSheet* WaterEntry(LevelWater* water, int32_t index)
 {
-    return reinterpret_cast<LevelWaterBody54*>(water->sheets->begin + water->sheets->elementSize * index);
+    return reinterpret_cast<LevelWaterSheet*>(water->sheets->begin + water->sheets->elementSize * index);
 }
 
 float* LockExport(D3DIndexBuffer* buffer)
@@ -85,7 +85,7 @@ float* LockExport(D3DIndexBuffer* buffer)
 } // namespace
 
 // 0x82385350
-void World_StepState_helper_82385350(LevelWater* water)
+void LevelWater_BuildWhenDelayEnds(LevelWater* water)
 {
     if (!water->skipsBodies)
         return;
@@ -93,15 +93,15 @@ void World_StepState_helper_82385350(LevelWater* water)
         return;
     water->skipsBodies = -1;
     LevelWater* const current = water->world->water;
-    if (void* const avatar = current->world->background)
-        World_StepState_helper_82385678(current, static_cast<Entity*>(avatar));
+    if (void* const background = current->world->background)
+        LevelWater_BuildFromBackground(current, static_cast<Entity*>(background));
     water->skipsBodies = 0;
 }
 
 // 0x82385678. A grid of another entry first flushes the sheet as a body of its own.
-void World_StepState_helper_82385678(LevelWater* water, Entity* avatar)
+void LevelWater_BuildFromBackground(LevelWater* water, Entity* background)
 {
-    const auto* const model = reinterpret_cast<const ModelInstance*>(avatar->model);
+    const auto* const model = reinterpret_cast<const ModelInstance*>(background->model);
     ModelAsset* const asset = model ? model->asset : nullptr;
     const auto* sheet = static_cast<const LevelWaterSheetChunk*>(Model_FindChunk(asset, 24));
     const auto* const grids = static_cast<const LevelWaterGridChunk*>(Model_FindChunk(asset, 38));
@@ -113,24 +113,24 @@ void World_StepState_helper_82385678(LevelWater* water, Entity* avatar)
         {
             if (sheet && sheet->waterEntry != entries[i].waterEntry)
             {
-                World_StepState_helper_82386720(water, sheet->waterEntry, sheet, nullptr);
+                LevelWater_BuildBody(water, sheet->waterEntry, sheet, nullptr);
                 sheet = nullptr;
             }
             if (entries[i].waterEntry < count)
             {
-                World_StepState_helper_82386720(water, entries[i].waterEntry, sheet, grids);
+                LevelWater_BuildBody(water, entries[i].waterEntry, sheet, grids);
                 sheet = nullptr;
             }
         }
     }
     if (sheet)
-        World_StepState_helper_82386720(water, sheet->waterEntry, sheet, nullptr);
+        LevelWater_BuildBody(water, sheet->waterEntry, sheet, nullptr);
 
     if (water->sheets->end != water->sheets->begin)
     {
-        const LevelWaterBody54* const first = WaterEntry(water, 0);
-        auto* const surface = static_cast<LevelWater3C*>(Mem_Alloc(sizeof(LevelWater3C)));
-        water->surfaceSim = surface ? World_StepState_helper_82389160(surface, water->world, water, &first->corner,
+        const LevelWaterSheet* const first = WaterEntry(water, 0);
+        auto* const surface = static_cast<LevelWaterSurfaceSim*>(Mem_Alloc(sizeof(LevelWaterSurfaceSim)));
+        water->surfaceSim = surface ? LevelWaterSurfaceSim_Init(surface, water->world, water, &first->corner,
                                                                  1 << water->simSizeShift)
                                : nullptr;
     }
@@ -139,19 +139,19 @@ void World_StepState_helper_82385678(LevelWater* water, Entity* avatar)
         const uint32_t count = Array_Count(queued);
         const auto* record = reinterpret_cast<const uint32_t*>(queued->begin);
         for (uint32_t i = 0; i < count; ++i, record += 7)
-            World_util_82385200(water, record);
+            LevelWater_ApplyLevelRecord(water, record);
         Mem_Free(water->pendingLevels);
         water->pendingLevels = nullptr;
     }
 }
 
 // 0x82386720. The sheet's corners win over the grid's; the Xbox's free of a body with unk00 set is dead.
-void World_StepState_helper_82386720(LevelWater* water, int32_t index, const LevelWaterSheetChunk* sheet,
+void LevelWater_BuildBody(LevelWater* water, int32_t index, const LevelWaterSheetChunk* sheet,
                                      const LevelWaterGridChunk* grids)
 {
     if (index >= static_cast<int32_t>(Array_Count(water->sheets)))
         return;
-    LevelWaterBody54* const entry = WaterEntry(water, index);
+    LevelWaterSheet* const entry = WaterEntry(water, index);
     if (entry->isBuilt)
         return;
 
@@ -185,7 +185,7 @@ void World_StepState_helper_82386720(LevelWater* water, int32_t index, const Lev
             {
                 auto* const buffer = static_cast<D3DVertexBuffer*>(Mem_Alloc(sizeof(D3DVertexBuffer)));
                 entry->gridBuffers[i] = buffer;
-                Common_util_827E2BD8(ranges[i].indexCount * 36, 0, 0, 0, buffer);
+                XGSetVertexBufferHeader(ranges[i].indexCount * 36, 0, 0, 0, buffer);
                 XGOffsetResourceAddress(buffer, CaffAt<uint8_t>(grid->vertices) + 12 * ranges[i].firstIndex);
             }
         }
@@ -202,12 +202,12 @@ void World_StepState_helper_82386720(LevelWater* water, int32_t index, const Lev
     const bool hasGrid = grids != nullptr;
     if (!entry->isBuilt)
     {
-        World_StepState_helper_82385818(entry, hasSheet, hasGrid);
-        World_StepState_helper_82386000(entry, hasSheet);
-        World_StepState_helper_82385EC8(entry);
-        World_StepState_helper_82385DA0(entry);
-        World_StepState_helper_82385CA0(entry);
-        World_StepState_helper_82385B70(entry);
+        LevelWaterSheet_CreateBuffers(entry, hasSheet, hasGrid);
+        LevelWaterSheet_LoadTextures(entry, hasSheet);
+        LevelWaterSheet_ReadRippleTexels(entry);
+        LevelWaterSheet_ReadSwellTexels(entry);
+        LevelWaterSheet_ReadHoleMaskTexels(entry);
+        LevelWaterSheet_LoadShaders(entry);
         entry->isBuilt = 1;
     }
 
@@ -247,7 +247,7 @@ void World_StepState_helper_82386720(LevelWater* water, int32_t index, const Lev
 }
 
 // 0x82385818. Quad (row, column) of the sheet is its four points: the corner, along u, along v, and across.
-void World_StepState_helper_82385818(LevelWaterBody54* entry, bool sheet, bool grid)
+void LevelWaterSheet_CreateBuffers(LevelWaterSheet* entry, bool sheet, bool grid)
 {
     if (sheet)
     {
@@ -307,7 +307,7 @@ void World_StepState_helper_82385818(LevelWaterBody54* entry, bool sheet, bool g
 }
 
 // 0x82386000
-void World_StepState_helper_82386000(LevelWaterBody54* entry, bool sheet)
+void LevelWaterSheet_LoadTextures(LevelWaterSheet* entry, bool sheet)
 {
     entry->swellVolume = GetTexture(&entry->textureAssets[0]);
     entry->rippleFrames = GetTexture(&entry->textureAssets[6]);
@@ -348,13 +348,13 @@ void World_StepState_helper_82386000(LevelWaterBody54* entry, bool sheet)
     entry->waveTextureSize = Width(entry->waveTexture);
     entry->swellVolumeSize = Width(entry->swellVolume);
     entry->holeMaskSize = Width(entry->holeMask);
-    entry->unk78 = GetTexture(&entry->textureAssets[1]);
-    entry->unk7C = GetTexture(&entry->textureAssets[2]);
-    entry->unk80 = GetTexture(&entry->textureAssets[3]);
+    entry->swellNormals = GetTexture(&entry->textureAssets[1]);
+    entry->skyColours = GetTexture(&entry->textureAssets[2]);
+    entry->foamTexture = GetTexture(&entry->textureAssets[3]);
 }
 
 // 0x82385EC8. Each ripple frame's green, a byte a texel.
-void World_StepState_helper_82385EC8(LevelWaterBody54* entry)
+void LevelWaterSheet_ReadRippleTexels(LevelWaterSheet* entry)
 {
     const int32_t width = Width(entry->rippleFrames);
     const int32_t height = Height(entry->rippleFrames);
@@ -376,7 +376,7 @@ void World_StepState_helper_82385EC8(LevelWaterBody54* entry)
 }
 
 // 0x82385DA0. Each of the 12 swell layers' red at mip 3, a byte a texel.
-void World_StepState_helper_82385DA0(LevelWaterBody54* entry)
+void LevelWaterSheet_ReadSwellTexels(LevelWaterSheet* entry)
 {
     const int32_t width = Width(entry->swellVolume) >> 3;
     const int32_t height = Height(entry->swellVolume) >> 3;
@@ -397,13 +397,13 @@ void World_StepState_helper_82385DA0(LevelWaterBody54* entry)
 }
 
 // 0x82385CA0. The hole mask's blue, a byte a texel.
-void World_StepState_helper_82385CA0(LevelWaterBody54* entry)
+void LevelWaterSheet_ReadHoleMaskTexels(LevelWaterSheet* entry)
 {
     const int32_t width = Width(entry->holeMask);
     const int32_t height = Height(entry->holeMask);
     entry->holeMaskStride = width;
     entry->holeMaskRowCount = height;
-    entry->unkBC = 1;
+    entry->holeMaskLayerCount = 1;
     entry->holeMaskTexels = static_cast<uint8_t*>(Mem_Alloc(static_cast<uint32_t>(height * width)));
     const uint8_t* const blocks = SliceData(entry->holeMask, 0);
     for (int32_t y = 0; y < height; ++y)
@@ -414,7 +414,7 @@ void World_StepState_helper_82385CA0(LevelWaterBody54* entry)
 }
 
 // 0x82385B70
-void World_StepState_helper_82385B70(LevelWaterBody54* entry)
+void LevelWaterSheet_LoadShaders(LevelWaterSheet* entry)
 {
     entry->usesOwnPixelShader = !Movie_SameAsset(&entry->pixelShaderAsset, &kNone);
     entry->usesOwnVertexShader = !Movie_SameAsset(&entry->vertexShaderAsset, &kNone);
@@ -456,12 +456,12 @@ void ReleaseExport(D3DIndexBuffer* buffer)
 } // namespace
 
 // 0x82386450
-void Level_Destroy_helper_82386450(LevelWater* water)
+void LevelWater_ReleaseSheets(LevelWater* water)
 {
     const int32_t count = static_cast<int32_t>(Array_Count(water->sheets));
     for (int32_t i = 0; i < count; ++i)
     {
-        LevelWaterBody54* const entry = WaterEntry(water, i);
+        LevelWaterSheet* const entry = WaterEntry(water, i);
         if (!entry->isBuilt)
             continue;
         entry->isBuilt = 0;
@@ -508,9 +508,9 @@ void Level_Destroy_helper_82386450(LevelWater* water)
         if (entry->rippleFrameBlocks)
             Mem_Free(entry->rippleFrameBlocks);
         entry->rippleFrameBlocks = nullptr;
-        ReleaseAsset(entry->unk78);
-        ReleaseAsset(entry->unk7C);
-        ReleaseAsset(entry->unk80);
+        ReleaseAsset(entry->swellNormals);
+        ReleaseAsset(entry->skyColours);
+        ReleaseAsset(entry->foamTexture);
         if (entry->currentFalloffBlocks)
             Mem_Free(entry->currentFalloffBlocks);
         entry->currentFalloffBlocks = nullptr;
@@ -533,7 +533,7 @@ void Level_Destroy_helper_82386450(LevelWater* water)
 }
 
 // 0x82385568
-void Level_Destroy_helper_82385568(LevelWater* water)
+void LevelWater_DestroyBodiesAndSim(LevelWater* water)
 {
     for (LevelWaterBody*& body : water->bodies)
     {
@@ -543,8 +543,8 @@ void Level_Destroy_helper_82385568(LevelWater* water)
             body = nullptr;
         }
     }
-    Level_Destroy_helper_82386450(water);
-    LevelWater3C* const surface = water->surfaceSim;
+    LevelWater_ReleaseSheets(water);
+    LevelWaterSurfaceSim* const surface = water->surfaceSim;
     if (!surface)
         return;
     Resource_UnbindAndRelease(&surface->stateTexture);

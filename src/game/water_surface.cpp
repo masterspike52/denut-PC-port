@@ -64,7 +64,7 @@ void EnableTargetWrites(D3DDevice* device)
 }
 
 // Pixel constants 252 to 254 for the diffusion passes: texel steps, the move in texels, then the weights.
-float SetDiffusionConstants(const LevelWater3C* surface, D3DDevice* device, int32_t interior, int32_t dx, int32_t dz,
+float SetDiffusionConstants(const LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, int32_t dx, int32_t dz,
                             float rate, float time)
 {
     const float inverse = 1.0f / static_cast<float>(surface->size);
@@ -83,7 +83,7 @@ float SetDiffusionConstants(const LevelWater3C* surface, D3DDevice* device, int3
 }
 
 // Pixel constants 252 to 254 for the advection passes.
-void SetAdvectionConstants(const LevelWater3C* surface, D3DDevice* device, int32_t interior, float time, float third)
+void SetAdvectionConstants(const LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, float time, float third)
 {
     const float size = static_cast<float>(surface->size);
     Put(device->pixelConstant254, static_cast<float>(interior) * time, 1.0f / size, third, size);
@@ -98,7 +98,7 @@ void SetAdvectionConstants(const LevelWater3C* surface, D3DDevice* device, int32
 } // namespace
 
 // 0x82389160.
-LevelWater3C* World_StepState_helper_82389160(LevelWater3C* surface, GameWorld* world, LevelWater* water,
+LevelWaterSurfaceSim* LevelWaterSurfaceSim_Init(LevelWaterSurfaceSim* surface, GameWorld* world, LevelWater* water,
                                               const Vec4* corners, int32_t size)
 {
     surface->size = size;
@@ -124,12 +124,12 @@ LevelWater3C* World_StepState_helper_82389160(LevelWater3C* surface, GameWorld* 
         static_cast<float*>(D3DResource_Lock(buffer, 10, 0, base, 0, base, buffer->size, 0, kLockFlags));
     surface->averageDensity[0] = 0.5f;
     D3DResource_Unlock(surface->densityBuffer, Caff_Address(surface->densityBuffer->data), 0);
-    World_util_8238A148(surface, g_device);
+    LevelWaterSurfaceSim_Clear(surface, g_device);
     return surface;
 }
 
 // 0x8238A0C8.
-void Render_DrawFullscreenAndResolve(const LevelWater3C* surface, D3DDevice* device, D3DTexture* source,
+void Render_DrawFullscreenAndResolve(const LevelWaterSurfaceSim* surface, D3DDevice* device, D3DTexture* source,
                                      D3DTexture* destination)
 {
     D3DDevice_SetTexture(device, 0, source, SamplerBit(0));
@@ -139,7 +139,7 @@ void Render_DrawFullscreenAndResolve(const LevelWater3C* surface, D3DDevice* dev
 }
 
 // 0x8238A148.
-void World_util_8238A148(LevelWater3C* surface, D3DDevice* device)
+void LevelWaterSurfaceSim_Clear(LevelWaterSurfaceSim* surface, D3DDevice* device)
 {
     if (surface->isCleared && g_isOnline)
         return;
@@ -152,7 +152,7 @@ void World_util_8238A148(LevelWater3C* surface, D3DDevice* device)
         D3DResource_AddRef(depth);
     D3DDevice_SetDepthStencilSurface(device, nullptr);
     EnableTargetWrites(device);
-    D3DDevice_SetStateBit31(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     const Vec4 zero{}; // unk_82000FE0
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
@@ -175,7 +175,7 @@ void World_util_8238A148(LevelWater3C* surface, D3DDevice* device)
 
 // 0x8238A3B0. Saves the bound targets and depth, draws into renderTarget with clamped point sampling on samplers 0 to
 // 2.
-void DataRef_helper_8238A3B0(const LevelWater3C* surface, D3DDevice* device, D3DSurface** targets,
+void LevelWaterSurfaceSim_BeginPasses(const LevelWaterSurfaceSim* surface, D3DDevice* device, D3DSurface** targets,
                              D3DSurface** depth)
 {
     D3DSurface* const bound[3] = {device->renderTarget, device->renderTarget1, device->renderTarget2};
@@ -192,7 +192,7 @@ void DataRef_helper_8238A3B0(const LevelWater3C* surface, D3DDevice* device, D3D
     *depth = stencil;
     D3DDevice_SetDepthStencilSurface(device, nullptr);
     EnableTargetWrites(device);
-    D3DDevice_SetStateBit31(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     device->depthStencil &= ~4u;
@@ -230,19 +230,19 @@ void Render_RestoreSavedRenderTargets(D3DDevice* device, D3DSurface* const* targ
 
 // 0x823896F8. While the player is in the water, the eviction pass pushes the state around them; then the
 // attenuation pass always runs.
-void DataRef_helper_823896F8(LevelWater3C* surface, D3DDevice* device, const Vec4* player, const Vec4* alongX,
-                             const Vec4* alongZ, int32_t dx, int32_t dz, float push, float unk, float unk2,
+void LevelWaterSurfaceSim_EvictAndAttenuate(LevelWaterSurfaceSim* surface, D3DDevice* device, const Vec4* player, const Vec4* alongX,
+                             const Vec4* alongZ, int32_t dx, int32_t dz, float push, float evictionStrength, float evictionDensity,
                              int32_t inWater)
 {
-    constexpr float kAttenuation = 0x1.AAAAA4p+2f; // flt_8210A33C, about 6.67
-    constexpr float kAttenuation2 = 0x1.147AE6p-4f; // flt_8210A348, about 0.0675
+    constexpr float kAttenuationScale = 0x1.AAAAA4p+2f; // flt_8210A33C, about 6.67
+    constexpr float kAttenuationOffset = 0x1.147AE6p-4f; // flt_8210A348, about 0.0675
     if (inWater)
     {
         D3DDevice_SetVertexShader(device, g_textureVertexShader);
         D3DDevice_SetPixelShader(device, g_waterEvictionPixelShader);
         D3DDevice_SetBoolConstants(device, 0, &inWater, 1);
         Put(device->pixelConstant254, (alongZ->x + alongX->x) * surface->simU + surface->corner.x,
-            (alongZ->z + alongX->z) * surface->simV + surface->corner.z, unk2, push * push);
+            (alongZ->z + alongX->z) * surface->simV + surface->corner.z, evictionDensity, push * push);
         device->dirtyPixelConstants |= 1;
         const float scale = surface->simShare;
         Put(device->pixelConstants249To253[4], scale * alongX->x, scale * alongX->z, scale * alongZ->x, scale * alongZ->z);
@@ -253,7 +253,7 @@ void DataRef_helper_823896F8(LevelWater3C* surface, D3DDevice* device, const Vec
         device->dirtyPixelConstants |= 2;
         const float size = static_cast<float>(surface->size);
         const float inner = static_cast<float>(surface->size - 2);
-        Put(device->pixelConstants249To253[1], -1.0f / size, (size - 1.0f) / size, size / inner, unk);
+        Put(device->pixelConstants249To253[1], -1.0f / size, (size - 1.0f) / size, size / inner, evictionStrength);
         device->dirtyPixelConstants |= 2;
         const float sizeAgain = static_cast<float>(surface->size);
         const float stepX = static_cast<float>(dx) / sizeAgain;
@@ -264,16 +264,16 @@ void DataRef_helper_823896F8(LevelWater3C* surface, D3DDevice* device, const Vec
     }
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_waterAttenuationPixelShader);
-    Put(device->pixelConstant254, static_cast<float>(surface->size), kAttenuation, kAttenuation2, 0.5f);
+    Put(device->pixelConstant254, static_cast<float>(surface->size), kAttenuationScale, kAttenuationOffset, 0.5f);
     device->dirtyPixelConstants |= 1;
-    Put(device->pixelConstants249To253[4], 1.0f / static_cast<float>(surface->size - 1), kAttenuation, kAttenuation2, 0.5f);
+    Put(device->pixelConstants249To253[4], 1.0f / static_cast<float>(surface->size - 1), kAttenuationScale, kAttenuationOffset, 0.5f);
     device->dirtyPixelConstants |= 1;
     Render_DrawFullscreenAndResolve(surface, device, surface->stateTexture, surface->stateTexture);
 }
 
 // 0x82389340. Averages the density down into densityTexture by halves to 8 texels, corrects the state by it, and
 // exports the average for next time. The Xbox hands the last size to the correction as raw float bits.
-void DataRef_helper_82389340(LevelWater3C* surface, D3DDevice* device)
+void LevelWaterSurfaceSim_CorrectDensity(LevelWaterSurfaceSim* surface, D3DDevice* device)
 {
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_waterDensityPixelShader);
@@ -305,11 +305,11 @@ void DataRef_helper_82389340(LevelWater3C* surface, D3DDevice* device)
     Put(device->pixelConstant254, offset, strength, std::bit_cast<float>(rect.x2), std::bit_cast<float>(rect.y2));
     device->dirtyPixelConstants |= 1;
     Render_DrawFullscreenAndResolve(surface, device, surface->stateTexture, surface->stateTexture);
-    DataRef_helper_82389540(surface, device);
+    LevelWaterSurfaceSim_ExportAverageDensity(surface, device);
 }
 
 // 0x82389540. One point whose vertex shader exports densityTexture's average into densityBuffer, for averageDensity.
-void DataRef_helper_82389540(LevelWater3C* surface, D3DDevice* device)
+void LevelWaterSurfaceSim_ExportAverageDensity(LevelWaterSurfaceSim* surface, D3DDevice* device)
 {
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
@@ -339,7 +339,7 @@ void DataRef_helper_82389540(LevelWater3C* surface, D3DDevice* device)
 }
 
 // 0x82389BE8. The vector diffusion of one component (1 or 2), scratchTexture into stateTexture, passes times.
-void DataRef_helper_82389BE8(LevelWater3C* surface, D3DDevice* device, int32_t interior, int32_t component,
+void LevelWaterSurfaceSim_DiffuseVector(LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, int32_t component,
                              int32_t dx, int32_t dz, int32_t passes, float rate, float time)
 {
     D3DDevice_SetTexture(device, 1, surface->stateTexture, SamplerBit(1));
@@ -362,7 +362,7 @@ void DataRef_helper_82389BE8(LevelWater3C* surface, D3DDevice* device, int32_t i
 }
 
 // 0x823899F8. The scalar diffusion, stateTexture into itself, passes times.
-void DataRef_helper_823899F8(LevelWater3C* surface, D3DDevice* device, int32_t interior, int32_t dx, int32_t dz,
+void LevelWaterSurfaceSim_DiffuseScalar(LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, int32_t dx, int32_t dz,
                              int32_t passes, float rate, float time)
 {
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
@@ -382,7 +382,7 @@ void DataRef_helper_823899F8(LevelWater3C* surface, D3DDevice* device, int32_t i
 }
 
 // 0x82389F60. The vector advection, stateTexture into scratchTexture.
-void DataRef_helper_82389F60(LevelWater3C* surface, D3DDevice* device, int32_t interior, float time)
+void LevelWaterSurfaceSim_AdvectVector(LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, float time)
 {
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_waterAdvectVectorPixelShader);
@@ -394,7 +394,7 @@ void DataRef_helper_82389F60(LevelWater3C* surface, D3DDevice* device, int32_t i
 }
 
 // 0x82389E10. The scalar advection, stateTexture into itself.
-void DataRef_helper_82389E10(LevelWater3C* surface, D3DDevice* device, int32_t interior, float time)
+void LevelWaterSurfaceSim_AdvectScalar(LevelWaterSurfaceSim* surface, D3DDevice* device, int32_t interior, float time)
 {
     D3DDevice_SetTexture(device, 1, surface->scratchTexture, SamplerBit(1));
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
@@ -405,7 +405,7 @@ void DataRef_helper_82389E10(LevelWater3C* surface, D3DDevice* device, int32_t i
 
 // 0x8238A618. The sim snaps to texels under the player; the player's push fades with their height above the water.
 // It stops once the player has been out for simHoldTime plus simFadeTime, clearing itself as it does.
-void DataRef_helper_8238A618(LevelWater3C* surface, D3DDevice* device, float time, float radius,
+void LevelWaterSurfaceSim_Step(LevelWaterSurfaceSim* surface, D3DDevice* device, float time, float radius,
                              [[maybe_unused]] LevelWater* water, const RendererPlayer* player)
 {
     if (g_isOnline)
@@ -418,15 +418,15 @@ void DataRef_helper_8238A618(LevelWater3C* surface, D3DDevice* device, float tim
     const float reach = settings->pushReach + 0.3f; // flt_821003F8
     const float vectorRate = settings->vectorDiffusion;
     const float scalarRate = settings->scalarDiffusion;
-    const float evictUnk = settings->unk5C;
-    const float evictUnk2 = settings->unk60;
+    const float evictionStrength = settings->evictionStrength;
+    const float evictionDensity = settings->evictionDensity;
     int32_t inWater = 1;
     int32_t dx = 0;
     int32_t dz = 0;
     if (push > 0.0f)
     {
         float height = -FLT_MAX; // flt_82109974
-        const bool found = Common_util_8221D328(settings, &position.x, &height, nullptr, 0);
+        const bool found = LevelWater_GetHeight(settings, &position.x, &height, nullptr, 0);
         const float depth = std::fabs(height - position.y);
         if (!found || depth > radius)
         {
@@ -498,22 +498,22 @@ void DataRef_helper_8238A618(LevelWater3C* surface, D3DDevice* device, float tim
 
     D3DSurface* targets[3];
     D3DSurface* depth;
-    DataRef_helper_8238A3B0(surface, device, targets, &depth);
+    LevelWaterSurfaceSim_BeginPasses(surface, device, targets, &depth);
     if (!inWater)
     {
         surface->timeSincePlayer += time;
         if (!(surface->timeSincePlayer < surface->water->simHoldTime + surface->water->simFadeTime))
-            World_util_8238A148(surface, device);
+            LevelWaterSurfaceSim_Clear(surface, device);
     }
-    DataRef_helper_823896F8(surface, device, &position, &alongX, &alongZ, dx, dz, push, evictUnk, evictUnk2,
+    LevelWaterSurfaceSim_EvictAndAttenuate(surface, device, &position, &alongX, &alongZ, dx, dz, push, evictionStrength, evictionDensity,
                             inWater);
-    DataRef_helper_82389340(surface, device);
+    LevelWaterSurfaceSim_CorrectDensity(surface, device);
     const int32_t passes = surface->water->diffusionPasses;
-    DataRef_helper_82389BE8(surface, device, surface->size - 2, 1, dx, dz, passes, vectorRate, time);
-    DataRef_helper_82389BE8(surface, device, surface->size - 2, 2, dx, dz, passes, vectorRate, time);
-    DataRef_helper_82389F60(surface, device, surface->size - 2, time);
-    DataRef_helper_823899F8(surface, device, surface->size - 2, dx, dz, surface->water->diffusionPasses, scalarRate, time);
-    DataRef_helper_82389E10(surface, device, surface->size - 2, time);
+    LevelWaterSurfaceSim_DiffuseVector(surface, device, surface->size - 2, 1, dx, dz, passes, vectorRate, time);
+    LevelWaterSurfaceSim_DiffuseVector(surface, device, surface->size - 2, 2, dx, dz, passes, vectorRate, time);
+    LevelWaterSurfaceSim_AdvectVector(surface, device, surface->size - 2, time);
+    LevelWaterSurfaceSim_DiffuseScalar(surface, device, surface->size - 2, dx, dz, surface->water->diffusionPasses, scalarRate, time);
+    LevelWaterSurfaceSim_AdvectScalar(surface, device, surface->size - 2, time);
 
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_waterCopyPixelShader);
@@ -522,7 +522,7 @@ void DataRef_helper_8238A618(LevelWater3C* surface, D3DDevice* device, float tim
     surface->playerPosition = position;
     D3DDevice_SetVertexShader(device, g_textureVertexShader);
     D3DDevice_SetPixelShader(device, g_waterNormalPixelShader);
-    Put(device->pixelConstant254, surface->water->unk64, alongX.y, alongX.z, alongX.w);
+    Put(device->pixelConstant254, surface->water->normalFlatness, alongX.y, alongX.z, alongX.w);
     device->dirtyPixelConstants |= 1;
     Render_DrawFullscreenAndResolve(surface, device, surface->stateTexture, surface->normalMap);
     Render_RestoreSavedRenderTargets(device, targets, depth);

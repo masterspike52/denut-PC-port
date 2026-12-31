@@ -35,7 +35,7 @@ void AddListener(void* body, CollisionInfoListener* listener)
 void avatar_AddBodyContactListener(Entity* entity, void* body, Entity* other)
 {
     entity->collisionFlags |= 1;
-    auto* const element = static_cast<Entity_4A4*>(InlineArray_Push(&entity->bodyListeners));
+    auto* const element = static_cast<EntityBodyListener*>(InlineArray_Push(&entity->bodyListeners));
     element->body = body;
     element->listener = new CollisionInfoListener(entity->collisionFlags & 8, other);
     AddListener(body, element->listener);
@@ -45,8 +45,8 @@ void avatar_AddBodyContactListener(Entity* entity, void* body, Entity* other)
 void avatar_RemoveBodyContactListener(Entity* entity, void* body)
 {
     CollisionInfo* const info = &entity->collisionInfo;
-    Entity_4A4* element = InlineArray_Begin<Entity_4A4>(entity->bodyListeners);
-    Entity_4A4* end = InlineArray_End<Entity_4A4>(entity->bodyListeners);
+    EntityBodyListener* element = InlineArray_Begin<EntityBodyListener>(entity->bodyListeners);
+    EntityBodyListener* end = InlineArray_End<EntityBodyListener>(entity->bodyListeners);
     while (element < end)
     {
         if (element->body != body)
@@ -56,9 +56,9 @@ void avatar_RemoveBodyContactListener(Entity* entity, void* body)
         }
         hkpEntity_RemoveCollisionListener(body, element->listener);
         if (element->listener)
-            element->listener->vf4(1);
+            element->listener->Destroy(1);
         HavokEntity_CompactCollisionListeners(body);
-        InlineArray_Remove_822ED9F0(&entity->bodyListeners, element);
+        InlineArray_RemoveUnordered(&entity->bodyListeners, element);
         --end;
 
         auto* const contacts = InlineArray_Begin<CollisionContact>(info->contacts);
@@ -68,8 +68,8 @@ void avatar_RemoveBodyContactListener(Entity* entity, void* body)
         {
             if (body && contacts[i].body == body)
             {
-                InlineArray_Remove_822ED9F0(&info->records, &records[i]);
-                InlineArray_Remove_822ED9F0(&info->contacts, &contacts[i]);
+                InlineArray_RemoveUnordered(&info->records, &records[i]);
+                InlineArray_RemoveUnordered(&info->contacts, &contacts[i]);
                 --count;
             }
             else
@@ -81,13 +81,13 @@ void avatar_RemoveBodyContactListener(Entity* entity, void* body)
 }
 
 // 0x822A2988
-void avatar_shared_helper_822A2988(CollisionEffects* effects, GameWorld* world, void* body, int32_t maxImpacts,
+void CollisionEffects_SetSlotCountsByBodySize(CollisionEffects* effects, GameWorld* world, void* body, int32_t maxImpacts,
                                    int32_t maxScrapes)
 {
-    avatar_util_822A26A0(effects, world);
+    CollisionEffects_RemoveAll(effects, world);
     Vec4 low;
     Vec4 high;
-    avatar_util_821C1CC8(body, &low, &high);
+    HavokRigidBody_GetShapeBox(body, &low, &high);
     const float x = high.x - low.x;
     const float y = high.y - low.y;
     const float z = high.z - low.z;
@@ -112,11 +112,11 @@ void CollisionInfo_AttachToBody(CollisionInfo* info, void* body, GameWorld* worl
     {
         info->sounds.silentTime = kAttachedHold;
         if (body)
-            avatar_util_822A66B0(&info->sounds, world, soundSlots, HavokEntity_Position(body));
+            CollisionSounds_StartConstantSound(&info->sounds, world, soundSlots, HavokEntity_Position(body));
     }
     if (info->flags & 2)
     {
-        avatar_shared_helper_822A2988(&info->effects, world, body, maxImpacts, maxScrapes);
+        CollisionEffects_SetSlotCountsByBodySize(&info->effects, world, body, maxImpacts, maxScrapes);
         info->effects.settleTime = kAttachedHold;
     }
 }

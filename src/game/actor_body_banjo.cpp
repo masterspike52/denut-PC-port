@@ -50,21 +50,21 @@ namespace
 {
 constexpr int32_t kObjMsgAvatarSetEnclosedArea = 59;   // objMsgId_Avatar_SetEnclosedArea
 constexpr int32_t kObjMsgBanjoAvatarInContainer = 197; // objMsgId_Banjo_Avatar_InContainer
-constexpr int32_t kBodyIsEntitys = 1;                  // EntityAC8::physicsKind
+constexpr int32_t kBodyIsEntitys = 1;                  // ActorBody::physicsKind
 
-// EntityAC8::pickUpPhase.
+// ActorBody::pickUpPhase.
 constexpr uint32_t kHoldNone = 0;
 constexpr uint32_t kHoldAsking = 1;
 constexpr uint32_t kHoldAllowed = 2;
 
-constexpr float kMostSlide = 0.5f;         // EntityAC8::slideAmount at the most
+constexpr float kMostSlide = 0.5f;         // ActorBody::slideAmount at the most
 constexpr float kSteepestGround = 0.43633232f; // 25 degrees
 constexpr uint32_t kSlipperyFlags = 0x8000800; // CastHit::surfaceFlags
 constexpr uint32_t kSlopeFlag = 0x10;
-constexpr uint32_t kWaterMask = 4;
+constexpr uint32_t kGroundMask = 4;
 constexpr int32_t kHotSurface = 12;
 constexpr uint32_t kSeatOverWater = 0x20; // VehicleBlock::flags
-constexpr uint32_t kBlockSeat = 8;        // Entity_1498::flags
+constexpr uint32_t kBlockSeat = 8;        // VehicleBlockEntry::flags
 constexpr uint32_t kRiddenFilterInfo = 20;
 constexpr uint32_t kRiddenProperty = 0x2026;
 
@@ -89,7 +89,7 @@ struct InContainerMessage : WorldMessage // 16 bytes on the Xbox
 // A world query skipping one thing, let go of as the callers do.
 struct Query
 {
-    Query(GameWorld* world, void* skip) : entry(Common_util_8223A330(world->queries))
+    Query(GameWorld* world, void* skip) : entry(WorldQueries_ClaimQuery(world->queries))
     {
         *static_cast<void**>(InlineArray_Push(&entry->ignored)) = skip;
     }
@@ -108,18 +108,18 @@ float Dot3(const Vec4& a, const Vec4& b)
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-bool HasState(const EntityAC8* body, int32_t state)
+bool HasState(const ActorBody* body, int32_t state)
 {
-    return body->states.states && Common_util_821C5540(&body->states, state);
+    return body->states.states && actorBody_FindState(&body->states, state);
 }
 
 // It's in water it doesn't ignore.
-bool InWater(const EntityAC8* body)
+bool InWater(const ActorBody* body)
 {
     return body->isUnderwater && !Flag(body, kActorBodyFlagSupressWater);
 }
 
-void KeepPlace(EntityAC8* body)
+void KeepPlace(ActorBody* body)
 {
     const Vec4& position = body->entity->position;
     body->fallStartPosition[0] = position.x;
@@ -136,11 +136,11 @@ const char* TagSuffix(int32_t tag)
 }
 
 // The attack its state has: a name of 64 bytes, then these.
-uint8_t AttackType(const EntityAC8* body)
+uint8_t AttackType(const ActorBody* body)
 {
     return body->currentAttack ? static_cast<uint8_t>(body->currentAttack[0x40]) : 0;
 }
-uint32_t AttackFlags(const EntityAC8* body)
+uint32_t AttackFlags(const ActorBody* body)
 {
     uint32_t flags = 0;
     if (body->currentAttack)
@@ -149,15 +149,15 @@ uint32_t AttackFlags(const EntityAC8* body)
 }
 
 // The body its wrench holds, or null.
-void* HeldBody(const EntityAC8* body)
+void* HeldBody(const ActorBody* body)
 {
     return body->capsule && body->capsule->carry ? body->capsule->carry->heldBody : nullptr;
 }
 
 // The entity its wrench holds and isn't letting go of, or null.
-Entity* HeldEntity(const EntityAC8* body)
+Entity* HeldEntity(const ActorBody* body)
 {
-    const EntityAC8_6F8_180* const carry = body->capsule ? body->capsule->carry : nullptr;
+    const ActorWrenchCarry* const carry = body->capsule ? body->capsule->carry : nullptr;
     return carry && carry->spring && !carry->letsGo ? carry->heldEntity : nullptr;
 }
 
@@ -193,46 +193,46 @@ EnclosedArea* FindArea(GameWorld* world, int32_t area)
 }
 
 // Looks for water round the entity, and has the body start in its waterStartState when it's put down in some.
-void StartInWater(EntityAC8* body, Entity* entity, GameWorld* world)
+void StartInWater(ActorBody* body, Entity* entity, GameWorld* world)
 {
-    banjoactor_util(entity, world);
-    actorBody_util_82227B68(body, entity);
+    banjoactor_UpdateWaterContact(entity, world);
+    actorBody_UpdateIsUnderwater(body, entity);
     if (InWater(body) && !entity->boardingVehicle)
         body->insertState = body->waterStartState;
 }
 
-void EndBurning(EntityAC8* body)
+void EndBurning(ActorBody* body)
 {
-    Common_util_821B6020(body->entity, &body->slideEffects);
+    CalloutEffects_Stop(body->entity, &body->slideEffects);
     body->slideEffectsRun = 0;
 }
 
 // objMsgId_Banjo_Actor_EnterVehicle: takes the seat named, else the one by it, and changes to the state for it.
-void EnterVehicle(EntityAC8* body, Entity* entity, const VehicleMessageEnterVehicle* message)
+void EnterVehicle(ActorBody* body, Entity* entity, const VehicleMessageEnterVehicle* message)
 {
     entity->boardingPlace = 0;
     entity->boardingVehicle = nullptr;
     entity->boardingSeat = nullptr;
-    entity->unkCAA_actor = 0;
+    entity->boardingHasSecondPlace = 0;
     entity->boardsAtOnce = 0;
 
-    const Entity_C40* const seat = message->seat;
-    if (seat && banjoactorBody_util_823D11D0(entity, seat, 0))
+    const VehicleSeat* const seat = message->seat;
+    if (seat && banjoactor_CanSitInSeat(entity, seat, 0))
     {
-        entity->boardingSeat = const_cast<Entity_C40*>(seat);
+        entity->boardingSeat = const_cast<VehicleSeat*>(seat);
         entity->boardingVehicle = message->vehicle;
         entity->boardingSeatPosition = seat->transform.r[3];
-        entityStateDriveVehicle_util(seat, seat->firstPoint, &entity->boardingPosition, entity->boardingAngles);
+        VehicleSeat_GetRiderPlacement(seat, seat->firstPoint, &entity->boardingPosition, entity->boardingAngles);
     }
     else
     {
         Entity* const vehicle = message->vehicle;
         int32_t found = 0;
-        for (const Entity_1498* block = InlineArray_Begin<Entity_1498>(vehicle->blockList);
-             block < InlineArray_End<Entity_1498>(vehicle->blockList); ++block)
+        for (const VehicleBlockEntry* block = InlineArray_Begin<VehicleBlockEntry>(vehicle->blockList);
+             block < InlineArray_End<VehicleBlockEntry>(vehicle->blockList); ++block)
         {
             if (block->flags & kBlockSeat)
-                found |= Common_util_8224C930(block->block, vehicle, reinterpret_cast<Object*>(entity), 2, 1, 0);
+                found |= vehicleBlock_OfferFreePlaces(block->block, vehicle, reinterpret_cast<Object*>(entity), 2, 1, 0);
         }
         if (!found || entity->boardingVehicle != vehicle || !entity->boardingSeat->firstPoint ||
             !entity->boardingSeat->isDriverSeat)
@@ -240,7 +240,7 @@ void EnterVehicle(EntityAC8* body, Entity* entity, const VehicleMessageEnterVehi
     }
 
     int32_t state = 0;
-    switch (Common_util_82617388(entity->boardingSeat))
+    switch (Seat_GetRole(entity->boardingSeat))
     {
     case 2:
         state = 35;
@@ -259,7 +259,7 @@ void EnterVehicle(EntityAC8* body, Entity* entity, const VehicleMessageEnterVehi
         return;
     entity->boardsAtOnce = message->entersAtOnce != 0;
     if (state)
-        Common_util_822495A8(body, state);
+        actorBody_ChangeState(body, state);
 }
 } // namespace
 
@@ -283,26 +283,26 @@ void banjoactorBody_InitClass(ActorBodyClass* table)
     table->init = banjoactorBody_Init;
     table->destroy = banjoactorBody_Destroy;
     table->handleMessage = banjoactorBody_HandleMessage;
-    table->step = banjoactorBody_Slot5;
-    table->endStep = banjoactorBody_Slot6;
+    table->step = banjoactorBody_Step;
+    table->endStep = banjoactorBody_EndStep;
     table->move = ObjectClass_ReturnOne;
-    table->lateStep = banjoactorBody_Slot9;
-    table->getStandState = banjoactorBody_Slot10;
-    table->getWalkState = banjoactorBody_Slot11;
-    table->getKnockDownState = banjoactorBody_Slot17;
+    table->lateStep = banjoactorBody_LateStep;
+    table->getStandState = banjoactorBody_GetStandState;
+    table->getWalkState = banjoactorBody_GetWalkState;
+    table->getKnockDownState = banjoactorBody_GetKnockDownState;
 }
 
 // 0x82436D48
 void banjoactorBody_GetSize(ObjectSizes* sizes)
 {
-    sizes->objectSize = sizeof(EntityAC8);
+    sizes->objectSize = sizeof(ActorBody);
     sizes->paramsSize = sizeof(BanjoactorBodyParams);
 }
 
 // 0x823CDF88
 int32_t banjoactorBody_Init(Object* object, const ObjCreateParams* createParams)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     const auto* const params = static_cast<const BanjoactorBodyParams*>(createParams);
     body->canBeSuckedUp = params->canBeSuckedUp;
     body->leapsWithoutTurning = params->leapsWithoutTurning;
@@ -319,7 +319,7 @@ int32_t banjoactorBody_Init(Object* object, const ObjCreateParams* createParams)
         ++body->noSlideCount;
         body->slideRestarted = 1;
         body->slideAmount = 0.0f;
-        Common_util_823CE4F8(body);
+        actorBody_ApplySlideAmount(body);
     }
     banjoactorBody_CreateCarryAnimSet(body, params);
     if (params->rideAsset)
@@ -330,7 +330,7 @@ int32_t banjoactorBody_Init(Object* object, const ObjCreateParams* createParams)
 // 0x823CE0A8
 void banjoactorBody_Destroy(Object* object)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     if (body->buddy)
     {
         Mem_Free(body->buddy);
@@ -341,33 +341,33 @@ void banjoactorBody_Destroy(Object* object)
 // 0x82226750
 void banjoactorBody_HandleMessage(Object* object, void* message)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
+    auto* const body = static_cast<ActorBody*>(object);
     Entity* const entity = body->entity;
     switch (static_cast<const WorldMessage*>(message)->type)
     {
     case kObjMsgAvatarEscapedBackground:
         if (!g_isOnline || !entity->netObject)
-            Common_util_823A3140(entity);
+            Entity_Die(entity);
         else if (NetObj_IsLocal(entity->netObject))
-            Common_util_82353820(46);
+            SlaveParty_Leave(46);
         break;
     case kMsgAvatarHitByActor:
     {
         actorBody_HandleMessage(object, message);
         auto* const hit = static_cast<WorldMessageHitByActor*>(message);
         if (!hit->wasTaken)
-            banjoactorBody_util_823CCC80(body, hit);
+            banjoactorBody_TakeHitByActor(body, hit);
         return;
     }
     case kObjMsgAvatarMoveToPosition:
     {
         const auto* const move = static_cast<const ActorMoveToMessage*>(message);
-        Common_util_821CD310(entity, &move->position, move->angles);
+        Entity_SetPositionAndAngles(entity, &move->position, move->angles);
         KeepPlace(body);
         if (body->checksDeepWater || body->waterWatchCount)
         {
-            banjoactor_util(entity, entity->world);
-            actorBody_util_82227B68(body, entity);
+            banjoactor_UpdateWaterContact(entity, entity->world);
+            actorBody_UpdateIsUnderwater(body, entity);
         }
         if (body->waterStartState)
             StartInWater(body, entity, entity->world);
@@ -378,20 +378,20 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
                 group = reinterpret_cast<EnclosedArea*>(Caff_Pointer(static_cast<uint32_t>(move->cameraGroup)));
             ResetCameraSegment(entity, group);
         }
-        banjoactor_util_8253D990(body, 0);
+        actorBody_LetGoOfCarried(body, 0);
         break;
     }
     case kObjMsgAvatarSceneInsert:
     {
         GameWorld* const world = static_cast<const WorldMessageWorld*>(message)->world;
-        if (body->airStartState && banjoactorBody_HandleMessage_helper_823CE1C8(body, world) > 5.0f)
+        if (body->airStartState && banjoactorBody_FindGroundBelow(body, world) > 5.0f)
             body->insertState = body->airStartState;
         if (body->waterStartState)
             StartInWater(body, entity, world);
         actorBody_HandleMessage(object, message);
-        banjoactorBody_HandleMessage_helper(body, entity);
+        banjoactorBody_InitStats(body, entity);
         if (body->physicsKind == kBodyIsEntitys)
-            banjoactorBody_util_823CE778(body, message);
+            actorBody_HandleRideMessage(body, message);
         return;
     }
     case kObjMsgAvatarSceneInsertHavok:
@@ -411,13 +411,13 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
         }
         break;
     case kObjMsgAvatarSuckUpQuery:
-        if (body->canBeSuckedUp && !Common_util_821E1C48(entity) && !entity->removalLink.prev &&
+        if (body->canBeSuckedUp && !Entity_GetDroneActionKind(entity) && !entity->removalLink.prev &&
             !Flag(body, kActorBodyFlagUnderSuckUpControl) && body->state)
-            Common_util_822495A8(body, 124);
+            actorBody_ChangeState(body, 124);
         break;
     case kObjMsgSceneAvatarInserted:
         if (body->physicsKind == kBodyIsEntitys)
-            banjoactorBody_util_823CE778(body, message);
+            actorBody_HandleRideMessage(body, message);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
@@ -425,10 +425,10 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
         if (removed == body->pickUpEntity)
         {
             body->pickUpEntity = nullptr;
-            banjoactorBody_util_823CE2D8(body, kHoldNone);
+            banjoactorBody_SetPickUpPhase(body, kHoldNone);
         }
         if (body->physicsKind == kBodyIsEntitys)
-            banjoactorBody_util_823CE778(body, message);
+            actorBody_HandleRideMessage(body, message);
         if (removed == entity)
         {
             if (body->slideEffectsRun)
@@ -442,18 +442,18 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
     }
     case kObjMsgSceneMoveToPositionHavok:
         if (static_cast<const StateEntityMessage*>(message)->entity == entity->carriedEntity)
-            banjoactor_util_8253D990(body, 1);
+            actorBody_LetGoOfCarried(body, 1);
         break;
     case kObjMsgSceneRigidBodyRemoved:
     {
         const void* const removed = static_cast<const WorldMessageRigidBody*>(message)->body;
         const void* const held = HeldBody(body);
         if (held && (!removed || removed == held))
-            banjoactor_util_8253D990(body, 1);
+            actorBody_LetGoOfCarried(body, 1);
         if (body->pickUpBody && (!removed || removed == body->pickUpBody))
         {
             body->pickUpBody = nullptr;
-            banjoactorBody_util_823CE2D8(body, kHoldNone);
+            banjoactorBody_SetPickUpPhase(body, kHoldNone);
         }
         break;
     }
@@ -462,7 +462,7 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
         {
             entity->boardsAtOnce = 1;
             entity->buggy = static_cast<const StateEntityMessage*>(message)->entity;
-            Common_util_822495A8(body, 34);
+            actorBody_ChangeState(body, 34);
         }
         break;
     case kMsgBanjoActorEnterVehicle:
@@ -487,31 +487,31 @@ void banjoactorBody_HandleMessage(Object* object, void* message)
         return;
     case kVehicleMsgVehicleDrop:
         if (static_cast<const VehicleMessageEntity*>(message)->entity == HeldEntity(body))
-            banjoactor_util_8253D990(body, 0);
+            actorBody_LetGoOfCarried(body, 0);
         break;
     }
     actorBody_HandleMessage(object, message);
 }
 
 // 0x82227CC0
-void banjoactorBody_Slot5(Object* object, Entity* entity, GameWorld* world, WorldPad* pad)
+void banjoactorBody_Step(Object* object, Entity* entity, GameWorld* world, WorldPad* pad)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
-    banjoactorBody_Slot5_helper(body);
-    actorBody_Slot5(object, entity, world, pad);
+    auto* const body = static_cast<ActorBody*>(object);
+    banjoactorBody_UpdateSliding(body);
+    actorBody_Step(object, entity, world, pad);
     if (body->pickUpPhase == kHoldNone && body->pickUpBody)
-        banjoactorBody_util_823CE2D8(body, kHoldAsking);
+        banjoactorBody_SetPickUpPhase(body, kHoldAsking);
     if (body->pickUpPhase == kHoldAsking)
-        banjoactorBody_util_823CE3B8(body);
-    banjoactorBody_Slot5_helper_822283D8(body);
-    banjoactorBody_Slot5_helper_822280D8(body);
+        banjoactorBody_RequestPickUp(body);
+    banjoactorBody_UpdateBuddy(body);
+    banjoactorBody_UpdateDrowningAndBurning(body);
 }
 
 // 0x8220FFA0
-void banjoactorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
+void banjoactorBody_EndStep(Object* object, Entity* entity, GameWorld* world)
 {
-    auto* const body = static_cast<EntityAC8*>(object);
-    actorBody_Slot6(object, entity, world);
+    auto* const body = static_cast<ActorBody*>(object);
+    actorBody_EndStep(object, entity, world);
     if (Flag(body, kActorBodyFlagNoAttackUntilLanded) &&
         (Flag(body, kActorBodyFlagIsOnTheFloor) || body->abilityDelays[7] <= 0.0f))
     {
@@ -519,22 +519,22 @@ void banjoactorBody_Slot6(Object* object, Entity* entity, GameWorld* world)
         body->abilityDelays[7] = 0.0f;
     }
     if (body->tracksFallStart && !Flag(body, kActorBodyFlagIsFalling) &&
-        (Common_util_822397B0(body, 0.15000001f) || Common_util_821DE6D8(body, kKeepPlaceFlags, 5)))
+        (actorBody_IsNearFloor(body, 0.15000001f) || actorBody_HasAnyFlag(body, kKeepPlaceFlags, 5)))
         KeepPlace(body);
 }
 
 // 0x82206908
-void banjoactorBody_Slot9(Object* object, Entity* entity, GameWorld* world)
+void banjoactorBody_LateStep(Object* object, Entity* entity, GameWorld* world)
 {
-    Common_util_82205AF0(static_cast<EntityAC8*>(object));
-    banjoactorBody_Slot9_helper(entity, world);
-    actorBody_Slot9(object, entity, world);
+    banjoactorBody_PickUpWhenAllowed(static_cast<ActorBody*>(object));
+    banjoactor_UpdateReach(entity, world);
+    actorBody_LateStep(object, entity, world);
 }
 
 // 0x823CE570
-int32_t banjoactorBody_Slot10(Object* object)
+int32_t banjoactorBody_GetStandState(Object* object)
 {
-    const auto* const body = static_cast<const EntityAC8*>(object);
+    const auto* const body = static_cast<const ActorBody*>(object);
     if (InWater(body) || body->bodyMode == 3)
     {
         const CastHit& water = body->contacts[2];
@@ -544,31 +544,31 @@ int32_t banjoactorBody_Slot10(Object* object)
         if (HasState(body, 130))
             return 130;
     }
-    if (!Flag(body, kActorBodyFlagIsOnTheFloor) && HasState(body, 43) && Common_util_821E8B38(body, 1.0f))
+    if (!Flag(body, kActorBodyFlagIsOnTheFloor) && HasState(body, 43) && actorBody_IsOverDrop(body, 1.0f))
         return 43;
-    return actorBody_Slot10(object);
+    return actorBody_GetStandState(object);
 }
 
 // 0x823CE6D8
-int32_t banjoactorBody_Slot11(Object* object)
+int32_t banjoactorBody_GetWalkState(Object* object)
 {
-    const auto* const body = static_cast<const EntityAC8*>(object);
-    if (!Flag(body, kActorBodyFlagIsOnTheFloor) && HasState(body, 43) && Common_util_821E8B38(body, 1.0f))
+    const auto* const body = static_cast<const ActorBody*>(object);
+    if (!Flag(body, kActorBodyFlagIsOnTheFloor) && HasState(body, 43) && actorBody_IsOverDrop(body, 1.0f))
         return 43;
-    return actorBody_Slot11(object);
+    return actorBody_GetWalkState(object);
 }
 
 // 0x823CE758
-int32_t banjoactorBody_Slot17(Object* object)
+int32_t banjoactorBody_GetKnockDownState(Object* object)
 {
-    const auto* const body = static_cast<const EntityAC8*>(object);
+    const auto* const body = static_cast<const ActorBody*>(object);
     return body->physicsKind == kBodyIsEntitys ? body->mover->deathState : 89;
 }
 
 // 0x82227F18
-void banjoactorBody_Slot5_helper(EntityAC8* body)
+void banjoactorBody_UpdateSliding(ActorBody* body)
 {
-    const EntityAC8_6F8* const physics = body->capsule;
+    const ActorCapsule* const physics = body->capsule;
     if (body->noSlideCount || !physics)
         return;
     const Entity* const entity = body->entity;
@@ -586,31 +586,31 @@ void banjoactorBody_Slot5_helper(EntityAC8* body)
             else if (ground.surfaceFlags & kSlopeFlag)
             {
                 const float up = onFloor ? physics->floorNormal.y : ground.normal.y;
-                slides = up < Math_Cos_8221C298(physics->maxSlope);
+                slides = up < Math_PolynomialCos(physics->maxSlope);
             }
             else
             {
-                slides = Dot3(ground.normal, banjoactorBody_util_82264788(&ground)) < 0.82f &&
-                         ground.normal.y < Math_Cos_8221C298(kSteepestGround) &&
+                slides = Dot3(ground.normal, CastHit_GetFaceNormal(&ground)) < 0.82f &&
+                         ground.normal.y < Math_PolynomialCos(kSteepestGround) &&
                          (!physics->ground.isHit || physics->ground.position.y + 0.4f < entity->position.y);
             }
         }
         if (!slides)
             body->slideAmount = 0.0f;
-        else if (Common_util_821DE6D8(body, kFallOrDropFlags, 2))
+        else if (actorBody_HasAnyFlag(body, kFallOrDropFlags, 2))
             body->slideAmount = kMostSlide;
         else
             body->slideAmount = std::min(body->slideAmount + entity->frameTime, kMostSlide);
     }
-    Common_util_823CE4F8(body);
+    actorBody_ApplySlideAmount(body);
     body->slideRestarted = 0;
 }
 
 // 0x822280D8
-void banjoactorBody_Slot5_helper_822280D8(EntityAC8* body)
+void banjoactorBody_UpdateDrowningAndBurning(ActorBody* body)
 {
     Entity* const entity = body->entity;
-    bool burns = body->regeneratesHealth && !body->isRecovering && banjoactorBody_Slot5_helper_823CCBC0(body, entity);
+    bool burns = body->regeneratesHealth && !body->isRecovering && banjoactorBody_CanDrownOrBurn(body, entity);
     const bool seatInWater = entity->seat && InWater(body);
     if (burns)
     {
@@ -618,10 +618,10 @@ void banjoactorBody_Slot5_helper_822280D8(EntityAC8* body)
                             !Flag(body, kActorBodyFlagIgnoreAir) && entity->world->gravityScale * body->gravityScale <= 0.0f;
         if (drowns || (seatInWater && !(entity->seat->flags & kSeatOverWater)))
         {
-            entityStateFall_util(body, entity->frameTime * 0.25f);
+            actorBody_TakeDamage(body, entity->frameTime * 0.25f);
             if (body->isRecovering)
             {
-                banjoactorBody_util_823CDC18(body, 45, 0.0f, 0);
+                banjoactorBody_EnterHurtState(body, 45, 0.0f, 0);
                 burns = false;
             }
         }
@@ -637,53 +637,53 @@ void banjoactorBody_Slot5_helper_822280D8(EntityAC8* body)
         if (body->slideEffectsRun)
         {
             EndBurning(body);
-            Common_util_82223698(entity, 65, nullptr);
+            Entity_RunCallouts(entity, 65, nullptr);
         }
         return;
     }
 
     const float dt = entity->frameTime;
-    entityStateFall_util(body, dt * 0.75f);
+    actorBody_TakeDamage(body, dt * 0.75f);
     body->slideCalloutDelay -= dt;
     if (body->slideCalloutDelay <= 0.0f)
     {
         body->slideCalloutDelay = Random() + 1.0f;
-        Common_util_82223698(entity, 66, nullptr);
+        Entity_RunCallouts(entity, 66, nullptr);
     }
-    if (Common_util_82206CB0(entity))
+    if (Entity_IsLocalHumanPlayer(entity))
     {
         RumbleMotors& pad = g_rumbleMotors[entity->player->padIndex];
         pad.requestedLevels[0] = std::max(pad.requestedLevels[0], 0.12f);
         pad.requestedLevels[1] = std::max(pad.requestedLevels[1], 0.22f);
     }
     if (body->isRecovering)
-        banjoactorBody_util_823CDC18(body, 70, 0.0f, 0);
+        banjoactorBody_EnterHurtState(body, 70, 0.0f, 0);
     if (body->slideEffectsRun)
     {
-        Common_util_823A7DB0(entity, &body->slideEffects);
+        CalloutEffects_MoveToEntity(entity, &body->slideEffects);
     }
     else
     {
         if (entity->world)
-            Common_util_8229C850(entity->callouts, 64, Group822755D0_823A8098, nullptr, entity, &body->slideEffects);
+            AvatarCallout_RunWithId(entity->callouts, 64, AvatarCallout_RunKeepingEffects, nullptr, entity, &body->slideEffects);
         body->slideEffectsRun = 1;
     }
 }
 
 // 0x823CCBC0
-bool banjoactorBody_Slot5_helper_823CCBC0(const EntityAC8* body, const Entity* entity)
+bool banjoactorBody_CanDrownOrBurn(const ActorBody* body, const Entity* entity)
 {
-    if (!IsLocal(entity) || !Common_util_822012A8(entity) || entity->screenCorruption)
+    if (!IsLocal(entity) || !Entity_IsGroupReleased(entity) || entity->screenCorruption)
         return false;
     return (!body->noInputThisStep && !body->noInputCount && body->noInputTime <= 0.0f) || Flag(body, kActorBodyFlagIsEditingVehicle);
 }
 
 // 0x823CCC80
-void banjoactorBody_util_823CCC80(EntityAC8* body, WorldMessageHitByActor* message)
+void banjoactorBody_TakeHitByActor(ActorBody* body, WorldMessageHitByActor* message)
 {
     Entity* const attacker = message->attacker;
     const Entity* const own = body->entity;
-    const EntityAC8* const attack = attacker->body;
+    const ActorBody* const attack = attacker->body;
     const Array* const hits = message->hits;
     const auto* const first = reinterpret_cast<const CastHit*>(hits->begin);
     const auto* const end = reinterpret_cast<const CastHit*>(hits->end);
@@ -704,20 +704,20 @@ void banjoactorBody_util_823CCC80(EntityAC8* body, WorldMessageHitByActor* messa
     record.impulse = message->direction;
     record.hitter = attacker;
     record.attacker = attacker;
-    record.unk48 = attacker;
+    record.blamedEntity = attacker;
     record.damageScale = 1.0f;
     record.attackKind = AttackType(attack);
-    record.hitBone = static_cast<uint8_t>(first->unk20);
+    record.hitBone = static_cast<uint8_t>(first->bone);
     record.unk74 = record.attackKind == 2 ? 2 : 1;
     record.hits = hits;
-    if ((AttackFlags(attack) & kAttackThrows) && !Common_util_821E1C48(own) && !body->noCollisionCount)
+    if ((AttackFlags(attack) & kAttackThrows) && !Entity_GetDroneActionKind(own) && !body->noCollisionCount)
         record.throwsTarget = 1;
 
     float yaw = 0.0f;
     if (AttackFlags(attack) & kAttackFacing)
     {
         float angles[3];
-        Common_util_82217FD0(attacker, angles);
+        Entity_GetWorldAngles(attacker, angles);
         yaw = angles[1];
     }
     else
@@ -727,47 +727,47 @@ void banjoactorBody_util_823CCC80(EntityAC8* body, WorldMessageHitByActor* messa
         const Vec4& from = attacker->position;
         Vector3_ToYaw(&yaw, Vec4{to.x - from.x, to.y - from.y, to.z - from.z, 0.0f});
     }
-    record.direction = Common_util_82208AE8(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, yaw, 1.0f);
+    record.direction = Vector3_MoveAlongYaw(Vec4{0.0f, 0.0f, 0.0f, 0.0f}, yaw, 1.0f);
     record.tellsAttacker = 1;
     record.damageRow = attack->attackDamageRow;
 
     ActorHitResult out{};
-    banjoactor_util_823CD070(body, &record, &out);
-    banjoactor_util_823CD328(body, &record, &out);
+    banjoactorBody_TakeHit(body, &record, &out);
+    banjoactorBody_ShowHit(body, &record, &out);
     message->wasTaken = 1;
 }
 
 // 0x823CDC18
-void banjoactorBody_util_823CDC18(EntityAC8* body, int32_t state, float angle, int16_t bone)
+void banjoactorBody_EnterHurtState(ActorBody* body, int32_t state, float angle, int16_t bone)
 {
     Entity* const entity = body->entity;
     if (entity->entityKind == 5)
-        Common_util_82223698(entity, 159, nullptr);
-    body->dizzyTime = body->physicsKind == kBodyIsEntitys ? Common_util_823D09D0(entity, 32) : 0.0f;
-    banjoactor_util_8253D990(body, 0);
-    if (!state || !Common_util_822495A8(body, state) || !body->hitReactions)
+        Entity_RunCallouts(entity, 159, nullptr);
+    body->dizzyTime = body->physicsKind == kBodyIsEntitys ? Entity_GetStat(entity, 32) : 0.0f;
+    actorBody_LetGoOfCarried(body, 0);
+    if (!state || !actorBody_ChangeState(body, state) || !body->hitReactions)
         return;
-    if (const EntityAnimEntry* const animation = UsesStr_head(body, angle, bone, body->hitReactions))
-        Common_util_821C5848(entity, animation);
+    if (const EntityAnimEntry* const animation = banjoactorBody_FindHitAnimation(body, angle, bone, body->hitReactions))
+        Entity_PlayAnimEntry(entity, animation);
 }
 
 // 0x823CE0E8
-void banjoactorBody_HandleMessage_helper(EntityAC8* body, const Entity* entity)
+void banjoactorBody_InitStats(ActorBody* body, const Entity* entity)
 {
     if (entity->entityKind != 2)
     {
-        body->runSpeed = Common_util_823D09D0(entity, 1);
+        body->runSpeed = Entity_GetStat(entity, 1);
         body->baseRunSpeed = body->runSpeed;
-        body->flySpeed = Common_util_823D09D0(entity, 13);
-        body->swimSpeed = Common_util_823D09D0(entity, 9);
-        body->surfaceSwimSpeed = Common_util_823D09D0(entity, 5);
-        Common_util_82279920(body, Common_util_823D09D0(entity, 14));
+        body->flySpeed = Entity_GetStat(entity, 13);
+        body->swimSpeed = Entity_GetStat(entity, 9);
+        body->surfaceSwimSpeed = Entity_GetStat(entity, 5);
+        actorBody_SetFullHealth(body, Entity_GetStat(entity, 14));
     }
-    body->damageColumn = Common_util_82384F08(&entity->world->collisionEffects, TagSuffix(entity->tag));
+    body->damageColumn = CollisionDamageTable_FindColumn(&entity->world->collisionEffects, TagSuffix(entity->tag));
 }
 
 // 0x823CE1C8. What it gives with a hit is where it starts from its middle, which the hit doesn't change.
-float banjoactorBody_HandleMessage_helper_823CE1C8(EntityAC8* body, GameWorld* world)
+float banjoactorBody_FindGroundBelow(ActorBody* body, GameWorld* world)
 {
     Entity* const entity = body->entity;
     const Vec4 position = entity->position;
@@ -776,16 +776,16 @@ float banjoactorBody_HandleMessage_helper_823CE1C8(EntityAC8* body, GameWorld* w
     from.y += entity->modelScale * body->height * entity->scaleY * 0.5f;
     to.y -= 10.0f;
     const Query query(world, entity);
-    if (Common_util_82241C30(query.entry, &from, &to, kWaterMask, 0, 0) != 1)
+    if (WorldQuery_CastRay(query.entry, &from, &to, kGroundMask, 0, 0) != 1)
         return 100.0f;
-    body->contacts[0] = *vehicleBlockJetEngine_util_82395098(query.entry);
+    body->contacts[0] = *WorldQuery_AddHit(query.entry);
     return position.y - from.y;
 }
 
 // 0x823CE2D8
-void banjoactorBody_util_823CE2D8(EntityAC8* body, uint32_t state)
+void banjoactorBody_SetPickUpPhase(ActorBody* body, uint32_t state)
 {
-    EntityAC8_800* const set = body->buddy;
+    BuddyCarryAnimSet* const set = body->buddy;
     if (body->pickUpPhase == kHoldAllowed && set)
         --set->holdCount;
     body->pickUpPhase = static_cast<uint8_t>(state);
@@ -799,7 +799,7 @@ void banjoactorBody_util_823CE2D8(EntityAC8* body, uint32_t state)
         body->askedToPickUp = 0;
         break;
     case kHoldAsking:
-        banjoactorBody_util_823CE3B8(body);
+        banjoactorBody_RequestPickUp(body);
         SetFlag(body, kActorBodyFlagIsPickingUp);
         break;
     case kHoldAllowed:
@@ -818,11 +818,11 @@ void banjoactorBody_util_823CE2D8(EntityAC8* body, uint32_t state)
 }
 
 // 0x823CE3B8
-void banjoactorBody_util_823CE3B8(EntityAC8* body)
+void banjoactorBody_RequestPickUp(ActorBody* body)
 {
     if (!IsLocal(body->entity))
     {
-        banjoactorBody_util_823CE2D8(body, kHoldAllowed);
+        banjoactorBody_SetPickUpPhase(body, kHoldAllowed);
         return;
     }
     const Entity* const wanted = body->pickUpEntity;
@@ -830,7 +830,7 @@ void banjoactorBody_util_823CE3B8(EntityAC8* body)
         return;
     if (IsLocal(wanted))
     {
-        banjoactorBody_util_823CE2D8(body, kHoldAllowed);
+        banjoactorBody_SetPickUpPhase(body, kHoldAllowed);
         return;
     }
 
@@ -840,21 +840,21 @@ void banjoactorBody_util_823CE3B8(EntityAC8* body)
     if (body->askedToPickUp && answered)
     {
         if (owner == 1)
-            banjoactorBody_util_823CE2D8(body, kHoldAllowed);
+            banjoactorBody_SetPickUpPhase(body, kHoldAllowed);
         else if (owner == 3)
-            banjoactorBody_util_823CE2D8(body, kHoldNone);
+            banjoactorBody_SetPickUpPhase(body, kHoldNone);
         return;
     }
     if (net)
-        Common_util_8267F188(net);
+        NetObj_RequestOwnership(net);
     body->askedToPickUp = 1;
 }
 
 // 0x823D11D0
-bool banjoactorBody_util_823D11D0(const Entity* entity, const Entity_C40* seat, int32_t place)
+bool banjoactor_CanSitInSeat(const Entity* entity, const VehicleSeat* seat, int32_t place)
 {
-    const EntityAC8* const body = entity->body;
-    switch (Common_util_82617388(seat))
+    const ActorBody* const body = entity->body;
+    switch (Seat_GetRole(seat))
     {
     case 4:
         return HasState(body, 36);

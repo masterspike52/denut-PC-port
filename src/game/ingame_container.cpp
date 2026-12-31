@@ -35,8 +35,8 @@ uint8_t ViewportSlot(uint32_t viewport)
 {
     if (!g_session.hasFirstPlayer)
         return kSharedSceneSlot;
-    const App_50* const owner = g_app->layoutStack;
-    const App_50_Entry* const top = App_50_Top(owner);
+    const ViewportLayoutStack* const owner = g_app->layoutStack;
+    const ViewportLayoutEntry* const top = ViewportLayoutStack_GetTop(owner);
     return static_cast<uint8_t>(Session_GetLocalPlayerInSlot(top->playerSlots[viewport], false)->padIndex);
 }
 
@@ -70,9 +70,9 @@ int32_t IngameView::OnInit(const void*)
     return 1;
 }
 
-// 0x825B2E68 is the SP and MP containers' vf5: a jump to the one below.
+// 0x825B2E68 is the SP and MP containers' OnDestroy: a jump to the one below.
 // 0x825B2640. Closes every scene the container holds.
-void IngameView::vf5()
+void IngameView::OnDestroy()
 {
     for (uint32_t& sceneId : sceneIds)
         UIScene_CloseSceneHandle(this, &sceneId, 0);
@@ -117,7 +117,7 @@ int32_t IngameViewSP::OnInit(const void*)
 }
 
 // 0x825D7E30
-void IngameViewSP::vf5()
+void IngameViewSP::OnDestroy()
 {
     if (containerSceneId != kNoScene)
         CloseViewport(this, &containerSceneId, containerSceneId);
@@ -147,7 +147,7 @@ int32_t IngameViewMP::OnInit(const void*)
 
 // 0x825D7C58. The Xbox looks the first viewport up again before closing the second, so once the first is closed
 // the second stays.
-void IngameViewMP::vf5()
+void IngameViewMP::OnDestroy()
 {
     if (firstContainerSceneId != kNoScene)
         CloseViewport(this, &firstContainerSceneId, firstContainerSceneId);

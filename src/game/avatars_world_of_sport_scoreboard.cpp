@@ -44,7 +44,7 @@ uint32_t Truncate(float value)
 }
 
 // Sets the 3-bit fields at bits 10 and 13 of the sampler's fetch word 0 to 0.
-void ClearFetchBits10And13(D3DDevice* device, uint32_t sampler)
+void SetSamplerWrap(D3DDevice* device, uint32_t sampler)
 {
     device->fetchConstants[sampler][0] &= ~0xFC00u;
     device->dirtyFetchConstants |= SamplerBit(sampler);
@@ -77,7 +77,7 @@ void DrawScrollingText(EntityWorldOfSportScoreboard* entity)
 
     const D3DRect rect{0, 0, static_cast<int32_t>(kGridWidth), static_cast<int32_t>(kGridHeight)};
     const Matrix44 matrix = Matrix44_Scaling(kTextScale, kTextScale, 1.0f);
-    GameFontRenderer_Unknown8(renderer, entity->font, characters, count, &rect, dc, &matrix);
+    GameFontRenderer_DrawCharacters(renderer, entity->font, characters, count, &rect, dc, &matrix);
 
     entity->firstCharacterX -= entity->frameTime * kScrollSpeed;
     GameFontRenderer_GetCharMetrics(renderer, entity->font, entity->text[entity->firstCharacter], &metrics);
@@ -113,7 +113,7 @@ const ObjectClass* EntityAvatarWorldOfSportScoreboard_GetClass()
         table.getSize = EntityAvatarWorldOfSportScoreboard_GetSize;
         table.init = EntityAvatarWorldOfSportScoreboard_Init;
         table.destroy = EntityAvatarWorldOfSportScoreboard_Destroy;
-        table.step = EntityAvatarWorldOfSportScoreboard_Slot5;
+        table.step = EntityAvatarWorldOfSportScoreboard_Step;
         return table;
     }();
     return &objectClass;
@@ -158,10 +158,10 @@ void EntityAvatarWorldOfSportScoreboard_Destroy(Object* object)
 }
 
 // 0x82436530
-void EntityAvatarWorldOfSportScoreboard_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarWorldOfSportScoreboard_Step(Entity* entity, GameWorld* world)
 {
     EntityAvatarWorldOfSportScoreboard_RenderTexture(Scoreboard(entity));
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x82436578. The text at a light to a texel, then the lights through it.
@@ -194,19 +194,19 @@ void EntityAvatarWorldOfSportScoreboard_RenderTexture(EntityWorldOfSportScoreboa
     D3DDevice_SetVertexShader(device, g_textureX2ScreenVertexShader);
     D3DDevice_SetPixelShader(device, g_scoreboardPixelShader);
     D3DDevice_SetTexture(device, 0, &grid, SamplerBit(0));
-    Common_util_821EC7E8(entity->lightTexture, 1);
+    TextureRecord_BindToSampler(entity->lightTexture, 1);
     device->rasterMode &= ~7u;
     device->dirtyStates |= 0x40;
-    D3DDevice_SetStateBit31(device, 0);
+    D3DDevice_SetAlphaBlendEnable(device, 0);
     device->alphaTest &= ~8u;
     device->dirtyStates |= 0x40200;
     device->depthEnabled = 0;
     device->depthStencil &= ~2u;
     device->dirtyStates |= 0x20800;
-    ClearFetchBits10And13(device, 0);
+    SetSamplerWrap(device, 0);
     D3DDevice_SetSamplerMinFilter(device, 0, 0);
     D3DDevice_SetSamplerMagFilter(device, 0, 0);
-    ClearFetchBits10And13(device, 1);
+    SetSamplerWrap(device, 1);
     if (auto* const vertices =
             static_cast<float(*)[6]>(D3DDevice_BeginVertices(device, kTriangleList, 3, kVertexStride)))
     {

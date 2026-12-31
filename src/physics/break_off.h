@@ -17,10 +17,10 @@ public:
     static void* operator new(std::size_t size) { return Allocate(size); }
     static void operator delete(void* p) { Free(p); }
 
-    void vf0(HavokContactPointAddedEvent* event) override; // 0x829D9440
-    void vf1(void*) override {}
-    void vf2(void*) override {}
-    void vf3(void*) override {}
+    void contactPointAddedCallback(HavokContactPointAddedEvent* event) override; // 0x829D9440
+    void contactPointConfirmedCallback(void*) override {}
+    void contactPointRemovedCallback(void*) override {}
+    void contactProcessCallback(void*) override {}
 
     BreakOffUtil* util;
     RigidBody* body;

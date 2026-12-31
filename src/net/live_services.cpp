@@ -82,7 +82,7 @@ uint32_t FailEnumerator(uint32_t* bufferSize)
 } // namespace
 
 // 0x82A03EF8. XFriendsCreateEnumerator. Without an account the game's handle stays -1, which it closes all the same.
-uint32_t Class82125114_util_82A03EF8(uint32_t user, uint32_t first, uint32_t count, uint32_t* size, void** handle)
+uint32_t XFriendsCreateEnumerator(uint32_t user, uint32_t first, uint32_t count, uint32_t* size, void** handle)
 {
     if (!count || !size || !handle)
         return xam::kErrorInvalidParameter;
@@ -94,7 +94,7 @@ uint32_t Class82125114_util_82A03EF8(uint32_t user, uint32_t first, uint32_t cou
 }
 
 // 0x82A04058. XInviteGetAcceptedInfo
-uint32_t SharedVf0_util_helper_82A04058(uint32_t user, XInviteInfo* info)
+uint32_t XInviteGetAcceptedInfo(uint32_t user, XInviteInfo* info)
 {
     if (!info)
         return xam::kErrorInvalidParameter;
@@ -107,7 +107,7 @@ uint32_t SharedVf0_util_helper_82A04058(uint32_t user, XInviteInfo* info)
 }
 
 // 0x82A04188. XInviteSend. The text it comes with is the game's own, which the service has no use for.
-uint32_t UsesStr_invitesend_helper_82A04188(int32_t user, uint32_t count, const uint64_t* xuids, const char16_t*,
+uint32_t XInviteSend(int32_t user, uint32_t count, const uint64_t* xuids, const char16_t*,
                                             XOverlapped* overlapped)
 {
     if (!count || !xuids || !overlapped)
@@ -121,7 +121,7 @@ uint32_t UsesStr_invitesend_helper_82A04188(int32_t user, uint32_t count, const 
 }
 
 // 0x82A04C88. XStringVerify. Nobody checks texts now, so every one is fine; a string's result is its HRESULT.
-uint32_t Group82A04C88(uint32_t, const char*, uint32_t count, const void* strings, uint32_t resultsSize, void* results,
+uint32_t XStringVerify(uint32_t, const char*, uint32_t count, const void* strings, uint32_t resultsSize, void* results,
                        XOverlapped* overlapped)
 {
     if (!count || !strings || !results || resultsSize < sizeof(PhotosVerifyResponse))

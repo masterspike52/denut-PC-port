@@ -130,7 +130,7 @@ float Dot3(const Vec4& a, const Vec4& b)
 } // namespace
 
 // 0x821DF0D0. XMMatrixLookToLH: the axes are the normalized direction, up across it, and the two crossed.
-Matrix44 Common_util_821DF0D0(const Vec4& eye, const Vec4& direction, const Vec4& up)
+Matrix44 Matrix44_LookTo(const Vec4& eye, const Vec4& direction, const Vec4& up)
 {
     const Vec4 axisZ = Vec3_Normalize(direction);
     const Vec4 axisX = Vec3_Normalize(Cross3(up, axisZ));
@@ -157,7 +157,7 @@ float Dot4(const float* powers, const uint32_t* terms)
 }
 } // namespace
 
-// The series Common_util_82209700 and the inlined XMVectorSinCos sum, up to the 23rd power.
+// The series Math_SinCosWrapped and the inlined XMVectorSinCos sum, up to the 23rd power.
 void Math_SeriesSinCos(float y, float* sinOut, float* cosOut)
 {
     const float y2 = y * y;
@@ -176,7 +176,7 @@ void Math_SeriesSinCos(float y, float* sinOut, float* cosOut)
 }
 
 // 0x82209700. Wraps the angle into [-pi, pi], then sums the series.
-void Common_util_82209700(float* sinOut, float* cosOut, float angle)
+void Math_SinCosWrapped(float* sinOut, float* cosOut, float angle)
 {
     constexpr float kPi = 3.14159274f;
     constexpr float kTwoPi = 6.28318548f;           // flt_8210987C
@@ -190,33 +190,33 @@ Matrix44* Matrix_Rotation(Matrix44* out, float angle)
 {
     float s;
     float c;
-    Common_util_82209700(&s, &c, angle);
+    Math_SinCosWrapped(&s, &c, angle);
     *out = Matrix44{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, c, s, 0.0f}, {0.0f, -s, c, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
     return out;
 }
 
 // 0x82368280
-void Matrix_Rotation_wrapper(Matrix44* out, float angle)
+void Matrix44_SetRotationX(Matrix44* out, float angle)
 {
     Matrix44 m;
     *out = *Matrix_Rotation(&m, angle);
 }
 
 // 0x8225D5F0, XMMatrixRotationY
-Matrix44* Matrix_util(Matrix44* out, float angle)
+Matrix44* Matrix44_RotationY(Matrix44* out, float angle)
 {
     float s;
     float c;
-    Common_util_82209700(&s, &c, angle);
+    Math_SinCosWrapped(&s, &c, angle);
     *out = Matrix44{{{c, 0.0f, -s, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {s, 0.0f, c, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
     return out;
 }
 
 // 0x8225FD18
-void WarpPadEffect_util(Matrix44* out, float angle)
+void Matrix44_SetRotationY(Matrix44* out, float angle)
 {
     Matrix44 m;
-    *out = *Matrix_util(&m, angle);
+    *out = *Matrix44_RotationY(&m, angle);
 }
 
 // 0x821D1618. XMMatrixMultiply on matrices that may not be 16-byte aligned.
@@ -240,21 +240,21 @@ void Matrix4_Transpose(float* out, const float* m)
 }
 
 // 0x822095A8, XMMatrixRotationAxis
-Matrix44* FallingSquaresEffect_util(Matrix44* out, const Vec4& axis, float angle)
+Matrix44* Matrix44_RotationAxis(Matrix44* out, const Vec4& axis, float angle)
 {
     float s;
     float c;
-    Common_util_82209700(&s, &c, angle);
+    Math_SinCosWrapped(&s, &c, angle);
     *out = Matrix44_RotationNormal(Vec3_Normalize(axis), s, c);
     return out;
 }
 
 // 0x82209868, XMMatrixRotationZ
-Matrix44* Common_util_82209868(Matrix44* out, float angle)
+Matrix44* Matrix44_RotationZ(Matrix44* out, float angle)
 {
     float s;
     float c;
-    Common_util_82209700(&s, &c, angle);
+    Math_SinCosWrapped(&s, &c, angle);
     *out = Matrix44{{{c, s, 0.0f, 0.0f}, {-s, c, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
     return out;
 }

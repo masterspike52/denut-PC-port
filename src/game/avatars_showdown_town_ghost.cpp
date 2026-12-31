@@ -22,7 +22,7 @@ constexpr float kHornRadius = 10.0f;
 constexpr int32_t kPhantomMemoryClass = 49;
 constexpr int32_t kPhantomSize = sizeof(HavokAabbPhantom); // 208 on the Xbox
 
-Entity_AC0GhostCharacter& Ghost(Entity* entity)
+EntityAvatarGhostCharacterState& Ghost(Entity* entity)
 {
     return entity->ghostCharacter;
 }
@@ -46,12 +46,12 @@ void PushAway(const Entity* entity, void* body)
     const float strength = hkpRigidBody_getMass(HavokEntity_Motion(body)) * 10.0f / (falloff * falloff);
     Vec4 force = distance == 0.0f ? Vec4{} : Vec4_Scaled(offset, strength / distance);
     force.y = 0.0f;
-    Common_util_82256130(body, entity->frameTime, &force);
+    HavokRigidBody_ApplyForce(body, entity->frameTime, &force);
 }
 } // namespace
 
 // 0x823F8408
-void EntityAvatarShowDownTownGhostCharacter_callback(ObjectSizes* sizes)
+void EntityAvatarShowDownTownGhostCharacter_GetSize(ObjectSizes* sizes)
 {
     sizes->objectSize = sizeof(Entity);
     sizes->paramsSize = sizeof(EntityAvatarShowDownTownGhostCharacterParams);
@@ -63,12 +63,12 @@ const ObjectClass* EntityAvatarShowDownTownGhostCharacter_GetClass()
     static const AvatarClass objectClass = [] {
         AvatarClass table{};
         avatar_InitClass(&table);
-        table.getSize = EntityAvatarShowDownTownGhostCharacter_callback;
+        table.getSize = EntityAvatarShowDownTownGhostCharacter_GetSize;
         table.init = EntityAvatarShowDownTownGhostCharacter_Init;
         table.destroy = ObjectClass_DoNothing;
         table.handleMessage = EntityAvatarShowDownTownGhostCharacter_HandleMessage;
-        table.step = EntityAvatarShowDownTownGhostCharacter_Slot5;
-        table.stepAfterPhysics = EntityAvatarShowDownTownGhostCharacter_Slot6;
+        table.step = EntityAvatarShowDownTownGhostCharacter_Step;
+        table.stepAfterPhysics = EntityAvatarShowDownTownGhostCharacter_StepAfterPhysics;
         return table;
     }();
     return &objectClass;
@@ -81,12 +81,12 @@ int32_t EntityAvatarShowDownTownGhostCharacter_Init(Object* object, const ObjCre
     const auto* const params = static_cast<const EntityAvatarShowDownTownGhostCharacterParams*>(createParams);
     if (!params->seat || (params->leftFlag && PlayerHasFlag(params->leftFlag)))
         return 0;
-    Entity_AC0GhostCharacter& own = Ghost(entity);
+    EntityAvatarGhostCharacterState& own = Ghost(entity);
     own.seatOffset = Vec4{params->seatOffset[0], params->seatOffset[1], params->seatOffset[2], 0.0f};
     own.leaveScript = params->leaveScript;
     own.leftFlag = params->leftFlag;
     own.seat = reinterpret_cast<Entity*>(Caff_Pointer(params->seat));
-    entityStateDriveVehicle_util_82265BD0(entity, "sit", nullptr);
+    Entity_PlayAnimByName(entity, "sit", nullptr);
     entity->colour.w = 1.0f;
     entity->colourWeight = 1.0f;
     entity->drawFlags &= ~0x20u;
@@ -95,9 +95,9 @@ int32_t EntityAvatarShowDownTownGhostCharacter_Init(Object* object, const ObjCre
 }
 
 // 0x8241C340. Once its leaving animation is over it lets go of what it sat on and goes.
-void EntityAvatarShowDownTownGhostCharacter_Slot5(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownGhostCharacter_Step(Entity* entity, GameWorld* world)
 {
-    Entity_AC0GhostCharacter& own = Ghost(entity);
+    EntityAvatarGhostCharacterState& own = Ghost(entity);
     if (own.isLeaving)
     {
         const Animation* const animation = SlotAnimation(entity);
@@ -108,17 +108,17 @@ void EntityAvatarShowDownTownGhostCharacter_Slot5(Entity* entity, GameWorld* wor
                 --own.seat->keyframedCount;
                 --own.seat->noCarryCount;
             }
-            Common_util_82223698(entity, kCalloutGone, nullptr);
-            Common_util_82384340(entity, 0);
+            Entity_RunCallouts(entity, kCalloutGone, nullptr);
+            Entity_RemoveWithChildren(entity, 0);
         }
     }
-    avatar_Slot5(entity, world);
+    avatar_Step(entity, world);
 }
 
 // 0x8241C400
-void EntityAvatarShowDownTownGhostCharacter_Slot6(Entity* entity, GameWorld* world)
+void EntityAvatarShowDownTownGhostCharacter_StepAfterPhysics(Entity* entity, GameWorld* world)
 {
-    const Entity_AC0GhostCharacter& own = Ghost(entity);
+    const EntityAvatarGhostCharacterState& own = Ghost(entity);
     if (own.pushPhantom && !own.isLeaving)
     {
         const int32_t count = HavokPhantom_OverlapCount(own.pushPhantom);
@@ -128,14 +128,14 @@ void EntityAvatarShowDownTownGhostCharacter_Slot6(Entity* entity, GameWorld* wor
                 PushAway(entity, body);
         }
     }
-    avatar_Slot6(entity, world);
+    avatar_StepAfterPhysics(entity, world);
 }
 
 // 0x8241C628
 void EntityAvatarShowDownTownGhostCharacter_HandleMessage(Object* object, void* message)
 {
     Entity* const entity = AsEntity(object);
-    Entity_AC0GhostCharacter& own = Ghost(entity);
+    EntityAvatarGhostCharacterState& own = Ghost(entity);
     avatar_HandleMessage(object, message);
     switch (static_cast<const WorldMessage*>(message)->type)
     {
@@ -151,7 +151,7 @@ void EntityAvatarShowDownTownGhostCharacter_HandleMessage(Object* object, void* 
     }
     case kMsgActorPlayerTalkToQuery:
         if (!own.isLeaving)
-            Common_util_823AC3F0(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
+            Entity_AnswerTalkQuery(entity, static_cast<WorldMessagePlayerTalkToQuery*>(message), 0, 0, -1.0f);
         break;
     case kObjMsgSceneAvatarRemoved:
     {
@@ -167,20 +167,20 @@ void EntityAvatarShowDownTownGhostCharacter_HandleMessage(Object* object, void* 
         else if (removed->object == own.seat)
         {
             own.seat = nullptr;
-            Common_util_82384340(entity, 0);
+            Entity_RemoveWithChildren(entity, 0);
         }
         break;
     }
     case kObjMsgSceneBegin:
-        UsesStr_getoffcrate_helper(entity);
+        EntityAvatarShowDownTownGhostCharacter_SitOnSeat(entity);
         break;
     case kObjMsgBanjoSceneVehicleHornActivated:
         if (Vec4_Distance3(entity->position, static_cast<const WorldMessageHornActivated*>(message)->position) >= kHornRadius)
             break;
-        entityStateDriveVehicle_util_82265BD0(entity, "getoffcrate", nullptr);
-        Common_util_82223698(entity, kCalloutLeave, nullptr);
+        Entity_PlayAnimByName(entity, "getoffcrate", nullptr);
+        Entity_RunCallouts(entity, kCalloutLeave, nullptr);
         if (own.leaveScript)
-            Common_util_823999D0(&entity->world->scriptRequests, &own.leaveScript, 1);
+            WorldScriptRequests_RequestDialog(&entity->world->scriptRequests, &own.leaveScript, 1);
         if (own.leftFlag)
             Player_SetFlag(g_session.players[0], 0, own.leftFlag, true);
         own.isLeaving = 1;
@@ -191,15 +191,15 @@ void EntityAvatarShowDownTownGhostCharacter_HandleMessage(Object* object, void* 
 }
 
 // 0x8241C880
-void UsesStr_getoffcrate_helper(Entity* entity)
+void EntityAvatarShowDownTownGhostCharacter_SitOnSeat(Entity* entity)
 {
-    const Entity_AC0GhostCharacter& own = Ghost(entity);
+    const EntityAvatarGhostCharacterState& own = Ghost(entity);
     Entity* const seat = own.seat;
     ++seat->noCarryCount;
     ++seat->keyframedCount;
     const Vec4 size = Vec4_Sub(seat->localBoxMax, seat->localBoxMin);
     float angles[3];
-    Common_util_82217FD0(seat, angles);
+    Entity_GetWorldAngles(seat, angles);
     const float halfHeight = seat->modelScale * seat->scaleZ * size.y * 0.5f;
     Vec4 position = Vec4_Through(Vec4_AddScaled(seat->localBoxMin, size, 0.5f), seat->transform);
     position = Vec4_AddScaled(position, kUnitY, halfHeight);

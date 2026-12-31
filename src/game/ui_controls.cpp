@@ -51,7 +51,7 @@ constexpr uint32_t kMessageUpdate = 0x08000001;
 constexpr uint32_t kMessageRelease = 0x08000002;
 constexpr uint32_t kMessagePress = 0x08000003;
 constexpr uint32_t kMessageWorld = 0x08000004;
-constexpr int32_t kWorldMessage163 = 163;
+constexpr int32_t kWorldMessageReleaseKeys = 163;
 constexpr int32_t kEOutOfMemory = static_cast<int32_t>(0x8007000Eu);
 
 constexpr uint32_t kFirstPadKey = 0x5800;
@@ -97,27 +97,27 @@ uint64_t SamplerBit(uint32_t sampler)
     return (1ull << 63) >> (sampler + 32);
 }
 
-void SetBit2934(D3DDevice* device, uint32_t bit)
+void SetDepthWrite(D3DDevice* device, uint32_t bit)
 {
     device->depthStencil = (device->depthStencil & ~4u) | ((bit & 1) << 2);
     device->dirtyStates |= 0x800;
 }
 
-void SetLow2948(D3DDevice* device, uint32_t value)
+void SetCullMode(D3DDevice* device, uint32_t value)
 {
     device->rasterMode = (device->rasterMode & ~7u) | (value & 7);
     device->dirtyStates |= 0x40;
 }
 
 // depthStencil's bits 1 and 0 follow these only while a depth surface is set.
-void Set2E6C(D3DDevice* device, uint32_t value)
+void SetDepthTest(D3DDevice* device, uint32_t value)
 {
     device->depthEnabled = value;
     device->depthStencil = (device->depthStencil & ~2u) | (((device->depthStencilSurface ? value : 0) & 1) << 1);
     device->dirtyStates |= 0x20800;
 }
 
-void Set2E70(D3DDevice* device, uint32_t value)
+void SetStencilTest(D3DDevice* device, uint32_t value)
 {
     device->stencilEnabled = value;
     device->depthStencil = (device->depthStencil & ~1u) | ((device->depthStencilSurface ? value : 0) & 1);
@@ -180,7 +180,7 @@ void EndKey(Button* button, ButtonKey* key)
 {
     key->state = kKeyUp;
     key->isReleased = 0;
-    XuiClass_shared_823B0898(button, kFrameRelease, kFrameEndRelease, 0);
+    Button_PlayFrames(button, kFrameRelease, kFrameEndRelease, 0);
 }
 
 template <typename Control>
@@ -241,7 +241,7 @@ Button::~Button()
     }
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t Button::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -253,7 +253,7 @@ int32_t Button::HandleMessage(XuiMessage* message)
     switch (message->id)
     {
     case kMessageInit:
-        return UsesStr_AcceptAllInput(this);
+        return Button_ReadProperties(this);
     case kMessageGetImage:
     {
         auto* const data = static_cast<XuiImageData*>(message->payload);
@@ -268,7 +268,7 @@ int32_t Button::HandleMessage(XuiMessage* message)
             XuiMessage baseMessage;
             XuiImageData baseData{};
             // 0x823AF7F0, inlined here.
-            XuiObject_XuiMessage_82A661E0(&baseMessage, kMessageGetImage);
+            XuiMessage_Init(&baseMessage, kMessageGetImage);
             XuiObject_XuiMessageSetData(&baseMessage, &baseData, sizeof(baseData));
             XuiSendMessage(base, &baseMessage);
             data->path = baseData.path;
@@ -277,20 +277,20 @@ int32_t Button::HandleMessage(XuiMessage* message)
         return 0;
     }
     case kMessageUpdate:
-        return XuiClass_Button_c_vf1_helper_823B0110(this, message, &message->isHandled);
+        return Button_OnUpdate(this, message, &message->isHandled);
     case kMessagePress:
-        return XuiClass_Button_c_vf1_helper_823AFEA8(this, message, &message->isHandled);
+        return Button_OnKeyPress(this, message, &message->isHandled);
     case kMessageRelease:
-        return XuiClass_Button_c_vf1_helper_823AFFE0(this, message, &message->isHandled);
+        return Button_OnKeyRelease(this, message, &message->isHandled);
     case kMessageWorld:
-        return XuiClass_Button_c_vf1_helper_823B0590(this, message);
+        return Button_OnWorldMessage(this, message);
     default:
         return 0;
     }
 }
 
 // 0x823AFA40. The start and back menu keys stand for A and B.
-int32_t UsesStr_AcceptAllInput(Button* button)
+int32_t Button_ReadProperties(Button* button)
 {
     constexpr uint32_t kKeyA = 0x5800;
     constexpr uint32_t kKeyB = 0x5801;
@@ -322,7 +322,7 @@ int32_t Button_SetImagePath(uint32_t index, void* object, const XUIElementPropVa
 }
 
 // 0x823AFCC0. An inactive scene counts as taking the press.
-bool XuiClass_Button_c_vf1_helper_823AFCC0(Button* button, uint32_t key, uint8_t user, int32_t taken)
+bool Button_StartPress(Button* button, uint32_t key, uint8_t user, int32_t taken)
 {
     ButtonKey& state = button->keys[VkPad_ToButtonIndex(key)];
     state.pressTime = 0.0f;
@@ -331,25 +331,25 @@ bool XuiClass_Button_c_vf1_helper_823AFCC0(Button* button, uint32_t key, uint8_t
     state.isReleased = 0;
     button->user = user;
     button->playsPress = !state.isTaken && !button->acceptsAllInput;
-    XuiClass_shared_823B0898(button, kFramePress, kFrameEndPress, 0);
+    Button_PlayFrames(button, kFramePress, kFrameEndPress, 0);
     if (state.isTaken)
         return false;
     UIScene* const scene = XuiElement_GetOwnerScene(button);
-    const int32_t took = scene->IsActive() ? scene->vf13(button->object, static_cast<int32_t>(key), user) : 1;
+    const int32_t took = scene->IsActive() ? scene->OnPressing(button->object, static_cast<int32_t>(key), user) : 1;
     state.isTaken = took == 0;
     if (took)
     {
         g_pressedButton = button;
-        UsesStr_buttonA(button);
+        Button_CheckFaceButtonScene(button);
     }
     return state.isTaken == 0;
 }
 
 // 0x823AFE00. The Xbox compares the bytes of the id's address, so none match; nothing uses the answer either way.
-void UsesStr_buttonA(Button* button)
+void Button_CheckFaceButtonScene(Button* button)
 {
     const char16_t* id = nullptr;
-    XuiObject_XuiGetInstance_wrapper_82242A68(button->object, &id);
+    XuiElementGetId(button->object, &id);
     if (!id)
         return;
     for (const char16_t* const name : {u"buttonA", u"buttonB", u"buttonX", u"buttonY"})
@@ -363,7 +363,7 @@ void UsesStr_buttonA(Button* button)
 }
 
 // 0x823AFEA8. Only one button is pressed at a time.
-int32_t XuiClass_Button_c_vf1_helper_823AFEA8(Button* button, XuiMessage* message, int32_t* handled)
+int32_t Button_OnKeyPress(Button* button, XuiMessage* message, int32_t* handled)
 {
     const auto* const keystroke = reinterpret_cast<const XuiKeystrokeMessage*>(message);
     uint32_t key;
@@ -384,14 +384,14 @@ int32_t XuiClass_Button_c_vf1_helper_823AFEA8(Button* button, XuiMessage* messag
     if (index < 0 || button->keys[index].state != kKeyUp)
         return 0;
     const uint8_t user = keystroke->keyData[12];
-    if (XuiClass_Button_c_vf1_helper_823AFCC0(button, key, user, message->isKeyConsumed))
+    if (Button_StartPress(button, key, user, message->isKeyConsumed))
         message->isKeyConsumed = 1;
     *handled = 1;
     return 0;
 }
 
 // 0x823AFFE0. The next update lets the key go.
-int32_t XuiClass_Button_c_vf1_helper_823AFFE0(Button* button, XuiMessage* message, int32_t* handled)
+int32_t Button_OnKeyRelease(Button* button, XuiMessage* message, int32_t* handled)
 {
     const auto* const keystroke = reinterpret_cast<const XuiKeystrokeMessage*>(message);
     uint32_t key;
@@ -412,7 +412,7 @@ int32_t XuiClass_Button_c_vf1_helper_823AFFE0(Button* button, XuiMessage* messag
 }
 
 // 0x823B0110. A press lasts its time however soon the key is let go; one that can be held then waits for that.
-int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* message, int32_t* handled)
+int32_t Button_OnUpdate(Button* button, XuiMessage* message, int32_t* handled)
 {
     *handled = 1;
     if (SceneIgnores(XuiElement_GetOwnerScene(button), message))
@@ -441,7 +441,7 @@ int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* messag
         if (state.state == kKeyHeld)
         {
             if (state.isReleased)
-                XuiClass_Button_c_vf1_helper_823B0498(button, &state, i, 0); // inlined on the Xbox
+                Button_EndHold(button, &state, i, 0); // inlined on the Xbox
             continue;
         }
         if (state.state != kKeyPressed)
@@ -452,12 +452,12 @@ int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* messag
         if (!state.isReleased && button->canHold)
         {
             state.state = kKeyHeld;
-            XuiClass_shared_823B0898(button, kFrameHold, kFrameEndHold, 1);
+            Button_PlayFrames(button, kFrameHold, kFrameEndHold, 1);
             if (!state.isTaken)
             {
                 UIScene* const scene = XuiElement_GetOwnerScene(button);
                 if (scene->IsActive())
-                    scene->vf10();
+                    scene->OnHoldStart();
             }
             continue;
         }
@@ -466,7 +466,7 @@ int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* messag
         {
             UIScene* const scene = XuiElement_GetOwnerScene(button);
             if (scene->IsActive())
-                scene->vf12(button->object, static_cast<int32_t>(VkPad_FromButtonIndex(i)),
+                scene->OnPress(button->object, static_cast<int32_t>(VkPad_FromButtonIndex(i)),
                             static_cast<uint8_t>(button->user));
             g_pressedButton = nullptr;
         }
@@ -475,7 +475,7 @@ int32_t XuiClass_Button_c_vf1_helper_823B0110(Button* button, XuiMessage* messag
 }
 
 // 0x823B0498. Lets a held key go, if it was or it's forced to.
-void XuiClass_Button_c_vf1_helper_823B0498(Button* button, ButtonKey* key, int32_t, int32_t force)
+void Button_EndHold(Button* button, ButtonKey* key, int32_t, int32_t force)
 {
     if (!key->isReleased && !force)
         return;
@@ -484,16 +484,16 @@ void XuiClass_Button_c_vf1_helper_823B0498(Button* button, ButtonKey* key, int32
         return;
     UIScene* const scene = XuiElement_GetOwnerScene(button);
     if (scene->IsActive())
-        scene->vf11();
+        scene->OnHoldEnd();
     if (button == g_pressedButton)
         g_pressedButton = nullptr;
 }
 
 // 0x823B0590. World message 163 lets every held key go.
-int32_t XuiClass_Button_c_vf1_helper_823B0590(Button* button, XuiMessage* message)
+int32_t Button_OnWorldMessage(Button* button, XuiMessage* message)
 {
     const auto* const world = static_cast<const WorldMessage*>(reinterpret_cast<XuiWorldMessage*>(message)->worldMessage);
-    if (world->type != kWorldMessage163)
+    if (world->type != kWorldMessageReleaseKeys)
         return 0;
     int32_t first;
     int32_t end;
@@ -501,7 +501,7 @@ int32_t XuiClass_Button_c_vf1_helper_823B0590(Button* button, XuiMessage* messag
     for (int32_t i = first; i < end; ++i)
     {
         if (button->keys[i].state == kKeyHeld)
-            XuiClass_Button_c_vf1_helper_823B0498(button, &button->keys[i], i, 1);
+            Button_EndHold(button, &button->keys[i], i, 1);
     }
     return 0;
 }
@@ -517,7 +517,7 @@ UIScene* XuiElement_GetOwnerScene(const Button* button)
 }
 
 // 0x823B0898
-bool XuiClass_shared_823B0898(Button* button, int32_t start, int32_t end, int32_t loop)
+bool Button_PlayFrames(Button* button, int32_t start, int32_t end, int32_t loop)
 {
     if (!button->framesFound || !button->playsPress)
         return false;
@@ -545,18 +545,18 @@ uint32_t VkPad_FromButtonIndex(int32_t index)
     return kFirstPadKey + ((place / 8) << 4) + place % 8;
 }
 
-void* DialogSceneView_A0::operator new(size_t size) noexcept
+void* XuiClassDynamicTexture::operator new(size_t size) noexcept
 {
     return Mem_Alloc(static_cast<uint32_t>(size));
 }
 
-void DialogSceneView_A0::operator delete(void* block)
+void XuiClassDynamicTexture::operator delete(void* block)
 {
     Mem_Free(block);
 }
 
 // The Xbox leaves the surfaces, sizes, cullMode and maskTexture unset.
-DialogSceneView_A0::DialogSceneView_A0()
+XuiClassDynamicTexture::XuiClassDynamicTexture()
     : object(nullptr), app(g_app), brush(nullptr), texture(nullptr), colourSurface(nullptr), depthSurface(nullptr), rect{},
       width(0), height(0), surfaceWidth(0), surfaceHeight(0), draw(nullptr), drawData(nullptr), cullMode(0), maskTexture(nullptr)
 {
@@ -565,12 +565,12 @@ DialogSceneView_A0::DialogSceneView_A0()
 // 0x823AEE30
 int32_t XuiClass_DynamicTexture_c_CreateInstance(void* object, void** instance)
 {
-    return CreateControl<DialogSceneView_A0>(object, instance);
+    return CreateControl<XuiClassDynamicTexture>(object, instance);
 }
 
 // 0x823B0A38 is the deleting form: this, then operator delete's Mem_Free.
 // 0x823B0A88
-DialogSceneView_A0::~DialogSceneView_A0()
+XuiClassDynamicTexture::~XuiClassDynamicTexture()
 {
     Render_ResetDeviceState();
     Resource_UnbindAndRelease(&texture);
@@ -587,14 +587,14 @@ DialogSceneView_A0::~DialogSceneView_A0()
     XuiBrush_Delete(brush);
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
-int32_t DialogSceneView_A0::ObjectProc(XuiMessage* message)
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
+int32_t XuiClassDynamicTexture::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
 }
 
 // 0x823B09D0
-int32_t DialogSceneView_A0::HandleMessage(XuiMessage* message)
+int32_t XuiClassDynamicTexture::HandleMessage(XuiMessage* message)
 {
     switch (message->id)
     {
@@ -617,7 +617,7 @@ namespace
 // 0x823B0920. Message 2018 gives a visual's image its brush.
 void InitSetBrushMessage(XuiMessage* message, XuiImageData* data, void* brush)
 {
-    XuiObject_XuiMessage_82A661E0(message, kMessageSetBrush);
+    XuiMessage_Init(message, kMessageSetBrush);
     XuiObject_XuiMessageSetData(message, data, sizeof(XuiImageData));
     *data = XuiImageData{};
     data->brush = brush;
@@ -634,7 +634,7 @@ int32_t SendSetBrush(void* object, void* brush)
 } // namespace
 
 // 0x823B0B08
-int32_t XuiClass_DynamicTexture_c_CreateTextures(DialogSceneView_A0* texture)
+int32_t XuiClass_DynamicTexture_c_CreateTextures(XuiClassDynamicTexture* texture)
 {
     float width = 0.0f;
     float height = 0.0f;
@@ -652,7 +652,7 @@ int32_t XuiClass_DynamicTexture_c_CreateTextures(DialogSceneView_A0* texture)
     texture->depthSurface =
         D3DDevice_CreateSurface(texture->surfaceWidth, texture->surfaceHeight, kDepthFormat, kMultisample4x, &parameters);
     texture->texture = D3DDevice_CreateTexture(texture->surfaceWidth, texture->surfaceHeight, 1, 1, 0, kTextureFormat, 0, 3);
-    Common_util_823B1100(texture);
+    XuiClassDynamicTexture_Clear(texture);
     XuiTexture_CreateFromD3DTexture(texture->texture, &texture->brush, texture->width, texture->height);
     SendSetBrush(texture->object, texture->brush);
     texture->maskTexture = nullptr;
@@ -660,28 +660,28 @@ int32_t XuiClass_DynamicTexture_c_CreateTextures(DialogSceneView_A0* texture)
 }
 
 // 0x823B0CA0. The Xbox also looks its parent's scene up and drops it.
-void XuiClass_DynamicTexture_c_Render(DialogSceneView_A0* texture)
+void XuiClass_DynamicTexture_c_Render(XuiClassDynamicTexture* texture)
 {
     if (!texture->draw)
         return;
     D3DDevice* const device = g_device;
     const D3DViewport viewport{0, 0, texture->surfaceWidth, texture->surfaceHeight, 1.0f, 0.0f};
     Render_SaveTargetsAndClear(&texture->rect);
-    const uint32_t savedBit2934 = (device->depthStencil >> 2) & 1;
-    const uint32_t saved2E6C = device->depthEnabled;
-    const uint32_t saved2E70 = device->stencilEnabled;
+    const uint32_t savedDepthWrite = (device->depthStencil >> 2) & 1;
+    const uint32_t savedDepthTest = device->depthEnabled;
+    const uint32_t savedStencilTest = device->stencilEnabled;
     D3DDevice_SetRenderTarget(device, 0, texture->colourSurface);
     D3DDevice_SetDepthStencilSurface(device, texture->depthSurface);
-    D3DDevice_SetStateBit30(device, 1);
-    D3DDevice_SetStateBits21(device, 3);
-    D3DDevice_SetStateBits24(device, 1);
-    SetBit2934(device, 1);
-    Set2E6C(device, 1);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 1);
+    D3DDevice_SetBlendOpAlpha(device, 3);
+    D3DDevice_SetDestBlendAlpha(device, 1);
+    SetDepthWrite(device, 1);
+    SetDepthTest(device, 1);
     device->depthStencil = (device->depthStencil & ~0x70u) | 0x40;
     device->dirtyStates |= 0x20800;
-    Set2E70(device, 0);
-    SetLow2948(device, static_cast<uint32_t>(texture->cullMode));
-    Common_util_8225D188(device, 0);
+    SetStencilTest(device, 0);
+    SetCullMode(device, static_cast<uint32_t>(texture->cullMode));
+    D3DDevice_SetClipPlaneEnable(device, 0);
     D3DDevice_SetViewport(device, &viewport);
     D3DDevice_ClearF(device, 0x3F, nullptr, nullptr, 0.0f, 0);
 
@@ -692,18 +692,18 @@ void XuiClass_DynamicTexture_c_Render(DialogSceneView_A0* texture)
     {
         D3DDevice_Resolve(device, 0x100, &texture->rect, texture->texture, nullptr, 0, 0, nullptr, 0.0f, 0, nullptr);
         D3DDevice_SetViewport(device, &viewport);
-        SetLow2948(device, 0);
-        D3DDevice_SetStateBit31(device, 0);
+        SetCullMode(device, 0);
+        D3DDevice_SetAlphaBlendEnable(device, 0);
         device->alphaTest &= ~8u;
         device->dirtyStates |= 0x40200;
-        Set2E6C(device, 1);
-        SetBit2934(device, 0);
+        SetDepthTest(device, 1);
+        SetDepthWrite(device, 0);
         device->vertexDeclaration = g_position2TextureX2Decl;
         device->dirtyStates |= 0x80000;
         D3DDevice_SetVertexShader(device, g_textureX2VertexShader);
         D3DDevice_SetPixelShader(device, g_twoTextureBlendPixelShader);
         D3DDevice_SetTexture(device, 0, texture->texture, SamplerBit(0));
-        Common_util_821EC7E8(static_cast<const TextureRecord*>(texture->maskTexture), 1);
+        TextureRecord_BindToSampler(static_cast<const TextureRecord*>(texture->maskTexture), 1);
         D3DDevice_SetVertexShaderConstantF(device, 0, &g_identityMatrix.r[0].x, 4, 1ull << 63);
         if (auto* const quad = static_cast<QuadVertex*>(D3DDevice_BeginVertices(device, 6, 4, sizeof(QuadVertex))))
         {
@@ -718,17 +718,17 @@ void XuiClass_DynamicTexture_c_Render(DialogSceneView_A0* texture)
     Restart_Begin();
     Viewport_ApplyAspect();
     Restart_Finish();
-    D3DDevice_SetStateBit30(device, 0);
-    D3DDevice_SetStateBits21(device, 0);
-    D3DDevice_SetStateBits24(device, 0);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 0);
+    D3DDevice_SetBlendOpAlpha(device, 0);
+    D3DDevice_SetDestBlendAlpha(device, 0);
     Render_ResolveAndRestoreTargets(texture->texture);
-    SetBit2934(device, savedBit2934);
-    Set2E6C(device, saved2E6C);
-    Set2E70(device, saved2E70);
+    SetDepthWrite(device, savedDepthWrite);
+    SetDepthTest(device, savedDepthTest);
+    SetStencilTest(device, savedStencilTest);
 }
 
 // 0x8255EDA0
-DialogSceneView_A0* XuiClass_DynamicTexture_c_FromHandle(void* handle)
+XuiClassDynamicTexture* XuiClass_DynamicTexture_c_FromHandle(void* handle)
 {
     if (!g_dynamicTextureClass)
     {
@@ -737,7 +737,7 @@ DialogSceneView_A0* XuiClass_DynamicTexture_c_FromHandle(void* handle)
     }
     void* instance = nullptr;
     XuiCpp_InstanceFromHandle(handle, &instance);
-    return static_cast<DialogSceneView_A0*>(instance);
+    return static_cast<XuiClassDynamicTexture*>(instance);
 }
 
 // 0x823AEFD8
@@ -762,7 +762,7 @@ FaceButtonMenuControl::FaceButtonMenuControl()
     load("outofammobuttonoverlay", &noAmmoOverlay, &noAmmoBrush);
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t FaceButtonMenuControl::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -772,7 +772,7 @@ int32_t FaceButtonMenuControl::ObjectProc(XuiMessage* message)
 int32_t FaceButtonMenuControl::HandleMessage(XuiMessage* message)
 {
     if (message->id == kMessageDestroy)
-        return Class82001418_ReleaseAssets(this);
+        return FaceButtonMenuControl_ReleaseAssets(this);
     if (message->id != kMessageGetImage)
         return 0;
     auto* const data = static_cast<XuiImageData*>(message->payload);
@@ -804,7 +804,7 @@ int32_t FaceButtonMenuControl::HandleMessage(XuiMessage* message)
 }
 
 // 0x823B13A8. The destructor, whose deleting form is 0x823B1360, leaves these to message 10.
-int32_t Class82001418_ReleaseAssets(FaceButtonMenuControl* control)
+int32_t FaceButtonMenuControl_ReleaseAssets(FaceButtonMenuControl* control)
 {
     Asset_Release(control->empOverlay);
     Asset_Release(control->noAmmoOverlay);
@@ -855,7 +855,7 @@ Slider::~Slider()
     }
 }
 
-// The vtable holds UIScene's ObjectProc, which hands the message to slot 1.
+// The vtable holds UIScene's ObjectProc, which hands the message to HandleMessage.
 int32_t Slider::ObjectProc(XuiMessage* message)
 {
     return HandleMessage(message);
@@ -945,7 +945,7 @@ int32_t XuiClassMessageBox::OnInit(const void*)
 }
 
 // 0x823B3BB0
-void XuiClassMessageBox::vf5()
+void XuiClassMessageBox::OnDestroy()
 {
     OnTransitionOut(true);
 }

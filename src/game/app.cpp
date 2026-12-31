@@ -66,7 +66,7 @@ bool App_CloseScene(App* app, const uint32_t* sceneId, int32_t destroy)
     }
     else
     {
-        App_util_82A27098(entry->object);
+        XuiScene_SkipNavigationTransitions(entry->object);
         XuiScene_PlayTransBackFrom(entry->object);
     }
     return true;
@@ -152,7 +152,7 @@ void UIScene_CloseChildScene(UIScene* scene)
 }
 
 // 0x823B37A0. Destroys the scene, with its child scenes or forgetting them.
-void Common_util_823B37A0(UIScene* scene, int32_t closeChildren)
+void UIScene_Destroy(UIScene* scene, int32_t closeChildren)
 {
     if (closeChildren)
         UIScene_CloseChildScene(scene);
@@ -162,7 +162,7 @@ void Common_util_823B37A0(UIScene* scene, int32_t closeChildren)
 }
 
 // 0x823B36D0. Closes the child scene, then the scene: at state 5 it's destroyed, at 3 or 4 left alone.
-bool Common_util_823B36D0(UIScene* scene)
+bool UIScene_Close(UIScene* scene)
 {
     UIScene_CloseChildScene(scene);
     const int32_t state = scene->transitionState;
@@ -173,29 +173,29 @@ bool Common_util_823B36D0(UIScene* scene)
     }
     if (state == 3 || state == 4)
         return true;
-    App_util_82A27098(scene->object);
+    XuiScene_SkipNavigationTransitions(scene->object);
     return XuiScene_PlayTransBackFrom(scene->object) >= 0;
 }
 
 // 0x823B3630. With a child scene, navigates back to it; otherwise closes the scene.
-bool ChallengeSelect_util(UIScene* scene)
+bool UIScene_GoBack(UIScene* scene)
 {
     constexpr uint8_t kFocusUser = 253;
     const uint32_t id = scene->childSceneId;
     if (id == kNoScene || (id & 0xFFFF0000) >= 0x6B0000)
-        return Common_util_823B36D0(scene);
+        return UIScene_Close(scene);
     void* const child = App_FindScene(scene->app, id);
     UIScene_FromObject(child);
-    XuiSceneNavigate_ExchangeUnknown20(scene->object, child);
-    void* const back = XuiSceneNavigate_GetUnknown20(scene->object);
+    XuiScene_ExchangeBackScene(scene->object, child);
+    void* const back = XuiScene_GetBackScene(scene->object);
     const int32_t result = back ? XuiScene_NavigateBackTo(scene->object, back, kFocusUser) : 1;
     return result >= 0;
 }
 
 // 0x823B2BA0. Builds message 0 with the 20 bytes of data pointing back at the object.
-void Game_util_823B2BA0(XuiMessage* message, XuiRenderData* data, void* object)
+void XuiMessage_InitDefaultRender(XuiMessage* message, XuiRenderData* data, void* object)
 {
-    XuiObject_XuiMessage_82A661E0(message, 0);
+    XuiMessage_Init(message, 0);
     XuiObject_XuiMessageSetData(message, data, sizeof(XuiRenderData));
     data->deviceContext = object;
     data->colourWriteMask = 0;
@@ -264,7 +264,7 @@ void LoadingScreen_PumpUi(App* app)
             uint32_t data;
         } message;
         std::memset(&message, 0, sizeof(message));
-        XuiObject_XuiMessage_82A661E0(&message.message, 0x08000001);
+        XuiMessage_Init(&message.message, 0x08000001);
         XuiObject_XuiMessageSetData(&message.message, &message.data, 4);
         message.message.isWorldStopped = 0;
         message.data = 0x0B0B0B0B;
@@ -277,7 +277,7 @@ void LoadingScreen_PumpUi(App* app)
             {
                 App_SendToChildScenes(handle, &message.message);
                 const uint8_t user = scene->userIndex;
-                void* focus = user == kSharedSceneSlot ? XuiComboBox_util() : XuiElementGetUserFocus(user);
+                void* focus = user == kSharedSceneSlot ? XuiElementGetSharedFocus() : XuiElementGetUserFocus(user);
                 if (focus)
                 {
                     platform::Keystroke keystroke;
@@ -286,7 +286,7 @@ void LoadingScreen_PumpUi(App* app)
                     if (handled)
                     {
                         if (keystroke.flags & 1)
-                            handled = app->vf12(&keystroke);
+                            handled = app->FilterKeystroke(&keystroke);
                         if (handled)
                         {
                             if (keystroke.virtualKey && !(keystroke.flags & 4))
@@ -297,7 +297,7 @@ void LoadingScreen_PumpUi(App* app)
                                 handled = key.message.isKeyConsumed == 0;
                             }
                             if (handled)
-                                Common_util_82A26C68(&keystroke);
+                                XuiInput_SendKeystroke(&keystroke);
                         }
                     }
                 }
@@ -310,13 +310,13 @@ void LoadingScreen_PumpUi(App* app)
     XuiTimersRun();
 }
 
-// 0x821D7858. Pass 1 runs Game_util_callback on each scene; pass 0 draws them through deviceContext, scaled from
+// 0x821D7858. Pass 1 runs SceneTableEntry_DrawAtWorldPoint on each scene; pass 0 draws them through deviceContext, scaled from
 // 1280x720.
-void Game_util_821D7858(App* app, uint32_t pass, bool firstGroup)
+void App_DrawScenes(App* app, uint32_t pass, bool firstGroup)
 {
     if (pass == 1)
     {
-        SceneTable_ForEach(app->sceneTable, Game_util_callback, app);
+        SceneTable_ForEach(app->sceneTable, SceneTableEntry_DrawAtWorldPoint, app);
         return;
     }
     if (pass != 0)
@@ -329,8 +329,8 @@ void Game_util_821D7858(App* app, uint32_t pass, bool firstGroup)
     D3DSurfaceDesc desc;
     D3DSurface_GetDesc(target, &desc);
     D3DResource_Release(target);
-    D3DDevice_SetStateBit30(device, 0);
-    Game_util_821CB380(app->deviceContext, 0);
+    D3DDevice_SetSeparateAlphaBlendEnable(device, 0);
+    XuiRender_Begin(app->deviceContext, 0);
 
     Matrix44 saved;
     ComObject_CallVf24(app->deviceContext, &saved);
@@ -344,16 +344,16 @@ void Game_util_821D7858(App* app, uint32_t pass, bool firstGroup)
     view.r[3].y = (static_cast<float>(desc.height) - static_cast<float>(kLayoutHeight) * scale) * 0.5f;
     ComObject_CallVf23(app->deviceContext, &view);
     XuiRender_SetCanvas(app->deviceContext, view, static_cast<float>(kMenuCanvasWidth) * scale);
-    SceneTable_ForEach(app->sceneTable, firstGroup ? Game_util_callback_823B7FB8 : Game_util_callback_823B8070, app);
+    SceneTable_ForEach(app->sceneTable, firstGroup ? Scene_DrawIfInFirstGroup : Scene_DrawIfInSecondGroup, app);
     XuiRender_SetCanvas(app->deviceContext, view, 0.0f);
     ComObject_CallVf23(app->deviceContext, &saved);
-    CXuiModule_util(app->deviceContext);
-    Game_util_821D53E8(device, 1);
+    XuiRender_End(app->deviceContext);
+    D3DDevice_SetViewportEnabled(device, 1);
 }
 
 // 0x823B3950. Puts the scene's renderWidth x renderHeight rect at its point on screen, by its aligns, and returns the
 // camera's distance to the point. The Xbox refines a reciprocal square root estimate once for it.
-float Game_util_callback_helper_823B3950(UIScene* scene, int32_t* rect)
+float UIScene_GetWorldPointRect(UIScene* scene, int32_t* rect)
 {
     float screen[2];
     Viewport_ProjectToScreen(&scene->worldPoint.x, screen, &scene->isPointOnScreen, 0, 0, 1.0f, 1.0f, 0.0f, 0);
@@ -405,26 +405,26 @@ float Game_util_callback_helper_823B3950(UIScene* scene, int32_t* rect)
 }
 
 // 0x8223D808. Draws the scene's own render pass at its point on screen while the point is visible.
-void Game_util_callback_helper(UIScene* scene)
+void UIScene_DrawAtWorldPoint(UIScene* scene)
 {
     if (scene->skipsDrawing || scene->transitionState == 5 || !scene->hasOwnRenderPass || !scene->isPointOnScreen)
         return;
     D3DTexture* const texture = scene->renderTexture;
     int32_t rect[4] = {};
-    const float distance = Game_util_callback_helper_823B3950(scene, rect);
-    Game_util_callback_helper_822E9190(rect, texture, g_projectionMatrix, distance);
+    const float distance = UIScene_GetWorldPointRect(scene, rect);
+    Render_DrawTextureAtDepth(rect, texture, g_projectionMatrix, distance);
 }
 
 // 0x823B7F68
-void Game_util_callback(void* entry, void*)
+void SceneTableEntry_DrawAtWorldPoint(void* entry, void*)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (XuiHandleIsValid(scene->object) && !scene->isRemoved)
-        Game_util_callback_helper(UIScene_FromObject(scene->object));
+        UIScene_DrawAtWorldPoint(UIScene_FromObject(scene->object));
 }
 
 // 0x823B7C68. Closes the scene when it belongs to the context.
-void UIScene_CloseIfId(void* entry, void* context)
+void UIScene_CloseIfOfWorld(void* entry, void* context)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (!XuiHandleIsValid(scene->object) || scene->isRemoved)
@@ -436,22 +436,22 @@ void UIScene_CloseIfId(void* entry, void* context)
     App_CloseScene(instance->app, &instance->sceneId, 1);
 }
 
-// 0x823B7CE8. Hands the world to each live scene's OnPackageGone.
-void sceneControlObj_callback(void* entry, void* context)
+// 0x823B7CE8. Hands the world to each live scene's OnWorldReturned.
+void Scene_OnWorldReturned(void* entry, void* context)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (!XuiHandleIsValid(scene->object) || scene->isRemoved)
         return;
-    UIScene_FromObject(scene->object)->OnPackageGone(reinterpret_cast<uintptr_t>(context));
+    UIScene_FromObject(scene->object)->OnWorldReturned(reinterpret_cast<uintptr_t>(context));
 }
 
-// 0x823B7D58. Hands the world to each live scene's vf19.
+// 0x823B7D58. Tells each live scene that the world was left.
 void Scene_OnWorldLeft(void* entry, void* context)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (!XuiHandleIsValid(scene->object) || scene->isRemoved)
         return;
-    UIScene_FromObject(scene->object)->vf19(reinterpret_cast<uintptr_t>(context));
+    UIScene_FromObject(scene->object)->OnWorldLeft(reinterpret_cast<uintptr_t>(context));
 }
 
 // 0x823B7DC8. Sends the message to the scene, then to its child scenes if the scene is still there.
@@ -478,7 +478,7 @@ void SendRenderMessage(const SceneTableEntry* entry)
         return;
     XuiMessage message;
     XuiRenderData data;
-    Game_util_823B2BA0(&message, &data, scene->app->deviceContext);
+    XuiMessage_InitDefaultRender(&message, &data, scene->app->deviceContext);
     XuiSendMessage(scene->object, &message);
 }
 
@@ -489,7 +489,7 @@ bool SceneFlag(const SceneTableEntry* entry)
 } // namespace
 
 // 0x823B7FB8. Draws the scenes whose XuiSceneDesc::drawsInSecondGroup is clear.
-void Game_util_callback_823B7FB8(void* entry, void*)
+void Scene_DrawIfInFirstGroup(void* entry, void*)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (!SceneFlag(scene))
@@ -497,7 +497,7 @@ void Game_util_callback_823B7FB8(void* entry, void*)
 }
 
 // 0x823B8070. Draws the scenes whose XuiSceneDesc::drawsInSecondGroup is set.
-void Game_util_callback_823B8070(void* entry, void*)
+void Scene_DrawIfInSecondGroup(void* entry, void*)
 {
     const SceneTableEntry* scene = static_cast<const SceneTableEntry*>(entry);
     if (SceneFlag(scene))
@@ -548,7 +548,7 @@ void App_Update(App* app)
         uint32_t data;
     } message;
     std::memset(&message, 0, sizeof(message));
-    XuiObject_XuiMessage_82A661E0(&message.message, 0x08000001);
+    XuiMessage_Init(&message.message, 0x08000001);
     XuiObject_XuiMessageSetData(&message.message, &message.data, 4);
     message.message.isWorldStopped = worldStopped;
     message.data = 0x0B0B0B0B;
@@ -573,7 +573,7 @@ void App_Update(App* app)
         XuiTimelines_Advance(milliseconds);
     XuiTimersRun();
     SceneStacks_Update(app->sceneStacks, nullptr);
-    AudioListener_Update(app->layoutStack, g_frameTime);
+    ViewportLayoutStack_Update(app->layoutStack, g_frameTime);
 }
 
 // 0x823B7A60. Creates the XUI scene with params, or defaults, as its init data; returns its id.
@@ -865,7 +865,7 @@ int32_t App_BroadcastToSceneStack(SceneStacks* stacks, XuiMessage* message, uint
 }
 
 // 0x82247D88. Hands the focused scene on top of the stack a keystroke, unless a message box blocks the stack.
-// Its own keys go to the app's vf12 first, then down the stack.
+// Its own keys go to the app's FilterKeystroke first, then down the stack.
 void App_UpdateStack(App* app, uint32_t index, bool worldStopped)
 {
     SceneStacks* const stacks = app->sceneStacks;
@@ -885,7 +885,7 @@ void App_UpdateStack(App* app, uint32_t index, bool worldStopped)
     if (!scene)
         return;
     const uint8_t user = scene->userIndex;
-    void* const focus = user == kSharedSceneSlot ? XuiComboBox_util() : XuiElementGetUserFocus(user);
+    void* const focus = user == kSharedSceneSlot ? XuiElementGetSharedFocus() : XuiElementGetUserFocus(user);
     if (!focus)
         return;
     platform::Keystroke keystroke;
@@ -894,7 +894,7 @@ void App_UpdateStack(App* app, uint32_t index, bool worldStopped)
     if (!handled)
         return;
     if (keystroke.flags & 1)
-        handled = app->vf12(&keystroke);
+        handled = app->FilterKeystroke(&keystroke);
     if (!handled)
         return;
     if (keystroke.virtualKey && !(keystroke.flags & 4))
@@ -904,7 +904,7 @@ void App_UpdateStack(App* app, uint32_t index, bool worldStopped)
         handled = App_BroadcastToSceneStack(stacks, &key.message, user) == 0;
     }
     if (handled)
-        Common_util_82A26C68(&keystroke);
+        XuiInput_SendKeystroke(&keystroke);
 }
 
 // 0x822486C8. Gives each stack's top scene its player's focus when the focus isn't in it already, or is in object.
@@ -969,28 +969,28 @@ void SceneStacks_Update(SceneStacks* stacks, void* object)
         if (void* focus = XuiElementGetUserFocus(user))
         {
             if (object)
-                refocus = XuiElementIsDescendant_thunk(object, focus) != 0;
+                refocus = XuiElement_HasDescendant(object, focus) != 0;
             else
-                refocus = !(topObject == focus || XuiElementIsDescendant_thunk(topObject, focus));
+                refocus = !(topObject == focus || XuiElement_HasDescendant(topObject, focus));
         }
         if (!refocus)
             continue;
         UIScene* scene = App_FindSceneInstance(stacks->sceneTable, sceneId);
-        if (scene && scene->userIndex == user && !j_XuiElementSetUserFocus(scene->object, user) && stacks->onFocusTaken)
+        if (scene && scene->userIndex == user && !XuiElement_FocusForUser(scene->object, user) && stacks->onFocusTaken)
             stacks->onFocusTaken(stacks->lastTopScenes[i], sceneId, stacks->focusContext);
         stacks->lastTopScenes[i] = static_cast<int32_t>(sceneId);
     }
 }
 
 // 0x823B8348. Closes the in-game scenes of each local player the entry's viewports belong to.
-void Level_util_823B8348(App_50* owner, App_50_Entry* entry)
+void IngameView_CloseViewportScenes(ViewportLayoutStack* owner, ViewportLayoutEntry* entry)
 {
     // Scene handles in the order they're closed, as indices into IngameView::sceneIds.
     static constexpr uint8_t kCloseOrder[] = {0,  1,  3,  2,  4,  6,  7,  10, 11, 12, 13, 16, 17, 18, 19,
                                               20, 22, 23, 25, 26, 8,  9,  21, 5,  14, 15, 24, 27, 28, 29};
     for (uint32_t i = 0; i < entry->viewportCount; ++i)
     {
-        const App_50_Entry* top = App_50_Top(owner);
+        const ViewportLayoutEntry* top = ViewportLayoutStack_GetTop(owner);
         Profile* player = Session_GetLocalPlayerInSlot(top->playerSlots[i], false);
         if (!player)
             continue;
@@ -1040,7 +1040,7 @@ constexpr int32_t kUnexpected = static_cast<int32_t>(0x8000FFFF);     // E_UNEXP
 constexpr int32_t kInvalidArgument = static_cast<int32_t>(0x80070057); // E_INVALIDARG
 constexpr int32_t kOutOfMemory = static_cast<int32_t>(0x8007000E);     // E_OUTOFMEMORY
 constexpr int32_t kNoResourcePath = static_cast<int32_t>(0x80300012);
-constexpr uint32_t kCanvasMessage = 9;
+constexpr uint32_t kSkinChangedMessage = 9;
 constexpr uint32_t kSeekSet = 1;
 constexpr uint32_t kSeekCurrent = 2;
 constexpr uint32_t kSeekEnd = 4;
@@ -1121,7 +1121,7 @@ void SceneStack_CloseAllScenes(SceneTable* table, int32_t bucket)
 
 // 0x823BACF8. Zeroes the bucket's entries inside a walk, so ending it drops the removed ones, then frees the
 // list of free numbers.
-void SharedVf0_helper_823BACF8(SceneTableBucket* bucket)
+void SceneTableBucket_Clear(SceneTableBucket* bucket)
 {
     Array* const entries = bucket->entries;
     ++bucket->walking;
@@ -1171,10 +1171,10 @@ App::App()
     }
     sceneStacks = stacks;
 
-    auto* const owner = static_cast<App_50*>(Mem_Alloc(sizeof(App_50)));
+    auto* const owner = static_cast<ViewportLayoutStack*>(Mem_Alloc(sizeof(ViewportLayoutStack)));
     if (owner)
     {
-        InlineArray_Init(&owner->entries, sizeof(App_50_Entry), 3, 0);
+        InlineArray_Init(&owner->entries, sizeof(ViewportLayoutEntry), 3, 0);
         owner->app = this;
     }
     layoutStack = owner;
@@ -1200,7 +1200,7 @@ App::~App()
             SceneTableBucket* const bucket = table->buckets[i];
             if (!bucket)
                 continue;
-            SharedVf0_helper_823BACF8(bucket);
+            SceneTableBucket_Clear(bucket);
             Mem_Free(bucket->entries);
             bucket->entries = nullptr;
             Mem_Free(bucket->removed);
@@ -1217,7 +1217,7 @@ App::~App()
             Mem_Free(stacks->stacks[i]);
         Mem_Free(stacks);
     }
-    if (App_50* const owner = layoutStack)
+    if (ViewportLayoutStack* const owner = layoutStack)
     {
         InlineArray_Free(&owner->entries);
         Mem_Free(owner);
@@ -1234,31 +1234,31 @@ int32_t App::RegisterXuiClasses()
     XuiHtmlRegister();
     XuiClass_Button_c_RegisterClasses();
     Common_Shared_Loading_RegisterClasses();
-    vf10();
+    RegisterGameClasses();
     return 0;
 }
 
 // 0x826B9BD0
-int32_t App::vf12(platform::Keystroke*)
+int32_t App::FilterKeystroke(platform::Keystroke*)
 {
     return 1;
 }
 
 // 0x824E3AD0
-void App::vf13() {}
+void App::OnStarted() {}
 
 // 0x824E3AD0
-void App::vf14() {}
+void App::OnShutdown() {}
 
 // 0x8255BFF0
-int32_t GameApp::vf10()
+int32_t GameApp::RegisterGameClasses()
 {
     IngameAll_RegisterClasses();
     return MainMenu_RegisterClasses();
 }
 
 // 0x8255C018
-int32_t GameApp::vf11()
+int32_t GameApp::UnregisterGameClasses()
 {
     IngameAll_UnregisterClasses();
     return MainMenu_UnregisterClasses();
@@ -1288,7 +1288,7 @@ int32_t App::UnregisterXuiClasses()
     };
     XuiHtmlControl_UnregisterClasses();
     UnregisterXuiClassList(kNames);
-    vf11();
+    UnregisterGameClasses();
     return 0;
 }
 
@@ -1490,13 +1490,13 @@ int32_t MainMenu_UnregisterClasses()
 }
 
 // 0x8255BFB0
-void GameApp::vf13()
+void GameApp::OnStarted()
 {
     HtmlText_Init();
 }
 
 // The vtable holds HtmlText_Shutdown itself here.
-void GameApp::vf14()
+void GameApp::OnShutdown()
 {
     HtmlText_Shutdown();
 }
@@ -1557,10 +1557,10 @@ int32_t GameApp_LoadTexture(void*, const char16_t* name, XuiTextureInfo* info, D
         D3DTexture* found = nullptr;
         TextureResource_D3DTexture(reinterpret_cast<const TextureAsset*>(record), &found);
         *texture = found;
-        info->width = GetU16_24(record);
-        info->height = GetU16_26(record);
+        info->width = TextureRecord_GetWidth(record);
+        info->height = TextureRecord_GetHeight(record);
         uint32_t format = 0;
-        StatusDial_util_82BC5998(record, &format);
+        TextureRecord_GetFormat(record, &format);
         info->format = format;
     }
     else
@@ -1588,18 +1588,18 @@ int32_t GameApp_LoadTexture(void*, const char16_t* name, XuiTextureInfo* info, D
             info->width = desc.width;
         }
     }
-    info->unk10 = 0;
-    info->unk08 = 1;
-    info->unk0C = 1;
-    info->unk18 = 3;
+    info->usage = 0;
+    info->depth = 1;
+    info->levelCount = 1;
+    info->resourceType = 3;
     return 0;
 }
 
 // 0x823B6A40
-int32_t GameApp_Start_helper(void* canvas)
+int32_t XuiCanvas_BroadcastSkinChanged(void* canvas)
 {
     XuiMessage message;
-    XuiObject_XuiMessage_82A661E0(&message, kCanvasMessage);
+    XuiMessage_Init(&message, kSkinChangedMessage);
     return XuiBroadcastMessage(canvas, &message);
 }
 
@@ -1636,7 +1636,7 @@ bool GameApp_Start(App* app)
     }
     for (int i = 0; i < 2; ++i)
         XuiTypeface_Register(app, i, i == 0);
-    const int32_t video = j_XuiVideo_Register();
+    const int32_t video = XuiVideo_Register();
 
     char16_t prefix[260];
     char16_t basePath[264];
@@ -1651,10 +1651,10 @@ bool GameApp_Start(App* app)
         app->hasSkinVisuals = 1;
     }
     if (g_skinAsset.fontSizeBits && skin >= 0)
-        skin = GameApp_Start_helper(app->canvas);
+        skin = XuiCanvas_BroadcastSkinChanged(app->canvas);
     if (app->hasSkinVisuals)
         app->awaitsSkinVisuals = 0;
-    app->vf13();
+    app->OnStarted();
     return video >= 0 && skin >= 0;
 }
 
@@ -1665,7 +1665,7 @@ void AssetManagerProtocol::AddRef()
 }
 
 // 0x823B6580
-int32_t AssetManagerProtocol::vf1()
+int32_t AssetManagerProtocol::Release()
 {
     return --refCount;
 }
@@ -1677,13 +1677,13 @@ const char16_t* AssetManagerProtocol::GetName()
 }
 
 // 0x826B9BD0
-int32_t AssetManagerProtocol::vf3()
+int32_t AssetManagerProtocol::CanRegister()
 {
     return 1;
 }
 
 // 0x823B65A8. Resets the references to one.
-int32_t AssetManagerProtocol::vf4()
+int32_t AssetManagerProtocol::OnRegister()
 {
     refCount = 0;
     AddRef();
@@ -1755,7 +1755,7 @@ AssetManagerProtocol* AssetStream::GetProtocol()
 // 0x823B6790
 int32_t AssetStream::SetProtocol(AssetManagerProtocol* protocol)
 {
-    ownerProtocol->vf1();
+    ownerProtocol->Release();
     ownerProtocol = protocol;
     protocol->AddRef();
     return 0;
@@ -1831,6 +1831,6 @@ int32_t AssetStream::vf10()
 // 0x823B66E0. Lets go of the protocol and the asset.
 AssetStream::~AssetStream()
 {
-    ownerProtocol->vf1();
+    ownerProtocol->Release();
     ReleaseMemory();
 }

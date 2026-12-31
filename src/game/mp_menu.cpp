@@ -46,7 +46,7 @@ constexpr int32_t kPushSound = 6;
 } // namespace
 
 // 0x8256CBF8. The Xbox prints the name with "%s_%ls" into 64 bytes; the keys are ASCII, narrowed one by one here.
-const char16_t* MultiPlayerMenu_c_GetMenuText(UIManager_B4* menu, const char16_t* key, uint8_t unk)
+const char16_t* MultiPlayerMenu_c_GetMenuText(MultiPlayerMenu_c* menu, const char16_t* key, uint8_t unk)
 {
     std::string name = std::string(kMenuSection) + "_";
     for (const char16_t* c = key; *c; ++c)
@@ -62,7 +62,7 @@ const char16_t* MultiPlayerMenu_c_GetMenuText(UIManager_B4* menu, const char16_t
 }
 
 // 0x8256CCD8. The connected party's map at 0x11C4 is its links; the Xbox reads its size at 0x11E0.
-const char* MultiPlayerMenu_c_GetBackButtonKey(const UIManager_B4* menu)
+const char* MultiPlayerMenu_c_GetBackButtonKey(const MultiPlayerMenu_c* menu)
 {
     const MultiplayerSession* const party = g_partyParty;
     const bool alone = party->state == kConnected && party->links.empty();
@@ -74,7 +74,7 @@ const char* MultiPlayerMenu_c_GetBackButtonKey(const UIManager_B4* menu)
 }
 
 // 0x8256F100
-void MultiPlayerMenu_c_PushMenu(UIManager_B4* menu, UIManager_B4_List* list, int32_t startFrame, int32_t endFrame, int32_t doneFrame)
+void MultiPlayerMenu_c_PushMenu(MultiPlayerMenu_c* menu, MultiPlayerMenuList* list, int32_t startFrame, int32_t endFrame, int32_t doneFrame)
 {
     MultiPlayerMenuStackEntry& entry = menu->menus[menu->menuCount++];
     entry.list = list;
@@ -86,24 +86,24 @@ void MultiPlayerMenu_c_PushMenu(UIManager_B4* menu, UIManager_B4_List* list, int
 }
 
 // 0x8256DB38
-void Group8256DB38(UIManager_B4* menu, Profile* player, const std::u16string& text)
+void MultiPlayerMenu_c_AskToBuyDlc(MultiPlayerMenu_c* menu, Profile* player, const std::u16string& text)
 {
     if (menu->dlcMessageBox != kNoMessageBox)
         return;
     Audio_PlayCueFromTable(g_frontendSounds, kDlcSound);
     void* const world = reinterpret_cast<void*>(menu->ownerWorld);
     if (player->isSignedOut)
-        menu->dlcMessageBox = MessageBox_ShowOneButton(player, world, text.c_str(), "ok", Group8256DB38_8256DD90, menu);
+        menu->dlcMessageBox = MessageBox_ShowOneButton(player, world, text.c_str(), "ok", MultiPlayerMenu_c_OnBuyDlcDismissed, menu);
     else
-        menu->dlcMessageBox = MessageBox_ShowYesNo(player, world, text.c_str(), "mpfrontend_yes", Group8256DB38_8256DD10,
-                                            menu, "mpfrontend_no", Group8256DB38_8256DD90, menu,
-                                            Group8256DB38_8256DD90, menu, 0);
+        menu->dlcMessageBox = MessageBox_ShowYesNo(player, world, text.c_str(), "mpfrontend_yes", MultiPlayerMenu_c_OnBuyDlcConfirmed,
+                                            menu, "mpfrontend_no", MultiPlayerMenu_c_OnBuyDlcDismissed, menu,
+                                            MultiPlayerMenu_c_OnBuyDlcDismissed, menu, 0);
 }
 
 // 0x8256DD10. Not while a sign-out waits out its grace period, nor for a player being let go.
-bool Group8256DB38_8256DD10(void* menu, Profile* player)
+bool MultiPlayerMenu_c_OnBuyDlcConfirmed(void* menu, Profile* player)
 {
-    static_cast<UIManager_B4*>(menu)->dlcMessageBox = kNoMessageBox;
+    static_cast<MultiPlayerMenu_c*>(menu)->dlcMessageBox = kNoMessageBox;
     if (!g_isSignOutPending && player->isAlive)
     {
         g_marketplaceRequest.profile = player;
@@ -118,14 +118,14 @@ bool Group8256DB38_8256DD10(void* menu, Profile* player)
 }
 
 // 0x8256DD90
-bool Group8256DB38_8256DD90(void* menu, Profile*)
+bool MultiPlayerMenu_c_OnBuyDlcDismissed(void* menu, Profile*)
 {
-    static_cast<UIManager_B4*>(menu)->dlcMessageBox = kNoMessageBox;
+    static_cast<MultiPlayerMenu_c*>(menu)->dlcMessageBox = kNoMessageBox;
     return true;
 }
 
 // 0x8256FDE8. Mode 2 hides the friends list twice, as the Xbox does.
-void MultiPlayerMenu_c_SetPartyListMode(UIManager_B4* menu, uint32_t mode)
+void MultiPlayerMenu_c_SetPartyListMode(MultiPlayerMenu_c* menu, uint32_t mode)
 {
     void* const focus = XuiElementGetUserFocus(menu->userIndex);
     menu->partyListMode = mode;
@@ -137,9 +137,9 @@ void MultiPlayerMenu_c_SetPartyListMode(UIManager_B4* menu, uint32_t mode)
         XuiElementSetShow(menu->friendsCaption, 1);
         XuiElementSetShow(menu->partyCaption, 0);
         nav = u"..\\partyAndFriendsGroup\\friendsList";
-        if (XuiElementIsDescendant_thunk(menu->partyList, focus))
+        if (XuiElement_HasDescendant(menu->partyList, focus))
         {
-            j_XuiElementSetUserFocus(menu->friendsList, menu->userIndex);
+            XuiElement_FocusForUser(menu->friendsList, menu->userIndex);
             menu->focusedElement = menu->friendsList;
         }
     }
@@ -150,9 +150,9 @@ void MultiPlayerMenu_c_SetPartyListMode(UIManager_B4* menu, uint32_t mode)
         XuiElementSetShow(menu->friendsCaption, 0);
         XuiElementSetShow(menu->partyCaption, 1);
         nav = u"..\\partyAndFriendsGroup\\partyList";
-        if (XuiElementIsDescendant_thunk(menu->friendsList, focus))
+        if (XuiElement_HasDescendant(menu->friendsList, focus))
         {
-            j_XuiElementSetUserFocus(menu->partyList, menu->userIndex);
+            XuiElement_FocusForUser(menu->partyList, menu->userIndex);
             menu->focusedElement = menu->partyList;
         }
     }
@@ -187,7 +187,7 @@ void* g_frontendLoadVehicleDisplayClass;
 
 namespace
 {
-constexpr int32_t kSeriesListBusy = 3; // UIManager_B4_350::state at which FrontEnd_RebuildMenus leaves it alone
+constexpr int32_t kSeriesListBusy = 3; // SeriesLoadSavePanel::state at which FrontEnd_RebuildMenus leaves it alone
 constexpr uint32_t kSeriesAssetTypes[] = {85, 86};
 constexpr uint32_t kSeriesSaveSize = 1024;
 constexpr uint32_t kSlotTextLength = 256;
@@ -215,7 +215,7 @@ bool HasAsset(const AssetIdList* list, AssetId id)
     return false;
 }
 
-// What FrontEnd_util hands each slot load, 8 bytes on the Xbox.
+// What MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReloadSlots hands each slot load, 8 bytes on the Xbox.
 struct SeriesSlotRequest
 {
     uint32_t slot;    // 0x00, the slot
@@ -249,15 +249,15 @@ void FrontEnd_Get()
 }
 
 // 0x82570B90
-void MultiPlayerMenu_c_UpdateMyPartyCaption(UIManager_B4* menu, bool force)
+void MultiPlayerMenu_c_UpdateMyPartyCaption(MultiPlayerMenu_c* menu, bool force)
 {
     MultiplayerSession* const party = UIManager_Get()->party;
     const uint8_t locked =
-        party->state == kConnected ? static_cast<uint8_t>(PartyFields(party)->isPartyLocked.vf14()) : uint8_t{0};
+        party->state == kConnected ? static_cast<uint8_t>(PartyFields(party)->isPartyLocked.GetLocalValue()) : uint8_t{0};
     if (force || locked != menu->partyWasLocked)
     {
         const char16_t* const key = locked ? u"MyPartyCaptionLocked" : u"MyPartyCaption";
-        Common_util_82A25780(menu->partyCaption, MultiPlayerMenu_c_GetMenuText(menu, key, 1));
+        XuiTextElement_SetText(menu->partyCaption, MultiPlayerMenu_c_GetMenuText(menu, key, 1));
     }
     menu->partyWasLocked = locked;
 }
@@ -267,15 +267,15 @@ void FrontEnd_RebuildMenus()
 {
     if (g_isOnline)
     {
-        if (UIManager_B4* const menu = UIManager_Get()->menu)
+        if (MultiPlayerMenu_c* const menu = UIManager_Get()->menu)
             menu->needsRebuild = 1;
     }
     if (!g_isOnline || !UIManager_Get()->isMenuOpen)
         return;
-    UIManager_B4* const menu = UIManager_Get()->menu;
+    MultiPlayerMenu_c* const menu = UIManager_Get()->menu;
     if (!menu)
         return;
-    UIManager_B4_350* const series = menu->loadSave;
+    SeriesLoadSavePanel* const series = menu->loadSave;
     if (!series || series->state == kSeriesListBusy)
         return;
     Profile* const first = g_session.players[0];
@@ -283,22 +283,22 @@ void FrontEnd_RebuildMenus()
     series->isFilled = 0;
     if (!ready)
         return;
-    if (Profile_FindLocal_wrapper(first))
-        FrontEnd_util(series->slotList);
+    if (Profile_IsContentDeviceReady(first))
+        MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReloadSlots(series->slotList);
     else
         series->isWanted = 0;
 }
 
 // 0x8257C768. A slot takes its versioned asset over the old one; a slot with neither is cleared.
-void FrontEnd_util(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list)
+void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReloadSlots(MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c* list)
 {
     RecursiveLock_Enter(&g_seriesSlotsLock, 0, LockTag());
     const uint8_t owner = list->menu->userIndex;
     Profile* const profile = owner == kSharedSceneSlot ? g_session.players[0] : Profile_FindLocal(owner);
-    if (profile && Profile_FindLocal_wrapper_82287788(profile) != kNoDatabase)
+    if (profile && Profile_GetContentDatabase(profile) != kNoDatabase)
     {
         for (uint32_t type : kSeriesAssetTypes)
-            SharedVf6_util_8228B2E0(list->storedAssets, type, profile);
+            Storage_FindAssetsByType(list->storedAssets, type, profile);
     }
     for (uint32_t i = 0; i < list->slots.size(); ++i)
     {
@@ -395,18 +395,18 @@ void MultiPlayerMenu_DeserializeSeriesSlot(Profile* profile, BitStream* stream, 
         if (random)
         {
             const uint32_t category = BitStream_ReadBool(stream) + 2;
-            id = Group824AD130_824AE4E0(category, false, g_loadedDlcCount > 0)->id;
+            id = LiveChallenges_PickRandom(category, false, g_loadedDlcCount > 0)->id;
         }
         else
         {
             const uint32_t value = BitStream_ReadBitsOrZero(stream, width);
             if (kind == kByCategory)
-                id = MultiplayerPrompts_util_824AD210(static_cast<int32_t>((value & 1) | 2), value >> 1, false)->id;
+                id = LiveChallenges_GetByIndex(static_cast<int32_t>((value & 1) | 2), value >> 1, false)->id;
             else if (kind == kById)
                 id = value;
         }
-        LiveChallenge* const challenge = MultiPlayerMenu_util(id);
-        MultiPlayerMenu_SpecificChallengeMenu_c_24 entry = {};
+        LiveChallenge* const challenge = LiveChallenges_GetById(id);
+        ChallengeMenuEntry entry = {};
         entry.challengeId = id;
         entry.category = static_cast<uint32_t>(challenge->category);
         entry.isRandom = random;
@@ -417,7 +417,7 @@ void MultiPlayerMenu_DeserializeSeriesSlot(Profile* profile, BitStream* stream, 
     }
 
     char16_t name[kSlotNameLength + 1] = {};
-    Common_util_8228E090(&slot->storedAsset, name, kSlotNameLength, profile);
+    Storage_GetAssetTitle(&slot->storedAsset, name, kSlotNameLength, profile);
     slot->name = name;
     slot->isSettled = 1;
     slot->wasRead = 1;
@@ -425,26 +425,26 @@ void MultiPlayerMenu_DeserializeSeriesSlot(Profile* profile, BitStream* stream, 
 
 // 0x8257B1D8. Each list is walked once, so no two random entries draw the same challenge; the Xbox traps when one
 // runs out.
-void Group8257B1D8(UIManager_B4_318* menu)
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_RepickRandomGames(MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu)
 {
-    constexpr int32_t kSpecificCategory = 3;
-    std::vector<uint32_t> specific;
-    std::vector<uint32_t> others;
-    Class82152BF0_util_8257B578(menu, kSpecificCategory, true, &specific);
-    Class82152BF0_util_8257B578(menu, 2, true, &others);
-    const uint32_t* nextSpecific = specific.data();
-    const uint32_t* nextOther = others.data();
-    for (MultiPlayerMenu_SpecificChallengeMenu_c_24& entry : menu->challenges)
+    constexpr int32_t kRaceCategory = 3;
+    std::vector<uint32_t> races;
+    std::vector<uint32_t> sports;
+    MultiPlayerMenu_PrivateCustomSeriesMenu_c_ShuffleFreeChallenges(menu, kRaceCategory, true, &races);
+    MultiPlayerMenu_PrivateCustomSeriesMenu_c_ShuffleFreeChallenges(menu, 2, true, &sports);
+    const uint32_t* nextRace = races.data();
+    const uint32_t* nextSport = sports.data();
+    for (ChallengeMenuEntry& entry : menu->challenges)
     {
         if (!entry.isRandom)
             continue;
-        const bool isSpecific = static_cast<int32_t>(entry.category) == kSpecificCategory;
-        const std::vector<uint32_t>& ids = isSpecific ? specific : others;
-        const uint32_t*& next = isSpecific ? nextSpecific : nextOther;
-        const uint32_t* const found = Class82152BF0_util_8257C1E8(next, ids.data() + ids.size());
+        const bool isRace = static_cast<int32_t>(entry.category) == kRaceCategory;
+        const std::vector<uint32_t>& ids = isRace ? races : sports;
+        const uint32_t*& next = isRace ? nextRace : nextSport;
+        const uint32_t* const found = LiveChallenges_FindFirstPlayable(next, ids.data() + ids.size());
         if (found == ids.data() + ids.size())
             std::abort();
-        LiveChallenge* const challenge = MultiPlayerMenu_util(*found);
+        LiveChallenge* const challenge = LiveChallenges_GetById(*found);
         entry.challengeId = *found;
         entry.category = static_cast<uint32_t>(challenge->category);
         entry.isRandom = 1;
@@ -454,15 +454,15 @@ void Group8257B1D8(UIManager_B4_318* menu)
 }
 
 // 0x8257B578. The Xbox keeps the end id, the challenge count, in dword_82E1A84C when the series menu is made.
-void Class82152BF0_util_8257B578(const UIManager_B4_318* menu, int32_t category, bool keepRandom,
+void MultiPlayerMenu_PrivateCustomSeriesMenu_c_ShuffleFreeChallenges(const MultiPlayerMenu_PrivateCustomSeriesMenu_c* menu, int32_t category, bool keepRandom,
                                  std::vector<uint32_t>* ids)
 {
     const auto end = static_cast<uint32_t>(g_liveChallengesById.size());
     ids->resize(end);
     for (uint32_t id = 0; id < end; ++id)
-        (*ids)[id] = MultiPlayerMenu_util(id)->category == category ? id : end;
+        (*ids)[id] = LiveChallenges_GetById(id)->category == category ? id : end;
     uint32_t index = 0;
-    for (const MultiPlayerMenu_SpecificChallengeMenu_c_24& entry : menu->challenges)
+    for (const ChallengeMenuEntry& entry : menu->challenges)
     {
         if (!entry.isRandom || !keepRandom || static_cast<int32_t>(index) == menu->editedEntry)
             ids->at(entry.challengeId) = end;
@@ -481,12 +481,12 @@ void Class82152BF0_util_8257B578(const UIManager_B4_318* menu, int32_t category,
 }
 
 // 0x8257C1E8
-const uint32_t* Class82152BF0_util_8257C1E8(const uint32_t* first, const uint32_t* last)
+const uint32_t* LiveChallenges_FindFirstPlayable(const uint32_t* first, const uint32_t* last)
 {
     const auto end = static_cast<uint32_t>(g_liveChallengesById.size());
     for (; first != last; ++first)
     {
-        if (*first != end && (g_loadedDlcCount > 0 || !MultiPlayerMenu_util(*first)->isDlc))
+        if (*first != end && (g_loadedDlcCount > 0 || !LiveChallenges_GetById(*first)->isDlc))
             break;
     }
     return first;
@@ -509,7 +509,7 @@ constexpr int32_t kKeyboardTextSize = 128;
 constexpr int32_t kNoSpaceTextSize = 2048;
 constexpr int32_t kHeaderBits = 5;
 constexpr int32_t kFieldBits = 8;
-constexpr int32_t kOtherPanelIdle = 3; // UIManager_B4_338::state at which the panel takes presses
+constexpr int32_t kOtherPanelIdle = 3; // BusyScreen::state at which the panel takes presses
 constexpr uint32_t kRaceCategory = 3;
 constexpr uint32_t kKeyB = 0x5801; // VK_PAD_B
 constexpr uint32_t kKeyX = 0x5802; // VK_PAD_X
@@ -550,7 +550,7 @@ void DeleteItems(XuiClassList* list)
 {
     const auto count = static_cast<int32_t>(Array_Count(list->listItems));
     if (count > 0)
-        Common_util_823B1758(list->object, 0, count);
+        XuiList_DeleteItems(list->object, 0, count);
 }
 
 // The series written into the buffer; its size in bytes.
@@ -571,7 +571,7 @@ void CloseBox(LoadSaveList* list)
     list->messageBox = -1;
 }
 
-void PlayPanel(const UIManager_B4_350* panel, int32_t start, int32_t end)
+void PlayPanel(const SeriesLoadSavePanel* panel, int32_t start, int32_t end)
 {
     if (panel->hasFrames)
         XuiElementPlayTimeline(panel->element, panel->frames[start], panel->frames[start], panel->frames[end], 0, 0);
@@ -616,33 +616,33 @@ MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::~MultiPlayerMenu_PrivateCusto
 }
 
 // 0x8257C760
-void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::vf4()
+void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::OnUpdate()
 {
     MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReleaseSlotAssets(this, false);
 }
 
 // 0x8257C670. Loading takes only the slots read whole; saving takes any.
-int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::FillItem(int32_t index, GameListItem* item)
 {
     const SeriesSlot& slot = slots.at(static_cast<size_t>(index));
-    void* const control = XuiSend_XM_2009(object, index);
+    void* const control = XuiList_GetItemControl(object, index);
     ListItem_ShowDlcIcon(&control, false);
     if (slot.isSettled)
     {
         ListItem_SetText(item, 0, slot.name.c_str());
-        Common_util_823B2730(item, slot.wasRead || !loadsSeries);
+        ListItem_SetEnabled(item, slot.wasRead || !loadsSeries);
     }
     else
     {
         ListItem_SetText(item, 0, MultiPlayerMenu_c_GetMenuText(menu, u"Empty", 1));
         if (loadsSeries)
-            Common_util_823B2730(item, 0);
+            ListItem_SetEnabled(item, 0);
     }
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::vf12()
+// 0x82CC58A8, shared
+int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c::GetItemCount()
 {
     return itemCount;
 }
@@ -681,12 +681,12 @@ void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReleaseSlotAssets(LoadSav
 }
 
 // 0x8257D0E8. A slot holding DLC games loads only while g_loadedDlcCount is above 0; else the player is asked to buy.
-void UsesStr_PurchaseDLCQuery_8257D0E8(LoadSaveList* list)
+void MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ChooseSlot(LoadSaveList* list)
 {
-    const int32_t current = XuiSend_XM_2007(list->object);
+    const int32_t current = XuiList_GetCurrentItem(list->object);
     if (current < 0)
         return;
-    UIManager_B4* const menu = list->menu;
+    MultiPlayerMenu_c* const menu = list->menu;
     Profile* const player = MenuPlayer(menu->userIndex);
     if (!player)
         return;
@@ -697,11 +697,11 @@ void UsesStr_PurchaseDLCQuery_8257D0E8(LoadSaveList* list)
     {
         if (slot.hasDlcChallenge && g_loadedDlcCount <= 0)
         {
-            if (UIManager_B4* const scene = UIManager_Get()->menu)
+            if (MultiPlayerMenu_c* const scene = UIManager_Get()->menu)
             {
                 const std::u16string purchase = MultiPlayerMenu_c_GetMenuText(menu, u"PurchaseDLCQuery", 1);
                 const std::u16string invalid = MultiPlayerMenu_c_GetMenuText(menu, u"InvalidDLCSelection", 1);
-                Group8256DB38(scene, player, invalid + purchase);
+                MultiPlayerMenu_c_AskToBuyDlc(scene, player, invalid + purchase);
             }
             return;
         }
@@ -747,7 +747,7 @@ bool MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ShowSaveNameKeyboard(void
     LoadSaveList* const list = g_seriesLoadSaveList;
     if (!player || !list)
         return true;
-    const std::string index = std::to_string(XuiSend_XM_2007(list->object));
+    const std::string index = std::to_string(XuiList_GetCurrentItem(list->object));
     std::u16string name = MultiPlayerMenu_c_GetMenuText(list->menu, u"NewSeriesSaveDefault", 1);
     name += u' ';
     name.append(index.begin(), index.end());
@@ -822,13 +822,13 @@ bool MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_GetSaveData(uintptr_t, vo
 // 0x8257D7F0. The id width is what the challenges loaded need.
 void MultiPlayerMenu_SerializeSeries(const LoadSaveList* list, BitStream* stream)
 {
-    const std::vector<MultiPlayerMenu_SpecificChallengeMenu_c_24>& games = list->menu->customSeriesMenu->challenges;
+    const std::vector<ChallengeMenuEntry>& games = list->menu->customSeriesMenu->challenges;
     const auto width = static_cast<int32_t>(std::bit_width(g_liveChallengeCount - 1u));
     BitStream_WriteBits(stream, kHeaderMarker, kHeaderBits);
     BitStream_WriteBits(stream, kById, kFieldBits);
     BitStream_WriteBits(stream, static_cast<uint32_t>(games.size()), kFieldBits);
     BitStream_WriteBits(stream, static_cast<uint32_t>(width), kFieldBits);
-    for (const MultiPlayerMenu_SpecificChallengeMenu_c_24& game : games)
+    for (const ChallengeMenuEntry& game : games)
     {
         BitStream_WriteBits(stream, game.isRandom ? 1 : 0, 1);
         if (game.isRandom)
@@ -843,11 +843,11 @@ bool MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_LoadSelectedSeries(void*,
 {
     if (LoadSaveList* const list = g_seriesLoadSaveList)
     {
-        UIManager_B4* const menu = list->menu;
+        MultiPlayerMenu_c* const menu = list->menu;
         menu->customSeriesMenu->challenges = list->slots.at(static_cast<size_t>(list->chosenSlot)).challenges;
-        Group8257B1D8(menu->customSeriesMenu);
-        menu->customSeriesMenu->vf28();
-        menu->customSeriesOptionsMenu->vf37();
+        MultiPlayerMenu_PrivateCustomSeriesMenu_c_RepickRandomGames(menu->customSeriesMenu);
+        menu->customSeriesMenu->Refill();
+        menu->customSeriesOptionsMenu->UpdateSaveAndClearItems();
         list->hasFinished = 1;
     }
     return true;
@@ -873,9 +873,9 @@ MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::~MultiPlayerMenu_Priva
     default;
 
 // 0x8257DA28. Made again whenever the current slot or its game count changes.
-void MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf4()
+void MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::OnUpdate()
 {
-    const int32_t current = XuiSend_XM_2007(slotList->object);
+    const int32_t current = XuiList_GetCurrentItem(slotList->object);
     if (current < 0)
         return;
     const auto count = static_cast<int32_t>(slotList->slots.at(static_cast<size_t>(current)).challenges.size());
@@ -884,17 +884,17 @@ void MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf4()
     DeleteItems(this);
     itemCount = count;
     if (count)
-        Common_util_823B2130(this, count);
+        XuiClassList_InsertItemsAtTop(this, count);
     shownSlot = current;
 }
 
 // 0x8257DAE8. Column 2 holds the game's number; only the host's items are enabled.
-int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf10(int32_t index, GameListItem* item)
+int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::FillItem(int32_t index, GameListItem* item)
 {
-    const SeriesSlot& slot = slotList->slots.at(static_cast<size_t>(XuiSend_XM_2007(slotList->object)));
-    const MultiPlayerMenu_SpecificChallengeMenu_c_24& game = slot.challenges.at(static_cast<size_t>(index));
+    const SeriesSlot& slot = slotList->slots.at(static_cast<size_t>(XuiList_GetCurrentItem(slotList->object)));
+    const ChallengeMenuEntry& game = slot.challenges.at(static_cast<size_t>(index));
     const auto* const challenge = static_cast<const LiveChallenge*>(game.challenge);
-    void* const control = XuiSend_XM_2009(object, index);
+    void* const control = XuiList_GetItemControl(object, index);
     if (game.isRandom)
     {
         const bool race = challenge->category == static_cast<int32_t>(kRaceCategory);
@@ -911,21 +911,21 @@ int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf10(int32_t i
     const std::u16string text(number.begin(), number.end());
     ListItem_SetText(item, 2, text.c_str());
     if (!IsHost())
-        Common_util_823B2730(item, 0);
+        ListItem_SetEnabled(item, 0);
     return 1;
 }
 
-// The vtable holds Get32_1C_82CC58A8 itself here.
-int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf12()
+// 0x82CC58A8, shared
+int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::GetItemCount()
 {
     return itemCount;
 }
 
 // 0x8257DCA0
-void MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::vf23(ButtonBarLabels* labels, int32_t)
+void MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c::FillButtonBarLabels(ButtonBarLabels* labels, int32_t)
 {
-    const int32_t current = XuiSend_XM_2007(object);
-    const int32_t slot = XuiSend_XM_2007(slotList->object);
+    const int32_t current = XuiList_GetCurrentItem(object);
+    const int32_t slot = XuiList_GetCurrentItem(slotList->object);
     if (current >= 0 && slot >= 0 &&
         static_cast<size_t>(current) < slotList->slots.at(static_cast<size_t>(slot)).challenges.size())
     {
@@ -948,12 +948,12 @@ int32_t MultiPlayerMenu_PrivateCustomSeriesLoadSavePreviewList_c_CreateInstance(
 }
 
 // 0x8257DD70. The two lists are made by XUI with the panel; it links them to the menu and to each other.
-UIManager_B4_350::UIManager_B4_350(void* const* element, UIManager_B4* menu) : menu(menu), element(*element)
+SeriesLoadSavePanel::SeriesLoadSavePanel(void* const* element, MultiPlayerMenu_c* menu) : menu(menu), element(*element)
 {
     XuiElementGetChildById(this->element, u"seriesLoadSaveList", &slotListElement);
     XuiElementGetChildById(this->element, u"seriesLoadSaveTitle", &title);
     XuiElementGetChildById(this->element, u"seriesLoadSavePreviewList", &previewListElement);
-    Common_util_82A25780(title, MultiPlayerMenu_c_GetMenuText(this->menu, u"SeriesSaveUITitle", 1));
+    XuiTextElement_SetText(title, MultiPlayerMenu_c_GetMenuText(this->menu, u"SeriesSaveUITitle", 1));
     if (!g_seriesLoadSaveListClass)
     {
         g_seriesLoadSaveListClass = XuiFindClass(u"MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c");
@@ -975,14 +975,14 @@ UIManager_B4_350::UIManager_B4_350(void* const* element, UIManager_B4* menu) : m
 }
 
 // 0x8257DF08 is the deleting form: Mem_Free alone.
-UIManager_B4_350::~UIManager_B4_350() = default;
+SeriesLoadSavePanel::~SeriesLoadSavePanel() = default;
 
 // 0x8257E130. Nothing gets through while the menu's busyScreen is busy.
-int32_t UIManager_B4_350::vf1(void* source, uint32_t key, uint8_t user)
+int32_t SeriesLoadSavePanel::HandleKey(void* source, uint32_t key, uint8_t user)
 {
-    if (UIManager_B4* const scene = UIManager_Get()->menu)
+    if (MultiPlayerMenu_c* const scene = UIManager_Get()->menu)
     {
-        const UIManager_B4_338* const other = scene->busyScreen;
+        const BusyScreen* const other = scene->busyScreen;
         if (other && (other->isWanted || other->state != kOtherPanelIdle))
             return 1;
     }
@@ -990,7 +990,7 @@ int32_t UIManager_B4_350::vf1(void* source, uint32_t key, uint8_t user)
         return 0;
     if (source == slotListElement)
     {
-        UsesStr_PurchaseDLCQuery_8257D0E8(slotList);
+        MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ChooseSlot(slotList);
         return 1;
     }
     switch (key)
@@ -1002,21 +1002,21 @@ int32_t UIManager_B4_350::vf1(void* source, uint32_t key, uint8_t user)
     case kKeyY:
     {
         const PreviewList* const preview = previewList;
-        const int32_t current = XuiSend_XM_2007(preview->object);
-        const int32_t slot = XuiSend_XM_2007(preview->slotList->object);
+        const int32_t current = XuiList_GetCurrentItem(preview->object);
+        const int32_t slot = XuiList_GetCurrentItem(preview->slotList->object);
         if (current >= 0 && slot >= 0)
         {
             const auto& games = preview->slotList->slots.at(static_cast<size_t>(slot)).challenges;
             if (static_cast<size_t>(current) < games.size() && preview->menu->entryInfo)
-                UsesStr_GameInfoUnknown(preview->menu->entryInfo, &games[static_cast<size_t>(current)]);
+                GameEntryInfoPanel_Show(preview->menu->entryInfo, &games[static_cast<size_t>(current)]);
         }
         return 1;
     }
     case kKeyX:
-        // The Xbox hands Player_LoadSave its shared no-op as the callback.
+        // The Xbox hands Profile_ChooseSaveDevice its shared no-op as the callback.
         if (Profile* const player = MenuPlayer(user))
         {
-            Player_LoadSave(player, 1, [](uintptr_t, Profile*) {}, 0, 0);
+            Profile_ChooseSaveDevice(player, 1, [](uintptr_t, Profile*) {}, 0, 0);
             return 1;
         }
         break;
@@ -1027,23 +1027,23 @@ int32_t UIManager_B4_350::vf1(void* source, uint32_t key, uint8_t user)
 }
 
 // 0x8257E2D0
-const char* UIManager_B4_350::vf2()
+const char* SeriesLoadSavePanel::GetTipKey()
 {
     return loadsSeries ? "TipCustomSeriesLoad" : "TipCustomSeriesSave";
 }
 
 // 0x8257E2F8. X always chooses the storage device; the focused list gives the rest.
-void UIManager_B4_350::vf3(ButtonBarLabels* labels, int32_t mode)
+void SeriesLoadSavePanel::FillButtonBarLabels(ButtonBarLabels* labels, int32_t mode)
 {
-    Common_util_82568308(labels);
+    ButtonBarLabels_Clear(labels);
     if (focusedList == kPreviewFocus)
     {
-        previewList->vf23(labels, mode);
+        previewList->FillButtonBarLabels(labels, mode);
     }
     else if (focusedList == kSlotFocus)
     {
         const LoadSaveList* const list = slotList;
-        const int32_t current = XuiSend_XM_2007(list->object);
+        const int32_t current = XuiList_GetCurrentItem(list->object);
         if (current >= 0)
         {
             bool select = false;
@@ -1061,7 +1061,7 @@ void UIManager_B4_350::vf3(ButtonBarLabels* labels, int32_t mode)
 }
 
 // 0x8257DF50. The slot list is filled once for each showing, after every load and save is done.
-void Class82150178_vf6_helper_8257DF50(UIManager_B4_350* panel)
+void SeriesLoadSavePanel_Update(SeriesLoadSavePanel* panel)
 {
     if (!g_session.hasFirstPlayer)
         return;
@@ -1074,7 +1074,7 @@ void Class82150178_vf6_helper_8257DF50(UIManager_B4_350* panel)
             list->hasFinished = 0;
             list->loadsSeries = panel->loadsSeries;
             list->itemCount = kSeriesSlots;
-            Common_util_823B2130(list, kSeriesSlots);
+            XuiClassList_InsertItemsAtTop(list, kSeriesSlots);
             panel->isFilled = 1;
         }
         if (list->hasFinished)
@@ -1104,17 +1104,17 @@ void Class82150178_vf6_helper_8257DF50(UIManager_B4_350* panel)
     if (panel->hasFrames)
     {
         XuiTimeline* timeline = nullptr;
-        if (Common_util_821CC990(panel->element, &timeline) >= 0 && timeline->reachedFrame >= 0)
-            UsesStr_SeriesLoadSaveTransOutDone(panel, timeline->namedFrames[timeline->reachedFrame].name);
+        if (XuiElementGetTimeline(panel->element, &timeline) >= 0 && timeline->reachedFrame >= 0)
+            SeriesLoadSavePanel_HandleTimelineEvent(panel, timeline->namedFrames[timeline->reachedFrame].name);
     }
 }
 
 // 0x8257E430
-void Class82150178_vf6_helper_8257E430(UIManager_B4_350* panel)
+void SeriesLoadSavePanel_UpdateFocus(SeriesLoadSavePanel* panel)
 {
     const auto focused = [](void* list) {
-        const int32_t current = XuiSend_XM_2007(list);
-        return current >= 0 && XuiElementHasFocus(XuiSend_XM_2009(list, current));
+        const int32_t current = XuiList_GetCurrentItem(list);
+        return current >= 0 && XuiElementHasFocus(XuiList_GetItemControl(list, current));
     };
     void* const slots = panel->slotList->object;
     if (focused(slots))
@@ -1128,15 +1128,15 @@ void Class82150178_vf6_helper_8257E430(UIManager_B4_350* panel)
     else
     {
         const uint8_t user = panel->menu->userIndex;
-        j_XuiElementSetUserFocus(slots, user);
-        Common_util_82570DF8(slots, 0);
-        j_XuiElementSetUserFocus(XuiSend_XM_2009(slots, 0), user);
+        XuiElement_FocusForUser(slots, user);
+        XuiList_SetCurrentItemInView(slots, 0);
+        XuiElement_FocusForUser(XuiList_GetItemControl(slots, 0), user);
         panel->focusedList = kSlotFocus;
     }
 }
 
 // 0x8257E508. Wanted, a hidden panel comes in; once not, a shown one goes out. The Xbox inlines the helper's states.
-void UsesStr_SeriesLoadSaveTransOutDone(UIManager_B4_350* panel, const char16_t* frame)
+void SeriesLoadSavePanel_HandleTimelineEvent(SeriesLoadSavePanel* panel, const char16_t* frame)
 {
     switch (panel->state)
     {
@@ -1146,15 +1146,15 @@ void UsesStr_SeriesLoadSaveTransOutDone(UIManager_B4_350* panel, const char16_t*
         break;
     case kPanelShown:
         if (!panel->isWanted)
-            UsesStr_SeriesLoadSaveTransOutDone_helper(panel, kPanelGoingOut);
+            SeriesLoadSavePanel_EnterState(panel, kPanelGoingOut);
         break;
     case kPanelGoingOut:
         if (WString_Compare(kPanelFrames[kPanelOutDone], frame) == 0)
-            UsesStr_SeriesLoadSaveTransOutDone_helper(panel, kPanelHidden);
+            SeriesLoadSavePanel_EnterState(panel, kPanelHidden);
         break;
     case kPanelHidden:
         if (panel->isWanted)
-            UsesStr_SeriesLoadSaveTransOutDone_helper(panel, kPanelComingIn);
+            SeriesLoadSavePanel_EnterState(panel, kPanelComingIn);
         break;
     default:
         break;
@@ -1162,13 +1162,13 @@ void UsesStr_SeriesLoadSaveTransOutDone(UIManager_B4_350* panel, const char16_t*
 }
 
 // 0x8257E650
-void UsesStr_SeriesLoadSaveTransOutDone_helper(UIManager_B4_350* panel, int32_t state)
+void SeriesLoadSavePanel_EnterState(SeriesLoadSavePanel* panel, int32_t state)
 {
     LoadSaveList* const list = panel->slotList;
     switch (state)
     {
     case kPanelComingIn:
-        FrontEnd_util(list);
+        MultiPlayerMenu_PrivateCustomSeriesLoadSaveList_c_ReloadSlots(list);
         PlayPanel(panel, kPanelInStart, kPanelInEnd);
         break;
     case kPanelGoingOut:

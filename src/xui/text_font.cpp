@@ -331,9 +331,9 @@ int32_t XuiGetFontMetrics(void* font, XuiFontMetrics* metrics)
     metrics->lineHeight = std::ceil(FontOf(font)->lineHeight);
     metrics->ascent = AwayFromZero(metrics->ascent);
     metrics->descent = AwayFromZero(metrics->descent);
-    metrics->unk0C = std::ceil(metrics->unk0C);
-    metrics->unk10 = std::ceil(metrics->unk10);
-    metrics->unk14 = std::ceil(metrics->unk14);
+    metrics->maxWidth = std::ceil(metrics->maxWidth);
+    metrics->maxHeight = std::ceil(metrics->maxHeight);
+    metrics->maxAdvance = std::ceil(metrics->maxAdvance);
     return result;
 }
 

@@ -21,7 +21,7 @@ static_assert(sizeof(EntityAvatarCPUFlubberFallParams) == 0x1D8);
 const ObjectClass* EntityAvatarCPUFlubberFall_GetClass();                               // 0x82400DD8
 void EntityAvatarCPUFlubberFall_GetSize(ObjectSizes* sizes);                            // 0x82400DC0
 int32_t EntityAvatarCPUFlubberFall_Init(Object* object, const ObjCreateParams* params); // 0x82400E68
-void EntityAvatarCPUFlubberFall_Slot6(Entity* entity, GameWorld* world);                // 0x82400F30
+void EntityAvatarCPUFlubberFall_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82400F30
 void EntityAvatarCPUFlubberFall_HandleMessage(Object* object, void* message);           // 0x82400FE8
 
 struct EntityAvatarCPUFlubberSpongeParams : AvatarParams
@@ -46,10 +46,10 @@ const ObjectClass* EntityAvatarCPUFlubberSponge_GetClass();                     
 void EntityAvatarCPUFlubberSponge_GetSize(ObjectSizes* sizes);                            // 0x824010A0
 int32_t EntityAvatarCPUFlubberSponge_Init(Object* object, const ObjCreateParams* params); // 0x82401148
 void EntityAvatarCPUFlubberSponge_Destroy(Object* object);                                // 0x82401270
-void EntityAvatarCPUFlubberSponge_Slot5(Entity* entity, GameWorld* world);                // 0x824012F0
-void EntityAvatarCPUFlubberSponge_Slot6(Entity* entity, GameWorld* world);                // 0x824013C8
+void EntityAvatarCPUFlubberSponge_Step(Entity* entity, GameWorld* world);                // 0x824012F0
+void EntityAvatarCPUFlubberSponge_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x824013C8
 void EntityAvatarCPUFlubberSponge_HandleMessage(Object* object, void* message);           // 0x824015E0
-void EntityAvatarCPUFlubberSponge_GetClass_callback_helper(Entity* entity); // 0x824018B8, makes the rope
+void EntityAvatarCPUFlubberSponge_CreateRope(Entity* entity); // 0x824018B8, makes the rope
 
 struct EntityAvatarCPUFlubberSpongeSpongeParams : AvatarParams
 {
@@ -61,7 +61,7 @@ static_assert(sizeof(EntityAvatarCPUFlubberSpongeSpongeParams) == 0x1C8);
 const ObjectClass* EntityAvatarCPUFlubberSpongeSponge_GetClass();                               // 0x824019A8
 void EntityAvatarCPUFlubberSpongeSponge_GetSize(ObjectSizes* sizes);                            // 0x8242D688
 int32_t EntityAvatarCPUFlubberSpongeSponge_Init(Object* object, const ObjCreateParams* params); // 0x82401A38
-void EntityAvatarCPUFlubberSpongeSponge_Slot5(Entity* entity, GameWorld* world);                // 0x82401A70
+void EntityAvatarCPUFlubberSpongeSponge_Step(Entity* entity, GameWorld* world);                // 0x82401A70
 void EntityAvatarCPUFlubberSpongeSponge_HandleMessage(Object* object, void* message);           // 0x82401B90
 
 struct EntityAvatarCPUFlubberUnitParams : AvatarParams
@@ -75,7 +75,7 @@ static_assert(sizeof(EntityAvatarCPUFlubberUnitParams) == 0x214);
 const ObjectClass* EntityAvatarCPUFlubberUnit_GetClass();                               // 0x82401CE0
 void EntityAvatarCPUFlubberUnit_GetSize(ObjectSizes* sizes);                            // 0x82401CC8
 int32_t EntityAvatarCPUFlubberUnit_Init(Object* object, const ObjCreateParams* params); // 0x82401D70
-void EntityAvatarCPUFlubberUnit_Slot6(Entity* entity, GameWorld* world);                // 0x82401D98
+void EntityAvatarCPUFlubberUnit_StepAfterPhysics(Entity* entity, GameWorld* world);                // 0x82401D98
 void EntityAvatarCPUFlubberUnit_HandleMessage(Object* object, void* message);           // 0x82401EB8
 int32_t EntityAvatarCPUFlubberUnit_GetTabletLocator(Entity* entity, Vec4* position); // 0x82402098, 0 without one
-void UsesStr_tabletLocator_82402128(Entity* entity, int32_t shown);                  // 0x82402128
+void EntityAvatarCPUFlubberUnit_ShowTabletLocator(Entity* entity, int32_t shown);                  // 0x82402128

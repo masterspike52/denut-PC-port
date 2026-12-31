@@ -70,7 +70,7 @@ void LoadedNothing(IoResult*, void*, LoadAssetRequest*)
 {
 }
 
-// 0x824E3AD0 and j_nullsub_1 (0x826FABA8).
+// 0x824E3AD0 and 0x826FABA8
 void ReleasedNothing(void*, AssetKey*)
 {
 }
@@ -153,24 +153,24 @@ void TextureResource_D3DTexture(const TextureAsset* texture, D3DTexture** out)
 }
 
 // 0x821C3A78
-uint32_t Common_util_821C3A78(const TextureAsset* texture)
+uint32_t TextureAsset_GetFrameCount(const TextureAsset* texture)
 {
     return texture->kind == 4 || texture->kind == 5 ? texture->frameCount : 1;
 }
 
 // 0x821BF578
-uint8_t entityStrategyNPC_util_helper(const TextureAsset* texture)
+uint8_t TextureAsset_GetFramesPerSecond(const TextureAsset* texture)
 {
     return texture->kind == 4 ? texture->framesPerSecond : 0;
 }
 
 // 0x821C39E0. A frame count that's 0 as a byte divides by zero on the Xbox; frame 0 is given here.
-uint32_t entityStrategyNPC_util(const TextureAsset* texture, float time)
+uint32_t TextureAsset_GetFrameAt(const TextureAsset* texture, float time)
 {
-    const float rate = static_cast<float>(entityStrategyNPC_util_helper(texture));
+    const float rate = static_cast<float>(TextureAsset_GetFramesPerSecond(texture));
     if (rate == 0.0f)
         return 0;
-    const uint8_t frames = static_cast<uint8_t>(Common_util_821C3A78(texture));
+    const uint8_t frames = static_cast<uint8_t>(TextureAsset_GetFrameCount(texture));
     const uint32_t frame = static_cast<uint32_t>(static_cast<int64_t>(rate * time));
     return frames ? frame % frames : 0;
 }
@@ -199,8 +199,8 @@ void TextureResource_BindSubTextureToSampler(const TextureAsset* texture, uint32
 // (assets/textures.h). Paints the texture's levels if that's asked for.
 void TextureResource_Init(void*, const TextureAsset* texture)
 {
-    if (const int32_t which = TextureResource_Init_helper())
-        TextureResource_Init_helper_82BC64F8(texture, which);
+    if (const int32_t which = TextureResource_GetMipPaintMode())
+        TextureResource_PaintMips(texture, which);
 }
 
 // 0x82BC5468. The Xbox size of the texture's record for its kind; 0 for kinds 1 and 6.
@@ -310,7 +310,7 @@ void ModelVertexData_Init(void* chunk)
         else if (remainder < 0)
             size -= remainder;
         const uint32_t kind = desc->kindWord >> 29;
-        Common_util_827E2BD8(static_cast<uint32_t>(size), 0, 0, desc->baseAddress, &entry.vertexBuffer);
+        XGSetVertexBufferHeader(static_cast<uint32_t>(size), 0, 0, desc->baseAddress, &entry.vertexBuffer);
         entry.unk04 = kind == 6;
     }
 }
@@ -348,7 +348,7 @@ void ModelAsset_OnFinish(IoResult* result, void*)
     auto* chunks = CaffAt<ModelChunks>(AssetData<ModelAsset>(result)->parts);
     if (chunks->chunks[kModelRenderGraphSlot])
         ModelRenderGraph_FinishTextures(chunks->chunks[kModelRenderGraphSlot],
-                                        static_cast<ModelAsset_10_60*>(chunks->renderGraph));
+                                        static_cast<ModelTextureBinding*>(chunks->renderGraph));
 }
 
 // 0x822D7A38. Releases the textures loaded by id, then the chunk index.
@@ -357,7 +357,7 @@ void ModelAsset_OnUnload(void* data, AssetKey*)
     auto* chunks = CaffAt<ModelChunks>(static_cast<ModelAsset*>(data)->parts);
     if (chunks->chunks[kModelRenderGraphSlot])
         ModelAsset_ReleaseTextures(chunks->chunks[kModelRenderGraphSlot],
-                                   static_cast<ModelAsset_10_60*>(chunks->renderGraph));
+                                   static_cast<ModelTextureBinding*>(chunks->renderGraph));
     if (auto* list = static_cast<ModelTextureList*>(chunks->chunks[kModelTextureSlot]))
     {
         for (uint32_t i = 0; i < list->count; ++i)
@@ -383,12 +383,12 @@ void HavokAsset_OnLoad(IoResult* result, void*, LoadAssetRequest*)
     asset->physicsSystem = 0;
     HavokAsset_LoadShapes(asset);
     HavokAsset_LoadMesh(asset);
-    HavokAsset_LoadChunk0(asset);
+    HavokAsset_LoadSingleShape(asset);
     HavokAsset_LoadPackfileChunk(asset);
     HavokAsset_LoadPhysics(asset);
 }
 
-// 0x822D6780. Every object gets vf4, then each drops two references.
+// 0x822D6780. Every object gets OnBeforeRelease, then each drops two references.
 void HavokAsset_OnUnload(void* data, AssetKey*)
 {
     auto* asset = static_cast<HavokAsset*>(data);
@@ -399,7 +399,7 @@ void HavokAsset_OnUnload(void* data, AssetKey*)
     auto** begin = reinterpret_cast<HavokReferencedObject**>(objects->begin);
     auto** end = reinterpret_cast<HavokReferencedObject**>(objects->end);
     for (auto** it = begin; it < end; ++it)
-        (*it)->vf4();
+        (*it)->OnBeforeRelease();
     for (auto** it = begin; it < end; ++it)
     {
         RemoveReference(*it);
@@ -494,14 +494,14 @@ void PointSubpart(void* contents, const HavokMeshChunk* chunk, uint16_t material
 } // namespace
 
 // 0x82257208
-HavokShapesChunk* Common_util_82257208(HavokAsset* asset)
+HavokShapesChunk* HavokAsset_FindShapesChunk(HavokAsset* asset)
 {
     return FindHavokChunk<HavokShapesChunk>(asset, 3);
 }
 
 // 0x822D6C98. The chunk's mass properties with that mass; the Xbox scales the inertia by it through
 // hkMatrix3_mulColumnsComponentwise.
-void Common_util_822D6C98(const HavokShapesChunk* chunk, HavokMassProperties* out, float mass)
+void HavokShapesChunk_GetMassProperties(const HavokShapesChunk* chunk, HavokMassProperties* out, float mass)
 {
     ScaleMassProperties(reinterpret_cast<const HavokMassProperties*>(Caff_Pointer(chunk->massProperties)), out, mass);
 }
@@ -512,7 +512,7 @@ HavokPackfileChunk* HavokAsset_FindPackfileChunk(HavokAsset* asset)
 }
 
 // 0x822D71C0. The same for chunk 4, whose mass properties follow its four words.
-void Common_util_822D71C0(const HavokPackfileChunk* chunk, HavokMassProperties* out, float mass)
+void HavokPackfileChunk_GetMassProperties(const HavokPackfileChunk* chunk, HavokMassProperties* out, float mass)
 {
     ScaleMassProperties(reinterpret_cast<const HavokMassProperties*>(chunk + 1), out, mass);
 }
@@ -533,7 +533,7 @@ HavokPackfileChunk* HavokAsset_FindPhysicsChunk(HavokAsset* asset)
 void HavokAsset_LoadShapes(HavokAsset* asset)
 {
     constexpr std::string_view kType = "convexHull";
-    HavokShapesChunk* const chunk = Common_util_82257208(asset);
+    HavokShapesChunk* const chunk = HavokAsset_FindShapesChunk(asset);
     if (!chunk)
         return;
 
@@ -558,7 +558,7 @@ void HavokAsset_LoadShapes(HavokAsset* asset)
 
     void* const memory = hkThreadMemory_allocateChunk(t_havokThreadMemory, 0x70, 39);
     static_cast<HavokReferencedObject*>(memory)->memSizeAndFlags = 0x70;
-    asset->mainObject = Caff_Address(hkpListShape_ctor_8292AA18(memory, shapes, count));
+    asset->mainObject = Caff_Address(hkpListShape_ctor(memory, shapes, count));
     for (int32_t i = 0; i < count; ++i)
         RemoveReference(shapes[i]);
     if (shapes)
@@ -577,7 +577,7 @@ void HavokAsset_LoadMesh(HavokAsset* asset)
 }
 
 // 0x822D7248. Like HavokAsset_LoadMesh for chunk 0, whose contents are the shape itself.
-void HavokAsset_LoadChunk0(HavokAsset* asset)
+void HavokAsset_LoadSingleShape(HavokAsset* asset)
 {
     HavokMeshChunk* const chunk = FindHavokChunk<HavokMeshChunk>(asset, 0);
     if (!chunk)
@@ -615,12 +615,12 @@ void HavokAsset_LoadPhysics(HavokAsset* asset)
     asset->physicsSystem = Caff_Address(LoadObjects(asset, chunk->systemText, chunk->systemTextSize, "physicsSystem"));
     if (asset->loaderKind == 3 && asset->physicsSystem)
     {
-        constexpr uint32_t kPropertyKind5 = 0x2001;
+        constexpr uint32_t kPropertyBreakablePart = 0x2001;
         int32_t count = 0;
         void** const bodies = HavokPhysicsSystem_Bodies(CaffAt<HavokReferencedObject>(asset->physicsSystem), &count);
         for (int32_t i = 0; i < count; ++i)
         {
-            if (HavokEntity_HasProperty(bodies[i], kPropertyKind5))
+            if (HavokEntity_HasProperty(bodies[i], kPropertyBreakablePart))
             {
                 asset->loaderKind = 5;
                 break;
@@ -630,7 +630,7 @@ void HavokAsset_LoadPhysics(HavokAsset* asset)
 }
 
 // 0x822D6F48. The contents of chunk 5, or null without one; their owner gets one reference, not two, which
-// avatar_Destroy_helper_822D6890 drops.
+// HavokAsset_FreeUnusedObjects drops.
 void* HavokAsset_LoadChunk5Packfile(HavokAsset* asset)
 {
     const HavokRagdollChunk* const chunk = FindHavokChunk<HavokRagdollChunk>(asset, 5);

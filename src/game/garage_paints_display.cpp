@@ -70,7 +70,7 @@ constexpr int32_t kMoveCue = 22;
 constexpr int32_t kPickCue = 26;
 constexpr int32_t kNoPickCue = 27;
 
-ChallengesSlot& PaintsSlot(const GaragePaintsDisplay* scene)
+GaragePlayerSlot& PaintsSlot(const GaragePaintsDisplay* scene)
 {
     return scene->garage->slots[Player_SlotFromController(scene->player)];
 }
@@ -78,10 +78,10 @@ ChallengesSlot& PaintsSlot(const GaragePaintsDisplay* scene)
 void PlayCue(const GaragePaintsDisplay* scene, int32_t cue)
 {
     if (!scene->muteCount)
-        GaragePartsDisplay_util_82633D78(PaintsSlot(scene).editor, cue, nullptr);
+        VehicleEditor_PlayCue(PaintsSlot(scene).editor, cue, nullptr);
 }
 
-const GaragePaint& Paint(const Challenges* garage, int32_t index)
+const GaragePaint& Paint(const PitStopGarage* garage, int32_t index)
 {
     return *reinterpret_cast<const GaragePaint*>(garage->paintSets.data + garage->paintSets.elementSize * index);
 }
@@ -131,7 +131,7 @@ int32_t GaragePaintsDisplay::ProcessMessage(XuiMessage* message)
     {
         const auto* const notify = static_cast<const XuiNotifyData*>(message->payload);
         if (notify->kind == kNotifyFocusMoved)
-            return GaragePaintsDisplay_util(this, notify->source, &message->isHandled);
+            return GaragePaintsDisplay_c_OnFocusMoved(this, notify->source, &message->isHandled);
     }
     return UIScene::ProcessMessage(message);
 }
@@ -151,7 +151,7 @@ int32_t GaragePaintsDisplay::OnInit(const void* data)
     garage = params->garage;
     player = params->player;
     char16_t text[kTextSize] = {};
-    const char16_t* current = Common_util_82A257D0(coloursListTitle);
+    const char16_t* current = XuiTextElement_GetText(coloursListTitle);
     if (!current)
         current = u"(null)";
     std::string key = std::string(kSection) + "_";
@@ -160,14 +160,14 @@ int32_t GaragePaintsDisplay::OnInit(const void* data)
     if (key.size() > kKeySize - 1)
         key.resize(kKeySize - 1);
     LocTextReader_Get(&garage->locText, key.c_str(), text, kTextSize, 1);
-    Common_util_82A25780(coloursListTitle, text);
+    XuiTextElement_SetText(coloursListTitle, text);
     GaragePaintsDisplay_c_FillColourList(this);
     skipsDisabledControls = 1;
     return 1;
 }
 
 // 0x825B9ED0. Finds the named frames once, then follows the timeline's.
-void GaragePaintsDisplay::vf6(float frameTime)
+void GaragePaintsDisplay::Update(float frameTime)
 {
     if (!foundFrames)
     {
@@ -186,12 +186,12 @@ void GaragePaintsDisplay::vf6(float frameTime)
     if (!foundFrames)
         return;
     XuiTimeline* timeline = nullptr;
-    if (Common_util_821CC990(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
+    if (XuiElementGetTimeline(object, &timeline) >= 0 && timeline->reachedFrame >= 0)
         GaragePaintsDisplay_c_UpdateTransitions(this, timeline->namedFrames[timeline->reachedFrame].name);
 }
 
 // 0x825B9FB8. Back takes the display out; a paint, on a vehicle with blocks, hides it while the paint is picked.
-int32_t GaragePaintsDisplay::vf13(void* source, int32_t, uint8_t)
+int32_t GaragePaintsDisplay::OnPressing(void* source, int32_t, uint8_t)
 {
     if (displayState == kComingIn || displayState == kGoingOut)
         return 0;
@@ -213,7 +213,7 @@ int32_t GaragePaintsDisplay::vf13(void* source, int32_t, uint8_t)
     if (source != coloursList)
         return 0;
     ListFromHandle(coloursList);
-    if (XuiSend_XM_2007(coloursList) == kNoItem)
+    if (XuiList_GetCurrentItem(coloursList) == kNoItem)
         return 1;
     // The Xbox reads the bench vehicle's grid without checking there is one.
     Entity* const bench = PaintsSlot(this).benchVehicle;
@@ -234,14 +234,14 @@ int32_t GaragePaintsDisplay::vf13(void* source, int32_t, uint8_t)
 }
 
 // 0x825BA1D0. While a transition runs it takes the notify unless a handler already did.
-int32_t GaragePaintsDisplay_util(GaragePaintsDisplay* scene, void* source, const int32_t* handled)
+int32_t GaragePaintsDisplay_c_OnFocusMoved(GaragePaintsDisplay* scene, void* source, const int32_t* handled)
 {
     if (scene->displayState == kComingIn || scene->displayState == kGoingOut || scene->pickState == kPickHiding ||
         scene->pickState == kPickShowing)
         return *handled == 0;
     if (source == scene->coloursList)
     {
-        const int32_t current = XuiSend_XM_2007(scene->coloursList);
+        const int32_t current = XuiList_GetCurrentItem(scene->coloursList);
         if (current != kNoItem)
         {
             char16_t text[kTextSize] = {};
@@ -249,7 +249,7 @@ int32_t GaragePaintsDisplay_util(GaragePaintsDisplay* scene, void* source, const
             const GaragePaint& paint = Paint(scene->garage, current);
             scene->focusedColour = paint.colour;
             LocTextReader_Get(&scene->garage->locText, paint.textKey, text, kTextSize, 1);
-            GaragePartsDisplay_util_82556148(scene->player, 1, scene->focusedColour, text);
+            IngameView_PreviewerSetPaintColour(scene->player, 1, scene->focusedColour, text);
         }
     }
     if (!scene->hadSelectionChange)
@@ -261,24 +261,24 @@ int32_t GaragePaintsDisplay_util(GaragePaintsDisplay* scene, void* source, const
 void GaragePaintsDisplay_c_FillColourList(GaragePaintsDisplay* scene)
 {
     GaragePaintsDisplay_ListColours* const list = ListFromHandle(scene->coloursList);
-    Challenges* const garage = scene->garage;
+    PitStopGarage* const garage = scene->garage;
     if (list->itemCount)
     {
         const Array* const items = list->listItems;
         const int32_t count = static_cast<int32_t>((items->end - items->begin) / items->elementSize);
         if (count > 0)
-            Common_util_823B1758(list->object, 0, count);
+            XuiList_DeleteItems(list->object, 0, count);
     }
     list->garage = garage;
     list->itemCount = garage->paintSets.count;
     if (list->itemCount)
-        Common_util_823B2130(list, list->itemCount);
+        XuiClassList_InsertItemsAtTop(list, list->itemCount);
     void* parentObject = nullptr;
     XuiElementGetParent(list->object, &parentObject);
     GaragePaintsDisplay* const parent = SceneFromHandle(parentObject);
     const int32_t handled = 0;
     ++parent->muteCount;
-    GaragePaintsDisplay_util(parent, list->object, &handled);
+    GaragePaintsDisplay_c_OnFocusMoved(parent, list->object, &handled);
     --parent->muteCount;
     if (scene->displayState == kGoingOut || scene->displayState == kHidden)
     {
@@ -341,14 +341,14 @@ GaragePaintsDisplay_ListColours::~GaragePaintsDisplay_ListColours()
     itemCount = 0;
 }
 
-// The vtable holds XuiClassList_vf1_wrapper itself here.
+// The vtable holds XuiClassList_HandleMessageAndCount itself here.
 int32_t GaragePaintsDisplay_ListColours::HandleMessage(XuiMessage* message)
 {
-    return XuiClassList_vf1_wrapper(this, message);
+    return XuiClassList_HandleMessageAndCount(this, message);
 }
 
 // 0x825BA700. The paint's name in column 1, when it has one, and its swatch in column 0.
-int32_t GaragePaintsDisplay_ListColours::vf10(int32_t index, GameListItem* item)
+int32_t GaragePaintsDisplay_ListColours::FillItem(int32_t index, GameListItem* item)
 {
     char16_t text[kTextSize] = {};
     const GaragePaint& paint = Paint(garage, index);
@@ -360,8 +360,8 @@ int32_t GaragePaintsDisplay_ListColours::vf10(int32_t index, GameListItem* item)
     return 1;
 }
 
-// Returns itemCount, as UIManager_B4_List's shared slot does.
-int32_t GaragePaintsDisplay_ListColours::vf12()
+// Returns itemCount, as MultiPlayerMenuList's shared slot does.
+int32_t GaragePaintsDisplay_ListColours::GetItemCount()
 {
     return itemCount;
 }

@@ -19,7 +19,7 @@ namespace
 {
 constexpr int32_t kUserStatusSlots = 70;
 constexpr uint32_t kAchievementQueueSlots = 60;
-constexpr uint32_t kAchievement41 = 41;
+constexpr uint32_t kAchievementWhatsThatSmell = 41;
 constexpr uint32_t kAchievementAchievedFlag = 0x20000;
 constexpr int32_t kEnumerationDone = -2;
 constexpr int32_t kEnumerationNotStarted = -1;
@@ -92,10 +92,10 @@ bool AllHave(const uint8_t* data, int first, int last, uint8_t mask)
     return true;
 }
 
-constexpr uint32_t kAchievement53 = 53;
-constexpr uint32_t kAchievement55 = 55;
-constexpr uint32_t kAchievement56 = 56;
-constexpr uint32_t kProgressFlag1259 = 1259;
+constexpr uint32_t kAchievementHalfwayHome = 53;
+constexpr uint32_t kAchievementPaintTheTownGold = 55;
+constexpr uint32_t kAchievementSaveTheUniverse = 56;
+constexpr uint32_t kFlagBeatenAllDlcToTT = 1259;
 } // namespace
 
 // 0x8226C258
@@ -172,7 +172,7 @@ void Player_AwardAchievement(Profile* profile, uint32_t achievement)
 
 // 0x82278D78. Queues each of achievements 1 to 50 whose flag the profile has and that isn't queued yet, as
 // Player_AwardAchievement does.
-void AudioVolumes_util_helper(Profile* profile)
+void Achievements_QueueFlagged(Profile* profile)
 {
     for (uint32_t achievement = 1; achievement <= kFlaggedAchievements; ++achievement)
     {
@@ -205,7 +205,7 @@ void AudioVolumes_util_helper(Profile* profile)
     }
 }
 
-// 0x82287CC8. Enumerates the profile's first 50 achievements over several calls; an achieved 41 sets hasAchievement41
+// 0x82287CC8. Enumerates the profile's first 50 achievements over several calls; an achieved 41 sets hasDevAchievement
 // and awards it here too.
 void Player_PollAchievements(Profile* profile)
 {
@@ -225,7 +225,7 @@ void Player_PollAchievements(Profile* profile)
         }
         profile->enumerationBuffer = Mem_Alloc(profile->enumerationBufferSize);
         std::memset(&profile->enumerationOverlapped, 0, sizeof(XOverlapped));
-        if (XamEnumerate_thunk(profile->enumerator, profile->enumerationBuffer, profile->enumerationBufferSize, nullptr, &profile->enumerationOverlapped) ==
+        if (XamEnumerate(profile->enumerator, profile->enumerationBuffer, profile->enumerationBufferSize, nullptr, &profile->enumerationOverlapped) ==
             kErrorIoPending)
         {
             profile->enumeratedAchievements = 0;
@@ -249,10 +249,10 @@ void Player_PollAchievements(Profile* profile)
     const auto* const details = static_cast<const AchievementDetails*>(profile->enumerationBuffer);
     for (int32_t i = 0; i < static_cast<int32_t>(items); ++i)
     {
-        if (details[i].id == kAchievement41 && (details[i].flags & kAchievementAchievedFlag))
+        if (details[i].id == kAchievementWhatsThatSmell && (details[i].flags & kAchievementAchievedFlag))
         {
-            profile->hasAchievement41 = 1;
-            Player_AwardAchievement(profile, kAchievement41);
+            profile->hasDevAchievement = 1;
+            Player_AwardAchievement(profile, kAchievementWhatsThatSmell);
         }
     }
 
@@ -260,7 +260,7 @@ void Player_PollAchievements(Profile* profile)
     if (profile->enumeratedAchievements < static_cast<int32_t>(kEnumerationItems))
     {
         std::memset(&profile->enumerationOverlapped, 0, sizeof(XOverlapped));
-        if (XamEnumerate_thunk(profile->enumerator, profile->enumerationBuffer, profile->enumerationBufferSize, nullptr, &profile->enumerationOverlapped) ==
+        if (XamEnumerate(profile->enumerator, profile->enumerationBuffer, profile->enumerationBufferSize, nullptr, &profile->enumerationOverlapped) ==
             kErrorIoPending)
             return;
     }
@@ -269,7 +269,7 @@ void Player_PollAchievements(Profile* profile)
 
 // 0x82278B80. Once a pad's write finishes, awards the gamer picture its achievement brings, then writes the
 // pad's next achievement; while the picture is being awarded it waits.
-void Game_UpdateUnknown78B80()
+void Achievements_FinishWrites()
 {
     struct GamerTile
     {
@@ -295,7 +295,7 @@ void Game_UpdateUnknown78B80()
         if (tile != 0xFFFFFFFFu)
         {
             std::memset(&queue.overlapped, 0, sizeof(XOverlapped));
-            if (XamWriteGamerTile_thunk(pad, tile, 0, &queue.overlapped) == kErrorIoPending)
+            if (XamWriteGamerTile(pad, tile, 0, &queue.overlapped) == kErrorIoPending)
                 continue;
         }
         Achievements_Write(pad);
@@ -348,16 +348,16 @@ void Player_SetFlag(Profile* profile, int32_t set, uint32_t flag, bool notify)
             return;
         if (!AllHave(profile->flags->data, 108, 113, 0x10))
             return;
-        Player_AwardAchievement(profile, kAchievement53);
+        Player_AwardAchievement(profile, kAchievementHalfwayHome);
         if (!AllHave(profile->flags->data, 109, 114, 0x01))
             return;
-        Player_AwardAchievement(profile, kAchievement56);
+        Player_AwardAchievement(profile, kAchievementSaveTheUniverse);
         const uint8_t* const data = profile->flags->data;
         if ((data[157] & 8) || !(data[108] & 0x20) || !AllHave(data, 109, 113, 0x22) || !(data[114] & 2))
             return;
-        Player_AwardAchievement(profile, kAchievement55);
+        Player_AwardAchievement(profile, kAchievementPaintTheTownGold);
         set = 0;
-        flag = kProgressFlag1259;
+        flag = kFlagBeatenAllDlcToTT;
         notify = true;
     }
 }
@@ -395,10 +395,10 @@ constexpr float kCounterDisplay[3] = {1.0f, 1.0f, 0.2f};
 constexpr float kTrophyDisplay[3] = {1.0f, 1.0f, 0.2f}; // 0x82D8ECCC
 constexpr int32_t kTrophyCounter = 241;                 // counters index 241, offset 0x3C4
 constexpr int32_t kTrophyShown = 0x61;
-constexpr uint32_t kAchievement14 = 14;
-constexpr uint32_t kAchievement15 = 15;
-constexpr uint32_t kAchievement16 = 16;
-constexpr uint32_t kAchievement17 = 17;
+constexpr uint32_t kAchievementFirstTrophy = 14;
+constexpr uint32_t kAchievementTenTrophies = 15;
+constexpr uint32_t kAchievementThirtyTrophies = 16;
+constexpr uint32_t kAchievementSixtyTrophies = 17;
 } // namespace
 
 // 0x824AC030. The game counter's index, 0 for none.
@@ -435,7 +435,7 @@ void Player_SpendNotes(Profile* profile, int32_t notes)
 }
 
 // 0x824AC1C0. Adds to the game counter and shows it unless quiet; counters from 0x43 and 7 show in their own ways.
-void ScriptCommand_util_824AC1C0(Profile* profile, int32_t counter, int32_t amount, int32_t quiet)
+void Player_AddToGameCounter(Profile* profile, int32_t counter, int32_t amount, int32_t quiet)
 {
     const int32_t before = profile->counters[counter];
     profile->counters[counter] = before + amount;
@@ -457,7 +457,7 @@ void ScriptCommand_util_824AC1C0(Profile* profile, int32_t counter, int32_t amou
 
 // 0x82548320. Sets the flag and adds count trophies, showing them unless quiet; returns how many new totals are
 // multiples of 4. Achievements 15 to 17 come at 10, 30 and 60.
-int32_t UsesStr_first_tt_award_helper(Profile* player, uint32_t flag, int32_t count, int32_t quiet)
+int32_t Player_AwardTimeTrophies(Profile* player, uint32_t flag, int32_t count, int32_t quiet)
 {
     if (flag)
         Player_SetFlag(player, 0, flag, true);
@@ -479,13 +479,13 @@ int32_t UsesStr_first_tt_award_helper(Profile* player, uint32_t flag, int32_t co
     }
     if (!count)
         return fours;
-    Player_AwardAchievement(player, kAchievement14);
+    Player_AwardAchievement(player, kAchievementFirstTrophy);
     if (static_cast<uint32_t>(player->counters[kTrophyCounter]) >= 10)
-        Player_AwardAchievement(player, kAchievement15);
+        Player_AwardAchievement(player, kAchievementTenTrophies);
     if (static_cast<uint32_t>(player->counters[kTrophyCounter]) >= 30)
-        Player_AwardAchievement(player, kAchievement16);
+        Player_AwardAchievement(player, kAchievementThirtyTrophies);
     if (static_cast<uint32_t>(player->counters[kTrophyCounter]) >= 60)
-        Player_AwardAchievement(player, kAchievement17);
+        Player_AwardAchievement(player, kAchievementSixtyTrophies);
     return fours;
 }
 
@@ -508,7 +508,7 @@ bool Player_IsProgressFlagSet(const Profile* profile, int32_t set, uint32_t inde
 }
 
 // 0x824AC2D8. Sets the bit once; a newly set bit notes the progress time when asked to.
-void Common_util_824AC2D8(Profile* profile, int32_t set, uint32_t index, bool notify)
+void Player_SetProgressFlag(Profile* profile, int32_t set, uint32_t index, bool notify)
 {
     if (Player_IsProgressFlagSet(profile, set, index))
         return;
