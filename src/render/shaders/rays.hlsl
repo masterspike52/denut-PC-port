@@ -24,8 +24,14 @@ static const float kLampSize = 0.08;
 static const float kLampHousing = 0.4; // around a lamp, where the thing that it's in doesn't count
 static const float kBounceSpread = 0.1;
 static const float kMostBounce = 4.0;
-static const float kGlowStrength = 2.0; // the game's glowing colours end at 1, which is no more than lit ones have
+static const float kGlowStrength = 4.0; // the game's glowing colours end at 1, which is no more than lit ones have
+static const float kAimedFrom = 1.0;  // in metres: nearer than that, what shines is only found by luck, which is easy
+static const float kAimedAlone = 2.0; // and farther away than that, only by the rays that are aimed at it
+static const float kMostAimed = 16.0;
+static const uint kAimedTries = 4; // places on a thing that one ray is picked from
+static const float kAimedSpread = 0.3;
 static const uint kMostPanes = 4; // see-through things that one ray counts
+static const float kLeastPane = 0.5; // in metres: what's nearer is a part of what it lies on, such as a portal's picture
 static const float kMostSoftFrames = 32.0;
 static const float kMostSharpFrames = 10.0;
 static const float kClosed = 0.02; // the light that's left in a corner
@@ -37,7 +43,7 @@ static const float kNaturalSunSize = 0.012;
 static const float kSkyLight = 0.55;     // times a sky's own colours
 static const float kLeastSkyLight = 0.04; // of the sun, that the darkest sky still has
 static const float kNightSkyLight = 0.25;
-static const float kNaturalGlow = 10.0;
+static const float kNaturalGlow = 20.0;
 static const float kLeastSlant = 0.2; // so that no single ray makes the light lean by itself
 
 struct Traced
@@ -95,6 +101,21 @@ float SunReach(float3 from, uint2 texel, uint number)
     return farthest > 0.0 && IsBlocked(from, direction, farthest, kRayMaskCaster) ? 0.0 : 1.0;
 }
 
+// Goes through several things and picks one, each as often as its weight has it: whether this one takes the last one's
+// place. all is the sum of the weights so far, and pick a random number that stays one.
+bool IsPicked(float weight, inout float all, inout float pick)
+{
+    all += weight;
+    if (weight > 0.0 && pick * all < weight)
+    {
+        pick = pick * all / weight;
+        return true;
+    }
+    if (all > weight)
+        pick = (pick * all - weight) / (all - weight);
+    return false;
+}
+
 // Whether the light of one lamp gets there, each picked as often as it counts there.
 float LampReach(uint2 texel, float3 from, float3 normal)
 {
@@ -105,17 +126,8 @@ float LampReach(uint2 texel, float3 from, float3 normal)
     [loop]
     for (uint i = 0; i < lampCount; ++i)
     {
-        const float weight = Brightness(LampAt(lamps[i], from, normal));
-        all += weight;
-        if (weight > 0.0 && pick * all < weight)
-        {
+        if (IsPicked(Brightness(LampAt(lamps[i], from, normal)), all, pick))
             picked = i;
-            pick = pick * all / weight;
-        }
-        else if (all > weight)
-        {
-            pick = (pick * all - weight) / (all - weight);
-        }
     }
     if (all <= 0.0)
         return 1.0;
@@ -127,19 +139,112 @@ float LampReach(uint2 texel, float3 from, float3 normal)
     return farthest > 0.0 && IsBlocked(from, normalize(to), farthest, kRayMaskSolid) ? 0.0 : 1.0;
 }
 
+// The light of something that shines by itself.
+float3 ShineOf(float3 glow)
+{
+    return IsNatural() ? LightOf(glow) * kNaturalGlow : glow * kGlowStrength;
+}
+
+// How much of it the aimed rays have at that distance. The others have the rest.
+float AimedShare(float distance)
+{
+    return smoothstep(kAimedFrom, kAimedAlone, distance);
+}
+
+// Adds to some light what the thing shines with that it comes from.
+float3 WithShine(float3 light, SurfaceHit there, float distance)
+{
+    const float3 shine = effects & kRaysForGlow ? ShineOf(there.glow) : 0.0;
+    return there.isAimed ? min(light, kMostBounce) + shine * (1.0 - AimedShare(distance)) : min(light + shine, kMostBounce);
+}
+
+// The light from a place on one of the things that shine, which are each picked as often as they seem to count here.
+float3 AimedLight(uint2 texel, float3 from, float3 normal, uint number, out float3 direction)
+{
+    direction = normal;
+    float all = 0.0;
+    float pick = Scattered(texel, number).x;
+    float chosen = 0.0;
+    uint picked = 0;
+    [loop]
+    for (uint i = 0; i < glowCount; ++i)
+    {
+        const float3 offset = glows[i].middle - from;
+        const float radius = glows[i].radius;
+        const float square = dot(offset, offset);
+        const float above = saturate((dot(offset, normal) + radius) / (sqrt(square) + radius));
+        const float weight = above * glows[i].power / max(square, 0.25 * radius * radius + 0.25);
+        if (IsPicked(weight, all, pick))
+        {
+            picked = i;
+            chosen = weight;
+        }
+    }
+    if (chosen <= 0.0)
+        return 0.0;
+
+    const Glow glow = glows[picked];
+    const RaySurface surface = raySurfaces[glow.surface];
+    if (!surface.stride || !surface.isAimed) // the scene left it out
+        return 0.0;
+    RayHit hit = (RayHit)0;
+    hit.surface = glow.surface;
+    hit.toWorld = float3x4(glow.toWorld[0], glow.toWorld[1], glow.toWorld[2]);
+    float sum = 0.0;
+    [loop]
+    for (uint j = 0; j < kAimedTries; ++j)
+    {
+        // These are new ones each frame, or a texel's frames would always take the same places together.
+        const float2 which = Scattered(texel, number + 1 + 2 * j + 64 * (frame % 1024 + 1));
+        const float2 where = Scattered(texel, number + 2 + 2 * j + 64 * (frame % 1024 + 1));
+        const uint primitive = min(uint(which.x * glow.triangles), glow.triangles - 1);
+        const uint3 corners = CornersOf(surface, primitive);
+        const float3 first = PositionOfCorner(surface, corners.x);
+        const float3 across = mul((float3x3)hit.toWorld, PositionOfCorner(surface, corners.y) - first);
+        const float3 down = mul((float3x3)hit.toWorld, PositionOfCorner(surface, corners.z) - first);
+        const float2 between = float2(1.0 - where.y, where.y) * sqrt(where.x);
+        const float3 offset = mul(hit.toWorld, float4(first, 1.0)) + across * between.x + down * between.y - from;
+        const float distance = max(length(offset), 0.01);
+        const float3 to = offset / distance;
+        const float facing = -0.5 * dot(cross(across, down), to); // times the triangle's area
+        const float weight = saturate(dot(normal, to)) * (glow.turn == 0.0 ? abs(facing) : max(facing * glow.turn, 0.0)) *
+                             AimedShare(distance) / (distance * distance);
+        float random = which.y;
+        float total = sum;
+        if (IsPicked(weight, total, random))
+        {
+            hit.distance = distance;
+            hit.primitive = primitive;
+            hit.between = between;
+            direction = to;
+        }
+        sum = total;
+    }
+    const float reach = hit.distance * 0.998 - 0.01;
+    if (sum <= 0.0 || (surface.alphaReference > 0.0 && !IsSolidAt(hit.surface, hit.primitive, hit.between)) ||
+        IsBlocked(from, direction, reach, kRayMaskSolid, RAY_FLAG_CULL_BACK_FACING_TRIANGLES))
+        return 0.0;
+    const SurfaceHit there = LookAt(hit, direction, kAimedSpread);
+    const float often = sum / float(kAimedTries) * float(glow.triangles) * all / (chosen * 3.14159265);
+    return min(ShineOf(there.glow) * there.shares.x * often, kMostAimed);
+}
+
 // What comes from that direction where nothing is in the way.
 float3 SkyFrom(float3 direction)
 {
     [branch]
     if (!IsNatural())
         return AmbientFrom(direction);
-    const float3 least = natural.sun * kLeastSkyLight;
+    [branch]
+    if (skyLight <= 0.0)
+        return 0.0;
+    const float3 least = natural.sun * (kLeastSkyLight * skyLight);
     RayHit hit;
     [branch]
     if (!FindHit(EyePosition(), direction, 0.0, kSkyDistance, kRayMaskSky, hit))
         return least + AmbientOn(direction);
     const SurfaceHit there = LookAt(hit, direction, kBounceSpread);
-    return LightOf(there.glow + there.colour) * (isNight ? kNightSkyLight : kSkyLight) + least;
+    return LightOf(there.glow + there.colour) * ((isNight ? kNightSkyLight : kSkyLight) * skyLight) + least;
 }
 
 // The light from around on a surface somewhere, which the frame before found if it had that place in it. This way each
@@ -173,7 +278,7 @@ float3 NaturalLightFrom(SurfaceHit there, float3 position, uint2 texel, uint num
     [loop]
     for (uint i = 0; i < lampCount; ++i)
         light += LampAt(lamps[i], position, there.normal);
-    return light * AlbedoOf(there.colour) + LightOf(there.glow) * kNaturalGlow;
+    return light * AlbedoOf(there.colour);
 }
 
 // What a surface that a ray hit gives back of the light on it, and what it shines by itself.
@@ -182,8 +287,10 @@ float3 LightFrom(RayHit hit, float3 from, float3 direction, uint2 texel, uint nu
     const SurfaceHit there = LookAt(hit, direction, kBounceSpread);
     [branch]
     if (IsNatural())
-        return NaturalLightFrom(there, from + direction * hit.distance + there.normal * (0.01 + 0.001 * hit.distance), texel,
-                                number);
+    {
+        const float3 position = from + direction * hit.distance + there.normal * (0.01 + 0.001 * hit.distance);
+        return WithShine(NaturalLightFrom(there, position, texel, number), there, hit.distance);
+    }
     float3 light = 0.0;
     [branch]
     if (effects & kRaysForBounce)
@@ -203,9 +310,7 @@ float3 LightFrom(RayHit hit, float3 from, float3 direction, uint2 texel, uint nu
         light += lerp(AmbientOn(there.normal) * there.colour, AmbientFrom(direction) * hue,
                       saturate(hit.distance / kCornerReach));
     }
-    if (effects & kRaysForGlow)
-        light += there.glow * kGlowStrength;
-    return light;
+    return WithShine(light, there, hit.distance);
 }
 
 // The next see-through thing on the way after the one at that distance.
@@ -216,22 +321,24 @@ bool FindPane(float3 from, float3 direction, float after, float farthest, out Ra
     return nearest < farthest && FindHit(from, direction, nearest, farthest, kRayMaskSeeThrough, pane);
 }
 
-// The same with what shines of the see-through things on the way.
+// The same with what shines of the see-through things on the way, as far as that isn't left to the aimed rays.
 float3 LightThrough(float3 light, float3 from, float3 direction, float farthest)
 {
+    farthest = min(farthest, kAimedAlone);
     float3 shine = 0.0;
     float left = 1.0; // how much of what's farther away still gets here
     RayHit pane = (RayHit)0;
+    pane.distance = kLeastPane;
     [loop]
     for (uint i = 0; i < kMostPanes && (effects & kRaysForGlow); ++i)
     {
         if (!FindPane(from, direction, pane.distance, farthest, pane))
             break;
         const SurfaceHit there = LookAt(pane, direction, kBounceSpread);
-        shine += (IsNatural() ? LightOf(there.glow) * kNaturalGlow : there.glow * kGlowStrength) * (left * there.shares.x);
+        shine += WithShine(0.0, there, pane.distance) * (left * there.shares.x);
         left *= there.shares.y;
     }
-    return min(light * left + shine, kMostBounce);
+    return light * left + shine;
 }
 
 Traced Trace(float4 position : SV_Position)
@@ -288,7 +395,7 @@ Traced Trace(float4 position : SV_Position)
             }
             else if (effects & kRaysForBounce)
             {
-                light = SkyFrom(direction);
+                light = min(SkyFrom(direction), kMostBounce);
             }
             light = LightThrough(light, from, direction, farthest);
             sum += float4(light, open);
@@ -297,6 +404,15 @@ Traced Trace(float4 position : SV_Position)
         }
         sum /= float(raysAround);
         lean /= float(raysAround);
+        [branch]
+        if (glowCount)
+        {
+            float3 direction;
+            const float3 light = AimedLight(uint2(texel), from, normal, 32, direction);
+            sum.xyz += light;
+            lean += float2(dot(direction, side), dot(direction, other)) *
+                    (Brightness(light) / max(dot(direction, normal), kLeastSlant));
+        }
         traced.soft = float4(sum.xyz, effects & kRaysForCorners ? sum.w : 1.0);
         if (IsNatural()) // whose light has the corners' shade in it already
         {
@@ -622,7 +738,8 @@ float Meter(float4 position : SV_Position) : SV_Target0
         sum += log2(max(light, 1e-3)) * weight;
         weights += weight;
     }
-    const float wanted = clamp(pow(natural.exposure / exp2(sum / weights), kAdapts), kLeastExposure, kMostExposure);
+    const float light = exp2(sum / weights) / lightAmount; // an eye would make up for what the options change
+    const float wanted = clamp(pow(natural.exposure / light, kAdapts), kLeastExposure, kMostExposure);
     return adaptation < 1.0 ? lerp(meter.Load(int3(0, 0, 0)), wanted, adaptation) : wanted;
 }
 

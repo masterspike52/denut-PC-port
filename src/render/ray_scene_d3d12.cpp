@@ -180,11 +180,11 @@ RaySceneD3D12::SizesOf(const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUT
     return sizes;
 }
 
-void RaySceneD3D12::Begin(uint64_t finished)
+void RaySceneD3D12::Begin(uint64_t finished, size_t count)
 {
     m_places.clear();
     m_bentPlaces.clear();
-    m_surfaces.clear();
+    m_surfaces.assign(count, {});
     m_dispatches.clear();
     m_builds.clear();
     m_bent.clear();
@@ -285,11 +285,11 @@ uint64_t RaySceneD3D12::Bend(const RayMeshSource& mesh, const RayBones& bones)
     return known->second;
 }
 
-void RaySceneD3D12::Add(const RayInstance& instance, const RayMeshSource& mesh, const RayBones& bones, uint32_t table,
-                        std::span<const RayPlace> places, std::shared_ptr<RayTree>* tree)
+void RaySceneD3D12::Add(uint32_t number, const RayInstance& instance, const RayMeshSource& mesh, const RayBones& bones,
+                        uint32_t table, std::span<const RayPlace> places, std::shared_ptr<RayTree>* tree)
 {
-    if (mesh.count < 3 || !mesh.stride || !mesh.copies || mesh.vertexBytes < mesh.stride || places.empty() ||
-        m_places.size() + places.size() > kMostPlaces)
+    if (number >= m_surfaces.size() || mesh.count < 3 || !mesh.stride || !mesh.copies ||
+        mesh.vertexBytes < mesh.stride || places.empty() || m_places.size() + places.size() > kMostPlaces)
         return;
     RaySurface surface = instance.surface;
     surface.table = table;
@@ -323,8 +323,7 @@ void RaySceneD3D12::Add(const RayInstance& instance, const RayMeshSource& mesh, 
         address = (*tree)->Address();
     }
 
-    const auto number = static_cast<uint32_t>(m_surfaces.size());
-    m_surfaces.push_back(surface);
+    m_surfaces[number] = surface;
     for (const RayPlace& place : places)
     {
         D3D12_RAYTRACING_INSTANCE_DESC desc = {};

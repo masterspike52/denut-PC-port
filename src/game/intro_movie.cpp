@@ -201,11 +201,6 @@ uint32_t IntroMovieThread(void*)
     g_introMovie = nullptr;
     XMPRestoreBackgroundMusic();
 
-    if (g_discReadFailed)
-    {
-        for (;;)
-            D3DDevice_Swap(g_device, g_frontBuffers[g_frontBufferIndex], nullptr);
-    }
     D3DDevice_ReleaseThread(g_device);
     std::atomic_thread_fence(std::memory_order_seq_cst); // eieio
     g_device->ownerThreadId = 0;

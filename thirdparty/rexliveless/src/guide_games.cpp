@@ -6,15 +6,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
-#include <iterator>
+#include <filesystem>
+#include <functional>
 #include <map>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "guide_dialog.h"
-#include "image.h"
 
 namespace rexglue_guide {
 
@@ -23,11 +22,14 @@ using assets::Sound;
 
 namespace {
 
-std::string ReadFile(const std::string& path) {
-  if (path.empty()) return {};
-  std::ifstream file(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), std::ios::binary);
-  if (!file) return {};
-  return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+std::span<const uint8_t> BytesOf(const std::string& file) {
+  return {reinterpret_cast<const uint8_t*>(file.data()), file.size()};
+}
+
+// On the thread for files.
+std::string ReadImage(const std::function<std::string(uint32_t)>& path_of, uint32_t id) {
+  const std::string path = path_of(id);
+  return path.empty() ? std::string() : ReadFile(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())));
 }
 
 }  // namespace
@@ -65,16 +67,13 @@ ImTextureID GuideDialog::GameIcon(const std::string& title_id, int64_t version, 
     std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return GameGamerpicTexture(id, "8000", false, loading);
   }
-  const std::string key = title_id + "_" + std::to_string(version);
-  if (auto it = game_icons_.find(key); it != game_icons_.end()) return it->second;
-  const std::string file = backend_->TitleIcon(title_id, version);
-  if (file.empty()) {
-    if (loading) *loading = true;
-    return 0;  // downloading
+  const std::string key = "game_icon:" + title_id + "_" + std::to_string(version);
+  if (!textures_.Has(key)) {
+    const std::string file = backend_->TitleIcon(title_id, version);
+    if (!file.empty()) textures_.Picture(key, BytesOf(file));
   }
-  int w = 0, h = 0;
-  const std::vector<uint8_t> rgba = image::Decode(file.data(), file.size(), &w, &h);
-  return game_icons_[key] = rgba.empty() ? ImTextureID(0) : textures_.Rgba("game_icon:" + key, rgba.data(), w, h);
+  if (loading) *loading = !textures_.Has(key) || textures_.Making(key);
+  return textures_.Find(key);
 }
 
 namespace {
@@ -269,8 +268,8 @@ void GuideDialog::WatchAchievements() {
     const auto a = std::find_if(list.begin(), list.end(), [id](const Achievement& e) { return e.id == id; });
     if (a == list.end()) continue;
     Toast t;
-    t.icon = AchievementIcon(id);
-    if (!t.icon) t.glyph = Glyph::kTrophy;
+    t.achievement = id;
+    t.glyph = Glyph::kTrophy;
     t.line1 = "Achievement unlocked";
     t.line2 = std::to_string(a->gamerscore) + "G - " + a->label;
     ShowToast(std::move(t));
@@ -303,12 +302,14 @@ void GuideDialog::ReportTitle() {
 
 ImTextureID GuideDialog::AchievementIcon(uint32_t id) {
   const std::string key = "achievement:" + std::to_string(id);
-  if (auto it = achievement_icons_.find(id); it != achievement_icons_.end()) return it->second;
-  const std::string file = config_.achievement_image ? ReadFile(config_.achievement_image(id)) : std::string();
-  const ImTextureID icon =
-      file.empty() ? ImTextureID(0)
-                   : textures_.Picture(key, std::span(reinterpret_cast<const uint8_t*>(file.data()), file.size()));
-  return achievement_icons_[id] = icon;
+  if (config_.achievement_image && achievement_icons_read_.insert(id).second) {
+    disk_.Do([this, key, id, path_of = config_.achievement_image]() -> Worker::Then {
+      const std::string file = ReadImage(path_of, id);
+      if (file.empty()) return {};
+      return [this, key, file] { textures_.Picture(key, BytesOf(file)); };
+    });
+  }
+  return textures_.Find(key);
 }
 
 // An admin's Guide gives the server the running game's achievement icons it
@@ -323,8 +324,11 @@ void GuideDialog::UploadAchievementIcons(Backend& backend, const std::string& ti
     }
     for (const Achievement& a : config_.achievements()) {
       if (std::find(have.begin(), have.end(), a.id) != have.end()) continue;
-      std::string file = ReadFile(config_.achievement_image(a.id));
-      if (!file.empty()) backend.UploadAchievementIcon(title_id, a.id, std::move(file), nullptr);
+      disk_.Do([&backend, title_id, id = a.id, path_of = config_.achievement_image]() -> Worker::Then {
+        const std::string file = ReadImage(path_of, id);
+        if (file.empty()) return {};
+        return [&backend, title_id, id, file] { backend.UploadAchievementIcon(title_id, id, file, nullptr); };
+      });
     }
   });
 }
@@ -332,11 +336,13 @@ void GuideDialog::UploadAchievementIcons(Backend& backend, const std::string& ti
 // Another player's achievement in a game the server has its icon for.
 ImTextureID GuideDialog::RemoteAchievementIcon(const std::string& title_id, uint32_t id, int64_t version,
                                                bool* loading) {
-  const std::string file = backend_->AchievementIconImage(title_id, id, version);
-  if (loading) *loading = file.empty();
-  if (file.empty()) return 0;
   const std::string key = "ach:" + title_id + "/" + std::to_string(id) + "_" + std::to_string(version);
-  return textures_.Picture(key, std::span(reinterpret_cast<const uint8_t*>(file.data()), file.size()));
+  if (!textures_.Has(key)) {
+    const std::string file = backend_->AchievementIconImage(title_id, id, version);
+    if (!file.empty()) textures_.Picture(key, BytesOf(file));
+  }
+  if (loading) *loading = !textures_.Has(key) || textures_.Making(key);
+  return textures_.Find(key);
 }
 
 }  // namespace rexglue_guide

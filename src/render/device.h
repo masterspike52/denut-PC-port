@@ -58,6 +58,7 @@ struct DeviceImpl : D3DDevice
     float pointSizeMax;
     const float (*motion)[4]; // DrawState's, in the arena that the next command goes in
     bool drawsTogether;       // D3DDevice_SetDrawsTogether's
+    bool drawsGlow;           // DrawState's isGlow
     RayNotes rayNotes;        // D3DDevice_NoteForRays's
     uint8_t rayMask;
 

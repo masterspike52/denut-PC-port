@@ -13,6 +13,8 @@
 #include <ctime>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -21,6 +23,7 @@
 #include "assets.h"
 #include "backend.h"
 #include "http.h"
+#include "worker.h"
 
 namespace rexglue_guide {
 namespace {
@@ -64,8 +67,7 @@ std::string PathSegment(const std::string& s) {
 std::string ErrorOf(const http::Response& r) {
   if (r.status == 0) return r.error.empty() ? "Can't reach the RexLiveless server." : r.error;
   try {
-    const json j = json::parse(r.body);
-    if (j.contains("error")) return j["error"].get<std::string>();
+    if (r.json.contains("error")) return r.json["error"].get<std::string>();
   } catch (...) {
   }
   return "The RexLiveless server had a problem (" + std::to_string(r.status) + ").";
@@ -80,15 +82,63 @@ NotificationKind KindOf(const std::string& kind) {
   return NotificationKind::kSystem;
 }
 
+// The pictures of one folder, each kept in memory once it's been used. They are
+// read and written by `disk`.
+class PictureFolder {
+ public:
+  PictureFolder(Worker& disk, std::filesystem::path dir, std::string extension)
+      : disk_(disk), dir_(std::move(dir)), extension_(std::move(extension)) {}
+
+  // A picture's file, or empty. *absent: the folder hasn't got it, so it has to
+  // come from the server; false while the disk is still being asked.
+  std::string Find(const std::string& name, bool* absent) {
+    *absent = false;
+    const auto [it, is_new] = pictures_.try_emplace(name);
+    if (is_new) {
+      disk_.Do([this, name, path = PathOf(name)]() -> Worker::Then {
+        auto file = std::make_shared<std::string>(ReadFile(path));
+        return [this, name, file] {
+          Picture& picture = pictures_[name];
+          if (picture.file.empty()) picture.file = std::move(*file);
+          picture.looked = true;
+        };
+      });
+    }
+    *absent = it->second.looked && it->second.file.empty();
+    return it->second.file;
+  }
+
+  void Put(const std::string& name, const std::string& file) {
+    pictures_[name] = {file, true};
+    disk_.Do([path = PathOf(name), file]() -> Worker::Then {
+      WriteFile(path, file);
+      return {};
+    });
+  }
+
+ private:
+  struct Picture {
+    std::string file;
+    bool looked = false;
+  };
+  std::filesystem::path PathOf(const std::string& name) const { return dir_ / (name + extension_); }
+
+  Worker& disk_;
+  std::filesystem::path dir_;
+  std::string extension_;
+  std::map<std::string, Picture> pictures_;
+};
+
 class ServerBackend final : public Backend {
  public:
-  explicit ServerBackend(std::filesystem::path data_dir)
+  ServerBackend(std::filesystem::path data_dir, Worker::Runner disk)
       : account_path_(data_dir / "account.json"),
-        gamerpic_dir_(data_dir / "gamerpics"),
-        theme_dir_(data_dir / "themes"),
-        title_dir_(data_dir / "titles"),
-        game_gamerpic_dir_(data_dir / "game_gamerpics"),
-        achievement_icon_dir_(data_dir / "achievement_icons") {
+        disk_(std::move(disk)),
+        gamerpics_(disk_, data_dir / "gamerpics", ".png"),
+        theme_images_(disk_, data_dir / "themes", ".img"),
+        title_icons_(disk_, data_dir / "titles", ".img"),
+        game_gamerpics_(disk_, data_dir / "game_gamerpics", ".png"),
+        achievement_icons_(disk_, data_dir / "achievement_icons", ".img") {
     const char* env = std::getenv("REXLIVELESS_SERVER");
     server_url_ = env && *env ? env : kDefaultServer;
     http::ParseUrl(server_url_, &endpoint_);
@@ -106,6 +156,7 @@ class ServerBackend final : public Backend {
 
   void Update(double now) override {
     now_ = now;
+    disk_.Pump();
     worker_.Pump();
     images_.Pump();
     PumpGameGamerpics();
@@ -148,7 +199,7 @@ class ServerBackend final : public Backend {
       me_ = remembered_;
       signed_in_ = true;
       last_sync_ = now_;
-      if (r.status == 200) ApplySync(r.body);
+      if (r.status == 200) ApplySync(r.json);
       PublishSnapshot();
       done({});
     });
@@ -242,12 +293,13 @@ class ServerBackend final : public Backend {
     // Unlocks are stored per install, not per account. The first account
     // signed in here owns everything already unlocked; any other account only
     // gets what was unlocked after it first signed in on this install.
-    const int64_t since = AchievementsSince(me_.xuid);
+    const std::optional<int64_t> since = AchievementsSince(me_.xuid);
+    if (!since) return;  // on a later report
     json list = json::array();
     std::vector<uint32_t> ids;
     for (const auto& a : unlocked) {
       if (reported_.count(a.id)) continue;
-      if (a.unlocked < since) {
+      if (a.unlocked < *since) {
         reported_.insert(a.id);
         continue;
       }
@@ -262,7 +314,7 @@ class ServerBackend final : public Backend {
            if (r.status != 200) return;
            reported_.insert(ids.begin(), ids.end());
            try {
-             me_.gamerscore = json::parse(r.body).value("gamerscore", me_.gamerscore);
+             me_.gamerscore = r.json.value("gamerscore", me_.gamerscore);
            } catch (...) {
            }
          });
@@ -301,13 +353,9 @@ class ServerBackend final : public Backend {
                    if (r.status != 200) return done({false, ErrorOf(r)});
                    std::string note;  // e.g. others see it once an admin trusts the account
                    try {
-                     const json j = json::parse(r.body);
-                     note = j.value("note", "");
-                     const int gamerpic = j.value("gamerpic", 0);
-                     gamerpic_png_[gamerpic] = png;
-                     std::error_code ec;
-                     std::filesystem::create_directories(gamerpic_dir_, ec);
-                     std::ofstream(gamerpic_dir_ / (std::to_string(gamerpic) + ".png"), std::ios::binary | std::ios::trunc) << png;
+                     note = r.json.value("note", "");
+                     const int gamerpic = r.json.value("gamerpic", 0);
+                     gamerpics_.Put(std::to_string(gamerpic), png);
                      own_photo_ = gamerpic;
                      me_.gamerpic = remembered_.gamerpic = gamerpic;
                      SaveAccount();
@@ -323,28 +371,21 @@ class ServerBackend final : public Backend {
   // never changes picture, so the copy there never goes stale.
   std::string ServerGamerpic(int gamerpic) override {
     if (gamerpic < kFirstServerGamerpic) return {};
-    if (auto it = gamerpic_png_.find(gamerpic); it != gamerpic_png_.end()) return it->second;
-    const auto path = gamerpic_dir_ / (std::to_string(gamerpic) + ".png");
-    if (std::ifstream file(path, std::ios::binary); file) {
-      std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      if (!png.empty()) return gamerpic_png_[gamerpic] = std::move(png);
-    }
-    if (gamerpic_requested_.insert(gamerpic).second) {
+    bool absent = false;
+    std::string png = gamerpics_.Find(std::to_string(gamerpic), &absent);
+    if (absent && gamerpic_requested_.insert(gamerpic).second) {
       // Signed in: a player's own photo is only theirs to see until an admin
       // trusts them.
       worker_.Post(endpoint_, "GET", "/api/gamerpics/" + std::to_string(gamerpic), "", token_,
-                   [this, gamerpic, path](const http::Response& r) {
+                   [this, gamerpic](const http::Response& r) {
                      if (r.status != 200 || r.body.empty()) {
                        gamerpic_requested_.erase(gamerpic);  // asked again on a later draw
                        return;
                      }
-                     std::error_code ec;
-                     std::filesystem::create_directories(gamerpic_dir_, ec);
-                     std::ofstream(path, std::ios::binary | std::ios::trunc) << r.body;
-                     gamerpic_png_[gamerpic] = r.body;
+                     gamerpics_.Put(std::to_string(gamerpic), r.body);
                    });
     }
-    return {};
+    return png;
   }
 
   const std::vector<ServerTheme>& themes() const override { return themes_; }
@@ -361,7 +402,7 @@ class ServerBackend final : public Backend {
     }
     Post("POST", id ? "/api/themes/" + std::to_string(id) : "/api/themes", body, [this, done](const http::Response& r) {
       if (r.status != 200) return done({false, ErrorOf(r)}, 0);
-      done({}, StoreTheme(r.body));
+      done({}, StoreTheme(r.json));
     });
   }
 
@@ -369,7 +410,7 @@ class ServerBackend final : public Backend {
     const std::string path = "/api/themes/" + std::to_string(id) + "/image";
     auto finish = [this, done](const http::Response& r) {
       if (r.status != 200) return done({false, ErrorOf(r)});
-      StoreTheme(r.body);
+      StoreTheme(r.json);
       done({});
     };
     if (image.empty()) {
@@ -383,7 +424,7 @@ class ServerBackend final : public Backend {
   void LikeTheme(int id, bool like, Callback done) override {
     Post("POST", "/api/themes/" + std::to_string(id) + "/like", {{"like", like}}, [this, done](const http::Response& r) {
       if (r.status != 200) return done({false, ErrorOf(r)});
-      StoreTheme(r.body);
+      StoreTheme(r.json);
       done({});
     });
   }
@@ -402,23 +443,16 @@ class ServerBackend final : public Backend {
   // new file.
   std::string ThemeImage(int id, int64_t updated) override {
     const std::string name = std::to_string(id) + "_" + std::to_string(updated);
-    if (auto it = theme_images_.find(name); it != theme_images_.end()) return it->second;
-    const auto path = theme_dir_ / (name + ".img");
-    if (std::ifstream file(path, std::ios::binary); file) {
-      std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      if (!image.empty()) return theme_images_[name] = std::move(image);
-    }
-    if (theme_images_requested_.insert(name).second) {
+    bool absent = false;
+    std::string image = theme_images_.Find(name, &absent);
+    if (absent && theme_images_requested_.insert(name).second) {
       const std::string url = "/api/themes/" + std::to_string(id) + "/image?v=" + std::to_string(updated);
-      worker_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
-        if (r.status != 200 || r.body.empty()) return;  // not asked again: the picture is gone
-        std::error_code ec;
-        std::filesystem::create_directories(theme_dir_, ec);
-        std::ofstream(path, std::ios::binary | std::ios::trunc) << r.body;
-        theme_images_[name] = r.body;
+      worker_.Post(endpoint_, "GET", url, "", "", [this, name](const http::Response& r) {
+        // Not asked for again when it's gone.
+        if (r.status == 200 && !r.body.empty()) theme_images_.Put(name, r.body);
       });
     }
-    return {};
+    return image;
   }
 
   const TitleInfo* title(const std::string& title_id) const override {
@@ -430,23 +464,16 @@ class ServerBackend final : public Backend {
   std::string TitleIcon(const std::string& title_id, int64_t version) override {
     if (!version) return {};
     const std::string name = title_id + "_" + std::to_string(version);
-    if (auto it = title_icons_.find(name); it != title_icons_.end()) return it->second;
-    const auto path = title_dir_ / (name + ".img");
-    if (std::ifstream file(path, std::ios::binary); file) {
-      std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      if (!image.empty()) return title_icons_[name] = std::move(image);
-    }
-    if (title_icons_requested_.insert(name).second) {
+    bool absent = false;
+    std::string image = title_icons_.Find(name, &absent);
+    if (absent && title_icons_requested_.insert(name).second) {
       const std::string url = "/api/titles/" + title_id + "/icon?v=" + std::to_string(version);
-      worker_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
-        if (r.status != 200 || r.body.empty()) return;  // not asked again: the icon is gone
-        std::error_code ec;
-        std::filesystem::create_directories(title_dir_, ec);
-        std::ofstream(path, std::ios::binary | std::ios::trunc) << r.body;
-        title_icons_[name] = r.body;
+      worker_.Post(endpoint_, "GET", url, "", "", [this, name](const http::Response& r) {
+        // Not asked for again when it's gone.
+        if (r.status == 200 && !r.body.empty()) title_icons_.Put(name, r.body);
       });
     }
-    return {};
+    return image;
   }
 
   void ReportTitleInfo(const std::string& title_id, const std::string& name, uint32_t achievements_total,
@@ -463,7 +490,7 @@ class ServerBackend final : public Backend {
            if (r.status != 200) return;
            title_reported_ = title_id;
            try {
-             const TitleInfo t = ParseTitle(json::parse(r.body).at("title"));
+             const TitleInfo t = ParseTitle(r.json.at("title"));
              titles_[t.title_id] = t;
            } catch (...) {
            }
@@ -475,7 +502,7 @@ class ServerBackend final : public Backend {
       if (r.status != 200) return done({false, ErrorOf(r)}, {});
       std::vector<PlayedGame> games;
       try {
-        for (const json& g : json::parse(r.body).value("games", json::array())) {
+        for (const json& g : r.json.value("games", json::array())) {
           games.push_back({.title_id = g.value("title_id", ""),
                            .name = g.value("name", ""),
                            .icon = g.value("icon", int64_t(0)),
@@ -499,12 +526,11 @@ class ServerBackend final : public Backend {
       if (r.status != 200) return done({false, ErrorOf(r)}, {});
       PlayedGameDetail detail;
       try {
-        const json j = json::parse(r.body);
-        for (const json& a : j.value("achievements", json::array())) {
+        for (const json& a : r.json.value("achievements", json::array())) {
           detail.achievements.push_back({a.value("id", 0u), a.value("gamerscore", 0u), a.value("label", ""),
                                          a.value("unlocked", int64_t(0)), a.value("icon", int64_t(0))});
         }
-        for (const json& b : j.value("boards", json::array())) {
+        for (const json& b : r.json.value("boards", json::array())) {
           detail.boards.push_back({b.value("id", 0u), b.value("name", ""), b.value("rank", 0u), b.value("total", 0u),
                                    b.value("rating", 0.0)});
         }
@@ -526,7 +552,7 @@ class ServerBackend final : public Backend {
         try {
           if (r.status != 200) throw std::runtime_error(ErrorOf(r));
           std::vector<GamerpicGame> games;
-          for (const json& g : json::parse(r.body).value("titles", json::array())) {
+          for (const json& g : r.json.value("titles", json::array())) {
             games.push_back({g.value("id", ""), g.value("name", ""), g.value("count", 0)});
           }
           gamerpic_games_ = std::move(games);
@@ -547,7 +573,7 @@ class ServerBackend final : public Backend {
       if (r.status != 200) return done({false, ErrorOf(r)}, {});
       std::vector<std::string> ids;
       try {
-        for (const json& id : json::parse(r.body).value("ids", json::array())) ids.push_back(id.get<std::string>());
+        for (const json& id : r.json.value("ids", json::array())) ids.push_back(id.get<std::string>());
       } catch (...) {
         return done({false, "The server's answer couldn't be read."}, {});
       }
@@ -560,12 +586,9 @@ class ServerBackend final : public Backend {
   std::string GameGamerpicImage(const std::string& title_id, const std::string& id, bool* missing, bool fetch) override {
     const std::string name = title_id + "_" + id;
     if (missing) *missing = game_gamerpic_missing_.count(name) > 0;
-    if (auto it = game_gamerpic_png_.find(name); it != game_gamerpic_png_.end()) return it->second;
-    const auto path = game_gamerpic_dir_ / (name + ".png");
-    if (std::ifstream file(path, std::ios::binary); file) {
-      std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      if (!png.empty()) return game_gamerpic_png_[name] = std::move(png);
-    }
+    bool absent = false;
+    std::string png = game_gamerpics_.Find(name, &absent);
+    if (!absent) return png;
     if (!fetch || game_gamerpic_missing_.count(name) || game_gamerpic_requested_.count(name)) return {};
     if (auto it = game_gamerpic_retry_at_.find(name); it != game_gamerpic_retry_at_.end() && now_ < it->second) return {};
     // Wanted (PumpGameGamerpics sends for it).
@@ -577,7 +600,7 @@ class ServerBackend final : public Backend {
     Post("POST", "/api/profile/game-gamerpic", {{"title_id", title_id}, {"id", id}}, [this, done](const http::Response& r) {
       if (r.status != 200) return done({false, ErrorOf(r)});
       try {
-        me_.gamerpic = json::parse(r.body).at("profile").value("gamerpic", me_.gamerpic);
+        me_.gamerpic = r.json.at("profile").value("gamerpic", me_.gamerpic);
       } catch (...) {
       }
       SaveAccount();
@@ -596,7 +619,7 @@ class ServerBackend final : public Backend {
                    std::vector<uint32_t> ids;
                    try {
                      // Named, as items() only points at it: C++20 drops it before the loop.
-                     const json icons = json::parse(r.body).value("icons", json::object());
+                     const json icons = r.json.value("icons", json::object());
                      for (const auto& [id, version] : icons.items()) {
                        ids.push_back(uint32_t(std::strtoul(id.c_str(), nullptr, 10)));
                      }
@@ -621,24 +644,17 @@ class ServerBackend final : public Backend {
   std::string AchievementIconImage(const std::string& title_id, uint32_t id, int64_t version) override {
     if (!version) return {};
     const std::string name = title_id + "_" + std::to_string(id) + "_" + std::to_string(version);
-    if (auto it = achievement_icons_.find(name); it != achievement_icons_.end()) return it->second;
-    const auto path = achievement_icon_dir_ / (name + ".img");
-    if (std::ifstream file(path, std::ios::binary); file) {
-      std::string image((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-      if (!image.empty()) return achievement_icons_[name] = std::move(image);
-    }
-    if (achievement_icons_requested_.insert(name).second) {
+    bool absent = false;
+    std::string image = achievement_icons_.Find(name, &absent);
+    if (absent && achievement_icons_requested_.insert(name).second) {
       const std::string url = "/api/titles/" + title_id + "/achievements/" + std::to_string(id) + "/icon?v=" +
                               std::to_string(version);
-      images_.Post(endpoint_, "GET", url, "", "", [this, name, path](const http::Response& r) {
-        if (r.status != 200 || r.body.empty()) return;  // not asked again: the icon is gone
-        std::error_code ec;
-        std::filesystem::create_directories(achievement_icon_dir_, ec);
-        std::ofstream(path, std::ios::binary | std::ios::trunc) << r.body;
-        achievement_icons_[name] = r.body;
+      images_.Post(endpoint_, "GET", url, "", "", [this, name](const http::Response& r) {
+        // Not asked for again when it's gone.
+        if (r.status == 200 && !r.body.empty()) achievement_icons_.Put(name, r.body);
       });
     }
-    return {};
+    return image;
   }
 
   bool connected() const override { return connected_; }
@@ -692,7 +708,7 @@ class ServerBackend final : public Backend {
         return;
       }
       failed_syncs_ = 0;
-      ApplySync(r.body);
+      ApplySync(r.json);
     });
   }
 
@@ -701,9 +717,8 @@ class ServerBackend final : public Backend {
   void FinishLogin(const http::Response& r, const Callback& done) {
     if (r.status != 200) return done({false, ErrorOf(r)});
     try {
-      const json j = json::parse(r.body);
-      token_ = j.at("token").get<std::string>();
-      me_ = ParseProfile(j.at("profile"));
+      token_ = r.json.at("token").get<std::string>();
+      me_ = ParseProfile(r.json.at("profile"));
     } catch (...) {
       return done({false, "The RexLiveless server sent a bad answer."});
     }
@@ -717,13 +732,8 @@ class ServerBackend final : public Backend {
     done({});
   }
 
-  void ApplySync(const std::string& body) {
-    json j;
-    try {
-      j = json::parse(body);
-    } catch (...) {
-      return;
-    }
+  void ApplySync(const json& j) {
+    if (!j.is_object()) return;
     const bool was_connected = connected_;
     connected_ = true;
     if (!was_connected && !first_sync_ && on_notification) {
@@ -834,11 +844,10 @@ class ServerBackend final : public Backend {
         return;
       }
       try {
-        const json j = json::parse(r.body);
         std::vector<ServerTheme> themes;
-        for (const json& t : j.value("themes", json::array())) themes.push_back(ParseTheme(t));
+        for (const json& t : r.json.value("themes", json::array())) themes.push_back(ParseTheme(t));
         themes_ = std::move(themes);
-        themes_version_ = j.value("version", "");
+        themes_version_ = r.json.value("version", "");
       } catch (...) {
       }
     });
@@ -859,10 +868,9 @@ class ServerBackend final : public Backend {
       game_gamerpic_wanted_.erase(newest);
       game_gamerpic_requested_.insert(name);
       ++game_gamerpics_in_flight_;
-      const auto path = game_gamerpic_dir_ / (name + ".png");
       static const http::Endpoint kCdn{"assets.xboxgamer.pics", 443, true};
       images_.Post(kCdn, "GET", "/titles/" + want.title_id + "/" + want.id + ".png", "", "",
-                   [this, name, path](const http::Response& r) {
+                   [this, name](const http::Response& r) {
                      --game_gamerpics_in_flight_;
                      game_gamerpic_requested_.erase(name);
                      if (r.status != 200 || r.body.empty()) {
@@ -871,10 +879,7 @@ class ServerBackend final : public Backend {
                        else game_gamerpic_retry_at_[name] = now_ + 15.0;
                        return;
                      }
-                     std::error_code ec;
-                     std::filesystem::create_directories(game_gamerpic_dir_, ec);
-                     std::ofstream(path, std::ios::binary | std::ios::trunc) << r.body;
-                     game_gamerpic_png_[name] = r.body;
+                     game_gamerpics_.Put(name, r.body);
                    });
     }
   }
@@ -890,14 +895,13 @@ class ServerBackend final : public Backend {
         return;
       }
       try {
-        const json j = json::parse(r.body);
         std::map<std::string, TitleInfo> titles;
-        for (const json& t : j.value("titles", json::array())) {
+        for (const json& t : r.json.value("titles", json::array())) {
           TitleInfo info = ParseTitle(t);
           titles[info.title_id] = std::move(info);
         }
         titles_ = std::move(titles);
-        titles_version_ = j.value("version", "");
+        titles_version_ = r.json.value("version", "");
       } catch (...) {
       }
     });
@@ -938,9 +942,9 @@ class ServerBackend final : public Backend {
   }
 
   // A theme the server sent back after a change, into the list; its id.
-  int StoreTheme(const std::string& body) {
+  int StoreTheme(const json& answer) {
     try {
-      const ServerTheme theme = ParseTheme(json::parse(body).at("theme"));
+      const ServerTheme theme = ParseTheme(answer.at("theme"));
       auto it = std::find_if(themes_.begin(), themes_.end(), [&](const ServerTheme& t) { return t.id == theme.id; });
       if (it != themes_.end()) *it = theme;
       else themes_.insert(themes_.begin(), theme);
@@ -955,7 +959,7 @@ class ServerBackend final : public Backend {
     worker_.Post(endpoint_, "GET", "/api/gamerpics", "", "", [this](const http::Response& r) {
       if (r.status != 200) return;
       try {
-        ApplyGamerpicList(json::parse(r.body));
+        ApplyGamerpicList(r.json);
       } catch (...) {
       }
     });
@@ -1000,12 +1004,7 @@ class ServerBackend final : public Backend {
     }
   }
 
-  // Written whole to account.json.tmp, then moved over account.json, so a
-  // failed or cut-short write never leaves half a file.
   void SaveAccount() {
-    std::error_code ec;
-    std::filesystem::create_directories(account_path_.parent_path(), ec);
-    if (ec) return;
     char xuid[17];
     std::snprintf(xuid, sizeof(xuid), "%016llX", static_cast<unsigned long long>(remembered_.xuid));
     const json j = {{"server", server_url_},
@@ -1013,20 +1012,10 @@ class ServerBackend final : public Backend {
                     {"gamertag", remembered_.gamertag},
                     {"xuid", xuid},
                     {"gamerpic", remembered_.gamerpic}};
-    std::filesystem::path temp = account_path_;
-    temp += ".tmp";
-    {
-      std::ofstream file(temp, std::ios::trunc);
-      if (!file) return;
-      file << j.dump(2);
-      file.close();
-      if (!file) {
-        std::filesystem::remove(temp, ec);
-        return;
-      }
-    }
-    std::filesystem::rename(temp, account_path_, ec);
-    if (ec) std::filesystem::remove(temp, ec);
+    disk_.Do([path = account_path_, text = j.dump(2)]() -> Worker::Then {
+      WriteFile(path, text);
+      return {};
+    });
   }
 
   void ForgetToken() {
@@ -1035,19 +1024,25 @@ class ServerBackend final : public Backend {
   }
 
   // <data dir>/achievements.json: {"owner": xuid, "accounts": {xuid: first sign-in}}.
-  // Returns the earliest unlock time that counts for this account (0 = all).
-  int64_t AchievementsSince(uint64_t xuid) {
+  // Returns the earliest unlock time that counts for this account (0 = all), or
+  // nothing while the disk is still being asked.
+  std::optional<int64_t> AchievementsSince(uint64_t xuid) {
     if (!xuid) return INT64_MAX;
     if (xuid == since_xuid_) return since_;
     since_xuid_ = xuid;
-    since_ = ReadAchievementsSince(xuid);
+    since_.reset();
+    disk_.Do([this, xuid, path = account_path_.parent_path() / "achievements.json"]() -> Worker::Then {
+      const int64_t since = ReadAchievementsSince(path, xuid);
+      return [this, xuid, since] {
+        if (since_xuid_ == xuid) since_ = since;
+      };
+    });
     return since_;
   }
 
-  int64_t ReadAchievementsSince(uint64_t xuid) {
+  static int64_t ReadAchievementsSince(const std::filesystem::path& path, uint64_t xuid) {
     char key[17];
     std::snprintf(key, sizeof(key), "%016llX", static_cast<unsigned long long>(xuid));
-    const auto path = account_path_.parent_path() / "achievements.json";
     json j = json::object();
     if (std::ifstream file(path); file) {
       try {
@@ -1056,6 +1051,7 @@ class ServerBackend final : public Backend {
         j = json::object();
       }
     }
+    if (!j.is_object()) j = json::object();
     bool changed = false;
     if (!j.contains("owner") || !j["owner"].is_string()) {
       j["owner"] = key;
@@ -1066,17 +1062,18 @@ class ServerBackend final : public Backend {
       j["accounts"][key] = int64_t(std::time(nullptr));
       changed = true;
     }
-    if (changed) std::ofstream(path, std::ios::trunc) << j.dump(2);
+    if (changed) WriteFile(path, j.dump(2));
     if (j["owner"].get<std::string>() == key) return 0;
-    return j["accounts"][key].get<int64_t>();
+    return j["accounts"][key].is_number() ? j["accounts"][key].get<int64_t>() : 0;
   }
 
   std::filesystem::path account_path_;
-  std::filesystem::path gamerpic_dir_;
-  std::filesystem::path theme_dir_;
-  std::filesystem::path title_dir_;
-  std::filesystem::path game_gamerpic_dir_;
-  std::filesystem::path achievement_icon_dir_;
+  Worker disk_;
+  PictureFolder gamerpics_;
+  PictureFolder theme_images_;
+  PictureFolder title_icons_;
+  PictureFolder game_gamerpics_;
+  PictureFolder achievement_icons_;  // "<title>_<id>_<version>"
   std::string server_url_;
   http::Endpoint endpoint_;
   http::Worker worker_;
@@ -1099,7 +1096,6 @@ class ServerBackend final : public Backend {
   std::vector<int> server_gamerpics_;
   int own_photo_ = 0;  // the account's uploaded photo, 0 if none
   bool gamerpics_listed_ = false;
-  std::map<int, std::string> gamerpic_png_;
   std::set<int> gamerpic_requested_;
   std::vector<ServerTheme> themes_;
   std::string themes_version_;
@@ -1107,10 +1103,8 @@ class ServerBackend final : public Backend {
   bool themes_in_flight_ = false;
   int theme_quota_ = 0;
   bool is_admin_ = false;
-  std::map<std::string, std::string> achievement_icons_;  // "<title>_<id>_<version>" -> file
   std::set<std::string> achievement_icons_requested_;
   int theme_in_use_ = 0;
-  std::map<std::string, std::string> theme_images_;
   std::set<std::string> theme_images_requested_;
   std::map<std::string, TitleInfo> titles_;
   std::string titles_version_;
@@ -1118,14 +1112,12 @@ class ServerBackend final : public Backend {
   bool titles_in_flight_ = false;
   std::string title_reported_;  // this session's ReportTitleInfo went through
   bool title_report_in_flight_ = false;
-  std::map<std::string, std::string> title_icons_;
   std::set<std::string> title_icons_requested_;
   std::vector<GamerpicGame> gamerpic_games_;
   bool gamerpic_games_ready_ = false;
   bool gamerpic_games_in_flight_ = false;
   double gamerpic_games_failed_at_ = -100.0;
   std::string gamerpic_games_error_;
-  std::map<std::string, std::string> game_gamerpic_png_;
   std::set<std::string> game_gamerpic_requested_;
   std::set<std::string> game_gamerpic_missing_;          // the CDN said 404
   struct WantedGamerpic {
@@ -1147,7 +1139,7 @@ class ServerBackend final : public Backend {
   std::string relay_key_;
   std::set<uint32_t> reported_;
   uint64_t since_xuid_ = 0;
-  int64_t since_ = 0;
+  std::optional<int64_t> since_;
 
   std::vector<Friend> friends_;
   std::vector<FriendRequest> requests_;
@@ -1159,8 +1151,8 @@ class ServerBackend final : public Backend {
 
 }  // namespace
 
-std::unique_ptr<Backend> CreateServerBackend(std::filesystem::path data_dir) {
-  return std::make_unique<ServerBackend>(std::move(data_dir));
+std::unique_ptr<Backend> CreateServerBackend(std::filesystem::path data_dir, Worker::Runner disk) {
+  return std::make_unique<ServerBackend>(std::move(data_dir), std::move(disk));
 }
 
 }  // namespace rexglue_guide

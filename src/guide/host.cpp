@@ -19,6 +19,7 @@
 #include "platform/pads.h"
 #include "platform/paths.h"
 #include "platform/platform.h"
+#include "platform/storage.h"
 #include "platform/ui_input.h"
 #include "render/overlay.h"
 #include "xam/achievements.h"
@@ -220,6 +221,7 @@ rexglue_guide::Config MakeConfig()
     config.player_for_controller = [](int) { return 0; }; // the game has the one player
     config.achievements = Achievements;
     config.achievement_image = xam::AchievementImage;
+    config.on_disk_thread = platform::DoOnDiskThread;
     config.leaderboards = Leaderboards;
     config.leaderboard = Leaderboard;
     config.leaderboard_score = LeaderboardScore;

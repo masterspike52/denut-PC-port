@@ -11,6 +11,7 @@
 #include "game/engine.h"
 #include "game/entity_math.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/multiplayer.h"
 #include "game/post_process.h"
 #include "game/render_frame.h"
@@ -317,8 +318,11 @@ void LevelWaterBody_Render(LevelWaterBody* body, D3DDevice* device, const Matrix
     SetPs(device, 246, Vec4{-light.x, light.y, -light.z, light.w});
     SetPs(device, 245, Vec4{sheet->highlightSharpness, sheet->secondHighlightSharpness, sheet->murk,
                             static_cast<float>(static_cast<double>(sheet->distortion) * kWaveScale)});
-    SetPs(device, 244, Vec4{Byte(sheet->secondHighlightColour[0]), Byte(sheet->secondHighlightColour[1]), Byte(sheet->secondHighlightColour[2]), sheet->highlightOpacity});
-    SetPs(device, 243, Vec4{Byte(sheet->highlightColour[0]), Byte(sheet->highlightColour[1]), Byte(sheet->highlightColour[2]), sheet->foamStrength});
+    // Both highlights are the sun's, which the port's options have an amount for.
+    const auto highlight = [amount = g_graphicsQuality.sunlight.load()](const auto& colour, float last)
+    { return Vec4{Byte(colour[0]) * amount, Byte(colour[1]) * amount, Byte(colour[2]) * amount, last}; };
+    SetPs(device, 244, highlight(sheet->secondHighlightColour, sheet->highlightOpacity));
+    SetPs(device, 243, highlight(sheet->highlightColour, sheet->foamStrength));
     SetPs(device, 242, Vec4{sheet->leastReflection, sheet->mostReflection, sheet->reflectionStrength, sheet->sunShare});
     const Vec4 bands = {sheet->swellPhaseSpread, sheet->leastBehind, sheet->blurByDistance, sheet->pullStrength};
     SetVs(device, 241, bands);

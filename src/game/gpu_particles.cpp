@@ -19,6 +19,7 @@
 #include "game/engine.h"
 #include "game/entity_math.h"
 #include "game/global_shaders.h"
+#include "game/graphics_quality.h"
 #include "game/level_script.h"
 #include "game/level_shapes.h"
 #include "game/model_instance.h"
@@ -3212,8 +3213,8 @@ void GpuParticleInstance_Update(GpuParticleInstance* instance, GameWorld* world,
     {
         const LightProbes* const light = world->lightProbes;
         Vec4 colour = g_environmentConstants.ambientColor;
-        if (light->isOn && light->isLoaded)
-            colour = Vec4{light->baseRed, light->baseGreen, light->baseBlue, 0.0f};
+        if (const float amount = g_graphicsQuality.skyLight; light->isOn && light->isLoaded)
+            colour = Vec4{light->baseRed * amount, light->baseGreen * amount, light->baseBlue * amount, 0.0f};
         const Vec4& second = g_environmentConstants.lightColor;
         instance->particleBuffer->lightColour = Vec4{colour.x, colour.y, colour.z, 1.0f};
         instance->particleBuffer->secondLightColour = Vec4{second.x, second.y, second.z, 0.0f};

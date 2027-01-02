@@ -127,7 +127,7 @@ struct AssetRequestData
     uint32_t* thumbnailSize; // 0x12C, in and out
     uint8_t slot;            // 0x130, the bundle slot AssetBundle_Load is mounting
     BundleDatabase* parent;  // 0x134, the bundle a dependency's load is counted against
-    uint32_t allowsFailure;  // 0x138, Asset_Get's failed loads show the dirty-disc error while clear
+    uint32_t allowsFailure;  // 0x138, a failed load shows the Xbox's dirty-disc error while clear; unused here
     Profile* profile;        // 0x13C, the profile Profile_MountContent mounts storage for
 };
 

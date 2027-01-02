@@ -21,6 +21,9 @@ class KeptPass
 {
 public:
     KeptPass(DrawContext* context, const RenderGraphInstance* graph, int32_t pass);
+    ~KeptPass();
+    KeptPass(const KeptPass&) = delete;
+    KeptPass& operator=(const KeptPass&) = delete;
 
     // False, with nothing done, for an item that has to be drawn with all it needs instead.
     bool Draw(const RenderGraphDrawItem& item);
@@ -37,6 +40,7 @@ private:
     DrawContext* const m_context;
     const RenderGraphInstance* const m_graph;
     const bool m_isFur;
+    const bool m_isOnlyForRays; // nothing of the pass is drawn kept
     render::DeviceImpl* m_device = nullptr; // null when nothing can be kept
     uint64_t m_frame = 0;
     uint64_t m_samplers = 0; // the states that items don't set themselves

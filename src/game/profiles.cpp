@@ -304,9 +304,9 @@ void Profiles_PollSignIns()
 
         if (profile)
         {
-            // The Xbox makes the player anew for this, without their save. Here an online account came or went, and the
-            // next session's address has it.
-            if (!guest && !profile->isSignedOut && profile->xuid != info.xuid)
+            // The Xbox makes the player anew for this, without their save. Here an online account came, went or got a new
+            // name, and the next session's address has it.
+            if (!guest && !profile->isSignedOut && (profile->xuid != info.xuid || profile->userName != info.name))
             {
                 profile->userName = info.name;
                 profile->xuid = info.xuid;

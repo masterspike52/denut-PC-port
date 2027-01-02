@@ -131,6 +131,17 @@ void RayLights::Add(const RayLights& others)
         Add(lamp);
 }
 
+std::array<float, 3> RayLights::Eye() const
+{
+    std::array<float, 3> eye{};
+    for (size_t i = 0; i < eye.size(); ++i)
+    {
+        for (const float (&row)[4] : m_view)
+            eye[i] -= row[i] * row[3];
+    }
+    return eye;
+}
+
 void RayLights::Clear()
 {
     m_isKnown = false;
@@ -186,17 +197,17 @@ void RayPasses::BeginDepths(const RayPassCommand& command)
     m_depths = {depths, bound.depth, width, height, 1.0f / static_cast<float>(perTexel)};
 }
 
-void RayPasses::Trace(const RayLights& lights)
+void RayPasses::Trace(const RayLights& lights, std::span<const RayGlow> glows)
 {
     if (m_depths.scene == TextureId::None || m_images.Last(kDepths) == TextureId::None || !lights.IsKnown())
         return;
-    Prepare(lights);
+    Prepare(lights, glows);
     m_isReady = true;
     if (m_constants.effects & kRayLightEffects)
         TraceLight();
 }
 
-void RayPasses::Prepare(const RayLights& lights)
+void RayPasses::Prepare(const RayLights& lights, std::span<const RayGlow> glows)
 {
     RayConstants& constants = m_constants;
     constants = {};
@@ -210,6 +221,8 @@ void RayPasses::Prepare(const RayLights& lights)
     constants.effects = m_command.settings.effects;
     constants.shown = static_cast<uint32_t>(m_command.settings.view);
     constants.isNight = m_command.settings.isNight;
+    constants.skyLight = std::pow(m_command.settings.skyLight, 2.2f); // as the sun's colour is taken
+    constants.lightAmount = 0.1f + 0.45f * (constants.skyLight + std::pow(m_command.settings.sunlight, 2.2f));
     constants.natural = NaturalLightFrom(lights.Sun()[0], m_command.settings.isNight);
     constants.texelsPerPixel = m_depths.scale;
     constants.frame = ++m_frame;
@@ -221,6 +234,8 @@ void RayPasses::Prepare(const RayLights& lights)
     constants.colours = lights.Colours();
     constants.lampCount = static_cast<uint32_t>(lights.Lamps().size());
     std::ranges::copy(lights.Lamps(), constants.lamps);
+    constants.glowCount = static_cast<uint32_t>(std::min(glows.size(), kMostRayGlows));
+    std::ranges::copy(glows.first(constants.glowCount), constants.glows);
 }
 
 TextureBinding RayPasses::Exposure() const

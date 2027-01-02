@@ -174,12 +174,15 @@ World::World(const HavokWorldCinfo& info)
     m_system->SetPhysicsSettings(settings);
 
     // Havok's triangles are solid from both sides.
-    m_system->SetSimCollideBodyVsBody([](const JPH::Body& body1, const JPH::Body& body2, JPH::Mat44Arg transform1,
-                                         JPH::Mat44Arg transform2, JPH::CollideShapeSettings& collide,
-                                         JPH::CollideShapeCollector& collector, const JPH::ShapeFilter& shapeFilter) {
+    m_system->SetSimCollideBodyVsBody([this](const JPH::Body& body1, const JPH::Body& body2, JPH::Mat44Arg transform1,
+                                             JPH::Mat44Arg transform2, JPH::CollideShapeSettings& collide,
+                                             JPH::CollideShapeCollector& collector,
+                                             const JPH::ShapeFilter& shapeFilter) {
         collide.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
+        m_inPlace = true;
         JPH::PhysicsSystem::sDefaultSimCollideBodyVsBody(body1, body2, transform1, transform2, collide, collector,
                                                          shapeFilter);
+        m_inPlace = false;
     });
 
     toiResourceMgr = new DefaultToiResourceMgr;
@@ -207,11 +210,10 @@ World::~World()
         RemoveConstraint(constraints.back());
     while (!actions.empty())
         RemoveActionNow(actions.back());
+    for (Phantom* const phantom : phantoms)
+        phantom->touching.clear();
     while (!phantoms.empty())
-    {
-        phantoms.back()->touching.clear();
         RemovePhantom(phantoms.back());
-    }
     while (!bodies.empty())
         RemoveEntity(bodies.back());
     HavokReferencedObject_RemoveReference(fixedBody);
@@ -419,6 +421,8 @@ void World::RemovePhantom(Phantom* phantom)
     }
     phantom->world = nullptr;
     Drop(phantoms, phantom);
+    for (std::size_t i = 0; i < phantoms.size(); ++i)
+        SetOverlap(phantoms[i], phantom, false);
     hkReferencedObject_removeReference(phantom);
     Unlock();
 }

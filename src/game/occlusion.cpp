@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "assets/asset_data.h"
+#include "core/half_float.h"
 #include "game/render_frame.h"
 #include "game/render_spatial.h"
 #include "render/kept_models.h"
@@ -24,17 +25,6 @@ constexpr size_t kMostTriangles = 16000;    // in a sketch
 constexpr uint32_t kMostNewIndices = 60000; // that a thread makes meshes from in a frame
 
 using Place = std::array<float, 3>;
-
-float FloatOfHalf(uint16_t half)
-{
-    const uint32_t sign = (half & 0x8000u) << 16;
-    const uint32_t rest = half & 0x7FFFu;
-    if (rest >= 0x7C00)
-        return std::bit_cast<float>(sign | 0x7F800000u | (rest & 0x3FF) << 13);
-    if (rest < 0x400)
-        return (sign ? -1.0f : 1.0f) * static_cast<float>(rest) * 0x1p-24f;
-    return std::bit_cast<float>(sign | ((rest << 13) + 0x38000000u));
-}
 
 struct PlaceHash
 {

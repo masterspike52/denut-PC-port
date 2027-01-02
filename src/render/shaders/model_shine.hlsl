@@ -29,7 +29,8 @@ cbuffer ShineMaterial : register(b2)
     float2 moreNumber;
     float blends; // 1 when the second bumps take the first ones' place by the mask, 0 when they're added
     uint picture; // 1 + the read that's the game's picture of the surroundings, and 0x100 for a cube, or 0
-    float2 unused;
+    float opacity; // about how much glass covers of what's behind it
+    float unused;
     float4 pictureTint; // what the material multiplies it by
 };
 
@@ -80,7 +81,8 @@ float3 NormalOf(PixelInput input, float4 reads[kReads])
     return Normalized(normal);
 }
 
-float4 ShineOf(PixelInput input)
+// cover is how much there is of the game's picture of the surroundings, which is blended with the rest.
+float4 ShineOf(PixelInput input, float cover)
 {
     const uint used = Byte(slots, 7);
     float4 reads[kReads];
@@ -94,7 +96,8 @@ float4 ShineOf(PixelInput input)
     }
 
     const float highlight = dot(Picked(reads, Byte(slots, 0)), highlightScale) + highlightNumber;
-    const float surroundings = saturate(dot(Picked(reads, Byte(slots, 1)), surroundingsScale) + surroundingsNumber);
+    const float surroundings =
+        cover * saturate(dot(Picked(reads, Byte(slots, 1)), surroundingsScale) + surroundingsNumber);
     const float gleam = saturate(2.0 * sqrt(max(highlight, 0.0))) * polish; // most of the game's highlights are dark
     const float3 normal = NormalOf(input, reads);
     Shine shine;
@@ -142,7 +145,7 @@ float4 TintOf()
 float4 main(PixelInput input, out float4 hue : SV_Target1) : SV_Target0
 {
     hue = TintOf();
-    return ShineOf(input);
+    return ShineOf(input, 1.0);
 }
 
 // Glass isn't in the scene's depths, so it brings its own.
@@ -150,5 +153,5 @@ float4 WithDepth(PixelInput input, out float4 hue : SV_Target1, out float depth 
 {
     hue = TintOf();
     depth = input.position.z;
-    return ShineOf(input);
+    return ShineOf(input, opacity);
 }

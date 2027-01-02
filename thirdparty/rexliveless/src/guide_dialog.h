@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "theme_background.h"
 #include "themes.h"
 #include "ui.h"
+#include "worker.h"
 
 namespace rexglue_guide {
 
@@ -327,6 +329,7 @@ class GuideDialog final {
   // state --------------------------------------------------------------------
   Config config_;
   ui::Textures textures_;
+  Worker disk_;
   // Each player's account (players 2-4 made when their controller first
   // opens the Guide); backend_ is the one the Guide is showing.
   std::unique_ptr<Backend> backends_[live::kMaxUsers];
@@ -373,7 +376,7 @@ class GuideDialog final {
   float slide_ = 0.0f;
   float time_ = 0.0f;
   float last_report_ = -100.0f;
-  std::map<uint32_t, ImTextureID> achievement_icons_;  // the game's own; 0: it has none
+  std::set<uint32_t> achievement_icons_read_;  // the game's own asked of the disk
   std::string achievement_icons_checked_;  // the title UploadAchievementIcons has looked at
   // Profiles' games from the server, by gamertag and by "gamertag|title id";
   // read again when a page shows them after kProfileRefresh.
@@ -386,14 +389,12 @@ class GuideDialog final {
   };
   std::map<std::string, Fetched<std::vector<PlayedGame>>> player_games_;
   std::map<std::string, Fetched<PlayedGameDetail>> player_game_;
-  std::map<std::string, ImTextureID> game_icons_;  // "<title id>_<version>"; 0: unreadable
   std::map<std::string, Fetched<std::vector<std::string>>> game_gamerpic_ids_;  // by title id
   // Game gamerpic textures by "xgp:<title id>/<id>": the most recently drawn
   // few hundred (a host has room for only so many textures; ~2000 samplers in
   // D3D12), the rest made again when they're back on screen.
   struct GamerpicTexture {
-    ImTextureID texture = 0;  // 0: it couldn't be made (tried again in a while)
-    float made = 0.0f, used = 0.0f;
+    float made = 0.0f, used = 0.0f;  // (one that couldn't be made is tried again in a while)
   };
   std::map<std::string, GamerpicTexture> game_gamerpic_textures_;
   // Player 1's account as the host last heard of it.

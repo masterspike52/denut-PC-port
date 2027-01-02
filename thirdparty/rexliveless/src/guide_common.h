@@ -251,7 +251,7 @@ struct Prompt {
 
 struct Toast {
   int gamerpic = -1;
-  ImTextureID icon = 0;
+  std::optional<uint32_t> achievement;  // its picture, over the glyph once there's one
   std::optional<ui::Glyph> glyph;
   std::string line1, line2;
   int ring_player = -1;  // a sign-in: the Ring of Light around the picture, this player lit

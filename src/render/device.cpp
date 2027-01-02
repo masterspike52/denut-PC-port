@@ -324,6 +324,7 @@ void CaptureStates(const DeviceImpl& device, DrawState* state)
     std::copy(std::begin(device.tileMasks), std::end(device.tileMasks), state->tileMasks);
     state->motion = device.motion;
     state->together = device.drawsTogether;
+    state->isGlow = device.drawsGlow;
 }
 
 // A command for kept models to be added to, with what they have in common.

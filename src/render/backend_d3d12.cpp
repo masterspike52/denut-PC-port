@@ -2475,9 +2475,10 @@ void D3D12Backend::BuildRayScene(std::span<const RayInstance> instances, std::sp
 {
     if (!tracesRays_)
         return;
-    rays_.Begin(fence_->GetCompletedValue());
-    for (const RayInstance& instance : instances)
+    rays_.Begin(fence_->GetCompletedValue(), instances.size());
+    for (uint32_t number = 0; number < instances.size(); ++number)
     {
+        const RayInstance& instance = instances[number];
         Model* const model = models_.Find(instance.model);
         if (!model || instance.firstPlace > places.size() || instance.placeCount > places.size() - instance.firstPlace)
             continue;
@@ -2501,7 +2502,7 @@ void D3D12Backend::BuildRayScene(std::span<const RayInstance> instances, std::sp
                                     indexSize,
                                     std::min(instance.count, model->indices.SizeInBytes / indexSize),
                                     surface.copies};
-        rays_.Add(instance, mesh, bones, model->place * kMaxModelTextureSlot,
+        rays_.Add(number, instance, mesh, bones, model->place * kMaxModelTextureSlot,
                   places.subspan(instance.firstPlace, instance.placeCount), &model->rays);
     }
 

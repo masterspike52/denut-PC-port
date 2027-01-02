@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 // What rays can hit, as shaders/ray_scene.hlsli reads it.
@@ -53,11 +54,30 @@ struct RaySurface
     uint32_t bent; // where the positions are of what bones have moved, or UINT32_MAX
     uint32_t indexSize;
     float alphaReference; // what's less opaque isn't there; below 0 it's see-through
+
+    float shine;      // how bright its glow is on average
+    float cover;      // and how opaque it is
+    uint32_t isAimed; // it's one of the scene's RayGlows
+    float marked;     // how bright its colours are on average where the opacity of something solid says that they shine
 };
-static_assert(sizeof(RaySurface) == 14 * 16);
+static_assert(sizeof(RaySurface) == 15 * 16);
 
 struct RayPlace
 {
     float toWorld[3][4];
 };
+
+// Something that shines by itself, which rays are aimed at instead of finding it by luck. shaders/rays.hlsli has the same.
+struct RayGlow
+{
+    float middle[3]; // in the world, like all of it
+    float radius;
+    float power; // its brightness times its area
+    uint32_t surface; // the instance's number
+    uint32_t triangles;
+    float turn; // 1 when it shines to where the cross product of its sides points, -1 the other way, 0 both
+    float toWorld[3][4];
+};
+static_assert(sizeof(RayGlow) == 80);
+constexpr size_t kMostRayGlows = 64;
 } // namespace render

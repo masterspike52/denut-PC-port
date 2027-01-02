@@ -60,7 +60,9 @@ std::vector<Credit>& AppCredits() {
 }
 
 GuideDialog::GuideDialog(Config config)
-    : config_(std::move(config)), textures_(config_.create_texture, config_.destroy_texture) {
+    : config_(std::move(config)),
+      textures_(config_.create_texture, config_.destroy_texture),
+      disk_(config_.on_disk_thread) {
   // REXGLUE_GUIDE_DATA lets a second copy on the same PC use another account.
   if (const char* dir = std::getenv("REXGLUE_GUIDE_DATA"); dir && *dir) config_.data_dir = dir;
   if (config_.title_name.empty()) config_.title_name = "This Game";
@@ -146,6 +148,8 @@ void GuideDialog::OnDraw(ImGuiIO& io) {
   time_ += dt;
   display_ = io.DisplaySize;
   SetScale(std::clamp(std::min(display_.y / 1080.0f, display_.x / 1920.0f), 0.5f, 4.0f));
+  textures_.Warm();
+  disk_.Pump();
   if (screen_ != Screen::kClosed) backend_->Browse();
   for (auto& b : backends_) {
     if (b) b->Update(time_);
@@ -273,7 +277,7 @@ Backend& GuideDialog::BackendFor(int user) {
   if (!backends_[user]) {
     const std::filesystem::path dir =
         user == 0 ? config_.data_dir : config_.data_dir / ("player" + std::to_string(user + 1));
-    backends_[user] = CreateServerBackend(dir);
+    backends_[user] = CreateServerBackend(dir, config_.on_disk_thread);
     backends_[user]->on_notification = [this](const Notification& n) { OnNotification(n); };
     live::Attach(user, backends_[user].get());
   }

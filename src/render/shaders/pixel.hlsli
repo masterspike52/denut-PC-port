@@ -20,6 +20,8 @@ cbuffer DrawConstants : register(b1)
     uint smoothsCutOuts; // only with an alpha test that values above the reference pass
     uint4 rayLight; // what FindRays in model_lighting.hlsli reads, or zeros
     NaturalLight natural;
+    float glowing; // what Shining in model.hlsl takes, or 0
+    float3 unusedConstants;
 };
 
 struct PixelInput

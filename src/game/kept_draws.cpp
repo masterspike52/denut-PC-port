@@ -624,6 +624,16 @@ KeptModel* MakeModel(const KeptItem& kept, std::span<const BoundRead> reads, con
     if (!kept.material)
         return model;
     model->readsShadows = kept.material->shadowed != 0;
+    if (TracesRays())
+    {
+        model->averages = std::make_unique<TextureAverage[]>(reads.size());
+        for (size_t i = 0; i < reads.size(); ++i)
+        {
+            if (reads[i].texture)
+                model->averages[i] = TextureAverage_Of(*reads[i].texture);
+        }
+    }
+    model->readCount = static_cast<uint32_t>(reads.size());
     if (!kept.bringsMaterial)
     {
         MaterialConstants material{};
@@ -635,15 +645,15 @@ KeptModel* MakeModel(const KeptItem& kept, std::span<const BoundRead> reads, con
         if (model->isShiny)
             model->shine = std::make_unique<const ShineMaterial>(shine);
         if (TracesRays())
-            model->raySurface =
-                std::make_unique<const RaySurface>(WorkOutRaySurface(model->vertexData, kept.material, &material));
+            model->raySurface = std::make_unique<const RaySurface>(
+                WorkOutRaySurface(model->vertexData, kept.material, &material, model->Averages()));
         if (TracesRays() && model->isShiny && DropSurroundings(*kept.material, &material))
         {
             model->bareMaterial = std::make_unique_for_overwrite<std::byte[]>(model->materialBytes);
             std::memcpy(model->bareMaterial.get(), &material, model->materialBytes);
         }
+        model->averages.reset(); // they're in the surface now
     }
-    model->readCount = static_cast<uint32_t>(reads.size());
     model->textures = std::make_unique<TextureFetch[]>(reads.size());
     model->samplers = std::make_unique<SamplerFetch[]>(reads.size());
     for (uint8_t i = 0; i < reads.size(); ++i)
@@ -707,10 +717,11 @@ static_assert(kKeptOwnRow + kKeptMostOwnRows + 3 * kMostCopies <= kKeptPlaceRows
 } // namespace
 
 KeptPass::KeptPass(DrawContext* context, const RenderGraphInstance* graph, int32_t pass)
-    : m_context(context), m_graph(graph), m_isFur(pass == kFurPass)
+    : m_context(context), m_graph(graph), m_isFur(pass == kFurPass), m_isOnlyForRays(pass == kBlendColourPass)
 {
     DeviceImpl& device = ImplOf(context->device);
-    if (!KeepsModels() || pass == kBlendColourPass || !device.list)
+    device.drawsGlow = m_isOnlyForRays;
+    if (!KeepsModels() || !device.list || (m_isOnlyForRays && device.rayNotes == RayNotes::None))
         return;
     m_device = &device;
     m_frame = KeptFrame();
@@ -725,6 +736,11 @@ KeptPass::KeptPass(DrawContext* context, const RenderGraphInstance* graph, int32
     }
     if (const StreamState& bones = device.streams[kBoneStream]; bones.buffer.data)
         m_bones = device.list->arena.New(bones);
+}
+
+KeptPass::~KeptPass()
+{
+    ImplOf(m_context->device).drawsGlow = false;
 }
 
 void KeptPass::ForgetPlaces()
@@ -880,7 +896,7 @@ void KeptPass::NoteForRays(const KeptDraw& draw, uint32_t copies, bool castsShad
     if (!surface)
     {
         auto* const own = static_cast<RaySurface*>(m_device->list->arena.Allocate(sizeof(RaySurface)));
-        *own = WorkOutRaySurface(draw.model->vertexData, draw.materialFrom, draw.material);
+        *own = WorkOutRaySurface(draw.model->vertexData, draw.materialFrom, draw.material, draw.model->Averages());
         surface = own;
     }
     m_device->list->rays.push_back({draw.model, draw.place, copies, draw.indexCount / std::max(copies, 1u), draw.bones,
@@ -897,7 +913,7 @@ bool KeptPass::Draw(const RenderGraphDrawItem& item)
         Look(kept, item, *m_graph, m_frame);
     // An item without a pixel shader keeps the device's.
     KeptModel* const model = kept.isKept && (item.pixelShader || !m_device->pixelShader) ? Choose(kept) : nullptr;
-    const bool isOnlyForRays = kept.isOnlyForRays;
+    const bool isOnlyForRays = m_isOnlyForRays || kept.isOnlyForRays;
     if (!model || isOnlyForRays)
         m_isSame = false;
     if (!model || (isOnlyForRays && m_device->rayNotes == RayNotes::None))

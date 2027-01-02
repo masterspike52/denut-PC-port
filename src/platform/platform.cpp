@@ -1,12 +1,14 @@
 #include "platform/platform.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/string_util.h"
@@ -49,22 +51,45 @@ void GetVideoMode(VideoMode* mode)
     mode->hiDef = true;
 }
 
-bool PadConnected(uint32_t index)
-{
-    PadInput state;
-    return pads::GetState(index, &state) == 0;
-}
-
 namespace
 {
+// Which of the system's controllers has each of the game's indices.
+std::atomic<std::array<uint8_t, pads::kMostPads>> s_pads{{0, 1, 2, 3}};
+
+uint32_t SystemPad(uint32_t index)
+{
+    return index < pads::kMostPads ? s_pads.load()[index] : index;
+}
+
+uint32_t GamePad(uint32_t systemPad)
+{
+    const auto pads = s_pads.load();
+    const auto found = std::find(pads.begin(), pads.end(), systemPad);
+    return found == pads.end() ? systemPad : static_cast<uint32_t>(found - pads.begin());
+}
+
+// These two go by the system's index.
 std::atomic<bool> s_inputHeld{false};
 std::atomic<bool> s_padWaits[pads::kMostPads]; // for every button to be let go, once the input isn't held any more
 
-bool PadWithheld(uint32_t index)
+bool PadWithheld(uint32_t pad)
 {
-    return s_inputHeld || (index < pads::kMostPads && s_padWaits[index]);
+    return s_inputHeld || (pad < pads::kMostPads && s_padWaits[pad]);
 }
 } // namespace
+
+bool PadConnected(uint32_t index)
+{
+    PadInput state;
+    return pads::GetState(SystemPad(index), &state) == 0;
+}
+
+void SwapPads(uint32_t index, uint32_t other)
+{
+    auto pads = s_pads.load();
+    std::swap(pads[index], pads[other]);
+    s_pads = pads;
+}
 
 void HoldInput(bool hold)
 {
@@ -79,23 +104,24 @@ void HoldInput(bool hold)
 
 uint32_t GetPadInput(uint32_t index, PadInput* input)
 {
+    const uint32_t pad = SystemPad(index);
     PadInput state{};
-    const uint32_t result = pads::GetState(index, &state);
+    const uint32_t result = pads::GetState(pad, &state);
     state.buttons &= static_cast<uint16_t>(~pads::kGuide);
     *input = {};
-    if (index < pads::kMostPads && !s_inputHeld && !state.buttons)
-        s_padWaits[index] = false;
+    if (pad < pads::kMostPads && !s_inputHeld && !state.buttons)
+        s_padWaits[pad] = false;
     if (result != 0)
         return result;
     input->packetNumber = state.packetNumber;
-    if (!PadWithheld(index))
+    if (!PadWithheld(pad))
         *input = state;
     return 0;
 }
 
 uint32_t SetPadVibration(uint32_t index, uint16_t left, uint16_t right)
 {
-    return pads::SetVibration(index, left, right);
+    return pads::SetVibration(SystemPad(index), left, right);
 }
 
 // The PC takes no flags here; the Xbox's any-user flag is the 255 index on both.
@@ -105,11 +131,12 @@ uint32_t GetKeystroke(uint32_t index, uint32_t, Keystroke* keystroke)
     if (s_inputHeld)
         return pads::kNoKeystroke;
     Keystroke next{};
-    const uint32_t result = pads::GetKeystroke(index, &next);
+    const uint32_t result = pads::GetKeystroke(SystemPad(index), &next);
     if (result != 0)
         return result;
     if (PadWithheld(next.userIndex))
         return pads::kNoKeystroke;
+    next.userIndex = static_cast<uint8_t>(GamePad(next.userIndex));
     *keystroke = next;
     return 0;
 }

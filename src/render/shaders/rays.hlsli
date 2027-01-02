@@ -11,6 +11,7 @@ static const uint kRaysForBounce = 8;
 static const uint kRaysForGlow = 16;
 static const uint kRaysForOverhaul = 256;
 static const uint kMostLamps = 32;
+static const uint kMostGlows = 64;
 
 struct Lamp
 {
@@ -20,6 +21,18 @@ struct Lamp
     float radiusOverRange;
     float3 direction;
     float coneCosine;
+};
+
+// Something that shines by itself: render::RayGlow in ray_instance.h.
+struct Glow
+{
+    float3 middle;
+    float radius;
+    float power;
+    uint surface;
+    uint triangles;
+    float turn;
+    float4 toWorld[3];
 };
 
 cbuffer RayConstants : register(b0)
@@ -48,12 +61,15 @@ cbuffer RayConstants : register(b0)
     uint isNight;
     NaturalLight natural;
     float adaptation; // how much of the way to a new exposure this frame goes
-    float3 unused;
+    float skyLight;   // times the overhaul's
+    uint glowCount;
+    float lightAmount; // about how much light there is by the options, over the game's
     float4 ambient[3]; // as in model_constants.hlsli, like the next ones
     float4 fillColour;
     float4 fillDirection;
     float4 tint;
     Lamp lamps[kMostLamps];
+    Glow glows[kMostGlows];
 };
 
 static const uint kTints = 1;

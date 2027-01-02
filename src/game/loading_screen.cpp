@@ -28,7 +28,6 @@ int32_t g_keepAliveBlockCount;        // 0x82E180E8
 int32_t g_isKeepAliveRunning;         // 0x82E180EC
 int32_t g_loadingScreenReady;
 volatile int32_t g_mainThreadOwnsDevice; // 0x82E18118
-uint8_t g_discReadFailed;                // 0x82E1823A
 int32_t g_klungoPongScenes;              // 0x82E19A38
 App* g_app;                              // 0x82E19A60
 uint8_t g_isUpdatingUi;                  // 0x82E19AB8
@@ -206,8 +205,6 @@ void LoadingScreen_PlayCue(uint32_t cue, uint32_t workspace)
 // 0x822846C8
 bool LoadingScreen_ShouldPump()
 {
-    if (g_discReadFailed)
-        return true;
     if (g_pendingUnloads + g_pendingLoads > 0)
         return Game_IsLoading();
     return g_transitionIsLoading || g_frameCountdown > 0;
@@ -235,17 +232,6 @@ void LoadingScreen_KeepAlive()
     if (g_isKeepAliveRunning)
         return;
     g_isKeepAliveRunning = 1;
-
-    if (g_discReadFailed)
-    {
-        for (;;)
-        {
-            while (!g_mainThreadOwnsDevice)
-            {
-            }
-            D3DDevice_Swap(g_device, g_frontBuffers[g_frontBufferIndex], nullptr);
-        }
-    }
 
     PlayLaterCues();
     if (LoadingScreen_ShouldPump() && !g_isStartingTransition && !g_isUpdatingTransitions && !g_isLoadingPumping && !g_keepAliveBlockCount)

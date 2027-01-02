@@ -69,6 +69,14 @@ constexpr OptionValue kGrassDistances[] = {{1, u"1X"}, {2, u"2X"}, {4, u"4X"}, {
 
 constexpr OptionValue kStrengths[] = {{0, u"OFF"}, {50, u"HALF"}, {100, u"GAME"}}; // in percent
 
+constexpr OptionValue kLightAmounts[] = {
+    {0, u"OFF"},    {10, u"10%"},   {20, u"20%"},   {30, u"30%"},   {40, u"40%"},   {50, u"50%"},   {60, u"60%"},
+    {70, u"70%"},   {80, u"80%"},   {90, u"90%"},   {100, u"GAME"}, {110, u"110%"}, {120, u"120%"}, {130, u"130%"},
+    {140, u"140%"}, {150, u"150%"}, {160, u"160%"}, {170, u"170%"}, {180, u"180%"}, {190, u"190%"}, {200, u"200%"},
+    {250, u"250%"}, {300, u"300%"}, {400, u"400%"},
+};
+constexpr int32_t kGamesLight = 10; // the value that's the game's own
+
 constexpr OptionValue kEffectLevels[] = {{0, u"OFF"}, {1, u"LOW"}, {2, u"MEDIUM"}, {3, u"HIGH"}};
 
 constexpr OptionValue kEdgeSmoothings[] = {{0, u"OFF"}, {1, u"FXAA"}, {2, u"SMAA"}};
@@ -160,8 +168,6 @@ GraphicsOption s_options[] = {
      [](uint32_t value) { render::g_waitsForVerticalBlank = value != 0; }},
     {"fieldOfView", u"FIELD OF VIEW", kFieldsOfView, static_cast<int32_t>(std::size(kFieldsOfView)), 0,
      [](uint32_t value) { g_graphicsQuality.fieldOfView = static_cast<float>(value) / 100.0f; }},
-    {"timeOfDay", u"TIME OF DAY", kTimesOfDay, static_cast<int32_t>(std::size(kTimesOfDay)), 0,
-     [](uint32_t value) { g_graphicsQuality.timeOfDay = value; }, TimeNote},
     {"detailDistance", u"DETAIL DISTANCE", kDetailDistances, static_cast<int32_t>(std::size(kDetailDistances)), 1,
      [](uint32_t value) { g_graphicsQuality.detailDistance = static_cast<float>(value); }},
     {"grassDistance", u"GRASS DISTANCE", kGrassDistances, static_cast<int32_t>(std::size(kGrassDistances)), 1,
@@ -181,6 +187,10 @@ GraphicsOption s_options[] = {
      [](uint32_t value) { render::g_smoothsCutOuts = value != 0; }, CutOutsNote},
     {"anisotropicFiltering", u"ANISOTROPIC FILTERING", kAnisotropies, static_cast<int32_t>(std::size(kAnisotropies)),
      0, [](uint32_t value) { render::g_leastAnisotropy = value; }},
+    {"sunlight", u"SUNLIGHT", kLightAmounts, static_cast<int32_t>(std::size(kLightAmounts)), kGamesLight,
+     [](uint32_t value) { g_graphicsQuality.sunlight = static_cast<float>(value) / 100.0f; }},
+    {"skyLight", u"SKY LIGHT", kLightAmounts, static_cast<int32_t>(std::size(kLightAmounts)), kGamesLight,
+     [](uint32_t value) { g_graphicsQuality.skyLight = static_cast<float>(value) / 100.0f; }},
     {"shadowResolution", u"SHADOW RESOLUTION", kShadowScales, static_cast<int32_t>(std::size(kShadowScales)), 0,
      [](uint32_t value) { g_graphicsQuality.shadowScale = value; }},
     {"shadowSoftness", u"SHADOW SOFTNESS", kShadowSoftnesses, static_cast<int32_t>(std::size(kShadowSoftnesses)), 0,
@@ -226,6 +236,8 @@ constexpr size_t kFrameRateOption = 0;
 GraphicsOption s_gameOptions[] = {
     {"fpsCounter", u"FPS COUNTER", kOffOn, kOffOnCount, 1,
      [](uint32_t value) { platform::SetShowsFrameRate(value != 0); }},
+    {"timeOfDay", u"TIME OF DAY", kTimesOfDay, static_cast<int32_t>(std::size(kTimesOfDay)), 0,
+     [](uint32_t value) { g_graphicsQuality.timeOfDay = value; }, TimeNote},
 };
 
 constexpr int32_t kRtxRow = static_cast<int32_t>(std::size(s_options));

@@ -87,10 +87,10 @@ public:
 
     bool Start(ID3D12Device* device, Retire retire); // false when the graphics card can't trace rays from any shader
 
-    void Begin(uint64_t finished); // the fence's value
-    // The mesh's tree is kept in tree. A new one may have to wait for a later frame.
-    void Add(const RayInstance& instance, const RayMeshSource& mesh, const RayBones& bones, uint32_t table,
-             std::span<const RayPlace> places, std::shared_ptr<RayTree>* tree);
+    void Begin(uint64_t finished, size_t count); // the fence's value, and how many instances there are at most
+    // The mesh's tree is kept in tree. A new one may have to wait for a later frame, and its surface is all zeros then.
+    void Add(uint32_t number, const RayInstance& instance, const RayMeshSource& mesh, const RayBones& bones,
+             uint32_t table, std::span<const RayPlace> places, std::shared_ptr<RayTree>* tree);
 
     // What's needed of memory the shaders write to, then what comes of it. inUse is the fence that the frame ends with.
     uint64_t WorkBytes() const { return m_work; }
@@ -149,7 +149,7 @@ private:
     // Of this frame. Until Finish, addresses of the changing trees and of work are only offsets.
     std::vector<D3D12_RAYTRACING_INSTANCE_DESC> m_places;
     std::vector<uint32_t> m_bentPlaces; // which of those are of changing trees
-    std::vector<RaySurface> m_surfaces;
+    std::vector<RaySurface> m_surfaces; // by the instances' numbers
     std::vector<RayDispatch> m_dispatches;
     std::vector<RayBuild> m_builds;
     std::map<std::pair<D3D12_GPU_VIRTUAL_ADDRESS, D3D12_GPU_VIRTUAL_ADDRESS>, uint64_t> m_bent;

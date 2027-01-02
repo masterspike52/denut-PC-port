@@ -116,6 +116,7 @@ struct VehicleBlockStickyBall : VehicleBlock
     Vec4 tautPull;                         // 0x730, how hard the taut rope pulls
     float tautPullTime;                    // 0x740, how long that still counts
     HavokReferencedObject* phantom; // 0x744, a sphere phantom kept in front of the block
+    int32_t heldPressFired;         // the port's own, set while the press that fired the ball is still held
 };
 
 const ObjectClass* VehicleBlockStickyBall_GetClass();                                // 0x826201B8

@@ -562,16 +562,9 @@ void AssetGet_OnLoaded(IoResult* result, void* userData)
 {
     auto* data = static_cast<AssetRequestData*>(userData);
     std::atomic_thread_fence(std::memory_order_acquire);
-    if (result->status)
-    {
-        // The Xbox then shows its dirty-disc error, which never returns; the PC has none.
-        if (!data->allowsFailure)
-            g_discReadFailed = 1;
-    }
-    else
-    {
+    // The Xbox shows its dirty-disc error for good when one that mustn't fail does; here the caller gets null.
+    if (!result->status)
         *data->outData = result->buffer.load(std::memory_order_acquire);
-    }
     std::atomic_thread_fence(std::memory_order_release);
     platform::SetEvent(data->event);
 }

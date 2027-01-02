@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "worker.h"
+
 namespace rexglue_guide {
 
 // Gamerpic numbers from here up are pictures uploaded to the server.
@@ -279,7 +281,8 @@ class Backend {
   std::function<void(const Notification&)> on_notification;
 };
 
-std::unique_ptr<Backend> CreateServerBackend(std::filesystem::path data_dir);
+// `disk`: the thread its files are read and written on; empty for one of its own.
+std::unique_ptr<Backend> CreateServerBackend(std::filesystem::path data_dir, Worker::Runner disk);
 
 // Gamertag rules from the 360: 1-15 characters, letters, digits and single
 // spaces, starting with a letter. Returns an error message, or empty if valid.

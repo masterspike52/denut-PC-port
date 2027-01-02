@@ -20,6 +20,7 @@ constexpr int32_t kAddedType = 1; // the events'
 constexpr int32_t kRejected = 1;
 constexpr float kRestitutionScale = 128.0f; // a point's properties keep it as a byte
 constexpr uint8_t kWakeSteps = 2;           // what a contact that slept may take to be found again
+constexpr float kDeepest = 0.75f; // of its radius, what one thing may go into another in a step and still be pushed out
 
 physics::RigidBody* BodyOf(const JPH::Body& body)
 {
@@ -53,6 +54,38 @@ physics::Contact* Owner(const HavokContactPointProperties& properties)
     physics::Contact* contact;
     std::memcpy(&contact, properties.solverData, sizeof(contact));
     return contact;
+}
+
+// How fast body A leaves body B at a point.
+float PartingSpeed(const physics::Contact& contact, const HavokContactPoint& point)
+{
+    const JPH::Vec3 at = physics::ToJolt(point.position);
+    return (contact.bodyA->PointVelocity(at) - contact.bodyB->PointVelocity(at)).Dot(physics::ToJolt(point.normal));
+}
+
+// Jolt makes contacts a little before the bodies touch.
+bool MeetsWithin(const physics::Contact& contact, float time)
+{
+    return std::any_of(contact.points, contact.points + contact.count, [&contact, time](const HavokContactPoint& point) {
+        return point.normal.w + PartingSpeed(contact, point) * time <= 0.0f;
+    });
+}
+
+float InnerRadius(const JPH::Body& body, const JPH::SubShapeID& part)
+{
+    JPH::SubShapeID rest;
+    const JPH::Shape* const leaf = body.GetShape()->GetLeafShape(part, rest);
+    return leaf ? leaf->GetInnerRadius() : 0.0f;
+}
+
+// Jolt stops a body for the rest of a step where its way meets another, which Havok doesn't.
+// So a load would stop its trailer, and it's only worth it for what would otherwise go right through.
+bool WouldMissEachOther(const JPH::Body& body1, const JPH::Body& body2, const JPH::CollideShapeResult& result,
+                        float time)
+{
+    const JPH::Vec3 normal = result.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
+    const float way = (body1.GetLinearVelocity() - body2.GetLinearVelocity()).Dot(normal) * time;
+    return way > kDeepest * std::max(InnerRadius(body1, result.mSubShapeID1), InnerRadius(body2, result.mSubShapeID2));
 }
 } // namespace
 
@@ -107,6 +140,8 @@ JPH::ValidateResult World::OnContactValidate(const JPH::Body& body1, const JPH::
     const RigidBody* const b = BodyOf(body2);
     if (a->responseType == kResponseNone || b->responseType == kResponseNone)
         return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
+    if (!m_inPlace && body1.IsDynamic() && body2.IsDynamic() && !WouldMissEachOther(body1, body2, result, stepLength))
+        return JPH::ValidateResult::RejectContact;
     const HavokShape* const shapeA = a->collidable.shape;
     const HavokShape* const shapeB = b->collidable.shape;
     if (!shapeA->IsContainer() && !shapeB->IsContainer())
@@ -251,8 +286,7 @@ void World::OfferPoint(Contact& contact, int32_t index, const HavokCdBody* leafA
     contact.ids[index] = NewContactId();
     contact.limitOnB[index] = false;
 
-    const JPH::Vec3 at = ToJolt(point.position);
-    const float parting = (a->PointVelocity(at) - b->PointVelocity(at)).Dot(ToJolt(point.normal));
+    const float parting = PartingSpeed(contact, point);
     HavokContactPointAddedEvent added{};
     added.bodyA = leafA;
     added.bodyB = leafB;
@@ -350,7 +384,10 @@ void World::Settle(Contact& contact, const JPH::Body& body1, const JPH::Body& bo
         return;
     }
     settings.mCombinedFriction = HavokUFloat8_Value(first->friction);
-    settings.mCombinedRestitution = static_cast<float>(first->restitution) / kRestitutionScale;
+    // Havok bounces a contact once, as it's made. What already lies on something is carried by it, however it's shaken.
+    settings.mCombinedRestitution =
+        contact.isLanding ? static_cast<float>(first->restitution) / kRestitutionScale : 0.0f;
+    contact.isLanding = contact.isLanding && !MeetsWithin(contact, stepLength);
     settings.mInvMassScale1 = settings.mInvInertiaScale1 = contact.inverseMassScaleA;
     settings.mInvMassScale2 = settings.mInvInertiaScale2 = contact.inverseMassScaleB;
     LimitImpulses(contact, body1, body2, manifold, settings);

@@ -1715,7 +1715,8 @@ void TraceSceneRays(WorldRenderer* renderer, int32_t viewport)
     const WorldLevel* const level = renderer->world->level;
     D3DDevice_BeginRayDepths(g_device, view.port, view.projection,
                              {RayTracing_Effects(), g_graphicsQuality.rayQuality, g_graphicsQuality.rayView,
-                              level && level->timeOfDayIndex == kNight});
+                              level && level->timeOfDayIndex == kNight, g_graphicsQuality.sunlight,
+                              g_graphicsQuality.skyLight});
     WorldRenderer_DrawViewItemsAndSky(renderer, viewport);
     RunCommands(WaitTask(renderer, renderer->scenePasses[2][viewport], viewport));
     RunCommands(WaitTask(renderer, renderer->worldPasses[2][viewport], viewport));

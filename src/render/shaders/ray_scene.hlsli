@@ -11,6 +11,7 @@ static const uint kSeeThroughByOpacity = 1;
 static const uint kSeeThroughCovers = 2;
 static const uint kNoRayNumber = 0xFF;
 static const uint kRayReadIsPainted = 0x10000;
+static const float kMarkedFully = 5.0; // render/ray_surface.cpp's
 static const uint kVerticesPlace = 10; // in a model's table, behind its textures
 static const uint kIndicesPlace = 11;
 
@@ -37,6 +38,10 @@ struct RaySurface
     uint bent;
     uint indexSize;
     float alphaReference;
+    float shine;
+    float cover;
+    uint isAimed;
+    float marked;
 };
 
 RaytracingAccelerationStructure rayScene : register(t0, space1);
@@ -142,17 +147,18 @@ bool IsSolidAt(uint surfaceNumber, uint primitive, float2 between)
     return ValueOf(surface, surface.opacity, CornersOf(surface, primitive), shares, 0.0).x >= surface.alphaReference;
 }
 
-// Whether something keeps a light away. As in the game's shadow maps, that's only what shows its front to the light.
-bool IsBlocked(float3 from, float3 direction, float farthest, uint mask)
+// Whether something keeps a light away. As in the game's shadow maps, that's only what shows its front to the light,
+// unless it's told to take what shows that to where the ray starts.
+bool IsBlocked(float3 from, float3 direction, float farthest, uint mask,
+               uint culled = RAY_FLAG_CULL_FRONT_FACING_TRIANGLES)
 {
     RayDesc ray;
     ray.Origin = from;
     ray.TMin = 0.0;
     ray.Direction = direction;
     ray.TMax = farthest;
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES |
-             RAY_FLAG_CULL_FRONT_FACING_TRIANGLES> query;
-    query.TraceRayInline(rayScene, RAY_FLAG_NONE, mask, ray);
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
+    query.TraceRayInline(rayScene, culled, mask, ray);
     while (query.Proceed())
     {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
@@ -194,6 +200,7 @@ struct SurfaceHit
     float3 colour;
     float3 glow;
     float2 shares; // for something see-through: of its own colours, and of what's behind it
+    bool isAimed;  // rays are aimed at it
 };
 
 // spread is how wide the ray gets with each metre.
@@ -215,6 +222,13 @@ SurfaceHit LookAt(RayHit hit, float3 direction, float spread)
         found.normal = -found.normal;
     found.colour = saturate(ValueOf(surface, surface.colour, corners, shares, width));
     found.glow = max(ValueOf(surface, surface.glow, corners, shares, width), 0.0);
+    [branch]
+    if (surface.marked > 0.0)
+    {
+        const float mark = ValueOf(surface, surface.opacity, corners, shares, width).x;
+        found.glow = lerp(found.glow, max(found.glow, found.colour), saturate(mark * kMarkedFully));
+    }
+    found.isAimed = surface.isAimed != 0;
     found.shares = float2(1.0, 0.0);
     [branch]
     if (surface.alphaReference < 0.0)

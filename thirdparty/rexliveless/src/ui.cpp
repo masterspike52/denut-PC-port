@@ -326,7 +326,7 @@ void PlatformBadge(ImDrawList* dl, Textures& textures, std::string_view platform
 Textures::Textures(Create create, Destroy destroy) : create_(std::move(create)), destroy_(std::move(destroy)) {}
 Textures::~Textures() {
   for (const auto& [key, texture] : textures_) {
-    if (texture) destroy_(texture);
+    if (texture.id) destroy_(texture.id);
   }
   for (const auto& r : retired_) destroy_(r.second);
 }
@@ -395,39 +395,69 @@ int FitFor(float drawn) {
   return std::clamp(int(std::ceil(Px(drawn) / 32.0f)) * 32, 64, 1024);
 }
 
+Pixels Unpack(std::span<const uint8_t> file, bool tile, int fit) {
+  Pixels p;
+  p.rgba = image::Decode(file.data(), file.size(), &p.width, &p.height);
+  if (p.rgba.empty()) return {};
+  if (const int longest = std::max(p.width, p.height); fit > 0 && longest > fit) {
+    const int w = std::max(1, p.width * fit / longest), h = std::max(1, p.height * fit / longest);
+    p = {Shrink(p.rgba, p.width, p.height, w, h), w, h};
+  }
+  if (tile) ApplyTileStyle(p.rgba, p.width, p.height);
+  return p;
+}
+
 }  // namespace
 
 ImTextureID Textures::Load(const std::string& key, std::span<const uint8_t> png, bool tile, int fit) {
-  auto it = textures_.find(key);
-  if (it != textures_.end()) return it->second;
-  auto& slot = textures_[key];
-  int w = 0, h = 0;
-  auto pixels = image::Decode(png.data(), png.size(), &w, &h);
-  if (fit > 0 && !pixels.empty() && std::max(w, h) > fit) {
-    const int out_w = std::max(1, w * fit / std::max(w, h)), out_h = std::max(1, h * fit / std::max(w, h));
-    pixels = Shrink(pixels, w, h, out_w, out_h);
-    w = out_w;
-    h = out_h;
-  }
-  if (tile && !pixels.empty()) ApplyTileStyle(pixels, w, h);
-  if (!pixels.empty()) slot = create_(uint32_t(w), uint32_t(h), pixels.data());
-  return slot;
+  if (auto it = textures_.find(key); it != textures_.end()) return it->second.id;
+  Make(key, [file = std::vector<uint8_t>(png.begin(), png.end()), tile, fit] { return Unpack(file, tile, fit); });
+  return 0;
 }
 
-ImTextureID Textures::Rgba(const std::string& key, const uint8_t* rgba, int width, int height) {
-  Drop(key);
-  if (width <= 0 || height <= 0) return 0;
-  return textures_[key] = create_(uint32_t(width), uint32_t(height), rgba);
+void Textures::Make(const std::string& key, std::function<Pixels()> make) {
+  const uint64_t number = ++made_;
+  textures_[key].making = number;
+  unpacking_.Do([this, key, number, make = std::move(make)]() -> Worker::Then {
+    auto pixels = std::make_shared<Pixels>(make());
+    return [this, key, number, pixels] {
+      // Dropped, or asked for again, meanwhile.
+      const auto it = textures_.find(key);
+      if (it == textures_.end() || it->second.making != number) return;
+      it->second.making = 0;
+      Put(it->second, *pixels);
+    };
+  });
+}
+
+void Textures::Put(Texture& texture, const Pixels& pixels) {
+  if (texture.id) retired_.push_back({kRetireFrames, texture.id});
+  texture.id = 0;
+  texture.size = ImVec2(float(pixels.width), float(pixels.height));
+  if (!pixels.rgba.empty()) texture.id = create_(uint32_t(pixels.width), uint32_t(pixels.height), pixels.rgba.data());
+}
+
+ImTextureID Textures::Find(const std::string& key, ImVec2* size) const {
+  const auto it = textures_.find(key);
+  if (it == textures_.end()) return 0;
+  if (size) *size = it->second.size;
+  return it->second.id;
+}
+
+bool Textures::Making(const std::string& key) const {
+  const auto it = textures_.find(key);
+  return it != textures_.end() && it->second.making;
 }
 
 void Textures::Drop(const std::string& key) {
   auto it = textures_.find(key);
   if (it == textures_.end()) return;
-  if (it->second) retired_.push_back({kRetireFrames, it->second});
+  if (it->second.id) retired_.push_back({kRetireFrames, it->second.id});
   textures_.erase(it);
 }
 
 void Textures::EndFrame() {
+  unpacking_.Pump();
   for (auto& r : retired_) {
     if (--r.first <= 0) destroy_(r.second);
   }
@@ -435,7 +465,9 @@ void Textures::EndFrame() {
 }
 
 ImTextureID Textures::KeyIcon(std::string_view name) {
-  return Load("key:" + std::string(name), assets::KeyIconPng(name));
+  const auto [it, is_new] = textures_.try_emplace("key:" + std::string(name));
+  if (is_new) Put(it->second, Unpack(assets::KeyIconPng(name), false, 0));
+  return it->second.id;
 }
 
 // Icons are drawn at up to 52 px (scaled), gamerpics up to 112 (a gamer card).
@@ -444,14 +476,23 @@ ImTextureID Textures::Icon(assets::Icon icon) {
   return Load("icon" + std::to_string(int(icon)) + "_" + std::to_string(fit), assets::IconPng(icon), false, fit);
 }
 
+void Textures::Warm() {
+  const int fit = FitFor(56.0f);
+  if (fit == warm_fit_) return;
+  warm_fit_ = fit;
+  for (int i = 0; i < int(assets::Icon::kCount); ++i) Icon(assets::Icon(i));
+}
+
 ImTextureID Textures::Gamerpic(int index) {
   const int fit = FitFor(112.0f);
   if (index >= assets::kGamerpicCount) {
     const std::string key = "pic" + std::to_string(index) + "_" + std::to_string(fit);
-    if (textures_.count(key)) return Load(key, {});
-    const std::string png = server_gamerpic ? server_gamerpic(index) : std::string();
-    if (png.empty()) index = 0;
-    else return Load(key, std::span(reinterpret_cast<const uint8_t*>(png.data()), png.size()), true, fit);
+    if (!Has(key)) {
+      const std::string png = server_gamerpic ? server_gamerpic(index) : std::string();
+      if (!png.empty()) Load(key, std::span(reinterpret_cast<const uint8_t*>(png.data()), png.size()), true, fit);
+    }
+    if (const ImTextureID tex = Find(key)) return tex;
+    index = 0;
   }
   index = std::max(index, 0);
   return Load("pic" + std::to_string(index) + "_" + std::to_string(fit), assets::GamerpicPng(index), false, fit);

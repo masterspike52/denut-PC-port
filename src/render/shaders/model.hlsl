@@ -298,6 +298,8 @@ float4 Overlaid(float4 colour, float4 overlay)
 
 static bool tinted = false;
 static float4 surface = 0.0;
+static float3 painted = 0.0; // the surface's own colours, before any light falls on them
+static float3 unlit = 0.0;   // what's there without any light
 
 void AddPart(uint index)
 {
@@ -305,6 +307,11 @@ void AddPart(uint index)
     if (part.tint == (tinted ? kTintRemoves : kTintAdds))
         return;
     float3 value = RunLayers(part.layers);
+    const float3 seen = part.tint == kTintColours && tinted ? value * tint.xyz : value;
+    if (part.light == kLightDiffuse)
+        painted += seen;
+    else if (part.light == kLightNone)
+        unlit += seen;
     if (part.light == kLightDiffuse)
         value *= lighting.diffuse;
     else if (part.light == kLightHighlight)
@@ -319,6 +326,25 @@ void AddPart(uint index)
         surface.w += value.x;
     else
         surface.xyz += value;
+}
+
+// With the RTX options' glow, what the game only blurs for its bloom shines by itself, however dark it is around it. It
+// gets no brighter than its hue allows.
+float4 Shining(float4 colour)
+{
+#ifndef __spirv__
+    const float kFully = 0.2; // the opacity from which on all of a solid surface shines
+    const float kSolidBloom = 0.75; // of what it was, so that the brighter colour's own edges still show
+    const float kSeeThroughOpacity = 0.1;
+    const bool isSolid = glowing > 0.0;
+    const float share = isSolid ? saturate(colour.w / kFully) : 1.0;
+    const float3 shine = isSolid ? max(painted, 0.0) + max(unlit, 0.0) : max(unlit, 0.0);
+    const float most = max(max(shine.x, shine.y), max(shine.z, 1e-3));
+    colour.xyz = lerp(colour.xyz, max(colour.xyz, shine * clamp(1.0 / most, 1.0, abs(glowing))), share);
+    const float opacity = saturate(colour.w);
+    colour.w = isSolid ? colour.w * kSolidBloom : opacity + opacity * (1.0 - opacity) * kSeeThroughOpacity;
+#endif
+    return colour;
 }
 
 float4 main(PixelInput input
@@ -356,6 +382,9 @@ float4 main(PixelInput input
     float4 colour = surface;
     if (material.gleams)
         colour.w += lighting.sunGleam;
+    [branch]
+    if (glowing != 0.0)
+        colour = Shining(colour);
 
     if (material.overlaid && Switch(132))
         colour = Overlaid(colour, sources[material.readCount - 1]);

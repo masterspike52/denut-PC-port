@@ -30,6 +30,8 @@ struct GraphicsQuality
     std::atomic<float> grassDistance{1.0f};
     std::atomic<float> depthOfField{1.0f}; // of the game's strength
     std::atomic<float> bloom{1.0f};
+    std::atomic<float> sunlight{1.0f}; // times the game's, or the moon's
+    std::atomic<float> skyLight{1.0f}; // the same for the light from everywhere, and what fills in on the sun's other side
     std::atomic<EffectLevel> occlusion{EffectLevel::Off};
     std::atomic<EffectLevel> screenReflections{EffectLevel::Off}; // of the scene in its solid surfaces
     std::atomic<EdgeSmoothing> edgeSmoothing{EdgeSmoothing::Off};

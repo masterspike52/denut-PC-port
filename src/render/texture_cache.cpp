@@ -9,6 +9,7 @@
 
 #include "assets/asset_data.h"
 #include "render/formats.h"
+#include "render/texture_average.h"
 #include "render/texture_memory.h"
 
 namespace render
@@ -366,6 +367,7 @@ TextureCache::Image TextureCache::MakeAssetImage(const D3DTexture& texture, bool
         for (uint32_t level = first; level < end; ++level)
             Upload(texture, desc, image.texture, slice, level, level - first);
     }
+    TextureAverage_Of(texture); // as long as it's there
     return image;
 }
 

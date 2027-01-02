@@ -105,9 +105,12 @@ ImTextureID GuideDialog::GameGamerpicTexture(const std::string& title_id, const 
   if (loading) *loading = false;
   const std::string key = "xgp:" + title_id + "/" + id;
   if (auto it = game_gamerpic_textures_.find(key); it != game_gamerpic_textures_.end()) {
-    if (it->second.texture || time_ - it->second.made < kRetryAfter) {
+    const ImTextureID texture = textures_.Find(key);
+    const bool making = textures_.Making(key);
+    if (loading) *loading = making;
+    if (texture || making || time_ - it->second.made < kRetryAfter) {
       it->second.used = time_;
-      return it->second.texture;
+      return texture;
     }
     textures_.Drop(key);  // couldn't be made: again now
     game_gamerpic_textures_.erase(it);
@@ -128,10 +131,9 @@ ImTextureID GuideDialog::GameGamerpicTexture(const std::string& title_id, const 
   }
   // A gamerpic with the frame and gloss server gamerpics get
   // (ui::Textures::Gamerpic), as it will look on the profile.
-  const ImTextureID texture =
-      textures_.Picture(key, std::span(reinterpret_cast<const uint8_t*>(file.data()), file.size()), tile);
-  game_gamerpic_textures_[key] = {texture, time_, time_};
-  return texture;
+  game_gamerpic_textures_[key] = {time_, time_};
+  if (loading) *loading = true;
+  return textures_.Picture(key, std::span(reinterpret_cast<const uint8_t*>(file.data()), file.size()), tile);
 }
 
 int GuideDialog::GridCount(const Page& page) {

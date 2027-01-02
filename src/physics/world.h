@@ -68,6 +68,7 @@ struct Contact
     float inverseMassScaleB = 1.0f;
     uint16_t stepsToProcess = 0;
     uint8_t asleep = 0; // from 1 since both bodies fell asleep, counting the steps one has been awake again
+    bool isLanding = true; // until the bodies have met, as only that bounces
 };
 
 // A contact point that hit a part harder than it holds.
@@ -179,8 +180,10 @@ private:
     void CheckBorder();
     void UpdateOverlaps(Phantom* phantom);
     bool Overlaps(const Phantom& phantom, const JPH::AABox& box, const RigidBody& body) const;
+    bool PhantomsOverlap(const Phantom& phantom, const JPH::AABox& box, const Phantom& other) const;
     JPH::AABox PhantomBox(const Phantom& phantom) const;
-    void SetOverlap(Phantom* phantom, RigidBody* body, bool overlaps);
+    void SetOverlap(Phantom* phantom, WorldObject* object, bool overlaps);
+    void SetOverlapOfBoth(Phantom* phantom, WorldObject* object, bool overlaps);
 
     std::unique_ptr<JPH::BroadPhaseLayerInterface> m_layers;
     std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilter> m_layerFilter;
@@ -202,6 +205,7 @@ private:
     int32_t m_locked = 0;
     bool m_running = false; // the queue is being run
     bool m_updating = false;
+    bool m_inPlace = false; // bodies are being collided where they are, not along their way
     int32_t m_added = 0; // since the broadphase was last rebuilt
 };
 

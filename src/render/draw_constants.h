@@ -51,6 +51,8 @@ struct PixelDrawConstants
     uint32_t smoothsCutOuts;
     uint32_t rayLight[4]; // the RayEffects in RayPasses' picture or 0, the scene's pixels per texel, a third's width, its height
     NaturalLight natural;
+    float glowing; // how much brighter at most what shines gets, or 0. Above 0 only the opacity's share shines, below all
+    float unused[3];
 };
 static_assert(sizeof(PixelDrawConstants) % 16 == 0);
 } // namespace render

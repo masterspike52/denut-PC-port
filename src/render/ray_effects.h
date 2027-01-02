@@ -52,5 +52,7 @@ struct RaySettings
     RayQuality quality;
     RayView view;
     bool isNight; // the overhaul has a moon then
+    float sunlight; // times the game's, which the sun's colour already is
+    float skyLight; // the same, but nothing is yet
 };
 } // namespace render

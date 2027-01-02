@@ -19,6 +19,7 @@ static const uint kSet = 0;
 static const uint kMultiply = 1;
 static const uint kBlend = 2;
 
+static const uint kLightNone = 0;
 static const uint kLightDiffuse = 1;
 static const uint kLightHighlight = 2;
 static const uint kLightGlow = 3;

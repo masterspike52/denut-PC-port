@@ -182,6 +182,7 @@ struct DrawState
     uint32_t tileMasks[2]; // two bits for each screen tile to draw in, or 0 for all; both have to let it
     const float (*motion)[4]; // four rows, as D3DDevice_SetMotion gets them, or null for none
     bool together;            // D3DDevice_SetDrawsTogether's
+    bool isGlow;              // it's see-through and shines by itself, such as portals and holograms
 };
 
 // What a command buffer leaves open, mostly from the device that runs it. Other draws have it filled in with their own.

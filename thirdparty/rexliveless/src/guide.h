@@ -80,8 +80,11 @@ struct Config {
   // A controller (0-3) as it is now; false when it isn't there.
   std::function<bool(int controller, PadState* state, PadStyle* style)> pad;
   std::function<std::vector<Achievement>()> achievements;
-  // An achievement's picture file (PNG), or empty.
+  // An achievement's picture file (PNG), or empty. Called on the thread for files.
   std::function<std::string(uint32_t id)> achievement_image;
+  // Does work on the game's thread for files, in the order given. Unset: the
+  // Guide has a thread of its own for them.
+  std::function<void(std::function<void()>)> on_disk_thread;
   // The game's leaderboards, and one of them as last read; the call keeps it
   // fresh, so it's called each frame the page is up.
   std::function<std::vector<Leaderboard>()> leaderboards;

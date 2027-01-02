@@ -250,6 +250,7 @@ int32_t ChooseState(VehicleBlockStickyBall* self, Entity* vehicle, int32_t* look
             self->buttonIsHeld = 0;
             self->fireIsRemote = 0;
         }
+        self->heldPressFired = self->buttonIsHeld;
         return static_cast<int32_t>(StickyBallWinch::Fire);
     }
 
@@ -684,7 +685,8 @@ void vehicleBlockStickyBall_SecondUpdate(VehicleBlock* block, Entity* vehicle, f
             if (self->tautPullTime > 0.0f)
                 self->tautPullTime = std::max(self->tautPullTime - vehicle->frameTime, 0.0f);
         }
-        if (self->buttonIsHeld && !self->winch.awaitsFirstRun && !self->rope->endConstraint)
+        // On the Xbox the press that fired the ball also wound it in when held past its flight; it takes another here.
+        if (self->buttonIsHeld && !self->heldPressFired && !self->winch.awaitsFirstRun && !self->rope->endConstraint)
             self->canWindIn = !vehicleBlock_IsUnfoldingBlocked(self);
     }
     vehicleBlock_UpdateShapeCollision(self, vehicle, dt);
@@ -758,6 +760,7 @@ void vehicleBlockStickyBall_StopFire(VehicleBlock* block, Entity*, int32_t)
 {
     auto* const self = StickyBall(block);
     self->hasFired = 0;
+    self->heldPressFired = 0;
     self->buttonIsHeld = 0;
     self->canWindIn = 0;
 }

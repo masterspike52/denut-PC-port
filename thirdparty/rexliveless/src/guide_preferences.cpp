@@ -105,9 +105,7 @@ void GuideDialog::LoadPreferences() {
 }
 
 void GuideDialog::SavePreferences() {
-  std::error_code ec;
-  std::filesystem::create_directories(config_.data_dir, ec);
-  nlohmann::json j = {{"popups", popups_},
+  nlohmann::json j ={{"popups", popups_},
                       {"mode", dark_mode_ ? "dark" : "light"}, {"theme", theme_.key},
                       {"show_nsfw", show_nsfw_},   {"theme_sort", int(theme_sort_)}};
   if (theme_.server_id) {
@@ -118,7 +116,10 @@ void GuideDialog::SavePreferences() {
                         {"data", themes::DataJson(theme_)}, {"has_image", theme_.has_image},
                         {"updated", theme_.updated}};
   }
-  std::ofstream(config_.data_dir / "preferences.json", std::ios::trunc) << j.dump(2);
+  disk_.Do([path = config_.data_dir / "preferences.json", text = j.dump(2)]() -> Worker::Then {
+    WriteFile(path, text);
+    return {};
+  });
 }
 
 }  // namespace rexglue_guide

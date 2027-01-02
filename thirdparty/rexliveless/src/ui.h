@@ -2,6 +2,7 @@
 // Drawing helpers and theme for the Guide. Everything is laid out for a
 // 1080p screen and multiplied by ui::S().
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include "assets.h"
 #include "imgui.h"
+#include "worker.h"
 
 namespace rexglue_guide::ui {
 
@@ -85,7 +87,13 @@ class Textures;
 void PlatformBadge(ImDrawList* dl, Textures& textures, std::string_view platform, ImVec2 min, float size,
                    float alpha);
 
-// Textures for the embedded images, created on first use.
+struct Pixels {
+  std::vector<uint8_t> rgba;
+  int width = 0, height = 0;
+};
+
+// Textures for the embedded images, created on first use. Their pictures are
+// unpacked on a thread of their own, so a new one is null for a frame or two.
 class Textures {
  public:
   using Create = std::function<uint64_t(uint32_t width, uint32_t height, const uint8_t* rgba)>;
@@ -97,29 +105,48 @@ class Textures {
   // embedded picture stands in while it downloads).
   ImTextureID Gamerpic(int index);
   // A button or key icon (key_icons.h), by name; null if it isn't included.
+  // These small ones are there at once.
   ImTextureID KeyIcon(std::string_view name);
   std::function<std::string(int)> server_gamerpic;
-  // A texture made from RGBA pixels under `key`, replacing any it had. The one
-  // replaced lives on a few frames, for draws already recorded with it.
-  ImTextureID Rgba(const std::string& key, const uint8_t* rgba, int width, int height);
+  // Has every Icon() ready before the first is drawn.
+  void Warm();
+  // Runs `make` on the thread for pictures and puts what it returns under `key`,
+  // in place of any it had. The one replaced lives on a few frames, for draws
+  // already recorded with it.
+  void Make(const std::string& key, std::function<Pixels()> make);
   // A picture file (PNG, JPEG...) under `key`, kept once made; `tile` and
   // `fit` as for gamerpics (Load). Call it only once the file is there.
   ImTextureID Picture(const std::string& key, std::span<const uint8_t> file, bool tile = false, int fit = 0) {
     return Load(key, file, tile, fit);
   }
+  // What's under `key`, and its size; null when there's nothing yet.
+  ImTextureID Find(const std::string& key, ImVec2* size = nullptr) const;
+  // Whether `key` was asked for, and whether its picture is still being made.
+  bool Has(const std::string& key) const { return textures_.contains(key); }
+  bool Making(const std::string& key) const;
   void Drop(const std::string& key);
-  // Once a frame: frees replaced textures no frame in flight can still use.
+  // Once a frame: takes in the pictures that are made, and frees replaced
+  // textures no frame in flight can still use.
   void EndFrame();
 
  private:
+  struct Texture {
+    ImTextureID id = 0;
+    ImVec2 size;
+    uint64_t making = 0;  // the last Make() of it, until that's done
+  };
+  void Put(Texture& texture, const Pixels& pixels);
   // tile: give the picture the 360 gamer-tile frame and gloss the built-in
   // gamerpics have baked in. fit: shrink a bigger picture to that many pixels
   // across (0: as it is).
   ImTextureID Load(const std::string& key, std::span<const uint8_t> png, bool tile = false, int fit = 0);
   Create create_;
   Destroy destroy_;
-  std::unordered_map<std::string, ImTextureID> textures_;
+  std::unordered_map<std::string, Texture> textures_;
   std::vector<std::pair<int, ImTextureID>> retired_;  // frames left, texture
+  uint64_t made_ = 0;    // counts the calls of Make()
+  int warm_fit_ = 0;     // the size Warm() had them made for
+  Worker unpacking_;
 };
 
 void Image(ImDrawList* dl, ImTextureID tex, ImVec2 min, ImVec2 max, ImU32 tint = color::kWhite,

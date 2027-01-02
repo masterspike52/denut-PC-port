@@ -56,7 +56,8 @@ struct ShineMaterial
     float moreNumber[2];
     float blends;
     uint32_t picture;
-    float unused[2];
+    float opacity; // about how much glass covers of what's behind it
+    float unused;
     float tint[4];
 };
 static_assert(sizeof(ShineMaterial) == 12 * 16);

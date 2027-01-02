@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <span>
@@ -11,6 +12,7 @@
 #include "render/draw_state.h"
 #include "render/passes.h"
 #include "render/ray_effects.h"
+#include "render/ray_instance.h"
 #include "render/shader_library.h"
 #include "render/surfaces.h"
 
@@ -66,9 +68,12 @@ struct RayConstants
     uint32_t isNight;
     NaturalLight natural;
     float adaptation;
-    float unused[3];
+    float skyLight;
+    uint32_t glowCount;
+    float lightAmount;
     RayColours colours;
     RayLamp lamps[kMostRayLamps];
+    RayGlow glows[kMostRayGlows];
 };
 static_assert(sizeof(RayConstants) % 16 == 0 && sizeof(RayLamp) == 48);
 
@@ -84,6 +89,7 @@ public:
     bool IsKnown() const { return m_isKnown; }
     const float (&Sun() const)[3][4] { return m_sun; } // its colour, the direction to it and the shadow map's depth
     const float (&View() const)[3][4] { return m_view; } // to the eye's right, up and back
+    std::array<float, 3> Eye() const;
     std::span<const RayLamp> Lamps() const { return m_lamps; }
     const RayColours& Colours() const { return m_colours; }
     uint32_t Tones() const { return m_tones; } // shaders/rays.hlsli's kTints and kExposes
@@ -143,7 +149,8 @@ public:
 
     void BeginDepths(const RayPassCommand& command); // no depths are there after it when there's no room for them
     void EndDepths() { m_depths.texture = TextureId::None; }
-    void Trace(const RayLights& lights); // once the scene for the rays is built
+    bool Wants(uint32_t effects) const { return (m_command.settings.effects & effects) != 0; } // since BeginDepths
+    void Trace(const RayLights& lights, std::span<const RayGlow> glows); // once the scene for the rays is built
     bool CanMirror(uint32_t width, uint32_t height) const // for the rest of the frame, in that size
     {
         return m_isReady && m_depths.width == width && m_depths.height == height;
@@ -190,7 +197,7 @@ private:
 
     DrawCall Make(std::string_view pixelShader, std::span<const TextureId> targets, const Rect& area);
     void Pass(DrawCall draw, std::span<const TextureBinding> textures);
-    void Prepare(const RayLights& lights);
+    void Prepare(const RayLights& lights, std::span<const RayGlow> glows);
     void TraceLight();
     TextureBinding Exposure() const; // this frame's, for shaders/rays.hlsl
     void KeepMirrored(TextureId mirrored, Format format, uint32_t width, uint32_t height, uint32_t samples);

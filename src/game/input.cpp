@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "core/array.h"
 #include "core/frame_timer.h"
@@ -28,6 +29,30 @@ float Saturate(float x)
 {
     const float clamped = x >= 0.0f ? x : 0.0f;
     return clamped - 1.0f >= 0.0f ? 1.0f : clamped;
+}
+
+// One controller's input as it was read for this step.
+struct PadReading
+{
+    uint32_t result;
+    platform::PadInput input;
+};
+
+// Only index 0 has a profile with saves, so that's whoever starts the game, whatever number the system gives their
+// controller. One that comes back with another number, or is used in place of a lost one, gets it as well.
+void GiveFirstPadToItsPlayer(PadReading (&pads)[kPadCount])
+{
+    const PadReading& first = pads[0];
+    if (first.result == 0 && (g_session.hasFirstPlayer || first.input.buttons))
+        return;
+    for (uint32_t i = 1; i < kPadCount; ++i)
+    {
+        if (pads[i].result != 0 || !pads[i].input.buttons || Profile_FindLocal(static_cast<int32_t>(i)))
+            continue;
+        platform::SwapPads(0, i);
+        std::swap(pads[0], pads[i]);
+        return;
+    }
 }
 } // namespace
 
@@ -202,23 +227,27 @@ void Rumble_Update(int32_t pad)
 // 0x8236C818. A pad that's unplugged gets an empty sample, so its buttons read as released.
 void Input_Update()
 {
+    PadReading pads[kPadCount];
+    for (uint32_t i = 0; i < kPadCount; ++i)
+        pads[i].result = platform::GetPadInput(i, &pads[i].input);
+    GiveFirstPadToItsPlayer(pads);
+
     g_connectedPads = 0;
     for (uint32_t i = 0; i < kPadCount; ++i)
     {
-        if (platform::PadConnected(i))
+        if (pads[i].result == 0)
             g_connectedPads |= kConnectedPadBits[i];
     }
     RumbleEffects_Update();
 
     for (ControllerPad* pad : g_controllerPads)
     {
-        platform::PadInput input;
-        const uint32_t result = platform::GetPadInput(pad->index, &input);
-        if (result == 0)
+        PadReading& reading = pads[pad->index];
+        if (reading.result == 0)
         {
-            Pad_ProcessState(pad, &input);
+            Pad_ProcessState(pad, &reading.input);
         }
-        else if (result == platform::kPadNotConnected)
+        else if (reading.result == platform::kPadNotConnected)
         {
             const PadSample empty = {};
             PadState_Push(&pad->padState, &empty);

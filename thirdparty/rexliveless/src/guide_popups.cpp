@@ -87,10 +87,11 @@ void GuideDialog::DrawToasts(ImDrawList* dl, float dt) {
   } else {
     dl->AddCircleFilled(ic, r + Px(3), WithAlpha(color::kGreen, a), 40);
   }
+  const ImTextureID icon = t.achievement ? AchievementIcon(*t.achievement) : ImTextureID(0);
   if (t.gamerpic >= 0) {
     Image(dl, textures_.Gamerpic(t.gamerpic), ImVec2(ic.x - r, ic.y - r), ImVec2(ic.x + r, ic.y + r), WithAlpha(color::kWhite, a), r);
-  } else if (t.icon) {
-    Image(dl, t.icon, ImVec2(ic.x - r, ic.y - r), ImVec2(ic.x + r, ic.y + r), WithAlpha(color::kWhite, a), r);
+  } else if (icon) {
+    Image(dl, icon,ImVec2(ic.x - r, ic.y - r), ImVec2(ic.x + r, ic.y + r), WithAlpha(color::kWhite, a), r);
   } else {
     dl->AddCircleFilled(ic, r, WithAlpha(IM_COL32(40, 48, 58, 255), a), 40);
     DrawGlyph(dl, t.glyph.value_or(Glyph::kInfo), ic, r * 1.3f, WithAlpha(color::kText, a));

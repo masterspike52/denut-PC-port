@@ -67,52 +67,51 @@ constexpr int kThumbWidth = 360;
 
 ImTextureID ThemeThumbnails::Get(ui::Textures& textures, const std::string& key, const std::string& image, float blur,
                                  ImVec2* size) {
-  if (auto it = thumbs_.find(key); it != thumbs_.end()) {
-    *size = it->second.size;
-    return it->second.texture;
+  const std::string name = "theme_thumb:" + key;
+  if (!textures.Has(name) && !image.empty()) {
+    textures.Make(name, [image, blur] {
+      ui::Pixels p;
+      int& w = p.width;
+      int& h = p.height;
+      p.rgba = rexglue_guide::image::Decode(image.data(), image.size(), &w, &h);
+      if (p.rgba.empty()) return p;
+      while (w > kThumbWidth) p.rgba = Half(p.rgba, w, h, &w, &h);
+      // Blurred as the theme's picture is, for its size.
+      Blur(p.rgba, w, h, int(std::round(std::clamp(blur, 0.0f, 1.0f) * kMaxBlurRadius * float(h) / 1080.0f / 3.0f)));
+      return p;
+    });
   }
-  if (image.empty()) return 0;
-  int w = 0, h = 0;
-  std::vector<uint8_t> rgba = rexglue_guide::image::Decode(image.data(), image.size(), &w, &h);
-  Thumb& thumb = thumbs_[key];  // made once, even if it won't decode
-  if (rgba.empty()) return 0;
-  while (w > kThumbWidth) rgba = Half(rgba, w, h, &w, &h);
-  // Blurred as the theme's picture is, for its size.
-  const int radius = int(std::round(std::clamp(blur, 0.0f, 1.0f) * kMaxBlurRadius * float(h) / 1080.0f / 3.0f));
-  Blur(rgba, w, h, radius);
-  thumb.texture = textures.Rgba("theme_thumb:" + key, rgba.data(), w, h);
-  thumb.size = ImVec2(float(w), float(h));
-  *size = thumb.size;
-  return thumb.texture;
+  return textures.Find(name, size);
 }
 
 ImTextureID ThemeBackground::Get(ui::Textures& textures, const std::string& id, const std::string& image, float blur,
                                  ImVec2* size) {
   if (id.empty() || image.empty()) return 0;
-  if (id != id_) {
-    id_ = id;
-    width_ = height_ = 0;
-    rgba_ = rexglue_guide::image::Decode(image.data(), image.size(), &width_, &height_);
-    blur_ = -1.0f;
-  }
-  if (rgba_.empty()) return 0;
   // Steps of 1%: dragging the slider doesn't blur every frame for nothing.
   blur = std::round(std::clamp(blur, 0.0f, 1.0f) * 100.0f) / 100.0f;
-  if (blur != blur_ || !texture_) {
-    blur_ = blur;
-    if (blur <= 0.0f) {
-      texture_ = textures.Rgba(kTextureKey, rgba_.data(), width_, height_);
-    } else {
-      // Blurred at half size: quicker, and nothing sharp is lost.
-      int w = 0, h = 0;
-      std::vector<uint8_t> small = Half(rgba_, width_, height_, &w, &h);
-      const int radius = int(std::round(blur * kMaxBlurRadius * float(h) / 540.0f / 3.0f));
-      Blur(small, w, h, std::max(1, radius));
-      texture_ = textures.Rgba(kTextureKey, small.data(), w, h);
-    }
+  const bool is_new = id != id_;
+  if (is_new) {
+    textures.Drop(kTextureKey);
+    id_ = id;
+    picture_ = std::make_shared<ui::Pixels>();
   }
-  *size = ImVec2(float(width_), float(height_));
-  return texture_;
+  // One at a time, as the slider can ask for them faster than they're made.
+  if (is_new || (blur != blur_ && !textures.Making(kTextureKey))) {
+    blur_ = blur;
+    // Only the thread for pictures looks into picture_.
+    textures.Make(kTextureKey, [picture = picture_, file = is_new ? image : std::string(), blur] {
+      ui::Pixels& whole = *picture;
+      if (!file.empty()) whole.rgba = rexglue_guide::image::Decode(file.data(), file.size(), &whole.width, &whole.height);
+      if (whole.rgba.empty() || blur <= 0.0f) return whole;
+      // Blurred at half size: quicker, and nothing sharp is lost.
+      ui::Pixels half;
+      half.rgba = Half(whole.rgba, whole.width, whole.height, &half.width, &half.height);
+      const int radius = int(std::round(blur * kMaxBlurRadius * float(half.height) / 540.0f / 3.0f));
+      Blur(half.rgba, half.width, half.height, std::max(1, radius));
+      return half;
+    });
+  }
+  return textures.Find(kTextureKey, size);
 }
 
 }  // namespace rexglue_guide

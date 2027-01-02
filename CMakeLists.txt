@@ -108,9 +108,9 @@ endforeach()
 file(GLOB REXLIVELESS_SOURCES CONFIGURE_DEPENDS
     ${REXLIVELESS}/src/*.cpp ${REXLIVELESS}/src/*.h ${CMAKE_SOURCE_DIR}/thirdparty/imgui/*.cpp)
 add_library(rexliveless STATIC ${REXLIVELESS_SOURCES})
-target_include_directories(rexliveless SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/thirdparty/imgui ${REXLIVELESS}/src)
-target_include_directories(rexliveless SYSTEM PRIVATE
-    ${REXLIVELESS} ${CMAKE_SOURCE_DIR}/thirdparty ${REXLIVELESS_BYTES})
+target_include_directories(rexliveless SYSTEM PUBLIC
+    ${CMAKE_SOURCE_DIR}/thirdparty/imgui ${REXLIVELESS} ${REXLIVELESS}/src)
+target_include_directories(rexliveless SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${REXLIVELESS_BYTES})
 if(MSVC)
     target_compile_options(rexliveless PRIVATE /W0 /utf-8 /bigobj)
     target_compile_definitions(rexliveless PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)

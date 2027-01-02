@@ -236,13 +236,21 @@ bool WorkOutShine(const MaterialData& material, const MaterialConstants& values,
 
     Sum highlight;
     Sum surroundings;
+    float opacity = 0.0f;
+    bool hasOpacity = false;
     for (const MaterialPartData& part : std::span(material.parts, material.partCount))
     {
-        if (part.tint == MaterialTint::Adds || part.light == MaterialLight::Glow || part.light == MaterialLight::Opacity)
+        if (part.tint == MaterialTint::Adds || part.light == MaterialLight::Glow)
             continue;
         bool mirrors = false;
-        const Sum sum = SumOf(material, values, part.layers, &mirrors);
-        if (mirrors)
+        Sum sum = SumOf(material, values, part.layers, &mirrors);
+        if (part.light == MaterialLight::Opacity)
+        {
+            DropRead(&sum);
+            opacity += sum.number[0];
+            hasOpacity = true;
+        }
+        else if (mirrors)
         {
             surroundings = sum;
             out->picture = PictureOf(material, part.layers);
@@ -250,6 +258,7 @@ bool WorkOutShine(const MaterialData& material, const MaterialConstants& values,
         else if (part.light == MaterialLight::Highlight)
             highlight = sum;
     }
+    out->opacity = hasOpacity ? std::clamp(opacity, 0.0f, 1.0f) : 1.0f;
     out->polish = PolishOf(material, values);
     out->highlightRead = highlight.read;
     out->surroundingsRead = surroundings.read;
@@ -303,6 +312,7 @@ bool WorkOutGlassShine(std::string_view program, ShineMaterial* out)
     out->isBumped = 0; // its normal alone is enough, as the picture behind it shows the bumps
     out->normal = isBumped ? 3 : 1;
     out->surroundingsNumber = kGlassStrength;
+    out->opacity = 1.0f;
     out->polish = 1.0f;
     std::ranges::fill(out->tint, 1.0f);
     return true;

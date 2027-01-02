@@ -82,18 +82,23 @@ RESOLUTION (720p, 1080p, 1440p or 4K) and WIDESCREEN (16:9, or 21:9 for ultrawid
 
 the same page has these, and they change right away too:
 * FIELD OF VIEW: up to 150% of the game's own
-* TIME OF DAY: which showdown town you get, the next time it loads
 * DETAIL DISTANCE and GRASS DISTANCE: how far away models and grass keep their detail
 * FUR: as the game has it, or HIGH for clearer fur on banjo and boggy that shows from further away
 * DEPTH OF FIELD and BLOOM: off, half or as the game has them
 * AMBIENT OCCLUSION: shade in corners and under things
 * ANTI-ALIASING (FXAA or SMAA) and MSAA (up to 8X). SMOOTH CUT-OUTS uses MSAA for fences and leaves
 * ANISOTROPIC FILTERING: sharper ground in the distance
+* SUNLIGHT and SKY LIGHT: how strong the sun (or the moon) is, and the light that comes from everywhere, from OFF up to 400%. lamps, headlights and glowing things stay as they are
 * SHADOW RESOLUTION and SHADOW SOFTNESS
 * WATER REFLECTIONS: as the game has them, or 2X for sharper ones
 * SCREEN-SPACE REFLECTIONS: shiny floors, cars and other solid things mirror what's on the screen
 
 if the game gets slow, turn SCREEN-SPACE REFLECTIONS, AMBIENT OCCLUSION, SHADOW SOFTNESS and MSAA down first.
+
+GAME SETTINGS, also under display settings, has:
+* LARGE DIALOGUE TEXT
+* FPS COUNTER: shows or hides the frame rate
+* TIME OF DAY: which showdown town you get, the next time it loads
 
 **Mods**
 

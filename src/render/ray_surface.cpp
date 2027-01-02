@@ -1,6 +1,7 @@
 #include "render/ray_surface.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <span>
 #include <utility>
@@ -13,6 +14,7 @@ namespace render
 namespace
 {
 constexpr float kGrey = 0.4f;
+constexpr float kMarkedFully = 5.0f; // one over the opacity from which on all of a solid surface shines, as in model.hlsl
 constexpr uint32_t kColourOutput = 10; // of the ModelVertexData's outputs, which materials have as the vertices' colour
 
 // (A read times scale, plus number), times the vertices' colour when that's in it.
@@ -24,6 +26,14 @@ struct Sum
     uint8_t paint = 0; // the colour's components
     float scale[3] = {};
     float number[3] = {};
+    float average[3] = {}; // of the read
+};
+
+// A material and what its reads are on average.
+struct Source
+{
+    const MaterialData& material;
+    std::span<const TextureAverage> averages;
 };
 
 Sum NumberOf(float number)
@@ -33,12 +43,12 @@ Sum NumberOf(float number)
     return sum;
 }
 
-// What there's no room for counts as being in the middle.
+// What there's no room for counts as being the same all over.
 void DropRead(Sum* sum)
 {
     for (uint32_t i = 0; i < 3 && sum->read != kNoMaterialIndex; ++i)
     {
-        sum->number[i] += 0.5f * sum->scale[i];
+        sum->number[i] += sum->average[i] * sum->scale[i];
         sum->scale[i] = 0.0f;
     }
     sum->read = kNoMaterialIndex;
@@ -54,19 +64,30 @@ void DropPaint(Sum* sum)
     sum->isPainted = false;
 }
 
-// mirrors is set for what comes from a picture of the surroundings, which has no place on the surface.
-Sum SumOf(const MaterialData& material, const MaterialTermData& term, const float (&scale)[3], const float (&offset)[3],
-          bool* mirrors)
+// What a part has that depends on the side it's looked at from.
+struct Sides
+{
+    bool mirrors = false;    // it has a picture of the surroundings, which has no place on the surface
+    bool leavesRims = false; // brighter edges count as not there
+};
+
+Sum SumOf(const Source& source, const MaterialTermData& term, const float (&scale)[3], const float (&offset)[3],
+          Sides* sides)
 {
     Sum sum;
     std::copy(std::begin(offset), std::end(offset), sum.number);
-    if (term.source == MaterialSource::Texture && term.read < material.readCount)
+    if (term.source == MaterialSource::Texture && term.read < source.material.readCount)
     {
-        const MaterialReadData& read = material.reads[term.read];
-        *mirrors |= read.kind == MaterialReadKind::Mirror || read.kind == MaterialReadKind::Cube;
+        const MaterialReadData& read = source.material.reads[term.read];
+        sides->mirrors |= read.kind == MaterialReadKind::Mirror || read.kind == MaterialReadKind::Cube;
+        if (read.kind == MaterialReadKind::Facing && sides->leavesRims)
+            return sum;
         sum.read = term.read;
         sum.swizzle = term.swizzle;
         std::copy(std::begin(scale), std::end(scale), sum.scale);
+        const TextureAverage average = term.read < source.averages.size() ? source.averages[term.read] : TextureAverage{};
+        for (uint32_t i = 0; i < 3; ++i)
+            sum.average[i] = average.value[term.swizzle >> (i * 2) & 3];
         if (read.kind != MaterialReadKind::Plain && read.kind != MaterialReadKind::Parallax)
             DropRead(&sum);
     }
@@ -106,19 +127,35 @@ void Multiply(Sum* sum, Sum by)
     }
 }
 
-// Only the numbers of what's added are kept, unless there's nothing yet.
+float MostOfRead(const Sum& sum)
+{
+    float most = 0.0f;
+    for (uint32_t i = 0; i < 3 && sum.read != kNoMaterialIndex; ++i)
+        most = std::max(most, std::abs(sum.scale[i]));
+    return most;
+}
+
+bool IsNothing(const Sum& sum)
+{
+    return MostOfRead(sum) == 0.0f &&
+           std::all_of(std::begin(sum.number), std::end(sum.number), [](float n) { return n == 0.0f; });
+}
+
+// The texture that there's more of stays.
 void Add(Sum* sum, Sum more)
 {
-    const bool isNothing = sum->read == kNoMaterialIndex && !sum->isPainted &&
-                           std::all_of(std::begin(sum->number), std::end(sum->number), [](float n) { return n == 0.0f; });
-    if (isNothing)
+    if (IsNothing(more))
+        return;
+    if (IsNothing(*sum))
     {
         *sum = more;
         return;
     }
-    DropRead(&more);
     DropPaint(&more);
     DropPaint(sum);
+    if (MostOfRead(more) > MostOfRead(*sum))
+        std::swap(*sum, more);
+    DropRead(&more);
     for (uint32_t i = 0; i < 3; ++i)
         sum->number[i] += more.number[i];
 }
@@ -133,26 +170,25 @@ void Scale(Sum* sum, float by)
 }
 
 // How much of a layer there is, as one number.
-float ShareOf(const MaterialData& material, const MaterialLayerData& layer, const MaterialLayerConstants& values)
+float ShareOf(const Source& source, const MaterialLayerData& layer, const MaterialLayerConstants& values, Sides sides)
 {
     if (!layer.masked)
         return 1.0f;
-    bool mirrors = false;
-    Sum mask = SumOf(material, layer.mask, values.maskScale, values.maskOffset, &mirrors);
+    Sum mask = SumOf(source, layer.mask, values.maskScale, values.maskOffset, &sides);
     DropRead(&mask);
     DropPaint(&mask);
     return std::clamp(mask.number[0], 0.0f, 1.0f);
 }
 
-Sum SumOf(const MaterialData& material, const MaterialConstants& values, const MaterialRun& layers, bool* mirrors)
+Sum SumOf(const Source& source, const MaterialConstants& values, const MaterialRun& layers, Sides* sides)
 {
     Sum sum;
-    for (uint32_t i = layers.first; i < uint32_t{layers.first} + layers.count && i < material.layerCount; ++i)
+    for (uint32_t i = layers.first; i < uint32_t{layers.first} + layers.count && i < source.material.layerCount; ++i)
     {
-        const MaterialLayerData& layer = material.layers[i];
+        const MaterialLayerData& layer = source.material.layers[i];
         const MaterialLayerConstants& from = values.layers[i];
-        Sum term = SumOf(material, layer.term, from.termScale, from.termOffset, mirrors);
-        const float share = ShareOf(material, layer, from);
+        Sum term = SumOf(source, layer.term, from.termScale, from.termOffset, sides);
+        const float share = ShareOf(source, layer, from, *sides);
         switch (layer.operation)
         {
         case MaterialOperation::Set:
@@ -169,10 +205,8 @@ Sum SumOf(const MaterialData& material, const MaterialConstants& values, const M
             Multiply(&sum, term);
             break;
         case MaterialOperation::Blend:
-            if (share > 0.5f)
-                std::swap(sum, term);
-            Scale(&sum, std::max(share, 1.0f - share));
-            Scale(&term, std::min(share, 1.0f - share));
+            Scale(&sum, 1.0f - share);
+            Scale(&term, share);
             Add(&sum, term);
             break;
         case MaterialOperation::Add:
@@ -243,10 +277,18 @@ RayPart PartOf(const KeptVertexData& vertices, const MaterialData& material, Sum
         part.read |= kRayReadIsPainted | uint32_t{sum.paint} << 17;
     return part;
 }
+
+// Its greatest colour on average.
+float BrightnessOf(Sum sum)
+{
+    DropRead(&sum);
+    DropPaint(&sum);
+    return std::max(*std::max_element(std::begin(sum.number), std::end(sum.number)), 0.0f);
+}
 } // namespace
 
 RaySurface WorkOutRaySurface(const KeptVertexData& vertices, const MaterialData* material,
-                             const MaterialConstants* values)
+                             const MaterialConstants* values, std::span<const TextureAverage> averages)
 {
     RaySurface surface{};
     const ModelVertexData& data = vertices.data;
@@ -262,8 +304,10 @@ RaySurface WorkOutRaySurface(const KeptVertexData& vertices, const MaterialData*
     surface.colour = plain(kGrey);
     surface.glow = plain(0.0f);
     surface.opacity = plain(1.0f);
+    surface.cover = 1.0f;
     if (!material || !values)
         return surface;
+    const Source source{*material, averages};
 
     Sum colour;
     Sum glow;
@@ -273,14 +317,14 @@ RaySurface WorkOutRaySurface(const KeptVertexData& vertices, const MaterialData*
     {
         if (part.tint == MaterialTint::Adds)
             continue;
-        bool mirrors = false;
-        const Sum sum = SumOf(*material, *values, part.layers, &mirrors);
+        Sides sides{.leavesRims = part.light == MaterialLight::None}; // they're painted on, and light nothing
+        const Sum sum = SumOf(source, *values, part.layers, &sides);
         if (part.light == MaterialLight::Opacity)
         {
             Add(&opacity, sum);
             hasOpacity = true;
         }
-        else if (mirrors)
+        else if (sides.mirrors)
         {
             continue;
         }
@@ -295,8 +339,13 @@ RaySurface WorkOutRaySurface(const KeptVertexData& vertices, const MaterialData*
     }
     surface.colour = PartOf(vertices, *material, colour);
     surface.glow = PartOf(vertices, *material, glow);
+    surface.shine = BrightnessOf(glow);
     if (hasOpacity)
+    {
         surface.opacity = PartOf(vertices, *material, opacity);
+        surface.cover = std::min(BrightnessOf(opacity), 1.0f);
+        surface.marked = BrightnessOf(colour) * std::min(kMarkedFully * surface.cover, 1.0f);
+    }
     return surface;
 }
 } // namespace render

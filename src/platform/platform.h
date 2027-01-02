@@ -38,6 +38,8 @@ void FlushDenormals();
 
 // XInputGetState succeeding for this controller index (0-3).
 bool PadConnected(uint32_t index);
+// Each of the two controllers has the other's index from then on, in everything here.
+void SwapPads(uint32_t index, uint32_t other);
 
 // XINPUT_STATE.
 struct PadInput

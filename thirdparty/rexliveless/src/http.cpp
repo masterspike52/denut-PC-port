@@ -405,59 +405,18 @@ Response Request(const Endpoint& endpoint, const std::string& method, const std:
   }
 }
 
-Worker::Worker() : thread_([this] { Run(); }) {}
-
-Worker::~Worker() {
-  {
-    std::lock_guard lock(mutex_);
-    stop_ = true;
-  }
-  cv_.notify_all();
-  thread_.join();
-}
-
 void Worker::Post(Endpoint endpoint, std::string method, std::string path, std::string body,
                   std::string token, Done done, std::string content_type) {
-  {
-    std::lock_guard lock(mutex_);
-    jobs_.push_back({std::move(endpoint), std::move(method), std::move(path), std::move(body), std::move(token),
-                     std::move(content_type), std::move(done)});
-    ++in_flight_;
-  }
-  cv_.notify_one();
-}
-
-void Worker::Pump() {
-  std::deque<std::pair<Done, Response>> done;
-  {
-    std::lock_guard lock(mutex_);
-    done.swap(done_);
-  }
-  for (auto& [callback, response] : done) {
-    if (callback) callback(response);
-  }
-}
-
-size_t Worker::pending() const {
-  std::lock_guard lock(mutex_);
-  return in_flight_;
-}
-
-void Worker::Run() {
-  for (;;) {
-    Job job;
-    {
-      std::unique_lock lock(mutex_);
-      cv_.wait(lock, [this] { return stop_ || !jobs_.empty(); });
-      if (stop_) return;
-      job = std::move(jobs_.front());
-      jobs_.pop_front();
+  worker_.Do([endpoint = std::move(endpoint), method = std::move(method), path = std::move(path), body = std::move(body),
+              token = std::move(token), done = std::move(done),
+              content_type = std::move(content_type)]() -> rexglue_guide::Worker::Then {
+    auto response = std::make_shared<Response>(Request(endpoint, method, path, body, token, content_type));
+    if (!done) return {};
+    if (response->body.starts_with('{')) {
+      response->json = nlohmann::json::parse(response->body, nullptr, /*allow_exceptions=*/false);
     }
-    Response response = Request(job.endpoint, job.method, job.path, job.body, job.token, job.content_type);
-    std::lock_guard lock(mutex_);
-    done_.emplace_back(std::move(job.done), std::move(response));
-    --in_flight_;
-  }
+    return [done, response] { done(*response); };
+  });
 }
 
 }  // namespace rexglue_guide::http

@@ -105,10 +105,25 @@ bool World::Overlaps(const Phantom& phantom, const JPH::AABox& around, const Rig
            Collide(filter, phantom.collidable.filterInfo, body.collidable.filterInfo);
 }
 
-// Kept sorted. The list is set before the phantom hears of it, as that may come back here.
-void World::SetOverlap(Phantom* phantom, RigidBody* body, bool overlaps)
+// Only for two with a shape, like a towbar's magnets. The Xbox tells the boxes of each other too, which nothing needs.
+bool World::PhantomsOverlap(const Phantom& phantom, const JPH::AABox& around, const Phantom& other) const
 {
-    const Overlap other = &body->collidable;
+    return &phantom != &other && phantom.collidable.shape && other.collidable.shape &&
+           Collide(filter, phantom.collidable.filterInfo, other.collidable.filterInfo) && around.Overlaps(PhantomBox(other));
+}
+
+// Another phantom hears of this one as well.
+void World::SetOverlapOfBoth(Phantom* phantom, WorldObject* object, bool overlaps)
+{
+    SetOverlap(phantom, object, overlaps);
+    if (object->collidable.ownerType == OwnerType::kPhantom)
+        SetOverlap(static_cast<Phantom*>(object), phantom, overlaps);
+}
+
+// Kept sorted. The list is set before the phantom hears of it, as that may come back here.
+void World::SetOverlap(Phantom* phantom, WorldObject* object, bool overlaps)
+{
+    const Overlap other = &object->collidable;
     std::vector<Overlap>& touching = phantom->touching;
     const auto it = std::lower_bound(touching.begin(), touching.end(), other, std::less<Overlap>());
     const bool had = it != touching.end() && *it == other;
@@ -144,6 +159,11 @@ void World::UpdateOverlaps(Phantom* phantom)
         if (Overlaps(*phantom, around, *body))
             now.push_back(&body->collidable);
     }
+    for (const Phantom* const other : phantoms)
+    {
+        if (around.IsValid() && PhantomsOverlap(*phantom, around, *other))
+            now.push_back(&other->collidable);
+    }
     std::sort(now.begin(), now.end(), std::less<Overlap>());
     if (now == phantom->touching)
         return;
@@ -153,10 +173,10 @@ void World::UpdateOverlaps(Phantom* phantom)
     for (const Overlap other : before)
     {
         if (!std::binary_search(now.begin(), now.end(), other, std::less<Overlap>()))
-            SetOverlap(phantom, static_cast<RigidBody*>(RootOf(other)->owner), false);
+            SetOverlapOfBoth(phantom, RootOf(other)->owner, false);
     }
     for (const Overlap other : now)
-        SetOverlap(phantom, static_cast<RigidBody*>(RootOf(other)->owner), true);
+        SetOverlapOfBoth(phantom, RootOf(other)->owner, true);
     Unlock();
 }
 

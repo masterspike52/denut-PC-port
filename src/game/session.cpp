@@ -692,19 +692,12 @@ bool Session_AddPlayer(uint32_t index, Profile* profile, bool requested)
         return false;
     }
 
-    if (!requested)
-    {
-        XamSetGuestSigninOffered(1);
-        XamShowSigninUI(g_session.playerCount ? 4 : 1, needsPrivilege ? 2 : 0);
-        g_session.signInPad = static_cast<int32_t>(index);
-        g_session.systemUIVisible = 1;
-        return false;
-    }
-
+    // The Xbox asks for a sign-in first, and its first player can go on as a "Banjo" that can't save. Here they have the
+    // PC's profile, and no other controller can get one.
     if (!g_session.hasFirstPlayer)
     {
-        g_session.banjoProfile = Profile_CreateNamedLocal(std::string("Banjo"), index);
-        Session_SetFirstPlayer(g_session.banjoProfile);
+        if (Profile* const own = Profile_FindLocal(0))
+            Session_SetFirstPlayer(own);
     }
     else if (slot == 1 && g_isOnline && !needsPrivilege)
     {
@@ -801,10 +794,13 @@ void Session_AddKazooieToSlot(uint32_t index, uint32_t slot)
 }
 
 // 0x82286B88. Makes the pad's profile the session's player: -1 takes the first signed-in pad, 255 the current player.
+// The Xbox asks whoever has no profile of their own to sign in; here they play with the PC's.
 bool Session_SetFirstPlayerFromPad(int32_t pad)
 {
     Profile* const first = g_session.players[0];
-    Profile* const profile = pad == 255 ? first : Profile_FindLocal(pad);
+    Profile* profile = pad == 255 ? first : Profile_FindLocal(pad);
+    if (pad != -1 && (!profile || profile->isSignedOut || profile->isGuest))
+        profile = Profile_FindLocal(0);
     if (first && profile == first)
     {
         g_firstPlayerPad = first->padIndex;
@@ -822,18 +818,11 @@ bool Session_SetFirstPlayerFromPad(int32_t pad)
         }
         return false;
     }
-    if (!profile || profile->isSignedOut || profile->isGuest)
-    {
-        XamSetGuestSigninOffered(0);
-        XamShowSigninUI(1, 0);
-        Session_Reset();
-        g_session.signInPad = pad;
-        g_session.systemUIVisible = 1;
+    if (!profile) // until the first Profiles_PollSignIns
         return false;
-    }
     if (g_session.hasFirstPlayer)
         Session_Reset();
-    return Session_AddPlayer(static_cast<uint32_t>(pad), profile, false);
+    return Session_AddPlayer(static_cast<uint32_t>(profile->padIndex), profile, false);
 }
 
 // 0x82285AD8. Makes the profile the session's first player; a guest brings its sponsor in as the second.

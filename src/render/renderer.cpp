@@ -356,6 +356,7 @@ private:
     bool AddCut(const KeptDraw& kept, PixelDrawConstants* pixelConstants, ModelDraw* draw);
     void DrawInDepths(DrawCall* draw) const;
     void AddRayPicture(const DrawCall& draw, PixelDrawConstants* pixelConstants);
+    float GlowingOf(const DrawCall& draw, const DrawState& state, uint32_t alphaTest) const;
     void NoteShine(const DrawCommand& command, const DrawCall& draw);
     bool IsBare(const DrawCall& draw) const;
     BufferSlice UploadBare(const MaterialData& material, const MaterialConstants& values, uint32_t size);
@@ -852,7 +853,8 @@ bool DrawMaker::AddCut(const KeptDraw& kept, PixelDrawConstants* pixelConstants,
         return false;
     const RayPart opacity = model.raySurface
                                 ? model.raySurface->opacity
-                                : WorkOutRaySurface(model.vertexData, kept.materialFrom, kept.material).opacity;
+                                : WorkOutRaySurface(model.vertexData, kept.materialFrom, kept.material, model.Averages())
+                                      .opacity;
     draw->pixelDraw = UploadRepeated(m_pixelDraw, pixelConstants, sizeof(*pixelConstants));
     draw->pixelConstants = UploadRepeated(m_shineMaterial, &opacity, sizeof(opacity));
     return true;
@@ -893,6 +895,22 @@ void DrawMaker::AddRayPicture(const DrawCall& draw, PixelDrawConstants* pixelCon
     m_textureBindings.push_back({Stage::Pixel, ViewKind::Flat, kRayPictureSlot, 0, picture.texture});
     std::copy(std::begin(picture.constants), std::end(picture.constants), pixelConstants->rayLight);
     pixelConstants->natural = picture.natural;
+}
+
+// PixelDrawConstants::glowing. The opacity of something solid is how much it shines, unless it's what has the holes.
+float DrawMaker::GlowingOf(const DrawCall& draw, const DrawState& state, uint32_t alphaTest) const
+{
+    constexpr float kSolidBrighter = 1.7f;
+    constexpr float kSeeThroughBrighter = 1.2f;
+    constexpr uint8_t kWriteAlpha = 8;
+    if (!m_rays.Traces(kRaysForGlow) || draw.depthTarget != m_rays.Picture().scene)
+        return 0.0f;
+    const PipelineState& pipeline = draw.pipeline;
+    if (pipeline.blend[0].enable)
+        return state.isGlow ? -kSeeThroughBrighter : 0.0f;
+    const bool isShare = pipeline.depthWrite && alphaTest == kAlphaAlways && !IsCoveredByAlpha(state.states) &&
+                         (pipeline.blend[0].writeMask & kWriteAlpha);
+    return isShare ? kSolidBrighter : 0.0f;
 }
 
 // Whether what the draw mirrors comes from rays alone, so that it goes without the game's pictures of the surroundings.
@@ -1210,7 +1228,10 @@ void DrawMaker::Draw(const DrawCommand& command, const RunState& run, const Boun
                                     (alphaFunc & kAlphaBounds) == kAlphaGreater &&
                                     g_smoothsCutOuts.load(std::memory_order_relaxed);
     if (hasPixel && !isForDepths && (drawsModels || state.pixel.data || std::ranges::any_of(m_textureBindings, isShadows)))
+    {
         AddRayPicture(draw, &pixelConstants);
+        pixelConstants.glowing = GlowingOf(draw, state, alphaFunc);
+    }
     const bool isBare = hasPixel && !isForDepths && IsBare(draw);
     if (isBare && m_shine.isOfGlass && !drawsModels && !state.pixel.data)
         pixelConstants.rayLight[0] |= kRaysForGlass; // for shaders/model_glass.hlsl
@@ -1318,8 +1339,8 @@ void Renderer::TraceRays()
     RayLights& lights = m_maker.Lights();
     for (const std::unique_ptr<Worker>& worker : m_workers)
         lights.Add(worker->maker.Lights());
-    m_caches.rayScene.Build();
-    m_caches.rays.Trace(lights);
+    m_caches.rayScene.Build(lights.Eye(), m_caches.rays.Wants(kRaysForGlow));
+    m_caches.rays.Trace(lights, m_caches.rayScene.Glows());
 }
 
 void Renderer::Reflect(const ScenePassCommand& command)

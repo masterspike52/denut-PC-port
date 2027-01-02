@@ -9,8 +9,7 @@ extern int32_t g_backgroundSkipsColourClear; // one of the conditions for Game_R
 extern int32_t g_keepAliveBlockCount;
 extern int32_t g_isKeepAliveRunning; // set while LoadingScreen_KeepAlive runs
 extern int32_t g_loadingScreenReady; // 0x82E18114
-extern volatile int32_t g_mainThreadOwnsDevice; // polled by the present-forever loop
-extern uint8_t g_discReadFailed; // when set, the keep-alive only presents, forever
+extern volatile int32_t g_mainThreadOwnsDevice; // set once the intro movies' thread is done with it
 extern int32_t g_klungoPongScenes;
 extern App* g_app;
 extern uint8_t g_isUpdatingUi; // guards LoadingScreen_PumpUi against reentry

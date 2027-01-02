@@ -52,6 +52,7 @@
 #include "game/game_hooks.h"
 #include "game/global_shaders.h"
 #include "game/gpu_particles.h"
+#include "game/graphics_quality.h"
 #include "game/fixed_pool.h"
 #include "game/game_mode.h"
 #include "game/garage_block_sets.h"
@@ -2541,17 +2542,22 @@ void WorldEnvironment_OverrideLighting(WorldEnvironment* environment, uint32_t c
 }
 
 // 0x8226A858. Copies the current record into the shader constants, scaling two colours by its intensity.
+// The port's options have amounts for the sun and the sky's light.
 void WorldEnvironment_Apply(WorldEnvironment* environment)
 {
+    const auto times = [](const Vec4& colour, float amount)
+    { return Vec4{colour.x * amount, colour.y * amount, colour.z * amount, colour.w}; };
+    const float skyLight = g_graphicsQuality.skyLight;
     const WorldEnvironmentRecord& record = environment->records[environment->recordIndex];
     WorldEnvironment_UpdateBlend(environment);
     EnvironmentConstants& constants = g_environmentConstants;
     constants.ambientColor = environment->usesAlternateAmbient && environment->hasAlternateAmbient ? record.alternateAmbientColor : record.ambientColor;
-    constants.lightColor = ScaleVec4(record.lightColor, record.lightIntensity * record.intensity);
+    constants.lightColor = times(ScaleVec4(record.lightColor, record.lightIntensity * record.intensity), g_graphicsQuality.sunlight);
     constants.lightDirection = record.lightDirection;
-    constants.secondLightColor = ScaleVec4(record.secondLightColor, record.secondLightIntensity * record.intensity);
+    constants.secondLightColor = times(ScaleVec4(record.secondLightColor, record.secondLightIntensity * record.intensity), skyLight);
     constants.secondLightDirection = record.secondLightDirection;
     WorldEnvironment_FillAmbientConstants(record.intensity);
+    constants.ambientColor = times(constants.ambientColor, skyLight); // the draws take their own share of the rest
     constants.fogColor = record.blendedFogColor;
     constants.fogAmount = record.blendedFogAmount;
     constants.fogStart = record.blendedFogStart;

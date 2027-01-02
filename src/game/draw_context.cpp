@@ -14,6 +14,7 @@
 #include "game/display.h"
 #include "game/entity_math.h"
 #include "game/fur.h"
+#include "game/graphics_quality.h"
 #include "game/kept_draws.h"
 #include "game/level_shapes.h"
 #include "game/loading_screen.h"
@@ -755,16 +756,29 @@ void DrawContext_DrawGraph(DrawContext* context, RenderGraphInstance* graph, int
         DrawContext_BindInstanceTextures(context, graph);
         if (mode != 1 && mode != 128)
         {
+            // The port's options have an amount for the sky's light.
+            const auto setSkyLight = [&](const Vec4* red, const Vec4* green, const Vec4* blue, const Vec4* rest)
+            {
+                const float amount = g_graphicsQuality.skyLight;
+                if (amount == 1.0f)
+                    return DrawContext_SetAmbientConstants(context, red, green, blue, rest);
+                const auto times = [amount](const Vec4& v)
+                { return Vec4{v.x * amount, v.y * amount, v.z * amount, v.w * amount}; };
+                const Vec4 scaled[3][2] = {{times(red[0]), times(red[1])},
+                                           {times(green[0]), times(green[1])},
+                                           {times(blue[0]), times(blue[1])}};
+                DrawContext_SetAmbientConstants(context, scaled[0], scaled[1], scaled[2], rest);
+            };
             if (context->usesOwnLights)
                 DrawContext_SetAmbientConstants(context, reinterpret_cast<const Vec4*>(context->ambientRed),
                               reinterpret_cast<const Vec4*>(context->ambientGreen),
                               reinterpret_cast<const Vec4*>(context->ambientBlue),
                               reinterpret_cast<const Vec4*>(context->ambientRest));
             else if (graph->flags & 0x40000000)
-                DrawContext_SetAmbientConstants(context, graph->ambientRed, graph->ambientGreen, graph->ambientBlue, &graph->ambientRest);
+                setSkyLight(graph->ambientRed, graph->ambientGreen, graph->ambientBlue, &graph->ambientRest);
             else
-                DrawContext_SetAmbientConstants(context, g_environmentConstants.scaledAmbientRed, g_environmentConstants.scaledAmbientGreen, g_environmentConstants.scaledAmbientBlue,
-                              &g_environmentConstants.ambientRest);
+                setSkyLight(g_environmentConstants.scaledAmbientRed, g_environmentConstants.scaledAmbientGreen, g_environmentConstants.scaledAmbientBlue,
+                            &g_environmentConstants.ambientRest);
         }
         Render_SetVertexShaderConstantCached(context, 34, &context->sineWaves.x);
         DrawSettings* const settings = &context->settings;

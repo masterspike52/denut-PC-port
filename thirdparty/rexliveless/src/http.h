@@ -3,20 +3,21 @@
 // the game's threads. https:// goes through WinHTTP on Windows and the
 // system's libcurl (loaded at runtime) elsewhere; http:// uses plain sockets.
 
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <functional>
-#include <mutex>
 #include <string>
-#include <thread>
+
+#include <nlohmann/json.hpp>
+
+#include "worker.h"
 
 namespace rexglue_guide::http {
 
 struct Response {
   int status = 0;  // 0 = no response (connection failed)
   std::string body;
-  std::string error;  // transport error, when status == 0
+  std::string error;    // transport error, when status == 0
+  nlohmann::json json;  // the body when it is that, read on the worker's thread
 };
 
 struct Endpoint {
@@ -37,27 +38,12 @@ Response Request(const Endpoint& endpoint, const std::string& method, const std:
 class Worker {
  public:
   using Done = std::function<void(const Response&)>;
-  Worker();
-  ~Worker();
   void Post(Endpoint endpoint, std::string method, std::string path, std::string body,
             std::string token, Done done, std::string content_type = "application/json");
-  void Pump();
-  size_t pending() const;
+  void Pump() { worker_.Pump(); }
 
  private:
-  struct Job {
-    Endpoint endpoint;
-    std::string method, path, body, token, content_type;
-    Done done;
-  };
-  void Run();
-  mutable std::mutex mutex_;
-  std::condition_variable cv_;
-  std::deque<Job> jobs_;
-  std::deque<std::pair<Done, Response>> done_;
-  size_t in_flight_ = 0;
-  bool stop_ = false;
-  std::thread thread_;
+  rexglue_guide::Worker worker_;
 };
 
 }  // namespace rexglue_guide::http

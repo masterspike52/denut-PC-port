@@ -1,9 +1,11 @@
 #include "game/replay_events.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "core/array.h"
@@ -125,6 +127,12 @@ bool AssetPresent(AssetId id)
     const AssetKey key(id);
     return FileManager_Contains(&key, kAssetDatabaseAny);
 }
+
+// Whether a replay asks for what isn't in this copy of the game, as another player's can. What needs it is left out.
+bool AssetMissing(AssetId id)
+{
+    return id && !AssetPresent(id);
+}
 } // namespace
 
 // 0x8251C060. Fresh avatar params with the stored ones' placement, assets and a few settings.
@@ -208,7 +216,7 @@ Entity* Replay_SpawnScoreboard(LevelScript* script, const AvatarParams* stored)
     ReplayScoreboardParams params;
     Replay_BuildSpawnParams(&params, stored);
     params.worldAddress = Caff_Address(script->world);
-    if (!AvatarParams_HasAllAssets(&params))
+    if (!AvatarParams_HasAllAssets(&params) || !AssetPresent(static_cast<const ReplayScoreboardParams*>(stored)->lightTexture))
         return nullptr;
     params.size = kSize;
     ObjCreateParams_SetTag(&params, kTag);
@@ -748,7 +756,7 @@ void Replay_ApplyAvatarPlayAnim(LevelScript* script, const LevelScriptEventAnimP
 {
     constexpr float kReversedStart = 0.99f;
     Entity* const entity = LayerEntity(script, event->id, event->slot);
-    if (!entity)
+    if (!entity || AssetMissing(event->anim))
         return;
     AnimMixParams params;
     AnimMixParams_Unpack(event->params, &params);
@@ -1202,7 +1210,10 @@ int32_t ReplayEvent_CreateDigitModels(LevelScript* script, const ReplayRecord*, 
         if (instance)
             return 0;
     }
-    WorldObjectHolder_CreateDigitModels(objects, static_cast<const AssetId*>(data));
+    const auto* const ids = static_cast<const AssetId*>(data);
+    if (std::any_of(ids, ids + std::size(objects->digitModels), AssetMissing))
+        return 0;
+    WorldObjectHolder_CreateDigitModels(objects, ids);
     return 0;
 }
 
@@ -1634,9 +1645,12 @@ Effect* Replay_SpawnEventEffect(LevelScript* script, void* data)
         return EffectManager_CreateEffectOfType(manager, record->type, nullptr, &params, false, true, record->flags,
                                                 time, nullptr, nullptr);
     }
+    if (AssetMissing(record->asset))
+        return nullptr;
     record->params.boneIndex = 0xFFFFFFFFu;
     EffectSpawnBlock_FromXbox(&record->params, &params);
-    const AssetId* const colour = record->colour != kNoEffectAsset ? &record->colour : nullptr;
+    const bool hasColour = record->colour != kNoEffectAsset && !AssetMissing(record->colour);
+    const AssetId* const colour = hasColour ? &record->colour : nullptr;
     if (record->duration > 0.0f)
         return Effect_Spawn(manager, &record->asset, &params, false, record->flags, colour, time, record->duration, 0, 0);
     return Effect_Spawn(manager, &record->asset, &params, true, record->flags, colour, time, kNoDuration, 0, 0);
@@ -1939,7 +1953,7 @@ int32_t ReplayEvent_SetSkyModels(LevelScript* script, const ReplayRecord*, void*
     for (int32_t i = 0; i < 4; ++i)
     {
         const SkyRecord& entry = entries[i];
-        if (!entry.model)
+        if (!entry.model || AssetMissing(entry.model))
             continue;
         SkyModels_SetModel(sky, i, &entry.model, entry.scale, entry.marksStencil);
         SkyModels_SetSpinRates(sky, i, entry.angleRates);
@@ -1998,6 +2012,8 @@ int32_t ReplayEvent_CreateDecalSet(LevelScript* script, const ReplayRecord*, voi
         if (entry->type == type)
             return 0;
     }
+    if (!AssetPresent(record[1]) || !AssetPresent(record[2]) || AssetMissing(record[3]) || AssetMissing(record[4]))
+        return 0;
     VolumetricDecals_CreateSet(world, &record[1], &record[2], &record[3], &record[4], type);
     return 0;
 }
@@ -2652,6 +2668,8 @@ Entity* Replay_SpawnEventObject(LevelScript* script, const void* data)
     constexpr int32_t kKind = 15;
     constexpr float kFlat = 0.000001f;
     const auto* const record = static_cast<const ObjectSpawnRecord*>(data);
+    if (AssetMissing(record->model))
+        return nullptr;
     const float x = record->rotation.x;
     const float y = record->rotation.y;
     const float z = record->rotation.z;
@@ -3189,6 +3207,8 @@ void Replay_PlaceBlock(LevelScript* script, uint32_t blockId, uint32_t vehicleId
     if (otherId >= 0 && *position != 0)
     {
         const ReplayObject* const other = ReplayObjects_FindById(script, static_cast<uint32_t>(otherId));
+        if (!other)
+            return;
         target = PackedGridPos_Add(*position, static_cast<VehicleBlock*>(other->key)->cell);
     }
     if (current)
@@ -3271,8 +3291,10 @@ int32_t ReplayEvent_PlaceBlock(LevelScript* script, const ReplayRecord*, void* d
     const auto* const record = static_cast<const BlockPlaceRecord*>(data);
     if (Reversing(script))
     {
-        auto* const block = static_cast<VehicleBlock*>(ReplayObjects_FindById(script, record->block)->key);
-        SplitBlock(script, block->vehicle, block);
+        const ReplayObject* const object = ReplayObjects_FindById(script, record->block);
+        auto* const block = object ? static_cast<VehicleBlock*>(object->key) : nullptr;
+        if (block && block->vehicle)
+            SplitBlock(script, block->vehicle, block);
         return 0;
     }
     if (!ReplayObjects_FindById(script, record->block) && record->spawn)
@@ -3395,7 +3417,7 @@ T ReadUnaligned(const uint8_t*& at)
 }
 } // namespace
 
-// 0x82520410. Unpacks the record's values; vectors near -1 and asset id 0 come out null.
+// 0x82520410. Unpacks the record's values; vectors near -1, asset id 0 and missing assets come out null.
 void FxRecord_Unpack(LevelScript* script, const FxRecord* record, FxValues* out)
 {
     constexpr Vec4 kUnset{-1.0f, -1.0f, -1.0f, -1.0f}; // unk_821007B0
@@ -3424,7 +3446,7 @@ void FxRecord_Unpack(LevelScript* script, const FxRecord* record, FxValues* out)
         if (i >= kFxAssets)
             continue;
         out->assetStore[i] = id;
-        out->assets[i] = Movie_SameAsset(&out->assetStore[i], &kNone) ? nullptr : &out->assetStore[i];
+        out->assets[i] = Movie_SameAsset(&out->assetStore[i], &kNone) || AssetMissing(id) ? nullptr : &out->assetStore[i];
     }
     for (int i = 0; i < record->counts[3]; ++i)
     {

@@ -17,6 +17,7 @@
 #include "render/shader_library.h"
 #include "render/sharing.h"
 #include "render/shine.h"
+#include "render/texture_average.h"
 #include "render/texture_cache.h"
 
 // Parts of models that the graphics card keeps with all they're drawn with, so that a draw only says which it is and
@@ -61,6 +62,7 @@ struct KeptModel
     std::unique_ptr<std::byte[]> bareMaterial; // the same after DropSurroundings, when it's shiny and had any
     std::unique_ptr<const ShineMaterial> shine; // when it's shiny
     std::unique_ptr<const RaySurface> raySurface; // null when each draw brings its own material, or nothing traces rays
+    std::unique_ptr<TextureAverage[]> averages; // of each read, when each draw brings its own material for rays too
     uint32_t readCount;
     std::unique_ptr<TextureFetch[]> textures; // one for each read, as are the samplers
     std::unique_ptr<SamplerFetch[]> samplers;
@@ -74,6 +76,8 @@ struct KeptModel
     TextureId madeTextures[kMaterialReads] = {};
     uint32_t stacks[kMaterialReads] = {}; // for PixelDrawConstants, and whether there are any
     bool hasStacks = false;
+
+    std::span<const TextureAverage> Averages() const { return {averages.get(), averages ? readCount : 0}; }
 };
 
 struct KeptDraw
